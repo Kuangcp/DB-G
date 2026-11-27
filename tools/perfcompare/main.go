@@ -10,6 +10,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"db-g/metrics"
 )
@@ -70,15 +71,30 @@ type caseKey struct {
 	size        int
 }
 
-type row struct {
-	key    caseKey
-	metric string
-	a, b   string
-	delta  string
-	pct    float64 // 无变化率时为 NaN
+// metricCell 是一个指标在 A/B 两份报告里的格式化值与变化率。
+type metricCell struct {
+	a, b, delta string
+	pct         float64 // 无法比较时为 NaN
 }
 
-// compare 把两份报告按 suite/case/size 并集对齐，输出 A、B 与变化率三列表格。
+type caseRow struct {
+	key    caseKey
+	values []metricCell
+}
+
+type metricSpec struct {
+	name string
+	// value 返回该指标的数值，ms 表示是否按毫秒显示。
+	value func(c metrics.Case) (v float64, ms bool)
+}
+
+var metricSpecs = []metricSpec{
+	{"p50", func(c metrics.Case) (float64, bool) { return c.P50Ms, true }},
+	{"p99", func(c metrics.Case) (float64, bool) { return c.P99Ms, true }},
+	{"allocs", func(c metrics.Case) (float64, bool) { return float64(c.AllocsPerOp), false }},
+}
+
+// compare 把两份报告按 suite/case/size 并集对齐，一个用例一行，每个指标一组 A→B 列。
 // color 为真时，变化超过 5% 的单元标红（变慢）或标绿（变快）。
 func compare(a, b *metrics.Report, color bool) string {
 	var out strings.Builder
@@ -118,117 +134,123 @@ func compare(a, b *metrics.Report, color bool) string {
 		return keys[i].size < keys[j].size
 	})
 
-	var rows []row
+	rows := make([]caseRow, 0, len(keys))
 	for _, k := range keys {
 		ac, aok := am[k]
 		bc, bok := bm[k]
-		rows = append(rows,
-			row{key: k, metric: "p50", a: msCell(aok, ac.P50Ms), b: msCell(bok, bc.P50Ms), delta: pctCell(aok, ac.P50Ms, bok, bc.P50Ms), pct: pctOf(aok, ac.P50Ms, bok, bc.P50Ms)},
-			row{key: k, metric: "p90", a: msCell(aok, ac.P90Ms), b: msCell(bok, bc.P90Ms), delta: pctCell(aok, ac.P90Ms, bok, bc.P90Ms), pct: pctOf(aok, ac.P90Ms, bok, bc.P90Ms)},
-			row{key: k, metric: "p99", a: msCell(aok, ac.P99Ms), b: msCell(bok, bc.P99Ms), delta: pctCell(aok, ac.P99Ms, bok, bc.P99Ms), pct: pctOf(aok, ac.P99Ms, bok, bc.P99Ms)},
-			row{key: k, metric: "max", a: msCell(aok, ac.MaxMs), b: msCell(bok, bc.MaxMs), delta: pctCell(aok, ac.MaxMs, bok, bc.MaxMs), pct: pctOf(aok, ac.MaxMs, bok, bc.MaxMs)},
-			row{key: k, metric: "allocs", a: intCell(aok, ac.AllocsPerOp), b: intCell(bok, bc.AllocsPerOp), delta: pctCellInt(aok, ac.AllocsPerOp, bok, bc.AllocsPerOp), pct: pctOfInt(aok, ac.AllocsPerOp, bok, bc.AllocsPerOp)},
-			row{key: k, metric: "bytes", a: intCell(aok, ac.BytesPerOp), b: intCell(bok, bc.BytesPerOp), delta: pctCellInt(aok, ac.BytesPerOp, bok, bc.BytesPerOp), pct: pctOfInt(aok, ac.BytesPerOp, bok, bc.BytesPerOp)},
-		)
+		vals := make([]metricCell, len(metricSpecs))
+		for i, spec := range metricSpecs {
+			av, ms := spec.value(ac)
+			bv, _ := spec.value(bc)
+			p := pctOf(aok, av, bok, bv)
+			vals[i] = metricCell{
+				a:     valueCell(aok, av, ms),
+				b:     valueCell(bok, bv, ms),
+				delta: pctCell(p),
+				pct:   p,
+			}
+		}
+		rows = append(rows, caseRow{key: k, values: vals})
 	}
 	writeTable(&out, rows, color)
 	return out.String()
 }
 
-// writeTable 先算各列宽度再补齐，最后给变化率单元上色；颜色码不参与宽度计算。
-func writeTable(out *strings.Builder, rows []row, color bool) {
-	header := []string{"case", "size", "metric", "A", "B", "change"}
-	widths := make([]int, len(header))
-	for i, h := range header {
-		widths[i] = len(h)
+// writeTable 逐列计算宽度后输出；颜色码在补齐之后插入，不参与宽度。
+func writeTable(out *strings.Builder, rows []caseRow, color bool) {
+	// 每个指标列内部对齐 A、B、变化率三段。
+	aW := make([]int, len(metricSpecs))
+	bW := make([]int, len(metricSpecs))
+	dW := make([]int, len(metricSpecs))
+	for i := range metricSpecs {
+		aW[i], bW[i], dW[i] = 0, 0, len("—")
 	}
-	cells := make([][]string, len(rows))
-	for i, r := range rows {
-		cells[i] = []string{
-			r.key.suite + "/" + r.key.name,
-			fmt.Sprint(r.key.size),
-			r.metric,
-			r.a,
-			r.b,
-			r.delta,
-		}
-		for j, c := range cells[i] {
-			if w := displayWidth(c); w > widths[j] {
-				widths[j] = w
-			}
+	for _, r := range rows {
+		for i, v := range r.values {
+			aW[i] = max(aW[i], displayWidth(v.a))
+			bW[i] = max(bW[i], displayWidth(v.b))
+			dW[i] = max(dW[i], displayWidth(v.delta))
 		}
 	}
-	// 数字列右对齐，文本列左对齐。
-	right := func(col int) bool { return col == 1 || col >= 3 }
-	writeRow := func(cs []string, paint func(int, string) string) {
-		for j, c := range cs {
-			if j > 0 {
+	colW := make([]int, len(metricSpecs))
+	for i, spec := range metricSpecs {
+		colW[i] = aW[i] + 7 + bW[i] + dW[i]
+		colW[i] = max(colW[i], len(spec.name+" A → B (Δ)"))
+	}
+
+	labelW, sizeW := len("case"), len("size")
+	for _, r := range rows {
+		labelW = max(labelW, displayWidth(r.key.suite+"/"+r.key.name))
+		sizeW = max(sizeW, displayWidth(fmt.Sprint(r.key.size)))
+	}
+
+	writeCols := func(cells []string, widths []int, paint func(int, string) string) {
+		for i, c := range cells {
+			if i > 0 {
 				out.WriteString("  ")
 			}
-			pad := strings.Repeat(" ", widths[j]-displayWidth(c))
+			pad := strings.Repeat(" ", widths[i]-displayWidth(c))
 			s := c + pad
-			if right(j) {
-				s = pad + c
+			if i > 0 {
+				s = pad + c // 数字列右对齐
 			}
 			if paint != nil {
-				s = paint(j, s)
+				s = paint(i, s)
 			}
 			out.WriteString(s)
 		}
 		out.WriteString("\n")
 	}
-	writeRow(header, nil)
-	for _, w := range widths {
-		out.WriteString(strings.Repeat("-", w))
-		out.WriteString("  ")
+
+	header := []string{"case", "size"}
+	widths := []int{labelW, sizeW}
+	for i, spec := range metricSpecs {
+		header = append(header, spec.name+" A → B (Δ)")
+		widths = append(widths, colW[i])
 	}
-	out.WriteString("\n")
-	for i, r := range rows {
-		writeRow(cells[i], func(col int, s string) string {
-			if !color || col != 5 || math.IsNaN(r.pct) || math.Abs(r.pct) <= colorThreshold {
+	writeCols(header, widths, nil)
+	sep := make([]string, len(widths))
+	for i, w := range widths {
+		sep[i] = strings.Repeat("-", w)
+	}
+	writeCols(sep, widths, nil)
+
+	for _, r := range rows {
+		cells := []string{r.key.suite + "/" + r.key.name, fmt.Sprint(r.key.size)}
+		for i, v := range r.values {
+			cells = append(cells, fmt.Sprintf("%*s → %*s  %*s", aW[i], v.a, bW[i], v.b, dW[i], v.delta))
+		}
+		writeCols(cells, widths, func(col int, s string) string {
+			if !color || col < 2 {
 				return s
 			}
-			if r.pct > 0 {
+			v := r.values[col-2]
+			if math.IsNaN(v.pct) || math.Abs(v.pct) <= colorThreshold {
+				return s
+			}
+			if v.pct > 0 {
 				return colorRed + s + colorReset
 			}
 			return colorGreen + s + colorReset
 		})
-		// 同一用例的三个指标之间留一点空隙，便于按用例阅读。
-		if i+1 < len(rows) && (rows[i+1].key != r.key) {
-			out.WriteString("\n")
-		}
 	}
 }
 
 func displayWidth(s string) int {
-	// 目前单元格只用 ASCII；保留函数以便未来处理宽字符。
-	return len(s)
+	return utf8.RuneCountInString(s)
 }
 
-func msCell(ok bool, v float64) string {
+func valueCell(ok bool, v float64, ms bool) string {
 	if !ok {
 		return "—"
 	}
-	return fmt.Sprintf("%.3f ms", v)
-}
-
-func intCell(ok bool, v int64) string {
-	if !ok {
-		return "—"
+	if ms {
+		return fmt.Sprintf("%.3f ms", v)
 	}
-	return fmt.Sprint(v)
+	return fmt.Sprint(int64(v))
 }
 
-func pctCell(aok bool, a float64, bok bool, b float64) string {
-	p := pctOf(aok, a, bok, b)
-	if math.IsNaN(p) {
-		return "—"
-	}
-	return fmt.Sprintf("%+.1f%%", p)
-}
-
-func pctCellInt(aok bool, a int64, bok bool, b int64) string {
-	p := pctOfInt(aok, a, bok, b)
+func pctCell(p float64) string {
 	if math.IsNaN(p) {
 		return "—"
 	}
@@ -240,13 +262,6 @@ func pctOf(aok bool, a float64, bok bool, b float64) float64 {
 		return math.NaN()
 	}
 	return (b - a) / a * 100
-}
-
-func pctOfInt(aok bool, a int64, bok bool, b int64) float64 {
-	if !aok || !bok || a == 0 {
-		return math.NaN()
-	}
-	return (float64(b) - float64(a)) / float64(a) * 100
 }
 
 func envDiff(a, b metrics.Env) string {
