@@ -37,16 +37,12 @@
 - ~~Explain 的各数据源的渲染支持~~（已做：四类库统一计划树，PG/MySQL 结构化 actual rows/loops；PG BUFFERS；MySQL TREE actual；ClickHouse 通用 JSON。SQLite/ClickHouse 不提供 ANALYZE）
 
 
-
 # 设置窗口
 
 # 新建连接
 
 # 左侧树区域
 
-- 顶部右侧的 <Button label="隐藏数据源面板">
-  <Icon></Icon>
-</Button> 用一个更简洁的icon
 
 # 驱动加载问题
 
