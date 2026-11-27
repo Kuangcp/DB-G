@@ -98,8 +98,8 @@ var metricSpecs = []metricSpec{
 // color 为真时，变化超过 5% 的单元标红（变慢）或标绿（变快）。
 func compare(a, b *metrics.Report, color bool) string {
 	var out strings.Builder
-	fmt.Fprintf(&out, "A: %s  host=%s  go=%s  rev=%s\n", a.StartedAt, a.Env.Host, a.Env.GoVersion, a.Env.Revision)
-	fmt.Fprintf(&out, "B: %s  host=%s  go=%s  rev=%s\n", b.StartedAt, b.Env.Host, b.Env.GoVersion, b.Env.Revision)
+	fmt.Fprintf(&out, "A: %s  host=%s  go=%s  rev=%s  load=%.2f\n", a.StartedAt, a.Env.Host, a.Env.GoVersion, a.Env.Revision, a.Env.LoadAvg1)
+	fmt.Fprintf(&out, "B: %s  host=%s  go=%s  rev=%s  load=%.2f\n", b.StartedAt, b.Env.Host, b.Env.GoVersion, b.Env.Revision, b.Env.LoadAvg1)
 	if diff := envDiff(a.Env, b.Env); diff != "" {
 		fmt.Fprintf(&out, "env differs: %s\n", diff)
 	}
@@ -275,5 +275,9 @@ func envDiff(a, b metrics.Env) string {
 	add("CPU", a.CPUModel, b.CPUModel)
 	add("numCPU", a.NumCPU, b.NumCPU)
 	add("goVersion", a.GoVersion, b.GoVersion)
+	add("cpuGovernor", a.CPUGovernor, b.CPUGovernor)
+	if math.Abs(a.LoadAvg1-b.LoadAvg1) >= 0.5 {
+		parts = append(parts, fmt.Sprintf("load1 %.2f → %.2f (system load differs)", a.LoadAvg1, b.LoadAvg1))
+	}
 	return strings.Join(parts, "; ")
 }

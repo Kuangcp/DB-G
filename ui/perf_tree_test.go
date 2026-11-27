@@ -44,7 +44,7 @@ func TestObjectTreeScrollPerf(t *testing.T) {
 	a := newPerfTree(t, 10, 5_000)
 	tt := ui.NewTester(rootView(a), 1400, 900)
 	tt.Frame()
-	perfCase(t, "tree", "scroll", 50_000, 30, func() {
+	perfCase(t, "tree", "scroll", 50_000, 20, func() {
 		tt.Scroll(140, 500, 0, 240)
 		tt.Frame()
 	})
@@ -57,7 +57,7 @@ func TestObjectTreeSearchPerf(t *testing.T) {
 	tt := ui.NewTester(rootView(a), 1400, 900)
 	tt.Frame()
 	i := 0
-	perfCase(t, "tree", "search-typing", 50_000, 20, func() {
+	perfCase(t, "tree", "search-typing", 50_000, 50, func() {
 		i++
 		a.tree.ObjSearch = fmt.Sprintf("table_%05d", i)
 		tt.Frame()

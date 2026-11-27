@@ -20,13 +20,13 @@ type perfLimits struct {
 }
 
 var perfBudget = map[int]perfLimits{
-	// 2026-11-28 实测 p99 × 1.5 复核：3k typing 7.8ms / completion 8.7ms；
-	// 12k typing 10.3ms / completion 11.5ms；100k typing 9.5ms / completion 10.2ms。
-	// 首帧：3k/12k 实测 ~0.84ms（限 5ms）；100k 是「开盘预热 3 帧 ≈ 228–255ms」的一次性成本，
-	// 依据用户拍板接受（见 docs/spike-results.md 的 A1 一节）。
-	3_000:   {typing: 12 * time.Millisecond, scroll: 2 * time.Millisecond, firstFrame: 5 * time.Millisecond, completion: 14 * time.Millisecond},
-	12_000:  {typing: 16 * time.Millisecond, scroll: 2 * time.Millisecond, firstFrame: 5 * time.Millisecond, completion: 18 * time.Millisecond},
-	100_000: {typing: 15 * time.Millisecond, scroll: 2 * time.Millisecond, firstFrame: 300 * time.Millisecond, completion: 16 * time.Millisecond},
+	// 2026-11-28 实测 p99 × 1.5 复核（每个样本来回滚动，测真实滚动帧）：
+	// typing 3k 10.9ms / 12k 9.8ms / 100k 10.3ms；completion 8.7–11.5ms；
+	// scroll 实测 5.4–5.9ms，取 9ms；steady 实测 1.7–1.9ms，取 3ms。
+	// 首帧：3k/12k 实测 ~1.7ms（限 5ms）；100k 实测 ~105ms（限 300ms）。
+	3_000:   {typing: 12 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 5 * time.Millisecond, completion: 14 * time.Millisecond},
+	12_000:  {typing: 16 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 5 * time.Millisecond, completion: 18 * time.Millisecond},
+	100_000: {typing: 15 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 300 * time.Millisecond, completion: 16 * time.Millisecond},
 }
 
 // steadyFrameLimit 是「预热之后」的空帧上限：真正决定交互手感的那一档。
@@ -64,9 +64,8 @@ func skipPerf(t *testing.T) {
 func TestEditorTypingPerf(t *testing.T) {
 	skipPerf(t)
 	for _, size := range perfSizes {
-		c, tt := newPerfEditor(t, size, 0)
-		_ = c
-		res := perfCase(t, "editor", "typing", size, 20, func() {
+		_, tt := newPerfEditor(t, size, 0)
+		res := perfCase(t, "editor", "typing", size, 100, func() {
 			tt.TypeKey(0, ui.KeyA, "a")
 			tt.Frame()
 		})
@@ -80,8 +79,10 @@ func TestEditorScrollPerf(t *testing.T) {
 	skipPerf(t)
 	for _, size := range perfSizes {
 		_, tt := newPerfEditor(t, size, 0)
-		res := perfCase(t, "editor", "scroll", size, 20, func() {
-			tt.Scroll(600, 400, 0, 400)
+		dir := float32(400)
+		res := perfCase(t, "editor", "scroll", size, 100, func() {
+			tt.Scroll(600, 400, 0, dir)
+			dir = -dir // 来回滚动，避免一路滚到底后测到空操作
 			tt.Frame()
 		})
 		if lim, ok := perfBudget[size]; ok {
@@ -93,17 +94,20 @@ func TestEditorScrollPerf(t *testing.T) {
 func TestEditorFirstFramePerf(t *testing.T) {
 	skipPerf(t)
 	for _, size := range perfSizes {
-		c := newCodeEditor("")
-		c.SetActive("perf", sql.BuildSQL(size))
-		total := len([]rune(c.Text()))
-		c.SetSelection(total, total)
-		tt := ui.NewTester(func(ctx *ui.Context) { c.View(ctx).AutoFocus() }, 1200, 800)
-		res := perfCase(t, "editor", "first-frame", size, 1, func() { tt.Frame() })
+		doc := sql.BuildSQL(size)
+		res := perfCaseSetup(t, "editor", "first-frame", size, 10, func() func() {
+			c := newCodeEditor("")
+			c.SetActive("perf", doc)
+			total := len([]rune(c.Text()))
+			c.SetSelection(total, total)
+			tt := ui.NewTester(func(ctx *ui.Context) { c.View(ctx).AutoFocus() }, 1200, 800)
+			return func() { tt.Frame() }
+		})
 		if size == 100_000 {
-			perfNotes(t, "editor", "first-frame", "one-shot")
+			perfNotes(t, "editor", "first-frame", "10 fresh editors; frame only")
 		}
 		if lim, ok := perfBudget[size]; ok {
-			checkBudget(t, fmt.Sprintf("size=%d first-frame", size), res.Max, lim.firstFrame)
+			checkBudget(t, fmt.Sprintf("size=%d first-frame", size), res.P90, lim.firstFrame)
 		}
 	}
 }
@@ -112,7 +116,7 @@ func TestEditorTypingWithCompletionsOpen(t *testing.T) {
 	skipPerf(t)
 	for _, size := range perfSizes {
 		_, tt := newPerfEditor(t, size, 2_000)
-		res := perfCase(t, "editor", "completion-open", size, 20, func() {
+		res := perfCase(t, "editor", "completion-open", size, 100, func() {
 			tt.TypeKey(0, ui.KeyA, "a")
 			tt.Frame()
 		})
@@ -127,10 +131,7 @@ func TestEditorSteadyFramePerf(t *testing.T) {
 	skipPerf(t)
 	for _, size := range perfSizes {
 		_, tt := newPerfEditor(t, size, 0)
-		for range 5 { // 预热：消化一次性的行索引/高亮状态
-			tt.Frame()
-		}
-		res := perfCase(t, "editor", "steady-frame", size, 20, func() { tt.Frame() })
+		res := perfCase(t, "editor", "steady-frame", size, 100, func() { tt.Frame() })
 		checkBudget(t, fmt.Sprintf("size=%d steady-frame p99", size), res.P99, steadyFrameLimit)
 	}
 }

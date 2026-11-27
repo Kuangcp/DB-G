@@ -29,19 +29,21 @@ type Report struct {
 
 // Env 是跑基准的机器与构建指纹；跨主机对比前先看这里。
 type Env struct {
-	Host         string `json:"host"`
-	OS           string `json:"os"`
-	Arch         string `json:"arch"`
-	NumCPU       int    `json:"numCPU"`
-	GOMAXPROCS   int    `json:"gomaxprocs"`
-	CPUModel     string `json:"cpuModel,omitempty"`
-	TotalMemMB   int    `json:"totalMemMB,omitempty"`
-	GoVersion    string `json:"goVersion"`
-	Revision     string `json:"revision"`
-	Dirty        bool   `json:"dirty"`
-	MyGoVersion  string `json:"mygoVersion,omitempty"`
-	ReleaseBuild bool   `json:"releaseBuild"`
-	Locale       string `json:"locale,omitempty"`
+	Host         string  `json:"host"`
+	OS           string  `json:"os"`
+	Arch         string  `json:"arch"`
+	NumCPU       int     `json:"numCPU"`
+	GOMAXPROCS   int     `json:"gomaxprocs"`
+	CPUModel     string  `json:"cpuModel,omitempty"`
+	TotalMemMB   int     `json:"totalMemMB,omitempty"`
+	GoVersion    string  `json:"goVersion"`
+	Revision     string  `json:"revision"`
+	Dirty        bool    `json:"dirty"`
+	MyGoVersion  string  `json:"mygoVersion,omitempty"`
+	ReleaseBuild bool    `json:"releaseBuild"`
+	Locale       string  `json:"locale,omitempty"`
+	LoadAvg1     float64 `json:"loadAvg1,omitempty"`
+	CPUGovernor  string  `json:"cpuGovernor,omitempty"`
 }
 
 // Case 是一个场景的一组采样。Unit 是 "frame"（一帧）或 "op"（一次调用）。
@@ -115,6 +117,7 @@ func CaptureEnv() Env {
 		env.Host = host
 	}
 	env.CPUModel, env.TotalMemMB = hostInfo()
+	env.LoadAvg1, env.CPUGovernor = hostState()
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, s := range info.Settings {
 			switch s.Key {
@@ -142,6 +145,21 @@ func shortRevision(rev string) string {
 		return rev[:7]
 	}
 	return rev
+}
+
+// hostState 读 1 分钟负载与 CPU governor；其他平台返回零值。
+func hostState() (load1 float64, governor string) {
+	if data, err := os.ReadFile("/proc/loadavg"); err == nil {
+		if fields := strings.Fields(string(data)); len(fields) > 0 {
+			if v, err := strconv.ParseFloat(fields[0], 64); err == nil {
+				load1 = v
+			}
+		}
+	}
+	if data, err := os.ReadFile("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"); err == nil {
+		governor = strings.TrimSpace(string(data))
+	}
+	return load1, governor
 }
 
 // hostInfo 在 Linux 上读 CPU 型号与内存；其他平台返回空值。

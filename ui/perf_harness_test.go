@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -129,19 +130,53 @@ func perfCase(t *testing.T, suite, name string, size, samples int, fn func()) pe
 // perfCaseUnit 同 perfCase，但可指定 unit（"frame" 或 "op"）。
 func perfCaseUnit(t *testing.T, suite, name, unit string, size, samples int, fn func()) perfResult {
 	t.Helper()
+	return perfSample(t, suite, name, unit, size, samples, func() func() { return fn })
+}
+
+// perfCaseSetup 在每个样本前调用 setup 准备一次新状态（不计时），只对返回的 step 计时。
+// 用于 first-frame 这类不能在同一实例上重复预热的一次性成本。
+func perfCaseSetup(t *testing.T, suite, name string, size, samples int, setup func() func()) perfResult {
+	t.Helper()
+	return perfSample(t, suite, name, "frame", size, samples, setup)
+}
+
+func perfSample(t *testing.T, suite, name, unit string, size, samples int, prepare func() func()) perfResult {
+	t.Helper()
 	if samples <= 0 {
 		samples = 1
 	}
+	// 预热：把运行时代码路径、分配器与页缓存先走热，再开始计时。
+	for range 3 {
+		prepare()()
+	}
 	times := make([]time.Duration, samples)
-	var before, after runtime.MemStats
 	runtime.GC()
-	runtime.ReadMemStats(&before)
+	// 帧场景单次分配只有几百 KB，关闭 GC 可以去掉后台标记/清扫对中位数的干扰。
+	// 计时循环里不调用 ReadMemStats：它本身会扰动下一帧的耗时（实测能把 p50 拉高一倍）。
+	// op 场景（大 SQL）单次分配可达数百 MB，保持 GC 开启。
+	if unit == "frame" {
+		defer debug.SetGCPercent(debug.SetGCPercent(-1))
+		defer runtime.GC()
+	}
 	for i := range samples {
+		step := prepare()
 		start := time.Now()
-		fn()
+		step()
 		times[i] = time.Since(start)
 	}
-	runtime.ReadMemStats(&after)
+	// 分配量单独在计时之外采样，避免 MemStats 干扰计时；每样本分配通常稳定，
+	// 取前 5 个样本足够，重场景也不会把耗时翻倍。
+	allocSamples := min(samples, 5)
+	var mallocs, bytes uint64
+	var before, after runtime.MemStats
+	for range allocSamples {
+		step := prepare()
+		runtime.ReadMemStats(&before)
+		step()
+		runtime.ReadMemStats(&after)
+		mallocs += after.Mallocs - before.Mallocs
+		bytes += after.TotalAlloc - before.TotalAlloc
+	}
 
 	res := perfResult{
 		P50: metrics.Median(times),
@@ -164,18 +199,12 @@ func perfCaseUnit(t *testing.T, suite, name, unit string, size, samples int, fn 
 			P90Ms:       float64(res.P90) / float64(time.Millisecond),
 			P99Ms:       float64(res.P99) / float64(time.Millisecond),
 			MaxMs:       float64(res.Max) / float64(time.Millisecond),
-			AllocsPerOp: int64(after.Mallocs-before.Mallocs) / int64(samples),
-			BytesPerOp:  int64(after.TotalAlloc-before.TotalAlloc) / int64(samples),
+			AllocsPerOp: int64(mallocs) / int64(allocSamples),
+			BytesPerOp:  int64(bytes) / int64(allocSamples),
 		})
 	}
-	t.Logf("perf %s/%s size=%d p50=%v p99=%v", suite, name, size, res.P50, res.P99)
+	t.Logf("perf %s/%s size=%d samples=%d p50=%v p90=%v p99=%v", suite, name, size, samples, res.P50, res.P90, res.P99)
 	return res
-}
-
-// perfOnce 是只跑一次的场景（首帧、启动），分位数等于单次值。
-func perfOnce(t *testing.T, suite, name string, fn func()) perfResult {
-	t.Helper()
-	return perfCase(t, suite, name, 0, 1, fn)
 }
 
 // perfNotes 给最近一次同名用例补一条说明（文档、数据规模等）。

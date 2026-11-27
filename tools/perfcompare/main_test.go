@@ -8,9 +8,9 @@ import (
 )
 
 func TestCompareMarksDeltasAndEnvMismatch(t *testing.T) {
-	a := &metrics.Report{Kind: "headless", Env: metrics.Env{Host: "h1", GoVersion: "go1.27.3", CPUModel: "cpu-a"},
+	a := &metrics.Report{Kind: "headless", Env: metrics.Env{Host: "h1", GoVersion: "go1.27.3", CPUModel: "cpu-a", LoadAvg1: 0.2},
 		Cases: []metrics.Case{{Suite: "editor", Case: "typing", Size: 3000, Samples: 30, P50Ms: 5, P99Ms: 8, AllocsPerOp: 100}}}
-	b := &metrics.Report{Kind: "headless", Env: metrics.Env{Host: "h1", GoVersion: "go1.27.3", CPUModel: "cpu-b"},
+	b := &metrics.Report{Kind: "headless", Env: metrics.Env{Host: "h1", GoVersion: "go1.27.3", CPUModel: "cpu-b", LoadAvg1: 1.2},
 		Cases: []metrics.Case{{Suite: "editor", Case: "typing", Size: 3000, Samples: 30, P50Ms: 6, P99Ms: 10, AllocsPerOp: 150}}}
 
 	out := compare(a, b, false)
@@ -20,7 +20,7 @@ func TestCompareMarksDeltasAndEnvMismatch(t *testing.T) {
 	if strings.Contains(out, "\x1b[") {
 		t.Fatalf("color must be off without -c: %s", out)
 	}
-	if !strings.Contains(out, "CPU") {
+	if !strings.Contains(out, "CPU") || !strings.Contains(out, "load1") {
 		t.Fatalf("env mismatch not flagged: %s", out)
 	}
 	for _, metric := range []string{"p50 A → B", "p99 A → B", "allocs A → B"} {
