@@ -8,15 +8,11 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"db-g/engine"
-	"db-g/metrics"
 )
 
-func TestResultGridFrameBudget(t *testing.T) {
-	skipPerf(t)
-	const (
-		rows = 100_000
-		cols = 50
-	)
+// newPerfResultGrid 构建 rows×cols 的结果网格并预热 5 帧。
+func newPerfResultGrid(t *testing.T, rows, cols int) *ui.Tester {
+	t.Helper()
 	labels := make([]any, cols)
 	for j := range labels {
 		labels[j] = fmt.Sprintf("col_%02d_value", j)
@@ -41,15 +37,26 @@ func TestResultGridFrameBudget(t *testing.T) {
 	for range 5 {
 		tt.Frame()
 	}
-	var samples []time.Duration
-	for range 30 {
-		t0 := time.Now()
+	return tt
+}
+
+func TestResultGridFrameBudget(t *testing.T) {
+	skipPerf(t)
+	const (
+		rows = 100_000
+		cols = 50
+	)
+	tt := newPerfResultGrid(t, rows, cols)
+	res := perfCase(t, "result-grid", "steady-frame", rows, 30, func() { tt.Frame() })
+	checkBudget(t, "result-grid steady-frame p50", res.P50, 16*time.Millisecond)
+}
+
+func TestResultGridScrollPerf(t *testing.T) {
+	skipPerf(t)
+	tt := newPerfResultGrid(t, 100_000, 50)
+	res := perfCase(t, "result-grid", "scroll", 100_000, 30, func() {
+		tt.Scroll(800, 500, 0, 300)
 		tt.Frame()
-		samples = append(samples, time.Since(t0))
-	}
-	p50, p99 := metrics.Median(samples), metrics.Pct(samples, 0.99)
-	t.Logf("result grid 100k x %d: frame p50=%v p99=%v", cols, p50, p99)
-	if p50 > 16*time.Millisecond {
-		t.Errorf("frame p50 %v exceeds 16ms budget", p50)
-	}
+	})
+	checkBudget(t, "result-grid scroll p99", res.P99, 16*time.Millisecond)
 }

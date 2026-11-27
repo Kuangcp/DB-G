@@ -1,0 +1,66 @@
+package ui
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"db-g/app"
+	"db-g/engine"
+)
+
+// newPerfTree 铺 conns 个数据源 × 每源 perConn 张表，连接与表分组全部展开。
+func newPerfTree(t *testing.T, conns, perConn int) *root {
+	t.Helper()
+	a := newSidebarRoot(t)
+	dbPath := filepath.Join(t.TempDir(), "perf.db")
+	f, err := os.Create(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	for i := range conns {
+		id := fmt.Sprintf("perf-%02d", i)
+		if err := a.store.Add(app.ConnProfile{ID: id, Name: id, Kind: "sqlite", Path: dbPath}); err != nil {
+			t.Fatal(err)
+		}
+		objs := make([]engine.DBObject, perConn)
+		for j := range objs {
+			objs[j] = engine.DBObject{Kind: engine.ObjectTable, Name: fmt.Sprintf("table_%05d", j)}
+		}
+		a.tree.Data[id] = map[engine.ObjectKind][]engine.DBObject{engine.ObjectTable: objs}
+		a.tree.Counts[id] = map[engine.ObjectKind]int{engine.ObjectTable: perConn}
+		a.tree.Expand[id] = true
+		a.groupOpenPtr(id+"|"+kindKey(engine.ObjectTable), true)
+	}
+	return a
+}
+
+func TestObjectTreeScrollPerf(t *testing.T) {
+	perfGate(t)
+	a := newPerfTree(t, 10, 5_000)
+	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt.Frame()
+	perfCase(t, "tree", "scroll", 50_000, 30, func() {
+		tt.Scroll(140, 500, 0, 240)
+		tt.Frame()
+	})
+	perfNotes(t, "tree", "scroll", "10 conns x 5000 tables")
+}
+
+func TestObjectTreeSearchPerf(t *testing.T) {
+	perfGate(t)
+	a := newPerfTree(t, 10, 5_000)
+	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt.Frame()
+	i := 0
+	perfCase(t, "tree", "search-typing", 50_000, 20, func() {
+		i++
+		a.tree.ObjSearch = fmt.Sprintf("table_%05d", i)
+		tt.Frame()
+	})
+	perfNotes(t, "tree", "search-typing", "ObjSearch set directly, excludes key handling")
+}
