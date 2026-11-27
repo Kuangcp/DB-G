@@ -102,7 +102,7 @@ func (a *root) pickImportProfiles() {
 // profilesSection 渲染设置窗口里的连接档案导入/导出。
 func (a *root) profilesSection(c *ui.Context) {
 	cr := controlRadius(c)
-	ui.Text(c, locales.SettingsProfiles()).FontSize(12).TextColor(c.Theme().TextMuted)
+	ui.Text(c, locales.SettingsProfiles()).Bold()
 	ui.Row(c).Gap(6).Children(func() {
 		if ui.Button(c, locales.ProfileExportButton()).Radius(cr).Clicked() {
 			a.pickExportProfiles()

@@ -370,6 +370,32 @@ func TestSettingsTitleBarControls(t *testing.T) {
 	}
 }
 
+// clickNumberPlus 点指定数字输入框右侧的 +；同页有多个 Increase 时按输入框位置定位。
+func clickNumberPlus(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	r, ok := tt.Find(label)
+	if !ok {
+		t.Fatalf("找不到数字输入框 %q: %v", label, tt.Texts())
+	}
+	tt.ClickAt(r.X+r.W-10, r.Y+r.H/2)
+	tt.Frame()
+}
+
+// clickRestoreAtTitle 点标题行右端的「恢复默认」；同页有两个时按标题的纵向位置定位。
+func clickRestoreAtTitle(t *testing.T, tt *ui.Tester, title string) {
+	t.Helper()
+	heading, ok := tt.Find(title)
+	if !ok {
+		t.Fatalf("找不到标题 %q: %v", title, tt.Texts())
+	}
+	btn, ok := tt.Find(locales.SettingsRestoreDefaults())
+	if !ok {
+		t.Fatalf("找不到「恢复默认」: %v", tt.Texts())
+	}
+	tt.ClickAt(btn.X+btn.W/2, heading.Y+heading.H/2)
+	tt.Frame()
+}
+
 func TestResultBudgetSettingAppliesAndSaves(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.settings.ResultPrefsPath = filepath.Join(t.TempDir(), "results.json")
@@ -379,7 +405,7 @@ func TestResultBudgetSettingAppliesAndSaves(t *testing.T) {
 	if got := a.newConsole().ResultBudgetMB(); got != 8 {
 		t.Fatalf("new console budget = %d", got)
 	}
-	tt := openSettingsSection(t, a, "结果")
+	tt := openSettingsSection(t, a, locales.SettingsWorkspace())
 	for _, want := range []string{"结果大小预算", "每页行数", "MB", "恢复默认"} {
 		if !tt.HasText(want) {
 			t.Fatalf("结果分区缺少 %q: %q", want, tt.Texts())
@@ -431,14 +457,11 @@ func TestTabFontSizeAppliesAndSaves(t *testing.T) {
 func TestConsoleSaveDelaySetting(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.settings.ConsolePrefsPath = filepath.Join(t.TempDir(), "console.json")
-	tt := openSettingsSection(t, a, "控制台")
+	tt := openSettingsSection(t, a, locales.SettingsWorkspace())
 	if !tt.HasText("自动保存") {
 		t.Fatalf("控制台分区缺少自动保存说明: %q", tt.Texts())
 	}
-	if err := tt.Click("Increase"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	clickNumberPlus(t, tt, locales.SettingsSaveDelay())
 	if got := a.consoleMgr().SaveDelay; got != 6*time.Second {
 		t.Fatalf("save delay = %v, want 6s", got)
 	}
@@ -446,10 +469,7 @@ func TestConsoleSaveDelaySetting(t *testing.T) {
 	if warn != "" || prefs.SaveDelaySeconds != 6 {
 		t.Fatalf("not saved: %+v warn=%q", prefs, warn)
 	}
-	if err := tt.Click("恢复默认"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	clickRestoreAtTitle(t, tt, locales.SettingsConsoleTitle())
 	if got := a.consoleMgr().SaveDelay; got != 5*time.Second {
 		t.Fatalf("reset delay = %v, want 5s", got)
 	}
@@ -478,8 +498,8 @@ func TestSettingsNumberFieldsWideEnough(t *testing.T) {
 		label   string
 	}{
 		{locales.SettingsFonts(), locales.SettingsEditorFontSize()},
-		{locales.SettingsResults(), locales.SettingsBudget()},
-		{locales.SettingsConsole(), locales.SettingsSaveDelay()},
+		{locales.SettingsWorkspace(), locales.SettingsBudget()},
+		{locales.SettingsWorkspace(), locales.SettingsSaveDelay()},
 	}
 	for _, c := range cases {
 		tt := openSettingsSection(t, a, c.section)
@@ -489,6 +509,31 @@ func TestSettingsNumberFieldsWideEnough(t *testing.T) {
 		}
 		if rect.W < settingsNumberWidth {
 			t.Fatalf("%q 输入框宽 %v，小于 %v", c.label, rect.W, settingsNumberWidth)
+		}
+	}
+}
+
+// 设置窗口左侧导航固定 120px，所有分区标签都在这一列内可见。
+func TestSettingsNavWidth(t *testing.T) {
+	a := newConsoleRoot(t)
+	tt := ui.NewTester(a.settingsView, 720, 520)
+	tt.Frame()
+	for _, label := range []string{"外观", "语言", "字体", "工作区", "开发"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("缺少分区 %q: %v", label, tt.Texts())
+		}
+		if r.W != settingsNavWidth {
+			t.Fatalf("%q 行宽 %v，应为 %v", label, r.W, settingsNavWidth)
+		}
+	}
+	if err := tt.Click(locales.SettingsWorkspace()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	for _, title := range []string{locales.SettingsResultsTitle(), locales.SettingsConsoleTitle(), locales.SettingsProfiles()} {
+		if !tt.HasText(title) {
+			t.Fatalf("工作区分区缺少标题 %q: %v", title, tt.Texts())
 		}
 	}
 }

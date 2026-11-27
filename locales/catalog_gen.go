@@ -74,24 +74,14 @@ func (msgs Messages) SettingsFonts() string {
 	return Catalog.Format(msgs.locale, "settingsFonts", nil)
 }
 
-// SettingsResults says "Results"
+// SettingsWorkspace says "Workspace"
 // in the language the app shows.
-func SettingsResults() string { return In(i18n.Locale()).SettingsResults() }
+func SettingsWorkspace() string { return In(i18n.Locale()).SettingsWorkspace() }
 
-// SettingsResults says "Results"
+// SettingsWorkspace says "Workspace"
 // in the language of msgs.
-func (msgs Messages) SettingsResults() string {
-	return Catalog.Format(msgs.locale, "settingsResults", nil)
-}
-
-// SettingsConsole says "Console"
-// in the language the app shows.
-func SettingsConsole() string { return In(i18n.Locale()).SettingsConsole() }
-
-// SettingsConsole says "Console"
-// in the language of msgs.
-func (msgs Messages) SettingsConsole() string {
-	return Catalog.Format(msgs.locale, "settingsConsole", nil)
+func (msgs Messages) SettingsWorkspace() string {
+	return Catalog.Format(msgs.locale, "settingsWorkspace", nil)
 }
 
 // SettingsAI says "AI"

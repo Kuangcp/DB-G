@@ -25,11 +25,9 @@ func (a *root) settingsSections() []settingsSection {
 		{locales.SettingsAppearance(), a.appearanceSection},
 		{locales.SettingsLanguage(), a.languageSection},
 		{locales.SettingsFonts(), a.fontSection},
-		{locales.SettingsResults(), a.resultSection},
-		{locales.SettingsConsole(), a.consolePrefsSection},
+		{locales.SettingsWorkspace(), a.workspaceSection},
 		{locales.SettingsAI(), a.aiSection},
 		{locales.SettingsKeymap(), a.keymapSection},
-		{locales.SettingsProfiles(), a.profilesSection},
 		{locales.SettingsSync(), a.syncSection},
 		{locales.SettingsLogs(), a.logSection},
 		{locales.SettingsDev(), a.devSection},
@@ -77,6 +75,9 @@ func (a *root) setLocalePref(tag string) {
 }
 
 // settingsView 是独立设置窗口：左边分区导航，右边内容，左下角版本号。
+// settingsNavWidth 是设置窗口左侧分区导航的宽度。
+const settingsNavWidth float32 = 120
+
 func (a *root) settingsView(c *ui.Context) {
 	a.applyTheme(c)
 	sections := a.settingsSections()
@@ -89,9 +90,9 @@ func (a *root) settingsView(c *ui.Context) {
 		// 会从标题栏下方再占满整窗高度，底部 38px 被挤出窗口。
 		ui.Row(c).FillWidth().Grow(1).Gap(0).Children(func() {
 			// 左：分区导航（无按钮外观、行间分隔线、选中高亮），底部版本号。
-			ui.Column(c).Width(168).FillHeight().Children(func() {
+			ui.Column(c).Width(settingsNavWidth).FillHeight().Children(func() {
 				for i, sec := range sections {
-					row := sideNavRow(c, sec.label, nil, ui.Transparent, i == a.settings.Section)
+					row := sideNavRow(c, sec.label, nil, ui.Transparent, i == a.settings.Section).Padding(10, 10, 10, 16)
 					if row.Clicked() {
 						a.settings.Section = i
 					}
@@ -200,6 +201,15 @@ func (a *root) fontSection(c *ui.Context) {
 		a.applyFontPrefs()
 	}
 	a.settingsNoticeLine(c, "font")
+}
+
+// workspaceSection 把查询结果与控制台设置合并在「工作区」分区下，各自保留标题。
+func (a *root) workspaceSection(c *ui.Context) {
+	a.resultSection(c)
+	ui.Divider(c)
+	a.consolePrefsSection(c)
+	ui.Divider(c)
+	a.profilesSection(c)
 }
 
 // consolePrefsSection 是控制台正文自动保存设置。
