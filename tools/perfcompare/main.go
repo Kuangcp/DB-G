@@ -124,8 +124,11 @@ func compare(a, b *metrics.Report, color bool) string {
 		bc, bok := bm[k]
 		rows = append(rows,
 			row{key: k, metric: "p50", a: msCell(aok, ac.P50Ms), b: msCell(bok, bc.P50Ms), delta: pctCell(aok, ac.P50Ms, bok, bc.P50Ms), pct: pctOf(aok, ac.P50Ms, bok, bc.P50Ms)},
+			row{key: k, metric: "p90", a: msCell(aok, ac.P90Ms), b: msCell(bok, bc.P90Ms), delta: pctCell(aok, ac.P90Ms, bok, bc.P90Ms), pct: pctOf(aok, ac.P90Ms, bok, bc.P90Ms)},
 			row{key: k, metric: "p99", a: msCell(aok, ac.P99Ms), b: msCell(bok, bc.P99Ms), delta: pctCell(aok, ac.P99Ms, bok, bc.P99Ms), pct: pctOf(aok, ac.P99Ms, bok, bc.P99Ms)},
+			row{key: k, metric: "max", a: msCell(aok, ac.MaxMs), b: msCell(bok, bc.MaxMs), delta: pctCell(aok, ac.MaxMs, bok, bc.MaxMs), pct: pctOf(aok, ac.MaxMs, bok, bc.MaxMs)},
 			row{key: k, metric: "allocs", a: intCell(aok, ac.AllocsPerOp), b: intCell(bok, bc.AllocsPerOp), delta: pctCellInt(aok, ac.AllocsPerOp, bok, bc.AllocsPerOp), pct: pctOfInt(aok, ac.AllocsPerOp, bok, bc.AllocsPerOp)},
+			row{key: k, metric: "bytes", a: intCell(aok, ac.BytesPerOp), b: intCell(bok, bc.BytesPerOp), delta: pctCellInt(aok, ac.BytesPerOp, bok, bc.BytesPerOp), pct: pctOfInt(aok, ac.BytesPerOp, bok, bc.BytesPerOp)},
 		)
 	}
 	writeTable(&out, rows, color)

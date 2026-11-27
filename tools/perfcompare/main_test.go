@@ -23,6 +23,11 @@ func TestCompareMarksDeltasAndEnvMismatch(t *testing.T) {
 	if !strings.Contains(out, "CPU") {
 		t.Fatalf("env mismatch not flagged: %s", out)
 	}
+	for _, metric := range []string{"p50", "p90", "p99", "max", "allocs", "bytes"} {
+		if !strings.Contains(out, metric) {
+			t.Fatalf("metric %q missing: %s", metric, out)
+		}
+	}
 }
 
 func TestCompareHandlesMissingCase(t *testing.T) {
