@@ -11,6 +11,7 @@ make perf-diff A=old.json B=new.json
 make perf-diff A=old.json B=new.json ARGS=-c   # 变色：变化 >5% 的单元变慢标红、变快标绿
 
 # 指定输出文件（跨机拷贝、临时实验）
+# 文件名默认是本地时间：<YYYYMMDD>_<HHMMSS>_<rev>_<host>.json
 DBG_PERF_OUT=/tmp/db-g-perf.json CGO_ENABLED=0 go1.27 test ./ui -run 'Perf|FrameBudget' -p 1 -count 1 -v
 ```
 
@@ -29,7 +30,7 @@ ls -1t "${XDG_CONFIG_HOME:-$HOME/.config}/db-g.dev/perf" | head
 
 - `env`：主机名、OS/架构、CPU 核数与型号、内存、Go 版本、git 短 revision、是否脏工作区、
   mygo 版本、是否发布构建、界面语言。跨机对比前先看这里。
-- `cases[]`：每个场景一条，含 `suite/case/size/unit`、样本数、`p50Ms/p90Ms/p99Ms/maxMs`、
+- `cases[]`：每个场景一条，含 `suite/case/size/unit`、样本数、`p50Ms/p90Ms/p95Ms/p99Ms/maxMs`、
   每样本的 `allocsPerOp` 与 `bytesPerOp`（帧场景即每帧分配）、可选 `notes`。
 - 耗时单位是浮点毫秒；`unit` 为 `frame`（一帧）或 `op`（一次调用）。
 
@@ -41,8 +42,8 @@ ls -1t "${XDG_CONFIG_HOME:-$HOME/.config}/db-g.dev/perf" | head
 1. **同一台机器、同一份代码连跑两次，几个百分点的漂移是噪声。**
 2. 单机前后对比：变化 **< 10% 视为噪声**；连续两次同向变化再当信号。
    高分配/单次成本场景（大 SQL、启动）的 p50 更容易受 GC 与页缓存影响，至少跑两轮。
-   表格一个用例一行，`p50`、`p99`、`allocs` 各占一组 `A → B (Δ)` 列；`-c` 只给超过 5% 的
-   变化上色，避免几个百分点的噪声满屏颜色。
+   表格一个用例一行，`p50`、`p95`、`p99`、`allocs` 各占一组 `A → B (Δ)` 列；`-c` 只给超过
+   5% 的变化上色，避免几个百分点的噪声满屏颜色。
 3. 跨主机：先看 `perf-diff` 的 `env differs` 提示；同机的 1 分钟负载相差 0.5 以上也会提示，
    这时大 SQL / 启动这类长任务没有可比性，等机器空闲重跑。CPU / Go 版本 / `gomaxprocs` 不同就只比
    分配次数与数量级，绝对耗时仅供参考。

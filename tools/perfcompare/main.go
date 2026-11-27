@@ -84,14 +84,16 @@ type caseRow struct {
 
 type metricSpec struct {
 	name string
-	// value 返回该指标的数值，ms 表示是否按毫秒显示。
-	value func(c metrics.Case) (v float64, ms bool)
+	// value 返回该指标的数值、是否按毫秒显示，以及报告里是否有这一项
+	// （旧报告的 p95 为零值，按缺失处理）。
+	value func(c metrics.Case) (v float64, ms, known bool)
 }
 
 var metricSpecs = []metricSpec{
-	{"p50", func(c metrics.Case) (float64, bool) { return c.P50Ms, true }},
-	{"p99", func(c metrics.Case) (float64, bool) { return c.P99Ms, true }},
-	{"allocs", func(c metrics.Case) (float64, bool) { return float64(c.AllocsPerOp), false }},
+	{"p50", func(c metrics.Case) (float64, bool, bool) { return c.P50Ms, true, true }},
+	{"p95", func(c metrics.Case) (float64, bool, bool) { return c.P95Ms, true, c.P95Ms > 0 }},
+	{"p99", func(c metrics.Case) (float64, bool, bool) { return c.P99Ms, true, true }},
+	{"allocs", func(c metrics.Case) (float64, bool, bool) { return float64(c.AllocsPerOp), false, true }},
 }
 
 // compare 把两份报告按 suite/case/size 并集对齐，一个用例一行，每个指标一组 A→B 列。
@@ -140,12 +142,13 @@ func compare(a, b *metrics.Report, color bool) string {
 		bc, bok := bm[k]
 		vals := make([]metricCell, len(metricSpecs))
 		for i, spec := range metricSpecs {
-			av, ms := spec.value(ac)
-			bv, _ := spec.value(bc)
-			p := pctOf(aok, av, bok, bv)
+			av, ms, aknown := spec.value(ac)
+			bv, _, bknown := spec.value(bc)
+			avok, bvok := aok && aknown, bok && bknown
+			p := pctOf(avok, av, bvok, bv)
 			vals[i] = metricCell{
-				a:     valueCell(aok, av, ms),
-				b:     valueCell(bok, bv, ms),
+				a:     valueCell(avok, av, ms),
+				b:     valueCell(bvok, bv, ms),
 				delta: pctCell(p),
 				pct:   p,
 			}

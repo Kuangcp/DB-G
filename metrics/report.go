@@ -55,6 +55,7 @@ type Case struct {
 	Samples     int     `json:"samples"`
 	P50Ms       float64 `json:"p50Ms"`
 	P90Ms       float64 `json:"p90Ms"`
+	P95Ms       float64 `json:"p95Ms,omitempty"`
 	P99Ms       float64 `json:"p99Ms"`
 	MaxMs       float64 `json:"maxMs"`
 	AllocsPerOp int64   `json:"allocsPerOp,omitempty"`

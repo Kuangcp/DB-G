@@ -65,7 +65,7 @@ func TestEditorTypingPerf(t *testing.T) {
 	skipPerf(t)
 	for _, size := range perfSizes {
 		_, tt := newPerfEditor(t, size, 0)
-		res := perfCase(t, "editor", "typing", size, 100, func() {
+		res := perfCase(t, "editor", "typing", size, 200, func() {
 			tt.TypeKey(0, ui.KeyA, "a")
 			tt.Frame()
 		})
@@ -80,7 +80,7 @@ func TestEditorScrollPerf(t *testing.T) {
 	for _, size := range perfSizes {
 		_, tt := newPerfEditor(t, size, 0)
 		dir := float32(400)
-		res := perfCase(t, "editor", "scroll", size, 100, func() {
+		res := perfCase(t, "editor", "scroll", size, 200, func() {
 			tt.Scroll(600, 400, 0, dir)
 			dir = -dir // 来回滚动，避免一路滚到底后测到空操作
 			tt.Frame()
@@ -95,7 +95,7 @@ func TestEditorFirstFramePerf(t *testing.T) {
 	skipPerf(t)
 	for _, size := range perfSizes {
 		doc := sql.BuildSQL(size)
-		res := perfCaseSetup(t, "editor", "first-frame", size, 10, func() func() {
+		res := perfCaseSetup(t, "editor", "first-frame", size, 20, func() func() {
 			c := newCodeEditor("")
 			c.SetActive("perf", doc)
 			total := len([]rune(c.Text()))
@@ -104,7 +104,7 @@ func TestEditorFirstFramePerf(t *testing.T) {
 			return func() { tt.Frame() }
 		})
 		if size == 100_000 {
-			perfNotes(t, "editor", "first-frame", "10 fresh editors; frame only")
+			perfNotes(t, "editor", "first-frame", "20 fresh editors; frame only")
 		}
 		if lim, ok := perfBudget[size]; ok {
 			checkBudget(t, fmt.Sprintf("size=%d first-frame", size), res.P90, lim.firstFrame)
@@ -116,7 +116,7 @@ func TestEditorTypingWithCompletionsOpen(t *testing.T) {
 	skipPerf(t)
 	for _, size := range perfSizes {
 		_, tt := newPerfEditor(t, size, 2_000)
-		res := perfCase(t, "editor", "completion-open", size, 100, func() {
+		res := perfCase(t, "editor", "completion-open", size, 200, func() {
 			tt.TypeKey(0, ui.KeyA, "a")
 			tt.Frame()
 		})
@@ -131,7 +131,7 @@ func TestEditorSteadyFramePerf(t *testing.T) {
 	skipPerf(t)
 	for _, size := range perfSizes {
 		_, tt := newPerfEditor(t, size, 0)
-		res := perfCase(t, "editor", "steady-frame", size, 100, func() { tt.Frame() })
+		res := perfCase(t, "editor", "steady-frame", size, 200, func() { tt.Frame() })
 		checkBudget(t, fmt.Sprintf("size=%d steady-frame p99", size), res.P99, steadyFrameLimit)
 	}
 }

@@ -57,7 +57,7 @@ func TestObjectTreeSearchPerf(t *testing.T) {
 	tt := ui.NewTester(rootView(a), 1400, 900)
 	tt.Frame()
 	i := 0
-	perfCase(t, "tree", "search-typing", 50_000, 50, func() {
+	perfCase(t, "tree", "search-typing", 50_000, 200, func() {
 		i++
 		a.tree.ObjSearch = fmt.Sprintf("table_%05d", i)
 		tt.Frame()

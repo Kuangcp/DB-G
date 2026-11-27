@@ -38,6 +38,9 @@ func TestReportFileNameSanitizes(t *testing.T) {
 	if !strings.HasSuffix(got, "_9f3c2ab_kcp-manjaro.json") {
 		t.Fatalf("name = %q", got)
 	}
+	if _, err := time.Parse("20060102_150405", got[:15]); err != nil {
+		t.Fatalf("name should start with local YYYYMMDD_HHMMSS: %q", got)
+	}
 	got = perfFileName("a b/c", "")
 	if !strings.HasSuffix(got, "_unknown_a-b-c.json") {
 		t.Fatalf("name = %q", got)
@@ -118,7 +121,7 @@ func perfInit() {
 
 // perfResult 是一次场景采样的分位数；测试用它做预算断言。
 type perfResult struct {
-	P50, P90, P99, Max time.Duration
+	P50, P90, P95, P99, Max time.Duration
 }
 
 // perfCase 采样 samples 次「一帧」，统计耗时与每帧分配。
@@ -151,14 +154,20 @@ func perfSample(t *testing.T, suite, name, unit string, size, samples int, prepa
 	}
 	times := make([]time.Duration, samples)
 	runtime.GC()
-	// 帧场景单次分配只有几百 KB，关闭 GC 可以去掉后台标记/清扫对中位数的干扰。
 	// 计时循环里不调用 ReadMemStats：它本身会扰动下一帧的耗时（实测能把 p50 拉高一倍）。
-	// op 场景（大 SQL）单次分配可达数百 MB，保持 GC 开启。
+	// 帧场景单次分配只有几百 KB，关闭 GC 可以去掉后台标记/清扫对中位数的干扰；
+	// op 场景（大 SQL）单次分配可达数百 MB，保持 GC 开启，并在每个样本前做一次
+	// 计时外 GC，避免不同样本落在 GC 周期的不同阶段。
 	if unit == "frame" {
 		defer debug.SetGCPercent(debug.SetGCPercent(-1))
 		defer runtime.GC()
 	}
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	for i := range samples {
+		if unit == "op" {
+			runtime.GC()
+		}
 		step := prepare()
 		start := time.Now()
 		step()
@@ -181,6 +190,7 @@ func perfSample(t *testing.T, suite, name, unit string, size, samples int, prepa
 	res := perfResult{
 		P50: metrics.Median(times),
 		P90: metrics.Pct(times, 0.90),
+		P95: metrics.Pct(times, 0.95),
 		P99: metrics.Pct(times, 0.99),
 	}
 	for _, d := range times {
@@ -197,6 +207,7 @@ func perfSample(t *testing.T, suite, name, unit string, size, samples int, prepa
 			Samples:     samples,
 			P50Ms:       float64(res.P50) / float64(time.Millisecond),
 			P90Ms:       float64(res.P90) / float64(time.Millisecond),
+			P95Ms:       float64(res.P95) / float64(time.Millisecond),
 			P99Ms:       float64(res.P99) / float64(time.Millisecond),
 			MaxMs:       float64(res.Max) / float64(time.Millisecond),
 			AllocsPerOp: int64(mallocs) / int64(allocSamples),
@@ -249,7 +260,7 @@ func perfFileName(host, rev string) string {
 			b.WriteByte('-')
 		}
 	}
-	return fmt.Sprintf("%s_%s_%s.json", time.Now().UTC().Format("20060102T150405Z"), rev, b.String())
+	return fmt.Sprintf("%s_%s_%s.json", time.Now().Format("20060102_150405"), rev, b.String())
 }
 
 // perfWriteTo 把当前报告写到指定路径；没有报告时什么也不做。

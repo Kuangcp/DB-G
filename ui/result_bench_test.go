@@ -47,7 +47,7 @@ func TestResultGridFrameBudget(t *testing.T) {
 		cols = 50
 	)
 	tt := newPerfResultGrid(t, rows, cols)
-	res := perfCase(t, "result-grid", "steady-frame", rows, 50, func() { tt.Frame() })
+	res := perfCase(t, "result-grid", "steady-frame", rows, 100, func() { tt.Frame() })
 	checkBudget(t, "result-grid steady-frame p50", res.P50, 16*time.Millisecond)
 }
 
@@ -55,7 +55,7 @@ func TestResultGridScrollPerf(t *testing.T) {
 	skipPerf(t)
 	tt := newPerfResultGrid(t, 100_000, 50)
 	dir := float32(300)
-	res := perfCase(t, "result-grid", "scroll", 100_000, 50, func() {
+	res := perfCase(t, "result-grid", "scroll", 100_000, 100, func() {
 		tt.Scroll(800, 500, 0, dir)
 		dir = -dir // 来回滚动，避免滚到底后测到空操作
 		tt.Frame()
