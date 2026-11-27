@@ -8,6 +8,7 @@
 ```bash
 make perf                          # 开发构建，报告写到 <AppConfigDir>/perf/
 make perf-diff A=old.json B=new.json
+make perf-diff A=old.json B=new.json ARGS=-c   # 变色：变化 >5% 的单元变慢标红、变快标绿
 
 # 指定输出文件（跨机拷贝、临时实验）
 DBG_PERF_OUT=/tmp/db-g-perf.json CGO_ENABLED=0 go1.27 test ./ui -run 'Perf|FrameBudget' -p 1 -count 1 -v
@@ -39,6 +40,8 @@ ls -1t "${XDG_CONFIG_HOME:-$HOME/.config}/db-g.dev/perf" | head
 
 1. **同一台机器、同一份代码连跑两次，几个百分点的漂移是噪声。**
 2. 单机前后对比：变化 **< 10% 视为噪声**；连续两次同向变化再当信号。
+   表格按用例列出 `p50`、`p99`、`allocs` 三组 A / B / 变化率；`-c` 只给超过 5% 的变化上色，
+   避免几个百分点的噪声满屏颜色。
 3. 跨主机：先看 `perf-diff` 的 `env differs` 提示。CPU / Go 版本 / `gomaxprocs` 不同就只比
    分配次数与数量级，绝对耗时仅供参考。
 4. p99 与 max 一起看：30 个样本时 p99 接近最大值，主要用来抓偶发长尾。

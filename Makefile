@@ -84,6 +84,6 @@ ci: gofmt-check gen-check vet i18n-check test-short
 perf:
 	CGO_ENABLED=0 DBG_PERF=1 $(GO) test ./ui -run 'Perf|FrameBudget' -p 1 -count 1 -v
 
-# 并排对比两份报告：make perf-diff A=旧.json B=新.json
+# 并排对比两份报告：make perf-diff A=旧.json B=新.json [ARGS=-c]
 perf-diff:
-	CGO_ENABLED=0 $(GO) run ./tools/perfcompare "$(A)" "$(B)"
+	CGO_ENABLED=0 $(GO) run ./tools/perfcompare "$(A)" "$(B)" $(ARGS)
