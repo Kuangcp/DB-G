@@ -1,4 +1,4 @@
-.PHONY: run build release localRelease install test test-short vet gofmt-check gen-check icons i18n-status i18n-check ci
+.PHONY: run build release localRelease install test test-short vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff
 
 # 本机工具链默认 go1.27；CI 用 setup-go 的 go
 GO ?= go1.27
@@ -79,3 +79,11 @@ icons:
 
 # 本地与 CI 共用的验证入口（CI 传 GO=go）。
 ci: gofmt-check gen-check vet i18n-check test-short
+
+# 无头性能体检：跑全部基准（含 5 万对象树与 12MB SQL），报告写到 <AppConfigDir>/perf/。
+perf:
+	CGO_ENABLED=0 DBG_PERF=1 $(GO) test ./ui -run 'Perf|FrameBudget' -p 1 -count 1 -v
+
+# 并排对比两份报告：make perf-diff A=旧.json B=新.json
+perf-diff:
+	CGO_ENABLED=0 $(GO) run ./tools/perfcompare "$(A)" "$(B)"
