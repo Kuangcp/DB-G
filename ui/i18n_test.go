@@ -17,7 +17,10 @@ func TestMain(m *testing.M) {
 	if os.Getenv("MYGO_LOCALE") == "" {
 		_ = os.Setenv("MYGO_LOCALE", "zh-Hans")
 	}
-	os.Exit(m.Run())
+	perfInit()
+	code := m.Run()
+	perfWrite()
+	os.Exit(code)
 }
 
 func TestI18nCatalogChinese(t *testing.T) {
