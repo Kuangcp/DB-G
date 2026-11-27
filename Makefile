@@ -80,9 +80,15 @@ icons:
 # 本地与 CI 共用的验证入口（CI 传 GO=go）。
 ci: gofmt-check gen-check vet i18n-check test-short
 
-# 无头性能体检：跑全部基准（含 5 万对象树与 12MB SQL），报告写到 <AppConfigDir>/perf/。
+# 无头性能体检：绑定 4 个逻辑 CPU 跑 PERF_ROUNDS 轮，报告写 <AppConfigDir>/perf/。
+# 每轮的分位数取中位数后合并，约 3 分钟；perf 目标仅支持 Linux（需要 taskset）。
+# 不用单核：大 SQL 的 op 场景有 GC 并行，单核会把 GC 串行化并放大波动。
+PERF_CPUS ?= 0-3
+PERF_GOMAXPROCS ?= 4
+PERF_ROUNDS ?= 3
 perf:
-	CGO_ENABLED=0 DBG_PERF=1 $(GO) test ./ui -run 'Perf|FrameBudget' -p 1 -count 1 -v
+	@command -v taskset >/dev/null 2>&1 || { echo "perf 需要 taskset（Linux）"; exit 1; }
+	CGO_ENABLED=0 DBG_PERF=1 GOMAXPROCS=$(PERF_GOMAXPROCS) taskset -c $(PERF_CPUS) $(GO) test ./ui -run 'Perf|FrameBudget' -p 1 -count $(PERF_ROUNDS) -v
 
 # 并排对比两份报告：make perf-diff A=旧.json B=新.json [ARGS=-c]
 perf-diff:

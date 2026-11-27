@@ -53,6 +53,7 @@ type Case struct {
 	Size        int     `json:"size,omitempty"`
 	Unit        string  `json:"unit"`
 	Samples     int     `json:"samples"`
+	Rounds      int     `json:"rounds,omitempty"`
 	P50Ms       float64 `json:"p50Ms"`
 	P90Ms       float64 `json:"p90Ms"`
 	P95Ms       float64 `json:"p95Ms,omitempty"`

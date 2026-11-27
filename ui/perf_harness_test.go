@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -263,11 +264,74 @@ func perfFileName(host, rev string) string {
 	return fmt.Sprintf("%s_%s_%s.json", time.Now().Format("20060102_150405"), rev, b.String())
 }
 
+// perfAggregateCases 把 -count=N 重复跑出的同名用例合并成一条：
+// 各分位数与分配取 N 轮的中位数，Samples 累加，Rounds 记录轮数。
+// 单轮结果原样保留；保留用例首次出现的顺序。
+func perfAggregateCases() {
+	if perfReport == nil || len(perfReport.Cases) == 0 {
+		return
+	}
+	type key struct {
+		suite, name string
+		size        int
+	}
+	groups := map[key][]metrics.Case{}
+	order := make([]key, 0, len(perfReport.Cases))
+	for _, c := range perfReport.Cases {
+		k := key{c.Suite, c.Case, c.Size}
+		if _, ok := groups[k]; !ok {
+			order = append(order, k)
+		}
+		groups[k] = append(groups[k], c)
+	}
+	if len(order) == len(perfReport.Cases) {
+		return // 单轮，无需合并
+	}
+	merged := make([]metrics.Case, 0, len(order))
+	for _, k := range order {
+		cs := groups[k]
+		out := cs[len(cs)-1] // Unit、Notes 等元信息取最后一轮
+		out.Samples = 0
+		out.Rounds = len(cs)
+		for _, c := range cs {
+			out.Samples += c.Samples
+		}
+		out.P50Ms = medianFloat(cs, func(c metrics.Case) float64 { return c.P50Ms })
+		out.P90Ms = medianFloat(cs, func(c metrics.Case) float64 { return c.P90Ms })
+		out.P95Ms = medianFloat(cs, func(c metrics.Case) float64 { return c.P95Ms })
+		out.P99Ms = medianFloat(cs, func(c metrics.Case) float64 { return c.P99Ms })
+		out.MaxMs = medianFloat(cs, func(c metrics.Case) float64 { return c.MaxMs })
+		out.AllocsPerOp = medianInt(cs, func(c metrics.Case) int64 { return c.AllocsPerOp })
+		out.BytesPerOp = medianInt(cs, func(c metrics.Case) int64 { return c.BytesPerOp })
+		merged = append(merged, out)
+	}
+	perfReport.Cases = merged
+}
+
+func medianFloat(cs []metrics.Case, get func(metrics.Case) float64) float64 {
+	vals := make([]float64, len(cs))
+	for i, c := range cs {
+		vals[i] = get(c)
+	}
+	slices.Sort(vals)
+	return vals[len(vals)/2]
+}
+
+func medianInt(cs []metrics.Case, get func(metrics.Case) int64) int64 {
+	vals := make([]int64, len(cs))
+	for i, c := range cs {
+		vals[i] = get(c)
+	}
+	slices.Sort(vals)
+	return vals[len(vals)/2]
+}
+
 // perfWriteTo 把当前报告写到指定路径；没有报告时什么也不做。
 func perfWriteTo(path string) error {
 	if perfReport == nil {
 		return nil
 	}
+	perfAggregateCases()
 	perfReport.Finish()
 	return perfReport.WriteJSON(path)
 }
@@ -325,5 +389,33 @@ func TestCheckBudgetUsesErrorf(t *testing.T) {
 	checkBudget(rec, "x", 20*time.Millisecond, 10*time.Millisecond)
 	if rec.failed != 1 {
 		t.Fatalf("failed = %d, want 1", rec.failed)
+	}
+}
+
+func TestAggregateCasesUsesMedianAcrossRounds(t *testing.T) {
+	old := perfReport
+	perfReport = metrics.NewReport("headless")
+	t.Cleanup(func() { perfReport = old })
+
+	for _, p := range []float64{1, 3, 2} {
+		perfReport.Add(metrics.Case{
+			Suite: "editor", Case: "typing", Size: 3000, Unit: "frame", Samples: 10,
+			P50Ms: p, P95Ms: p * 2, P99Ms: p * 3, MaxMs: p * 4,
+			AllocsPerOp: int64(p * 10), BytesPerOp: int64(p * 100),
+		})
+	}
+	perfAggregateCases()
+	if len(perfReport.Cases) != 1 {
+		t.Fatalf("cases = %d", len(perfReport.Cases))
+	}
+	got := perfReport.Cases[0]
+	if got.Rounds != 3 || got.Samples != 30 {
+		t.Fatalf("rounds/samples = %d/%d", got.Rounds, got.Samples)
+	}
+	if got.P50Ms != 2 || got.P95Ms != 4 || got.P99Ms != 6 || got.MaxMs != 8 {
+		t.Fatalf("percentiles = %+v", got)
+	}
+	if got.AllocsPerOp != 20 || got.BytesPerOp != 200 {
+		t.Fatalf("allocs = %d/%d", got.AllocsPerOp, got.BytesPerOp)
 	}
 }
