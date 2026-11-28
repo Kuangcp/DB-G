@@ -205,10 +205,14 @@ development builds (`make run` / `make install`, without the `releaseBuild` mark
 - [x] Releases and auto-updates: pushing a `v*` tag builds Linux/Windows in GitHub Actions, signs update
       archives and publishes a Release; the app ships mygo's native update window, checks automatically,
       verifies signatures, and applies the update on next launch
-- [x] Settings window: left/right layout (Appearance / Fonts / Shortcuts / Connection profiles / Logs / Developer),
-      version in the bottom-left corner; separate fonts (family and size) for the editor, the result area, and
-      the rest of the UI, with live previews, saved to `~/.config/db-g/fonts.json` (old `editor.json` migrates)
-- [ ] M7: editor formatting (completion is done: keywords/tables/columns)
+- [x] Settings window: left/right layout
+      (Appearance / Language / Fonts / Workspace / AI / Shortcuts / Sync / Debug), version in the
+      bottom-left corner; Workspace groups results, console autosave and connection profiles, while
+      Debug appends the log entry point and developer tools; separate fonts (family and size) for the
+      editor, results, console tabs and the rest of the UI, applied immediately and saved to
+      `~/.config/db-g/fonts.json` (old `editor.json` migrates)
+- [ ] M7: editor formatting quality (conservative formatting already works; indentation and clause
+      wrapping for complex CTEs/subqueries remain, tracked as P6)
 
 ## Build and test
 
@@ -222,5 +226,7 @@ $GO tool mygo vet .         # UI lifecycle checks
 make release                # builds Windows / Linux release binaries into dist/ (version from the git tag)
 ```
 
-"Settings" in the top bar opens a separate singleton settings window: editor info (lines/bytes/version) and
-3k/12k/100k demo presets (written to the active console and saved immediately, for performance testing).
+"Settings" in the top bar opens a separate singleton settings window. Developer tools live at the end of
+the Debug section: editor info (lines/bytes/version) and the 3k/12k/100k demo presets (written to the
+active console and saved immediately, for performance testing); the log directory and its open button
+sit above them.

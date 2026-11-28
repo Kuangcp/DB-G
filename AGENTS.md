@@ -1,7 +1,8 @@
 # db-g 开发约定（AGENTS.md）
 
 本文件对后续所有 agent/开发者生效。与 `Readme.md`、`docs/superpowers/specs/*` 冲突时以本文件为准：
-**功能清单看 `Readme.md`，接下来做什么看 `docs/superpowers/specs/2026-11-05-db-g-roadmap-v2-design.md`，
+**功能清单看 `Readme.md`，接下来做什么看 `Roadmap.md`（v2 设计稿
+`docs/superpowers/specs/2026-11-05-db-g-roadmap-v2-design.md` 作为历史决策记录），
 怎么写看这里。**
 
 db-g 是 Go + [mygo](https://github.com/egoist/mygo) 的数据库客户端，对标 db-k（Kotlin + Compose Desktop）。
