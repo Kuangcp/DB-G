@@ -27,8 +27,8 @@ func openSettingsSection(t *testing.T, a *root, label string) *ui.Tester {
 
 func TestSettingsViewShowsPerformanceControls(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := openSettingsSection(t, a, "开发")
-	for _, want := range []string{"编辑器性能", "行数=", "3k", "12k", "100k", "刷新"} {
+	tt := openSettingsSection(t, a, "调试")
+	for _, want := range []string{locales.SettingsDevPerf(), "行数=", "3k", "12k", "100k", "刷新"} {
 		if !tt.HasText(want) {
 			t.Fatalf("settings view missing %q: %q", want, tt.Texts())
 		}
@@ -62,7 +62,7 @@ func TestSettingsPresetWritesActiveConsole(t *testing.T) {
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate")
 	}
-	tt := openSettingsSection(t, a, "开发")
+	tt := openSettingsSection(t, a, "调试")
 	if err := tt.Click("3k"); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestSettingsPresetWritesActiveConsole(t *testing.T) {
 func TestSettingsPresetNeedsActiveConsole(t *testing.T) {
 	a := newConsoleRoot(t)
 	before := a.activeText()
-	tt := openSettingsSection(t, a, "开发")
+	tt := openSettingsSection(t, a, "调试")
 	_ = tt.Click("12k")
 	if got := a.activeText(); got != before {
 		t.Fatalf("preset must do nothing without an active console: %d runes", len([]rune(got)))
@@ -151,7 +151,7 @@ func TestSettingsButtonOpensSingletonWindow(t *testing.T) {
 
 func TestSettingsHasRefreshCompletionsButton(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := openSettingsSection(t, a, "开发")
+	tt := openSettingsSection(t, a, "调试")
 	if !tt.HasText("刷新补全缓存") {
 		t.Fatalf("refresh completions button missing: %q", tt.Texts())
 	}
@@ -160,24 +160,27 @@ func TestSettingsHasRefreshCompletionsButton(t *testing.T) {
 func TestSettingsShowsLogPath(t *testing.T) {
 	a := newConsoleRoot(t)
 	dir := initTestLogs(t)
-	tt := openSettingsSection(t, a, "日志")
+	tt := openSettingsSection(t, a, "调试")
 	if !tt.HasText(dir) {
 		t.Fatalf("settings must show the log dir %q: %q", dir, tt.Texts())
 	}
 	if !tt.HasText("打开日志目录") {
 		t.Fatalf("open-log button missing: %q", tt.Texts())
 	}
+	if !tt.HasText(locales.SettingsDevPerf()) || !tt.HasText("3k") {
+		t.Fatalf("developer tools must be appended to the debug section: %q", tt.Texts())
+	}
 }
 
 // 设置窗口是左右布局：左侧导航切换右侧内容。
 func TestSettingsSectionsSwitch(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := openSettingsSection(t, a, "日志")
+	tt := openSettingsSection(t, a, "调试")
 	if !tt.HasText("打开日志目录") {
-		t.Fatalf("日志分区内容缺失: %q", tt.Texts())
+		t.Fatalf("调试分区内容缺失: %q", tt.Texts())
 	}
 	if tt.HasText("字号") {
-		t.Fatalf("日志分区不该显示编辑器的字号: %q", tt.Texts())
+		t.Fatalf("调试分区不该显示编辑器的字号: %q", tt.Texts())
 	}
 	// 再切回字体
 	if err := tt.Click("字体"); err != nil {
@@ -518,7 +521,7 @@ func TestSettingsNavWidth(t *testing.T) {
 	a := newConsoleRoot(t)
 	tt := ui.NewTester(a.settingsView, 720, 520)
 	tt.Frame()
-	for _, label := range []string{"外观", "语言", "字体", "工作区", "开发"} {
+	for _, label := range []string{"外观", "语言", "字体", "工作区", "调试"} {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("缺少分区 %q: %v", label, tt.Texts())

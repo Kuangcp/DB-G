@@ -29,8 +29,7 @@ func (a *root) settingsSections() []settingsSection {
 		{locales.SettingsAI(), a.aiSection},
 		{locales.SettingsKeymap(), a.keymapSection},
 		{locales.SettingsSync(), a.syncSection},
-		{locales.SettingsLogs(), a.logSection},
-		{locales.SettingsDev(), a.devSection},
+		{locales.SettingsDebug(), a.debugSection},
 	}
 }
 
@@ -317,10 +316,17 @@ func (a *root) setResultPrefs(p app.ResultPrefs) {
 	a.updateSettingsWindow()
 }
 
-// logSection 显示日志目录与打开入口。
-func (a *root) logSection(c *ui.Context) {
+// debugSection 把日志入口与开发用的编辑器性能面板合并在「调试」分区下，各自保留标题。
+func (a *root) debugSection(c *ui.Context) {
+	a.logGroup(c)
+	ui.Divider(c)
+	a.devSection(c)
+}
+
+// logGroup 显示日志目录与打开入口。
+func (a *root) logGroup(c *ui.Context) {
 	cr := controlRadius(c)
-	ui.Text(c, locales.SettingsLogTitle()).Bold()
+	ui.Text(c, locales.SettingsDebugTitle()).Bold()
 	ui.Text(c, locales.SettingsLogHint()).FontSize(12).
 		TextColor(c.Theme().TextMuted)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {

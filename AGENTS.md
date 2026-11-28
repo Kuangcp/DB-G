@@ -195,8 +195,8 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 
 左右布局：左侧分区导航 + 右侧内容 + 左下角版本号（`app.Version()`，`db-g -version` 也能看）。
 
-- 分区在 `ui/settings.go` 的 `settingsSections()`：外观 / 语言 / 字体 / 结果 / 控制台 / AI / 快捷键 /
-  连接档案 / 同步 / 日志 / 开发。新增一个分区 = 加一行 `{标签, 构建函数}`，右侧内容自动可滚；
+- 分区在 `ui/settings.go` 的 `settingsSections()`：外观 / 语言 / 字体 / 工作区 / AI / 快捷键 /
+  连接档案 / 同步 / 调试（日志入口 + 开发工具）。新增一个分区 = 加一行 `{标签, 构建函数}`，右侧内容自动可滚；
   标签取 `locales.Settings*()`。
 - 导航行用 `ui/navrow.go` 的 `sideNavRow()`：无按钮外观、行底 1px 分隔线、选中 accent 浅底 +
   加粗。连接弹窗左侧的数据源列表用的是同一个（`connKindRow`），新增侧边列表照这个来。

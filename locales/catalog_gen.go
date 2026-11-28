@@ -124,24 +124,14 @@ func (msgs Messages) SettingsSync() string {
 	return Catalog.Format(msgs.locale, "settingsSync", nil)
 }
 
-// SettingsLogs says "Logs"
+// SettingsDebug says "Debug"
 // in the language the app shows.
-func SettingsLogs() string { return In(i18n.Locale()).SettingsLogs() }
+func SettingsDebug() string { return In(i18n.Locale()).SettingsDebug() }
 
-// SettingsLogs says "Logs"
+// SettingsDebug says "Debug"
 // in the language of msgs.
-func (msgs Messages) SettingsLogs() string {
-	return Catalog.Format(msgs.locale, "settingsLogs", nil)
-}
-
-// SettingsDev says "Developer"
-// in the language the app shows.
-func SettingsDev() string { return In(i18n.Locale()).SettingsDev() }
-
-// SettingsDev says "Developer"
-// in the language of msgs.
-func (msgs Messages) SettingsDev() string {
-	return Catalog.Format(msgs.locale, "settingsDev", nil)
+func (msgs Messages) SettingsDebug() string {
+	return Catalog.Format(msgs.locale, "settingsDebug", nil)
 }
 
 // LanguageTitle says "Language"
@@ -3730,14 +3720,14 @@ func (msgs Messages) SettingsRowsPerPageValue(n int, min int, max int) string {
 	return Catalog.Format(msgs.locale, "settingsRowsPerPageValue", map[string]any{"n": n, "min": min, "max": max})
 }
 
-// SettingsLogTitle says "Logs"
+// SettingsDebugTitle says "Debug"
 // in the language the app shows.
-func SettingsLogTitle() string { return In(i18n.Locale()).SettingsLogTitle() }
+func SettingsDebugTitle() string { return In(i18n.Locale()).SettingsDebugTitle() }
 
-// SettingsLogTitle says "Logs"
+// SettingsDebugTitle says "Debug"
 // in the language of msgs.
-func (msgs Messages) SettingsLogTitle() string {
-	return Catalog.Format(msgs.locale, "settingsLogTitle", nil)
+func (msgs Messages) SettingsDebugTitle() string {
+	return Catalog.Format(msgs.locale, "settingsDebugTitle", nil)
 }
 
 // SettingsLogHint says "One plain-text file per launch (time / level / tag / message)."
@@ -3760,11 +3750,11 @@ func (msgs Messages) SettingsOpenLogFolder() string {
 	return Catalog.Format(msgs.locale, "settingsOpenLogFolder", nil)
 }
 
-// SettingsDevPerf says "Editor Performance (dev)"
+// SettingsDevPerf says "Developer Tools"
 // in the language the app shows.
 func SettingsDevPerf() string { return In(i18n.Locale()).SettingsDevPerf() }
 
-// SettingsDevPerf says "Editor Performance (dev)"
+// SettingsDevPerf says "Developer Tools"
 // in the language of msgs.
 func (msgs Messages) SettingsDevPerf() string {
 	return Catalog.Format(msgs.locale, "settingsDevPerf", nil)
