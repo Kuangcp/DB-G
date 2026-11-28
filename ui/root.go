@@ -18,32 +18,34 @@ import (
 )
 
 type root struct {
-	code            *codeEditor
-	stmtOKColor     ui.Color // 执行成功圆点（主题 Success）
-	stmtErrColor    ui.Color // 执行失败圆点（主题 Danger）
-	stmtRunColor    ui.Color // 执行中圆点（主题 Accent）
-	ai              aiState
-	con             *app.Console
-	win             *mygo.Window
-	grid            *gridState   // 当前展示的网格（控制台或表视图）
-	resultClickMods ui.Modifiers // 结果表格最近一次指针按下/抬起时的修饰键
-	pointerDouble   bool         // 最近一次指针事件是否是双击的第二次按下
-	editorPercent   float32      // 编辑器占上下的百分比（结果区在下方）
-	resultsHidden   bool         // Alt+D 临时隐藏结果区
-	sidebarHidden   bool         // 临时隐藏左侧数据源面板（纯瞬态）
-	selConn         app.ConnProfile
-	selObj          engine.DBObject
-	hasSelObj       bool
-	sidebarWidth    float32
-	store           *app.ConnStore
-	toasts          toastState
-	connForm        connFormState // 新建/编辑连接弹窗
-	connProto       int           // ClickHouse 协议：0 native / 1 http / 2 https
-	settings        settingsState // 设置窗口与全部偏好
-	gitSync         syncState     // Git 同步：配置、密钥弹窗、发现项
-	tree            treeState
-	deferred        []func()      // 下一帧帧首执行的动作（FIFO）
-	modals          modalRegistry // 每帧按顺序询问的弹窗
+	code               *codeEditor
+	stmtOKColor        ui.Color // 执行成功圆点（主题 Success）
+	stmtErrColor       ui.Color // 执行失败圆点（主题 Danger）
+	stmtRunColor       ui.Color // 执行中圆点（主题 Accent）
+	ai                 aiState
+	con                *app.Console
+	win                *mygo.Window
+	grid               *gridState   // 当前展示的网格（控制台或表视图）
+	resultClickMods    ui.Modifiers // 结果表格最近一次指针按下/抬起时的修饰键
+	pointerDouble      bool         // 最近一次指针事件是否是双击的第二次按下
+	editorPercent      float32      // 编辑器占上下的百分比（结果区在下方）
+	resultsHidden      bool         // Alt+D 临时隐藏结果区
+	resultsMaximized   bool         // 结果区临时占满控制台区域（盖住编辑器）
+	resultsIntroHidden bool         // 启动时默认隐藏结果区，首次执行后自动让位
+	sidebarHidden      bool         // 临时隐藏左侧数据源面板（纯瞬态）
+	selConn            app.ConnProfile
+	selObj             engine.DBObject
+	hasSelObj          bool
+	sidebarWidth       float32
+	store              *app.ConnStore
+	toasts             toastState
+	connForm           connFormState // 新建/编辑连接弹窗
+	connProto          int           // ClickHouse 协议：0 native / 1 http / 2 https
+	settings           settingsState // 设置窗口与全部偏好
+	gitSync            syncState     // Git 同步：配置、密钥弹窗、发现项
+	tree               treeState
+	deferred           []func()      // 下一帧帧首执行的动作（FIFO）
+	modals             modalRegistry // 每帧按顺序询问的弹窗
 
 	appIconPNG []byte       // 窗口图标；自举安装时写入图标目录
 	install    installState // 自举安装/升级（仅发布构建）
@@ -243,6 +245,8 @@ func newRootWithStore(storePath string) *root {
 		r.install.Need = app.CheckInstall()
 	}
 	ws, _ := r.session.Mgr.ActiveWorkspace()
+	// 启动时还没有连接、也没有结果：先收起查询结果区，首次执行语句时再自动展开。
+	r.resultsHidden, r.resultsIntroHidden = true, true
 	app.LogInfo("startup", "session restored", "consoles", len(r.session.Mgr.Open()), "workspace", ws.Name, "conn_warning", r.store.Warning())
 	return r
 }
@@ -709,6 +713,8 @@ func (a *root) view(c *ui.Context) {
 						}
 						if a.resultsHidden {
 							ui.Column(c).Grow(1).Children(editor)
+						} else if a.resultsMaximized {
+							a.resultPane(c)
 						} else {
 							ui.SplitVerticalPercent(c, &a.editorPercent, editor, func() {
 								a.resultPane(c)
@@ -716,6 +722,9 @@ func (a *root) view(c *ui.Context) {
 						}
 						// 状态栏贴在主窗口底部：结果区隐藏、执行计划或结果很高时都不会被挤掉。
 						a.resultFooter(c)
+						if a.resultsHidden {
+							a.resultRestoreButton(c)
+						}
 					})
 				})
 			}

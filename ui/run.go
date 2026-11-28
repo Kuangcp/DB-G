@@ -298,6 +298,10 @@ func (a *root) startRuns(ranges []app.SQLStatement) {
 	if len(ranges) == 0 {
 		return
 	}
+	if a.resultsIntroHidden {
+		a.resultsIntroHidden = false
+		a.resultsHidden = false
+	}
 	a.resetStmtRuns(ranges)
 	a.startStmt(a.tabs.ActiveStmt) // 跳过左侧已钉住的结果
 }

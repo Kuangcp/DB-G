@@ -177,6 +177,35 @@ func (a *root) resultPane(c *ui.Context) {
 	})
 }
 
+// resultRestoreButton 是结果区隐藏后停在右下角的悬浮入口；图标与工具栏里的
+// 「隐藏结果区」一致，点击把结果区恢复为普通分屏。
+func (a *root) resultRestoreButton(c *ui.Context) {
+	ui.Row(c).Absolute().Right(12).Bottom(resultFooterHeight + 8).Children(func() {
+		if iconButtonPlain(c, iconPanelClose, locales.ResultShow(), ui.Transparent).Clicked() {
+			a.resultsHidden = false
+			a.resultsMaximized = false
+			a.resultsIntroHidden = false
+		}
+	})
+}
+
+// resultDockButtons 是结果区工具栏最右侧的两个按钮：最大化/还原结果区、
+// 隐藏结果区。隐藏后的悬浮入口复用同一个隐藏图标。
+func (a *root) resultDockButtons(c *ui.Context) {
+	icon, label := iconMaximize, locales.ResultMaximize()
+	if a.resultsMaximized {
+		icon, label = iconMinimize, locales.ResultRestore()
+	}
+	if iconButtonPlain(c, icon, label, ui.Transparent).Clicked() {
+		a.resultsMaximized = !a.resultsMaximized
+	}
+	if iconButtonPlain(c, iconPanelClose, locales.ResultHide(), ui.Transparent).Clicked() {
+		a.resultsHidden = true
+		a.resultsMaximized = false
+		a.resultsIntroHidden = false
+	}
+}
+
 // 结果网格的列宽：按值自适应，带下限与硬上限。
 const (
 	rowHeaderWidth = 56  // 行号列固定宽
@@ -580,6 +609,8 @@ func (a *root) gridTable(c *ui.Context, r *engine.QueryResult, mode int) {
 			if n := len(a.grid.view.filters); n > 0 {
 				ui.Text(c, locales.FilterColumns(n)).FontSize(12).TextColor(c.Theme().TextMuted)
 			}
+			ui.Spacer(c)
+			a.resultDockButtons(c)
 		})
 	}
 

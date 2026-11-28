@@ -98,7 +98,13 @@ func (a *root) runKeyAction(c *ui.Context, id string) {
 	case "nextConsole":
 		a.switchToRecentConsole()
 	case "toggleResults":
-		a.resultsHidden = !a.resultsHidden
+		a.resultsIntroHidden = false
+		if a.resultsHidden {
+			a.resultsHidden = false
+		} else {
+			a.resultsHidden = true
+			a.resultsMaximized = false
+		}
 	case "viewDDL":
 		// 光标处的标识符优先（控制台里写 select * from t 时用光标查 t），
 		// 光标不在词上时才用左侧树选中的对象。

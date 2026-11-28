@@ -2254,6 +2254,46 @@ func (msgs Messages) ResultActions() string {
 	return Catalog.Format(msgs.locale, "resultActions", nil)
 }
 
+// ResultMaximize says "Maximize Results"
+// in the language the app shows.
+func ResultMaximize() string { return In(i18n.Locale()).ResultMaximize() }
+
+// ResultMaximize says "Maximize Results"
+// in the language of msgs.
+func (msgs Messages) ResultMaximize() string {
+	return Catalog.Format(msgs.locale, "resultMaximize", nil)
+}
+
+// ResultRestore says "Restore Results"
+// in the language the app shows.
+func ResultRestore() string { return In(i18n.Locale()).ResultRestore() }
+
+// ResultRestore says "Restore Results"
+// in the language of msgs.
+func (msgs Messages) ResultRestore() string {
+	return Catalog.Format(msgs.locale, "resultRestore", nil)
+}
+
+// ResultHide says "Hide Results"
+// in the language the app shows.
+func ResultHide() string { return In(i18n.Locale()).ResultHide() }
+
+// ResultHide says "Hide Results"
+// in the language of msgs.
+func (msgs Messages) ResultHide() string {
+	return Catalog.Format(msgs.locale, "resultHide", nil)
+}
+
+// ResultShow says "Show Results"
+// in the language the app shows.
+func ResultShow() string { return In(i18n.Locale()).ResultShow() }
+
+// ResultShow says "Show Results"
+// in the language of msgs.
+func (msgs Messages) ResultShow() string {
+	return Catalog.Format(msgs.locale, "resultShow", nil)
+}
+
 // ExportMenu says "Export…"
 // in the language the app shows.
 func ExportMenu() string { return In(i18n.Locale()).ExportMenu() }

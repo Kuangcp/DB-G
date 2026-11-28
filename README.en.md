@@ -122,6 +122,10 @@ development builds (`make run` / `make install`, without the `releaseBuild` mark
       **Pin results**: the pin button keeps a query result as the leftmost result tab (query results only,
       up to 10); pinned tabs stay on the left across new runs while new results append to the right; each console
       keeps its own pins, which are in-memory and disappear on restart;
+      **results visibility**: the toolbar's rightmost buttons maximize the results over the editor (and
+      restore them) or hide the pane (`Alt+D` does the same); while hidden, a borderless floating button
+      with the same hide icon sits in the bottom-right corner and brings the results back; on startup
+      (no connection, no result) the pane starts hidden and opens automatically on the first execution;
       **SQL history** (one `history/<connectionID>.jsonl` per data source, capped at 5000 entries with a lazy
       6000→5000 trim; the panel shows the latest 100 with insert/copy, the full file is linked in its title);
       **object tree**: double-click inserts a preview SQL statement (reuses an existing console for that data source and appends a semicolon-terminated `SELECT ... LIMIT 200`; creates one only when none exists; never runs it automatically), right-click for DDL (read-only SQL editor: conservative

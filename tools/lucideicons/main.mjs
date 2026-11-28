@@ -58,6 +58,9 @@ const icons = {
   iconView:        "view",
   iconIndex:       "list-ordered",
   iconSidebar:      "panel-left",
+  iconPanelClose:   "panel-bottom-close",
+  iconMaximize:     "maximize",
+  iconMinimize:     "minimize",
 };
 
 // loadIcon 读一个图标的 __iconData；别名文件（只有 re-export）跟着跳过去。

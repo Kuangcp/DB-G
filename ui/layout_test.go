@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -68,6 +69,146 @@ func TestAltDTogglesResults(t *testing.T) {
 	tt.Frame()
 	if a.resultsHidden || !tt.HasText("alice") {
 		t.Fatalf("Alt+D again should show the results: hidden=%v", a.resultsHidden)
+	}
+}
+
+// 启动时（没有连接、没有结果）结果区默认收起；第一次执行语句时自动展开。
+func TestResultsHiddenOnStartupUntilFirstRun(t *testing.T) {
+	storePath := filepath.Join(t.TempDir(), "connections.json")
+	a := newRootWithStore(storePath)
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt.Frame()
+	if !a.resultsHidden || !a.resultsIntroHidden {
+		t.Fatalf("startup should hide the results: hidden=%v intro=%v", a.resultsHidden, a.resultsIntroHidden)
+	}
+	if _, ok := tt.Find(locales.TopEditor()); !ok {
+		t.Fatalf("editor should occupy the pane: %q", tt.Texts())
+	}
+	if !tt.HasText(locales.ResultShow()) {
+		t.Fatalf("floating restore button missing: %q", tt.Texts())
+	}
+
+	prof := seedConsoleConn(t, a, "本地")
+	if err := a.openConn(prof); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := a.consoleMgr().Create(prof.ID, "首次")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate console")
+	}
+	a.setActiveText("SELECT 1")
+	a.setSelection(0, len([]rune("SELECT 1")))
+	tt.Frame()
+	a.runSQL()
+	for range 200 {
+		if rt := a.currentRuntime(); rt.Result() != nil || rt.Err() != "" {
+			break
+		}
+		tt.Frame()
+	}
+	tt.Frame()
+	if rt := a.currentRuntime(); rt.Result() == nil && rt.Err() == "" {
+		t.Fatal("timeout waiting for result")
+	}
+	if a.resultsHidden || a.resultsIntroHidden {
+		t.Fatalf("first run should reveal the results: hidden=%v intro=%v", a.resultsHidden, a.resultsIntroHidden)
+	}
+	if !tt.HasText("1") {
+		t.Fatalf("query result missing: %q", tt.Texts())
+	}
+}
+
+// 结果区工具栏最右侧：最大化盖住编辑器、还原，以及隐藏后的悬浮恢复入口。
+func TestResultDockMaximizeRestoreAndHide(t *testing.T) {
+	a := newTestRoot()
+	a.con.SetOutcome(&engine.QueryResult{
+		IsQuery: true,
+		Columns: []string{"v"},
+		Rows:    [][]any{{"alice"}},
+	}, "")
+	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt.Frame()
+	if _, ok := tt.Find("编辑器"); !ok {
+		t.Fatalf("editor should show first: %q", tt.Texts())
+	}
+	before, ok := tt.Find("alice")
+	if !ok {
+		t.Fatalf("result row missing: %q", tt.Texts())
+	}
+	if err := tt.Click(locales.ResultMaximize()); err != nil {
+		t.Fatalf("maximize: %v", err)
+	}
+	tt.Frame()
+	if !a.resultsMaximized || !tt.HasText("alice") {
+		t.Fatalf("results should fill the console: max=%v", a.resultsMaximized)
+	}
+	if _, ok := tt.Find("编辑器"); ok {
+		t.Fatalf("editor must be covered while maximized: %q", tt.Texts())
+	}
+	if !tt.HasText("未连接数据源") {
+		t.Fatalf("status bar must stay visible while maximized: %q", tt.Texts())
+	}
+	if after, ok := tt.Find("alice"); !ok || after.Y >= before.Y {
+		t.Fatalf("maximized results should move up over the editor: before=%+v after=%+v ok=%v", before, after, ok)
+	}
+	if r, ok := tt.Find("未连接数据源"); !ok || r.Y+r.H > 800 {
+		t.Fatalf("status bar pushed out of the window: %+v ok=%v", r, ok)
+	}
+	if err := tt.Click(locales.ResultRestore()); err != nil {
+		t.Fatalf("restore: %v", err)
+	}
+	tt.Frame()
+	if a.resultsMaximized || !tt.HasText("alice") {
+		t.Fatalf("restore should bring the split back: max=%v", a.resultsMaximized)
+	}
+	if _, ok := tt.Find("编辑器"); !ok {
+		t.Fatalf("editor should be back: %q", tt.Texts())
+	}
+	if err := tt.Click(locales.ResultHide()); err != nil {
+		t.Fatalf("hide: %v", err)
+	}
+	tt.Frame()
+	if !a.resultsHidden || tt.HasText("alice") {
+		t.Fatalf("hide should remove the result pane: hidden=%v", a.resultsHidden)
+	}
+	if !tt.HasText(locales.ResultShow()) {
+		t.Fatalf("floating restore button missing: %q", tt.Texts())
+	}
+	if r, ok := tt.Find(locales.ResultShow()); !ok || r.X+r.W < 1100 || r.Y < 600 {
+		t.Fatalf("floating button should sit bottom-right: %+v ok=%v", r, ok)
+	}
+	if err := tt.Click(locales.ResultShow()); err != nil {
+		t.Fatalf("floating restore: %v", err)
+	}
+	tt.Frame()
+	if a.resultsHidden || !tt.HasText("alice") {
+		t.Fatalf("floating button should show the results: hidden=%v", a.resultsHidden)
+	}
+}
+
+// 从最大化状态 Alt+D 隐藏，再恢复时回到普通分屏，而不是继续占满。
+func TestAltDHidesMaximizedResults(t *testing.T) {
+	a := newTestRoot()
+	a.con.SetOutcome(&engine.QueryResult{
+		IsQuery: true,
+		Columns: []string{"v"},
+		Rows:    [][]any{{"alice"}},
+	}, "")
+	a.resultsMaximized = true
+	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt.Frame()
+	tt.Key(ui.Alt, ui.KeyD)
+	tt.Frame()
+	if !a.resultsHidden || a.resultsMaximized {
+		t.Fatalf("Alt+D should hide and clear maximize: hidden=%v max=%v", a.resultsHidden, a.resultsMaximized)
+	}
+	tt.Key(ui.Alt, ui.KeyD)
+	tt.Frame()
+	if a.resultsHidden || a.resultsMaximized || !tt.HasText("alice") {
+		t.Fatalf("Alt+D again should restore the split: hidden=%v max=%v", a.resultsHidden, a.resultsMaximized)
 	}
 }
 
