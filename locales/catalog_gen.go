@@ -8442,6 +8442,18 @@ func (msgs Messages) ProfileImport() string {
 	return Catalog.Format(msgs.locale, "profileImport", nil)
 }
 
+// ProfileImportedSkipped says "Imported {n} datasources; skipped {skipped} duplicates"
+// in the language the app shows.
+func ProfileImportedSkipped(n int, skipped int) string {
+	return In(i18n.Locale()).ProfileImportedSkipped(n, skipped)
+}
+
+// ProfileImportedSkipped says "Imported {n} datasources; skipped {skipped} duplicates"
+// in the language of msgs.
+func (msgs Messages) ProfileImportedSkipped(n int, skipped int) string {
+	return Catalog.Format(msgs.locale, "profileImportedSkipped", map[string]any{"n": n, "skipped": skipped})
+}
+
 // ProfileImportFailed says "Import connections failed: {err}"
 // in the language the app shows.
 func ProfileImportFailed(err string) string { return In(i18n.Locale()).ProfileImportFailed(err) }

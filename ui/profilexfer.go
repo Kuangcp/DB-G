@@ -20,13 +20,31 @@ func exportProfilesTo(path string, list []app.ConnProfile, passphrase string) (i
 }
 
 // importProfilesFrom 只解密文件并去重，不碰 root；existing 由 UI 线程传入。
-func importProfilesFrom(path string, existing []app.ConnProfile, passphrase string) ([]app.ConnProfile, error) {
-	added, err := app.ImportProfiles(path, existing, passphrase)
+// skipped 是与已有数据源（或文件内重复）相同的条数。
+func importProfilesFrom(path string, existing []app.ConnProfile, passphrase string) ([]app.ConnProfile, int, error) {
+	added, skipped, err := app.ImportProfiles(path, existing, passphrase)
 	if err != nil {
 		app.LogWarn("import", "profiles failed", "path", path, "err", err.Error())
-		return nil, err
+		return nil, 0, err
 	}
-	return added, nil
+	return added, skipped, nil
+}
+
+// settingsDialogParent 优先用设置窗口作为文件对话框的父窗口：设置页发起的
+// 导入/导出结束后主窗口不会抢焦点，弹窗也不会被主窗口挡住。
+func (a *root) settingsDialogParent() *mygo.Window {
+	if w, ok := a.settings.Win.(*mygo.Window); ok && w != nil {
+		return w
+	}
+	return a.win
+}
+
+// refocusSettings 把设置窗口重新提到前面；调用方在某次 Update 回调里改状态，
+// 该窗口会在回调结束后自然重画。
+func (a *root) refocusSettings() {
+	if w := a.settings.Win; w != nil {
+		w.Focus()
+	}
 }
 
 // applyImportedProfiles 在 UI 线程把导入结果写进连接库并刷新对象树。
@@ -66,7 +84,7 @@ func (a *root) openBundleExport() {
 
 // startBundleImport 先选文件，再弹口令框。
 func (a *root) startBundleImport() {
-	win := a.win
+	win := a.settingsDialogParent()
 	if win == nil {
 		return
 	}
@@ -79,6 +97,7 @@ func (a *root) startBundleImport() {
 			Parent: win, Title: locales.BundleImportTitle(), Filters: bundleFilter,
 		})
 		if err != nil || len(paths) == 0 {
+			a.safeUpdate(win, func() { a.refocusSettings() })
 			return
 		}
 		a.safeUpdate(win, func() {
@@ -88,13 +107,14 @@ func (a *root) startBundleImport() {
 			a.modal.BundlePass = ""
 			a.modal.BundleShow = false
 			a.modal.BundleErr = ""
+			a.refocusSettings()
 		})
 	}()
 }
 
 // confirmBundleExport 用口令加密导出；保存文件名按导出时刻生成。
 func (a *root) confirmBundleExport(passphrase string) {
-	win := a.win
+	win := a.settingsDialogParent()
 	if win == nil || a.store == nil {
 		return
 	}
@@ -107,34 +127,43 @@ func (a *root) confirmBundleExport(passphrase string) {
 			Filters:     bundleFilter,
 		})
 		if err != nil || path == "" {
+			a.safeUpdate(win, func() { a.refocusSettings() })
 			return
 		}
 		n, err := exportProfilesTo(path, list, passphrase)
 		a.safeUpdate(win, func() {
 			if err != nil {
 				a.reportSettingsResult("profiles", locales.ProfileExportFailed(err.Error()), true)
-				return
+			} else {
+				a.reportSettingsResult("profiles", locales.ProfileExported(n, path), false)
 			}
-			a.reportSettingsResult("profiles", locales.ProfileExported(n, path), false)
+			a.refocusSettings()
 		})
 	}()
 }
 
 // confirmBundleImport 用口令解密导入。
 func (a *root) confirmBundleImport(path, passphrase string) {
-	win := a.win
+	win := a.settingsDialogParent()
 	if win == nil || a.store == nil {
 		return
 	}
 	existing := a.store.List()
 	go func() {
-		added, err := importProfilesFrom(path, existing, passphrase)
+		added, skipped, err := importProfilesFrom(path, existing, passphrase)
 		a.safeUpdate(win, func() {
 			if err != nil {
 				a.reportSettingsResult("profiles", locales.ProfileImportFailed(err.Error()), true)
+				a.refocusSettings()
 				return
 			}
-			a.reportSettingsResult("profiles", locales.ProfileImported(a.applyImportedProfiles(added)), false)
+			n := a.applyImportedProfiles(added)
+			msg := locales.ProfileImported(n)
+			if skipped > 0 {
+				msg = locales.ProfileImportedSkipped(n, skipped)
+			}
+			a.reportSettingsResult("profiles", msg, false)
+			a.refocusSettings()
 		})
 	}()
 }

@@ -26,15 +26,15 @@ func TestImportProfilesWorkDoesNotTouchUI(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	added, err := importProfilesFrom(src, a.store.List(), "pw")
+	added, skipped, err := importProfilesFrom(src, a.store.List(), "pw")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(a.tree.Data) == 0 {
 		t.Fatal("parsing profiles must not clear the object tree")
 	}
-	if len(added) != 1 {
-		t.Fatalf("added = %d", len(added))
+	if len(added) != 1 || skipped != 0 {
+		t.Fatalf("added = %d skipped = %d", len(added), skipped)
 	}
 
 	if n := a.applyImportedProfiles(added); n != 1 {

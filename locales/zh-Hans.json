@@ -838,6 +838,8 @@
   "profileExportFailed": "导出连接失败: {err}",
   "profileExported": "已导出 {n} 个数据源 → {path}",
   "profileImport": "导入连接",
+  "profileImportedSkipped": "已导入 {n} 个数据源；重复 {skipped} 个已跳过",
+  "@profileImportedSkipped": { "placeholders": { "n": { "type": "int" }, "skipped": { "type": "int" } } },
   "profileImportFailed": "导入连接失败: {err}",
   "profileImported": "已导入 {n} 个数据源",
   "profileExportButton": "导出 DB-G",

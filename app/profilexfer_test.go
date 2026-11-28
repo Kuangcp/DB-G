@@ -42,7 +42,7 @@ func TestImportWrongPassphrase(t *testing.T) {
 	if _, err := ExportProfiles(path, []ConnProfile{{Name: "x", Kind: "sqlite", Path: "x.db"}}, "right"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ImportProfiles(path, nil, "wrong"); err == nil {
+	if _, _, err := ImportProfiles(path, nil, "wrong"); err == nil {
 		t.Fatal("wrong passphrase must fail")
 	}
 }
@@ -57,7 +57,7 @@ func TestImportProfilesDedupesAndRemapsIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	existing := []ConnProfile{{ID: "x", Name: "local", Kind: "sqlite", Path: "/tmp/x.db"}}
-	added, err := ImportProfiles(path, existing, "pw")
+	added, skipped, err := ImportProfiles(path, existing, "pw")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,10 +67,13 @@ func TestImportProfilesDedupesAndRemapsIDs(t *testing.T) {
 	if added[0].ID != "y" {
 		t.Fatalf("ids only remap on conflict, got %q", added[0].ID)
 	}
-	// 再导入一次：全部重复 → 不新增
-	again, err := ImportProfiles(path, append(existing, added...), "pw")
-	if err != nil || len(again) != 0 {
-		t.Fatalf("second import: %+v err=%v", again, err)
+	if skipped != 1 {
+		t.Fatalf("skipped = %d, want 1", skipped)
+	}
+	// 再导入一次：全部重复 → 不新增，且统计出 2 条重复
+	again, skipped, err := ImportProfiles(path, append(existing, added...), "pw")
+	if err != nil || len(again) != 0 || skipped != 2 {
+		t.Fatalf("second import: %+v skipped=%d err=%v", again, skipped, err)
 	}
 }
 
@@ -79,7 +82,7 @@ func TestImportRejectsGarbage(t *testing.T) {
 	if err := os.WriteFile(path, []byte("not a bundle"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ImportProfiles(path, nil, "pw"); err == nil {
+	if _, _, err := ImportProfiles(path, nil, "pw"); err == nil {
 		t.Fatal("garbage must be rejected")
 	}
 }
@@ -92,7 +95,7 @@ func TestImportRemapsConflictingID(t *testing.T) {
 		t.Fatal(err)
 	}
 	existing := []ConnProfile{{ID: "same", Name: "db1", Kind: "sqlite", Path: "/tmp/x.db"}}
-	added, err := ImportProfiles(path, existing, "pw")
+	added, _, err := ImportProfiles(path, existing, "pw")
 	if err != nil {
 		t.Fatal(err)
 	}

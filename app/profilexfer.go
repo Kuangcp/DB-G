@@ -148,23 +148,24 @@ func profileKey(p ConnProfile) string {
 	return fmt.Sprintf("%s|%s|%d|%s|%s|%s|%s", p.Kind, p.Host, p.Port, p.User, p.Database, p.Path, p.Name)
 }
 
-// ImportProfiles 用口令解密 DB-G 文件，返回需要新增的连接（id 冲突或重复的会被跳过/重映射）。
-// 去重：与 existing 关键字段完全相同的跳过；导入的 id 若与 existing 冲突则重新生成。
-func ImportProfiles(path string, existing []ConnProfile, passphrase string) ([]ConnProfile, error) {
+// ImportProfiles 用口令解密 DB-G 文件，返回需要新增的连接与跳过的重复条数。
+// 去重：与 existing（或文件内前一条）关键字段完全相同的跳过；导入的 id 若与
+// existing 冲突则重新生成。
+func ImportProfiles(path string, existing []ConnProfile, passphrase string) ([]ConnProfile, int, error) {
 	if passphrase == "" {
-		return nil, errors.New(locales.BundlePassEmpty())
+		return nil, 0, errors.New(locales.BundlePassEmpty())
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	plain, err := parseBundle(data, passphrase)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	var bundle ProfileBundle
 	if err := json.Unmarshal(plain, &bundle); err != nil {
-		return nil, errors.New(locales.BundleInvalid())
+		return nil, 0, errors.New(locales.BundleInvalid())
 	}
 	known := map[string]bool{}
 	for _, p := range existing {
@@ -175,21 +176,23 @@ func ImportProfiles(path string, existing []ConnProfile, passphrase string) ([]C
 		ids[p.ID] = true
 	}
 	var out []ConnProfile
+	skipped := 0
 	for _, p := range bundle.Conns {
 		key := profileKey(p)
 		if known[key] {
+			skipped++
 			continue
 		}
 		known[key] = true
 		if p.ID == "" || ids[p.ID] {
 			id, err := genID()
 			if err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			p.ID = id
 		}
 		ids[p.ID] = true
 		out = append(out, p)
 	}
-	return out, nil
+	return out, skipped, nil
 }

@@ -987,6 +987,8 @@
   "profileExported": "Exported {n} datasources → {path}",
   "@profileExported": { "placeholders": { "n": { "type": "int" }, "path": { "type": "String" } } },
   "profileImport": "Import Connections",
+  "profileImportedSkipped": "Imported {n} datasources; skipped {skipped} duplicates",
+  "@profileImportedSkipped": { "placeholders": { "n": { "type": "int" }, "skipped": { "type": "int" } } },
   "profileImportFailed": "Import connections failed: {err}",
   "@profileImportFailed": { "placeholders": { "err": { "type": "String" } } },
   "profileImported": "Imported {n} datasources",
