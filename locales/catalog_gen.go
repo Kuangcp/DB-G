@@ -314,6 +314,26 @@ func (msgs Messages) TabToolbarLabel() string {
 	return Catalog.Format(msgs.locale, "tabToolbarLabel", nil)
 }
 
+// TabMoreHint says "More consoles beyond the right edge"
+// in the language the app shows.
+func TabMoreHint() string { return In(i18n.Locale()).TabMoreHint() }
+
+// TabMoreHint says "More consoles beyond the right edge"
+// in the language of msgs.
+func (msgs Messages) TabMoreHint() string {
+	return Catalog.Format(msgs.locale, "tabMoreHint", nil)
+}
+
+// TabNewConsole says "New Console from Current Datasource"
+// in the language the app shows.
+func TabNewConsole() string { return In(i18n.Locale()).TabNewConsole() }
+
+// TabNewConsole says "New Console from Current Datasource"
+// in the language of msgs.
+func (msgs Messages) TabNewConsole() string {
+	return Catalog.Format(msgs.locale, "tabNewConsole", nil)
+}
+
 // TabExtWarnTooltip says "The external file changed or is missing; autosave is paused"
 // in the language the app shows.
 func TabExtWarnTooltip() string { return In(i18n.Locale()).TabExtWarnTooltip() }

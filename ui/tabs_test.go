@@ -324,9 +324,12 @@ func TestTabBarScrollsHorizontally(t *testing.T) {
 	if max := a.tabs.TabScroll.MaxX; max <= 0 {
 		t.Fatalf("标签行应可横向滚动: MaxX=%v", max)
 	}
-	// 标签行不再放「新建控制台」：新建入口只在左侧数据源下。
-	if tt.HasText("新建控制台") {
-		t.Fatal("tab bar must not carry a new-console button")
+	// 标签行右侧：溢出提示 + 基于当前数据源的新建入口。
+	if _, ok := tt.Find(locales.TabMoreHint()); !ok {
+		t.Fatalf("溢出时应显示右侧提示: %q", tt.Texts())
+	}
+	if _, ok := tt.Find(locales.TabNewConsole()); !ok {
+		t.Fatalf("标签行右侧应有新建控制台入口: %q", tt.Texts())
 	}
 	if !tt.HasText("默认") {
 		t.Fatalf("workspace switcher must stay visible: %q", tt.Texts())
@@ -353,6 +356,9 @@ func TestTabBarScrollsHorizontally(t *testing.T) {
 	if lastRect, ok := tt.Find("查询10"); !ok || lastRect.X+lastRect.W > 760.5 {
 		t.Fatalf("最右时最后一个标签应可见: %v %v", lastRect, ok)
 	}
+	if _, ok := tt.Find(locales.TabMoreHint()); ok {
+		t.Fatal("滚到最右后不应再显示溢出提示")
+	}
 	// 激活靠后的控制台时，标签行自动把它滚进可视区。
 	a.tabs.TabScroll.X = 0
 	tt.Frame()
@@ -364,10 +370,38 @@ func TestTabBarScrollsHorizontally(t *testing.T) {
 	if a.tabs.TabScroll.X <= 0 {
 		t.Fatalf("激活后的标签应被滚进可视区: X=%v", a.tabs.TabScroll.X)
 	}
-	// 停手 3 秒后滚动条消失。
-	tt.Advance(3*time.Second + 10*time.Millisecond)
+	// 停手 2 秒后滚动条消失。
+	tt.Advance(2*time.Second + 10*time.Millisecond)
 	if a.tabs.TabScrollShown {
-		t.Fatal("停手 3 秒后标签行滚动条应隐藏")
+		t.Fatal("停手 2 秒后标签行滚动条应隐藏")
+	}
+}
+
+// 标签行右侧的 + 按当前激活控制台的数据源新建控制台并激活它。
+func TestTabBarCreatesConsoleFromActiveDatasource(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "本地")
+	m := a.consoleMgr()
+	first, err := m.Create(prof.ID, "一")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(first.ID) {
+		t.Fatal("activate")
+	}
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt.Frame()
+	if err := tt.Click(locales.TabNewConsole()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	recs := m.ConsolesOf(prof.ID)
+	if len(recs) != 2 {
+		t.Fatalf("应在当前数据源下新建控制台: %d", len(recs))
+	}
+	cur, ok := a.store.GetConsole(a.tabs.ActiveConsole)
+	if !ok || cur.ConnectionID != prof.ID || cur.ID == first.ID {
+		t.Fatalf("新控制台应被激活且属于当前数据源: %v %v", cur, ok)
 	}
 }
 

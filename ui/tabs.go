@@ -146,11 +146,44 @@ func (a *root) viewerTabButton(c *ui.Context, t *viewerTab, first bool) ui.Eleme
 	return btn
 }
 
-// tabsRow 是标题栏下的控制台标签行（标签之间用竖线分隔）。
+// tabsRow 是标题栏下的控制台标签行（标签之间用竖线分隔）。标签区不占满整行：
+// 右侧留给「还有控制台超出可视区」的提示和当前数据源的新建控制台入口。
 func (a *root) tabsRow(c *ui.Context) {
-	ui.Row(c).AlignItems(ui.Center).FillWidth().Padding(0, 8).Children(func() {
+	ui.Row(c).AlignItems(ui.Center).FillWidth().Padding(0, 8).Gap(2).Children(func() {
 		a.consoleTabs(c)
+		if a.tabs.TabScroll.MaxX > a.tabs.TabScroll.X+0.5 {
+			ui.Icon(c, iconChevronsRight).FontSize(a.tabFontSize()).
+				TextColor(c.Theme().TextMuted).Label(locales.TabMoreHint()).Tooltip(locales.TabMoreHint())
+		}
+		a.tabNewConsoleButton(c)
 	})
+}
+
+// tabNewConsoleButton 在标签行最右侧新建控制台：用当前激活控制台所属的数据源。
+// 没有激活控制台时按钮禁用。
+func (a *root) tabNewConsoleButton(c *ui.Context) {
+	var cur app.ConsoleRecord
+	ok := false
+	if a.store != nil {
+		cur, ok = a.store.GetConsole(a.tabs.ActiveConsole)
+	}
+	b := iconButtonPlain(c, iconPlus, locales.TabNewConsole(), ui.Transparent)
+	if !ok {
+		b = b.Disabled(true)
+	}
+	if !b.Clicked() || !ok {
+		return
+	}
+	m := a.consoleMgr()
+	if m == nil {
+		return
+	}
+	rec, err := m.Create(cur.ConnectionID, "")
+	if err != nil {
+		a.reportBackgroundError(locales.ConsoleCreateFailed(err.Error()))
+		return
+	}
+	a.deferActivateConsole(rec.ID, "")
 }
 
 // tabScrollRoom 是标签行为横向滚动条留出的高度：上下各一半，滚动条落在
@@ -158,7 +191,7 @@ func (a *root) tabsRow(c *ui.Context) {
 const tabScrollRoom float32 = 6
 
 // tabScrollbarLinger 是滚动条在最后一次滚动后继续显示的时间。
-const tabScrollbarLinger = 3 * time.Second
+const tabScrollbarLinger = 2 * time.Second
 
 // tabRowHeight 是控制台标签行的高度（含滚动条空档）；侧栏搜索框行按同一高度对齐。
 func (a *root) tabRowHeight(c *ui.Context) float32 {

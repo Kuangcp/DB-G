@@ -28,6 +28,8 @@
   "tabNoWorkspace": "无工作区",
   "tabEmptyHint": "在左侧数据源下新建或打开控制台",
   "tabToolbarLabel": "控制台标签",
+  "tabMoreHint": "右侧还有控制台",
+  "tabNewConsole": "基于当前控制台新建",
   "tabExtWarnTooltip": "外部文件已修改或缺失，自动保存已暂停",
   "tabMenuClose": "关闭",
   "tabMenuReload": "重新加载",
