@@ -21,6 +21,11 @@
 | — | Redis / ES / 安装包 / SSH 隧道 / GUI 表设计器 | 明确不做 |
 | — | 国际化（中文 / English） | ✅ 已完成（2026-11-20） |
 
+### 参考项目
+> [t8y2/dbx](https://github.com/t8y2/dbx)  
+> [saanuregh/dgopher](https://github.com/saanuregh/dgopher)  
+
+
 ## 2. 已实现（简要）
 
 ### 编辑器与控制台
