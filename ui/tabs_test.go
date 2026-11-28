@@ -295,7 +295,7 @@ func TestCtrlSSavesActiveConsole(t *testing.T) {
 	}
 }
 
-func TestTabBarOverflowMenu(t *testing.T) {
+func TestTabBarScrollsHorizontally(t *testing.T) {
 	a := newConsoleRoot(t)
 	prof := seedConsoleConn(t, a, "本地")
 	m := a.consoleMgr()
@@ -309,12 +309,19 @@ func TestTabBarOverflowMenu(t *testing.T) {
 	}
 	tt := ui.NewTester(rootView(a), 760, 700)
 	tt.Frame()
-	if _, ok := tt.Find("More"); !ok {
-		t.Fatalf("窄窗口应出现标签溢出菜单: %q", tt.Texts())
+	// 不再折叠：窄窗口没有 More 溢出菜单。
+	if tt.HasText("More") {
+		t.Fatalf("标签行不应再折叠成 More 菜单: %q", tt.Texts())
 	}
-	// 第一个标签仍然可见；工作区切换器不参与标签溢出，也必须可见。
-	if first, ok := tt.Find("查询01"); !ok || first.X < 0 || first.X > 760 {
+	first, ok := tt.Find("查询01")
+	if !ok || first.X < 0 || first.X > 760 {
 		t.Fatalf("第一个标签应留在可视区: %v %v", first, ok)
+	}
+	if far, ok := tt.Find("查询10"); ok && far.X < 760 {
+		t.Fatalf("放不下的标签应被裁到可视区外: %v", far)
+	}
+	if max := a.tabs.TabScroll.MaxX; max <= 0 {
+		t.Fatalf("标签行应可横向滚动: MaxX=%v", max)
 	}
 	// 标签行不再放「新建控制台」：新建入口只在左侧数据源下。
 	if tt.HasText("新建控制台") {
@@ -323,27 +330,32 @@ func TestTabBarOverflowMenu(t *testing.T) {
 	if !tt.HasText("默认") {
 		t.Fatalf("workspace switcher must stay visible: %q", tt.Texts())
 	}
-	if err := tt.Click("More"); err != nil {
-		t.Fatal(err)
+	// 竖滚轮在标签行上转成横向滚动。
+	y := first.Y + first.H/2
+	tt.Scroll(first.X+10, y, 0, 120)
+	tt.Frame()
+	if a.tabs.TabScroll.X <= 0 {
+		t.Fatalf("滚轮应把标签行横向滚动: X=%v", a.tabs.TabScroll.X)
+	}
+	// 滚到最右：最后一个标签进入可视区，第一个被裁掉。
+	tt.Scroll(400, y, 0, 10000)
+	tt.Frame()
+	if a.tabs.TabScroll.X < a.tabs.TabScroll.MaxX-0.5 {
+		t.Fatalf("滚轮应滚到最右: X=%v MaxX=%v", a.tabs.TabScroll.X, a.tabs.TabScroll.MaxX)
+	}
+	if lastRect, ok := tt.Find("查询10"); !ok || lastRect.X+lastRect.W > 760.5 {
+		t.Fatalf("最右时最后一个标签应可见: %v %v", lastRect, ok)
+	}
+	// 激活靠后的控制台时，标签行自动把它滚进可视区。
+	a.tabs.TabScroll.X = 0
+	tt.Frame()
+	if !a.activateConsole(last.ID) {
+		t.Fatal("activate")
 	}
 	tt.Frame()
-	want := "本地 / 查询10"
-	found := false
-	for _, item := range tt.Menu() {
-		if item == want {
-			found = true
-			break
-		}
-	}
-	if !found {
-		t.Fatalf("溢出菜单缺少 %q: %v", want, tt.Menu())
-	}
-	if err := tt.ChooseMenuItem(want); err != nil {
-		t.Fatal(err)
-	}
 	tt.Frame()
-	if a.tabs.ActiveConsole != last.ID {
-		t.Fatalf("overflow item did not activate: %q", a.tabs.ActiveConsole)
+	if a.tabs.TabScroll.X <= 0 {
+		t.Fatalf("激活后的标签应被滚进可视区: X=%v", a.tabs.TabScroll.X)
 	}
 }
 

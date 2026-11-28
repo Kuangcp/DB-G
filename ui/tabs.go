@@ -10,7 +10,7 @@ import (
 )
 
 // consoleTabs 渲染当前工作区的控制台标签，现在放在顶部标题栏里。
-// 标签放进 Toolbar，放不下的收进 More 菜单。
+// 标签行横向滚动：放不下就裁掉，滚轮/横向滚动看前后，不再折叠成 More 菜单。
 func (a *root) consoleTabs(c *ui.Context) {
 	m := a.consoleMgr()
 	var open []app.ConsoleRecord
@@ -26,27 +26,70 @@ func (a *root) consoleTabs(c *ui.Context) {
 		ui.Spacer(c)
 		return
 	}
-	ui.Toolbar(c, func() {
+	// 活动标签换了就把它滚进可视区；同一标签不重复抢用户手动滚动的位置。
+	activeConsole, activeViewer := a.tabs.ActiveConsole, a.tabs.ActiveViewer
+	if activeViewer != "" {
+		activeConsole = ""
+	}
+	key := ""
+	switch {
+	case activeViewer != "":
+		key = "v:" + activeViewer
+	case activeConsole != "":
+		key = "c:" + activeConsole
+	}
+	reveal := key != "" && key != a.tabs.ShownTab
+	a.tabs.ShownTab = key
+	sc := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&a.tabs.TabScroll).Label(locales.TabToolbarLabel()).
+		Padding(tabScrollRoom/2, 0).
+		KeepScrollbars(true).ScrollbarAxes(true, false).
+		ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 3, TrackWidth: 6})
+	// 标签行只横向滚动：把竖向滚轮转成横向滚动，省得必须按 Shift；
+	// 横向滚轮/触控板交给容器自己平滑处理。滚到两端时不吃事件，交还给外层。
+	sc.HandleInput(func(ev ui.InputEvent) bool {
+		if ev.Kind != ui.InputScroll || ev.DX != 0 || ev.DY == 0 {
+			return false
+		}
+		x := a.tabs.TabScroll.X + ev.DY
+		if x < 0 {
+			x = 0
+		}
+		if x > a.tabs.TabScroll.MaxX {
+			x = a.tabs.TabScroll.MaxX
+		}
+		if x == a.tabs.TabScroll.X {
+			return false
+		}
+		a.tabs.TabScroll.X = x
+		return true
+	})
+	sc.Children(func() {
 		first := true
 		for _, rec := range open {
-			a.tab(c, rec, counts[rec.ConnectionID] > 1, first)
+			btn := a.tab(c, rec, counts[rec.ConnectionID] > 1, first)
+			if reveal && rec.ID == activeConsole {
+				btn.ScrollIntoView()
+			}
 			first = false
 		}
 		// 表视图是临时标签，排在控制台之后。
 		for _, id := range a.tabs.ViewerOrder {
 			if t := a.tabs.ViewerTabs[id]; t != nil {
-				a.viewerTabButton(c, t, first)
+				btn := a.viewerTabButton(c, t, first)
+				if reveal && t.id == activeViewer {
+					btn.ScrollIntoView()
+				}
 				first = false
 			}
 		}
-	}).Padding(0).Grow(1).Label(locales.TabToolbarLabel())
+	})
 }
 
 // viewerTabButton 渲染一个表/视图浏览标签（图标 + 对象名，关闭/刷新走右键菜单）。
-func (a *root) viewerTabButton(c *ui.Context, t *viewerTab, first bool) {
+func (a *root) viewerTabButton(c *ui.Context, t *viewerTab, first bool) ui.Element {
 	th := c.Theme()
 	size := a.tabFontSize()
-	height := max(th.Space(6.5), size*1.7+4)
+	height := a.tabContentHeight(c)
 	active := a.tabs.ActiveViewer == t.id
 	btn := ui.ButtonBase(c).Label(t.obj.Name).Gap(5).Height(height).Padding(2, 9)
 	if !first {
@@ -85,6 +128,7 @@ func (a *root) viewerTabButton(c *ui.Context, t *viewerTab, first bool) {
 			a.closeViewerTab(t.id)
 		}
 	})
+	return btn
 }
 
 // tabsRow 是标题栏下的控制台标签行（标签之间用竖线分隔）。
@@ -94,10 +138,19 @@ func (a *root) tabsRow(c *ui.Context) {
 	})
 }
 
-// tabRowHeight 是控制台标签行的高度；侧栏搜索框行按同一高度对齐。
+// tabScrollRoom 是标签行为横向滚动条留出的高度：上下各一半，滚动条落在
+// 下半的空档里，不压住标签文字；整行高度与侧栏搜索框行保持一致。
+const tabScrollRoom float32 = 6
+
+// tabRowHeight 是控制台标签行的高度（含滚动条空档）；侧栏搜索框行按同一高度对齐。
 func (a *root) tabRowHeight(c *ui.Context) float32 {
 	t := c.Theme()
-	return max(t.Space(6.5), a.tabFontSize()*1.7+4)
+	return max(t.Space(6.5), a.tabFontSize()*1.7+4) + tabScrollRoom
+}
+
+// tabContentHeight 是标签按钮自身的高度：行高扣掉滚动条空档。
+func (a *root) tabContentHeight(c *ui.Context) float32 {
+	return a.tabRowHeight(c) - tabScrollRoom
 }
 
 // tabFontSize 返回控制台标签的字号；配置越界时回退默认值。
@@ -112,7 +165,7 @@ func (a *root) tabFontSize() float32 {
 // tab 是一个控制台标签：数据源名在前，控制台名在后且字号更小；
 // 当前工作区里这个数据源只打开一个控制台时，省略控制台名。
 // first 为真时不画左侧分隔线（行里第一个标签）。
-func (a *root) tab(c *ui.Context, rec app.ConsoleRecord, showConsole, first bool) {
+func (a *root) tab(c *ui.Context, rec app.ConsoleRecord, showConsole, first bool) ui.Element {
 	m := a.consoleMgr()
 	t := c.Theme()
 	src := rec.ConnectionID
@@ -138,7 +191,7 @@ func (a *root) tab(c *ui.Context, rec app.ConsoleRecord, showConsole, first bool
 	}
 	active := rec.ID == a.tabs.ActiveConsole && !a.viewerActive()
 	size := a.tabFontSize()
-	height := a.tabRowHeight(c)
+	height := a.tabContentHeight(c)
 	// 简约标签：无边框无底色，标签之间一条竖分隔线（第一个没有）。
 	// 激活标签用 2px accent 上边线；上边线画出来而不是边框，切换时尺寸与文字位置不动。
 	btn := ui.ButtonBase(c).Label(label).Gap(5).Height(height).Padding(2, 9)
@@ -196,6 +249,7 @@ func (a *root) tab(c *ui.Context, rec app.ConsoleRecord, showConsole, first bool
 			a.openModal("delete", rec.ID, rec.Name)
 		}
 	})
+	return btn
 }
 
 // tabDrag 是标签拖拽的值：控制台 id。
