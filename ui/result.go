@@ -177,14 +177,17 @@ func (a *root) resultPane(c *ui.Context) {
 	})
 }
 
-// resultRestoreInset 是悬浮恢复按钮距窗口右边框和状态栏上分隔线的距离。
-const resultRestoreInset float32 = 20
+const (
+	// resultRestoreRight 是悬浮恢复按钮距窗口右边框的距离。
+	resultRestoreRight float32 = 16
+	// resultRestoreBottom 是它距状态栏上分隔线的距离。
+	resultRestoreBottom float32 = 20
+)
 
 // resultRestoreButton 是结果区隐藏后停在右下角的悬浮入口；图标与工具栏里的
-// 「隐藏结果区」一致，点击把结果区恢复为普通分屏。右侧与状态栏分隔线各留
-// resultRestoreInset，两个边距保持一致。
+// 「隐藏结果区」一致，点击把结果区恢复为普通分屏。
 func (a *root) resultRestoreButton(c *ui.Context) {
-	ui.Row(c).Absolute().Right(resultRestoreInset).Bottom(resultFooterHeight + resultRestoreInset).Children(func() {
+	ui.Row(c).Absolute().Right(resultRestoreRight).Bottom(resultFooterHeight + resultRestoreBottom).Children(func() {
 		if iconButtonPlain(c, iconPanelClose, locales.ResultShow(), ui.Transparent).Clicked() {
 			a.resultsHidden = false
 			a.resultsMaximized = false
