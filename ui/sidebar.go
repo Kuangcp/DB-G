@@ -521,39 +521,20 @@ func (a *root) connRow(c *ui.Context, p app.ConnProfile, depth int, idx *connTre
 		}
 		ui.Spacer(c)
 		a.connDot(c, p.ID)
-		if iconButtonPlain(c, iconSquarePen, locales.ConnEdit(), ui.Transparent).Clicked() {
-			a.connForm.Open, a.connForm.ID, a.connForm.Name, a.connForm.Path, a.connForm.Err = true, p.ID, p.Name, p.Path, ""
-			a.connForm.URL, a.connForm.URLErr = "", ""
-			a.connForm.Kind = p.Kind
-			a.connForm.Host, a.connForm.User, a.connForm.Pass, a.connForm.DB = p.Host, p.User, p.Password, p.Database
-			a.connForm.ShowPass = false
-			a.connForm.Port = ""
-			if p.Port > 0 {
-				a.connForm.Port = strconv.Itoa(p.Port)
-			}
-			a.connForm.Params = p.Params
-			a.connForm.Timeout = ""
-			if p.QueryTimeout > 0 {
-				a.connForm.Timeout = strconv.Itoa(p.QueryTimeout)
-			}
-			a.connForm.Guard = p.GuardBlock
-			a.connForm.AIStrict = p.AIContextStrict
-			a.connProto = connProtoIndex(p.Protocol)
-			a.connForm.Folder = p.FolderID
-			a.setConnTagForm(p.Tags)
-			a.resetConnTest()
-		}
 	})
-	// 刷新元数据 / 复制数据源 / 删除连接是低频且易误触的操作：放右键菜单，不占行内位置。
+	// 编辑 / 刷新元数据 / 复制 / 删除都是低频且易误触的操作：放右键菜单，不占行内位置。
 	row.ContextMenu(func(menu *ui.Menu) {
 		if menu.Item(locales.ConnRefreshMeta()).Chosen() {
 			a.refreshConnMeta(p.ID)
 		}
+		if menu.Item(locales.ConnEdit()).Chosen() {
+			a.openConnEdit(p)
+		}
+		menu.Separator()
 		if menu.Item(locales.ConnMenuDuplicate()).Chosen() {
 			a.duplicateConn(p)
 		}
-		menu.Separator()
-		if menu.Item(locales.ConnMenuDelete()).Chosen() {
+		if menu.Item(locales.ConnMenuDelete()).Danger().Chosen() {
 			a.connForm.Deleting, a.connForm.DeleteOpen = p.ID, true
 		}
 	})
@@ -569,6 +550,30 @@ func (a *root) connRow(c *ui.Context, p app.ConnProfile, depth int, idx *connTre
 			a.objectGroups(c, p, 0)
 		})
 	}
+}
+
+// openConnEdit 用已有档案填好编辑弹窗，并清掉上次测试连接的状态。
+func (a *root) openConnEdit(p app.ConnProfile) {
+	a.connForm.Open, a.connForm.ID, a.connForm.Name, a.connForm.Path, a.connForm.Err = true, p.ID, p.Name, p.Path, ""
+	a.connForm.URL, a.connForm.URLErr = "", ""
+	a.connForm.Kind = p.Kind
+	a.connForm.Host, a.connForm.User, a.connForm.Pass, a.connForm.DB = p.Host, p.User, p.Password, p.Database
+	a.connForm.ShowPass = false
+	a.connForm.Port = ""
+	if p.Port > 0 {
+		a.connForm.Port = strconv.Itoa(p.Port)
+	}
+	a.connForm.Params = p.Params
+	a.connForm.Timeout = ""
+	if p.QueryTimeout > 0 {
+		a.connForm.Timeout = strconv.Itoa(p.QueryTimeout)
+	}
+	a.connForm.Guard = p.GuardBlock
+	a.connForm.AIStrict = p.AIContextStrict
+	a.connProto = connProtoIndex(p.Protocol)
+	a.connForm.Folder = p.FolderID
+	a.setConnTagForm(p.Tags)
+	a.resetConnTest()
 }
 
 // duplicateConn 在同文件夹下复制一份数据源：名称自动取未被占用的「副本：X」，

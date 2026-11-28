@@ -1140,11 +1140,11 @@ func (msgs Messages) ConnCollapse(name string) string {
 	return Catalog.Format(msgs.locale, "connCollapse", map[string]any{"name": name})
 }
 
-// ConnEdit says "Edit Connection"
+// ConnEdit says "Edit"
 // in the language the app shows.
 func ConnEdit() string { return In(i18n.Locale()).ConnEdit() }
 
-// ConnEdit says "Edit Connection"
+// ConnEdit says "Edit"
 // in the language of msgs.
 func (msgs Messages) ConnEdit() string {
 	return Catalog.Format(msgs.locale, "connEdit", nil)
@@ -1160,21 +1160,21 @@ func (msgs Messages) ConnRefreshMeta() string {
 	return Catalog.Format(msgs.locale, "connRefreshMeta", nil)
 }
 
-// ConnMenuDuplicate says "Duplicate Datasource"
+// ConnMenuDuplicate says "Duplicate"
 // in the language the app shows.
 func ConnMenuDuplicate() string { return In(i18n.Locale()).ConnMenuDuplicate() }
 
-// ConnMenuDuplicate says "Duplicate Datasource"
+// ConnMenuDuplicate says "Duplicate"
 // in the language of msgs.
 func (msgs Messages) ConnMenuDuplicate() string {
 	return Catalog.Format(msgs.locale, "connMenuDuplicate", nil)
 }
 
-// ConnMenuDelete says "Delete Connection…"
+// ConnMenuDelete says "Delete"
 // in the language the app shows.
 func ConnMenuDelete() string { return In(i18n.Locale()).ConnMenuDelete() }
 
-// ConnMenuDelete says "Delete Connection…"
+// ConnMenuDelete says "Delete"
 // in the language of msgs.
 func (msgs Messages) ConnMenuDelete() string {
 	return Catalog.Format(msgs.locale, "connMenuDelete", nil)

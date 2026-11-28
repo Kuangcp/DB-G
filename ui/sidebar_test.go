@@ -557,7 +557,10 @@ func TestSidebarMySQLConnFlow(t *testing.T) {
 		t.Fatalf("stored: %+v", p)
 	}
 	tt.Frame()
-	if err := tt.Click("编辑连接"); err != nil {
+	if err := tt.RightClick("远程库"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("编辑"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

@@ -157,7 +157,7 @@ func TestDuplicateConnAddsExactlyOneCopy(t *testing.T) {
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("复制数据源"); err != nil {
+	if err := tt.ChooseMenuItem("复制"); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(a.store.List()); got != 2 {
@@ -168,7 +168,7 @@ func TestDuplicateConnAddsExactlyOneCopy(t *testing.T) {
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("复制数据源"); err != nil {
+	if err := tt.ChooseMenuItem("复制"); err != nil {
 		t.Fatal(err)
 	}
 	list := a.store.List()
@@ -199,7 +199,7 @@ func TestDuplicateConnAddsExactlyOneCopy(t *testing.T) {
 	}
 }
 
-// 数据源行右键菜单：低频操作（复制/删除）不占行内图标，删除仍需二次确认。
+// 数据源行右键菜单：编辑/复制/删除不占行内图标，删除仍需二次确认。
 func TestConnRowContextMenu(t *testing.T) {
 	a := newSidebarRoot(t)
 	src := app.ConnProfile{Name: "本地", Kind: "sqlite", Path: seedConnFile(t)}
@@ -215,10 +215,10 @@ func TestConnRowContextMenu(t *testing.T) {
 	for _, item := range tt.Menu() {
 		has[item] = true
 	}
-	if !has["复制数据源"] || !has["删除连接…"] {
+	if !has["刷新元数据"] || !has["编辑"] || !has["复制"] || !has["删除"] {
 		t.Fatalf("右键菜单缺少条目: %v", tt.Menu())
 	}
-	if err := tt.ChooseMenuItem("删除连接…"); err != nil {
+	if err := tt.ChooseMenuItem("删除"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.connForm.DeleteOpen || a.connForm.Deleting != a.store.List()[0].ID {
