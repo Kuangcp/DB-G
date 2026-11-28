@@ -516,32 +516,30 @@ func (a *root) editToolbar(c *ui.Context, r *engine.QueryResult) {
 	n := es.Count()
 	editable := a.grid.plan != nil
 	if editable {
-		if iconButton(c, iconSquarePen, locales.EditCurrentCell(), ui.Transparent).Clicked() {
+		if iconButtonPlain(c, iconSquarePen, locales.EditCurrentCell(), ui.Transparent).Clicked() {
 			a.beginEditCurrent(r)
 		}
-		if iconButton(c, iconPlus, locales.EditAddRow(), ui.Transparent).Clicked() {
+		if iconButtonPlain(c, iconPlus, locales.EditAddRow(), ui.Transparent).Clicked() {
 			a.addInsertRow(r)
 		}
-		if iconButton(c, iconMinus, locales.EditDeleteRow(), c.Theme().Danger).
+		if iconButtonPlain(c, iconMinus, locales.EditDeleteRow(), c.Theme().Danger).
 			Disabled(len(a.rowsForPlan()) == 0 && len(es.Inserts) == 0).Clicked() {
 			a.deleteSelectedRow(r)
 		}
-		if iconButton(c, iconUndo, locales.EditUndoChanges(), ui.Transparent).Disabled(n == 0).Clicked() {
-			a.editSet().Clear()
-			a.grid.editKey = ""
-		}
-	}
-	if editable {
-		label := locales.EditCommit()
+		// 没有待提交改动时撤销/提交没有意义：只在真正改过数据后出现。
 		if n > 0 {
-			label = locales.EditCommitN(n)
-		}
-		col := ui.Transparent
-		if n > 0 && !a.edit.Busy {
-			col = c.Theme().Accent
-		}
-		if iconButton(c, iconCheck, label, col).Disabled(n == 0 || a.edit.Busy).Clicked() {
-			a.commitEdits()
+			if iconButtonPlain(c, iconUndo, locales.EditUndoChanges(), ui.Transparent).Clicked() {
+				a.editSet().Clear()
+				a.grid.editKey = ""
+			}
+			label := locales.EditCommitN(n)
+			col := ui.Transparent
+			if !a.edit.Busy {
+				col = c.Theme().Accent
+			}
+			if iconButtonPlain(c, iconCheck, label, col).Disabled(a.edit.Busy).Clicked() {
+				a.commitEdits()
+			}
 		}
 	} else if a.grid.readonly != "" {
 		ui.Text(c, locales.EditReadonlyPrefix(a.grid.readonly)).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()

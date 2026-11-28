@@ -8,6 +8,7 @@ import (
 
 	"db-g/app"
 	"db-g/engine"
+	"db-g/locales"
 )
 
 func runEditQuery(t *testing.T, a *root, sql string) *ui.Tester {
@@ -181,6 +182,44 @@ func TestEditCommitFailureKeepsOverlay(t *testing.T) {
 	r, _ := a.testSession(t).RunStatement(t.Context(), "SELECT name FROM users ORDER BY id")
 	if r.Rows[0][0] != "alice" || r.Rows[1][0] != "bob" {
 		t.Fatalf("rollback must keep data: %v", r.Rows)
+	}
+}
+
+func TestEditToolbarShowsUndoAndCommitOnlyWithChanges(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1,'alice')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	if tt.HasText(locales.EditUndoChanges()) || tt.HasText(locales.EditCommitN(1)) {
+		t.Fatalf("undo/commit must stay hidden without changes: %q", tt.Texts())
+	}
+	editRect, ok := tt.Find(locales.EditCurrentCell())
+	if !ok {
+		t.Fatalf("edit-cell button missing: %q", tt.Texts())
+	}
+	pinRect, ok := tt.Find(locales.PinResult())
+	if !ok {
+		t.Fatalf("pin button missing: %q", tt.Texts())
+	}
+	if editRect.W > pinRect.W {
+		t.Fatalf("edit icon should be as compact as pin: edit=%+v pin=%+v", editRect, pinRect)
+	}
+	a.setCellEdit(0, 1, "alice2")
+	tt.Frame()
+	if !tt.HasText(locales.EditUndoChanges()) || !tt.HasText(locales.EditCommitN(1)) {
+		t.Fatalf("undo/commit should appear with changes: %q", tt.Texts())
+	}
+	if err := tt.Click(locales.EditUndoChanges()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.editSet().Count() != 0 {
+		t.Fatalf("undo must clear pending edits: %d", a.editSet().Count())
+	}
+	if tt.HasText(locales.EditUndoChanges()) || tt.HasText(locales.EditCommitN(1)) {
+		t.Fatalf("undo/commit should hide again after undo: %q", tt.Texts())
 	}
 }
 

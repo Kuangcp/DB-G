@@ -111,7 +111,7 @@ func TestPageNavigationAndCount(t *testing.T) {
 		t.Fatalf("first page rows=%d state=%+v", got, ps)
 	}
 	tt.Frame()
-	for _, want := range []string{"第 1 页", "每页 500 行"} {
+	for _, want := range []string{"第 1 页", "[500]"} {
 		if !tt.HasText(want) {
 			t.Fatalf("pager missing %q: %q", want, tt.Texts())
 		}

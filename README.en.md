@@ -133,7 +133,8 @@ development builds (`make run` / `make install`, without the `releaseBuild` mark
       **conservative SQL formatting** (only whitespace and keyword case, undoable)
 - [x] M3 (partial): multi-statement execution + SQL history (statement progress/gutter state done, history panel done)
 - [x] P2 writes (M6): results from a single table with a primary key are editable — edit cells in a dialog,
-      add rows, delete rows, undo; before committing every statement is previewed as parameterized SQL and executed
+      add rows, delete rows, undo; undo/commit appear beside the delete-row button only after the data is
+      actually changed; before committing every statement is previewed as parameterized SQL and executed
       in **one transaction**; if the affected row count ≠ 1 the whole transaction rolls back;
       JOINs / views / primary keys missing from the result / aliased expression columns are read-only
       (the toolbar shows why); writes require the driver to declare `CapEditableResult` and implement

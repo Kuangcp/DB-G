@@ -552,7 +552,7 @@ func (a *root) gridTable(c *ui.Context, r *engine.QueryResult, mode int) {
 				}
 				a.pageToolbar(c, r)
 				a.editToolbar(c, r)
-			}).Label(locales.ResultActions())
+			}).Gap(2).Padding(0).Label(locales.ResultActions())
 			ui.Divider(c)
 			a.pinButton(c)
 			iconButtonPlain(c, iconDownload, locales.ExportMenu(), ui.Transparent).Disabled(a.exportState.Busy).Menu(func(m *ui.Menu) {
@@ -1037,7 +1037,7 @@ func (a *root) pageToolbar(c *ui.Context, r *engine.QueryResult) {
 			a.countRows()
 		}
 	} else {
-		ui.Text(c, locales.PagingTotal(int(ps.Total))).FontSize(11.5).TextColor(c.Theme().TextMuted)
+		ui.Text(c, locales.PagingTotal(int(ps.Total))).FontSize(11.5).TextColor(c.Theme().Accent)
 	}
 }
 

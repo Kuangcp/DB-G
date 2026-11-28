@@ -2724,11 +2724,11 @@ func (msgs Messages) PagingPages(n int) string {
 	return Catalog.Format(msgs.locale, "pagingPages", map[string]any{"n": n})
 }
 
-// PagingPerPage says "{n} rows per page"
+// PagingPerPage says "[{n}]"
 // in the language the app shows.
 func PagingPerPage(n int) string { return In(i18n.Locale()).PagingPerPage(n) }
 
-// PagingPerPage says "{n} rows per page"
+// PagingPerPage says "[{n}]"
 // in the language of msgs.
 func (msgs Messages) PagingPerPage(n int) string {
 	return Catalog.Format(msgs.locale, "pagingPerPage", map[string]any{"n": n})
@@ -4766,16 +4766,6 @@ func EditUndoChanges() string { return In(i18n.Locale()).EditUndoChanges() }
 // in the language of msgs.
 func (msgs Messages) EditUndoChanges() string {
 	return Catalog.Format(msgs.locale, "editUndoChanges", nil)
-}
-
-// EditCommit says "Commit"
-// in the language the app shows.
-func EditCommit() string { return In(i18n.Locale()).EditCommit() }
-
-// EditCommit says "Commit"
-// in the language of msgs.
-func (msgs Messages) EditCommit() string {
-	return Catalog.Format(msgs.locale, "editCommit", nil)
 }
 
 // EditCommitN says "Commit ({n})"

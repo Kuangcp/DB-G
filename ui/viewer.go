@@ -569,7 +569,7 @@ func (a *root) viewerDataPage(c *ui.Context, t *viewerTab) {
 	a.ensureEditState(r)
 	a.viewerDataToolbar(c, t, r)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Toolbar(c, func() { a.editToolbar(c, r) }).Padding(0).Shrink(0).Label(locales.ResultActions())
+		ui.Toolbar(c, func() { a.editToolbar(c, r) }).Gap(2).Padding(0).Shrink(0).Label(locales.ResultActions())
 		if a.edit.Status != "" {
 			ui.Text(c, a.edit.Status).FontSize(12).TextColor(c.Theme().Success).SingleLine()
 		}
