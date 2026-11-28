@@ -242,9 +242,29 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 
 4. 图标一律 **Lucide 描线**（24×24、`fill="none" stroke="currentColor" stroke-width="2"`、圆头）。
    `ui/icons_gen.go` 由 `node tools/lucideicons/main.mjs` 生成，**不要手写 SVG 路径**，
-   更不要用 `fill="currentColor"`（描线图会被填成一坨实心色块）。
+   更不要用 `fill="currentColor"`（描线图会被填成一坨实心色块）。数据源品牌图标是例外，见下。
 5. 加图标：在 `tools/lucideicons/main.mjs` 的 `icons` 表加一行 `iconXxx: "lucide-name"`，重跑生成器。
    图标在 16px 下要能认出来，选之前先确认小尺寸不糊。
+
+### 数据源品牌图标
+
+- 唯一入口是 `ui/dbicons.go` 的 `connKindIcon()` / `connKindColor()`；侧栏、新建连接、控制台标签、
+  外部文件列表（`sidebar.go` / `tabs.go` / `external.go`）都从这里取，改一处即全部同步，
+  **不要**在调用点另贴图片。
+- 只用**官方标识的单色剪影**（实心/描线路径 + `currentColor`），由 `ui.Icon` 统一涂成品牌色。
+  `ui.Icon` 会把整个 SVG 压成一种颜色；要保留官方彩色只能换 `ui.Image`，会丢 `TextColor`
+  与亮暗主题适配，而且页签 13.5px 下彩色细节全糊——不要走这条路。
+- **不用 PNG**：位图得备 1x/2x 与亮暗两套，页签尺寸会糊，且无法着色。
+- 来源优先 Simple Icons（CC0）/ Devicon（MIT）里的官方重绘，注释写清图标名、来源、许可证；
+  **不要自己手绘“大概像”的图形**（旧 PG/MySQL 图标就是这么变成认不出的色块）。
+  官方字标不进图标：MySQL 取单独海豚，不要“海豚 + MySQL 字标”。
+- 验收尺寸以**控制台标签默认 13.5px**为准（可低至 10），其次侧栏 15px、新建连接 16px；
+  新数据源先在 13.5px 下确认轮廓认得出。
+- 线条偏细的剪影用 `brandSVG(viewBox, path, stroke)` 的描边做视觉配重：24 viewBox 用 0.5–1，
+  128 viewBox 用 5–8；实心块（SQLite / ClickHouse）留空。
+- 每种数据源必须有非 nil 图标 + 互不重复的品牌色，亮暗主题都要能看清；
+  `TestConnKindIcons` 检查这两点，`rectHasColor` 像素测试确认图标真的画出来。
+- 商标只用于标注连接类型（nominative use），不改官方字标。
 
 ### 按钮
 
