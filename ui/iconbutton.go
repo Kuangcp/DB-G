@@ -11,6 +11,22 @@ func iconButton(c *ui.Context, icon *ui.SVG, label string, col ui.Color) ui.Elem
 	return b
 }
 
+// iconButtonFlat 是不依赖 ui.Toolbar 上下文的工具条图标按钮：无底、悬停浮浅底、
+// 按下加深，横向留工具条的手感，纵向半格（图标 16，按钮高 20）。
+func iconButtonFlat(c *ui.Context, icon *ui.SVG, label string, col ui.Color) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c).Label(label).Tooltip(label).
+		Padding(t.Space(0.5), t.Space(2.5)).Radius(t.Radius)
+	b.Children(func() { iconChild(c, icon, col) })
+	switch {
+	case b.Pressed():
+		b.Background(t.SurfacePressed)
+	case b.Hovered():
+		b.Background(t.SurfaceHover)
+	}
+	return b
+}
+
 // iconButtonPlain 是没有常驻面孔的小图标按钮，悬停时才浮出浅底：给标签的关闭
 // 按钮这类不必一直占视觉重量的地方用。
 func iconButtonPlain(c *ui.Context, icon *ui.SVG, label string, col ui.Color) ui.Element {

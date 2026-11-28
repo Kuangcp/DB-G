@@ -521,6 +521,15 @@ const (
 	gridViewer
 )
 
+// resultActions 渲染结果区/表视图的那组操作按钮。语义上仍是 toolbar（读屏认、
+// 键盘左右移动），但不用 ui.Toolbar：它总会附带一个溢出菜单按钮，结果区没有
+// 需要它回收的控件，那个按钮只会是个点开没内容的空壳。
+func (a *root) resultActions(c *ui.Context, fn func()) {
+	ui.Row(c).Gap(c.Theme().Space(0.5)).AlignItems(ui.Center).Shrink(0).
+		FocusGroup(ui.Horizontal).Role(ui.RoleToolbar).Label(locales.ResultActions()).
+		Children(fn)
+}
+
 // resultTable 渲染控制台的结果网格：与表视图数据页共用 gridTable。
 func (a *root) resultTable(c *ui.Context, r *engine.QueryResult) {
 	a.gridTable(c, r, gridConsole)
@@ -547,19 +556,19 @@ func (a *root) gridTable(c *ui.Context, r *engine.QueryResult, mode int) {
 	insertRows := len(editSet.Inserts)
 	totalRows := len(displayRows) + insertRows
 
-	// 顶部操作条：刷新/取更多/钉住/编辑。工具条里的按钮悬停前没有面孔。
+	// 顶部操作条：刷新/取更多/钉住/编辑。按钮悬停前没有面孔。
 	if mode == gridConsole {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Toolbar(c, func() {
+			a.resultActions(c, func() {
 				if sql, ok := a.rerunnableSQL(); ok {
-					if iconButton(c, iconRefresh, locales.ResultRerun(), ui.Transparent).
+					if iconButtonFlat(c, iconRefresh, locales.ResultRerun(), ui.Transparent).
 						Disabled(a.anyRunRunning() || a.activeSession() == nil).Clicked() {
 						a.rerunQuery(sql)
 					}
 				}
 				a.pageToolbar(c, r)
 				a.editToolbar(c, r)
-			}).Gap(2).Padding(0).Label(locales.ResultActions())
+			})
 			ui.Divider(c)
 			a.pinButton(c)
 			iconButtonPlain(c, iconDownload, locales.ExportMenu(), ui.Transparent).Disabled(a.exportState.Busy).Menu(func(m *ui.Menu) {
@@ -1017,14 +1026,14 @@ func (a *root) pageToolbar(c *ui.Context, r *engine.QueryResult) {
 	disabled := busy || dirty
 	if ps.Loading {
 		ui.Spinner(c)
-		ui.Text(c, locales.PagingLoading()).FontSize(11.5).TextColor(c.Theme().TextMuted)
+		ui.Text(c, locales.PagingLoading()).FontSize(11.5).TextColor(c.Theme().TextMuted).SingleLine()
 	}
-	if iconButton(c, iconChevronLeft, locales.PagingPrev(), ui.Transparent).
+	if iconButtonFlat(c, iconChevronLeft, locales.PagingPrev(), ui.Transparent).
 		Disabled(disabled || ps.Page <= 0).Clicked() {
 		a.changePage(-1)
 	}
-	ui.Text(c, locales.PagingPage(ps.Page+1)).FontSize(12).TextColor(c.Theme().TextMuted)
-	if iconButton(c, iconChevronRight, locales.PagingNext(), ui.Transparent).
+	ui.Text(c, locales.PagingPage(ps.Page+1)).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
+	if iconButtonFlat(c, iconChevronRight, locales.PagingNext(), ui.Transparent).
 		Disabled(disabled || !a.canNextPage(ps)).Clicked() {
 		a.changePage(1)
 	}
@@ -1033,18 +1042,18 @@ func (a *root) pageToolbar(c *ui.Context, r *engine.QueryResult) {
 		pages = (ps.Total + int64(ps.Size) - 1) / int64(ps.Size)
 	}
 	if ps.TotalKnown {
-		ui.Text(c, locales.PagingPages(int(pages))).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Text(c, locales.PagingPages(int(pages))).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
 	}
-	ui.Text(c, locales.PagingPerPage(ps.Size)).FontSize(11.5).TextColor(c.Theme().TextMuted)
+	ui.Text(c, locales.PagingPerPage(ps.Size)).FontSize(11.5).TextColor(c.Theme().TextMuted).SingleLine()
 	if ps.CountLoading {
 		ui.Spinner(c)
-		ui.Text(c, locales.PagingCounting()).FontSize(11.5).TextColor(c.Theme().TextMuted)
+		ui.Text(c, locales.PagingCounting()).FontSize(11.5).TextColor(c.Theme().TextMuted).SingleLine()
 	} else if !ps.TotalKnown {
-		if iconButton(c, iconHash, locales.PagingCountRows(), ui.Transparent).Disabled(busy).Clicked() {
+		if iconButtonFlat(c, iconHash, locales.PagingCountRows(), ui.Transparent).Disabled(busy).Clicked() {
 			a.countRows()
 		}
 	} else {
-		ui.Text(c, locales.PagingTotal(int(ps.Total))).FontSize(11.5).TextColor(c.Theme().Accent)
+		ui.Text(c, locales.PagingTotal(int(ps.Total))).FontSize(11.5).TextColor(c.Theme().Accent).SingleLine()
 	}
 }
 

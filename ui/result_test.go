@@ -58,6 +58,46 @@ func TestResultPaneTable(t *testing.T) {
 	}
 }
 
+func TestResultToolbarCompact(t *testing.T) {
+	a := newTestRoot()
+	a.con.SetOutcome(&engine.QueryResult{
+		IsQuery: true,
+		Columns: []string{"id", "name"},
+		Rows:    [][]any{{int64(1), "alice"}},
+	}, "")
+	a.tabs.PageStates[a.currentRuntimeID()] = &pageState{Size: 500, HasMore: true}
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	for range 3 {
+		tt.Frame()
+	}
+	// 分页文案：若允许折行，CJK 行高会把整条撑到 36+；这里要求高度只由
+	// 按钮决定（20），且不再出现 Toolbar 自带的空「更多」溢出菜单。
+	bar, ok := tt.Find("结果操作")
+	if !ok {
+		t.Fatalf("result toolbar missing: %q", tt.Texts())
+	}
+	if bar.H != 20 {
+		t.Fatalf("result toolbar is %v DIPs high, want 20", bar.H)
+	}
+	for _, label := range []string{"更多", "More"} {
+		if _, ok := tt.Find(label); ok {
+			t.Fatalf("overflow menu %q must not exist: %q", label, tt.Texts())
+		}
+	}
+	for _, label := range []string{"上一页", "下一页", "统计总行数"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("button %q missing: %q", label, tt.Texts())
+		}
+		if r.H != 20 {
+			t.Fatalf("button %q is %v DIPs high, want 20", label, r.H)
+		}
+	}
+	if page, ok := tt.Find(locales.PagingPage(1)); !ok || page.H > 18 {
+		t.Fatalf("paging label wraps: %+v ok=%v", page, ok)
+	}
+}
+
 func TestResultPaneTruncatedAndAffected(t *testing.T) {
 	a := newTestRoot()
 	a.con.SetOutcome(&engine.QueryResult{

@@ -569,7 +569,7 @@ func (a *root) viewerDataPage(c *ui.Context, t *viewerTab) {
 	a.ensureEditState(r)
 	a.viewerDataToolbar(c, t, r)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Toolbar(c, func() { a.editToolbar(c, r) }).Gap(2).Padding(0).Shrink(0).Label(locales.ResultActions())
+		a.resultActions(c, func() { a.editToolbar(c, r) })
 		if a.edit.Status != "" {
 			ui.Text(c, a.edit.Status).FontSize(12).TextColor(c.Theme().Success).SingleLine()
 		}
@@ -673,14 +673,14 @@ func (a *root) viewerDataToolbar(c *ui.Context, t *viewerTab, r *engine.QueryRes
 			}
 		}
 		ui.Divider(c)
-		if iconButton(c, iconChevronLeft, locales.PagingPrev(), ui.Transparent).
+		if iconButtonFlat(c, iconChevronLeft, locales.PagingPrev(), ui.Transparent).
 			Disabled(t.query.loading || t.query.offset <= 0).Clicked() {
 			t.query.offset = max(t.query.offset-a.settings.ResultPrefs.PageSize, 0)
 			a.viewerReload(t, nil)
 		}
 		pageNo := t.query.offset/a.pageSize() + 1
-		ui.Text(c, locales.PagingPage(pageNo)).FontSize(12).TextColor(th.TextMuted)
-		if iconButton(c, iconChevronRight, locales.PagingNext(), ui.Transparent).
+		ui.Text(c, locales.PagingPage(pageNo)).FontSize(12).TextColor(th.TextMuted).SingleLine()
+		if iconButtonFlat(c, iconChevronRight, locales.PagingNext(), ui.Transparent).
 			Disabled(t.query.loading || !a.viewerHasMore(t)).Clicked() {
 			t.query.offset += a.pageSize()
 			a.viewerReload(t, nil)
