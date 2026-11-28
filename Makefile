@@ -42,14 +42,15 @@ install:
 	$(GO) install -ldflags "$(DEV_LDFLAGS)"
 
 # 全量功能测试：跳过性能基准（*Perf、FrameBudget），它们由 make perf / make perf-ui 单独跑。
-# -p 1：包间串行，避免测试互相抢 CPU。
+# 不限制 -p：性能基准已排除，各包测试各自用临时目录/独立进程环境，包间并行不会互相干扰；
+# 只有基准需要独占 CPU（make perf 里仍是 -p 1）。
 PERF_SKIP := Perf$$|FrameBudget$$
 test:
-	CGO_ENABLED=0 $(GO) test -p 1 -skip '$(PERF_SKIP)' ./...
+	CGO_ENABLED=0 $(GO) test -skip '$(PERF_SKIP)' ./...
 
-# CI 用的短测试：跳过慢/环境相关的用例，仍按 -p 1 避免并行包争 CPU
+# CI 用的短测试：跳过慢/环境相关的用例；同样不限制包并行。
 test-short:
-	CGO_ENABLED=0 $(GO) test -short -p 1 ./...
+	CGO_ENABLED=0 $(GO) test -short ./...
 
 vet:
 	CGO_ENABLED=0 $(GO) vet ./...

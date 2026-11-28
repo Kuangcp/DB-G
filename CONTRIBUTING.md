@@ -61,7 +61,7 @@ main.go ──> ui ──> app ──> engine
 每个 commit 必须过以下检查：
 
 ```bash
-CGO_ENABLED=0 go build ./... && CGO_ENABLED=0 go vet ./... && CGO_ENABLED=0 go test -p 1 -skip 'Perf$|FrameBudget$' ./...
+CGO_ENABLED=0 go build ./... && CGO_ENABLED=0 go vet ./... && CGO_ENABLED=0 go test -skip 'Perf$|FrameBudget$' ./...
 go tool mygo vet .
 gofmt -l .        # 输出必须为空
 ```
@@ -73,7 +73,7 @@ gofmt -l .        # 输出必须为空
 - 交互 / 布局 / 状态机优先 headless 测试（`ui.NewTester(rootView(a), 1200, 700)`），不弹真窗口。
 - 测试**绝不碰真实配置**：用 `t.TempDir()` 指到临时目录。
 - 修 bug 先写失败的测试，再改代码。
-- 性能基准不进 `make test`/`make ci`：无头基准跑 `make perf`（等价于 `./ui -run 'Perf|FrameBudget'`，注意 `-p 1` 并行度），真实窗口压测跑 `make perf-ui`。
+- 性能基准不进 `make test`/`make ci`：无头基准跑 `make perf`（用 `taskset` 绑 4 核、`GOMAXPROCS=4` 单独跑），真实窗口压测跑 `make perf-ui`。
 - `TestAllConnKindsLinked` 会检查 main 是否把所有 driver 的 `_` import 补上——新增 kind 后记得同步更新此测试列表。
 
 ## Git 工作流
