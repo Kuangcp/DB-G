@@ -66,7 +66,9 @@ ls -1t "${XDG_CONFIG_HOME:-$HOME/.config}/db-g.dev/perf" | head
 现有 `perf_test.go` / `result_bench_test.go` 里的绝对预算仍由 `make test` 兜底；
 `make perf` 的 JSON 用来观察趋势，不替代这些断言。
 
-## 不在本次范围
+## 真实窗口
 
-真实窗口的输入到像素延迟、10 秒持续滚动 Jank、真实冷启动 TTI、驱动/网络/数据库服务端耗时
-属于第二阶段；报告格式用 `kind` 字段预留了 `window`。
+真实渲染窗口压测见 [`docs/perf-ui.md`](perf-ui.md)：`make perf-ui` 打开真实窗口，
+结果写 `<AppConfigDir>/perf-ui/`，临时配置单独放在 `perf-ui/tmp/`，报告可直接用同一个
+`perf-diff` 对比。严格的输入到像素延迟、10 秒滚动 Jank 与真实冷启动 TTI 仍待后续专用探针；
+报告格式用 `kind` 字段区分 `headless` / `window`。

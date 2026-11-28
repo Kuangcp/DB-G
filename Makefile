@@ -1,4 +1,4 @@
-.PHONY: run build release localRelease install test test-short vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff
+.PHONY: run build release localRelease install test test-short vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui
 
 # 本机工具链默认 go1.27；CI 用 setup-go 的 go
 GO ?= go1.27
@@ -86,6 +86,7 @@ ci: gofmt-check gen-check vet i18n-check test-short
 PERF_CPUS ?= 0-3
 PERF_GOMAXPROCS ?= 4
 PERF_ROUNDS ?= 3
+PERF_UI_DURATION ?= 15s
 perf:
 	@command -v taskset >/dev/null 2>&1 || { echo "perf 需要 taskset（Linux）"; exit 1; }
 	CGO_ENABLED=0 DBG_PERF=1 GOMAXPROCS=$(PERF_GOMAXPROCS) taskset -c $(PERF_CPUS) $(GO) test ./ui -run 'Perf|FrameBudget' -p 1 -count $(PERF_ROUNDS) -v
@@ -93,3 +94,10 @@ perf:
 # 并排对比两份报告：make perf-diff A=旧.json B=新.json [ARGS=-c]
 perf-diff:
 	CGO_ENABLED=0 $(GO) run ./tools/perfcompare "$(A)" "$(B)" $(ARGS)
+
+# 真实窗口渲染压测：开窗口连续重建 1280x800 的编辑器+10 万行结果网格。
+# 结果写 <AppConfigDir>/perf-ui/，临时配置写 perf-ui/tmp/<runID>/；需要图形环境。
+perf-ui:
+	@command -v taskset >/dev/null 2>&1 || { echo "perf-ui 需要 taskset（Linux）"; exit 1; }
+	@test -n "$$DISPLAY$$WAYLAND_DISPLAY" || { echo "perf-ui 需要 DISPLAY 或 WAYLAND_DISPLAY"; exit 1; }
+	CGO_ENABLED=0 GOMAXPROCS=$(PERF_GOMAXPROCS) taskset -c $(PERF_CPUS) $(GO) run . -perf-ui -perf-duration $(PERF_UI_DURATION)
