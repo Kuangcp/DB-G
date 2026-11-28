@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -8,15 +10,17 @@ import (
 
 // consoleTabsState 是控制台运行态、标签/工作区视图与结果 tab 的状态。
 type consoleTabsState struct {
-	Consoles      map[string]*app.Console // 运行态 id → 执行状态
-	ActiveConsole string
-	MRU           []string              // 最近使用的标签（控制台 id 或 "vw:"+viewerID）
-	ViewerTabs    map[string]*viewerTab // 表/视图临时标签（只在内存）
-	ViewerOrder   []string              // 表视图标签的创建顺序
-	ActiveViewer  string                // 非空 = 当前展示表视图
-	ConsoleGrid   *gridState            // 控制台自己的结果网格状态
-	TabScroll     ui.ScrollState        // 标签行的横向滚动位置
-	ShownTab      string                // 上次已经滚动到可视区的活动标签键（避免每帧抢滚动）
+	Consoles       map[string]*app.Console // 运行态 id → 执行状态
+	ActiveConsole  string
+	MRU            []string              // 最近使用的标签（控制台 id 或 "vw:"+viewerID）
+	ViewerTabs     map[string]*viewerTab // 表/视图临时标签（只在内存）
+	ViewerOrder    []string              // 表视图标签的创建顺序
+	ActiveViewer   string                // 非空 = 当前展示表视图
+	ConsoleGrid    *gridState            // 控制台自己的结果网格状态
+	TabScroll      ui.ScrollState        // 标签行的横向滚动位置
+	TabScrollUntil time.Time             // 标签行滚动条显示到什么时候（滚完 3 秒后消失）
+	TabScrollShown bool                  // 本帧标签行滚动条是否可见
+	ShownTab       string                // 上次已经滚动到可视区的活动标签键（避免每帧抢滚动）
 
 	LastVer       map[string]uint64
 	LastCaret     [2]int

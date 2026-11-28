@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -40,14 +41,28 @@ func (a *root) consoleTabs(c *ui.Context) {
 	}
 	reveal := key != "" && key != a.tabs.ShownTab
 	a.tabs.ShownTab = key
+	// 滚动条平时不出现：滚动时才亮起，停手 3 秒后消失（预留的空档还在，
+	// 标签位置不跳）。滚动条隐藏时连命中区一起收起，避免误拖。
+	now := c.Now()
+	shown := now.Before(a.tabs.TabScrollUntil)
+	a.tabs.TabScrollShown = shown
+	if shown {
+		// 到点排一帧，把已经过期的滚动条藏回去。
+		c.After(a.tabs.TabScrollUntil.Sub(now))
+	}
 	sc := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&a.tabs.TabScroll).Label(locales.TabToolbarLabel()).
 		Padding(tabScrollRoom/2, 0).
-		KeepScrollbars(true).ScrollbarAxes(true, false).
-		ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 3, TrackWidth: 6})
+		KeepScrollbars(shown).ScrollbarAxes(shown, false).
+		ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6})
 	// 标签行只横向滚动：把竖向滚轮转成横向滚动，省得必须按 Shift；
 	// 横向滚轮/触控板交给容器自己平滑处理。滚到两端时不吃事件，交还给外层。
 	sc.HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Kind != ui.InputScroll || ev.DX != 0 || ev.DY == 0 {
+		if ev.Kind != ui.InputScroll {
+			return false
+		}
+		// 任何滚动都让细滚动条现身；建帧时按这个截止时间排一帧把它藏回去。
+		a.tabs.TabScrollUntil = now.Add(tabScrollbarLinger)
+		if ev.DX != 0 || ev.DY == 0 {
 			return false
 		}
 		x := a.tabs.TabScroll.X + ev.DY
@@ -141,6 +156,9 @@ func (a *root) tabsRow(c *ui.Context) {
 // tabScrollRoom 是标签行为横向滚动条留出的高度：上下各一半，滚动条落在
 // 下半的空档里，不压住标签文字；整行高度与侧栏搜索框行保持一致。
 const tabScrollRoom float32 = 6
+
+// tabScrollbarLinger 是滚动条在最后一次滚动后继续显示的时间。
+const tabScrollbarLinger = 3 * time.Second
 
 // tabRowHeight 是控制台标签行的高度（含滚动条空档）；侧栏搜索框行按同一高度对齐。
 func (a *root) tabRowHeight(c *ui.Context) float32 {

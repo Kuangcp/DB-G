@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -332,10 +333,16 @@ func TestTabBarScrollsHorizontally(t *testing.T) {
 	}
 	// 竖滚轮在标签行上转成横向滚动。
 	y := first.Y + first.H/2
+	if a.tabs.TabScrollShown {
+		t.Fatal("静止时标签行滚动条应隐藏")
+	}
 	tt.Scroll(first.X+10, y, 0, 120)
 	tt.Frame()
 	if a.tabs.TabScroll.X <= 0 {
 		t.Fatalf("滚轮应把标签行横向滚动: X=%v", a.tabs.TabScroll.X)
+	}
+	if !a.tabs.TabScrollShown {
+		t.Fatal("滚动时标签行滚动条应可见")
 	}
 	// 滚到最右：最后一个标签进入可视区，第一个被裁掉。
 	tt.Scroll(400, y, 0, 10000)
@@ -356,6 +363,11 @@ func TestTabBarScrollsHorizontally(t *testing.T) {
 	tt.Frame()
 	if a.tabs.TabScroll.X <= 0 {
 		t.Fatalf("激活后的标签应被滚进可视区: X=%v", a.tabs.TabScroll.X)
+	}
+	// 停手 3 秒后滚动条消失。
+	tt.Advance(3*time.Second + 10*time.Millisecond)
+	if a.tabs.TabScrollShown {
+		t.Fatal("停手 3 秒后标签行滚动条应隐藏")
 	}
 }
 
