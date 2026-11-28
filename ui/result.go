@@ -180,7 +180,7 @@ func (a *root) resultPane(c *ui.Context) {
 // resultRestoreButton 是结果区隐藏后停在右下角的悬浮入口；图标与工具栏里的
 // 「隐藏结果区」一致，点击把结果区恢复为普通分屏。
 func (a *root) resultRestoreButton(c *ui.Context) {
-	ui.Row(c).Absolute().Right(12).Bottom(resultFooterHeight + 8).Children(func() {
+	ui.Row(c).Absolute().Right(12).Bottom(resultFooterHeight + 14).Children(func() {
 		if iconButtonPlain(c, iconPanelClose, locales.ResultShow(), ui.Transparent).Clicked() {
 			a.resultsHidden = false
 			a.resultsMaximized = false

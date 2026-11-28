@@ -180,6 +180,11 @@ func TestResultDockMaximizeRestoreAndHide(t *testing.T) {
 	if r, ok := tt.Find(locales.ResultShow()); !ok || r.X+r.W < 1100 || r.Y < 600 {
 		t.Fatalf("floating button should sit bottom-right: %+v ok=%v", r, ok)
 	}
+	if r, ok := tt.Find(locales.ResultShow()); ok {
+		if foot, ok := tt.Find("未连接数据源"); !ok || r.Y+r.H > foot.Y {
+			t.Fatalf("floating button overlaps the status bar: button=%+v footer=%+v ok=%v", r, foot, ok)
+		}
+	}
 	if err := tt.Click(locales.ResultShow()); err != nil {
 		t.Fatalf("floating restore: %v", err)
 	}
