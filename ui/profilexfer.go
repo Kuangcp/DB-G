@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -221,6 +222,63 @@ func (a *root) bundlePassModal(c *ui.Context) {
 	}
 }
 
+// pickImportDataGrip 选择 DataGrip 项目的 .idea 目录，解析后导入数据源与 SQL 控制台。
+func (a *root) pickImportDataGrip() {
+	win := a.settingsDialogParent()
+	if win == nil {
+		return
+	}
+	if a.store == nil {
+		a.toastError(locales.ConnStoreUnavailable())
+		return
+	}
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent:    win,
+			Title:     locales.DataGripPickTitle(),
+			Directory: true,
+		})
+		if err != nil || len(paths) == 0 {
+			a.safeUpdate(win, func() { a.refocusSettings() })
+			return
+		}
+		dir := paths[0]
+		plan, err := app.ParseDataGripProject(dir)
+		a.safeUpdate(win, func() {
+			if err != nil {
+				a.reportSettingsResult("profiles", locales.ProfileImportFailed(err.Error()), true)
+				a.refocusSettings()
+				return
+			}
+			rep := plan.Apply(a.store, a.consoleMgr())
+			a.reloadTree()
+			a.reportSettingsResult("profiles", dataGripReportText(rep), false)
+			a.refocusSettings()
+			app.LogInfo("import", "datagrip", "path", dir,
+				"sources", rep.Added, "consoles", rep.Consoles, "duplicates", rep.Duplicates)
+		})
+	}()
+}
+
+// dataGripReportText 汇总导入结果；计数为 0 的项不展示。
+func dataGripReportText(rep app.DataGripReport) string {
+	parts := []string{locales.DataGripImported(rep.Added, rep.Consoles, rep.Duplicates)}
+	if rep.ConsolesSkipped > 0 {
+		parts = append(parts, locales.DataGripConsoleSkipped(rep.ConsolesSkipped))
+	}
+	if rep.Unsupported > 0 {
+		bad := locales.DataGripUnsupportedCount(rep.Unsupported)
+		if len(rep.UnsupportedDetails) > 0 {
+			bad += "：" + strings.Join(rep.UnsupportedDetails, "，")
+		}
+		parts = append(parts, bad)
+	}
+	if rep.MissingPassword > 0 {
+		parts = append(parts, locales.DataGripMissingPassword(rep.MissingPassword))
+	}
+	return strings.Join(parts, " · ")
+}
+
 // profilesSection 渲染设置窗口里的数据源导入/导出。
 func (a *root) profilesSection(c *ui.Context) {
 	cr := controlRadius(c)
@@ -229,9 +287,14 @@ func (a *root) profilesSection(c *ui.Context) {
 		if ui.Button(c, locales.ProfileExportButton()).Radius(cr).Clicked() {
 			a.openBundleExport()
 		}
-		if ui.Button(c, locales.ProfileImportButton()).Radius(cr).Clicked() {
-			a.startBundleImport()
-		}
+		ui.Button(c, locales.ProfileImportMenu()).Radius(cr).Menu(func(menu *ui.Menu) {
+			if menu.Item(locales.ImportDBG()).Chosen() {
+				a.startBundleImport()
+			}
+			if menu.Item(locales.ImportDataGrip()).Chosen() {
+				a.pickImportDataGrip()
+			}
+		})
 	})
 	a.settingsNoticeLine(c, "profiles")
 }

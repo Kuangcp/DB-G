@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"db-g/app"
@@ -72,6 +73,27 @@ func TestImportThemeWorkDoesNotTouchUI(t *testing.T) {
 }
 
 // 设置里「数据源」分区的导出/导入改名成 DB-G，并且都先要 AES 口令。
+func contains(list []string, want string) bool {
+	for _, s := range list {
+		if s == want {
+			return true
+		}
+	}
+	return false
+}
+
+func TestDataGripReportNamesUnsupportedSources(t *testing.T) {
+	msg := dataGripReportText(app.DataGripReport{
+		Added: 2, Consoles: 1, Duplicates: 1, Unsupported: 1,
+		UnsupportedDetails: []string{"ora：oracle"},
+	})
+	for _, want := range []string{"2", "1", "ora", "oracle"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("report %q missing %q", msg, want)
+		}
+	}
+}
+
 func TestSettingsBundlePassphrasePrompt(t *testing.T) {
 	a := newConsoleRoot(t)
 	dbPath := filepath.Join(t.TempDir(), "a.db")
@@ -82,9 +104,17 @@ func TestSettingsBundlePassphrasePrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt := openSettingsSection(t, a, locales.SettingsWorkspace())
-	if !tt.HasText(locales.ProfileExportButton()) || !tt.HasText(locales.ProfileImportButton()) {
+	if !tt.HasText(locales.ProfileExportButton()) || !tt.HasText(locales.ProfileImportMenu()) {
 		t.Fatalf("数据源分区缺少导入/导出入口: %v", tt.Texts())
 	}
+	if err := tt.Click(locales.ProfileImportMenu()); err != nil {
+		t.Fatal(err)
+	}
+	menu := tt.Menu()
+	if !contains(menu, locales.ImportDBG()) || !contains(menu, locales.ImportDataGrip()) {
+		t.Fatalf("导入菜单缺少条目: %v", menu)
+	}
+	tt.Frame()
 	if err := tt.Click(locales.ProfileExportButton()); err != nil {
 		t.Fatal(err)
 	}

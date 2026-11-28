@@ -1,7 +1,7 @@
 # 外部数据源导入设计（DB-G / DataGrip / DBeaver）
 
 日期：2026-11-29
-状态：设计稿（入口与范围已确认，未实现）
+状态：DataGrip v1 已实现（选择项目 .idea 目录）；DBeaver 未实现
 关联：`app/profilexfer.go`（现有 DB-G `.dbg` 导入/导出）、`ui/profilexfer.go`（设置页入口）
 
 ## 1. 背景与目标
@@ -60,9 +60,10 @@
 
 1. 导入入口改为下拉「导入 ▾」，分三个明确动作（用户已确认）：
    - 导入 DB-G…（`.dbg`，沿用口令弹窗）；
-   - 从 DataGrip 导入…（`.xml` / `.zip`）；
-   - 从 DBeaver 导入…（`.json` / `.zip`）。
-   每个动作使用各自的文件过滤器，解析前再校验内容，格式不符直接报错。
+   - 从 DataGrip 导入…（选择项目根目录或 `.idea` 目录，读取 `dataSources.xml`；
+     SQL 控制台从 IDE 配置目录 `consoles/db/<uuid>/*.sql` 关联导入）；
+   - 从 DBeaver 导入…（后续实现，`.json` / `.zip`）。
+   每个动作使用各自的文件过滤器/目录选择，解析前再校验内容，格式不符直接报错。
 2. DataGrip：
    - 单文件 `dataSources.xml` / `dataSources.local.xml`；
    - `settings.zip`（扫描 `options/*.xml`，合并同名 uuid 的 local 信息）；
@@ -79,6 +80,7 @@
 
 - 解密 DBeaver `credentials-config.json`；
 - SSH/SSL/代理设置迁移；
+- DBeaver 导入（解析器与入口未实现）；
 - 文件夹结构迁移（统一落根级，与 DB-G 导出一致）；
 - 导入后自动连接/测试连接；
 - 导入时交互式逐条确认（先全部导入再报告）。
@@ -90,7 +92,7 @@
 | 入口 | 接受 | 校验 |
 |---|---|---|
 | 导入 DB-G… | `.dbg` | 前 8 字节 `DBGPROF\0`，否则「不是有效的 DB-G 文件」 |
-| 从 DataGrip 导入… | `.xml` / `.zip` | XML 含 `<data-source`；ZIP 内找到 `…/options/dataSources*.xml` |
+| 从 DataGrip 导入… | 项目根目录 / `.idea` | 目录内必须有 `dataSources.xml` |
 | 从 DBeaver 导入… | `.json` / `.zip` | JSON 顶层含 `connections` 对象；ZIP 内找到 `…/.dbeaver/data-sources.json` |
 
 格式不符按对应入口报错，不退回到其他解析器。
@@ -112,6 +114,21 @@ maxZipEntries   = 4096
 ```
 
 只解一层，不递归 ZIP；读取 `filepath.Base` 匹配，不信任 entry 路径。
+
+### 4.1 DataGrip 控制台的导入（v1 已实现）
+
+DataGrip 的查询控制台不在项目 `.idea` 里，而在 IDE 配置目录：
+
+`~/.config/JetBrains/DataGrip<version>/consoles/db/<data-source-uuid>/*.sql`
+（macOS 为 `~/Library/Application Support/JetBrains/…`，Windows 为 `%APPDATA%\JetBrains\…`）。
+
+- 按 `dataSources.xml` 里的 uuid 匹配；同一个 uuid 在多个版本目录都存在时取最新的
+  `DataGrip*`（DataGrip 升级会迁移旧控制台）；
+- 每个 `.sql` 导入成一个 DB-G 控制台，文件名去掉扩展名作为控制台名
+  （`console.sql` → `console`，`console_37.sql` → `console_37`），关联到对应的数据源；
+- 正文写进 DB-G 配置目录下的 `consoles/`（沿用 `ConsoleFiles` 格式），并创建控制台记录；
+- 重复导入时，同名控制台已存在就跳过（计入「重复 SQL」），不覆盖用户改过的内容；
+- 单个文件 2 MiB、每个数据源最多 200 个，超出跳过并报告。
 
 ## 5. 字段映射
 
@@ -263,4 +280,4 @@ DB-G 口令弹窗继续渲染在设置窗口（`settingsDialogParent` / `refocus
 1. 入口：下拉「导入 ▾」，分别提供 DB-G / DataGrip / DBeaver 三个动作，不做跨格式自动猜测。
 2. DBeaver 密码：v1 只报告「未导入凭据」，不解密 `credentials-config.json`；
    解密能力留在 §12 的后续可选项。
-3. 输入范围：只支持文件与 ZIP；直接选择 `.idea/` 目录不做。
+3. 输入范围：DataGrip 直接选择项目根目录或 `.idea` 目录；DBeaver 仍按文件/ZIP 规划。

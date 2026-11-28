@@ -8402,6 +8402,176 @@ func (msgs Messages) BundlePassPlaceholder() string {
 	return Catalog.Format(msgs.locale, "bundlePassPlaceholder", nil)
 }
 
+// ProfileImportMenu says "Import ▾"
+// in the language the app shows.
+func ProfileImportMenu() string { return In(i18n.Locale()).ProfileImportMenu() }
+
+// ProfileImportMenu says "Import ▾"
+// in the language of msgs.
+func (msgs Messages) ProfileImportMenu() string {
+	return Catalog.Format(msgs.locale, "profileImportMenu", nil)
+}
+
+// ImportDBG says "Import DB-G…"
+// in the language the app shows.
+func ImportDBG() string { return In(i18n.Locale()).ImportDBG() }
+
+// ImportDBG says "Import DB-G…"
+// in the language of msgs.
+func (msgs Messages) ImportDBG() string {
+	return Catalog.Format(msgs.locale, "importDBG", nil)
+}
+
+// ImportDataGrip says "Import from DataGrip…"
+// in the language the app shows.
+func ImportDataGrip() string { return In(i18n.Locale()).ImportDataGrip() }
+
+// ImportDataGrip says "Import from DataGrip…"
+// in the language of msgs.
+func (msgs Messages) ImportDataGrip() string {
+	return Catalog.Format(msgs.locale, "importDataGrip", nil)
+}
+
+// DataGripPickTitle says "Select the .idea directory of a DataGrip project"
+// in the language the app shows.
+func DataGripPickTitle() string { return In(i18n.Locale()).DataGripPickTitle() }
+
+// DataGripPickTitle says "Select the .idea directory of a DataGrip project"
+// in the language of msgs.
+func (msgs Messages) DataGripPickTitle() string {
+	return Catalog.Format(msgs.locale, "dataGripPickTitle", nil)
+}
+
+// DataGripImported says "Imported {sources} datasources and {consoles} SQL consoles from DataGrip; skipped {duplicates} duplicate datasources"
+// in the language the app shows.
+func DataGripImported(sources int, consoles int, duplicates int) string {
+	return In(i18n.Locale()).DataGripImported(sources, consoles, duplicates)
+}
+
+// DataGripImported says "Imported {sources} datasources and {consoles} SQL consoles from DataGrip; skipped {duplicates} duplicate datasources"
+// in the language of msgs.
+func (msgs Messages) DataGripImported(sources int, consoles int, duplicates int) string {
+	return Catalog.Format(msgs.locale, "dataGripImported", map[string]any{"sources": sources, "consoles": consoles, "duplicates": duplicates})
+}
+
+// DataGripConsoleSkipped says "skipped {n} duplicate SQL consoles"
+// in the language the app shows.
+func DataGripConsoleSkipped(n int) string { return In(i18n.Locale()).DataGripConsoleSkipped(n) }
+
+// DataGripConsoleSkipped says "skipped {n} duplicate SQL consoles"
+// in the language of msgs.
+func (msgs Messages) DataGripConsoleSkipped(n int) string {
+	return Catalog.Format(msgs.locale, "dataGripConsoleSkipped", map[string]any{"n": n})
+}
+
+// DataGripUnsupportedCount says "{n} unsupported"
+// in the language the app shows.
+func DataGripUnsupportedCount(n int) string { return In(i18n.Locale()).DataGripUnsupportedCount(n) }
+
+// DataGripUnsupportedCount says "{n} unsupported"
+// in the language of msgs.
+func (msgs Messages) DataGripUnsupportedCount(n int) string {
+	return Catalog.Format(msgs.locale, "dataGripUnsupportedCount", map[string]any{"n": n})
+}
+
+// DataGripMissingPassword says "{n} without password"
+// in the language the app shows.
+func DataGripMissingPassword(n int) string { return In(i18n.Locale()).DataGripMissingPassword(n) }
+
+// DataGripMissingPassword says "{n} without password"
+// in the language of msgs.
+func (msgs Messages) DataGripMissingPassword(n int) string {
+	return Catalog.Format(msgs.locale, "dataGripMissingPassword", map[string]any{"n": n})
+}
+
+// DataGripIdeaDirMissing says "Not a DataGrip project: dataSources.xml not found"
+// in the language the app shows.
+func DataGripIdeaDirMissing() string { return In(i18n.Locale()).DataGripIdeaDirMissing() }
+
+// DataGripIdeaDirMissing says "Not a DataGrip project: dataSources.xml not found"
+// in the language of msgs.
+func (msgs Messages) DataGripIdeaDirMissing() string {
+	return Catalog.Format(msgs.locale, "dataGripIdeaDirMissing", nil)
+}
+
+// DataGripNoSources says "No data sources in dataSources.xml"
+// in the language the app shows.
+func DataGripNoSources() string { return In(i18n.Locale()).DataGripNoSources() }
+
+// DataGripNoSources says "No data sources in dataSources.xml"
+// in the language of msgs.
+func (msgs Messages) DataGripNoSources() string {
+	return Catalog.Format(msgs.locale, "dataGripNoSources", nil)
+}
+
+// DataGripReadFailed says "Failed to read DataGrip data sources: {err}"
+// in the language the app shows.
+func DataGripReadFailed(err string) string { return In(i18n.Locale()).DataGripReadFailed(err) }
+
+// DataGripReadFailed says "Failed to read DataGrip data sources: {err}"
+// in the language of msgs.
+func (msgs Messages) DataGripReadFailed(err string) string {
+	return Catalog.Format(msgs.locale, "dataGripReadFailed", map[string]any{"err": err})
+}
+
+// DataGripUnsupportedSource says "{name}: unsupported driver {driver}"
+// in the language the app shows.
+func DataGripUnsupportedSource(name string, driver string) string {
+	return In(i18n.Locale()).DataGripUnsupportedSource(name, driver)
+}
+
+// DataGripUnsupportedSource says "{name}: unsupported driver {driver}"
+// in the language of msgs.
+func (msgs Messages) DataGripUnsupportedSource(name string, driver string) string {
+	return Catalog.Format(msgs.locale, "dataGripUnsupportedSource", map[string]any{"name": name, "driver": driver})
+}
+
+// DataGripAddFailed says "Failed to import {name}: {err}"
+// in the language the app shows.
+func DataGripAddFailed(name string, err string) string {
+	return In(i18n.Locale()).DataGripAddFailed(name, err)
+}
+
+// DataGripAddFailed says "Failed to import {name}: {err}"
+// in the language of msgs.
+func (msgs Messages) DataGripAddFailed(name string, err string) string {
+	return Catalog.Format(msgs.locale, "dataGripAddFailed", map[string]any{"name": name, "err": err})
+}
+
+// DataGripConsoleFailed says "Failed to import SQL console {name}: {err}"
+// in the language the app shows.
+func DataGripConsoleFailed(name string, err string) string {
+	return In(i18n.Locale()).DataGripConsoleFailed(name, err)
+}
+
+// DataGripConsoleFailed says "Failed to import SQL console {name}: {err}"
+// in the language of msgs.
+func (msgs Messages) DataGripConsoleFailed(name string, err string) string {
+	return Catalog.Format(msgs.locale, "dataGripConsoleFailed", map[string]any{"name": name, "err": err})
+}
+
+// DataGripSourceSkipped says "Skipped {name}: {reason}"
+// in the language the app shows.
+func DataGripSourceSkipped(name string, reason string) string {
+	return In(i18n.Locale()).DataGripSourceSkipped(name, reason)
+}
+
+// DataGripSourceSkipped says "Skipped {name}: {reason}"
+// in the language of msgs.
+func (msgs Messages) DataGripSourceSkipped(name string, reason string) string {
+	return Catalog.Format(msgs.locale, "dataGripSourceSkipped", map[string]any{"name": name, "reason": reason})
+}
+
+// DataGripSSHDropped says "{name}: SSH tunnel was not imported"
+// in the language the app shows.
+func DataGripSSHDropped(name string) string { return In(i18n.Locale()).DataGripSSHDropped(name) }
+
+// DataGripSSHDropped says "{name}: SSH tunnel was not imported"
+// in the language of msgs.
+func (msgs Messages) DataGripSSHDropped(name string) string {
+	return Catalog.Format(msgs.locale, "dataGripSSHDropped", map[string]any{"name": name})
+}
+
 // ProfileExport says "Export Connections"
 // in the language the app shows.
 func ProfileExport() string { return In(i18n.Locale()).ProfileExport() }
