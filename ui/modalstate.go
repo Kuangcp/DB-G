@@ -51,4 +51,12 @@ type modalState struct {
 	GuardOpen    bool
 	GuardBlocked bool
 	GuardRisks   []app.SQLRisk
+
+	// DB-G 导出/导入的 AES 口令弹窗。
+	BundleOpen bool
+	BundleMode string // "export" / "import"
+	BundlePath string // 导入文件
+	BundlePass string
+	BundleShow bool
+	BundleErr  string
 }

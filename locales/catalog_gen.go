@@ -104,11 +104,11 @@ func (msgs Messages) SettingsKeymap() string {
 	return Catalog.Format(msgs.locale, "settingsKeymap", nil)
 }
 
-// SettingsProfiles says "Profiles"
+// SettingsProfiles says "Datasources"
 // in the language the app shows.
 func SettingsProfiles() string { return In(i18n.Locale()).SettingsProfiles() }
 
-// SettingsProfiles says "Profiles"
+// SettingsProfiles says "Datasources"
 // in the language of msgs.
 func (msgs Messages) SettingsProfiles() string {
 	return Catalog.Format(msgs.locale, "settingsProfiles", nil)
@@ -8282,6 +8282,126 @@ func (msgs Messages) PlanTextBytes(n int) string {
 	return Catalog.Format(msgs.locale, "planTextBytes", map[string]any{"n": n})
 }
 
+// BundlePassEmpty says "Enter an AES passphrase"
+// in the language the app shows.
+func BundlePassEmpty() string { return In(i18n.Locale()).BundlePassEmpty() }
+
+// BundlePassEmpty says "Enter an AES passphrase"
+// in the language of msgs.
+func (msgs Messages) BundlePassEmpty() string {
+	return Catalog.Format(msgs.locale, "bundlePassEmpty", nil)
+}
+
+// BundleInvalid says "Not a DB-G bundle file"
+// in the language the app shows.
+func BundleInvalid() string { return In(i18n.Locale()).BundleInvalid() }
+
+// BundleInvalid says "Not a DB-G bundle file"
+// in the language of msgs.
+func (msgs Messages) BundleInvalid() string {
+	return Catalog.Format(msgs.locale, "bundleInvalid", nil)
+}
+
+// BundleWrongPass says "Wrong passphrase or the file is corrupted"
+// in the language the app shows.
+func BundleWrongPass() string { return In(i18n.Locale()).BundleWrongPass() }
+
+// BundleWrongPass says "Wrong passphrase or the file is corrupted"
+// in the language of msgs.
+func (msgs Messages) BundleWrongPass() string {
+	return Catalog.Format(msgs.locale, "bundleWrongPass", nil)
+}
+
+// BundleVersion says "Unsupported DB-G bundle version: {v}"
+// in the language the app shows.
+func BundleVersion(v int) string { return In(i18n.Locale()).BundleVersion(v) }
+
+// BundleVersion says "Unsupported DB-G bundle version: {v}"
+// in the language of msgs.
+func (msgs Messages) BundleVersion(v int) string {
+	return Catalog.Format(msgs.locale, "bundleVersion", map[string]any{"v": v})
+}
+
+// BundleExportAction says "Encrypt & Export"
+// in the language the app shows.
+func BundleExportAction() string { return In(i18n.Locale()).BundleExportAction() }
+
+// BundleExportAction says "Encrypt & Export"
+// in the language of msgs.
+func (msgs Messages) BundleExportAction() string {
+	return Catalog.Format(msgs.locale, "bundleExportAction", nil)
+}
+
+// BundleImportAction says "Decrypt & Import"
+// in the language the app shows.
+func BundleImportAction() string { return In(i18n.Locale()).BundleImportAction() }
+
+// BundleImportAction says "Decrypt & Import"
+// in the language of msgs.
+func (msgs Messages) BundleImportAction() string {
+	return Catalog.Format(msgs.locale, "bundleImportAction", nil)
+}
+
+// BundleExportTitle says "Export DB-G"
+// in the language the app shows.
+func BundleExportTitle() string { return In(i18n.Locale()).BundleExportTitle() }
+
+// BundleExportTitle says "Export DB-G"
+// in the language of msgs.
+func (msgs Messages) BundleExportTitle() string {
+	return Catalog.Format(msgs.locale, "bundleExportTitle", nil)
+}
+
+// BundleImportTitle says "Import DB-G"
+// in the language the app shows.
+func BundleImportTitle() string { return In(i18n.Locale()).BundleImportTitle() }
+
+// BundleImportTitle says "Import DB-G"
+// in the language of msgs.
+func (msgs Messages) BundleImportTitle() string {
+	return Catalog.Format(msgs.locale, "bundleImportTitle", nil)
+}
+
+// BundlePassHint says "Encrypt the exported datasources with this AES passphrase; importing needs the same passphrase."
+// in the language the app shows.
+func BundlePassHint() string { return In(i18n.Locale()).BundlePassHint() }
+
+// BundlePassHint says "Encrypt the exported datasources with this AES passphrase; importing needs the same passphrase."
+// in the language of msgs.
+func (msgs Messages) BundlePassHint() string {
+	return Catalog.Format(msgs.locale, "bundlePassHint", nil)
+}
+
+// BundleImportPassHint says "Enter the AES passphrase of this DB-G file."
+// in the language the app shows.
+func BundleImportPassHint() string { return In(i18n.Locale()).BundleImportPassHint() }
+
+// BundleImportPassHint says "Enter the AES passphrase of this DB-G file."
+// in the language of msgs.
+func (msgs Messages) BundleImportPassHint() string {
+	return Catalog.Format(msgs.locale, "bundleImportPassHint", nil)
+}
+
+// BundlePassLabel says "AES passphrase"
+// in the language the app shows.
+func BundlePassLabel() string { return In(i18n.Locale()).BundlePassLabel() }
+
+// BundlePassLabel says "AES passphrase"
+// in the language of msgs.
+func (msgs Messages) BundlePassLabel() string {
+	return Catalog.Format(msgs.locale, "bundlePassLabel", nil)
+}
+
+// BundlePassPlaceholder says "AES passphrase"
+// in the language the app shows.
+func BundlePassPlaceholder() string { return In(i18n.Locale()).BundlePassPlaceholder() }
+
+// BundlePassPlaceholder says "AES passphrase"
+// in the language of msgs.
+func (msgs Messages) BundlePassPlaceholder() string {
+	return Catalog.Format(msgs.locale, "bundlePassPlaceholder", nil)
+}
+
 // ProfileExport says "Export Connections"
 // in the language the app shows.
 func ProfileExport() string { return In(i18n.Locale()).ProfileExport() }
@@ -8302,11 +8422,11 @@ func (msgs Messages) ProfileExportFailed(err string) string {
 	return Catalog.Format(msgs.locale, "profileExportFailed", map[string]any{"err": err})
 }
 
-// ProfileExported says "Exported {n} connections → {path}"
+// ProfileExported says "Exported {n} datasources → {path}"
 // in the language the app shows.
 func ProfileExported(n int, path string) string { return In(i18n.Locale()).ProfileExported(n, path) }
 
-// ProfileExported says "Exported {n} connections → {path}"
+// ProfileExported says "Exported {n} datasources → {path}"
 // in the language of msgs.
 func (msgs Messages) ProfileExported(n int, path string) string {
 	return Catalog.Format(msgs.locale, "profileExported", map[string]any{"n": n, "path": path})
@@ -8332,31 +8452,31 @@ func (msgs Messages) ProfileImportFailed(err string) string {
 	return Catalog.Format(msgs.locale, "profileImportFailed", map[string]any{"err": err})
 }
 
-// ProfileImported says "Imported {n} connections"
+// ProfileImported says "Imported {n} datasources"
 // in the language the app shows.
 func ProfileImported(n int) string { return In(i18n.Locale()).ProfileImported(n) }
 
-// ProfileImported says "Imported {n} connections"
+// ProfileImported says "Imported {n} datasources"
 // in the language of msgs.
 func (msgs Messages) ProfileImported(n int) string {
 	return Catalog.Format(msgs.locale, "profileImported", map[string]any{"n": n})
 }
 
-// ProfileExportButton says "Export Connections (without passwords)"
+// ProfileExportButton says "Export DB-G"
 // in the language the app shows.
 func ProfileExportButton() string { return In(i18n.Locale()).ProfileExportButton() }
 
-// ProfileExportButton says "Export Connections (without passwords)"
+// ProfileExportButton says "Export DB-G"
 // in the language of msgs.
 func (msgs Messages) ProfileExportButton() string {
 	return Catalog.Format(msgs.locale, "profileExportButton", nil)
 }
 
-// ProfileImportButton says "Import Connections…"
+// ProfileImportButton says "Import DB-G"
 // in the language the app shows.
 func ProfileImportButton() string { return In(i18n.Locale()).ProfileImportButton() }
 
-// ProfileImportButton says "Import Connections…"
+// ProfileImportButton says "Import DB-G"
 // in the language of msgs.
 func (msgs Messages) ProfileImportButton() string {
 	return Catalog.Format(msgs.locale, "profileImportButton", nil)

@@ -90,7 +90,7 @@ func (a *root) testConnForm() {
 }
 
 // connFormSummary 把连接信息排成多行 "key: value"，供「复制」放进剪贴板。
-// 这里按用户要求带上明文密码；「导出连接」仍然不含密码。
+// 这里按用户要求带上明文密码；「导出 DB-G」用 AES 口令加密。
 func connFormSummary(p app.ConnProfile) string {
 	lines := []string{
 		locales.ConnInfoName() + ": " + p.Name,

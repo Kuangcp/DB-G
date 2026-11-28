@@ -536,18 +536,22 @@ func TestFolderOrphanRefsNormalized(t *testing.T) {
 }
 
 func TestExportProfilesStripsFolderID(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "export.json")
+	path := filepath.Join(t.TempDir(), "export.dbg")
 	if _, err := ExportProfiles(path, []ConnProfile{{
 		Name: "x", Kind: "sqlite", Path: "x.db", FolderID: "f1",
-	}}, false); err != nil {
+	}}, "pw"); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
+	plain, err := parseBundle(data, "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
 	var bundle ProfileBundle
-	if err := json.Unmarshal(data, &bundle); err != nil {
+	if err := json.Unmarshal(plain, &bundle); err != nil {
 		t.Fatal(err)
 	}
 	if len(bundle.Conns) != 1 || bundle.Conns[0].FolderID != "" {

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
@@ -8,18 +10,18 @@ import (
 	"db-g/locales"
 )
 
-// exportProfilesTo 只把连接档案写到文件，不读 root；list 由 UI 线程传入。
-func exportProfilesTo(path string, list []app.ConnProfile) (int, error) {
-	n, err := app.ExportProfiles(path, list, false)
+// exportProfilesTo 只把连接档案加密写到文件，不读 root；list 由 UI 线程传入。
+func exportProfilesTo(path string, list []app.ConnProfile, passphrase string) (int, error) {
+	n, err := app.ExportProfiles(path, list, passphrase)
 	if err == nil {
 		app.LogInfo("export", "profiles", "path", path, "count", n)
 	}
 	return n, err
 }
 
-// importProfilesFrom 只解析文件并去重，不碰 root；existing 由 UI 线程传入。
-func importProfilesFrom(path string, existing []app.ConnProfile) ([]app.ConnProfile, error) {
-	added, err := app.ImportProfiles(path, existing)
+// importProfilesFrom 只解密文件并去重，不碰 root；existing 由 UI 线程传入。
+func importProfilesFrom(path string, existing []app.ConnProfile, passphrase string) ([]app.ConnProfile, error) {
+	added, err := app.ImportProfiles(path, existing, passphrase)
 	if err != nil {
 		app.LogWarn("import", "profiles failed", "path", path, "err", err.Error())
 		return nil, err
@@ -45,8 +47,25 @@ func (a *root) applyImportedProfiles(added []app.ConnProfile) int {
 	return n
 }
 
-// pickExportProfiles 弹保存框导出连接档案。
-func (a *root) pickExportProfiles() {
+// bundleFilter 是文件选择框里的 DB-G 过滤项。
+var bundleFilter = []mygo.FileFilter{{Name: "DB-G", Extensions: []string{"dbg"}}}
+
+// openBundleExport 打开导出口令弹窗；口令确认后才弹保存框。
+func (a *root) openBundleExport() {
+	if a.store == nil {
+		a.toastError(locales.ConnStoreUnavailable())
+		return
+	}
+	a.modal.BundleMode = "export"
+	a.modal.BundlePath = ""
+	a.modal.BundlePass = ""
+	a.modal.BundleShow = false
+	a.modal.BundleErr = ""
+	a.modal.BundleOpen = true
+}
+
+// startBundleImport 先选文件，再弹口令框。
+func (a *root) startBundleImport() {
 	win := a.win
 	if win == nil {
 		return
@@ -55,13 +74,42 @@ func (a *root) pickExportProfiles() {
 		a.toastError(locales.ConnStoreUnavailable())
 		return
 	}
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent: win, Title: locales.BundleImportTitle(), Filters: bundleFilter,
+		})
+		if err != nil || len(paths) == 0 {
+			return
+		}
+		a.safeUpdate(win, func() {
+			a.modal.BundleOpen = true
+			a.modal.BundleMode = "import"
+			a.modal.BundlePath = paths[0]
+			a.modal.BundlePass = ""
+			a.modal.BundleShow = false
+			a.modal.BundleErr = ""
+		})
+	}()
+}
+
+// confirmBundleExport 用口令加密导出；保存文件名按导出时刻生成。
+func (a *root) confirmBundleExport(passphrase string) {
+	win := a.win
+	if win == nil || a.store == nil {
+		return
+	}
 	list := a.store.List()
 	go func() {
-		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: win, Title: locales.ProfileExport(), DefaultPath: "connections.json"})
+		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
+			Parent:      win,
+			Title:       locales.BundleExportTitle(),
+			DefaultPath: app.BundleFileName(time.Now()),
+			Filters:     bundleFilter,
+		})
 		if err != nil || path == "" {
 			return
 		}
-		n, err := exportProfilesTo(path, list)
+		n, err := exportProfilesTo(path, list, passphrase)
 		a.safeUpdate(win, func() {
 			if err != nil {
 				a.reportSettingsResult("profiles", locales.ProfileExportFailed(err.Error()), true)
@@ -72,23 +120,15 @@ func (a *root) pickExportProfiles() {
 	}()
 }
 
-// pickImportProfiles 弹选择框导入连接档案。
-func (a *root) pickImportProfiles() {
+// confirmBundleImport 用口令解密导入。
+func (a *root) confirmBundleImport(path, passphrase string) {
 	win := a.win
-	if win == nil {
-		return
-	}
-	if a.store == nil {
-		a.toastError(locales.ConnStoreUnavailable())
+	if win == nil || a.store == nil {
 		return
 	}
 	existing := a.store.List()
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: locales.ProfileImport()})
-		if err != nil || len(paths) == 0 {
-			return
-		}
-		added, err := importProfilesFrom(paths[0], existing)
+		added, err := importProfilesFrom(path, existing, passphrase)
 		a.safeUpdate(win, func() {
 			if err != nil {
 				a.reportSettingsResult("profiles", locales.ProfileImportFailed(err.Error()), true)
@@ -99,16 +139,69 @@ func (a *root) pickImportProfiles() {
 	}()
 }
 
-// profilesSection 渲染设置窗口里的连接档案导入/导出。
+// bundlePassModal 输入 AES 口令；导出与导入共用同一个弹窗。
+func (a *root) bundlePassModal(c *ui.Context) {
+	if !a.modal.BundleOpen {
+		return
+	}
+	t := c.Theme()
+	title, hint, action := locales.BundleExportTitle(), locales.BundlePassHint(), locales.BundleExportAction()
+	if a.modal.BundleMode == "import" {
+		title, hint, action = locales.BundleImportTitle(), locales.BundleImportPassHint(), locales.BundleImportAction()
+	}
+	submit := func() {
+		if a.modal.BundlePass == "" {
+			a.modal.BundleErr = locales.BundlePassEmpty()
+			return
+		}
+		mode, path, pass := a.modal.BundleMode, a.modal.BundlePath, a.modal.BundlePass
+		a.modal.BundleOpen = false
+		a.modal.BundlePass, a.modal.BundleShow, a.modal.BundleErr = "", false, ""
+		if mode == "import" {
+			a.confirmBundleImport(path, pass)
+			return
+		}
+		a.confirmBundleExport(pass)
+	}
+	m := ui.Modal(c, &a.modal.BundleOpen, func() {
+		ui.Text(c, title).Bold()
+		ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted)
+		passwordField(c, &a.modal.BundlePass, &a.modal.BundleShow, controlRadius(c), locales.BundlePassPlaceholder(), locales.BundlePassLabel()).
+			AutoFocus().
+			OnTextKey(func(k ui.TextKey) bool {
+				if k.Key == ui.KeyEnter && k.Mods == 0 {
+					submit()
+					return true
+				}
+				return false
+			})
+		if a.modal.BundleErr != "" {
+			ui.Text(c, a.modal.BundleErr).FontSize(11).TextColor(t.Danger).SingleLine()
+		}
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if ui.Button(c, locales.CommonCancel()).Clicked() {
+				a.modal.BundleOpen = false
+			}
+			if ui.PrimaryButton(c, action).Clicked() {
+				submit()
+			}
+		})
+	}).Width(560).Height(260)
+	if m.Dismissed() {
+		a.modal.BundlePass, a.modal.BundleShow, a.modal.BundleErr = "", false, ""
+	}
+}
+
+// profilesSection 渲染设置窗口里的数据源导入/导出。
 func (a *root) profilesSection(c *ui.Context) {
 	cr := controlRadius(c)
 	ui.Text(c, locales.SettingsProfiles()).Bold()
 	ui.Row(c).Gap(6).Children(func() {
 		if ui.Button(c, locales.ProfileExportButton()).Radius(cr).Clicked() {
-			a.pickExportProfiles()
+			a.openBundleExport()
 		}
 		if ui.Button(c, locales.ProfileImportButton()).Radius(cr).Clicked() {
-			a.pickImportProfiles()
+			a.startBundleImport()
 		}
 	})
 	a.settingsNoticeLine(c, "profiles")
