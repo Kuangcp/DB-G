@@ -1,7 +1,6 @@
 > 重要： 当前记录的是待办事项，如果完成实现或修复并且通过验收就删掉对应项（除此之外，模型不要主动改这个文件的内容）。
 
 # 编辑区域
-- 控制台 右键可以重新加载（sql文件可能被外部发生编辑）但是这个时候如果有未保存的修改，需要做确认提示再重新载入磁盘上内容
 - 右键运行 但是没法控制顺序得 调整mygo 给 mygo 增加一个前置回调 mygo 加 ContextMenuFirst
     ```go
     // 在编辑器自带项之前构建应用菜单
@@ -34,10 +33,11 @@
 
 # 查询结果
 - ClickHouse 作为一个大宽表分析型数据库，用户最核心的诉求通常不是 DDL 查看或简单的只读，而是大数据量的高效流式导出（TSV/Parquet）、复杂的聚合查询可视化（执行计划/火焰图分析）。
-- ~~Explain 的各数据源的渲染支持~~（已做：四类库统一计划树，PG/MySQL 结构化 actual rows/loops；PG BUFFERS；MySQL TREE actual；ClickHouse 通用 JSON。SQLite/ClickHouse 不提供 ANALYZE）
 
 
 # 设置窗口
+
+导入还需要考虑扩展支持导入 Datagrip  DBeaver
 
 # 新建连接
 
@@ -62,13 +62,6 @@
 # 美化
 
 # 杂项
-
-• 项目引入了 24h TTL 的本地 JSON 缓存来加速对象树展开。
-• 缺陷：24h 的过期时间对于频繁变更结构（如正在进行发布、加字段、建索引）的开发环境来说太长了。虽然提供了“手动重载”，但如果用户依赖自动补全（补全缓存 TTL 5分钟），而表结构已经发生变化，会导致生成的 SQL 频繁报错。元数据缺少一种轻量级的“检测变更（如检测 PostgreSQL 的系统表修改时间）”的主动感知机制。
-
-- 升级检测
-    - 检测Github的 https://github.com/Kuangcp/DB-G release吧。如果有新发布的release 就下载下来（本地version文件对比）
-
 - 打包
     - Linux 自动生成 desktop 到 ~/.local/share/applications 图标到 ~/.local/share/icons 下。
         - AppImage 可以通过 AppImageLauncher 完成
