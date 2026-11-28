@@ -21,10 +21,10 @@ db-g 是 Go + [mygo](https://github.com/egoist/mygo) 的数据库客户端，对
 make run      # 交互窗口（CGO_ENABLED=0 go1.27 run .）
 make build    # CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go1.27 build → ./db-g
 make install  # go1.27 install
-make test     # CGO_ENABLED=0 go1.27 test -p 1 ./...（-p 1：别让并行包抢 CPU 把基准跑超限）
+make test     # CGO_ENABLED=0 go1.27 test -p 1 -skip 'Perf$|FrameBudget$' ./...（功能测试）
 make vet      # go vet + go tool mygo vet .（UI 生命周期检查，无输出即通过）
 
-CGO_ENABLED=0 go test ./ui -run 'TestEditor.*Perf' -v   # 只跑编辑器性能基准
+CGO_ENABLED=0 go test ./ui -run 'TestEditor.*Perf' -v   # 只跑编辑器性能基准（完整性能套餐用 make perf）
 ```
 
 **发布构建用 mygo。** 本地开发仍是 `make run` / `go build`；正式发布由 `.github/workflows/release.yml`
@@ -294,7 +294,7 @@ tt.Texts() / tt.Clipboard() / tt.Image()      // 文案表 / 剪贴板 / 像素
 
   ```bash
   make ci          # gofmt + vet + mygo vet + l10n + go test -short -p 1
-  make test        # 全量测试（含性能基准；需要安静机器）
+  make test        # 全量功能测试（跳过性能基准；基准由 make perf / make perf-ui 单独跑）
   ```
 
   CI 与本地共用 `make ci`；`-race` 因项目强制 `CGO_ENABLED=0` 不可用。

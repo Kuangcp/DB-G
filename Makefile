@@ -41,11 +41,13 @@ lo:
 install:
 	$(GO) install -ldflags "$(DEV_LDFLAGS)"
 
-# -p 1：避免并行包争 CPU 让编辑器/结果网格基准超限
+# 全量功能测试：跳过性能基准（*Perf、FrameBudget），它们由 make perf / make perf-ui 单独跑。
+# -p 1：包间串行，避免测试互相抢 CPU。
+PERF_SKIP := Perf$$|FrameBudget$$
 test:
-	CGO_ENABLED=0 $(GO) test -p 1 ./...
+	CGO_ENABLED=0 $(GO) test -p 1 -skip '$(PERF_SKIP)' ./...
 
-# CI 用的短测试：跳过慢/环境相关的用例，仍按 -p 1 避免基准争 CPU
+# CI 用的短测试：跳过慢/环境相关的用例，仍按 -p 1 避免并行包争 CPU
 test-short:
 	CGO_ENABLED=0 $(GO) test -short -p 1 ./...
 

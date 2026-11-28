@@ -63,8 +63,8 @@ ls -1t "${XDG_CONFIG_HOME:-$HOME/.config}/db-g.dev/perf" | head
    启动跑 20 个新根对象、便宜场景用 200+ 样本，并连跑 3 轮取各轮分位数的中位数。
    编辑器输入与空帧呈双峰分布，p50 需要足够样本；尾部指标波动大时以多次运行是否同向为准。
 
-现有 `perf_test.go` / `result_bench_test.go` 里的绝对预算仍由 `make test` 兜底；
-`make perf` 的 JSON 用来观察趋势，不替代这些断言。
+现有 `perf_test.go` / `result_bench_test.go` 里的绝对预算在 `make perf` 中断言（`make test`
+通过 `-skip 'Perf$|FrameBudget$'` 跳过这些用例）；`make perf` 的 JSON 用来观察趋势，不替代这些断言。
 
 ## 真实窗口
 
