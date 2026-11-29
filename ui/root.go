@@ -610,6 +610,9 @@ func (a *root) Attach(win *mygo.Window) {
 		}
 		a.FlushAll()
 	})
+	// 主窗口是应用根：关掉它就把设置等子窗口一起关掉并退出进程。
+	// 放在 OnClosed（关闭已成立，不会被上面的阻止条件取消）里做。
+	win.OnClosed(func() { mygo.App.Quit() })
 	a.con.SetPublisher(func(f func()) { a.safeUpdate(win, f) })
 	for _, c := range a.tabs.Consoles {
 		c.SetPublisher(func(f func()) { a.safeUpdate(win, f) })
