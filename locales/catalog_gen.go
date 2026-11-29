@@ -214,6 +214,16 @@ func (msgs Messages) CommonClose() string {
 	return Catalog.Format(msgs.locale, "commonClose", nil)
 }
 
+// CommonCopy says "Copy"
+// in the language the app shows.
+func CommonCopy() string { return In(i18n.Locale()).CommonCopy() }
+
+// CommonCopy says "Copy"
+// in the language of msgs.
+func (msgs Messages) CommonCopy() string {
+	return Catalog.Format(msgs.locale, "commonCopy", nil)
+}
+
 // WindowMinimize says "Minimize"
 // in the language the app shows.
 func WindowMinimize() string { return In(i18n.Locale()).WindowMinimize() }

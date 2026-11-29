@@ -664,7 +664,7 @@ func (a *root) viewerDataToolbar(c *ui.Context, t *viewerTab, r *engine.QueryRes
 		if iconButtonPlain(c, iconCopy, locales.ViewerCopySQL(), ui.Transparent).Clicked() {
 			if sql, err := a.viewerSQL(t, false); err == nil {
 				c.WriteClipboard(sql)
-				c.Toast(locales.ViewerCopied())
+				a.toastInfo(locales.ViewerCopied())
 			}
 		}
 		if iconButtonPlain(c, iconTerminal, locales.ViewerOpenInConsole(), ui.Transparent).Clicked() {
@@ -913,7 +913,7 @@ func (a *root) viewerDDLPage(c *ui.Context, t *viewerTab) {
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		if iconButtonPlain(c, iconCopy, locales.TreeCopyAll(), ui.Transparent).Clicked() && t.ddl != "" {
 			c.WriteClipboard(t.ddl)
-			c.Toast(locales.ViewerCopied())
+			a.toastInfo(locales.ViewerCopied())
 		}
 		if iconButtonPlain(c, iconTerminal, locales.ViewerOpenInConsole(), ui.Transparent).Clicked() && t.ddl != "" {
 			a.openSQLInConsole(t.connID, t.ddl+"\n")

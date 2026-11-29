@@ -622,7 +622,8 @@ func (a *root) ensureConsoleConnAsync(then func()) {
 	}
 	a.connectAsync(p, func(err error) {
 		if err != nil {
-			a.consoleErr = err.Error()
+			// 建连失败已经由 setSessionErr 弹浮窗、侧栏圆点标红；不再写
+			// consoleErr，否则会紧挨数据源按钮把同一段错误再渲染一遍。
 			return
 		}
 		then()
