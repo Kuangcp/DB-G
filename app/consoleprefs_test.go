@@ -9,6 +9,9 @@ func TestConsolePrefsDefaultAndNormalize(t *testing.T) {
 	if got := DefaultConsolePrefs().SaveDelaySeconds; got != 5 {
 		t.Fatalf("default delay = %d, want 5", got)
 	}
+	if got := DefaultConsolePrefs().TabPosition; got != TabPositionTop {
+		t.Fatalf("default tab position = %q, want %q", got, TabPositionTop)
+	}
 	cases := map[int]int{
 		0:   DefaultConsoleSaveDelaySeconds,
 		-1:  MinConsoleSaveDelaySeconds,
@@ -21,19 +24,40 @@ func TestConsolePrefsDefaultAndNormalize(t *testing.T) {
 			t.Fatalf("Normalize(%d) = %d, want %d", in, got, want)
 		}
 	}
+	for _, in := range []string{"", "bottom", "LEFT"} {
+		if got := NormalizeConsolePrefs(ConsolePrefs{TabPosition: in}).TabPosition; got != TabPositionTop {
+			t.Fatalf("Normalize tab position %q = %q, want top", in, got)
+		}
+	}
+	for _, in := range []string{TabPositionLeft, TabPositionRight} {
+		if got := NormalizeConsolePrefs(ConsolePrefs{TabPosition: in}).TabPosition; got != in {
+			t.Fatalf("Normalize tab position %q = %q", in, got)
+		}
+	}
+	for in, want := range map[float32]float32{
+		0:                      DefaultTabPanelWidth,
+		-10:                    MinTabPanelWidth,
+		MinTabPanelWidth - 1:   MinTabPanelWidth,
+		DefaultTabPanelWidth:   DefaultTabPanelWidth,
+		MaxTabPanelWidth + 100: MaxTabPanelWidth,
+	} {
+		if got := NormalizeConsolePrefs(ConsolePrefs{TabPanelWidth: in}).TabPanelWidth; got != want {
+			t.Fatalf("Normalize panel width %v = %v, want %v", in, got, want)
+		}
+	}
 }
 
 func TestConsolePrefsRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "console.json")
 	prefs, warn := LoadConsolePrefs(path)
-	if warn != "" || prefs.SaveDelaySeconds != 5 {
+	if warn != "" || prefs.SaveDelaySeconds != 5 || prefs.TabPosition != TabPositionTop {
 		t.Fatalf("missing file: %+v warn=%q", prefs, warn)
 	}
-	if err := SaveConsolePrefs(path, ConsolePrefs{SaveDelaySeconds: 12}); err != nil {
+	if err := SaveConsolePrefs(path, ConsolePrefs{SaveDelaySeconds: 12, TabPosition: TabPositionLeft, TabPanelCollapsed: true}); err != nil {
 		t.Fatal(err)
 	}
 	prefs, warn = LoadConsolePrefs(path)
-	if warn != "" || prefs.SaveDelaySeconds != 12 {
+	if warn != "" || prefs.SaveDelaySeconds != 12 || prefs.TabPosition != TabPositionLeft || !prefs.TabPanelCollapsed {
 		t.Fatalf("load: %+v warn=%q", prefs, warn)
 	}
 }

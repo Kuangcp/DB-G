@@ -267,10 +267,16 @@ func (a *root) restoreSession() bool {
 // FlushAll 退出前落盘全部控制台正文与光标。
 func (a *root) FlushAll() {
 	_ = a.flushActive()
+	a.flushTabPanelWidth()
 	if m := a.consoleMgr(); m != nil {
 		m.FlushCarets()
 		m.FlushAll()
 	}
+}
+
+// flushTabPanelWidth 立即把分隔线宽度落盘（退出/切布局时用，不等防抖）。
+func (a *root) flushTabPanelWidth() {
+	a.saveTabPanelWidth()
 }
 
 // consoleMgr 懒初始化控制台管理器；没有连接库（无持久化）时返回 nil。
@@ -698,37 +704,55 @@ func (a *root) view(c *ui.Context) {
 		pane := func() {
 			main := func() {
 				ui.Column(c).Fill().Children(func() {
-					// 三行：标题栏（命令面板入口）→ 控制台标签 → 数据源与工具。
+					// 标题栏（命令面板入口）；标签位置决定后面怎么排。
 					a.topBar(c)
-					a.tabsRow(c)
-					a.connBar(c)
-					// 内容区取三行下面剩下的高度：Fill() 会按整窗高度算，把状态栏挤出窗口。
-					ui.Column(c).Grow(1).FillWidth().Padding(8).Gap(6).Children(func() {
-						if a.viewerActive() {
-							a.viewerPane(c)
-							a.resultFooter(c)
-							return
+					pos := a.tabPosition()
+					if pos == app.TabPositionTop {
+						a.tabsRow(c)
+						a.connBar(c)
+						a.consoleContent(c)
+						return
+					}
+					left := pos == app.TabPositionLeft
+					panel := func() { a.tabsPanel(c, left) }
+					content := func() {
+						ui.Column(c).Direction(ui.LeftToRight).Grow(1).FillHeight().Children(func() {
+							a.connBar(c)
+							a.consoleContent(c)
+						})
+					}
+					// 折叠时是固定宽度的图标条，不需要分隔线。
+					if a.tabPanelCollapsed() {
+						ui.Row(c).Grow(1).FillWidth().Children(func() {
+							if left {
+								panel()
+							}
+							content()
+							if !left {
+								panel()
+							}
+						})
+						return
+					}
+					a.clampTabPanelWidth()
+					buildSplit := func() {
+						split := ui.Split(c, &a.settings.ConsolePrefs.TabPanelWidth, panel, content)
+						split.Fill()
+						if split.Changed() {
+							a.rememberTabPanelWidth(c.Now())
 						}
-						// 编辑器 / 结果 分屏：按窗口高度取比例，结果区可 Alt+D 隐藏。
-						editor := func() {
-							a.externalBanner(c)
-							a.code.ViewWithDots(c).Label(locales.TopEditor())
-						}
-						if a.resultsHidden {
-							ui.Column(c).Grow(1).Children(editor)
-						} else if a.resultsMaximized {
-							a.resultPane(c)
-						} else {
-							ui.SplitVerticalPercent(c, &a.editorPercent, editor, func() {
-								a.resultPane(c)
-							}).Grow(1).SplitReset(65)
-						}
-						// 状态栏贴在主窗口底部：结果区隐藏、执行计划或结果很高时都不会被挤掉。
-						a.resultFooter(c)
-						if a.resultsHidden {
-							a.resultRestoreButton(c)
-						}
-					})
+						a.tickTabPanelWidth(c)
+					}
+					if left {
+						buildSplit()
+						return
+					}
+					// 右侧面板：整块在「从右到左」的容器里出生，第一块（面板）落到
+					// 右边；分隔线与拖动方向自然镜像，鼠标左移分隔线也左移。
+					// 必须先给容器 Direction 再建 Split，否则分隔线自身还是从左到右，
+					// 拖动方向会和布局相反。两个 pane 内部再强制回从左到右。
+					box := ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth()
+					box.Children(buildSplit)
 				})
 			}
 			if a.ai.Chat.open {
@@ -754,6 +778,36 @@ func (a *root) view(c *ui.Context) {
 		// 最后画：浮窗提示盖在内容与弹窗之上。
 		a.toastViewport(c)
 	}
+}
+
+// consoleContent 是数据源栏下面的编辑器/结果区（含状态栏）。
+func (a *root) consoleContent(c *ui.Context) {
+	ui.Column(c).Grow(1).FillWidth().Padding(8).Gap(6).Children(func() {
+		if a.viewerActive() {
+			a.viewerPane(c)
+			a.resultFooter(c)
+			return
+		}
+		// 编辑器 / 结果 分屏：按窗口高度取比例，结果区可 Alt+D 隐藏。
+		editor := func() {
+			a.externalBanner(c)
+			a.code.ViewWithDots(c).Label(locales.TopEditor())
+		}
+		if a.resultsHidden {
+			ui.Column(c).Grow(1).Children(editor)
+		} else if a.resultsMaximized {
+			a.resultPane(c)
+		} else {
+			ui.SplitVerticalPercent(c, &a.editorPercent, editor, func() {
+				a.resultPane(c)
+			}).Grow(1).SplitReset(65)
+		}
+		// 状态栏贴在主窗口底部：结果区隐藏、执行计划或结果很高时都不会被挤掉。
+		a.resultFooter(c)
+		if a.resultsHidden {
+			a.resultRestoreButton(c)
+		}
+	})
 }
 
 // observeInputMods 记录指针按下/抬起时的修饰键和双击状态，供结果表格

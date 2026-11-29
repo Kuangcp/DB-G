@@ -334,6 +334,96 @@ func (msgs Messages) TabNewConsole() string {
 	return Catalog.Format(msgs.locale, "tabNewConsole", nil)
 }
 
+// TabSettings says "Console Tab Settings"
+// in the language the app shows.
+func TabSettings() string { return In(i18n.Locale()).TabSettings() }
+
+// TabSettings says "Console Tab Settings"
+// in the language of msgs.
+func (msgs Messages) TabSettings() string {
+	return Catalog.Format(msgs.locale, "tabSettings", nil)
+}
+
+// TabPositionTop says "Tabs on Top"
+// in the language the app shows.
+func TabPositionTop() string { return In(i18n.Locale()).TabPositionTop() }
+
+// TabPositionTop says "Tabs on Top"
+// in the language of msgs.
+func (msgs Messages) TabPositionTop() string {
+	return Catalog.Format(msgs.locale, "tabPositionTop", nil)
+}
+
+// TabPositionLeft says "Tabs on the Left"
+// in the language the app shows.
+func TabPositionLeft() string { return In(i18n.Locale()).TabPositionLeft() }
+
+// TabPositionLeft says "Tabs on the Left"
+// in the language of msgs.
+func (msgs Messages) TabPositionLeft() string {
+	return Catalog.Format(msgs.locale, "tabPositionLeft", nil)
+}
+
+// TabPositionRight says "Tabs on the Right"
+// in the language the app shows.
+func TabPositionRight() string { return In(i18n.Locale()).TabPositionRight() }
+
+// TabPositionRight says "Tabs on the Right"
+// in the language of msgs.
+func (msgs Messages) TabPositionRight() string {
+	return Catalog.Format(msgs.locale, "tabPositionRight", nil)
+}
+
+// TabPanelSearch says "Search Consoles"
+// in the language the app shows.
+func TabPanelSearch() string { return In(i18n.Locale()).TabPanelSearch() }
+
+// TabPanelSearch says "Search Consoles"
+// in the language of msgs.
+func (msgs Messages) TabPanelSearch() string {
+	return Catalog.Format(msgs.locale, "tabPanelSearch", nil)
+}
+
+// TabPanelSearchPlaceholder says "Search consoles"
+// in the language the app shows.
+func TabPanelSearchPlaceholder() string { return In(i18n.Locale()).TabPanelSearchPlaceholder() }
+
+// TabPanelSearchPlaceholder says "Search consoles"
+// in the language of msgs.
+func (msgs Messages) TabPanelSearchPlaceholder() string {
+	return Catalog.Format(msgs.locale, "tabPanelSearchPlaceholder", nil)
+}
+
+// TabPanelCollapse says "Collapse Tab Bar"
+// in the language the app shows.
+func TabPanelCollapse() string { return In(i18n.Locale()).TabPanelCollapse() }
+
+// TabPanelCollapse says "Collapse Tab Bar"
+// in the language of msgs.
+func (msgs Messages) TabPanelCollapse() string {
+	return Catalog.Format(msgs.locale, "tabPanelCollapse", nil)
+}
+
+// TabPanelExpand says "Expand Tab Bar"
+// in the language the app shows.
+func TabPanelExpand() string { return In(i18n.Locale()).TabPanelExpand() }
+
+// TabPanelExpand says "Expand Tab Bar"
+// in the language of msgs.
+func (msgs Messages) TabPanelExpand() string {
+	return Catalog.Format(msgs.locale, "tabPanelExpand", nil)
+}
+
+// TabPanelEmpty says "No consoles match"
+// in the language the app shows.
+func TabPanelEmpty() string { return In(i18n.Locale()).TabPanelEmpty() }
+
+// TabPanelEmpty says "No consoles match"
+// in the language of msgs.
+func (msgs Messages) TabPanelEmpty() string {
+	return Catalog.Format(msgs.locale, "tabPanelEmpty", nil)
+}
+
 // TabExtWarnTooltip says "The external file changed or is missing; autosave is paused"
 // in the language the app shows.
 func TabExtWarnTooltip() string { return In(i18n.Locale()).TabExtWarnTooltip() }

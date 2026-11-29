@@ -10,20 +10,42 @@ import (
 type ConsolePrefs struct {
 	// SaveDelaySeconds 是停止输入后自动保存正文的延迟（秒）。
 	SaveDelaySeconds int `json:"saveDelaySeconds"`
+	// TabPosition 是控制台标签的位置：TabPositionTop（默认）/Left/Right。
+	TabPosition string `json:"tabPosition"`
+	// TabPanelCollapsed 是左右布局时标签面板是否折叠成图标条。
+	TabPanelCollapsed bool `json:"tabPanelCollapsed"`
+	// TabPanelWidth 是左右布局时标签面板的宽度（DIP，分隔线可拖）。
+	TabPanelWidth float32 `json:"tabPanelWidth"`
 }
+
+// 控制台标签的位置。
+const (
+	TabPositionTop   = "top"
+	TabPositionLeft  = "left"
+	TabPositionRight = "right"
+)
 
 const (
 	DefaultConsoleSaveDelaySeconds = 5
 	MinConsoleSaveDelaySeconds     = 1
 	MaxConsoleSaveDelaySeconds     = 60
+
+	DefaultTabPanelWidth float32 = 200
+	MinTabPanelWidth     float32 = 40
+	MaxTabPanelWidth     float32 = 600
 )
 
-// DefaultConsolePrefs 返回默认控制台设置：自动保存延迟 5 秒。
+// DefaultConsolePrefs 返回默认控制台设置：自动保存延迟 5 秒、标签在上方、面板 200 宽。
 func DefaultConsolePrefs() ConsolePrefs {
-	return ConsolePrefs{SaveDelaySeconds: DefaultConsoleSaveDelaySeconds}
+	return ConsolePrefs{
+		SaveDelaySeconds: DefaultConsoleSaveDelaySeconds,
+		TabPosition:      TabPositionTop,
+		TabPanelWidth:    DefaultTabPanelWidth,
+	}
 }
 
-// NormalizeConsolePrefs 把缺省/越界的保存延迟回退到默认值或允许范围。
+// NormalizeConsolePrefs 把缺省/越界的保存延迟回退到默认值或允许范围，
+// 未知的标签位置回退到上方。
 func NormalizeConsolePrefs(p ConsolePrefs) ConsolePrefs {
 	if p.SaveDelaySeconds == 0 {
 		p.SaveDelaySeconds = DefaultConsoleSaveDelaySeconds
@@ -33,6 +55,20 @@ func NormalizeConsolePrefs(p ConsolePrefs) ConsolePrefs {
 	}
 	if p.SaveDelaySeconds > MaxConsoleSaveDelaySeconds {
 		p.SaveDelaySeconds = MaxConsoleSaveDelaySeconds
+	}
+	switch p.TabPosition {
+	case TabPositionLeft, TabPositionRight:
+	default:
+		p.TabPosition = TabPositionTop
+	}
+	if p.TabPanelWidth == 0 {
+		p.TabPanelWidth = DefaultTabPanelWidth
+	}
+	if p.TabPanelWidth < MinTabPanelWidth {
+		p.TabPanelWidth = MinTabPanelWidth
+	}
+	if p.TabPanelWidth > MaxTabPanelWidth {
+		p.TabPanelWidth = MaxTabPanelWidth
 	}
 	return p
 }
