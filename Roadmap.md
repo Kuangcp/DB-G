@@ -139,7 +139,7 @@ Roadmap v1 承诺但尚未做的两项：
 
 - Redis / Elasticsearch 等非 SQL 协议；SSH 隧道、云同步、多窗口。
 - GUI 表设计器、ER 图、可视化查询构建器（执行计划已有统一计划树，不是原始结果表）。
-- 手动 BEGIN/COMMIT 事务编辑器（界面语言已支持中文 / English，见功能清单）。
+- 手动 BEGIN/COMMIT 事务编辑器（界面语言已支持中文 / English，见 [`Guide.md`](Guide.md)）。
 - 为历史/主题引入数据库存储（继续 JSON/JSONL 文件）。
 
 ## 6. 工程约束与验收
@@ -147,4 +147,4 @@ Roadmap v1 承诺但尚未做的两项：
 - `CGO_ENABLED=0`；`go test -p 1 ./...`；`go tool mygo vet .`；`gofmt -l .` 干净。
 - 结果网格与编辑器性能基准不得回退（10 万行帧 p50 < 16ms）。
 - 新功能先写 headless 测试；持久化只进 `<config>/db-g/`；密码与 DSN 永不入日志。
-- 每个阶段结束同步 `Readme.md` 功能清单与本文档状态。
+- 每个阶段结束同步 `Readme.md` 功能概览、`Guide.md` 细节与本文档状态。

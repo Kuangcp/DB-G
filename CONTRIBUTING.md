@@ -80,7 +80,7 @@ gofmt -l .        # 输出必须为空
 
 - commit message 中文，前缀 `feat:` / `fix:` / `ui:` / `docs:` / `chore:`，一次只做一件事。
 - 新功能走完 brainstorm → design → plan 流程，文档放在 `docs/superpowers/specs/` 和 `docs/superpowers/plans/`。
-- 合入前：PR 描述列明验证步骤；功能变更同步更新 Readme.md 勾选清单和 TODO.md。
+- 合入前：PR 描述列明验证步骤；功能变更同步更新 Readme.md 功能概览、Guide.md 细节和 TODO.md。
 
 ## 如何提贡献
 

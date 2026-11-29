@@ -1,7 +1,7 @@
 # db-g 开发约定（AGENTS.md）
 
 本文件对后续所有 agent/开发者生效。与 `Readme.md`、`docs/superpowers/specs/*` 冲突时以本文件为准：
-**功能清单看 `Readme.md`，接下来做什么看 `Roadmap.md`（v2 设计稿
+**功能概览看 `Readme.md`，功能细节看 `Guide.md`，接下来做什么看 `Roadmap.md`（v2 设计稿
 `docs/superpowers/specs/2026-11-05-db-g-roadmap-v2-design.md` 作为历史决策记录），
 怎么写看这里。**
 
@@ -66,7 +66,7 @@ main.go ──> ui ──> app ──> engine
 4. UI 侧只需要视觉/文案：`connKindIcon`/`connKindColor`（`ui/dbicons.go`）、
    `paramsPlaceholder`。类型列表/标签/默认端口/协议/计数表达式/标识符引用由
    `engine.DriverMeta` 提供，不要另加 switch。
-5. `Readme.md` 功能清单勾上。
+5. `Readme.md` 功能概览与 `Guide.md` 数据源章节补上。
 
 ## 会话契约与能力位
 
@@ -337,6 +337,6 @@ tt.Texts() / tt.Clipboard() / tt.Image()      // 文案表 / 剪贴板 / 像素
 ## 提交与文档
 
 - commit message 用中文，前缀 `feat:` / `fix:` / `ui:` / `docs:` / `chore:`；一次提交只做一件事。
-- 做完一个阶段同步：`Readme.md` 功能清单勾选、`TODO.md` 里划掉已完成项。
+- 做完一个阶段同步：`Readme.md` 功能概览、`Guide.md` 功能细节、`TODO.md` 里划掉已完成项。
 - 设计/计划写在 `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md` 与
   `docs/superpowers/plans/…`（流程见 superpowers 技能，别跳过 brainstorm → design → plan）。
