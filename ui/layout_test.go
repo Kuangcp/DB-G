@@ -390,6 +390,20 @@ func TestLayoutSidebarFullHeightConnRow(t *testing.T) {
 	if entry.Y+entry.H > TitleBarHeight+1 {
 		t.Fatalf("命令面板入口应在标题栏里: entry=%v 顶栏高 %v", entry, TitleBarHeight)
 	}
+	// 入口不能输入，只是点开的按钮：保持窄条，不占满顶栏。
+	if entry.W > 340 {
+		t.Fatalf("命令面板入口应保持窄条: entry=%v", entry)
+	}
+	// 缩窄后占位文案与快捷键仍要完整落在入口里。
+	for _, label := range []string{locales.PaletteSearchPlaceholder(), formatChords(a.settings.Chords["commandPalette"])} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("入口里缺内容 %q: %v", label, tt.Texts())
+		}
+		if r.X < entry.X || r.X+r.W > entry.X+entry.W+0.5 {
+			t.Fatalf("入口内容超出宽度 %q: %v entry=%v", label, r, entry)
+		}
+	}
 	if tabs.Y < TitleBarHeight {
 		t.Fatalf("控制台标签应在标题栏下面的第二行: tabs=%v", tabs)
 	}

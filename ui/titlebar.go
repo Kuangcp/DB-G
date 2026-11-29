@@ -107,11 +107,12 @@ func (a *root) topBar(c *ui.Context) {
 	})
 }
 
-// paletteEntry 是标题栏里的命令面板入口，外观像 VSCode 的搜索框。
+// paletteEntry 是标题栏里的命令面板入口：只是个点开的入口（不能输入），
+// 用窄条，不学搜索框占掉大半个顶栏。
 func (a *root) paletteEntry(c *ui.Context) {
 	t := c.Theme()
 	b := ui.ButtonBase(c).Label(locales.PaletteOpen()).Height(t.Space(8)).
-		Width(paletteWidth*0.85).Padding(0, t.Space(3)).Radius(t.Space(2)).
+		Width(t.Space(80)).Padding(0, t.Space(3)).Radius(t.Space(2)).
 		Border(1, t.Border).Background(t.Background)
 	if b.Hovered() {
 		b.Background(t.SurfaceHover)
