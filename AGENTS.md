@@ -260,6 +260,10 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
   官方字标不进图标：MySQL 取单独海豚，不要“海豚 + MySQL 字标”。
 - 验收尺寸以**控制台标签默认 13.5px**为准（可低至 10），其次侧栏 15px、新建连接 16px；
   新数据源先在 13.5px 下确认轮廓认得出。
+- **viewBox 必须是正方形**：`ui.Icon` 按字号定高、按 viewBox 比例定宽，非正方形（如 SQLite
+  羽毛的 11×24）会比别的类型窄一截，图标后的文字在侧栏/新建连接里跟着错位。路径本身不方时
+  用 viewBox 补白（`brandSVG("5.4 0 24 24", …)`），不要改调用点的字号。`TestConnKindIcons`
+  查正方形，`TestConnKindIconRowsAlign` 查行内文字对齐。
 - 线条偏细的剪影用 `brandSVG(viewBox, path, stroke)` 的描边做视觉配重：24 viewBox 用 0.5–1，
   128 viewBox 用 5–8；实心块（SQLite / ClickHouse）留空。
 - 每种数据源必须有非 nil 图标 + 互不重复的品牌色，亮暗主题都要能看清；

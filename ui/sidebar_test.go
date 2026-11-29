@@ -836,8 +836,14 @@ func TestConnFormLeftRightNav(t *testing.T) {
 func TestConnKindIcons(t *testing.T) {
 	seen := map[ui.Color]bool{}
 	for _, m := range connKindMetas() {
-		if connKindIcon(m.Kind) == nil {
+		icon := connKindIcon(m.Kind)
+		if icon == nil {
 			t.Fatalf("icon missing for %q", m.Kind)
+		}
+		// ui.Icon 按字号定高、按 viewBox 比例定宽：viewBox 不是正方形，这一行图标就窄一截，
+		// 侧栏/新建连接里图标后的文字跟着错位。
+		if w, h := icon.Size(); w != h {
+			t.Fatalf("%q icon viewBox must be square, got %vx%v", m.Kind, w, h)
 		}
 		col := connKindColor(m.Kind)
 		if seen[col] {
@@ -847,6 +853,33 @@ func TestConnKindIcons(t *testing.T) {
 	}
 	if connKindIcon("oracle") != nil {
 		t.Fatal("unknown kind must have no icon")
+	}
+}
+
+// 数据源图标在行内必须等宽，否则图标后的文字在不同类型之间左右跳。
+func TestConnKindIconRowsAlign(t *testing.T) {
+	metas := connKindMetas()
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Width(400).Children(func() {
+			for _, m := range metas {
+				sideNavRow(c, m.Label, connKindIcon(m.Kind), connKindColor(m.Kind), false)
+			}
+		})
+	}, 400, 400)
+	tt.Frame()
+	first, ok := tt.Find(metas[0].Label)
+	if !ok {
+		t.Fatalf("label %q not found", metas[0].Label)
+	}
+	want := first.X
+	for _, m := range metas[1:] {
+		r, ok := tt.Find(m.Label)
+		if !ok {
+			t.Fatalf("label %q not found", m.Label)
+		}
+		if r.X != want {
+			t.Fatalf("%q label x = %v, want %v (icon widths differ)", m.Label, r.X, want)
+		}
 	}
 }
 
