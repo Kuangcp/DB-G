@@ -196,7 +196,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 
 左右布局：左侧分区导航 + 右侧内容 + 左下角版本号（`app.Version()`，`db-g -version` 也能看）。
 
-- 分区在 `ui/settings.go` 的 `settingsSections()`：外观 / 语言 / 字体 / 工作区 / AI / 快捷键 /
+- 分区在 `ui/settings.go` 的 `settingsSections()`：外观（第一项是界面语言）/ 字体 / 工作区 / AI / 快捷键 /
   连接档案 / 同步 / 调试（日志入口 + 开发工具）。新增一个分区 = 加一行 `{标签, 构建函数}`，右侧内容自动可滚；
   标签取 `locales.Settings*()`。
 - 导航行用 `ui/navrow.go` 的 `sideNavRow()`：无按钮外观、行底 1px 分隔线、选中 accent 浅底 +
@@ -216,7 +216,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
   在源目录用 `@key.placeholders` 标类型。
 - 包级标签表（`keyActions`、`themeSchemeOptions`、`connKinds` 等）**不能存死文案**：
   存 `func() string` 或 key，渲染时取；否则切语言要重启。
-- 语言偏好：`locale.json`（`app.LocalizationPrefs`，`""` = 跟随系统）。设置窗口「语言」分区
+- 语言偏好：`locale.json`（`app.LocalizationPrefs`，`""` = 跟随系统）。设置窗口「外观」分区第一项
   调 `App.SetLocale` 即时生效；不要在 headless 路径读 `App.Locale/ChosenLocale`（会等主线程卡死）。
 - 测试：`ui` 包的 `TestMain` 固定 `MYGO_LOCALE=zh-Hans`，现有中文断言不动；英文用例单独
   `MYGO_LOCALE=en go test ./ui -run TestI18nEnglish`。目录一致性测试在 `locales/catalog_test.go`。

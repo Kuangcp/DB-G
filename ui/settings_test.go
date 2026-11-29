@@ -521,7 +521,7 @@ func TestSettingsNavWidth(t *testing.T) {
 	a := newConsoleRoot(t)
 	tt := ui.NewTester(a.settingsView, 720, 520)
 	tt.Frame()
-	for _, label := range []string{"外观", "语言", "字体", "工作区", "调试"} {
+	for _, label := range []string{"外观", "字体", "工作区", "调试"} {
 		r, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("缺少分区 %q: %v", label, tt.Texts())

@@ -32,12 +32,12 @@ func TestI18nCatalogChinese(t *testing.T) {
 	}
 }
 
-func TestLanguageSectionSwitchesAndPersists(t *testing.T) {
+func TestAppearanceLanguageSwitchesAndPersists(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.settings.LocalePrefsPath = filepath.Join(t.TempDir(), "locale.json")
-	tt := openSettingsSection(t, a, "语言")
+	tt := openSettingsSection(t, a, "外观")
 	if !tt.HasText("跟随系统") || !tt.HasText("English") {
-		t.Fatalf("language section missing options: %q", tt.Texts())
+		t.Fatalf("appearance section missing language options: %q", tt.Texts())
 	}
 	if err := tt.Click("English"); err != nil {
 		t.Fatalf("click English: %v", err)

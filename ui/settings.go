@@ -23,7 +23,6 @@ type settingsSection struct {
 func (a *root) settingsSections() []settingsSection {
 	return []settingsSection{
 		{locales.SettingsAppearance(), a.appearanceSection},
-		{locales.SettingsLanguage(), a.languageSection},
 		{locales.SettingsFonts(), a.fontSection},
 		{locales.SettingsWorkspace(), a.workspaceSection},
 		{locales.SettingsAI(), a.aiSection},
@@ -31,27 +30,6 @@ func (a *root) settingsSections() []settingsSection {
 		{locales.SettingsSync(), a.syncSection},
 		{locales.SettingsDebug(), a.debugSection},
 	}
-}
-
-// languageSection 是界面语言选择：跟随系统 / 简体中文 / English，切完立即生效。
-func (a *root) languageSection(c *ui.Context) {
-	cr := controlRadius(c)
-	ui.Text(c, locales.LanguageTitle()).Bold()
-	ui.Text(c, locales.LanguageHint()).FontSize(12).TextColor(c.Theme().TextMuted)
-	idx := 0
-	switch a.settings.LocalePref {
-	case app.LocaleZhHans:
-		idx = 1
-	case app.LocaleEn:
-		idx = 2
-	}
-	if ui.Segmented(c, &idx,
-		locales.LanguageSystem(), locales.LanguageChinese(), locales.LanguageEnglish()).
-		Radius(cr).Changed() {
-		tag := []string{app.LocaleSystem, app.LocaleZhHans, app.LocaleEn}[idx]
-		a.setLocalePref(tag)
-	}
-	a.settingsNoticeLine(c, "locale")
 }
 
 // setLocalePref 保存语言选择并让 mygo 立即切换；headless 测试不碰窗口。
@@ -599,6 +577,24 @@ func (a *root) appearanceSection(c *ui.Context) {
 	ui.Text(c, locales.SettingsAppearance()).Bold()
 	ui.Text(c, locales.SettingsAppearanceHint()).FontSize(12).
 		TextColor(c.Theme().TextMuted)
+
+	// 语言：外观的第一项，切完立即生效（跟随系统 / 简体中文 / English）。
+	ui.Text(c, locales.SettingsLanguage()).FontSize(12).TextColor(c.Theme().TextMuted).
+		Tooltip(locales.LanguageHint())
+	lang := 0
+	switch a.settings.LocalePref {
+	case app.LocaleZhHans:
+		lang = 1
+	case app.LocaleEn:
+		lang = 2
+	}
+	if ui.Segmented(c, &lang,
+		locales.LanguageSystem(), locales.LanguageChinese(), locales.LanguageEnglish()).
+		Radius(cr).Changed() {
+		tag := []string{app.LocaleSystem, app.LocaleZhHans, app.LocaleEn}[lang]
+		a.setLocalePref(tag)
+	}
+	a.settingsNoticeLine(c, "locale")
 
 	// 模式
 	ui.Text(c, locales.SettingsTheme()).FontSize(12).TextColor(c.Theme().TextMuted)
