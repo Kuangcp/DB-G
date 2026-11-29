@@ -18,8 +18,9 @@ type consoleTabsState struct {
 	ActiveViewer   string                // 非空 = 当前展示表视图
 	ConsoleGrid    *gridState            // 控制台自己的结果网格状态
 	TabScroll      ui.ScrollState        // 标签行的横向滚动位置
-	TabScrollUntil time.Time             // 标签行滚动条显示到什么时候（滚完 3 秒后消失）
+	TabScrollUntil time.Time             // 标签行滚动条显示到什么时候（滚完 2 秒后消失）
 	TabScrollShown bool                  // 本帧标签行滚动条是否可见
+	TabScrollSeen  float32               // 上一帧的滚动位置：变了就续上滚动条显示时间（拖动滑块不走 InputScroll）
 	ShownTab       string                // 上次已经滚动到可视区的活动标签键（避免每帧抢滚动）
 
 	LastVer       map[string]uint64

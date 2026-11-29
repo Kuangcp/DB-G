@@ -55,7 +55,7 @@ func TestConnFormTestConnectionOK(t *testing.T) {
 	a, tt := openConnModal(t)
 	a.connForm.Kind, a.connForm.Path = "sqlite", seedConnFile(t)
 	tt.Frame()
-	if err := tt.Click("测试连接"); err != nil {
+	if err := tt.Click("测试"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -71,7 +71,7 @@ func TestConnFormTestConnectionFails(t *testing.T) {
 	a, tt := openConnModal(t)
 	a.connForm.Kind, a.connForm.Path = "sqlite", filepath.Join(t.TempDir(), "missing.db")
 	tt.Frame()
-	if err := tt.Click("测试连接"); err != nil {
+	if err := tt.Click("测试"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -103,15 +103,15 @@ func TestConnFormCopyToClipboard(t *testing.T) {
 // 弹窗里四个按钮要能塞进右侧表单列，不挤出去。
 func TestConnFormButtonsFit(t *testing.T) {
 	_, tt := openConnModal(t)
-	for _, name := range []string{"测试连接", "复制", "取消", "保存"} {
+	for _, name := range []string{"测试", "复制", "取消", "保存"} {
 		if _, ok := tt.Find(name); !ok {
 			t.Fatalf("button %q missing from the form", name)
 		}
 	}
 	save, _ := tt.Find("保存")
-	test, _ := tt.Find("测试连接")
+	test, _ := tt.Find("测试")
 	if test.X >= save.X {
-		t.Fatalf("测试连接 must sit left of 保存: test=%v save=%v", test, save)
+		t.Fatalf("测试 must sit left of 保存: test=%v save=%v", test, save)
 	}
 	// 四个按钮必须在同一行（历史 bug：外层 Row 丢了，按钮竖排）。
 	for _, name := range []string{"复制", "取消"} {
@@ -229,7 +229,7 @@ func TestConnRowContextMenu(t *testing.T) {
 	}
 }
 
-// 测试连接进行中按钮变成「取消测试」，点了能自己取消。
+// 「测试」进行中按钮变成「取消测试」，点了能自己取消。
 func TestCancelConnTest(t *testing.T) {
 	a, tt := openConnModal(t)
 	a.connForm.TestBusy, a.connForm.TestMsg = true, "测试中…"

@@ -324,10 +324,7 @@ func TestTabBarScrollsHorizontally(t *testing.T) {
 	if max := a.tabs.TabScroll.MaxX; max <= 0 {
 		t.Fatalf("标签行应可横向滚动: MaxX=%v", max)
 	}
-	// 标签行右侧：溢出提示 + 基于当前数据源的新建入口。
-	if _, ok := tt.Find(locales.TabMoreHint()); !ok {
-		t.Fatalf("溢出时应显示右侧提示: %q", tt.Texts())
-	}
+	// 标签行右侧只留基于当前数据源的新建入口；超出可视区的标签靠横向滚动。
 	if _, ok := tt.Find(locales.TabNewConsole()); !ok {
 		t.Fatalf("标签行右侧应有新建控制台入口: %q", tt.Texts())
 	}
@@ -356,9 +353,6 @@ func TestTabBarScrollsHorizontally(t *testing.T) {
 	if lastRect, ok := tt.Find("查询10"); !ok || lastRect.X+lastRect.W > 760.5 {
 		t.Fatalf("最右时最后一个标签应可见: %v %v", lastRect, ok)
 	}
-	if _, ok := tt.Find(locales.TabMoreHint()); ok {
-		t.Fatal("滚到最右后不应再显示溢出提示")
-	}
 	// 激活靠后的控制台时，标签行自动把它滚进可视区。
 	a.tabs.TabScroll.X = 0
 	tt.Frame()
@@ -375,6 +369,61 @@ func TestTabBarScrollsHorizontally(t *testing.T) {
 	if a.tabs.TabScrollShown {
 		t.Fatal("停手 2 秒后标签行滚动条应隐藏")
 	}
+}
+
+// 按住横向滚动条拖动时，即使指针停顿超过滚动条显示时间，拖动也必须接着走：
+// 历史 bug 是到点关掉坐标轴，mygo 立刻结束拖动，表现为「拖着拖着就消失」。
+func TestTabBarScrollbarDragSurvivesLinger(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "本地")
+	m := a.consoleMgr()
+	for i := 1; i <= 10; i++ {
+		if _, err := m.Create(prof.ID, fmt.Sprintf("查询%02d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt := ui.NewTester(rootView(a), 760, 700)
+	tt.Frame()
+	bar, ok := tt.Find(locales.TabToolbarLabel())
+	if !ok {
+		t.Fatalf("没有控制台标签行: %v", tt.Texts())
+	}
+	first, ok := tt.Find("查询01")
+	if !ok {
+		t.Fatalf("没有标签: %v", tt.Texts())
+	}
+	// 先滚一下：隐藏的滚动条不接受按下。
+	tt.Scroll(first.X+10, first.Y+first.H/2, 0, 120)
+	tt.Frame()
+	start := a.tabs.TabScroll.X
+	if start <= 0 || !a.tabs.TabScrollShown {
+		t.Fatalf("滚动应让滚动条现身: X=%v shown=%v", start, a.tabs.TabScrollShown)
+	}
+	// 滑块几何按 mygo 的 scrollBars 复算：轨道落在标签行最下面 6px，
+	// 滑块宽 2px，轨道两端各留 2px，位置按滚动比例走。
+	maxX := a.tabs.TabScroll.MaxX
+	inner := bar.W - 4
+	thumb := min(max(inner*bar.W/(maxX+bar.W), 24), inner)
+	travel := inner - thumb
+	x := bar.X + 2 + travel*start/maxX + thumb/2
+	y := bar.Y + bar.H - 3
+	tt.Press(x, y)
+	tt.Frame()
+	tt.Move(x+30, y)
+	tt.Frame()
+	dragged := a.tabs.TabScroll.X
+	if dragged <= start {
+		t.Fatalf("按住滑块右拖应滚动: %v -> %v", start, dragged)
+	}
+	// 停在原地超过显示时间：颜色可以藏起来，但拖动不能断。
+	tt.Advance(tabScrollbarLinger + 100*time.Millisecond)
+	tt.Move(x+60, y)
+	tt.Frame()
+	if a.tabs.TabScroll.X <= dragged {
+		t.Fatalf("滚动条隐藏后拖动应继续: %v -> %v", dragged, a.tabs.TabScroll.X)
+	}
+	tt.Release(x+60, y)
+	tt.Frame()
 }
 
 // 标签行右侧的 + 按当前激活控制台的数据源新建控制台并激活它。

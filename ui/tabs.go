@@ -41,19 +41,33 @@ func (a *root) consoleTabs(c *ui.Context) {
 	}
 	reveal := key != "" && key != a.tabs.ShownTab
 	a.tabs.ShownTab = key
-	// 滚动条平时不出现：滚动时才亮起，停手 3 秒后消失（预留的空档还在，
-	// 标签位置不跳）。滚动条隐藏时连命中区一起收起，避免误拖。
+	// 滚动条平时不出现：滚动时才亮起，停手 2 秒后消失（预留的空档还在，
+	// 标签位置不跳）。
 	now := c.Now()
+	// 拖动滑块不经过 InputScroll，靠滚动位置的变化续命：拖动途中滚动条
+	// 不会到点消失，指针停住不拖了才开始计时。
+	if a.tabs.TabScroll.X != a.tabs.TabScrollSeen {
+		a.tabs.TabScrollSeen = a.tabs.TabScroll.X
+		a.tabs.TabScrollUntil = now.Add(tabScrollbarLinger)
+	}
 	shown := now.Before(a.tabs.TabScrollUntil)
 	a.tabs.TabScrollShown = shown
 	if shown {
 		// 到点排一帧，把已经过期的滚动条藏回去。
 		c.After(a.tabs.TabScrollUntil.Sub(now))
 	}
+	// 隐藏只靠颜色，不关 ScrollbarAxes：关掉正在拖动的轴会让 mygo 立刻
+	// 终止拖动，表现为「拖着拖着滚动条和拖动一起消失」。坐标轴常开，
+	// 隐藏时画成全透明；颜色必须非零（零值 Color 会被当成「沿用主题」）。
+	barStyle := ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6}
+	if !shown {
+		invisible := ui.RGBA(255, 255, 255, 0)
+		barStyle.Thumb, barStyle.Hover, barStyle.Active, barStyle.Track = invisible, invisible, invisible, invisible
+	}
 	sc := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&a.tabs.TabScroll).Label(locales.TabToolbarLabel()).
 		Padding(tabScrollRoom/2, 0).
-		KeepScrollbars(shown).ScrollbarAxes(shown, false).
-		ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6})
+		KeepScrollbars(shown).ScrollbarAxes(true, false).
+		ScrollbarStyle(barStyle)
 	// 标签行只横向滚动：把竖向滚轮转成横向滚动，省得必须按 Shift；
 	// 横向滚轮/触控板交给容器自己平滑处理。滚到两端时不吃事件，交还给外层。
 	sc.HandleInput(func(ev ui.InputEvent) bool {
@@ -147,14 +161,11 @@ func (a *root) viewerTabButton(c *ui.Context, t *viewerTab, first bool) ui.Eleme
 }
 
 // tabsRow 是标题栏下的控制台标签行（标签之间用竖线分隔）。标签区不占满整行：
-// 右侧留给「还有控制台超出可视区」的提示和当前数据源的新建控制台入口。
+// 右侧留给当前数据源的新建控制台入口。超出可视区的标签靠横向滚动看，
+// 不再放右箭头提示（它随滚动出现/消失会改变可用宽度，滚到右边时一跳一跳）。
 func (a *root) tabsRow(c *ui.Context) {
 	ui.Row(c).AlignItems(ui.Center).FillWidth().Padding(0, 8).Gap(2).Children(func() {
 		a.consoleTabs(c)
-		if a.tabs.TabScroll.MaxX > a.tabs.TabScroll.X+0.5 {
-			ui.Icon(c, iconChevronsRight).FontSize(a.tabFontSize()).
-				TextColor(c.Theme().TextMuted).Label(locales.TabMoreHint()).Tooltip(locales.TabMoreHint())
-		}
 		a.tabNewConsoleButton(c)
 	})
 }

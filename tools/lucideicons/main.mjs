@@ -33,7 +33,6 @@ const icons = {
   iconChevronDown: "chevron-down",
   iconChevronLeft: "chevron-left",
   iconChevronRight: "chevron-right",
-  iconChevronsRight: "chevrons-right",
   iconHash: "hash",
   iconPin: "pin",
   iconCheck: "check",

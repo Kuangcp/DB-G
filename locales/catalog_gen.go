@@ -314,16 +314,6 @@ func (msgs Messages) TabToolbarLabel() string {
 	return Catalog.Format(msgs.locale, "tabToolbarLabel", nil)
 }
 
-// TabMoreHint says "More consoles beyond the right edge"
-// in the language the app shows.
-func TabMoreHint() string { return In(i18n.Locale()).TabMoreHint() }
-
-// TabMoreHint says "More consoles beyond the right edge"
-// in the language of msgs.
-func (msgs Messages) TabMoreHint() string {
-	return Catalog.Format(msgs.locale, "tabMoreHint", nil)
-}
-
 // TabNewConsole says "New Console from Current Datasource"
 // in the language the app shows.
 func TabNewConsole() string { return In(i18n.Locale()).TabNewConsole() }
@@ -1622,11 +1612,11 @@ func (msgs Messages) ConnFormCancelTest() string {
 	return Catalog.Format(msgs.locale, "connFormCancelTest", nil)
 }
 
-// ConnFormTest says "Test Connection"
+// ConnFormTest says "Test"
 // in the language the app shows.
 func ConnFormTest() string { return In(i18n.Locale()).ConnFormTest() }
 
-// ConnFormTest says "Test Connection"
+// ConnFormTest says "Test"
 // in the language of msgs.
 func (msgs Messages) ConnFormTest() string {
 	return Catalog.Format(msgs.locale, "connFormTest", nil)
