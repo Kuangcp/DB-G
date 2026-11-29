@@ -146,8 +146,17 @@ func Words() []Word {
 	return baseWords
 }
 
+// NormalizeKind 把同方言的数据源归一：rqlite 的 SQL 方言就是 SQLite。
+func NormalizeKind(kind string) string {
+	if kind == "rqlite" {
+		return "sqlite"
+	}
+	return kind
+}
+
 // DialectTermMap 返回某数据源专属词（小写 → 类型）；没有专属词时返回空 map。
 func DialectTermMap(kind string) map[string]WordKind {
+	kind = NormalizeKind(kind)
 	if v, ok := dialectOnce.Load(kind); ok {
 		return v.(map[string]WordKind)
 	}
@@ -176,6 +185,7 @@ func DialectTerms(kind string) []Word {
 	if kind == "" {
 		return Words()
 	}
+	kind = NormalizeKind(kind)
 	if v, ok := dialectTerms.Load(kind); ok {
 		return v.([]Word)
 	}

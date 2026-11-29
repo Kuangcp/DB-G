@@ -11,9 +11,11 @@ import (
 	"sync"
 	"time"
 
+	"db-g/driver/internal/tlsconf"
 	"db-g/engine"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 const maxCellBytes = 1 << 20
@@ -27,6 +29,7 @@ func init() {
 
 type session struct {
 	dsn     string
+	cfg     *pgx.ConnConfig // TLS 时用 ParseConfig 得到的连接配置
 	db      *sql.DB
 	mu      sync.Mutex
 	schema  string // 期望的 search_path 首项（UseSchema 设置）
@@ -45,7 +48,12 @@ func openSession(p engine.Profile) (engine.Session, error) {
 			}
 		}
 		u.Path = "/" + p.Database
-		q := url.Values{"sslmode": {"disable"}} // 默认不加密，用户可以用参数覆盖
+		// 默认不加密；勾选 SSL 后强制校验证书链与主机名，用户参数仍可覆盖 sslmode。
+		sslmode := "disable"
+		if p.TLS {
+			sslmode = "verify-full"
+		}
+		q := url.Values{"sslmode": {sslmode}}
 		params, err := engine.Params(p.Params)
 		if err != nil {
 			return nil, fmt.Errorf("postgres: %w", err)
@@ -56,13 +64,37 @@ func openSession(p engine.Profile) (engine.Session, error) {
 		u.RawQuery = q.Encode()
 		dsn = u.String()
 	}
-	return &session{dsn: dsn}, nil
+	if !p.TLS {
+		return &session{dsn: dsn}, nil
+	}
+	cfg, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: %w", err)
+	}
+	serverName := p.Host
+	if cfg.TLSConfig != nil && cfg.TLSConfig.ServerName != "" {
+		serverName = cfg.TLSConfig.ServerName
+	}
+	tlsCfg, err := tlsconf.ConfigForHost(p.TLSCA, p.TLSInsecure, serverName)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: %w", err)
+	}
+	cfg.TLSConfig = tlsCfg
+	return &session{dsn: dsn, cfg: cfg}, nil
 }
 
 func (s *session) Open(ctx context.Context) error {
-	db, err := sql.Open("pgx", s.dsn)
-	if err != nil {
-		return err
+	var (
+		db  *sql.DB
+		err error
+	)
+	if s.cfg != nil {
+		db = stdlib.OpenDB(*s.cfg)
+	} else {
+		db, err = sql.Open("pgx", s.dsn)
+		if err != nil {
+			return err
+		}
 	}
 	// SET search_path 只作用于一条连接；限制为 1 条，切换 schema 后连接池保持一致。
 	db.SetMaxOpenConns(1)

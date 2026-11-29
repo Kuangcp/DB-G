@@ -1,4 +1,4 @@
-package sqlite
+package sqliteq
 
 import (
 	"context"
@@ -8,13 +8,13 @@ import (
 )
 
 // ForeignKeys 用 PRAGMA foreign_key_list 取表的外键（只服务 AI 检索扩展）。
-func (s *session) ForeignKeys(ctx context.Context, _ string, table string) ([]engine.ForeignKey, error) {
+func (s *Session) ForeignKeys(ctx context.Context, _ string, table string) ([]engine.ForeignKey, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.DB == nil {
 		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
 	}
-	rows, err := s.db.QueryContext(ctx, "PRAGMA foreign_key_list("+quoteIdent(table)+")")
+	rows, err := s.DB.QueryContext(ctx, "PRAGMA foreign_key_list("+quoteIdent(table)+")")
 	if err != nil {
 		return nil, err
 	}

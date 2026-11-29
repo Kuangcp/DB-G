@@ -10,12 +10,13 @@ import (
 	"sync"
 	"time"
 
+	"db-g/driver/internal/tlsconf"
 	"db-g/engine"
 
 	// clickhouse-go 固定在 v2.36.0：v2.37 重写的 HTTP 实现会查询 displayName()，
 	// v2.38+ 还会无条件发送 client_protocol_version；ClickHouse 22.3 等老服务器
 	// 分别报 UNKNOWN_FUNCTION / UNKNOWN_SETTING。升级前先确认目标服务器支持。
-	_ "github.com/ClickHouse/clickhouse-go/v2"
+	clickhouse "github.com/ClickHouse/clickhouse-go/v2"
 )
 
 const maxCellBytes = 1 << 20
@@ -31,6 +32,7 @@ func init() {
 
 type session struct {
 	dsn     string
+	opts    *clickhouse.Options // TLS 时用 OpenDB，才能挂自定义 CA
 	db      *sql.DB
 	mu      sync.Mutex
 	schema  string // 期望的当前库（UseSchema 设置）
@@ -51,8 +53,12 @@ func schemeFor(protocol string) string {
 
 func openSession(p engine.Profile) (engine.Session, error) {
 	dsn := p.DSN
+	useTLS := p.TLS
 	if dsn == "" {
 		scheme := schemeFor(p.Protocol)
+		if scheme == "https" {
+			useTLS = true
+		}
 		u := url.URL{Scheme: scheme, Host: fmt.Sprintf("%s:%d", p.Host, p.Port)}
 		if p.User != "" {
 			if p.Password != "" {
@@ -65,6 +71,10 @@ func openSession(p engine.Profile) (engine.Session, error) {
 		params, err := engine.Params(p.Params)
 		if err != nil {
 			return nil, fmt.Errorf("clickhouse: %w", err)
+		}
+		// native + secure=true 也走 TLS，自定义 CA 才能生效。
+		if v, ok := params["secure"]; ok && (v == "" || v == "true" || v == "1") {
+			useTLS = true
 		}
 		q := url.Values{}
 		for k, v := range params {
@@ -79,13 +89,33 @@ func openSession(p engine.Profile) (engine.Session, error) {
 		}
 		dsn = u.String()
 	}
-	return &session{dsn: dsn}, nil
+	if !useTLS {
+		return &session{dsn: dsn}, nil
+	}
+	opts, err := clickhouse.ParseDSN(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("clickhouse: %w", err)
+	}
+	// clickhouse-go 不会从地址推导 ServerName，自己补上才能做主机名校验。
+	opts.TLS, err = tlsconf.ConfigForHost(p.TLSCA, p.TLSInsecure, p.Host)
+	if err != nil {
+		return nil, fmt.Errorf("clickhouse: %w", err)
+	}
+	return &session{dsn: dsn, opts: opts}, nil
 }
 
 func (s *session) Open(ctx context.Context) error {
-	db, err := sql.Open("clickhouse", s.dsn)
-	if err != nil {
-		return err
+	var (
+		db  *sql.DB
+		err error
+	)
+	if s.opts != nil {
+		db = clickhouse.OpenDB(s.opts)
+	} else {
+		db, err = sql.Open("clickhouse", s.dsn)
+		if err != nil {
+			return err
+		}
 	}
 	// USE 只作用于一条连接；限制为 1 条，切换库后连接池保持一致。
 	db.SetMaxOpenConns(1)

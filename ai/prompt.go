@@ -209,6 +209,8 @@ func dialectName(kind string) string {
 		return "ClickHouse"
 	case "sqlite":
 		return "SQLite"
+	case "rqlite":
+		return "SQLite (rqlite)"
 	}
 	if kind == "" {
 		return "unknown"

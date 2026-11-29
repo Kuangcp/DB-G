@@ -23,6 +23,7 @@ func engineProfile(p app.ConnProfile) engine.Profile {
 		Kind: p.Kind, Name: p.Name, DSN: p.Path,
 		Host: p.Host, Port: p.Port, User: p.User, Password: p.Password, Database: p.Database,
 		Protocol: p.Protocol, Params: p.Params,
+		TLS: p.TLS, TLSCA: p.TLSCA, TLSInsecure: p.TLSInsecure,
 	}
 }
 

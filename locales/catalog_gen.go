@@ -1432,6 +1432,56 @@ func (msgs Messages) ConnFormProtocol() string {
 	return Catalog.Format(msgs.locale, "connFormProtocol", nil)
 }
 
+// ConnFormSSL says "Enable SSL/TLS"
+// in the language the app shows.
+func ConnFormSSL() string { return In(i18n.Locale()).ConnFormSSL() }
+
+// ConnFormSSL says "Enable SSL/TLS"
+// in the language of msgs.
+func (msgs Messages) ConnFormSSL() string {
+	return Catalog.Format(msgs.locale, "connFormSSL", nil)
+}
+
+// ConnFormSSLTip says "Encrypt the connection. A custom CA replaces the system trust store."
+// in the language the app shows.
+func ConnFormSSLTip() string { return In(i18n.Locale()).ConnFormSSLTip() }
+
+// ConnFormSSLTip says "Encrypt the connection. A custom CA replaces the system trust store."
+// in the language of msgs.
+func (msgs Messages) ConnFormSSLTip() string {
+	return Catalog.Format(msgs.locale, "connFormSSLTip", nil)
+}
+
+// ConnFormSSLInsecure says "Skip certificate verification"
+// in the language the app shows.
+func ConnFormSSLInsecure() string { return In(i18n.Locale()).ConnFormSSLInsecure() }
+
+// ConnFormSSLInsecure says "Skip certificate verification"
+// in the language of msgs.
+func (msgs Messages) ConnFormSSLInsecure() string {
+	return Catalog.Format(msgs.locale, "connFormSSLInsecure", nil)
+}
+
+// ConnFormSSLInsecureTip says "Only for self-signed debugging; the server identity is not verified."
+// in the language the app shows.
+func ConnFormSSLInsecureTip() string { return In(i18n.Locale()).ConnFormSSLInsecureTip() }
+
+// ConnFormSSLInsecureTip says "Only for self-signed debugging; the server identity is not verified."
+// in the language of msgs.
+func (msgs Messages) ConnFormSSLInsecureTip() string {
+	return Catalog.Format(msgs.locale, "connFormSSLInsecureTip", nil)
+}
+
+// ConnFormSSLCAPlaceholder says "CA certificate path (PEM; optional)"
+// in the language the app shows.
+func ConnFormSSLCAPlaceholder() string { return In(i18n.Locale()).ConnFormSSLCAPlaceholder() }
+
+// ConnFormSSLCAPlaceholder says "CA certificate path (PEM; optional)"
+// in the language of msgs.
+func (msgs Messages) ConnFormSSLCAPlaceholder() string {
+	return Catalog.Format(msgs.locale, "connFormSSLCAPlaceholder", nil)
+}
+
 // ConnFormSqlitePath says "SQLite file path"
 // in the language the app shows.
 func ConnFormSqlitePath() string { return In(i18n.Locale()).ConnFormSqlitePath() }
@@ -1700,6 +1750,16 @@ func ParamsClickHouse() string { return In(i18n.Locale()).ParamsClickHouse() }
 // in the language of msgs.
 func (msgs Messages) ParamsClickHouse() string {
 	return Catalog.Format(msgs.locale, "paramsClickHouse", nil)
+}
+
+// ParamsRqlite says "Connection parameters (optional): timeout=30s (level defaults to strong)"
+// in the language the app shows.
+func ParamsRqlite() string { return In(i18n.Locale()).ParamsRqlite() }
+
+// ParamsRqlite says "Connection parameters (optional): timeout=30s (level defaults to strong)"
+// in the language of msgs.
+func (msgs Messages) ParamsRqlite() string {
+	return Catalog.Format(msgs.locale, "paramsRqlite", nil)
 }
 
 // ParamsDefault says "Connection parameters (optional): key=value"

@@ -18,6 +18,11 @@ type Profile struct {
 	Database string // mysql：数据库（可空）
 	Protocol string // clickhouse：连接协议，"native"（默认）/ "http" / "https"
 	Params   string // 额外连接参数，key=value，见 Params
+	// TLS 是所有网络数据源共用的传输层加密开关；SQLite 本地文件忽略。
+	// ClickHouse 的 https 协议隐含 TLS。
+	TLS         bool
+	TLSCA       string // CA 证书文件路径（PEM）；空 = 系统根证书
+	TLSInsecure bool   // 跳过证书链与主机名校验（仅自签调试用）
 }
 
 // Session 是协议无关的数据源会话契约；实现由 driver 包提供。

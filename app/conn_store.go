@@ -29,6 +29,12 @@ type ConnProfile struct {
 	Protocol string `json:"protocol,omitempty"`
 	// Params 是额外的连接参数，key=value，如 compress=0&secure=true。
 	Params string `json:"params,omitempty"`
+	// TLS 是网络数据源的传输层加密开关（SQLite 忽略）。
+	TLS bool `json:"tls,omitempty"`
+	// TLSCA 是自定义 CA 证书文件路径（PEM）；空 = 系统根证书。
+	TLSCA string `json:"tlsCA,omitempty"`
+	// TLSInsecure 跳过证书链与主机名校验，仅自签调试用。
+	TLSInsecure bool `json:"tlsInsecure,omitempty"`
 	// FolderID 是连接所属文件夹；空串表示根级。
 	FolderID string `json:"folderID,omitempty"`
 	// QueryTimeout 是单条语句的查询超时（秒）；0 = 默认 30 秒。

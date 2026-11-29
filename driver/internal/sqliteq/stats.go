@@ -1,4 +1,4 @@
-package sqlite
+package sqliteq
 
 import (
 	"context"
@@ -11,10 +11,10 @@ import (
 
 // ObjectStatsIn 返回表的估算行数、列数与占用空间；尺寸依赖 dbstat 虚拟表，
 // 编译时未开启时只跳过尺寸，其余统计照常返回。SQLite 没有 schema 概念，忽略 schema。
-func (s *session) ObjectStatsIn(ctx context.Context, _ string, kind engine.ObjectKind, name string) (*engine.ObjectStats, error) {
+func (s *Session) ObjectStatsIn(ctx context.Context, _ string, kind engine.ObjectKind, name string) (*engine.ObjectStats, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.db == nil {
+	if s.DB == nil {
 		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
 	}
 	if kind != engine.ObjectTable {
@@ -28,12 +28,12 @@ func (s *session) ObjectStatsIn(ctx context.Context, _ string, kind engine.Objec
 	rowsSQL := "SELECT stat FROM sqlite_stat1 WHERE tbl = " + lit + " LIMIT 1"
 	stats.SQL = append(stats.SQL, rowsSQL)
 	var stat sql.NullString
-	if err := s.db.QueryRowContext(ctx, rowsSQL).Scan(&stat); err != nil {
+	if err := s.DB.QueryRowContext(ctx, rowsSQL).Scan(&stat); err != nil {
 		if !strings.Contains(strings.ToLower(err.Error()), "no such table") {
 			return nil, err
 		}
 		stats.Extra = append(stats.Extra, engine.ObjectStat{Key: "statSQLiteNoAnalyze", Value: ""})
-	} else if n, ok := sqliteRowEstimate(stat.String); ok {
+	} else if n, ok := rowEstimate(stat.String); ok {
 		stats.Rows = &n
 	}
 
@@ -43,7 +43,7 @@ func (s *session) ObjectStatsIn(ctx context.Context, _ string, kind engine.Objec
 		"(SELECT rootpage FROM sqlite_master WHERE type = 'table' AND name = " + lit + "), " +
 		"(SELECT COUNT(*) FROM pragma_table_info(" + lit + "))"
 	var pageSize, pageCount, freelist, rootPage, columns sql.NullInt64
-	if err := s.db.QueryRowContext(ctx, metaSQL).Scan(&pageSize, &pageCount, &freelist, &rootPage, &columns); err != nil {
+	if err := s.DB.QueryRowContext(ctx, metaSQL).Scan(&pageSize, &pageCount, &freelist, &rootPage, &columns); err != nil {
 		return nil, err
 	}
 	stats.SQL = append(stats.SQL, metaSQL)
@@ -63,7 +63,7 @@ func (s *session) ObjectStatsIn(ctx context.Context, _ string, kind engine.Objec
 
 	dataSQL := "SELECT COALESCE(SUM(pgsize), 0) FROM dbstat WHERE name = " + lit
 	var dataBytes int64
-	if err := s.db.QueryRowContext(ctx, dataSQL).Scan(&dataBytes); err != nil {
+	if err := s.DB.QueryRowContext(ctx, dataSQL).Scan(&dataBytes); err != nil {
 		stats.Extra = append(stats.Extra, engine.ObjectStat{Key: "statError", Value: err.Error()})
 	} else {
 		stats.DataBytes = &dataBytes
@@ -73,7 +73,7 @@ func (s *session) ObjectStatsIn(ctx context.Context, _ string, kind engine.Objec
 	indexSQL := "SELECT COALESCE(SUM(pgsize), 0) FROM dbstat WHERE name IN " +
 		"(SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = " + lit + ")"
 	var indexBytes int64
-	if err := s.db.QueryRowContext(ctx, indexSQL).Scan(&indexBytes); err != nil {
+	if err := s.DB.QueryRowContext(ctx, indexSQL).Scan(&indexBytes); err != nil {
 		stats.Extra = append(stats.Extra, engine.ObjectStat{Key: "statError", Value: err.Error()})
 	} else {
 		stats.IndexBytes = &indexBytes
@@ -82,8 +82,8 @@ func (s *session) ObjectStatsIn(ctx context.Context, _ string, kind engine.Objec
 	return stats, nil
 }
 
-// sqliteRowEstimate 从 sqlite_stat1.stat 的第一个数字取出估算行数，例如 "1000 2 1"。
-func sqliteRowEstimate(stat string) (int64, bool) {
+// rowEstimate 从 sqlite_stat1.stat 的第一个数字取出估算行数，例如 "1000 2 1"。
+func rowEstimate(stat string) (int64, bool) {
 	fields := strings.Fields(stat)
 	if len(fields) == 0 {
 		return 0, false

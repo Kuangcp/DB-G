@@ -32,7 +32,7 @@ func Parse(kind string, columns []string, rows [][]any) ([]PlanNode, error) {
 		return nil, errors.New("执行计划为空")
 	}
 	switch strings.ToLower(kind) {
-	case "sqlite":
+	case "sqlite", "rqlite":
 		return parseSQLite(columns, rows)
 	case "postgres":
 		return parsePostgres(cell(rows, 0, 0))

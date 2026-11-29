@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"db-g/driver/internal/tlsconf"
 	"db-g/engine"
 
 	"github.com/go-sql-driver/mysql"
@@ -59,6 +60,14 @@ func openSession(p engine.Profile) (engine.Session, error) {
 	}
 	for k, v := range params {
 		cfg.Params[k] = v
+	}
+	if p.TLS {
+		tlsCfg, err := tlsconf.Config(p.TLSCA, p.TLSInsecure)
+		if err != nil {
+			return nil, fmt.Errorf("mysql: %w", err)
+		}
+		// Config.TLS 优先于 tls=... 参数；ServerName 由驱动按地址补。
+		cfg.TLS = tlsCfg
 	}
 	return &session{cfg: cfg}, nil
 }

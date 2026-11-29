@@ -1284,3 +1284,78 @@ func TestConnPasswordEyeTogglesPlaintext(t *testing.T) {
 		t.Fatal("再次点击后应恢复隐藏")
 	}
 }
+
+// TLS 是所有网络数据源的通用连接选项；本地 SQLite 不显示。
+func TestConnFormTLSFields(t *testing.T) {
+	a := newSidebarRoot(t)
+	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt.Frame()
+	if err := tt.Click("新建连接"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText(locales.ConnFormSSL()) {
+		t.Fatal("sqlite must not show TLS options")
+	}
+	if err := tt.Click("PostgreSQL"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	for _, label := range []string{locales.ConnFormSSL(), locales.ConnFormSSLInsecure()} {
+		if !tt.HasText(label) {
+			t.Fatalf("postgres TLS option missing %q: %q", label, tt.Texts())
+		}
+	}
+	if err := tt.Click("rqlite"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.connForm.Kind != "rqlite" || a.connForm.Port != "4001" {
+		t.Fatalf("rqlite form: kind=%q port=%q", a.connForm.Kind, a.connForm.Port)
+	}
+	if tt.HasText(locales.ConnFormDatabase()) {
+		t.Fatal("rqlite has a single database; DB input must be hidden")
+	}
+	if !tt.HasText(locales.ConnFormSSL()) {
+		t.Fatal("rqlite must show TLS options")
+	}
+}
+
+func TestConnFormTLSProfile(t *testing.T) {
+	a := newSidebarRoot(t)
+	a.connForm.Kind = "rqlite"
+	a.connForm.Name = "dev"
+	a.connForm.Host = "localhost"
+	a.connForm.Port = "4001"
+	a.connForm.TLS = true
+	a.connForm.TLSCA = "/tmp/ca.pem"
+	a.connForm.TLSInsecure = true
+	p, err := a.connFormProfile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.TLS || p.TLSCA != "/tmp/ca.pem" || !p.TLSInsecure {
+		t.Fatalf("profile TLS: %+v", p)
+	}
+	ep := engineProfile(p)
+	if !ep.TLS || ep.TLSCA != "/tmp/ca.pem" || !ep.TLSInsecure {
+		t.Fatalf("engine profile TLS: %+v", ep)
+	}
+}
+
+// 新建连接的类型顺序：rqlite 紧跟 SQLite，避免排在 ClickHouse 之后。
+func TestConnKindOrder(t *testing.T) {
+	var kinds []string
+	for _, m := range connKindMetas() {
+		kinds = append(kinds, m.Kind)
+	}
+	want := []string{"sqlite", "rqlite", "mysql", "postgres", "clickhouse"}
+	if len(kinds) < len(want) {
+		t.Fatalf("kinds: %v", kinds)
+	}
+	for i, k := range want {
+		if kinds[i] != k {
+			t.Fatalf("kind order = %v, want prefix %v", kinds, want)
+		}
+	}
+}

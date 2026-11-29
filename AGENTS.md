@@ -80,14 +80,15 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 | `CapObjects` / `CapColumns` | 对象树 / 列目录与补全 |
 | `CapSQLCompletion` | 参与 SQL 补全 |
 | `CapExplain` | 「执行计划」/ `PlanExplainer`；解析由 `ai/plan` 负责 |
-| `CapExplainAnalyze` | 「ANALYZE 重跑」；目前 PostgreSQL / MySQL 支持，SQLite / ClickHouse 不显示该按钮 |
-| `CapObjectStats` | 表右键「查看统计」；四个驱动都实现，`SchemaObjectStatter` 返回估算行数/列数/占用与数据源特有项，并带上实际执行的 SQL 与未执行的精确 COUNT(*) 语句 |
-| `CapForeignKeys` | 外键查询（`ForeignKeyer`）：只服务 AI 检索的一跳扩展，不进入补全/对象树热路径；SQLite / MySQL / PostgreSQL 实现，ClickHouse 无外键 |
-| `CapIndexes` | 表视图结构页的索引列表（`SchemaIndexLister`）：MySQL / PostgreSQL / SQLite 实现；ClickHouse 返回空 |
+| `CapExplainAnalyze` | 「ANALYZE 重跑」；目前 PostgreSQL / MySQL 支持，SQLite / ClickHouse / rqlite 不显示该按钮 |
+| `CapObjectStats` | 表右键「查看统计」；各驱动都实现，`SchemaObjectStatter` 返回估算行数/列数/占用与数据源特有项，并带上实际执行的 SQL 与未执行的精确 COUNT(*) 语句 |
+| `CapForeignKeys` | 外键查询（`ForeignKeyer`）：只服务 AI 检索的一跳扩展，不进入补全/对象树热路径；SQLite / MySQL / PostgreSQL / rqlite 实现，ClickHouse 无外键 |
+| `CapIndexes` | 表视图结构页的索引列表（`SchemaIndexLister`）：MySQL / PostgreSQL / SQLite / rqlite 实现；ClickHouse 返回空 |
 
 连接参数：`app.ConnProfile` → `ui.engineProfile()` → `engine.Profile`，**三处打开连接
 （`connect` / 测试连接）都走这个函数**，不要各自拼 `engine.Profile`。
-`Protocol`（ClickHouse native/http/https）与 `Params`（`key=value`，见 `engine.Params`）在这里带过去。
+`Protocol`（ClickHouse native/http/https）、`Params`（`key=value`，见 `engine.Params`）与
+`TLS`/`TLSCA`/`TLSInsecure`（除本地 SQLite 外所有数据源通用的传输层加密/自定义 CA）在这里带过去。
 
 ## 会话管理（★ 必读）
 
@@ -153,7 +154,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 
 | 内容 | 位置 | 说明 |
 |---|---|---|
-| 连接档案 / 工作区 / 控制台元数据 / 活动项 | `connections.json` | `ConnStore`；密码 **AES-256-GCM** 加密（密钥 `secret.key`，0600），启动时把存量明文自动加密回写；`aiContextStrict` 为连接级 AI 出网策略（只发 schema + 当前 SQL） |
+| 连接档案 / 工作区 / 控制台元数据 / 活动项 | `connections.json` | `ConnStore`；密码 **AES-256-GCM** 加密（密钥 `secret.key`，0600），启动时把存量明文自动加密回写；`aiContextStrict` 为连接级 AI 出网策略（只发 schema + 当前 SQL）；`tls`/`tlsCA`/`tlsInsecure` 是除本地 SQLite 外所有数据源通用的传输层加密与自定义 CA 配置 |
 | 控制台正文 | `consoles/<connectionID>-<consoleID>.sql` | 一个控制台一个文件；切标签/执行前/退出前落盘，平时防抖；启动时把旧 `<id>.sql` 迁移成新名字 |
 | 外部控制台正文 | 用户磁盘上的 `.sql`（`ConsoleRecord.External`） | 只在原文件写回，不复制；删除记录不删文件；写前校验外部修改，保留 BOM/换行/权限 |
 | 数据源元数据缓存 | `meta/<connID>.json` | `app.MetaCache`；schema/计数/已加载对象页，24h TTL，指纹不含密码/名称；删除连接/改目标地址/重载时清理 |

@@ -12,6 +12,7 @@ type DriverMeta struct {
 	DefaultProtocol string         // ClickHouse: native/http/https；其他为空
 	Protocols       []string       // 可选协议；空 = 固定
 	ProtocolPorts   map[string]int // 各协议默认端口（可选）
+	NoDatabase      bool           // 只有一个库的数据源（rqlite）不在连接弹窗显示库名
 	CountExpr       string         // 统计总行数用的表达式；空 = COUNT(*)
 	QuoteIdent      func(string) string
 }

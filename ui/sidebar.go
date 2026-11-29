@@ -564,6 +564,7 @@ func (a *root) openConnEdit(p app.ConnProfile) {
 		a.connForm.Port = strconv.Itoa(p.Port)
 	}
 	a.connForm.Params = p.Params
+	a.connForm.TLS, a.connForm.TLSCA, a.connForm.TLSInsecure = p.TLS, p.TLSCA, p.TLSInsecure
 	a.connForm.Timeout = ""
 	if p.QueryTimeout > 0 {
 		a.connForm.Timeout = strconv.Itoa(p.QueryTimeout)
@@ -602,6 +603,9 @@ func (a *root) duplicateConn(p app.ConnProfile) {
 		Database:        p.Database,
 		Protocol:        p.Protocol,
 		Params:          p.Params,
+		TLS:             p.TLS,
+		TLSCA:           p.TLSCA,
+		TLSInsecure:     p.TLSInsecure,
 		FolderID:        p.FolderID,
 		QueryTimeout:    p.QueryTimeout,
 		AIContextStrict: p.AIContextStrict,
@@ -715,7 +719,10 @@ func (a *root) connModal(c *ui.Context) {
 					})
 				}
 				if a.connForm.Kind != "sqlite" {
-					ui.TextInput(c, &a.connForm.DB).Placeholder(locales.ConnFormDatabase()).Radius(radius)
+					meta := kindMeta(a.connForm.Kind)
+					if !meta.NoDatabase {
+						ui.TextInput(c, &a.connForm.DB).Placeholder(locales.ConnFormDatabase()).Radius(radius)
+					}
 					ui.Row(c).Gap(6).Children(func() {
 						ui.TextInput(c, &a.connForm.Host).Placeholder(locales.ConnFormHost()).Radius(radius).Fill()
 						ui.TextInput(c, &a.connForm.Port).Placeholder(locales.ConnFormPort()).Radius(radius)
@@ -735,6 +742,16 @@ func (a *root) connModal(c *ui.Context) {
 							ui.Spacer(c)
 						})
 					}
+					// TLS 是通用的：MySQL/PostgreSQL/rqlite 用开关；ClickHouse 的 https
+					// 协议本身就隐含 TLS，所以只保留 CA / 跳过校验。
+					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+						if len(meta.Protocols) == 0 {
+							ui.Checkbox(c, &a.connForm.TLS, locales.ConnFormSSL()).Tooltip(locales.ConnFormSSLTip())
+						}
+						ui.Checkbox(c, &a.connForm.TLSInsecure, locales.ConnFormSSLInsecure()).Tooltip(locales.ConnFormSSLInsecureTip())
+						ui.Spacer(c)
+					})
+					ui.TextInput(c, &a.connForm.TLSCA).Placeholder(locales.ConnFormSSLCAPlaceholder()).Radius(radius)
 					ui.TextInput(c, &a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Radius(radius)
 				} else {
 					ui.Row(c).Gap(6).Children(func() {
@@ -890,6 +907,7 @@ var connKindDefaults = []engine.DriverMeta{
 		DefaultProtocol: "native", Protocols: []string{"native", "http", "https"},
 		ProtocolPorts: map[string]int{"native": 9000, "http": 8123, "https": 8443},
 		CountExpr:     "count()"},
+	{Kind: "rqlite", Order: 15, Label: "rqlite", DefaultPort: 4001, NoDatabase: true},
 }
 
 func connKindMetas() []engine.DriverMeta {
@@ -1105,9 +1123,18 @@ func (a *root) connFormProfile() (app.ConnProfile, error) {
 	p.User = a.connForm.User
 	p.Password = a.connForm.Pass
 	p.Database = a.connForm.DB
+	if kindMeta(a.connForm.Kind).NoDatabase {
+		p.Database = ""
+	}
 	p.Params = strings.TrimSpace(a.connForm.Params)
+	p.TLS = a.connForm.TLS
+	p.TLSCA = strings.TrimSpace(a.connForm.TLSCA)
+	p.TLSInsecure = a.connForm.TLSInsecure
 	if a.connForm.Kind == "clickhouse" {
 		p.Protocol = connProtoName(a.connProto)
+		if p.Protocol == "https" {
+			p.TLS = true
+		}
 	}
 	return p, nil
 }
@@ -1175,6 +1202,8 @@ func paramsPlaceholder(kind string) string {
 		return locales.ParamsPostgres()
 	case "clickhouse":
 		return locales.ParamsClickHouse()
+	case "rqlite":
+		return locales.ParamsRqlite()
 	}
 	return locales.ParamsDefault()
 }
@@ -1247,6 +1276,7 @@ func (a *root) openNewConnForm(folderID string) {
 	a.connForm.User, a.connForm.Pass, a.connForm.DB = "", "", ""
 	a.connForm.ShowPass = false
 	a.connForm.Params, a.connForm.Timeout, a.connProto = "", "", 0
+	a.connForm.TLS, a.connForm.TLSCA, a.connForm.TLSInsecure = false, "", false
 	a.connForm.Guard = false
 	a.connForm.AIStrict = false
 	a.connForm.Folder = folderID

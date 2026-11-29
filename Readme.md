@@ -20,7 +20,7 @@ DB-G 是本地优先的桌面数据库客户端：不装运行时、不连云端
 
 - **开箱即用**：Windows / Linux 各一个独立可执行文件，无 Java、无 Electron、无 WebView 运行时；界面原生绘制，冷启动即用。
 - **命令行打开 SQL**：`db-g -o /path/to/aa.sql`（可重复 `-o`），等价于把 `.sql` 文件拖入窗口；已有实例运行时会通过本机 IPC 转交给它并聚焦已有窗口，不再开新窗口；`db-g -version` 查看版本。
-- **一个窗口四类库**：SQLite、MySQL、PostgreSQL、ClickHouse 共用对象树、补全、结果表格与导出流程，不必在几个客户端之间切换。
+- **一个窗口五类库**：SQLite、MySQL、PostgreSQL、ClickHouse、rqlite（HTTP 上的 SQLite）共用对象树、补全、结果表格与导出流程，不必在几个客户端之间切换。
 - **连接随手开关**：顶栏数据源名双击连接/断开；断开后圆点变灰、已加载的对象树保留，再双击重连并展开。
 - **为键盘设计**：`Ctrl+Enter` 执行、`Ctrl+Tab` 切最近控制台、`Ctrl+Q` 或 `Ctrl`+点击表名看 DDL、`Ctrl+F` 查找、`Ctrl+P` 命令面板（搜操作、控制台和控制台内 SQL），快捷键全部可改绑。
 - **大库不卡**：对象按页加载 + 24 小时磁盘缓存，几万个对象也只查当前需要的那一页。
@@ -92,14 +92,18 @@ Release 页面提供安装包（GitHub / Gitee 均可）：
 - [x] 选区执行：仅执行编辑器选中的 SQL，无选区时禁用（禁止跑整个控制台）
 - [x] 查询超时：连接弹窗按数据源配置（秒，空/0 = 默认 30，可设到 24h）；
       超时后主动取消驱动的语句并在结果区显示「查询超时（Ns），已取消」
-- [x] 数据源：SQLite / MySQL / **PostgreSQL**（pgx）/ **ClickHouse**（只读优先）
-      —— 连接、执行、对象树、列目录（含主键）、补全、导出；四个驱动都实现了对象
+- [x] 数据源：SQLite / MySQL / **PostgreSQL**（pgx）/ **ClickHouse**（只读优先）/ **rqlite**（HTTP API）
+      —— 连接、执行、对象树、列目录（含主键）、补全、导出；各驱动都实现了对象
       DDL 查看与表统计（估算行数/列数/数据与索引占用，附各数据源特有项和所用 SQL；
       精确行数 COUNT(*) 只作为注释语句提供、不自动执行，SQL 默认折叠可复制）；PostgreSQL / MySQL / ClickHouse 支持顶栏切换 schema/库
       （MySQL/CK 显示库名，
       PG 显示「库.schema」），切换后补全、DDL、裸表名查询都跟随当前 schema；
       MySQL 连接不填默认库时也能按库惰性加载对象与列目录；
-      PostgreSQL 支持写操作，ClickHouse 只读
+      PostgreSQL 支持写操作，ClickHouse 只读；
+      rqlite 复用 SQLite 方言的对象树/列/索引/DDL/统计/外键与执行计划（无交互事务，
+      编辑结果与 ANALYZE 不开放），可配读一致性 level 与服务端 timeout
+- [x] 传输层加密：除本地 SQLite 外，所有数据源都可启用 SSL/TLS、指定自定义 CA（PEM）
+      并选择是否跳过证书校验（仅自签调试）；ClickHouse 的 HTTPS 协议隐含启用
 - [x] 控制台 + 工作区：一个数据源多个命名控制台，每个绑定
       `~/.config/db-g/consoles/<connectionID>-<consoleID>.sql`；标签条/工作区切换、防抖自动落盘（延迟可在设置里调，默认 5 秒）、
       Ctrl+S 立即保存、重启恢复工作区与控制台正文/光标。**关闭标签（×）只是移出当前
