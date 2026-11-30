@@ -36,6 +36,7 @@ const icons = {
   iconHash: "hash",
   iconPin: "pin",
   iconCheck: "check",
+  iconListChecks: "list-checks",
   iconDownload: "download",
   iconUpgrade: "circle-arrow-up",
   iconInsert: "text-cursor-input",

@@ -51,6 +51,13 @@ func TestApplySyncPreservesDeviceState(t *testing.T) {
 	}
 	store.SetActive(c1.ID)
 	store.SetActiveWorkspace(ws.ID)
+	if err := store.MarkUsed(c1.ID); err != nil {
+		t.Fatal(err)
+	}
+	usedAt, _ := store.Get(c1.ID)
+	if usedAt.LastUsedAt <= 0 {
+		t.Fatal("MarkUsed did not record a timestamp")
+	}
 
 	incomingConns := []ConnProfile{
 		{ID: c1.ID, Name: "一（远端）", Kind: "sqlite", Path: dbFile},
@@ -73,6 +80,9 @@ func TestApplySyncPreservesDeviceState(t *testing.T) {
 	}
 	if p, ok := store.Get(c1.ID); !ok || p.Name != "一（远端）" {
 		t.Fatalf("c1: %+v", p)
+	}
+	if p, _ := store.Get(c1.ID); p.LastUsedAt != usedAt.LastUsedAt {
+		t.Fatalf("sync must preserve local last used: got %d want %d", p.LastUsedAt, usedAt.LastUsedAt)
 	}
 	if p, ok := store.Get("c3"); !ok || p.Name != "三" {
 		t.Fatalf("c3: %+v", p)

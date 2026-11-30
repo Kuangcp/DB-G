@@ -804,3 +804,76 @@ func TestFolderCollapsedRoundTrip(t *testing.T) {
 		t.Fatalf("deleted folder left collapse state: %v", got)
 	}
 }
+
+func TestMarkUsedPersistsAndSurvivesUpdate(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "connections.json")
+	s := LoadStore(path)
+	p := mustAdd(t, s, "one", filepath.Join(dir, "a.db"))
+	if got, _ := s.Get(p.ID); got.LastUsedAt != 0 {
+		t.Fatalf("new connection must start unused: %d", got.LastUsedAt)
+	}
+	if err := s.MarkUsed(p.ID); err != nil {
+		t.Fatal(err)
+	}
+	used, _ := s.Get(p.ID)
+	if used.LastUsedAt <= 0 {
+		t.Fatalf("MarkUsed did not set a timestamp: %+v", used)
+	}
+	reloaded, ok := LoadStore(path).Get(p.ID)
+	if !ok || reloaded.LastUsedAt != used.LastUsedAt {
+		t.Fatalf("last used must persist: %+v ok=%v", reloaded, ok)
+	}
+	// 编辑弹窗拿到的档案没有时间戳；保存不能把它冲掉。
+	p.Name = "renamed"
+	if err := s.Update(p); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.Get(p.ID)
+	if got.Name != "renamed" || got.LastUsedAt != used.LastUsedAt {
+		t.Fatalf("update lost last used: %+v", got)
+	}
+}
+
+func TestRemoveManyCascades(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "connections.json")
+	s := LoadStore(path)
+	p1 := mustAdd(t, s, "one", filepath.Join(dir, "a.db"))
+	p2 := mustAdd(t, s, "two", filepath.Join(dir, "b.db"))
+	p3 := mustAdd(t, s, "three", filepath.Join(dir, "c.db"))
+	s.SetActive(p2.ID)
+	ws, _ := s.CreateWorkspace("默认")
+	r1, _ := s.CreateConsole(p1.ID, "a")
+	r3, _ := s.CreateConsole(p3.ID, "c")
+	_ = s.AddWorkspaceMember(ws.ID, r1.ID)
+	_ = s.AddWorkspaceMember(ws.ID, r3.ID)
+
+	if err := s.RemoveMany([]string{p1.ID, p2.ID, "nope"}); err != nil {
+		t.Fatal(err)
+	}
+	list := s.List()
+	if len(list) != 1 || list[0].ID != p3.ID {
+		t.Fatalf("only the kept connection should remain: %+v", list)
+	}
+	if _, ok := s.Active(); ok {
+		t.Fatal("removing the active connection must clear activeID")
+	}
+	if len(s.ListConsoles(p1.ID)) != 0 {
+		t.Fatal("removed connection's consoles must be gone")
+	}
+	if _, ok := s.GetConsole(r3.ID); !ok {
+		t.Fatal("kept connection's console must survive")
+	}
+	got, _ := s.GetWorkspace(ws.ID)
+	if len(got.Members) != 1 || got.Members[0] != r3.ID {
+		t.Fatalf("workspace members not stripped: %+v", got.Members)
+	}
+	reloaded := LoadStore(path)
+	if _, ok := reloaded.Get(p1.ID); ok {
+		t.Fatal("batch removal must persist")
+	}
+	if _, ok := reloaded.Get(p3.ID); !ok {
+		t.Fatal("kept connection must persist")
+	}
+}

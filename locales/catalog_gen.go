@@ -1060,6 +1060,66 @@ func (msgs Messages) SidebarNewConn() string {
 	return Catalog.Format(msgs.locale, "sidebarNewConn", nil)
 }
 
+// SidebarBatchSelect says "Select Multiple…"
+// in the language the app shows.
+func SidebarBatchSelect() string { return In(i18n.Locale()).SidebarBatchSelect() }
+
+// SidebarBatchSelect says "Select Multiple…"
+// in the language of msgs.
+func (msgs Messages) SidebarBatchSelect() string {
+	return Catalog.Format(msgs.locale, "sidebarBatchSelect", nil)
+}
+
+// SidebarSelectedCount says "{n} selected"
+// in the language the app shows.
+func SidebarSelectedCount(n int) string { return In(i18n.Locale()).SidebarSelectedCount(n) }
+
+// SidebarSelectedCount says "{n} selected"
+// in the language of msgs.
+func (msgs Messages) SidebarSelectedCount(n int) string {
+	return Catalog.Format(msgs.locale, "sidebarSelectedCount", map[string]any{"n": n})
+}
+
+// SidebarSelectAll says "Select All"
+// in the language the app shows.
+func SidebarSelectAll() string { return In(i18n.Locale()).SidebarSelectAll() }
+
+// SidebarSelectAll says "Select All"
+// in the language of msgs.
+func (msgs Messages) SidebarSelectAll() string {
+	return Catalog.Format(msgs.locale, "sidebarSelectAll", nil)
+}
+
+// SidebarClearSelection says "Clear Selection"
+// in the language the app shows.
+func SidebarClearSelection() string { return In(i18n.Locale()).SidebarClearSelection() }
+
+// SidebarClearSelection says "Clear Selection"
+// in the language of msgs.
+func (msgs Messages) SidebarClearSelection() string {
+	return Catalog.Format(msgs.locale, "sidebarClearSelection", nil)
+}
+
+// SidebarBatchDelete says "Delete Selected"
+// in the language the app shows.
+func SidebarBatchDelete() string { return In(i18n.Locale()).SidebarBatchDelete() }
+
+// SidebarBatchDelete says "Delete Selected"
+// in the language of msgs.
+func (msgs Messages) SidebarBatchDelete() string {
+	return Catalog.Format(msgs.locale, "sidebarBatchDelete", nil)
+}
+
+// SidebarExitSelection says "Exit Selection"
+// in the language the app shows.
+func SidebarExitSelection() string { return In(i18n.Locale()).SidebarExitSelection() }
+
+// SidebarExitSelection says "Exit Selection"
+// in the language of msgs.
+func (msgs Messages) SidebarExitSelection() string {
+	return Catalog.Format(msgs.locale, "sidebarExitSelection", nil)
+}
+
 // SidebarNewFolder says "New Folder"
 // in the language the app shows.
 func SidebarNewFolder() string { return In(i18n.Locale()).SidebarNewFolder() }
@@ -1820,6 +1880,96 @@ func ConnDeleteButton() string { return In(i18n.Locale()).ConnDeleteButton() }
 // in the language of msgs.
 func (msgs Messages) ConnDeleteButton() string {
 	return Catalog.Format(msgs.locale, "connDeleteButton", nil)
+}
+
+// ConnSelect says "Select {name}"
+// in the language the app shows.
+func ConnSelect(name string) string { return In(i18n.Locale()).ConnSelect(name) }
+
+// ConnSelect says "Select {name}"
+// in the language of msgs.
+func (msgs Messages) ConnSelect(name string) string {
+	return Catalog.Format(msgs.locale, "connSelect", map[string]any{"name": name})
+}
+
+// FolderSelectAll says "Select all connections in {name}"
+// in the language the app shows.
+func FolderSelectAll(name string) string { return In(i18n.Locale()).FolderSelectAll(name) }
+
+// FolderSelectAll says "Select all connections in {name}"
+// in the language of msgs.
+func (msgs Messages) FolderSelectAll(name string) string {
+	return Catalog.Format(msgs.locale, "folderSelectAll", map[string]any{"name": name})
+}
+
+// ConnBatchDeleteTitle says "{n, plural, one {Delete # datasource?} other {Delete # datasources?}}"
+// in the language the app shows.
+func ConnBatchDeleteTitle(n int) string { return In(i18n.Locale()).ConnBatchDeleteTitle(n) }
+
+// ConnBatchDeleteTitle says "{n, plural, one {Delete # datasource?} other {Delete # datasources?}}"
+// in the language of msgs.
+func (msgs Messages) ConnBatchDeleteTitle(n int) string {
+	return Catalog.Format(msgs.locale, "connBatchDeleteTitle", map[string]any{"n": n})
+}
+
+// ConnBatchDeleteHint says "Only the configuration is removed; database files stay."
+// in the language the app shows.
+func ConnBatchDeleteHint() string { return In(i18n.Locale()).ConnBatchDeleteHint() }
+
+// ConnBatchDeleteHint says "Only the configuration is removed; database files stay."
+// in the language of msgs.
+func (msgs Messages) ConnBatchDeleteHint() string {
+	return Catalog.Format(msgs.locale, "connBatchDeleteHint", nil)
+}
+
+// ConnBatchDeleteConsoles says "{n, plural, one {# console and its .sql file will also be deleted} other {# consoles and their .sql files will also b…"
+// in the language the app shows.
+func ConnBatchDeleteConsoles(n int) string { return In(i18n.Locale()).ConnBatchDeleteConsoles(n) }
+
+// ConnBatchDeleteConsoles says "{n, plural, one {# console and its .sql file will also be deleted} other {# consoles and their .sql files will also b…"
+// in the language of msgs.
+func (msgs Messages) ConnBatchDeleteConsoles(n int) string {
+	return Catalog.Format(msgs.locale, "connBatchDeleteConsoles", map[string]any{"n": n})
+}
+
+// ConnBatchDeleteButton says "Delete {n}"
+// in the language the app shows.
+func ConnBatchDeleteButton(n int) string { return In(i18n.Locale()).ConnBatchDeleteButton(n) }
+
+// ConnBatchDeleteButton says "Delete {n}"
+// in the language of msgs.
+func (msgs Messages) ConnBatchDeleteButton(n int) string {
+	return Catalog.Format(msgs.locale, "connBatchDeleteButton", map[string]any{"n": n})
+}
+
+// ConnBatchDeleteFailed says "Delete failed: {err}"
+// in the language the app shows.
+func ConnBatchDeleteFailed(err string) string { return In(i18n.Locale()).ConnBatchDeleteFailed(err) }
+
+// ConnBatchDeleteFailed says "Delete failed: {err}"
+// in the language of msgs.
+func (msgs Messages) ConnBatchDeleteFailed(err string) string {
+	return Catalog.Format(msgs.locale, "connBatchDeleteFailed", map[string]any{"err": err})
+}
+
+// ConnBatchNeverUsed says "Never used"
+// in the language the app shows.
+func ConnBatchNeverUsed() string { return In(i18n.Locale()).ConnBatchNeverUsed() }
+
+// ConnBatchNeverUsed says "Never used"
+// in the language of msgs.
+func (msgs Messages) ConnBatchNeverUsed() string {
+	return Catalog.Format(msgs.locale, "connBatchNeverUsed", nil)
+}
+
+// ConnBatchLastUsed says "Last used {date}"
+// in the language the app shows.
+func ConnBatchLastUsed(date string) string { return In(i18n.Locale()).ConnBatchLastUsed(date) }
+
+// ConnBatchLastUsed says "Last used {date}"
+// in the language of msgs.
+func (msgs Messages) ConnBatchLastUsed(date string) string {
+	return Catalog.Format(msgs.locale, "connBatchLastUsed", map[string]any{"date": date})
 }
 
 // ConnTimeoutRange says "Query timeout must be 0–86400 seconds"
@@ -3476,6 +3626,16 @@ func KeyViewDDL() string { return In(i18n.Locale()).KeyViewDDL() }
 // in the language of msgs.
 func (msgs Messages) KeyViewDDL() string {
 	return Catalog.Format(msgs.locale, "keyViewDDL", nil)
+}
+
+// KeyCancelSelection says "Cancel Batch Selection"
+// in the language the app shows.
+func KeyCancelSelection() string { return In(i18n.Locale()).KeyCancelSelection() }
+
+// KeyCancelSelection says "Cancel Batch Selection"
+// in the language of msgs.
+func (msgs Messages) KeyCancelSelection() string {
+	return Catalog.Format(msgs.locale, "keyCancelSelection", nil)
 }
 
 // KeyCompletion says "SQL Completion"

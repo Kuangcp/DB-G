@@ -60,6 +60,17 @@ func (a *root) touchSession(connID string) {
 	a.session.Use[connID] = a.session.Seq
 }
 
+// markConnUsed 把「最近一次使用」落到连接档案；落盘失败只记日志，
+// 不影响已经建立的会话。
+func (a *root) markConnUsed(connID string) {
+	if a.store == nil || connID == "" {
+		return
+	}
+	if err := a.store.MarkUsed(connID); err != nil {
+		app.LogWarn("conn", "mark used failed", "id", connID, "err", err.Error())
+	}
+}
+
 // activeConnID 返回当前的执行目标数据源：优先激活控制台所属的那个；
 // 没有控制台时（临时缓冲执行、脚本导入）退回最近用过的会话。
 func (a *root) activeConnID() string {
@@ -170,6 +181,7 @@ func (a *root) installSession(p app.ConnProfile, sess engine.Session) {
 		a.session.Catalog.invalidate(p.ID) // 重连后目录可能变了
 	}
 	if a.store != nil && p.ID != "" {
+		a.markConnUsed(p.ID)
 		a.store.SetActive(p.ID)
 	}
 	a.evictSessions(p.ID)
@@ -201,6 +213,7 @@ func (a *root) connect(p app.ConnProfile) error {
 	}
 	if _, ok := a.session.Sessions[p.ID]; ok {
 		a.touchSession(p.ID)
+		a.markConnUsed(p.ID)
 		delete(a.session.Err, p.ID)
 		return nil
 	}
@@ -225,6 +238,7 @@ func (a *root) connect(p app.ConnProfile) error {
 func (a *root) connectAsync(p app.ConnProfile, done func(error)) {
 	if sess, ok := a.session.Sessions[p.ID]; ok && sess != nil {
 		a.touchSession(p.ID)
+		a.markConnUsed(p.ID)
 		delete(a.session.Err, p.ID)
 		if done != nil {
 			done(nil)

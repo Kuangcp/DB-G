@@ -16,8 +16,15 @@ import (
 )
 
 func (a *root) sidebar(c *ui.Context) {
+	if a.tree.Selecting {
+		a.pruneSelection()
+	}
 	ui.Column(c).Fill().Padding(4, 8, 8, 8).Gap(6).Children(func() {
 		ui.Toolbar(c, func() {
+			if a.tree.Selecting {
+				a.selectionToolbar(c)
+				return
+			}
 			if iconButton(c, iconPlug, locales.SidebarNewConn(), ui.Transparent).Clicked() {
 				a.openNewConnForm("")
 			}
@@ -28,6 +35,11 @@ func (a *root) sidebar(c *ui.Context) {
 				a.reloadTree()
 			}
 			ui.Spacer(c)
+			if a.store != nil && len(a.store.List()) > 0 {
+				if iconButtonPlain(c, iconListChecks, locales.SidebarBatchSelect(), ui.Transparent).Clicked() {
+					a.enterSelectionMode()
+				}
+			}
 			if iconButtonPlain(c, iconSidebar, locales.SidebarHide(), ui.Transparent).Clicked() {
 				a.sidebarHidden = true
 			}
@@ -61,6 +73,7 @@ func (a *root) sidebar(c *ui.Context) {
 	})
 	a.connModal(c)
 	a.folderModal(c)
+	a.batchDeleteModal(c)
 }
 
 // connTreeIndex 是一帧内的连接树索引：父级 → 子项、ID → 记录。
@@ -448,6 +461,7 @@ func (a *root) attachTreeDrop(c *ui.Context, row ui.Element, targetKind, targetI
 
 func (a *root) folderRow(c *ui.Context, f app.ConnFolder, depth int, idx *connTreeIndex) {
 	collapsed := a.tree.FolderCollapsed[f.ID] && !a.objSearchActive()
+	selecting := a.tree.Selecting
 	row := treeRowBase(c, locales.FolderRow(f.Name)).PaddingStart(float32(4 + depth*folderIndent))
 	row.Children(func() {
 		var label string
@@ -459,11 +473,20 @@ func (a *root) folderRow(c *ui.Context, f app.ConnFolder, depth int, idx *connTr
 		if treeArrow(c, label, !collapsed).Clicked() {
 			a.toggleFolder(f.ID)
 		}
-		folderIcon := iconFolder
-		if !collapsed {
-			folderIcon = iconFolderOpen
+		if selecting {
+			// 三态框只画方框；点框和点行都作用于整个后代连接集合。
+			state := a.folderCheckState(idx, f.ID)
+			cb := ui.CheckboxStateBase(c, &state).Label(locales.FolderSelectAll(f.Name)).Shrink(0)
+			if cb.Changed() {
+				a.setFolderSelected(idx, f.ID, state == ui.CheckOn)
+			}
+		} else {
+			folderIcon := iconFolder
+			if !collapsed {
+				folderIcon = iconFolderOpen
+			}
+			ui.Icon(c, folderIcon).FontSize(15).TextColor(c.Theme().TextMuted)
 		}
-		ui.Icon(c, folderIcon).FontSize(15).TextColor(c.Theme().TextMuted)
 		ui.Text(c, f.Name).SingleLine()
 		if n := len(idx.foldersByParent[f.ID]) + len(idx.connsByFolder[f.ID]); n > 0 && collapsed {
 			ui.Text(c, strconv.Itoa(n)).FontSize(10.5).TextColor(c.Theme().TextMuted)
@@ -471,7 +494,11 @@ func (a *root) folderRow(c *ui.Context, f app.ConnFolder, depth int, idx *connTr
 		ui.Spacer(c)
 	})
 	if row.Clicked() {
-		a.toggleFolder(f.ID)
+		if selecting {
+			a.setFolderSelected(idx, f.ID, !a.folderAllSelected(idx, f.ID))
+		} else {
+			a.toggleFolder(f.ID)
+		}
 	}
 	row.ContextMenu(func(menu *ui.Menu) {
 		if menu.Item(locales.FolderMenuNew()).Chosen() {
@@ -487,8 +514,10 @@ func (a *root) folderRow(c *ui.Context, f app.ConnFolder, depth int, idx *connTr
 			a.openFolderModal("delete", f.ID, f.Name)
 		}
 	})
-	attachTreeDrag(c, row, treeDrag{kind: treeDragFolder, id: f.ID})
-	a.attachTreeDrop(c, row, "folder", f.ID, idx)
+	if !selecting {
+		attachTreeDrag(c, row, treeDrag{kind: treeDragFolder, id: f.ID})
+		a.attachTreeDrop(c, row, "folder", f.ID, idx)
+	}
 	if !collapsed {
 		a.connBranch(c, f.ID, depth+1, idx)
 	}
@@ -521,17 +550,26 @@ func (a *root) setFolderCollapsed(id string, collapsed bool) {
 
 func (a *root) connRow(c *ui.Context, p app.ConnProfile, depth int, idx *connTreeIndex) {
 	live := a.connected(p.ID)
+	selecting := a.tree.Selecting
 	expanded := a.tree.Expand[p.ID] || a.objSearchActive()
 	row := treeRowBase(c, locales.ConnRow(p.Name)).PaddingStart(float32(4 + depth*folderIndent))
 	row.Children(func() {
-		var label string
-		if expanded {
-			label = locales.ConnCollapse(p.Name)
+		if selecting {
+			on := a.connSelected(p.ID)
+			cb := ui.Checkbox(c, &on, "").Label(locales.ConnSelect(p.Name)).Shrink(0)
+			if cb.Changed() {
+				a.setConnSelected(p.ID, on)
+			}
 		} else {
-			label = locales.ConnExpand(p.Name)
-		}
-		if treeArrow(c, label, expanded).Clicked() {
-			a.toggleExpandConn(p)
+			var label string
+			if expanded {
+				label = locales.ConnCollapse(p.Name)
+			} else {
+				label = locales.ConnExpand(p.Name)
+			}
+			if treeArrow(c, label, expanded).Clicked() {
+				a.toggleExpandConn(p)
+			}
 		}
 		if icon := connKindIcon(p.Kind); icon != nil {
 			ui.Icon(c, icon).FontSize(15).TextColor(connKindColor(p.Kind))
@@ -561,6 +599,13 @@ func (a *root) connRow(c *ui.Context, p app.ConnProfile, depth int, idx *connTre
 			a.connForm.Deleting, a.connForm.DeleteOpen = p.ID, true
 		}
 	})
+	if selecting {
+		// 选择模式下点行只切换勾选：不建连、不展开、不参与拖拽。
+		if row.Clicked() {
+			a.toggleConnSelected(p.ID)
+		}
+		return
+	}
 	// 点数据源名/行就是「连上它并展开」：启动时不预连，连接时机只有这一处。
 	if row.Clicked() {
 		a.expandConnAndTree(p)

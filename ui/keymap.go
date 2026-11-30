@@ -36,6 +36,8 @@ type keyAction struct {
 	Def    []chord // 默认键位（空 = 默认不绑）
 	Cmd    myeditor.Command
 	needsE bool // 需要编辑器聚焦才执行（由 Scope 推导，见 applies）
+	// Active 非 nil 时只在条件满足时注册（例如批量选择模式下的 Esc）。
+	Active func(*root) bool
 }
 
 // keyActions 是全部可绑定动作，顺序即设置窗口里的顺序。
@@ -67,6 +69,9 @@ var keyActions = []keyAction{
 		Def: []chord{{ui.Alt, ui.KeyD}}},
 	{ID: "viewDDL", Label: locales.KeyViewDDL, Scope: scopeAlways,
 		Def: []chord{{ui.Ctrl, ui.KeyQ}}},
+	{ID: "cancelSelection", Label: locales.KeyCancelSelection, Scope: scopeNoEditor,
+		Def:    []chord{{0, ui.KeyEscape}},
+		Active: func(a *root) bool { return a.tree.Selecting || a.tree.BatchDeleteOpen }},
 	{ID: "completion", Label: locales.KeyCompletion, Scope: scopeEditor,
 		Def: []chord{{ui.Ctrl, ui.KeySpace}}},
 	{ID: "aiComplete", Label: locales.KeyAIComplete, Scope: scopeEditor,

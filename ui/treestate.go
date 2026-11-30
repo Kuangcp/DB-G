@@ -27,4 +27,10 @@ type treeState struct {
 	MetaSaveSeq      map[string]uint64
 	GroupStale       map[string]bool // 过期缓存的分组；展开时替换首页
 	Gen              uint64          // 重载/删除时递增，丢弃旧的异步结果
+
+	// 批量选择模式（仅内存）：Selecting 期间行点击只切换勾选，不连接/拖拽。
+	Selecting       bool
+	SelectedConns   map[string]bool
+	BatchDeleteOpen bool
+	BatchDeleteIDs  []string
 }

@@ -46,6 +46,9 @@ type ConnProfile struct {
 	AIContextStrict bool `json:"aiContextStrict,omitempty"`
 	// Tags 是数据源标签（最多 MaxConnTags 个），用于结果区底栏标记。
 	Tags []ConnTag `json:"tags,omitempty"`
+	// LastUsedAt 是最近一次成功建立连接的 Unix 毫秒时间；0 = 从未连接。
+	// 只由连接流程写入，编辑弹窗保存时保留原值。
+	LastUsedAt int64 `json:"lastUsedAt,omitempty"`
 }
 
 // MaxConnTags 是一个数据源最多能拥有的标签数。

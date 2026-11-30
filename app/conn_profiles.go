@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"os"
+	"time"
 
 	"db-g/locales"
 )
@@ -81,6 +82,8 @@ func (s *ConnStore) Update(p ConnProfile) error {
 	}
 	for i, e := range s.conns {
 		if e.ID == p.ID {
+			// 使用时间只由连接流程记；编辑弹窗保存的档案是零值，不能把它冲掉。
+			p.LastUsedAt = e.LastUsedAt
 			prev := s.snapshot()
 			if e.FolderID != p.FolderID {
 				s.conns = append(s.conns[:i], s.conns[i+1:]...)
@@ -130,6 +133,72 @@ func (s *ConnStore) Remove(id string) error {
 		return nil
 	}
 	return errors.New(locales.AppConnMissing(id))
+}
+
+// RemoveMany 一次删除多个连接：单次加锁、单次落盘，失败整批回滚。
+// 未知 ID 忽略；控制台与工作区成员的级联规则与 Remove 相同。
+func (s *ConnStore) RemoveMany(ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	gone := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		gone[id] = true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prev := s.snapshot()
+	matched := false
+	conns := make([]ConnProfile, 0, len(s.conns))
+	for _, p := range s.conns {
+		if gone[p.ID] {
+			matched = true
+			continue
+		}
+		conns = append(conns, p)
+	}
+	if !matched {
+		return nil
+	}
+	removed := map[string]bool{}
+	consoles := make([]ConsoleRecord, 0, len(s.consoles))
+	for _, c := range s.consoles {
+		if gone[c.ConnectionID] {
+			removed[c.ID] = true
+			continue
+		}
+		consoles = append(consoles, c)
+	}
+	s.conns, s.consoles = conns, consoles
+	if gone[s.activeID] {
+		s.activeID = ""
+	}
+	s.stripConsoleRefs(removed)
+	if err := s.save(); err != nil {
+		s.restore(prev)
+		return err
+	}
+	return nil
+}
+
+// MarkUsed 记录一个数据源最近一次成功建立连接的时间；未知 ID 忽略。
+// 落盘失败只返回错误，调用方记日志即可，不影响已经建立的会话。
+func (s *ConnStore) MarkUsed(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.conns {
+		if s.conns[i].ID != id {
+			continue
+		}
+		prev := s.conns[i].LastUsedAt
+		s.conns[i].LastUsedAt = time.Now().UnixMilli()
+		if err := s.save(); err != nil {
+			s.conns[i].LastUsedAt = prev
+			return err
+		}
+		return nil
+	}
+	return nil
 }
 
 // AddFolder 新建文件夹；parentID 为空表示根级，同层级不允许重名。

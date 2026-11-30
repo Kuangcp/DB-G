@@ -25,6 +25,10 @@ func (s *ConnStore) ApplySync(conns []ConnProfile, folders []ConnFolder, console
 	defer s.mu.Unlock()
 
 	prev := s.snapshot()
+	prevUsed := make(map[string]int64, len(s.conns))
+	for _, e := range s.conns {
+		prevUsed[e.ID] = e.LastUsedAt
+	}
 
 	// 连接：只做轻量校验；SQLite 路径可能只在远端设备存在，不能因此拒绝导入。
 	nextConns := make([]ConnProfile, 0, len(conns))
@@ -33,6 +37,10 @@ func (s *ConnStore) ApplySync(conns []ConnProfile, folders []ConnFolder, console
 		if p.ID == "" || p.Name == "" || p.Kind == "" || connSet[p.ID] {
 			stats.Skipped++
 			continue
+		}
+		// 同步快照不带使用时间：同一连接保留本机记录，别被远端零值冲掉。
+		if p.LastUsedAt == 0 {
+			p.LastUsedAt = prevUsed[p.ID]
 		}
 		p.Tags = NormalizeTags(p.Tags)
 		connSet[p.ID] = true

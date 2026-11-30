@@ -33,14 +33,45 @@ func (a *root) openConn(p app.ConnProfile) error {
 }
 
 func (a *root) removeConn(id string) {
-	if a.store == nil {
-		return
+	a.removeConns([]string{id})
+}
+
+// removedConn 是删除前的控制台快照：连接记录删掉后 ConsolesOf 就查不到了，
+// 清理正文文件与工作区成员必须用这份快照。
+type removedConn struct {
+	id   string
+	recs []app.ConsoleRecord
+}
+
+// removeConns 批量删除连接：先快照控制台，再单次落盘删除，最后逐连接清理
+// 会话、缓存、表视图与结果标签。返回是否真的删掉了至少一条。
+func (a *root) removeConns(ids []string) bool {
+	if a.store == nil || len(ids) == 0 {
+		return false
 	}
-	app.LogInfo("conn", "remove", "id", id)
-	var recs []app.ConsoleRecord
-	if m := a.consoleMgr(); m != nil {
-		recs = m.ConsolesOf(id)
+	app.LogInfo("conn", "remove", "ids", strings.Join(ids, ","))
+	gone := make([]removedConn, 0, len(ids))
+	m := a.consoleMgr()
+	for _, id := range ids {
+		var recs []app.ConsoleRecord
+		if m != nil {
+			recs = m.ConsolesOf(id)
+		}
+		gone = append(gone, removedConn{id: id, recs: recs})
 	}
+	if err := a.store.RemoveMany(ids); err != nil {
+		app.LogWarn("conn", "remove failed", "ids", strings.Join(ids, ","), "err", err.Error())
+		a.toastError(locales.ConnBatchDeleteFailed(err.Error()))
+		return false
+	}
+	for _, g := range gone {
+		a.cleanupRemovedConn(g.id, g.recs)
+	}
+	return true
+}
+
+// cleanupRemovedConn 收尾一个已从连接库删除的数据源。
+func (a *root) cleanupRemovedConn(id string, recs []app.ConsoleRecord) {
 	if a.session.Catalog != nil {
 		a.session.Catalog.invalidate(id)
 	}
@@ -52,10 +83,6 @@ func (a *root) removeConn(id string) {
 	if a.connErrOf(id) != "" {
 		delete(a.session.Err, id)
 	}
-	if act, ok := a.store.Active(); ok && act.ID == id {
-		a.store.SetActive("")
-	}
-	_ = a.store.Remove(id)
 	if m := a.consoleMgr(); m != nil {
 		m.OnConnectionDeleted(id, recs)
 		for _, rec := range recs {

@@ -22,6 +22,9 @@ func (a *root) dispatchKeys(c *ui.Context) {
 		if act.Cmd != myeditor.NoCommand || !act.applies(editorFocused) {
 			continue
 		}
+		if act.Active != nil && !act.Active(a) {
+			continue
+		}
 		for _, ch := range a.settings.Chords[act.ID] {
 			if !c.Shortcut(ch.Mods, ch.Key) {
 				continue
@@ -58,7 +61,7 @@ func (a *root) runKeyAction(c *ui.Context, id string) {
 				a.copyCurrentCell(c, a.gridRuntimeResult(t))
 			}
 			return
-		case "nextConsole", "commandPalette":
+		case "nextConsole", "commandPalette", "cancelSelection":
 			// 通用动作，继续往下走。
 		default:
 			return // 编辑器/控制台动作在表视图里不生效
@@ -114,6 +117,12 @@ func (a *root) runKeyAction(c *ui.Context, id string) {
 		if a.hasSelObj {
 			a.showDDL(a.selConn, a.selObj)
 		}
+	case "cancelSelection":
+		if a.tree.BatchDeleteOpen {
+			a.tree.BatchDeleteOpen = false
+			return
+		}
+		a.exitSelectionMode()
 	case "completion":
 		if a.code != nil {
 			a.code.state.ShowCompletions(-1, a.completionItemsAt(a.code.state.Cursor()))
