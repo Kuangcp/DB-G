@@ -100,6 +100,7 @@ func newRoot(text string) *root {
 			FontPrefs:     app.DefaultFontPrefs(),
 			ResultPrefs:   app.DefaultResultPrefs(),
 			ConsolePrefs:  app.DefaultConsolePrefs(),
+			ExportPrefs:   app.DefaultExportPrefs(),
 			ThemePrefs:    app.DefaultThemePrefs(),
 		},
 		session: sessionState{
@@ -143,7 +144,7 @@ func newRoot(text string) *root {
 		a.consoleReloadModal,
 		a.cellViewer,
 		a.filterModal,
-		a.exportConfirmModal,
+		a.exportModal,
 		a.exportCloseModal,
 		a.historyPanel,
 		a.palette,
@@ -199,6 +200,12 @@ func newRootWithStore(storePath string) *root {
 	r.settings.ConsolePrefs, consoleWarn = app.LoadConsolePrefs(r.settings.ConsolePrefsPath)
 	if consoleWarn != "" {
 		r.setSettingsNotice("console", consoleWarn, true)
+	}
+	r.settings.ExportPrefsPath = paths.Export()
+	var exportWarn string
+	r.settings.ExportPrefs, exportWarn = app.LoadExportPrefs(r.settings.ExportPrefsPath)
+	if exportWarn != "" {
+		r.setSettingsNotice("export", exportWarn, true)
 	}
 	r.settings.ThemePath = paths.Theme()
 	var themeWarn string

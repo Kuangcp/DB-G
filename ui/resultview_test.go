@@ -190,7 +190,7 @@ func TestExportCurrentAndFull(t *testing.T) {
 
 	dir := t.TempDir()
 	csvPath := dir + "/out.csv"
-	n, err := a.exportTo(csvPath, "csv", false)
+	n, err := a.exportTo(csvPath, "csv", false, app.DefaultExportOptions())
 	if err != nil || n != 2 {
 		t.Fatalf("current export: n=%d err=%v", n, err)
 	}
@@ -200,7 +200,7 @@ func TestExportCurrentAndFull(t *testing.T) {
 	}
 
 	insPath := dir + "/out.sql"
-	if _, err := a.exportTo(insPath, "insert", false); err != nil {
+	if _, err := a.exportTo(insPath, "insert", false, app.DefaultExportOptions()); err != nil {
 		t.Fatal(err)
 	}
 	data, _ = os.ReadFile(insPath)
@@ -210,7 +210,7 @@ func TestExportCurrentAndFull(t *testing.T) {
 
 	jsonPath := dir + "/out.json"
 	progress := 0
-	n, err = a.exportToProgress(jsonPath, "json", true, func(v int) { progress = v }) // 全量流式
+	n, err = a.exportToProgress(jsonPath, "json", true, app.DefaultExportOptions(), func(v int) { progress = v }) // 全量流式
 	if err != nil || n != 2 || progress != 2 {
 		t.Fatalf("full export: n=%d progress=%d err=%v", n, progress, err)
 	}
@@ -220,7 +220,7 @@ func TestExportCurrentAndFull(t *testing.T) {
 	}
 
 	jsonlPath := dir + "/out.jsonl"
-	if _, err := a.exportTo(jsonlPath, "jsonl", false); err != nil {
+	if _, err := a.exportTo(jsonlPath, "jsonl", false, app.DefaultExportOptions()); err != nil {
 		t.Fatal(err)
 	}
 	data, _ = os.ReadFile(jsonlPath)
@@ -231,7 +231,7 @@ func TestExportCurrentAndFull(t *testing.T) {
 
 	fullJSONL := dir + "/all.jsonl"
 	progress = 0
-	n, err = a.exportToProgress(fullJSONL, "jsonl", true, func(v int) { progress = v })
+	n, err = a.exportToProgress(fullJSONL, "jsonl", true, app.DefaultExportOptions(), func(v int) { progress = v })
 	if err != nil || n != 2 || progress != 2 {
 		t.Fatalf("full jsonl: n=%d progress=%d err=%v", n, progress, err)
 	}
@@ -261,5 +261,55 @@ func TestExportStatusDoubleClickOpensFolder(t *testing.T) {
 	}
 	if got != "/tmp/out.csv" {
 		t.Fatalf("reveal path = %q", got)
+	}
+}
+
+func TestExportOptionsApplyToCurrentSelectionAndFull(t *testing.T) {
+	a := openForSelection(t)
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (name) VALUES ('a;b'),('c'),('d')"); err != nil {
+		t.Fatal(err)
+	}
+	a.setActiveText("SELECT id, name FROM users ORDER BY id")
+	a.setSelection(0, len([]rune("SELECT id, name FROM users ORDER BY id")))
+	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt.Frame()
+	a.runSQL()
+	pollResult(t, a, tt)
+
+	opt := app.ExportOptions{Delimiter: ';', Quote: '\'', Header: false, Limit: 2}
+	dir := t.TempDir()
+	read := func(path string) string {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+
+	cur := dir + "/current.csv"
+	n, err := a.exportTo(cur, "csv", false, opt)
+	if err != nil || n != 2 {
+		t.Fatalf("current: n=%d err=%v", n, err)
+	}
+	if got, want := read(cur), "1;'a;b'\n2;c\n"; got != want {
+		t.Fatalf("current csv:\n got %q\nwant %q", got, want)
+	}
+
+	sel := dir + "/selection.csv"
+	n, err = a.exportSelectionTo(sel, "csv", []int{0, 1, 2}, []int{0, 1}, app.ExportOptions{Delimiter: ',', Quote: '"', Header: true, Limit: 1})
+	if err != nil || n != 1 {
+		t.Fatalf("selection: n=%d err=%v", n, err)
+	}
+	if got, want := read(sel), "id,name\n1,a;b\n"; got != want {
+		t.Fatalf("selection csv:\n got %q\nwant %q", got, want)
+	}
+
+	full := dir + "/full.csv"
+	n, err = a.exportToProgress(full, "csv", true, opt, nil)
+	if err != nil || n != 2 {
+		t.Fatalf("full: n=%d err=%v", n, err)
+	}
+	if got, want := read(full), "1;'a;b'\n2;c\n"; got != want {
+		t.Fatalf("full csv:\n got %q\nwant %q", got, want)
 	}
 }

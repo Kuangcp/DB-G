@@ -21,6 +21,8 @@ type settingsState struct {
 	ResultPrefsPath  string
 	ConsolePrefs     app.ConsolePrefs
 	ConsolePrefsPath string
+	ExportPrefs      app.ExportPrefs
+	ExportPrefsPath  string
 
 	ThemePrefs    app.ThemePrefs
 	ThemePath     string

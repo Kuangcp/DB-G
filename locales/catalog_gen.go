@@ -2474,74 +2474,196 @@ func (msgs Messages) ExportMenu() string {
 	return Catalog.Format(msgs.locale, "exportMenu", nil)
 }
 
-// ExportCurrentCSV says "Current Result CSV"
+// ExportFormat says "Format"
 // in the language the app shows.
-func ExportCurrentCSV() string { return In(i18n.Locale()).ExportCurrentCSV() }
+func ExportFormat() string { return In(i18n.Locale()).ExportFormat() }
 
-// ExportCurrentCSV says "Current Result CSV"
+// ExportFormat says "Format"
 // in the language of msgs.
-func (msgs Messages) ExportCurrentCSV() string {
-	return Catalog.Format(msgs.locale, "exportCurrentCSV", nil)
+func (msgs Messages) ExportFormat() string {
+	return Catalog.Format(msgs.locale, "exportFormat", nil)
 }
 
-// ExportCurrentJSON says "Current Result JSON"
+// ExportFormatCSV says "CSV"
 // in the language the app shows.
-func ExportCurrentJSON() string { return In(i18n.Locale()).ExportCurrentJSON() }
+func ExportFormatCSV() string { return In(i18n.Locale()).ExportFormatCSV() }
 
-// ExportCurrentJSON says "Current Result JSON"
+// ExportFormatCSV says "CSV"
 // in the language of msgs.
-func (msgs Messages) ExportCurrentJSON() string {
-	return Catalog.Format(msgs.locale, "exportCurrentJSON", nil)
+func (msgs Messages) ExportFormatCSV() string {
+	return Catalog.Format(msgs.locale, "exportFormatCSV", nil)
 }
 
-// ExportCurrentJSONL says "Current Result JSONL"
+// ExportFormatJSON says "JSON"
 // in the language the app shows.
-func ExportCurrentJSONL() string { return In(i18n.Locale()).ExportCurrentJSONL() }
+func ExportFormatJSON() string { return In(i18n.Locale()).ExportFormatJSON() }
 
-// ExportCurrentJSONL says "Current Result JSONL"
+// ExportFormatJSON says "JSON"
 // in the language of msgs.
-func (msgs Messages) ExportCurrentJSONL() string {
-	return Catalog.Format(msgs.locale, "exportCurrentJSONL", nil)
+func (msgs Messages) ExportFormatJSON() string {
+	return Catalog.Format(msgs.locale, "exportFormatJSON", nil)
 }
 
-// ExportFullJSONL says "Full JSONL (streamed, reruns the query)"
+// ExportFormatJSONL says "JSONL"
 // in the language the app shows.
-func ExportFullJSONL() string { return In(i18n.Locale()).ExportFullJSONL() }
+func ExportFormatJSONL() string { return In(i18n.Locale()).ExportFormatJSONL() }
 
-// ExportFullJSONL says "Full JSONL (streamed, reruns the query)"
+// ExportFormatJSONL says "JSONL"
 // in the language of msgs.
-func (msgs Messages) ExportFullJSONL() string {
-	return Catalog.Format(msgs.locale, "exportFullJSONL", nil)
+func (msgs Messages) ExportFormatJSONL() string {
+	return Catalog.Format(msgs.locale, "exportFormatJSONL", nil)
 }
 
-// ExportCurrentInsert says "Current Result SQL INSERT"
+// ExportFormatInsert says "SQL INSERT"
 // in the language the app shows.
-func ExportCurrentInsert() string { return In(i18n.Locale()).ExportCurrentInsert() }
+func ExportFormatInsert() string { return In(i18n.Locale()).ExportFormatInsert() }
 
-// ExportCurrentInsert says "Current Result SQL INSERT"
+// ExportFormatInsert says "SQL INSERT"
 // in the language of msgs.
-func (msgs Messages) ExportCurrentInsert() string {
-	return Catalog.Format(msgs.locale, "exportCurrentInsert", nil)
+func (msgs Messages) ExportFormatInsert() string {
+	return Catalog.Format(msgs.locale, "exportFormatInsert", nil)
 }
 
-// ExportFullCSV says "Full CSV (streamed, reruns the query)"
+// ExportRows says "Rows"
 // in the language the app shows.
-func ExportFullCSV() string { return In(i18n.Locale()).ExportFullCSV() }
+func ExportRows() string { return In(i18n.Locale()).ExportRows() }
 
-// ExportFullCSV says "Full CSV (streamed, reruns the query)"
+// ExportRows says "Rows"
 // in the language of msgs.
-func (msgs Messages) ExportFullCSV() string {
-	return Catalog.Format(msgs.locale, "exportFullCSV", nil)
+func (msgs Messages) ExportRows() string {
+	return Catalog.Format(msgs.locale, "exportRows", nil)
 }
 
-// ExportFullJSON says "Full JSON (streamed, reruns the query)"
+// ExportRowsCurrent says "Current result"
 // in the language the app shows.
-func ExportFullJSON() string { return In(i18n.Locale()).ExportFullJSON() }
+func ExportRowsCurrent() string { return In(i18n.Locale()).ExportRowsCurrent() }
 
-// ExportFullJSON says "Full JSON (streamed, reruns the query)"
+// ExportRowsCurrent says "Current result"
 // in the language of msgs.
-func (msgs Messages) ExportFullJSON() string {
-	return Catalog.Format(msgs.locale, "exportFullJSON", nil)
+func (msgs Messages) ExportRowsCurrent() string {
+	return Catalog.Format(msgs.locale, "exportRowsCurrent", nil)
+}
+
+// ExportRowsAll says "All rows (reruns the query)"
+// in the language the app shows.
+func ExportRowsAll() string { return In(i18n.Locale()).ExportRowsAll() }
+
+// ExportRowsAll says "All rows (reruns the query)"
+// in the language of msgs.
+func (msgs Messages) ExportRowsAll() string {
+	return Catalog.Format(msgs.locale, "exportRowsAll", nil)
+}
+
+// ExportDelimiter says "Delimiter"
+// in the language the app shows.
+func ExportDelimiter() string { return In(i18n.Locale()).ExportDelimiter() }
+
+// ExportDelimiter says "Delimiter"
+// in the language of msgs.
+func (msgs Messages) ExportDelimiter() string {
+	return Catalog.Format(msgs.locale, "exportDelimiter", nil)
+}
+
+// ExportDelimiterComma says "Comma (,)"
+// in the language the app shows.
+func ExportDelimiterComma() string { return In(i18n.Locale()).ExportDelimiterComma() }
+
+// ExportDelimiterComma says "Comma (,)"
+// in the language of msgs.
+func (msgs Messages) ExportDelimiterComma() string {
+	return Catalog.Format(msgs.locale, "exportDelimiterComma", nil)
+}
+
+// ExportDelimiterSemicolon says "Semicolon (;)"
+// in the language the app shows.
+func ExportDelimiterSemicolon() string { return In(i18n.Locale()).ExportDelimiterSemicolon() }
+
+// ExportDelimiterSemicolon says "Semicolon (;)"
+// in the language of msgs.
+func (msgs Messages) ExportDelimiterSemicolon() string {
+	return Catalog.Format(msgs.locale, "exportDelimiterSemicolon", nil)
+}
+
+// ExportDelimiterTab says "Tab"
+// in the language the app shows.
+func ExportDelimiterTab() string { return In(i18n.Locale()).ExportDelimiterTab() }
+
+// ExportDelimiterTab says "Tab"
+// in the language of msgs.
+func (msgs Messages) ExportDelimiterTab() string {
+	return Catalog.Format(msgs.locale, "exportDelimiterTab", nil)
+}
+
+// ExportDelimiterPipe says "Pipe (|)"
+// in the language the app shows.
+func ExportDelimiterPipe() string { return In(i18n.Locale()).ExportDelimiterPipe() }
+
+// ExportDelimiterPipe says "Pipe (|)"
+// in the language of msgs.
+func (msgs Messages) ExportDelimiterPipe() string {
+	return Catalog.Format(msgs.locale, "exportDelimiterPipe", nil)
+}
+
+// ExportQuote says "Quote"
+// in the language the app shows.
+func ExportQuote() string { return In(i18n.Locale()).ExportQuote() }
+
+// ExportQuote says "Quote"
+// in the language of msgs.
+func (msgs Messages) ExportQuote() string {
+	return Catalog.Format(msgs.locale, "exportQuote", nil)
+}
+
+// ExportHeader says "Column names first"
+// in the language the app shows.
+func ExportHeader() string { return In(i18n.Locale()).ExportHeader() }
+
+// ExportHeader says "Column names first"
+// in the language of msgs.
+func (msgs Messages) ExportHeader() string {
+	return Catalog.Format(msgs.locale, "exportHeader", nil)
+}
+
+// ExportRowLimit says "Row limit"
+// in the language the app shows.
+func ExportRowLimit() string { return In(i18n.Locale()).ExportRowLimit() }
+
+// ExportRowLimit says "Row limit"
+// in the language of msgs.
+func (msgs Messages) ExportRowLimit() string {
+	return Catalog.Format(msgs.locale, "exportRowLimit", nil)
+}
+
+// ExportRowLimitHint says "0 exports every row. The limit applies to the current result, the selection and full exports."
+// in the language the app shows.
+func ExportRowLimitHint() string { return In(i18n.Locale()).ExportRowLimitHint() }
+
+// ExportRowLimitHint says "0 exports every row. The limit applies to the current result, the selection and full exports."
+// in the language of msgs.
+func (msgs Messages) ExportRowLimitHint() string {
+	return Catalog.Format(msgs.locale, "exportRowLimitHint", nil)
+}
+
+// ExportAction says "Export…"
+// in the language the app shows.
+func ExportAction() string { return In(i18n.Locale()).ExportAction() }
+
+// ExportAction says "Export…"
+// in the language of msgs.
+func (msgs Messages) ExportAction() string {
+	return Catalog.Format(msgs.locale, "exportAction", nil)
+}
+
+// ExportSelectionSummary says "{rows} rows × {cols} columns selected"
+// in the language the app shows.
+func ExportSelectionSummary(rows int, cols int) string {
+	return In(i18n.Locale()).ExportSelectionSummary(rows, cols)
+}
+
+// ExportSelectionSummary says "{rows} rows × {cols} columns selected"
+// in the language of msgs.
+func (msgs Messages) ExportSelectionSummary(rows int, cols int) string {
+	return Catalog.Format(msgs.locale, "exportSelectionSummary", map[string]any{"rows": rows, "cols": cols})
 }
 
 // ExportRunning says "Exporting {format}; do not close the app"
@@ -3064,16 +3186,6 @@ func (msgs Messages) FilterApply() string {
 	return Catalog.Format(msgs.locale, "filterApply", nil)
 }
 
-// ExportFullTitle says "Full Export ({format})"
-// in the language the app shows.
-func ExportFullTitle(format string) string { return In(i18n.Locale()).ExportFullTitle(format) }
-
-// ExportFullTitle says "Full Export ({format})"
-// in the language of msgs.
-func (msgs Messages) ExportFullTitle(format string) string {
-	return Catalog.Format(msgs.locale, "exportFullTitle", map[string]any{"format": format})
-}
-
 // ExportFullHint says "This reruns the statement to read all rows; the data may differ slightly from the screen."
 // in the language the app shows.
 func ExportFullHint() string { return In(i18n.Locale()).ExportFullHint() }
@@ -3082,16 +3194,6 @@ func ExportFullHint() string { return In(i18n.Locale()).ExportFullHint() }
 // in the language of msgs.
 func (msgs Messages) ExportFullHint() string {
 	return Catalog.Format(msgs.locale, "exportFullHint", nil)
-}
-
-// ExportChooseFile says "Choose File…"
-// in the language the app shows.
-func ExportChooseFile() string { return In(i18n.Locale()).ExportChooseFile() }
-
-// ExportChooseFile says "Choose File…"
-// in the language of msgs.
-func (msgs Messages) ExportChooseFile() string {
-	return Catalog.Format(msgs.locale, "exportChooseFile", nil)
 }
 
 // ExportExitTitle says "Export in Progress; Quit Anyway?"
@@ -9700,6 +9802,28 @@ func AppResultCorrupt(err string) string { return In(i18n.Locale()).AppResultCor
 // in the language of msgs.
 func (msgs Messages) AppResultCorrupt(err string) string {
 	return Catalog.Format(msgs.locale, "appResultCorrupt", map[string]any{"err": err})
+}
+
+// AppExportPrefsReadFailed says "Failed to read export settings: {err}"
+// in the language the app shows.
+func AppExportPrefsReadFailed(err string) string {
+	return In(i18n.Locale()).AppExportPrefsReadFailed(err)
+}
+
+// AppExportPrefsReadFailed says "Failed to read export settings: {err}"
+// in the language of msgs.
+func (msgs Messages) AppExportPrefsReadFailed(err string) string {
+	return Catalog.Format(msgs.locale, "appExportPrefsReadFailed", map[string]any{"err": err})
+}
+
+// AppExportPrefsCorrupt says "Export settings are corrupt; using defaults: {err}"
+// in the language the app shows.
+func AppExportPrefsCorrupt(err string) string { return In(i18n.Locale()).AppExportPrefsCorrupt(err) }
+
+// AppExportPrefsCorrupt says "Export settings are corrupt; using defaults: {err}"
+// in the language of msgs.
+func (msgs Messages) AppExportPrefsCorrupt(err string) string {
+	return Catalog.Format(msgs.locale, "appExportPrefsCorrupt", map[string]any{"err": err})
 }
 
 // AppKeymapReadFailed says "Failed to read shortcut settings: {err}"

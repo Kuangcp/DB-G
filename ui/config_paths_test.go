@@ -19,6 +19,7 @@ func TestNewRootWithStoreDerivesAllPaths(t *testing.T) {
 		"fonts":   a.settings.FontPrefsPath,
 		"results": a.settings.ResultPrefsPath,
 		"console": a.settings.ConsolePrefsPath,
+		"export":  a.settings.ExportPrefsPath,
 		"theme":   a.settings.ThemePath,
 		"locale":  a.settings.LocalePrefsPath,
 		"ai":      a.ai.PrefsPath,

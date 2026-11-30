@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,7 +13,7 @@ import (
 
 func TestExportCSVQuoting(t *testing.T) {
 	var buf bytes.Buffer
-	w := NewExportWriter(&buf, "csv", "sqlite", "")
+	w := NewExportWriter(&buf, "csv", "sqlite", "", DefaultExportOptions())
 	if err := w.Start([]string{"id", "note"}); err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +53,7 @@ func TestExportCSVQuoting(t *testing.T) {
 
 func TestExportJSONTypes(t *testing.T) {
 	var buf bytes.Buffer
-	w := NewExportWriter(&buf, "json", "sqlite", "")
+	w := NewExportWriter(&buf, "json", "sqlite", "", DefaultExportOptions())
 	if err := w.Start([]string{"id", "name", "ok", "n"}); err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +77,7 @@ func TestExportJSONTypes(t *testing.T) {
 
 func TestExportInsertRows(t *testing.T) {
 	var buf bytes.Buffer
-	w := NewExportWriter(&buf, "insert", "mysql", "users")
+	w := NewExportWriter(&buf, "insert", "mysql", "users", DefaultExportOptions())
 	if err := w.Start([]string{"id", "name"}); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +96,7 @@ func TestExportInsertRows(t *testing.T) {
 func TestExportStreamWritesAllRows(t *testing.T) {
 	dir := t.TempDir()
 	path := dir + "/out.csv"
-	n, err := ExportStream(path, "csv", "sqlite", "", func(onCols func([]string) error, onRow func([]any) error) error {
+	n, err := ExportStream(path, "csv", "sqlite", "", DefaultExportOptions(), func(onCols func([]string) error, onRow func([]any) error) error {
 		if err := onCols([]string{"id"}); err != nil {
 			return err
 		}
@@ -192,7 +193,7 @@ func TestInsertStatementWithColumnTypes(t *testing.T) {
 
 func TestExportJSONLTypes(t *testing.T) {
 	var buf bytes.Buffer
-	w := NewExportWriter(&buf, "jsonl", "sqlite", "")
+	w := NewExportWriter(&buf, "jsonl", "sqlite", "", DefaultExportOptions())
 	if err := w.Start([]string{"id", "name", "ok", "n"}); err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +231,7 @@ func TestExportJSONLTypes(t *testing.T) {
 func TestExportStreamJSONL(t *testing.T) {
 	dir := t.TempDir()
 	path := dir + "/out.jsonl"
-	n, err := ExportStream(path, "jsonl", "sqlite", "", func(onCols func([]string) error, onRow func([]any) error) error {
+	n, err := ExportStream(path, "jsonl", "sqlite", "", DefaultExportOptions(), func(onCols func([]string) error, onRow func([]any) error) error {
 		if err := onCols([]string{"id"}); err != nil {
 			return err
 		}
@@ -260,5 +261,91 @@ func TestExportStreamJSONL(t *testing.T) {
 		if got["id"] != float64(i) {
 			t.Fatalf("line %d: %#v", i, got)
 		}
+	}
+}
+
+func TestExportCSVOptions(t *testing.T) {
+	var buf bytes.Buffer
+	opt := ExportOptions{Delimiter: ';', Quote: '\'', Header: false}
+	w := NewExportWriter(&buf, "csv", "sqlite", "", opt)
+	if err := w.Start([]string{"id", "name"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range [][]any{{int64(1), "O'Reilly"}, {int64(2), "a;b"}, {int64(3), "plain"}} {
+		if err := w.Row(row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	want := "1;'O''Reilly'\n2;'a;b'\n3;plain\n"
+	if got := buf.String(); got != want {
+		t.Fatalf("csv options:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestExportRowsRowLimit(t *testing.T) {
+	path := t.TempDir() + "/out.csv"
+	n, err := ExportRows(path, "csv", "sqlite", "", []string{"id"},
+		[][]any{{int64(1)}, {int64(2)}, {int64(3)}}, ExportOptions{Delimiter: ',', Quote: '"', Header: true, Limit: 2})
+	if err != nil || n != 2 {
+		t.Fatalf("rows limit: n=%d err=%v", n, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(data), "id\n1\n2\n"; got != want {
+		t.Fatalf("limited csv:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestExportStreamRowLimit(t *testing.T) {
+	path := t.TempDir() + "/out.jsonl"
+	n, err := ExportStream(path, "jsonl", "sqlite", "", ExportOptions{Delimiter: ',', Quote: '"', Header: true, Limit: 2}, func(onCols func([]string) error, onRow func([]any) error) error {
+		if err := onCols([]string{"id"}); err != nil {
+			return err
+		}
+		for i := range 5 {
+			if err := onRow([]any{i}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil || n != 2 {
+		t.Fatalf("stream limit: n=%d err=%v", n, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("limited jsonl lines = %d: %q", len(lines), data)
+	}
+}
+
+func TestExportPrefsRoundTripAndNormalize(t *testing.T) {
+	if got := DefaultExportPrefs(); got.Format != "csv" || got.Delimiter != "," || got.Quote != `"` || !got.Header || got.RowLimit != 0 {
+		t.Fatalf("default prefs: %+v", got)
+	}
+	bad := NormalizeExportPrefs(ExportPrefs{Format: "xml", Delimiter: "::", Quote: "x", Header: false, RowLimit: -1})
+	if bad.Format != "csv" || bad.Delimiter != "," || bad.Quote != `"` || bad.RowLimit != 0 {
+		t.Fatalf("normalize: %+v", bad)
+	}
+	path := filepath.Join(t.TempDir(), "export.json")
+	want := ExportPrefs{Format: "jsonl", Delimiter: ";", Quote: "'", Header: false, RowLimit: 250}
+	if err := SaveExportPrefs(path, want); err != nil {
+		t.Fatal(err)
+	}
+	got, warn := LoadExportPrefs(path)
+	if warn != "" || got != want {
+		t.Fatalf("load: %+v warn=%q", got, warn)
+	}
+	missing, warn := LoadExportPrefs(filepath.Join(t.TempDir(), "missing.json"))
+	if warn != "" || missing != DefaultExportPrefs() {
+		t.Fatalf("missing: %+v warn=%q", missing, warn)
 	}
 }

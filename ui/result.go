@@ -581,31 +581,9 @@ func (a *root) gridTable(c *ui.Context, r *engine.QueryResult, mode int) {
 			})
 			ui.Divider(c)
 			a.pinButton(c)
-			iconButtonPlain(c, iconDownload, locales.ExportMenu(), ui.Transparent).Disabled(a.exportState.Busy).Menu(func(m *ui.Menu) {
-				if m.Item(locales.ExportCurrentCSV()).Chosen() {
-					a.pickExport("csv", false)
-				}
-				if m.Item(locales.ExportCurrentJSON()).Chosen() {
-					a.pickExport("json", false)
-				}
-				if m.Item(locales.ExportCurrentJSONL()).Chosen() {
-					a.pickExport("jsonl", false)
-				}
-				if m.Item(locales.ExportCurrentInsert()).Chosen() {
-					a.pickExport("insert", false)
-				}
-				m.Separator()
-				full := a.canStream()
-				if it := m.Item(locales.ExportFullCSV()); it.Disabled(!full).Chosen() {
-					a.confirmFullExport("csv")
-				}
-				if it := m.Item(locales.ExportFullJSON()); it.Disabled(!full).Chosen() {
-					a.confirmFullExport("json")
-				}
-				if it := m.Item(locales.ExportFullJSONL()); it.Disabled(!full).Chosen() {
-					a.confirmFullExport("jsonl")
-				}
-			})
+			if iconButtonPlain(c, iconDownload, locales.ExportMenu(), ui.Transparent).Disabled(a.exportState.Busy).Clicked() {
+				a.openExportDialog()
+			}
 			if a.exportState.Busy {
 				ui.Spinner(c)
 				label := locales.ExportRunning(strings.ToUpper(a.exportState.Format))
@@ -748,22 +726,8 @@ func (a *root) gridTable(c *ui.Context, r *engine.QueryResult, mode int) {
 					c.WriteClipboard(blockCSV(kind, r, rows, cols, false))
 				}
 			})
-			_, hasTable := a.rowTable()
-			if mode == gridConsole {
-				m.Submenu(locales.ExportSelection(), func(sm *ui.Menu) {
-					if sm.Item("CSV…").Chosen() {
-						a.pickExportSelection("csv", rows, cols)
-					}
-					if sm.Item("JSON…").Chosen() {
-						a.pickExportSelection("json", rows, cols)
-					}
-					if sm.Item("JSONL…").Chosen() {
-						a.pickExportSelection("jsonl", rows, cols)
-					}
-					if it := sm.Item("SQL INSERT…"); it.Disabled(!hasTable).Chosen() {
-						a.pickExportSelection("insert", rows, cols)
-					}
-				})
+			if mode == gridConsole && m.Item(locales.ExportSelection()).Chosen() {
+				a.openExportSelectionDialog(rows, cols)
 			}
 		}
 		if dataCol >= 0 && m.Item(locales.ViewFullContent()).Chosen() {
@@ -1312,33 +1276,6 @@ func (a *root) canStream() bool {
 	return ok
 }
 
-// confirmFullExport 打开「会重新执行查询」的确认弹窗。
-func (a *root) confirmFullExport(format string) {
-	a.exportState.Format = format
-	a.exportState.Confirm = true
-}
-
-// exportConfirmModal 渲染全量导出确认。
-func (a *root) exportConfirmModal(c *ui.Context) {
-	if !a.exportState.Confirm {
-		return
-	}
-	ui.Modal(c, &a.exportState.Confirm, func() {
-		ui.Text(c, locales.ExportFullTitle(a.exportState.Format)).Bold()
-		ui.Text(c, locales.ExportFullHint()).TextColor(c.Theme().TextMuted)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
-				a.exportState.Confirm = false
-			}
-			if ui.PrimaryButton(c, locales.ExportChooseFile()).Clicked() {
-				format := a.exportState.Format
-				a.exportState.Confirm = false
-				a.pickExport(format, true)
-			}
-		})
-	})
-}
-
 // exportCloseModal 在导出进行中阻止关窗时给用户选择。
 func (a *root) exportCloseModal(c *ui.Context) {
 	if !a.exportState.CloseConfirm {
@@ -1382,7 +1319,7 @@ func exportDefaultName(now time.Time, ext string) string {
 }
 
 // pickExport 弹保存对话框（goroutine），选定后后台导出。
-func (a *root) pickExport(format string, full bool) {
+func (a *root) pickExport(format string, full bool, opt app.ExportOptions) {
 	win := a.win
 	if win == nil {
 		return
@@ -1416,7 +1353,7 @@ func (a *root) pickExport(format string, full bool) {
 				a.safeUpdate(win, func() {})
 			}
 		}
-		n, err := a.exportToProgress(path, format, full, progress)
+		n, err := a.exportToProgress(path, format, full, opt, progress)
 		a.safeUpdate(win, func() {
 			a.exportState.Busy = false
 			a.exportState.CloseConfirm = false
@@ -1434,7 +1371,7 @@ func (a *root) pickExport(format string, full bool) {
 }
 
 // pickExportSelection 弹保存对话框导出当前选区（行/列为结果下标）。
-func (a *root) pickExportSelection(format string, rows, cols []int) {
+func (a *root) pickExportSelection(format string, rows, cols []int, opt app.ExportOptions) {
 	win := a.win
 	if win == nil {
 		return
@@ -1461,7 +1398,7 @@ func (a *root) pickExportSelection(format string, rows, cols []int) {
 			a.exportState.Rows.Store(0)
 			a.exportState.CloseConfirm = false
 		})
-		n, err := a.exportSelectionTo(path, format, rows, cols)
+		n, err := a.exportSelectionTo(path, format, rows, cols, opt)
 		a.safeUpdate(win, func() {
 			a.exportState.Busy = false
 			a.exportState.CloseConfirm = false
@@ -1479,7 +1416,7 @@ func (a *root) pickExportSelection(format string, rows, cols []int) {
 }
 
 // exportSelectionTo 同步导出选区（对话框之外的实现；测试直接调用）。
-func (a *root) exportSelectionTo(path, format string, rows, cols []int) (int, error) {
+func (a *root) exportSelectionTo(path, format string, rows, cols []int, opt app.ExportOptions) (int, error) {
 	r := a.currentRuntime().Result()
 	if r == nil || !r.IsQuery {
 		return 0, errors.New(locales.ExportNoResult())
@@ -1503,17 +1440,17 @@ func (a *root) exportSelectionTo(path, format string, rows, cols []int) (int, er
 		}
 		data[i] = rec
 	}
-	return app.ExportRows(path, format, a.connKind(), table, names, data)
+	return app.ExportRows(path, format, a.connKind(), table, names, data, opt)
 }
 
 // exportTo 同步导出（对话框之外的实现；测试直接调用）。
-func (a *root) exportTo(path, format string, full bool) (int, error) {
-	return a.exportToProgress(path, format, full, nil)
+func (a *root) exportTo(path, format string, full bool, opt app.ExportOptions) (int, error) {
+	return a.exportToProgress(path, format, full, opt, nil)
 }
 
 // exportToProgress 是 exportTo 的带进度版本；progress 在流式全量导出时按行数回调，
 // 用于在界面上显示「正在导出」。非全量导出不回调。
-func (a *root) exportToProgress(path, format string, full bool, progress func(int)) (int, error) {
+func (a *root) exportToProgress(path, format string, full bool, opt app.ExportOptions, progress func(int)) (int, error) {
 	kind := a.connKind()
 	table := ""
 	if _, ok := app.PageBody(a.tabs.LastExecSQL); ok {
@@ -1545,7 +1482,7 @@ func (a *root) exportToProgress(path, format string, full bool, progress func(in
 				return nil
 			})
 		}
-		n, err := app.ExportStream(path, format, kind, table, stream)
+		n, err := app.ExportStream(path, format, kind, table, opt, stream)
 		if progress != nil {
 			progress(n)
 		}
@@ -1557,5 +1494,5 @@ func (a *root) exportToProgress(path, format string, full bool, progress func(in
 	}
 	rows := make([][]any, len(r.Rows))
 	copy(rows, r.Rows)
-	return app.ExportRows(path, format, kind, table, r.Columns, rows)
+	return app.ExportRows(path, format, kind, table, r.Columns, rows, opt)
 }

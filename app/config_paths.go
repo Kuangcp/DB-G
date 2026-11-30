@@ -35,6 +35,9 @@ func (p ConfigPaths) Results() string { return filepath.Join(p.Dir, "results.jso
 // Console 返回 console.json。
 func (p ConfigPaths) Console() string { return filepath.Join(p.Dir, "console.json") }
 
+// Export 返回 export.json。
+func (p ConfigPaths) Export() string { return filepath.Join(p.Dir, "export.json") }
+
 // Theme 返回 theme.json。
 func (p ConfigPaths) Theme() string { return filepath.Join(p.Dir, "theme.json") }
 

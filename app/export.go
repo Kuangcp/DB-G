@@ -3,14 +3,15 @@ package app
 import (
 	"bufio"
 	"encoding/base64"
-	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"db-g/engine"
@@ -172,7 +173,8 @@ type ExportWriters interface {
 }
 
 // NewExportWriter 按格式创建写出器（csv/json/jsonl/insert）。
-func NewExportWriter(w io.Writer, format, kind, table string) ExportWriters {
+func NewExportWriter(w io.Writer, format, kind, table string, opt ExportOptions) ExportWriters {
+	opt = NormalizeExportOptions(opt)
 	bw := bufio.NewWriter(w)
 	switch format {
 	case "json":
@@ -182,30 +184,87 @@ func NewExportWriter(w io.Writer, format, kind, table string) ExportWriters {
 	case "insert":
 		return &insertWriter{w: bw, kind: kind, table: table}
 	default:
-		return &csvWriter{w: csv.NewWriter(bw), buf: bw}
+		return &csvWriter{w: bw, delimiter: opt.Delimiter, quote: opt.Quote, header: opt.Header}
 	}
 }
 
+// csvWriter 自己写 CSV，因为 encoding/csv 不支持自定义引用符。
 type csvWriter struct {
-	w   *csv.Writer
-	buf *bufio.Writer
+	w         *bufio.Writer
+	delimiter rune
+	quote     rune
+	header    bool
 }
 
-func (c *csvWriter) Start(cols []string) error { return c.w.Write(cols) }
+func (c *csvWriter) Start(cols []string) error {
+	if !c.header {
+		return nil
+	}
+	return c.writeRecord(cols)
+}
+
 func (c *csvWriter) Row(row []any) error {
 	rec := make([]string, len(row))
 	for i, v := range row {
 		rec[i] = exportText(v)
 	}
-	return c.w.Write(rec)
+	return c.writeRecord(rec)
 }
-func (c *csvWriter) Close() error {
-	c.w.Flush()
-	if err := c.w.Error(); err != nil {
+
+func (c *csvWriter) writeRecord(rec []string) error {
+	for i, field := range rec {
+		if i > 0 {
+			if _, err := c.w.WriteRune(c.delimiter); err != nil {
+				return err
+			}
+		}
+		if err := c.writeField(field); err != nil {
+			return err
+		}
+	}
+	return c.w.WriteByte('\n')
+}
+
+func (c *csvWriter) writeField(field string) error {
+	if !csvFieldNeedsQuotes(field, c.delimiter, c.quote) {
+		_, err := c.w.WriteString(field)
 		return err
 	}
-	return c.buf.Flush()
+	if _, err := c.w.WriteRune(c.quote); err != nil {
+		return err
+	}
+	for _, r := range field {
+		if r == c.quote {
+			if _, err := c.w.WriteRune(c.quote); err != nil {
+				return err
+			}
+		}
+		if _, err := c.w.WriteRune(r); err != nil {
+			return err
+		}
+	}
+	_, err := c.w.WriteRune(c.quote)
+	return err
 }
+
+// csvFieldNeedsQuotes 与 encoding/csv 的规则一致，只是引用符可配置。
+func csvFieldNeedsQuotes(field string, delimiter, quote rune) bool {
+	if field == "" {
+		return false
+	}
+	if field == `\.` {
+		return true
+	}
+	for _, r := range field {
+		if r == delimiter || r == quote || r == '\r' || r == '\n' {
+			return true
+		}
+	}
+	first, _ := utf8.DecodeRuneInString(field)
+	return unicode.IsSpace(first)
+}
+
+func (c *csvWriter) Close() error { return c.w.Flush() }
 
 type jsonWriter struct {
 	w     *bufio.Writer
@@ -290,7 +349,11 @@ func (i *insertWriter) Row(row []any) error {
 func (i *insertWriter) Close() error { return i.w.Flush() }
 
 // ExportRows 把已加载的结果写到文件（format: csv/json/jsonl/insert）。
-func ExportRows(path, format, kind, table string, cols []string, rows [][]any) (int, error) {
+func ExportRows(path, format, kind, table string, cols []string, rows [][]any, opt ExportOptions) (int, error) {
+	opt = NormalizeExportOptions(opt)
+	if opt.Limit > 0 && len(rows) > opt.Limit {
+		rows = rows[:opt.Limit]
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return 0, err
 	}
@@ -299,7 +362,7 @@ func ExportRows(path, format, kind, table string, cols []string, rows [][]any) (
 		return 0, err
 	}
 	defer f.Close()
-	w := NewExportWriter(f, format, kind, table)
+	w := NewExportWriter(f, format, kind, table, opt)
 	if err := w.Start(cols); err != nil {
 		return 0, err
 	}
@@ -317,8 +380,12 @@ func ExportRows(path, format, kind, table string, cols []string, rows [][]any) (
 // StreamFn 是 RowStreamer 的调用形态（便于测试注入）。
 type StreamFn func(onColumns func([]string) error, onRow func([]any) error) error
 
+// errExportLimit 让流式导出在达到行数上限时停止读取；对调用方不可见。
+var errExportLimit = errors.New("export row limit reached")
+
 // ExportStream 全量流式导出：边读边写，内存只留当前行。
-func ExportStream(path, format, kind, table string, stream StreamFn) (int, error) {
+func ExportStream(path, format, kind, table string, opt ExportOptions, stream StreamFn) (int, error) {
+	opt = NormalizeExportOptions(opt)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return 0, err
 	}
@@ -327,12 +394,18 @@ func ExportStream(path, format, kind, table string, stream StreamFn) (int, error
 		return 0, err
 	}
 	defer f.Close()
-	w := NewExportWriter(f, format, kind, table)
+	w := NewExportWriter(f, format, kind, table, opt)
 	n := 0
 	err = stream(func(cols []string) error { return w.Start(cols) }, func(row []any) error {
+		if opt.Limit > 0 && n >= opt.Limit {
+			return errExportLimit
+		}
 		n++
 		return w.Row(row)
 	})
+	if errors.Is(err, errExportLimit) {
+		err = nil
+	}
 	if err != nil {
 		return n, err
 	}
