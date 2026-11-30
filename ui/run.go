@@ -405,7 +405,9 @@ func (a *root) startRerun(sql string) {
 	a.tabs.LastExecSQL = sql
 	app.LogInfo("exec", "rerun", "conn", a.activeConnName(), "console", a.tabs.ActiveConsole, "sql", truncateLogSQL(sql))
 	rt.SetOnDone(a.rerunDone(rtID, sql))
+	a.markRefreshing(rt, a.grid)
 	if !rt.RunTimeout(sess, sql, a.queryTimeoutFor()) {
+		a.endRefreshing(rt, false)
 		app.LogWarn("exec", "rerun not started", "console", a.tabs.ActiveConsole)
 		return
 	}
@@ -427,6 +429,7 @@ func (a *root) rerunDone(rtID, sql string) func(*engine.QueryResult, string, tim
 			_ = a.history.Add(e)
 		}
 		rec := func() {
+			a.endRefreshing(a.runtimeFor(rtID), res != nil && res.IsQuery)
 			a.recordPageState(rtID, sql, res)
 			a.refreshStmtMarks()
 		}

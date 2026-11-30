@@ -25,14 +25,15 @@ type root struct {
 	ai                 aiState
 	con                *app.Console
 	win                *mygo.Window
-	grid               *gridState   // 当前展示的网格（控制台或表视图）
-	resultClickMods    ui.Modifiers // 结果表格最近一次指针按下/抬起时的修饰键
-	pointerDouble      bool         // 最近一次指针事件是否是双击的第二次按下
-	editorPercent      float32      // 编辑器占上下的百分比（结果区在下方）
-	resultsHidden      bool         // Alt+D 临时隐藏结果区
-	resultsMaximized   bool         // 结果区临时占满控制台区域（盖住编辑器）
-	resultsIntroHidden bool         // 启动时默认隐藏结果区，首次执行后自动让位
-	sidebarHidden      bool         // 临时隐藏左侧数据源面板（纯瞬态）
+	grid               *gridState                  // 当前展示的网格（控制台或表视图）
+	refreshing         map[*app.Console]*gridState // 正在刷新（而非执行新语句）的运行态 → 对应网格
+	resultClickMods    ui.Modifiers                // 结果表格最近一次指针按下/抬起时的修饰键
+	pointerDouble      bool                        // 最近一次指针事件是否是双击的第二次按下
+	editorPercent      float32                     // 编辑器占上下的百分比（结果区在下方）
+	resultsHidden      bool                        // Alt+D 临时隐藏结果区
+	resultsMaximized   bool                        // 结果区临时占满控制台区域（盖住编辑器）
+	resultsIntroHidden bool                        // 启动时默认隐藏结果区，首次执行后自动让位
+	sidebarHidden      bool                        // 临时隐藏左侧数据源面板（纯瞬态）
 	selConn            app.ConnProfile
 	selObj             engine.DBObject
 	hasSelObj          bool

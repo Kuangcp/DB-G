@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -125,6 +126,12 @@ func (a *root) resultPane(c *ui.Context) {
 			switch {
 			case a.currentRuntime().Running():
 				rt := a.currentRuntime()
+				// 刷新时保留上一份结果：表节点不拆，横向滚动与列位置不动。
+				if a.isRefreshing(rt) {
+					if r := rt.LastResult(); r != nil && r.IsQuery {
+						a.resultTable(c, r)
+					}
+				}
 				rows, bytes := rt.Progress()
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Spinner(c)
@@ -555,10 +562,13 @@ func (a *root) gridTable(c *ui.Context, r *engine.QueryResult, mode int) {
 	editSet := a.editSet()
 	insertRows := len(editSet.Inserts)
 	totalRows := len(displayRows) + insertRows
+	// 刷新进行中：网格只用于保持横向滚动与列位置，操作条与网格都不接受输入，
+	// 等新结果回来再恢复，避免对着旧结果提交改动或把滚动位置又弄走。
+	locked := a.isRefreshing(a.gridRuntime())
 
 	// 顶部操作条：刷新/取更多/钉住/编辑。按钮悬停前没有面孔。
 	if mode == gridConsole {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).IgnoreInput(locked).Children(func() {
 			a.resultActions(c, func() {
 				if sql, ok := a.rerunnableSQL(); ok {
 					if iconButtonFlat(c, iconRefresh, locales.ResultRerun(), ui.Transparent).
@@ -786,7 +796,7 @@ func (a *root) gridTable(c *ui.Context, r *engine.QueryResult, mode int) {
 	}
 
 	handledDouble := false
-	tbl := a.withResultFont(ui.Table(c, &a.grid.state, cols, totalRows, func(row, col int) {
+	tbl := a.withResultFont(ui.Table(c.Key("resultGrid"), &a.grid.state, cols, totalRows, func(row, col int) {
 		if row < 0 {
 			return
 		}
@@ -864,7 +874,7 @@ func (a *root) gridTable(c *ui.Context, r *engine.QueryResult, mode int) {
 				a.openCellViewer(r, ri, col-1)
 			}
 		}
-	})).Grow(1)
+	})).Grow(1).IgnoreInput(locked)
 	if tbl.Submitted() && !handledDouble {
 		row := a.displayToResult(r, a.grid.row)
 		col := a.cursorDataCol(r)
@@ -958,11 +968,19 @@ func cutRunes(s string, n int) string {
 }
 
 // columnWidths 返回结果各列的宽度（按值自适应，带缓存：同一结果只量一次）。
+// 刷新时沿用刷新前的宽度（列名一致才复用），避免刷新后列横向跳动。
 func (a *root) columnWidths(r *engine.QueryResult) []float32 {
 	if a.grid.widthsFor == r && len(a.grid.widths) == len(r.Columns) {
 		return a.grid.widths
 	}
+	if a.grid.keepWidths && a.grid.widthsFor != nil && slices.Equal(a.grid.widthsCols, r.Columns) {
+		a.grid.keepWidths = false
+		a.grid.widthsFor = r
+		return a.grid.widths
+	}
+	a.grid.keepWidths = false
 	a.grid.widthsFor = r
+	a.grid.widthsCols = append(a.grid.widthsCols[:0], r.Columns...)
 	a.grid.widths = resultWidths(r)
 	return a.grid.widths
 }

@@ -418,6 +418,7 @@ func (a *root) refreshResult(onDone func()) {
 	rt.SetPageSize(a.settings.ResultPrefs.PageSize)
 	rt.SetOnDone(func(res *engine.QueryResult, errMsg string, dur time.Duration) {
 		apply := func() {
+			a.endRefreshing(rt, res != nil && res.IsQuery)
 			a.recordPageState(id, sql, res)
 			a.grid.editKey = ""
 			a.refreshStmtMarks()
@@ -432,7 +433,10 @@ func (a *root) refreshResult(onDone func()) {
 		}
 		apply()
 	})
-	rt.Run(sess, sql)
+	a.markRefreshing(rt, a.grid)
+	if !rt.Run(sess, sql) {
+		a.endRefreshing(rt, false)
+	}
 }
 
 // editCellModal 渲染单元格编辑弹窗；尺寸与查看弹窗一致，长文本用多行编辑器。

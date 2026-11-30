@@ -19,6 +19,7 @@ type Console struct {
 	running   bool
 	canceling bool
 	result    *engine.QueryResult
+	last      *engine.QueryResult // 上一次结果：刷新期间结果区仍显示它，表不拆
 	err       string
 	cancel    context.CancelFunc
 	onDone    func(res *engine.QueryResult, errMsg string, dur time.Duration)
@@ -96,6 +97,13 @@ func (c *Console) Result() *engine.QueryResult {
 	return c.result
 }
 
+// LastResult 返回上一次执行完成的结果（执行期间仍可读，刷新时据此保留网格）。
+func (c *Console) LastResult() *engine.QueryResult {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.last
+}
+
 // Dur 返回最近一次执行的耗时。
 func (c *Console) Dur() time.Duration {
 	c.mu.Lock()
@@ -113,6 +121,7 @@ func (c *Console) Err() string {
 func (c *Console) SetOutcome(res *engine.QueryResult, errMsg string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.last = c.result
 	c.running, c.canceling, c.result, c.err = false, false, res, errMsg
 	c.progRows, c.progBytes = 0, 0
 }
@@ -154,7 +163,9 @@ func (c *Console) RunTimeout(sess engine.Session, query string, timeout time.Dur
 	ctx = engine.WithResultBudget(ctx, budgetMB)
 	ctx = engine.WithProgress(ctx, c.reportProgress)
 	c.cancel = cancel
-	c.running, c.canceling, c.result, c.err = true, false, nil, ""
+	c.running, c.canceling, c.err = true, false, ""
+	c.last = c.result
+	c.result = nil
 	c.progRows, c.progBytes, c.progAt = 0, 0, time.Time{}
 	c.mu.Unlock()
 

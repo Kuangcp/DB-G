@@ -233,3 +233,31 @@ func TestConsolePassesResultBudget(t *testing.T) {
 		t.Fatalf("session saw budget %d, want %d", s.got, 16<<20)
 	}
 }
+
+// 执行期间保留上一份结果：刷新时 UI 仍能画旧网格，表节点不被拆掉。
+func TestConsoleKeepsLastResultWhileRunning(t *testing.T) {
+	f := &fakeSession{block: make(chan struct{})}
+	c := NewConsole()
+	before := &engine.QueryResult{IsQuery: true, Columns: []string{"a"}, Rows: [][]any{{1}}}
+	c.SetOutcome(before, "")
+	if c.LastResult() != nil {
+		t.Fatalf("last before any run: %+v", c.LastResult())
+	}
+	if !c.Run(f, "SELECT 1") {
+		t.Fatal("Run must start")
+	}
+	if c.Result() != nil {
+		t.Fatalf("result must clear while running: %+v", c.Result())
+	}
+	if got := c.LastResult(); got != before {
+		t.Fatalf("last result while running: %+v", got)
+	}
+	close(f.block)
+	waitFor(t, 2*time.Second, func() bool { return !c.Running() })
+	if got := c.Result(); got == nil || got.IsQuery != true {
+		t.Fatalf("new result: %+v", got)
+	}
+	if got := c.LastResult(); got != before {
+		t.Fatalf("last result after run must stay the previous one: %+v", got)
+	}
+}

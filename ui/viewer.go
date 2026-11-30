@@ -298,6 +298,7 @@ func (a *root) viewerReload(t *viewerTab, after func()) {
 	t.rt.SetPageSize(size)
 	t.rt.SetOnDone(func(_ *engine.QueryResult, errMsg string, _ time.Duration) {
 		apply := func() {
+			a.endRefreshing(t.rt, errMsg == "")
 			if a.tabs.ViewerTabs[t.id] != t || seq != t.seq {
 				return
 			}
@@ -318,7 +319,9 @@ func (a *root) viewerReload(t *viewerTab, after func()) {
 		apply()
 	})
 	timeout := a.viewerQueryTimeout(t)
+	a.markRefreshing(t.rt, t.grid)
 	if !t.rt.RunTimeout(sess, sql, timeout) {
+		a.endRefreshing(t.rt, false)
 		t.query.loading = false
 		t.query.err = locales.ViewerStartFailed()
 	}
@@ -581,12 +584,18 @@ func (a *root) viewerDataPage(c *ui.Context, t *viewerTab) {
 	a.viewerDataFooter(c, t, r)
 }
 
-// gridRuntimeResult 返回表视图运行态的结果（无结果时 nil）。
+// gridRuntimeResult 返回表视图运行态的结果（刷新期间回退到上一份结果，无结果时 nil）。
 func (a *root) gridRuntimeResult(t *viewerTab) *engine.QueryResult {
 	if t.rt == nil {
 		return nil
 	}
-	return t.rt.Result()
+	if r := t.rt.Result(); r != nil {
+		return r
+	}
+	if a.isRefreshing(t.rt) {
+		return t.rt.LastResult()
+	}
+	return nil
 }
 
 // viewerDataToolbar 是数据页的第一行：WHERE、排序、刷新、复制 SQL、带去控制台、翻页。

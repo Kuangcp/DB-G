@@ -10,16 +10,18 @@ import (
 // gridState 是一块结果网格的界面状态。控制台与每个表视图标签各自持有一份，
 // 切换标签只换 root.grid 指针，不再逐字段 stash/load。
 type gridState struct {
-	state     ui.ListState
-	sel       ui.Selection[int]
-	row       int
-	view      *resultView
-	last      *engine.QueryResult
-	widthsFor *engine.QueryResult
-	widths    []float32
-	editKey   string
-	plan      *app.EditPlan
-	readonly  string
+	state      ui.ListState
+	sel        ui.Selection[int]
+	row        int
+	view       *resultView
+	last       *engine.QueryResult
+	widthsFor  *engine.QueryResult
+	widths     []float32
+	widthsCols []string // widths 对应的列名，刷新时据此判断能否沿用
+	keepWidths bool     // 本次刷新沿用刷新前的列宽，避免列横向跳动
+	editKey    string
+	plan       *app.EditPlan
+	readonly   string
 
 	filterOpen bool
 	filterCol  int
@@ -107,4 +109,44 @@ func (a *root) gridErr(msg string) {
 		return
 	}
 	a.consoleErr = msg
+}
+
+// markRefreshing 标记某个运行态正在进行「刷新」：刷新时结果区保留上一份结果
+// 直到新结果回来，表节点不拆，横向滚动位置和列布局因此保持不动。
+func (a *root) markRefreshing(rt *app.Console, grid *gridState) {
+	if rt == nil {
+		return
+	}
+	if a.refreshing == nil {
+		a.refreshing = map[*app.Console]*gridState{}
+	}
+	a.refreshing[rt] = grid
+	if grid != nil {
+		grid.keepWidths = true
+	}
+}
+
+// endRefreshing 结束刷新标记。hasResult 为真时保留 keepWidths，让新结果的第一次
+// 布局沿用它；刷新失败/放弃则丢掉，免得影响下一次普通查询。
+func (a *root) endRefreshing(rt *app.Console, hasResult bool) {
+	if rt == nil {
+		return
+	}
+	grid, ok := a.refreshing[rt]
+	if !ok {
+		return
+	}
+	if grid != nil && !hasResult {
+		grid.keepWidths = false
+	}
+	delete(a.refreshing, rt)
+}
+
+// isRefreshing 报告该运行态是否正在刷新。
+func (a *root) isRefreshing(rt *app.Console) bool {
+	if rt == nil {
+		return false
+	}
+	_, ok := a.refreshing[rt]
+	return ok
 }
