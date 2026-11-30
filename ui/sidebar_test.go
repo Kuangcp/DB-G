@@ -1359,3 +1359,77 @@ func TestConnKindOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestSidebarFolderModalEnterSaves(t *testing.T) {
+	a := newSidebarRoot(t)
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt.Frame()
+
+	if err := tt.Click("新建文件夹"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	a.modal.FolderText = "生产"
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if got := a.store.Folders(); len(got) != 1 || got[0].Name != "生产" {
+		t.Fatalf("Enter must create folder: %+v", got)
+	}
+	if a.modal.FolderKind != "" {
+		t.Fatalf("Enter must close the folder modal: %q", a.modal.FolderKind)
+	}
+
+	// 空名字按 Enter 只报错，弹窗不关。
+	if err := tt.Click("新建文件夹"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	a.modal.FolderText = "  "
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if a.modal.FolderKind != "new" || a.modal.FolderErr == "" {
+		t.Fatalf("empty name: kind=%q err=%q", a.modal.FolderKind, a.modal.FolderErr)
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
+	// 重命名也遵循同一个 Enter 惯例。
+	if err := tt.RightClick("生产"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("重命名…"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	a.modal.FolderText = "线上"
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if got := a.store.Folders(); len(got) != 1 || got[0].Name != "线上" {
+		t.Fatalf("Enter must rename folder: %+v", got)
+	}
+}
+
+func TestSidebarConnDotClearsScrollbar(t *testing.T) {
+	a := newSidebarRoot(t)
+	path := seedConnFile(t)
+	for i := range 20 {
+		p := app.ConnProfile{Name: "conn-" + string(rune('a'+i)), Kind: "sqlite", Path: path}
+		if err := a.store.Add(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt.Frame()
+	dot, ok := tt.Find("●")
+	if !ok {
+		t.Fatalf("connection dot missing: %q", tt.Texts())
+	}
+	if limit := a.sidebarWidth - sidebarScrollbarWidth; dot.X+dot.W > limit {
+		t.Fatalf("connection dot overlaps scrollbar: dot right=%v sidebar=%v", dot.X+dot.W, a.sidebarWidth)
+	}
+}

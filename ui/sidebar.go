@@ -55,7 +55,7 @@ func (a *root) sidebar(c *ui.Context) {
 		if len(a.store.List()) == 0 && len(a.store.Folders()) == 0 {
 			ui.Text(c, locales.SidebarStartHint()).TextColor(c.Theme().TextMuted)
 		}
-		ui.Scroll(c).Grow(1).Children(func() {
+		ui.Scroll(c).Grow(1).ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: sidebarScrollbarWidth, ThumbWidth: sidebarScrollbarWidth}).Children(func() {
 			a.connTree(c)
 		})
 	})
@@ -200,6 +200,9 @@ func (a *root) schemaHasMatch(connID, schema string) bool {
 
 // folderIndent 是每层文件夹/连接的缩进宽度（DIP）。
 const folderIndent = 14
+
+// sidebarScrollbarWidth 让侧栏滚动条贴住右边框，不占默认轨道的内缩。
+const sidebarScrollbarWidth float32 = 6
 
 // treeRowBase 是侧栏树/控制台的一行：没有按钮外观，悬停浅底，整行可点。
 // 有 Spacer 的行会铺满可用宽度。
@@ -521,6 +524,8 @@ func (a *root) connRow(c *ui.Context, p app.ConnProfile, depth int, idx *connTre
 		}
 		ui.Spacer(c)
 		a.connDot(c, p.ID)
+		// 滚动条贴右边框（6 DIP），这里只留 1 DIP 间隙，状态点不再被压住。
+		ui.Box(c).Width(c.Theme().Space(0.75))
 	})
 	// 编辑 / 刷新元数据 / 复制 / 删除都是低频且易误触的操作：放右键菜单，不占行内位置。
 	row.ContextMenu(func(menu *ui.Menu) {
@@ -1324,10 +1329,12 @@ func (a *root) folderModal(c *ui.Context) {
 				title = locales.FolderModalNewSub()
 			}
 			ui.Text(c, title).Bold()
-			ui.TextInput(c, &a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).AutoFocus()
+			ui.TextInput(c, &a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).AutoFocus().
+				OnTextKey(func(k ui.TextKey) bool { return a.folderModalEnter(k) })
 		case "rename":
 			ui.Text(c, locales.FolderRename()).Bold()
-			ui.TextInput(c, &a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).AutoFocus()
+			ui.TextInput(c, &a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).AutoFocus().
+				OnTextKey(func(k ui.TextKey) bool { return a.folderModalEnter(k) })
 		case "delete":
 			conns, folders := a.folderContentCounts(a.modal.FolderTarget)
 			ui.Text(c, locales.FolderDeleteTitle(a.modal.FolderText)).Bold()
@@ -1355,34 +1362,50 @@ func (a *root) folderModal(c *ui.Context) {
 				return
 			}
 			if ui.PrimaryButton(c, locales.CommonSave()).Clicked() {
-				name := strings.TrimSpace(a.modal.FolderText)
-				if name == "" {
-					a.modal.FolderErr = locales.ModalNameEmpty()
-					return
-				}
-				switch a.modal.FolderKind {
-				case "new":
-					f, err := a.store.AddFolder(name, a.modal.FolderTarget)
-					if err != nil {
-						a.modal.FolderErr = locales.FolderCreateFailed(err.Error())
-						return
-					}
-					delete(a.tree.FolderCollapsed, a.modal.FolderTarget) // 父级展开，新文件夹可见
-					app.LogInfo("conn", "folder added", "id", f.ID, "name", f.Name, "parent", f.ParentID)
-				case "rename":
-					if err := a.store.RenameFolder(a.modal.FolderTarget, name); err != nil {
-						a.modal.FolderErr = locales.ModalRenameFailed(err.Error())
-						return
-					}
-					app.LogInfo("conn", "folder renamed", "id", a.modal.FolderTarget, "name", name)
-				}
-				a.modal.FolderKind = ""
+				a.saveFolderModal()
 			}
 		})
 	})
 	if !open {
 		a.modal.FolderKind = ""
 	}
+}
+
+// folderModalEnter 让新建/重命名文件夹的输入框按 Enter 直接保存。
+func (a *root) folderModalEnter(k ui.TextKey) bool {
+	if k.Key != ui.KeyEnter || k.Mods != 0 {
+		return false
+	}
+	a.saveFolderModal()
+	return true
+}
+
+// saveFolderModal 校验名称并新建/重命名文件夹；空名或存储错误只留在弹窗里。
+func (a *root) saveFolderModal() {
+	name := strings.TrimSpace(a.modal.FolderText)
+	if name == "" {
+		a.modal.FolderErr = locales.ModalNameEmpty()
+		return
+	}
+	switch a.modal.FolderKind {
+	case "new":
+		f, err := a.store.AddFolder(name, a.modal.FolderTarget)
+		if err != nil {
+			a.modal.FolderErr = locales.FolderCreateFailed(err.Error())
+			return
+		}
+		delete(a.tree.FolderCollapsed, a.modal.FolderTarget) // 父级展开，新文件夹可见
+		app.LogInfo("conn", "folder added", "id", f.ID, "name", f.Name, "parent", f.ParentID)
+	case "rename":
+		if err := a.store.RenameFolder(a.modal.FolderTarget, name); err != nil {
+			a.modal.FolderErr = locales.ModalRenameFailed(err.Error())
+			return
+		}
+		app.LogInfo("conn", "folder renamed", "id", a.modal.FolderTarget, "name", name)
+	default:
+		return
+	}
+	a.modal.FolderKind = ""
 }
 
 // folderChoice 是连接弹窗「位置」下拉的一项：ID + 全路径标签。
