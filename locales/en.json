@@ -1029,6 +1029,8 @@
   "dataGripUnsupportedSource": "{name}: unsupported driver {driver}",
   "@dataGripUnsupportedSource": { "placeholders": { "name": { "type": "String" }, "driver": { "type": "String" } } },
   "dataGripAddFailed": "Failed to import {name}: {err}",
+  "dataGripFolderFailed": "Failed to create folder {name}: {err}",
+  "@dataGripFolderFailed": { "placeholders": { "name": { "type": "String" }, "err": { "type": "String" } } },
   "@dataGripAddFailed": { "placeholders": { "name": { "type": "String" }, "err": { "type": "String" } } },
   "dataGripConsoleFailed": "Failed to import SQL console {name}: {err}",
   "@dataGripConsoleFailed": { "placeholders": { "name": { "type": "String" }, "err": { "type": "String" } } },

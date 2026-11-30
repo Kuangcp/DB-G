@@ -8830,6 +8830,18 @@ func (msgs Messages) DataGripAddFailed(name string, err string) string {
 	return Catalog.Format(msgs.locale, "dataGripAddFailed", map[string]any{"name": name, "err": err})
 }
 
+// DataGripFolderFailed says "Failed to create folder {name}: {err}"
+// in the language the app shows.
+func DataGripFolderFailed(name string, err string) string {
+	return In(i18n.Locale()).DataGripFolderFailed(name, err)
+}
+
+// DataGripFolderFailed says "Failed to create folder {name}: {err}"
+// in the language of msgs.
+func (msgs Messages) DataGripFolderFailed(name string, err string) string {
+	return Catalog.Format(msgs.locale, "dataGripFolderFailed", map[string]any{"name": name, "err": err})
+}
+
 // DataGripConsoleFailed says "Failed to import SQL console {name}: {err}"
 // in the language the app shows.
 func DataGripConsoleFailed(name string, err string) string {

@@ -325,6 +325,7 @@
 
 - 读取 DataGrip 项目 `.idea`（`dataSources.xml` + `dataSources.local.xml`），导入连接并复制
   关联 SQL 控制台；按目标去重，重复导入幂等。
+- 识别 DataGrip 的 `group` 属性（如 `Tg/Prod`），按层级重建侧栏文件夹；同名同路径文件夹合并。
 
 ### 10.3 Git 同步
 

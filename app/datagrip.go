@@ -25,6 +25,7 @@ const (
 
 type dgSourceXML struct {
 	Name      string `xml:"name,attr"`
+	Group     string `xml:"group,attr"`
 	UUID      string `xml:"uuid,attr"`
 	DriverRef string `xml:"driver-ref"`
 	JDBCURL   string `xml:"jdbc-url"`
@@ -47,6 +48,7 @@ type dgProjectXML struct {
 // DataGripSource 是解析出来的一个数据源；Profile.ID 留空，Apply 时生成。
 type DataGripSource struct {
 	UUID            string
+	Group           string // DataGrip 的 group 属性，斜杠分隔层级；空 = 根级
 	Profile         ConnProfile
 	MissingPassword bool
 }
@@ -149,7 +151,7 @@ func ParseDataGripProject(path string) (DataGripPlan, error) {
 			continue
 		}
 		missing := prof.Kind != "sqlite" && prof.Password == ""
-		plan.Sources = append(plan.Sources, DataGripSource{UUID: src.UUID, Profile: prof, MissingPassword: missing})
+		plan.Sources = append(plan.Sources, DataGripSource{UUID: src.UUID, Group: src.Group, Profile: prof, MissingPassword: missing})
 		if src.SSHProxy != nil || local.SSHProxy != nil {
 			plan.Warnings = append(plan.Warnings, locales.DataGripSSHDropped(name))
 		}
@@ -495,6 +497,17 @@ func dataGripConfigRoots() []string {
 	return roots
 }
 
+// dataGripGroupParts 把 group="Tg/Prod" 拆成层级；忽略空白与空段。
+func dataGripGroupParts(group string) []string {
+	var out []string
+	for _, part := range strings.Split(group, "/") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
 // profileTargetKey 是外部导入的去重键：不含名称，避免 DataGrip 改名后重复导入。
 func profileTargetKey(p ConnProfile) string {
 	return fmt.Sprintf("%s|%s|%d|%s|%s|%s", p.Kind, p.Host, p.Port, p.User, p.Database, p.Path)
@@ -515,6 +528,34 @@ func (p DataGripPlan) Apply(store *ConnStore, mgr *ConsoleManager) DataGripRepor
 		byTarget[profileTargetKey(c)] = c.ID
 	}
 	connByUUID := map[string]string{}
+	folderIDs := map[string]string{} // DataGrip 分组路径 → 本库文件夹 ID
+	ensureFolder := func(group string) string {
+		parent, path := "", ""
+		for _, part := range dataGripGroupParts(group) {
+			if path == "" {
+				path = part
+			} else {
+				path += "/" + part
+			}
+			if id, ok := folderIDs[path]; ok {
+				parent = id
+				continue
+			}
+			if f, ok := store.FolderByName(parent, part); ok {
+				folderIDs[path] = f.ID
+				parent = f.ID
+				continue
+			}
+			f, err := store.AddFolder(part, parent)
+			if err != nil {
+				rep.Warnings = append(rep.Warnings, locales.DataGripFolderFailed(part, err.Error()))
+				return parent
+			}
+			folderIDs[path] = f.ID
+			parent = f.ID
+		}
+		return parent
+	}
 	for _, src := range p.Sources {
 		if src.MissingPassword {
 			rep.MissingPassword++
@@ -532,6 +573,7 @@ func (p DataGripPlan) Apply(store *ConnStore, mgr *ConsoleManager) DataGripRepor
 		}
 		prof := src.Profile
 		prof.ID = id
+		prof.FolderID = ensureFolder(src.Group)
 		if err := store.Add(prof); err != nil {
 			rep.Warnings = append(rep.Warnings, locales.DataGripAddFailed(src.Profile.Name, err.Error()))
 			continue

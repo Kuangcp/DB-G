@@ -883,6 +883,8 @@
   "dataGripUnsupportedSource": "{name}：不支持的驱动 {driver}",
   "@dataGripUnsupportedSource": { "placeholders": { "name": { "type": "String" }, "driver": { "type": "String" } } },
   "dataGripAddFailed": "导入 {name} 失败：{err}",
+  "dataGripFolderFailed": "创建文件夹 {name} 失败：{err}",
+  "@dataGripFolderFailed": { "placeholders": { "name": { "type": "String" }, "err": { "type": "String" } } },
   "@dataGripAddFailed": { "placeholders": { "name": { "type": "String" }, "err": { "type": "String" } } },
   "dataGripConsoleFailed": "导入 SQL 控制台 {name} 失败：{err}",
   "@dataGripConsoleFailed": { "placeholders": { "name": { "type": "String" }, "err": { "type": "String" } } },

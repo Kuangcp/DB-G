@@ -34,11 +34,11 @@ func writeDataGripFixture(t *testing.T) dgFixture {
 	sources := `<?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="DataSourceManagerImpl" format="xml" multifile-model="true">
-    <data-source source="LOCAL" name="pg" uuid="u-pg">
+    <data-source source="LOCAL" name="pg" group="生产/主库" uuid="u-pg">
       <driver-ref>postgresql</driver-ref>
       <jdbc-url>jdbc:postgresql://db.local:5432/app</jdbc-url>
     </data-source>
-    <data-source source="LOCAL" name="my" uuid="u-my">
+    <data-source source="LOCAL" name="my" group="生产" uuid="u-my">
       <driver-ref>mysql.8</driver-ref>
       <jdbc-url>jdbc:mysql://mysql.local:3307/shop?useSSL=false&amp;connectTimeout=3000</jdbc-url>
     </data-source>
@@ -46,7 +46,7 @@ func writeDataGripFixture(t *testing.T) dgFixture {
       <driver-ref>sqlite.xerial</driver-ref>
       <jdbc-url>jdbc:sqlite:$USER_HOME$/data/app.db</jdbc-url>
     </data-source>
-    <data-source source="LOCAL" name="ck" uuid="u-ck">
+    <data-source source="LOCAL" name="ck" group="分析" uuid="u-ck">
       <driver-ref>clickhouse</driver-ref>
       <jdbc-url>jdbc:clickhouse://ck.local:8123/analytics</jdbc-url>
     </data-source>
@@ -107,6 +107,9 @@ func TestParseDataGripProject(t *testing.T) {
 		pg.Profile.Database != "app" || pg.Profile.User != "pguser" || pg.Profile.Password != "secret" {
 		t.Fatalf("pg: %+v", pg)
 	}
+	if pg.Group != "生产/主库" || byName["my"].Group != "生产" {
+		t.Fatalf("groups not parsed: pg=%q my=%q", pg.Group, byName["my"].Group)
+	}
 	my := byName["my"]
 	if my.Profile.Kind != "mysql" || my.Profile.Port != 3307 || my.Profile.Database != "shop" ||
 		my.Profile.User != "root" || my.Profile.Params != "" {
@@ -152,10 +155,37 @@ func TestApplyDataGripProjectDedupes(t *testing.T) {
 	if len(conns) != 4 {
 		t.Fatalf("store conns=%d", len(conns))
 	}
+	folders := store.Folders()
+	folderByName := map[string]ConnFolder{}
+	for _, f := range folders {
+		folderByName[f.Name] = f
+	}
+	root, okRoot := folderByName["生产"]
+	child, okChild := folderByName["主库"]
+	analysis, okAnalysis := folderByName["分析"]
+	if !okRoot || !okChild || !okAnalysis || child.ParentID != root.ID {
+		t.Fatalf("DataGrip folders not imported: %+v", folders)
+	}
 	var myID string
 	for _, c := range conns {
-		if c.Name == "my" {
+		switch c.Name {
+		case "my":
 			myID = c.ID
+			if c.FolderID != root.ID {
+				t.Fatalf("my folder = %q want %q", c.FolderID, root.ID)
+			}
+		case "pg":
+			if c.FolderID != child.ID {
+				t.Fatalf("pg folder = %q want %q", c.FolderID, child.ID)
+			}
+		case "ck":
+			if c.FolderID != analysis.ID {
+				t.Fatalf("ck folder = %q want %q", c.FolderID, analysis.ID)
+			}
+		case "lite":
+			if c.FolderID != "" {
+				t.Fatalf("lite must stay at root: %q", c.FolderID)
+			}
 		}
 	}
 	recs := mgr.ConsolesOf(myID)
@@ -175,6 +205,9 @@ func TestApplyDataGripProjectDedupes(t *testing.T) {
 	if got := len(store.List()); got != 4 {
 		t.Fatalf("no duplicate profiles: %d", got)
 	}
+	if got := len(store.Folders()); got != 3 {
+		t.Fatalf("duplicates must not create folders: %+v", store.Folders())
+	}
 	if got := len(mgr.ConsolesOf(myID)); got != 1 {
 		t.Fatalf("no duplicate consoles: %d", got)
 	}
@@ -191,5 +224,15 @@ func TestParseDataGripAcceptsProjectRoot(t *testing.T) {
 func TestParseDataGripMissingProject(t *testing.T) {
 	if _, err := ParseDataGripProject(t.TempDir()); err == nil {
 		t.Fatal("must reject a directory without dataSources.xml")
+	}
+}
+
+func TestDataGripGroupParts(t *testing.T) {
+	got := dataGripGroupParts(" 生产 / /主库/ ")
+	if len(got) != 2 || got[0] != "生产" || got[1] != "主库" {
+		t.Fatalf("group parts = %v", got)
+	}
+	if got := dataGripGroupParts(""); len(got) != 0 {
+		t.Fatalf("empty group = %v", got)
 	}
 }
