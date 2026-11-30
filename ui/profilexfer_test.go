@@ -82,6 +82,19 @@ func contains(list []string, want string) bool {
 	return false
 }
 
+func TestDBeaverReportNamesUnsupportedAndWarnings(t *testing.T) {
+	msg := dbeaverReportText(app.DBeaverReport{
+		Added: 2, Duplicates: 1, MissingPassword: 1, Unsupported: 1,
+		UnsupportedDetails: []string{"ora：oracle_thin"},
+		Warnings:           []string{"pg：SSH/代理未导入"},
+	})
+	for _, want := range []string{"2", "1", "ora", "oracle_thin", "SSH"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("report %q missing %q", msg, want)
+		}
+	}
+}
+
 func TestDataGripReportNamesUnsupportedSources(t *testing.T) {
 	msg := dataGripReportText(app.DataGripReport{
 		Added: 2, Consoles: 1, Duplicates: 1, Unsupported: 1,
@@ -111,7 +124,7 @@ func TestSettingsBundlePassphrasePrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	menu := tt.Menu()
-	if !contains(menu, locales.ImportDBG()) || !contains(menu, locales.ImportDataGrip()) {
+	if !contains(menu, locales.ImportDBG()) || !contains(menu, locales.ImportDataGrip()) || !contains(menu, locales.ImportDBeaver()) {
 		t.Fatalf("导入菜单缺少条目: %v", menu)
 	}
 	tt.Frame()

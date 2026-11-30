@@ -213,19 +213,19 @@ func dataGripProfile(src, local dgSourceXML, name, home, projectDir string) (Con
 	}
 	switch kind {
 	case "sqlite":
-		path, ok := dataGripSQLitePath(raw)
+		path, ok := jdbcSQLitePath(raw)
 		if !ok {
 			return ConnProfile{}, false, raw
 		}
 		prof.Path = path
 	case "clickhouse":
-		host, port, db, protocol, params, err := parseDataGripClickHouse(raw)
+		host, port, db, protocol, params, err := parseClickHouseJDBC(raw)
 		if err != nil {
 			return ConnProfile{}, false, raw
 		}
 		prof.Host, prof.Port, prof.Database, prof.Protocol, prof.Params = host, port, db, protocol, params
 	default:
-		host, port, db, params, err := parseDataGripJDBC(raw, kind)
+		host, port, db, params, err := parseJDBCURL(raw, kind)
 		if err != nil {
 			return ConnProfile{}, false, raw
 		}
@@ -285,8 +285,8 @@ func expandDataGripMacros(raw, home, projectDir string) string {
 	return r
 }
 
-// dataGripSQLitePath 解析 jdbc:sqlite:/path 或 file: 前缀；不导入内存库。
-func dataGripSQLitePath(raw string) (string, bool) {
+// jdbcSQLitePath 解析 jdbc:sqlite:/path 或 file: 前缀；不导入内存库。
+func jdbcSQLitePath(raw string) (string, bool) {
 	rest := strings.TrimPrefix(raw, "jdbc:sqlite:")
 	rest = strings.TrimPrefix(rest, "file:")
 	if rest == "" || rest == ":memory:" {
@@ -300,15 +300,15 @@ func dataGripSQLitePath(raw string) (string, bool) {
 	return rest, true
 }
 
-// parseDataGripJDBC 解析除 ClickHouse 外的 jdbc:<scheme>://host:port/db?...
-func parseDataGripJDBC(raw, kind string) (host string, port int, db, params string, err error) {
+// parseJDBCURL 解析除 ClickHouse 外的 jdbc:<scheme>://host:port/db?...
+func parseJDBCURL(raw, kind string) (host string, port int, db, params string, err error) {
 	rest := strings.TrimPrefix(raw, "jdbc:")
 	u, err := url.Parse(rest)
 	if err != nil || u.Hostname() == "" {
 		return "", 0, "", "", errors.New("bad jdbc url")
 	}
 	host = u.Hostname()
-	port = dataGripDefaultPort(kind, "")
+	port = jdbcDefaultPort(kind, "")
 	if p := u.Port(); p != "" {
 		port, err = strconv.Atoi(p)
 		if err != nil || port < 1 || port > 65535 {
@@ -319,11 +319,11 @@ func parseDataGripJDBC(raw, kind string) (host string, port int, db, params stri
 	if unescaped, uerr := url.PathUnescape(db); uerr == nil {
 		db = unescaped
 	}
-	params = dataGripParams(kind, u.Query())
+	params = jdbcParams(kind, u.Query())
 	return host, port, db, params, nil
 }
 
-func dataGripDefaultPort(kind, protocol string) int {
+func jdbcDefaultPort(kind, protocol string) int {
 	switch kind {
 	case "postgres":
 		return 5432
@@ -338,14 +338,16 @@ func dataGripDefaultPort(kind, protocol string) int {
 		default:
 			return 8123 // DataGrip 的 ClickHouse 驱动走 HTTP
 		}
+	case "rqlite":
+		return 4001
 	case "sqlite":
 		return 0
 	}
 	return 0
 }
 
-// parseDataGripClickHouse 处理 jdbc:clickhouse://（默认 http）与 http/https/native 变体。
-func parseDataGripClickHouse(raw string) (host string, port int, db, protocol, params string, err error) {
+// parseClickHouseJDBC 处理 jdbc:clickhouse://（默认 http）与 http/https/native 变体（DataGrip 与 DBeaver 共用）。
+func parseClickHouseJDBC(raw string) (host string, port int, db, protocol, params string, err error) {
 	rest := strings.TrimPrefix(raw, "jdbc:")
 	protocol = "http"
 	switch {
@@ -368,7 +370,7 @@ func parseDataGripClickHouse(raw string) (host string, port int, db, protocol, p
 		return "", 0, "", "", "", errors.New("bad clickhouse url")
 	}
 	host = u.Hostname()
-	port = dataGripDefaultPort("clickhouse", protocol)
+	port = jdbcDefaultPort("clickhouse", protocol)
 	if p := u.Port(); p != "" {
 		port, err = strconv.Atoi(p)
 		if err != nil || port < 1 || port > 65535 {
@@ -379,19 +381,20 @@ func parseDataGripClickHouse(raw string) (host string, port int, db, protocol, p
 	if unescaped, uerr := url.PathUnescape(db); uerr == nil {
 		db = unescaped
 	}
-	params = dataGripParams("clickhouse", u.Query())
+	params = jdbcParams("clickhouse", u.Query())
 	return host, port, db, protocol, params, nil
 }
 
-var dataGripParamWhitelist = map[string]map[string]bool{
+var jdbcParamWhitelist = map[string]map[string]bool{
 	"postgres":   {"sslmode": true, "connect_timeout": true, "application_name": true},
 	"mysql":      {"tls": true, "parseTime": true, "charset": true, "collation": true, "timeout": true, "readTimeout": true, "writeTimeout": true, "loc": true},
 	"clickhouse": {"compress": true, "secure": true},
+	"rqlite":     {"level": true, "timeout": true},
 }
 
-// dataGripParams 只保留驱动认识的参数，用 db-g 的 key=value 格式串起来。
-func dataGripParams(kind string, q url.Values) string {
-	allowed := dataGripParamWhitelist[kind]
+// jdbcParams 只保留驱动认识的参数，用 db-g 的 key=value 格式串起来。
+func jdbcParams(kind string, q url.Values) string {
+	allowed := jdbcParamWhitelist[kind]
 	if len(allowed) == 0 || len(q) == 0 {
 		return ""
 	}
@@ -528,34 +531,7 @@ func (p DataGripPlan) Apply(store *ConnStore, mgr *ConsoleManager) DataGripRepor
 		byTarget[profileTargetKey(c)] = c.ID
 	}
 	connByUUID := map[string]string{}
-	folderIDs := map[string]string{} // DataGrip 分组路径 → 本库文件夹 ID
-	ensureFolder := func(group string) string {
-		parent, path := "", ""
-		for _, part := range dataGripGroupParts(group) {
-			if path == "" {
-				path = part
-			} else {
-				path += "/" + part
-			}
-			if id, ok := folderIDs[path]; ok {
-				parent = id
-				continue
-			}
-			if f, ok := store.FolderByName(parent, part); ok {
-				folderIDs[path] = f.ID
-				parent = f.ID
-				continue
-			}
-			f, err := store.AddFolder(part, parent)
-			if err != nil {
-				rep.Warnings = append(rep.Warnings, locales.DataGripFolderFailed(part, err.Error()))
-				return parent
-			}
-			folderIDs[path] = f.ID
-			parent = f.ID
-		}
-		return parent
-	}
+	folders := newFolderPathBuilder(store)
 	for _, src := range p.Sources {
 		if src.MissingPassword {
 			rep.MissingPassword++
@@ -573,7 +549,11 @@ func (p DataGripPlan) Apply(store *ConnStore, mgr *ConsoleManager) DataGripRepor
 		}
 		prof := src.Profile
 		prof.ID = id
-		prof.FolderID = ensureFolder(src.Group)
+		folderID, part, err := folders.ensure(strings.Join(dataGripGroupParts(src.Group), "/"))
+		if err != nil {
+			rep.Warnings = append(rep.Warnings, locales.DataGripFolderFailed(part, err.Error()))
+		}
+		prof.FolderID = folderID
 		if err := store.Add(prof); err != nil {
 			rep.Warnings = append(rep.Warnings, locales.DataGripAddFailed(src.Profile.Name, err.Error()))
 			continue

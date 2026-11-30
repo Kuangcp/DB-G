@@ -8884,6 +8884,200 @@ func (msgs Messages) ImportDataGrip() string {
 	return Catalog.Format(msgs.locale, "importDataGrip", nil)
 }
 
+// ImportDBeaver says "Import from DBeaver…"
+// in the language the app shows.
+func ImportDBeaver() string { return In(i18n.Locale()).ImportDBeaver() }
+
+// ImportDBeaver says "Import from DBeaver…"
+// in the language of msgs.
+func (msgs Messages) ImportDBeaver() string {
+	return Catalog.Format(msgs.locale, "importDBeaver", nil)
+}
+
+// DbeaverPickTitle says "Select the DBeaver workspace (DBeaverData, workspace6, General or .dbeaver)"
+// in the language the app shows.
+func DbeaverPickTitle() string { return In(i18n.Locale()).DbeaverPickTitle() }
+
+// DbeaverPickTitle says "Select the DBeaver workspace (DBeaverData, workspace6, General or .dbeaver)"
+// in the language of msgs.
+func (msgs Messages) DbeaverPickTitle() string {
+	return Catalog.Format(msgs.locale, "dbeaverPickTitle", nil)
+}
+
+// DbeaverWorkspaceMissing says "Not a DBeaver workspace: data-sources.json not found"
+// in the language the app shows.
+func DbeaverWorkspaceMissing() string { return In(i18n.Locale()).DbeaverWorkspaceMissing() }
+
+// DbeaverWorkspaceMissing says "Not a DBeaver workspace: data-sources.json not found"
+// in the language of msgs.
+func (msgs Messages) DbeaverWorkspaceMissing() string {
+	return Catalog.Format(msgs.locale, "dbeaverWorkspaceMissing", nil)
+}
+
+// DbeaverNoSources says "No connections or folders in the DBeaver workspace"
+// in the language the app shows.
+func DbeaverNoSources() string { return In(i18n.Locale()).DbeaverNoSources() }
+
+// DbeaverNoSources says "No connections or folders in the DBeaver workspace"
+// in the language of msgs.
+func (msgs Messages) DbeaverNoSources() string {
+	return Catalog.Format(msgs.locale, "dbeaverNoSources", nil)
+}
+
+// DbeaverReadFailed says "Failed to read {file}: {err}"
+// in the language the app shows.
+func DbeaverReadFailed(file string, err string) string {
+	return In(i18n.Locale()).DbeaverReadFailed(file, err)
+}
+
+// DbeaverReadFailed says "Failed to read {file}: {err}"
+// in the language of msgs.
+func (msgs Messages) DbeaverReadFailed(file string, err string) string {
+	return Catalog.Format(msgs.locale, "dbeaverReadFailed", map[string]any{"file": file, "err": err})
+}
+
+// DbeaverImported says "Imported {sources} datasources from DBeaver; skipped {duplicates} duplicates"
+// in the language the app shows.
+func DbeaverImported(sources int, duplicates int) string {
+	return In(i18n.Locale()).DbeaverImported(sources, duplicates)
+}
+
+// DbeaverImported says "Imported {sources} datasources from DBeaver; skipped {duplicates} duplicates"
+// in the language of msgs.
+func (msgs Messages) DbeaverImported(sources int, duplicates int) string {
+	return Catalog.Format(msgs.locale, "dbeaverImported", map[string]any{"sources": sources, "duplicates": duplicates})
+}
+
+// DbeaverUnsupportedCount says "{n} unsupported"
+// in the language the app shows.
+func DbeaverUnsupportedCount(n int) string { return In(i18n.Locale()).DbeaverUnsupportedCount(n) }
+
+// DbeaverUnsupportedCount says "{n} unsupported"
+// in the language of msgs.
+func (msgs Messages) DbeaverUnsupportedCount(n int) string {
+	return Catalog.Format(msgs.locale, "dbeaverUnsupportedCount", map[string]any{"n": n})
+}
+
+// DbeaverMissingPassword says "{n} without password"
+// in the language the app shows.
+func DbeaverMissingPassword(n int) string { return In(i18n.Locale()).DbeaverMissingPassword(n) }
+
+// DbeaverMissingPassword says "{n} without password"
+// in the language of msgs.
+func (msgs Messages) DbeaverMissingPassword(n int) string {
+	return Catalog.Format(msgs.locale, "dbeaverMissingPassword", map[string]any{"n": n})
+}
+
+// DbeaverWarnings says "{n} warnings"
+// in the language the app shows.
+func DbeaverWarnings(n int) string { return In(i18n.Locale()).DbeaverWarnings(n) }
+
+// DbeaverWarnings says "{n} warnings"
+// in the language of msgs.
+func (msgs Messages) DbeaverWarnings(n int) string {
+	return Catalog.Format(msgs.locale, "dbeaverWarnings", map[string]any{"n": n})
+}
+
+// DbeaverUnsupportedSource says "{name}: unsupported driver {driver}"
+// in the language the app shows.
+func DbeaverUnsupportedSource(name string, driver string) string {
+	return In(i18n.Locale()).DbeaverUnsupportedSource(name, driver)
+}
+
+// DbeaverUnsupportedSource says "{name}: unsupported driver {driver}"
+// in the language of msgs.
+func (msgs Messages) DbeaverUnsupportedSource(name string, driver string) string {
+	return Catalog.Format(msgs.locale, "dbeaverUnsupportedSource", map[string]any{"name": name, "driver": driver})
+}
+
+// DbeaverSourceSkipped says "Skipped {name}: {reason}"
+// in the language the app shows.
+func DbeaverSourceSkipped(name string, reason string) string {
+	return In(i18n.Locale()).DbeaverSourceSkipped(name, reason)
+}
+
+// DbeaverSourceSkipped says "Skipped {name}: {reason}"
+// in the language of msgs.
+func (msgs Messages) DbeaverSourceSkipped(name string, reason string) string {
+	return Catalog.Format(msgs.locale, "dbeaverSourceSkipped", map[string]any{"name": name, "reason": reason})
+}
+
+// DbeaverFolderFailed says "Failed to create folder {name}: {err}"
+// in the language the app shows.
+func DbeaverFolderFailed(name string, err string) string {
+	return In(i18n.Locale()).DbeaverFolderFailed(name, err)
+}
+
+// DbeaverFolderFailed says "Failed to create folder {name}: {err}"
+// in the language of msgs.
+func (msgs Messages) DbeaverFolderFailed(name string, err string) string {
+	return Catalog.Format(msgs.locale, "dbeaverFolderFailed", map[string]any{"name": name, "err": err})
+}
+
+// DbeaverAddFailed says "Failed to import {name}: {err}"
+// in the language the app shows.
+func DbeaverAddFailed(name string, err string) string {
+	return In(i18n.Locale()).DbeaverAddFailed(name, err)
+}
+
+// DbeaverAddFailed says "Failed to import {name}: {err}"
+// in the language of msgs.
+func (msgs Messages) DbeaverAddFailed(name string, err string) string {
+	return Catalog.Format(msgs.locale, "dbeaverAddFailed", map[string]any{"name": name, "err": err})
+}
+
+// DbeaverCredentialsUnreadable says "Saved passwords could not be decrypted; connections were imported without them"
+// in the language the app shows.
+func DbeaverCredentialsUnreadable() string { return In(i18n.Locale()).DbeaverCredentialsUnreadable() }
+
+// DbeaverCredentialsUnreadable says "Saved passwords could not be decrypted; connections were imported without them"
+// in the language of msgs.
+func (msgs Messages) DbeaverCredentialsUnreadable() string {
+	return Catalog.Format(msgs.locale, "dbeaverCredentialsUnreadable", nil)
+}
+
+// DbeaverNetworkDropped says "{name}: SSH/proxy handler was not imported"
+// in the language the app shows.
+func DbeaverNetworkDropped(name string) string { return In(i18n.Locale()).DbeaverNetworkDropped(name) }
+
+// DbeaverNetworkDropped says "{name}: SSH/proxy handler was not imported"
+// in the language of msgs.
+func (msgs Messages) DbeaverNetworkDropped(name string) string {
+	return Catalog.Format(msgs.locale, "dbeaverNetworkDropped", map[string]any{"name": name})
+}
+
+// DbeaverTLSUnresolved says "{name}: TLS CA path uses an unresolved variable"
+// in the language the app shows.
+func DbeaverTLSUnresolved(name string) string { return In(i18n.Locale()).DbeaverTLSUnresolved(name) }
+
+// DbeaverTLSUnresolved says "{name}: TLS CA path uses an unresolved variable"
+// in the language of msgs.
+func (msgs Messages) DbeaverTLSUnresolved(name string) string {
+	return Catalog.Format(msgs.locale, "dbeaverTLSUnresolved", map[string]any{"name": name})
+}
+
+// DbeaverTLSManual says "{name}: inline/keystore TLS material was not imported"
+// in the language the app shows.
+func DbeaverTLSManual(name string) string { return In(i18n.Locale()).DbeaverTLSManual(name) }
+
+// DbeaverTLSManual says "{name}: inline/keystore TLS material was not imported"
+// in the language of msgs.
+func (msgs Messages) DbeaverTLSManual(name string) string {
+	return Catalog.Format(msgs.locale, "dbeaverTLSManual", map[string]any{"name": name})
+}
+
+// DbeaverClientCertDropped says "{name}: client certificate was not imported"
+// in the language the app shows.
+func DbeaverClientCertDropped(name string) string {
+	return In(i18n.Locale()).DbeaverClientCertDropped(name)
+}
+
+// DbeaverClientCertDropped says "{name}: client certificate was not imported"
+// in the language of msgs.
+func (msgs Messages) DbeaverClientCertDropped(name string) string {
+	return Catalog.Format(msgs.locale, "dbeaverClientCertDropped", map[string]any{"name": name})
+}
+
 // DataGripPickTitle says "Select the .idea directory of a DataGrip project"
 // in the language the app shows.
 func DataGripPickTitle() string { return In(i18n.Locale()).DataGripPickTitle() }

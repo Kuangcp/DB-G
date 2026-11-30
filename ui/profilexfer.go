@@ -313,6 +313,64 @@ func dataGripReportText(rep app.DataGripReport) string {
 	return strings.Join(parts, " · ")
 }
 
+// pickImportDBeaver 选择 DBeaver 工作区目录，导入文件夹、数据源与可解密的口令。
+func (a *root) pickImportDBeaver() {
+	win := a.settingsDialogParent()
+	if win == nil {
+		return
+	}
+	if a.store == nil {
+		a.toastError(locales.ConnStoreUnavailable())
+		return
+	}
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent:    win,
+			Title:     locales.DbeaverPickTitle(),
+			Directory: true,
+		})
+		if err != nil || len(paths) == 0 {
+			a.safeUpdate(win, func() { a.refocusSettings() })
+			return
+		}
+		dir := paths[0]
+		plan, err := app.ParseDBeaverWorkspace(dir)
+		a.safeUpdate(win, func() {
+			if err != nil {
+				a.reportSettingsResult("profiles", locales.ProfileImportFailed(err.Error()), true)
+				a.refocusSettings()
+				return
+			}
+			rep := plan.Apply(a.store)
+			a.reloadTree()
+			a.reportSettingsResult("profiles", dbeaverReportText(rep), false)
+			a.refocusSettings()
+			app.LogInfo("import", "dbeaver", "path", dir,
+				"sources", rep.Added, "duplicates", rep.Duplicates,
+				"unsupported", rep.Unsupported, "warnings", len(rep.Warnings))
+		})
+	}()
+}
+
+// dbeaverReportText 汇总导入结果；未支持的驱动与提示保留具体名称，便于排查。
+func dbeaverReportText(rep app.DBeaverReport) string {
+	parts := []string{locales.DbeaverImported(rep.Added, rep.Duplicates)}
+	if rep.Unsupported > 0 {
+		bad := locales.DbeaverUnsupportedCount(rep.Unsupported)
+		if len(rep.UnsupportedDetails) > 0 {
+			bad += "：" + strings.Join(rep.UnsupportedDetails, "，")
+		}
+		parts = append(parts, bad)
+	}
+	if rep.MissingPassword > 0 {
+		parts = append(parts, locales.DbeaverMissingPassword(rep.MissingPassword))
+	}
+	if len(rep.Warnings) > 0 {
+		parts = append(parts, locales.DbeaverWarnings(len(rep.Warnings))+"："+strings.Join(rep.Warnings, "，"))
+	}
+	return strings.Join(parts, " · ")
+}
+
 // profilesSection 渲染设置窗口里的数据源导入/导出。
 func (a *root) profilesSection(c *ui.Context) {
 	cr := controlRadius(c)
@@ -327,6 +385,9 @@ func (a *root) profilesSection(c *ui.Context) {
 			}
 			if menu.Item(locales.ImportDataGrip()).Chosen() {
 				a.pickImportDataGrip()
+			}
+			if menu.Item(locales.ImportDBeaver()).Chosen() {
+				a.pickImportDBeaver()
 			}
 		})
 	})
