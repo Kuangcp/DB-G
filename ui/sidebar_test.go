@@ -1301,9 +1301,22 @@ func TestConnFormTLSFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	if a.connForm.TLSOpen {
+		t.Fatal("TLS section must start collapsed")
+	}
+	if tt.HasText(locales.ConnFormSSL()) || tt.HasText(locales.ConnFormSSLInsecure()) {
+		t.Fatal("collapsed TLS section must hide its fields")
+	}
+	if !tt.HasText(locales.ConnFormSSLSection()) {
+		t.Fatalf("TLS section header missing: %q", tt.Texts())
+	}
+	if err := tt.Click(locales.ConnFormSSLSection()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	for _, label := range []string{locales.ConnFormSSL(), locales.ConnFormSSLInsecure()} {
 		if !tt.HasText(label) {
-			t.Fatalf("postgres TLS option missing %q: %q", label, tt.Texts())
+			t.Fatalf("postgres TLS option missing after expand %q: %q", label, tt.Texts())
 		}
 	}
 	if err := tt.Click("rqlite"); err != nil {
@@ -1432,4 +1445,33 @@ func TestSidebarConnDotClearsScrollbar(t *testing.T) {
 	if limit := a.sidebarWidth - sidebarScrollbarWidth; dot.X+dot.W > limit {
 		t.Fatalf("connection dot overlaps scrollbar: dot right=%v sidebar=%v", dot.X+dot.W, a.sidebarWidth)
 	}
+}
+
+func TestConnFormSaveButtonStaysInsideWindow(t *testing.T) {
+	a := newSidebarRoot(t)
+	tt := ui.NewTester(rootView(a), 1280, 800)
+	tt.Frame()
+	if err := tt.Click("新建连接"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("PostgreSQL"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	check := func() {
+		t.Helper()
+		save, ok := tt.Find(locales.CommonSave())
+		if !ok {
+			t.Fatalf("save button missing: %q", tt.Texts())
+		}
+		if save.Y < 0 || save.Y+save.H > 800 {
+			t.Fatalf("save button outside window: y=%v h=%v", save.Y, save.H)
+		}
+	}
+	check()
+	if err := tt.Click(locales.ConnFormSSLSection()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	check()
 }

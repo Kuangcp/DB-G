@@ -18,6 +18,7 @@ type connFormState struct {
 	ShowPass    bool // 密码框是否显示明文
 	DB          string
 	Params      string
+	TLSOpen     bool   // TLS 配置区是否展开；新建/编辑时默认折叠
 	TLS         bool   // 启用 SSL/TLS（除 sqlite 外的数据源）
 	TLSCA       string // 自定义 CA 证书路径
 	TLSInsecure bool   // 跳过证书校验

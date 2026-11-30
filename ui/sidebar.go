@@ -569,6 +569,7 @@ func (a *root) openConnEdit(p app.ConnProfile) {
 		a.connForm.Port = strconv.Itoa(p.Port)
 	}
 	a.connForm.Params = p.Params
+	a.connForm.TLSOpen = false
 	a.connForm.TLS, a.connForm.TLSCA, a.connForm.TLSInsecure = p.TLS, p.TLSCA, p.TLSInsecure
 	a.connForm.Timeout = ""
 	if p.QueryTimeout > 0 {
@@ -689,7 +690,7 @@ func (a *root) consoleRow(c *ui.Context, rec app.ConsoleRecord, isOpen bool, dep
 // 连接弹窗的固定尺寸：切换数据源时表单行数不同，面板却不变，窗口不会一弹一弹。
 const (
 	connFormWidth  = 840
-	connFormHeight = 600
+	connFormHeight = 680
 )
 
 func (a *root) connModal(c *ui.Context) {
@@ -749,14 +750,7 @@ func (a *root) connModal(c *ui.Context) {
 					}
 					// TLS 是通用的：MySQL/PostgreSQL/rqlite 用开关；ClickHouse 的 https
 					// 协议本身就隐含 TLS，所以只保留 CA / 跳过校验。
-					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-						if len(meta.Protocols) == 0 {
-							ui.Checkbox(c, &a.connForm.TLS, locales.ConnFormSSL()).Tooltip(locales.ConnFormSSLTip())
-						}
-						ui.Checkbox(c, &a.connForm.TLSInsecure, locales.ConnFormSSLInsecure()).Tooltip(locales.ConnFormSSLInsecureTip())
-						ui.Spacer(c)
-					})
-					ui.TextInput(c, &a.connForm.TLSCA).Placeholder(locales.ConnFormSSLCAPlaceholder()).Radius(radius)
+					a.connTLSSection(c, radius, len(meta.Protocols) == 0)
 					ui.TextInput(c, &a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Radius(radius)
 				} else {
 					ui.Row(c).Gap(6).Children(func() {
@@ -872,6 +866,55 @@ func (a *root) connModal(c *ui.Context) {
 			})
 		})
 	}).Width(connFormWidth).Height(connFormHeight)
+}
+
+// connTLSSection 是默认折叠的 TLS 配置区：折叠时只占一行，展开后才显示开关与 CA。
+func (a *root) connTLSSection(c *ui.Context, radius float32, showTLS bool) {
+	t := c.Theme()
+	header := ui.ButtonBase(c).Label(locales.ConnFormSSLSection()).Gap(6).AlignItems(ui.Center).
+		Padding(t.Space(0.75), t.Space(1)).Radius(t.Space(1)).FillWidth()
+	if header.Hovered() {
+		header.Background(t.SurfaceHover)
+	}
+	header.Children(func() {
+		ic := ui.Icon(c, iconChevronDown).FontSize(14)
+		if !a.connForm.TLSOpen {
+			ic.Rotate(-90)
+		}
+		ic.TextColor(t.TextMuted)
+		ui.Text(c, locales.ConnFormSSLSection())
+		ui.Spacer(c)
+		if !a.connForm.TLSOpen {
+			if summary := a.connTLSSummary(); summary != "" {
+				ui.Text(c, summary).FontSize(11).TextColor(t.TextMuted)
+			}
+		}
+	})
+	if header.Clicked() {
+		a.connForm.TLSOpen = !a.connForm.TLSOpen
+	}
+	if !a.connForm.TLSOpen {
+		return
+	}
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+		if showTLS {
+			ui.Checkbox(c, &a.connForm.TLS, locales.ConnFormSSL()).Tooltip(locales.ConnFormSSLTip())
+		}
+		ui.Checkbox(c, &a.connForm.TLSInsecure, locales.ConnFormSSLInsecure()).Tooltip(locales.ConnFormSSLInsecureTip())
+		ui.Spacer(c)
+	})
+	ui.TextInput(c, &a.connForm.TLSCA).Placeholder(locales.ConnFormSSLCAPlaceholder()).Radius(radius)
+}
+
+// connTLSSummary 是折叠后的简短状态，避免展开才能看出是否配置过 TLS。
+func (a *root) connTLSSummary() string {
+	switch {
+	case a.connForm.TLS:
+		return locales.ConnFormSSLEnabled()
+	case a.connForm.TLSCA != "" || a.connForm.TLSInsecure:
+		return locales.ConnFormSSLConfigured()
+	}
+	return ""
 }
 
 // connPasswordInput 是连接密码框：眼睛按钮叠在输入框内部右侧，
@@ -1281,6 +1324,7 @@ func (a *root) openNewConnForm(folderID string) {
 	a.connForm.User, a.connForm.Pass, a.connForm.DB = "", "", ""
 	a.connForm.ShowPass = false
 	a.connForm.Params, a.connForm.Timeout, a.connProto = "", "", 0
+	a.connForm.TLSOpen = false
 	a.connForm.TLS, a.connForm.TLSCA, a.connForm.TLSInsecure = false, "", false
 	a.connForm.Guard = false
 	a.connForm.AIStrict = false

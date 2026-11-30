@@ -1532,6 +1532,36 @@ func (msgs Messages) ConnFormSSL() string {
 	return Catalog.Format(msgs.locale, "connFormSSL", nil)
 }
 
+// ConnFormSSLSection says "TLS / SSL"
+// in the language the app shows.
+func ConnFormSSLSection() string { return In(i18n.Locale()).ConnFormSSLSection() }
+
+// ConnFormSSLSection says "TLS / SSL"
+// in the language of msgs.
+func (msgs Messages) ConnFormSSLSection() string {
+	return Catalog.Format(msgs.locale, "connFormSSLSection", nil)
+}
+
+// ConnFormSSLEnabled says "Enabled"
+// in the language the app shows.
+func ConnFormSSLEnabled() string { return In(i18n.Locale()).ConnFormSSLEnabled() }
+
+// ConnFormSSLEnabled says "Enabled"
+// in the language of msgs.
+func (msgs Messages) ConnFormSSLEnabled() string {
+	return Catalog.Format(msgs.locale, "connFormSSLEnabled", nil)
+}
+
+// ConnFormSSLConfigured says "Configured"
+// in the language the app shows.
+func ConnFormSSLConfigured() string { return In(i18n.Locale()).ConnFormSSLConfigured() }
+
+// ConnFormSSLConfigured says "Configured"
+// in the language of msgs.
+func (msgs Messages) ConnFormSSLConfigured() string {
+	return Catalog.Format(msgs.locale, "connFormSSLConfigured", nil)
+}
+
 // ConnFormSSLTip says "Encrypt the connection. A custom CA replaces the system trust store."
 // in the language the app shows.
 func ConnFormSSLTip() string { return In(i18n.Locale()).ConnFormSSLTip() }
