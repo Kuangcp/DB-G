@@ -28,6 +28,30 @@ func TestConfigDirSplitsDevAndRelease(t *testing.T) {
 	}
 }
 
+func TestConfigDirOverride(t *testing.T) {
+	t.Cleanup(func() { _ = SetConfigDir("") })
+	dir := filepath.Join(t.TempDir(), "fresh-data")
+	if err := SetConfigDir(dir); err != nil {
+		t.Fatal(err)
+	}
+	abs, _ := filepath.Abs(dir)
+	if !ConfigDirOverridden() {
+		t.Fatal("override flag not set")
+	}
+	if got := AppConfigDir(); got != abs {
+		t.Fatalf("override dir = %q want %q", got, abs)
+	}
+	if got := DefaultStorePath(); got != filepath.Join(abs, "connections.json") {
+		t.Fatalf("override store = %q", got)
+	}
+	if got := DefaultLogDir(); got != filepath.Join(abs, "logs") {
+		t.Fatalf("override logs = %q", got)
+	}
+	if err := SetConfigDir(""); err != nil || configDirOverride != "" || ConfigDirOverridden() {
+		t.Fatalf("reset override: %q %v", configDirOverride, err)
+	}
+}
+
 func TestVersionDropsVPrefix(t *testing.T) {
 	old := buildVersion
 	t.Cleanup(func() { buildVersion = old })

@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"flag"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"log"
 	"os"
@@ -73,9 +74,13 @@ func main() {
 	showVersion := flag.Bool("version", false, "打印版本号后退出")
 	perfUI := flag.Bool("perf-ui", false, "跑真实窗口渲染压测后退出（需要图形环境）")
 	perfDuration := flag.Duration("perf-duration", 15*time.Second, "perf-ui 的测量时长（不含 2 秒预热）")
+	configPath := flag.String("config-path", "", "使用指定的数据目录（连接、控制台、历史、日志等）")
 	var openFiles stringList
 	flag.Var(&openFiles, "o", "打开 SQL 文件（等价于拖入窗口，可重复）")
 	flag.Parse()
+	if err := app.SetConfigDir(*configPath); err != nil {
+		log.Fatalf("--config-path: %v", err)
+	}
 	if *showVersion {
 		fmt.Println(app.DisplayName, app.Version())
 		return
@@ -89,6 +94,13 @@ func main() {
 	// 开发构建用独立的应用名，避免和正式安装版共用单实例锁/IPC。
 	if !app.ReleaseBuild() {
 		mygo.App.SetName("db-g.dev")
+	}
+	// 自定义数据目录时再按目录派生应用名：同一目录仍共享单实例，
+	// 但可以同时开一个默认目录实例和一个全新数据目录实例做调试。
+	if app.ConfigDirOverridden() {
+		h := fnv.New32a()
+		_, _ = h.Write([]byte(app.AppConfigDir()))
+		mygo.App.SetName(fmt.Sprintf("%s.debug-%08x", mygo.App.Name(), h.Sum32()))
 	}
 	// 已有实例时把本次命令行交给它，由它打开 SQL；本进程直接退出。
 	if !mygo.App.RequestSingleInstanceLock() {
