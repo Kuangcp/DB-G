@@ -15,6 +15,10 @@ RELEASE_LDFLAGS := -s -w -X db-g/app.buildVersion=$(VERSION) -X db-g/app.release
 run:
 	CGO_ENABLED=0 $(GO) run -ldflags "$(DEV_LDFLAGS)" .
 
+runTmp:
+	CGO_ENABLED=0 $(GO) run -ldflags "$(DEV_LDFLAGS)" . --config-path "$(D)"
+
+
 # 分发物就是这个静态二进制，不做 AppImage/Deb/安装器
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build $(RELEASE_FLAGS) -ldflags "$(RELEASE_LDFLAGS)"
