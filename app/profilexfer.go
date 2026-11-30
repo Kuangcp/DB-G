@@ -25,10 +25,11 @@ import (
 var bundleMagic = [8]byte{'D', 'B', 'G', 'P', 'R', 'O', 'F', 0}
 
 const (
-	bundleVersion byte = 1
-	bundleSaltLen      = 16
-	bundleIter         = 600_000
-	bundleKeyLen       = 32
+	bundleVersion    byte = 2
+	bundleMinVersion byte = 1
+	bundleSaltLen         = 16
+	bundleIter            = 600_000
+	bundleKeyLen          = 32
 )
 
 // BundleFileName 返回按导出时刻命名的 DB-G 文件名，例如 20261129_001346.dbg。
@@ -36,22 +37,36 @@ func BundleFileName(t time.Time) string {
 	return t.Format("20060102_150405") + ".dbg"
 }
 
-// ProfileBundle 是连接档案导出文件里的明文内容。
+// ProfileBundle 是连接档案导出文件里的明文内容；Folders 保留完整侧栏树。
 type ProfileBundle struct {
 	Version    int           `json:"version"`
 	ExportedAt int64         `json:"exportedAt"`
+	Folders    []ConnFolder  `json:"folders,omitempty"`
 	Conns      []ConnProfile `json:"conns"`
 }
 
-// ExportProfiles 用口令加密全部连接档案（含密码）写成二进制 .dbg 文件；文件 0600。
-func ExportProfiles(path string, conns []ConnProfile, passphrase string) (int, error) {
+// ProfileImport 是一次导入的落地计划：文件夹父级在前，连接仍带导出时的 FolderID，
+// 由 UI 在创建文件夹时建立旧 ID → 新 ID 的映射。
+type ProfileImport struct {
+	Folders []ConnFolder
+	Conns   []ConnProfile
+	Skipped int
+}
+
+// ExportProfiles 用口令加密全部连接档案与文件夹树（含密码）写成二进制 .dbg 文件；文件 0600。
+func ExportProfiles(path string, conns []ConnProfile, folders []ConnFolder, passphrase string) (int, error) {
 	if passphrase == "" {
 		return 0, errors.New(locales.BundlePassEmpty())
 	}
-	out := ProfileBundle{Version: 1, ExportedAt: time.Now().UnixMilli()}
+	folderIDs := make(map[string]bool, len(folders))
+	for _, f := range folders {
+		folderIDs[f.ID] = true
+	}
+	out := ProfileBundle{Version: int(bundleVersion), ExportedAt: time.Now().UnixMilli(), Folders: folders}
 	for _, c := range conns {
-		// 文件夹不随档案导出；导入后统一落在根级，避免指向不存在的文件夹。
-		c.FolderID = ""
+		if c.FolderID != "" && !folderIDs[c.FolderID] {
+			c.FolderID = ""
+		}
 		out.Conns = append(out.Conns, c)
 	}
 	plain, err := json.Marshal(out)
@@ -114,7 +129,7 @@ func parseBundle(data []byte, passphrase string) ([]byte, error) {
 		return nil, errors.New(locales.BundleInvalid())
 	}
 	version := data[len(bundleMagic)]
-	if version != bundleVersion {
+	if version < bundleMinVersion || version > bundleVersion {
 		return nil, errors.New(locales.BundleVersion(int(version)))
 	}
 	header := data[:headLen]
@@ -148,24 +163,29 @@ func profileKey(p ConnProfile) string {
 	return fmt.Sprintf("%s|%s|%d|%s|%s|%s|%s", p.Kind, p.Host, p.Port, p.User, p.Database, p.Path, p.Name)
 }
 
-// ImportProfiles 用口令解密 DB-G 文件，返回需要新增的连接与跳过的重复条数。
-// 去重：与 existing（或文件内前一条）关键字段完全相同的跳过；导入的 id 若与
-// existing 冲突则重新生成。
-func ImportProfiles(path string, existing []ConnProfile, passphrase string) ([]ConnProfile, int, error) {
+// ImportProfiles 用口令解密 DB-G 文件，返回文件夹树与需要新增的连接。
+// 去重：与 existing（或文件内前一条）关键字段完全相同的连接跳过；导入的 id 若与
+// existing 冲突则重新生成。文件夹按父级在前排序，连接保留导出时的 FolderID。
+func ImportProfiles(path string, existing []ConnProfile, passphrase string) (ProfileImport, error) {
 	if passphrase == "" {
-		return nil, 0, errors.New(locales.BundlePassEmpty())
+		return ProfileImport{}, errors.New(locales.BundlePassEmpty())
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, 0, err
+		return ProfileImport{}, err
 	}
 	plain, err := parseBundle(data, passphrase)
 	if err != nil {
-		return nil, 0, err
+		return ProfileImport{}, err
 	}
 	var bundle ProfileBundle
 	if err := json.Unmarshal(plain, &bundle); err != nil {
-		return nil, 0, errors.New(locales.BundleInvalid())
+		return ProfileImport{}, errors.New(locales.BundleInvalid())
+	}
+	folders := orderedFolders(bundle.Folders)
+	folderIDs := make(map[string]bool, len(folders))
+	for _, f := range folders {
+		folderIDs[f.ID] = true
 	}
 	known := map[string]bool{}
 	for _, p := range existing {
@@ -175,24 +195,64 @@ func ImportProfiles(path string, existing []ConnProfile, passphrase string) ([]C
 	for _, p := range existing {
 		ids[p.ID] = true
 	}
-	var out []ConnProfile
-	skipped := 0
+	out := ProfileImport{Folders: folders}
 	for _, p := range bundle.Conns {
 		key := profileKey(p)
 		if known[key] {
-			skipped++
+			out.Skipped++
 			continue
 		}
 		known[key] = true
 		if p.ID == "" || ids[p.ID] {
 			id, err := genID()
 			if err != nil {
-				return nil, 0, err
+				return ProfileImport{}, err
 			}
 			p.ID = id
 		}
 		ids[p.ID] = true
-		out = append(out, p)
+		if p.FolderID != "" && !folderIDs[p.FolderID] {
+			p.FolderID = ""
+		}
+		out.Conns = append(out.Conns, p)
 	}
-	return out, skipped, nil
+	return out, nil
+}
+
+// orderedFolders 按父级在前返回文件夹，保留同层原有顺序；未知父级或环回落到根级。
+func orderedFolders(folders []ConnFolder) []ConnFolder {
+	byParent := make(map[string][]ConnFolder, len(folders))
+	ids := make(map[string]bool, len(folders))
+	for _, f := range folders {
+		ids[f.ID] = true
+	}
+	for _, f := range folders {
+		if f.ParentID != "" && !ids[f.ParentID] {
+			f.ParentID = ""
+		}
+		byParent[f.ParentID] = append(byParent[f.ParentID], f)
+	}
+	out := make([]ConnFolder, 0, len(folders))
+	seen := make(map[string]bool, len(folders))
+	var walk func(string)
+	walk = func(parent string) {
+		for _, f := range byParent[parent] {
+			if seen[f.ID] {
+				continue
+			}
+			seen[f.ID] = true
+			out = append(out, f)
+			walk(f.ID)
+		}
+	}
+	walk("")
+	for _, f := range folders {
+		if seen[f.ID] {
+			continue
+		}
+		f.ParentID = ""
+		out = append(out, f)
+		seen[f.ID] = true
+	}
+	return out
 }

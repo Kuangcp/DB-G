@@ -11,9 +11,9 @@ import (
 	"db-g/locales"
 )
 
-// exportProfilesTo 只把连接档案加密写到文件，不读 root；list 由 UI 线程传入。
-func exportProfilesTo(path string, list []app.ConnProfile, passphrase string) (int, error) {
-	n, err := app.ExportProfiles(path, list, passphrase)
+// exportProfilesTo 只把连接档案与文件夹树加密写到文件，不读 root；数据由 UI 线程传入。
+func exportProfilesTo(path string, list []app.ConnProfile, folders []app.ConnFolder, passphrase string) (int, error) {
+	n, err := app.ExportProfiles(path, list, folders, passphrase)
 	if err == nil {
 		app.LogInfo("export", "profiles", "path", path, "count", n)
 	}
@@ -21,14 +21,13 @@ func exportProfilesTo(path string, list []app.ConnProfile, passphrase string) (i
 }
 
 // importProfilesFrom 只解密文件并去重，不碰 root；existing 由 UI 线程传入。
-// skipped 是与已有数据源（或文件内重复）相同的条数。
-func importProfilesFrom(path string, existing []app.ConnProfile, passphrase string) ([]app.ConnProfile, int, error) {
-	added, skipped, err := app.ImportProfiles(path, existing, passphrase)
+func importProfilesFrom(path string, existing []app.ConnProfile, passphrase string) (app.ProfileImport, error) {
+	imp, err := app.ImportProfiles(path, existing, passphrase)
 	if err != nil {
 		app.LogWarn("import", "profiles failed", "path", path, "err", err.Error())
-		return nil, 0, err
+		return app.ProfileImport{}, err
 	}
-	return added, skipped, nil
+	return imp, nil
 }
 
 // settingsDialogParent 优先用设置窗口作为文件对话框的父窗口：设置页发起的
@@ -48,13 +47,42 @@ func (a *root) refocusSettings() {
 	}
 }
 
-// applyImportedProfiles 在 UI 线程把导入结果写进连接库并刷新对象树。
-func (a *root) applyImportedProfiles(added []app.ConnProfile) int {
+// applyImportedProfiles 在 UI 线程重建文件夹树并写进连接库，最后刷新对象树。
+// 同路径文件夹合并到已有文件夹，连接按旧 ID → 新 ID 重新指向；找不到的回到根级。
+func (a *root) applyImportedProfiles(imp app.ProfileImport) int {
 	if a.store == nil {
 		return 0
 	}
+	idMap := make(map[string]string, len(imp.Folders))
+	folders := 0
+	for _, f := range imp.Folders {
+		parent := ""
+		if f.ParentID != "" {
+			if id, ok := idMap[f.ParentID]; ok {
+				parent = id
+			}
+		}
+		if existing, ok := a.store.FolderByName(parent, f.Name); ok {
+			idMap[f.ID] = existing.ID
+			continue
+		}
+		nf, err := a.store.AddFolder(f.Name, parent)
+		if err != nil {
+			app.LogWarn("import", "add folder failed", "name", f.Name, "err", err.Error())
+			continue
+		}
+		idMap[f.ID] = nf.ID
+		folders++
+	}
 	n := 0
-	for _, p := range added {
+	for _, p := range imp.Conns {
+		if p.FolderID != "" {
+			if id, ok := idMap[p.FolderID]; ok {
+				p.FolderID = id
+			} else {
+				p.FolderID = ""
+			}
+		}
 		if err := a.store.Add(p); err != nil {
 			app.LogWarn("import", "add failed", "name", p.Name, "err", err.Error())
 			continue
@@ -62,7 +90,7 @@ func (a *root) applyImportedProfiles(added []app.ConnProfile) int {
 		n++
 	}
 	a.reloadTree()
-	app.LogInfo("import", "profiles", "count", n)
+	app.LogInfo("import", "profiles", "count", n, "folders", folders)
 	return n
 }
 
@@ -120,6 +148,7 @@ func (a *root) confirmBundleExport(passphrase string) {
 		return
 	}
 	list := a.store.List()
+	folders := a.store.Folders()
 	go func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Parent:      win,
@@ -131,7 +160,7 @@ func (a *root) confirmBundleExport(passphrase string) {
 			a.safeUpdate(win, func() { a.refocusSettings() })
 			return
 		}
-		n, err := exportProfilesTo(path, list, passphrase)
+		n, err := exportProfilesTo(path, list, folders, passphrase)
 		a.safeUpdate(win, func() {
 			if err != nil {
 				a.reportSettingsResult("profiles", locales.ProfileExportFailed(err.Error()), true)
@@ -151,17 +180,17 @@ func (a *root) confirmBundleImport(path, passphrase string) {
 	}
 	existing := a.store.List()
 	go func() {
-		added, skipped, err := importProfilesFrom(path, existing, passphrase)
+		imp, err := importProfilesFrom(path, existing, passphrase)
 		a.safeUpdate(win, func() {
 			if err != nil {
 				a.reportSettingsResult("profiles", locales.ProfileImportFailed(err.Error()), true)
 				a.refocusSettings()
 				return
 			}
-			n := a.applyImportedProfiles(added)
+			n := a.applyImportedProfiles(imp)
 			msg := locales.ProfileImported(n)
-			if skipped > 0 {
-				msg = locales.ProfileImportedSkipped(n, skipped)
+			if imp.Skipped > 0 {
+				msg = locales.ProfileImportedSkipped(n, imp.Skipped)
 			}
 			a.reportSettingsResult("profiles", msg, false)
 			a.refocusSettings()
@@ -196,18 +225,23 @@ func (a *root) bundlePassModal(c *ui.Context) {
 	m := ui.Modal(c, &a.modal.BundleOpen, func() {
 		ui.Text(c, title).Bold()
 		ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted)
-		passwordField(c, &a.modal.BundlePass, &a.modal.BundleShow, controlRadius(c), locales.BundlePassPlaceholder(), locales.BundlePassLabel()).
-			AutoFocus().
-			OnTextKey(func(k ui.TextKey) bool {
-				if k.Key == ui.KeyEnter && k.Mods == 0 {
-					submit()
-					return true
-				}
-				return false
-			})
+		// 标题与描述之后留白，再把口令框放回正常单行高度。
+		ui.Box(c).Height(t.Space(3))
+		ui.Box(c).Height(t.Space(8)).Children(func() {
+			passwordField(c, &a.modal.BundlePass, &a.modal.BundleShow, controlRadius(c), locales.BundlePassPlaceholder(), locales.BundlePassLabel()).
+				AutoFocus().
+				OnTextKey(func(k ui.TextKey) bool {
+					if k.Key == ui.KeyEnter && k.Mods == 0 {
+						submit()
+						return true
+					}
+					return false
+				})
+		})
 		if a.modal.BundleErr != "" {
 			ui.Text(c, a.modal.BundleErr).FontSize(11).TextColor(t.Danger).SingleLine()
 		}
+		ui.Spacer(c)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if ui.Button(c, locales.CommonCancel()).Clicked() {
 				a.modal.BundleOpen = false

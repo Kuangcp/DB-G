@@ -535,11 +535,11 @@ func TestFolderOrphanRefsNormalized(t *testing.T) {
 	}
 }
 
-func TestExportProfilesStripsFolderID(t *testing.T) {
+func TestExportProfilesKeepsFolderStructure(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "export.dbg")
 	if _, err := ExportProfiles(path, []ConnProfile{{
 		Name: "x", Kind: "sqlite", Path: "x.db", FolderID: "f1",
-	}}, "pw"); err != nil {
+	}}, []ConnFolder{{ID: "f1", Name: "生产"}, {ID: "f2", Name: "订单", ParentID: "f1"}}, "pw"); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(path)
@@ -554,8 +554,11 @@ func TestExportProfilesStripsFolderID(t *testing.T) {
 	if err := json.Unmarshal(plain, &bundle); err != nil {
 		t.Fatal(err)
 	}
-	if len(bundle.Conns) != 1 || bundle.Conns[0].FolderID != "" {
-		t.Fatalf("folder id must not be exported: %+v", bundle.Conns)
+	if len(bundle.Conns) != 1 || bundle.Conns[0].FolderID != "f1" {
+		t.Fatalf("connection folder must be exported: %+v", bundle.Conns)
+	}
+	if len(bundle.Folders) != 2 || bundle.Folders[1].ParentID != "f1" {
+		t.Fatalf("folder tree must be exported: %+v", bundle.Folders)
 	}
 }
 

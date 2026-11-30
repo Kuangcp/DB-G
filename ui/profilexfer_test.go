@@ -23,22 +23,22 @@ func TestImportProfilesWorkDoesNotTouchUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := app.ConnProfile{Name: "导入库", Kind: "sqlite", Path: dbPath}
-	if _, err := app.ExportProfiles(src, []app.ConnProfile{want}, "pw"); err != nil {
+	if _, err := app.ExportProfiles(src, []app.ConnProfile{want}, nil, "pw"); err != nil {
 		t.Fatal(err)
 	}
 
-	added, skipped, err := importProfilesFrom(src, a.store.List(), "pw")
+	imp, err := importProfilesFrom(src, a.store.List(), "pw")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(a.tree.Data) == 0 {
 		t.Fatal("parsing profiles must not clear the object tree")
 	}
-	if len(added) != 1 || skipped != 0 {
-		t.Fatalf("added = %d skipped = %d", len(added), skipped)
+	if len(imp.Conns) != 1 || imp.Skipped != 0 {
+		t.Fatalf("added = %d skipped = %d", len(imp.Conns), imp.Skipped)
 	}
 
-	if n := a.applyImportedProfiles(added); n != 1 {
+	if n := a.applyImportedProfiles(imp); n != 1 {
 		t.Fatalf("applied = %d", n)
 	}
 	if len(a.tree.Data) != 0 {
@@ -122,6 +122,13 @@ func TestSettingsBundlePassphrasePrompt(t *testing.T) {
 	if _, ok := tt.Find(locales.BundleExportAction()); !ok {
 		t.Fatalf("导出口令弹窗缺失: %v", tt.Texts())
 	}
+	pass, ok := tt.Find(locales.BundlePassLabel())
+	if !ok {
+		t.Fatalf("口令输入框缺失: %v", tt.Texts())
+	}
+	if pass.H > 40 {
+		t.Fatalf("口令输入框过高: h=%v", pass.H)
+	}
 	// 空口令不放行，弹窗留在原地。
 	if err := tt.Click(locales.BundleExportAction()); err != nil {
 		t.Fatalf("%v: %v", err, tt.Texts())
@@ -140,5 +147,44 @@ func TestSettingsBundlePassphrasePrompt(t *testing.T) {
 	tt.Frame()
 	if tt.HasText(locales.BundleExportAction()) {
 		t.Fatalf("口令确认后弹窗应关闭: %v", tt.Texts())
+	}
+}
+
+func TestApplyImportedProfilesRestoresTree(t *testing.T) {
+	a := newConsoleRoot(t)
+	existing, err := a.store.AddFolder("生产", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(t.TempDir(), "tree.db")
+	if err := os.WriteFile(dbPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	imp := app.ProfileImport{
+		Folders: []app.ConnFolder{
+			{ID: "old-root", Name: "生产"},
+			{ID: "old-child", Name: "订单", ParentID: "old-root"},
+		},
+		Conns: []app.ConnProfile{{Name: "订单库", Kind: "sqlite", Path: dbPath, FolderID: "old-child"}},
+	}
+	if n := a.applyImportedProfiles(imp); n != 1 {
+		t.Fatalf("applied = %d", n)
+	}
+	folders := a.store.Folders()
+	if len(folders) != 2 {
+		t.Fatalf("folders = %+v", folders)
+	}
+	var child app.ConnFolder
+	for _, f := range folders {
+		if f.Name == "订单" {
+			child = f
+		}
+	}
+	if child.ID == "" || child.ParentID != existing.ID {
+		t.Fatalf("child not under existing root: %+v", child)
+	}
+	conns := a.store.List()
+	if len(conns) != 1 || conns[0].FolderID != child.ID {
+		t.Fatalf("connection folder not remapped: %+v", conns)
 	}
 }

@@ -27,6 +27,18 @@ func (s *ConnStore) folderNameTakenLocked(parentID, name, skipID string) bool {
 	return false
 }
 
+// FolderByName 按父级与名称查找文件夹；导入时用来合并同路径文件夹。
+func (s *ConnStore) FolderByName(parentID, name string) (ConnFolder, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, f := range s.folders {
+		if f.ParentID == parentID && f.Name == name {
+			return f, true
+		}
+	}
+	return ConnFolder{}, false
+}
+
 // CollapsedFolders 返回持久化的收起文件夹 ID 副本。
 func (s *ConnStore) CollapsedFolders() []string {
 	s.mu.Lock()
