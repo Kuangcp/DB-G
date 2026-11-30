@@ -41,6 +41,7 @@
   "tabPanelEmpty": "没有匹配的控制台",
   "tabExtWarnTooltip": "外部文件已修改或缺失，自动保存已暂停",
   "tabMenuClose": "关闭",
+  "tabMenuCloseAll": "关闭全部",
   "tabMenuReload": "重新加载",
   "consoleReloadTitle": "重新加载控制台？",
   "consoleReloadBody": "控制台有未保存的修改，从磁盘重新加载会丢弃这些修改。",

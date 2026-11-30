@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -579,5 +580,74 @@ func TestConsoleReloadCleanWithoutConfirm(t *testing.T) {
 	}
 	if got := a.code.Text(); got != "SELECT 88;\n" {
 		t.Fatalf("应从磁盘重新加载: %q", got)
+	}
+}
+
+func TestCloseAllConsolesSavesAndCloses(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "本地")
+	m := a.consoleMgr()
+	first, err := m.Create(prof.ID, "一")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := m.Create(prof.ID, "二")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.activateConsole(second.ID)
+	a.setActiveText("SELECT 2\n")
+	a.syncActiveBuffer()
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt.Frame()
+	if err := tt.RightClick("本地 / 一"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem(locales.TabMenuCloseAll()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if open := m.Open(); len(open) != 0 {
+		t.Fatalf("close all left consoles open: %v", open)
+	}
+	data, err := os.ReadFile(second.FilePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "SELECT 2\n" {
+		t.Fatalf("active console not saved before close: %q", data)
+	}
+	if _, err := os.Stat(first.FilePath); err != nil {
+		t.Fatalf("first console file missing: %v", err)
+	}
+	if a.tabs.ActiveConsole != "" {
+		t.Fatalf("active console should be clear: %q", a.tabs.ActiveConsole)
+	}
+}
+
+func TestCloseAllStopsOnExternalConflict(t *testing.T) {
+	a, prof, path := externalRoot(t, "SELECT 1\n")
+	extID := a.tabs.ActiveConsole
+	if _, err := a.consoleMgr().Create(prof.ID, "其他"); err != nil {
+		t.Fatal(err)
+	}
+	a.activateConsole(extID)
+	a.setActiveText("local edit\n")
+	a.syncActiveBuffer()
+	if err := os.WriteFile(path, []byte("outside edit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.pollExternalFiles(true)
+	before := len(a.consoleMgr().Open())
+	a.closeAllConsoles()
+	if got := len(a.consoleMgr().Open()); got != before {
+		t.Fatalf("conflict must stop closing all: before=%d after=%d", before, got)
+	}
+	if !a.external.ResolveOpen {
+		t.Fatal("conflict must open the resolve dialog")
+	}
+	a.drainDeferred()
+	if a.tabs.ActiveConsole != extID {
+		t.Fatalf("conflict console not activated: %q", a.tabs.ActiveConsole)
 	}
 }

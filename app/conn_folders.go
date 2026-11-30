@@ -27,6 +27,40 @@ func (s *ConnStore) folderNameTakenLocked(parentID, name, skipID string) bool {
 	return false
 }
 
+// CollapsedFolders 返回持久化的收起文件夹 ID 副本。
+func (s *ConnStore) CollapsedFolders() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, len(s.collapsedFolders))
+	copy(out, s.collapsedFolders)
+	return out
+}
+
+// SetFolderCollapsed 持久化文件夹的展开/收起状态；未知文件夹忽略。
+func (s *ConnStore) SetFolderCollapsed(id string, collapsed bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if id == "" || s.folderIndexLocked(id) < 0 {
+		return nil
+	}
+	idx := slices.Index(s.collapsedFolders, id)
+	if collapsed == (idx >= 0) {
+		return nil
+	}
+	prev := s.snapshot()
+	if collapsed {
+		s.collapsedFolders = append(s.collapsedFolders, id)
+		slices.Sort(s.collapsedFolders)
+	} else {
+		s.collapsedFolders = slices.Delete(s.collapsedFolders, idx, idx+1)
+	}
+	if err := s.save(); err != nil {
+		s.restore(prev)
+		return err
+	}
+	return nil
+}
+
 // Add 校验并新增连接；ID 为空时自动生成。
 func (s *ConnStore) AddFolder(name, parentID string) (ConnFolder, error) {
 	name = strings.TrimSpace(name)
@@ -101,6 +135,7 @@ func (s *ConnStore) DeleteFolder(id string) error {
 		}
 	}
 	s.folders = append(s.folders[:idx], s.folders[idx+1:]...)
+	s.collapsedFolders = slices.DeleteFunc(s.collapsedFolders, func(v string) bool { return v == id })
 	if err := s.save(); err != nil {
 		s.restore(prev)
 		return err

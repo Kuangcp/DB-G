@@ -237,6 +237,9 @@ func newRootWithStore(storePath string) *root {
 		r.ai.Warn = warn
 	}
 	r.store = app.LoadStore(storePath)
+	for _, id := range r.store.CollapsedFolders() {
+		r.tree.FolderCollapsed[id] = true
+	}
 	r.tree.MetaCache = app.NewMetaCache(paths.MetaDir())
 	r.history = app.OpenHistory(paths.HistoryDir())
 	if err := r.history.MigrateLegacy(filepath.Join(filepath.Dir(storePath), "history.jsonl")); err != nil {

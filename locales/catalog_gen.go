@@ -444,6 +444,16 @@ func (msgs Messages) TabMenuClose() string {
 	return Catalog.Format(msgs.locale, "tabMenuClose", nil)
 }
 
+// TabMenuCloseAll says "Close All"
+// in the language the app shows.
+func TabMenuCloseAll() string { return In(i18n.Locale()).TabMenuCloseAll() }
+
+// TabMenuCloseAll says "Close All"
+// in the language of msgs.
+func (msgs Messages) TabMenuCloseAll() string {
+	return Catalog.Format(msgs.locale, "tabMenuCloseAll", nil)
+}
+
 // TabMenuReload says "Reload from Disk"
 // in the language the app shows.
 func TabMenuReload() string { return In(i18n.Locale()).TabMenuReload() }

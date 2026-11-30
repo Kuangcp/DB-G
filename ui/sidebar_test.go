@@ -1475,3 +1475,25 @@ func TestConnFormSaveButtonStaysInsideWindow(t *testing.T) {
 	tt.Frame()
 	check()
 }
+
+func TestSidebarFolderCollapsePersists(t *testing.T) {
+	storePath := filepath.Join(t.TempDir(), "connections.json")
+	a := newRootWithStore(storePath)
+	f, err := a.store.AddFolder("生产", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.toggleFolder(f.ID)
+	if got := a.store.CollapsedFolders(); len(got) != 1 || got[0] != f.ID {
+		t.Fatalf("collapse not saved: %v", got)
+	}
+	b := newRootWithStore(storePath)
+	if !b.tree.FolderCollapsed[f.ID] {
+		t.Fatal("collapse state not restored after reload")
+	}
+	b.toggleFolder(f.ID)
+	c := newRootWithStore(storePath)
+	if c.tree.FolderCollapsed[f.ID] {
+		t.Fatal("expand state not restored after reload")
+	}
+}

@@ -41,6 +41,7 @@
   "tabPanelEmpty": "No consoles match",
   "tabExtWarnTooltip": "The external file changed or is missing; autosave is paused",
   "tabMenuClose": "Close",
+  "tabMenuCloseAll": "Close All",
   "tabMenuReload": "Reload from Disk",
   "consoleReloadTitle": "Reload console?",
   "consoleReloadBody": "This console has unsaved changes. Reloading from disk will discard them.",

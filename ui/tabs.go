@@ -606,6 +606,9 @@ func (a *root) consoleTabMenu(btn ui.Element, rec app.ConsoleRecord) {
 		if menu.Item(locales.TabMenuClose()).Chosen() {
 			a.deferCloseConsole(rec.ID)
 		}
+		if menu.Item(locales.TabMenuCloseAll()).Chosen() {
+			a.deferCloseAllConsoles()
+		}
 		if menu.Item(locales.TabMenuRename()).Chosen() {
 			a.openModal("rename", rec.ID, rec.Name)
 		}
@@ -826,6 +829,49 @@ func (a *root) activeTabKey() string {
 		return viewerRuntimeID(a.tabs.ActiveViewer)
 	}
 	return a.tabs.ActiveConsole
+}
+
+// deferCloseAllConsoles 安排下一帧关闭当前工作区的全部控制台。
+func (a *root) deferCloseAllConsoles() {
+	a.deferUI(func() { a.closeAllConsoles() })
+}
+
+// closeAllConsoles 先保存再关闭全部控制台；任一外部文件冲突/缺失且本地有改动时
+// 一个都不关，激活并打开它的处理弹窗，等用户手动选择。
+func (a *root) closeAllConsoles() {
+	m := a.consoleMgr()
+	if m == nil {
+		return
+	}
+	if err := a.flushActive(); err != nil {
+		a.toastError(locales.TabCloseFailed(err.Error()))
+		return
+	}
+	a.pollExternalFiles(true)
+	open := m.Open()
+	for _, rec := range open {
+		if a.externalHasLocalChanges(rec.ID) {
+			a.deferActivateConsole(rec.ID, "")
+			a.external.ResolveOpen = true
+			a.external.Msg = locales.TabExtUnresolved()
+			return
+		}
+	}
+	for _, rec := range open {
+		if err := m.Flush(rec.ID); err != nil {
+			a.toastError(locales.TabCloseFailed(err.Error()))
+			return
+		}
+	}
+	for _, rec := range open {
+		if err := m.CloseConsole(rec.ID); err != nil {
+			a.toastError(locales.TabCloseFailed(err.Error()))
+			app.LogWarn("console", "close all failed", "id", rec.ID, "err", err.Error())
+			return
+		}
+	}
+	app.LogInfo("console", "close all", "count", len(open))
+	a.afterActiveRemoved()
 }
 
 // closeConsole 把控制台移出当前工作区（文件与元数据保留）。

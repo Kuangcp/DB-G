@@ -107,6 +107,7 @@ type ConsoleRecord struct {
 type storeFile struct {
 	Conns             []ConnProfile     `json:"conns"`
 	Folders           []ConnFolder      `json:"folders,omitempty"`
+	CollapsedFolders  []string          `json:"collapsedFolders,omitempty"`
 	ActiveID          string            `json:"activeID"`
 	Consoles          []ConsoleRecord   `json:"consoles"`
 	Workspaces        []WorkspaceRecord `json:"workspaces"`
@@ -131,6 +132,7 @@ type ConnStore struct {
 	vault             *Vault
 	conns             []ConnProfile
 	folders           []ConnFolder
+	collapsedFolders  []string
 	activeID          string
 	consoles          []ConsoleRecord
 	workspaces        []WorkspaceRecord
@@ -173,6 +175,7 @@ func LoadStore(path string) *ConnStore {
 		s.conns[i].Tags = NormalizeTags(s.conns[i].Tags)
 	}
 	s.folders = file.Folders
+	s.collapsedFolders = file.CollapsedFolders
 	s.activeID = file.ActiveID
 	s.consoles = file.Consoles
 	s.workspaces = file.Workspaces
@@ -235,11 +238,22 @@ func (s *ConnStore) Folders() []ConnFolder {
 }
 
 // normalizeFoldersLocked 修正损坏或手改过的文件夹引用：未知父级、父子环、
-// 连接指向不存在的文件夹，一律回到根级。日志记一条，便于排查。
+// 连接指向不存在的文件夹，一律回到根级；折叠状态里未知的文件夹也丢掉。
 func (s *ConnStore) normalizeFoldersLocked() {
 	byID := make(map[string]int, len(s.folders))
 	for i := range s.folders {
 		byID[s.folders[i].ID] = i
+	}
+	if len(s.collapsedFolders) > 0 {
+		seen := make(map[string]bool, len(s.collapsedFolders))
+		kept := s.collapsedFolders[:0]
+		for _, id := range s.collapsedFolders {
+			if _, ok := byID[id]; ok && !seen[id] {
+				seen[id] = true
+				kept = append(kept, id)
+			}
+		}
+		s.collapsedFolders = kept
 	}
 	changed := false
 	for i := range s.folders {
@@ -303,6 +317,7 @@ func (s *ConnStore) save() error {
 	data, err := json.MarshalIndent(storeFile{
 		Conns:             conns,
 		Folders:           s.folders,
+		CollapsedFolders:  s.collapsedFolders,
 		ActiveID:          s.activeID,
 		Consoles:          s.consoles,
 		Workspaces:        s.workspaces,
@@ -327,6 +342,7 @@ func (s *ConnStore) save() error {
 type storeState struct {
 	conns             []ConnProfile
 	folders           []ConnFolder
+	collapsedFolders  []string
 	consoles          []ConsoleRecord
 	workspaces        []WorkspaceRecord
 	activeID          string
@@ -337,6 +353,7 @@ func (s *ConnStore) snapshot() storeState {
 	return storeState{
 		conns:             slices.Clone(s.conns),
 		folders:           slices.Clone(s.folders),
+		collapsedFolders:  slices.Clone(s.collapsedFolders),
 		consoles:          slices.Clone(s.consoles),
 		workspaces:        slices.Clone(s.workspaces),
 		activeID:          s.activeID,
@@ -347,6 +364,7 @@ func (s *ConnStore) snapshot() storeState {
 func (s *ConnStore) restore(st storeState) {
 	s.conns, s.consoles, s.workspaces = st.conns, st.consoles, st.workspaces
 	s.folders = st.folders
+	s.collapsedFolders = st.collapsedFolders
 	s.activeID, s.activeWorkspaceID = st.activeID, st.activeWorkspaceID
 }
 

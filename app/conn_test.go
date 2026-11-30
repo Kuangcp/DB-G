@@ -765,3 +765,39 @@ func TestStoreNormalizesTags(t *testing.T) {
 		t.Fatalf("third tag = %+v", got[2])
 	}
 }
+
+func TestFolderCollapsedRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "connections.json")
+	s := LoadStore(path)
+	root, err := s.AddFolder("生产", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := s.AddFolder("订单", root.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetFolderCollapsed(root.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetFolderCollapsed(child.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadStore(path).CollapsedFolders(); len(got) != 2 {
+		t.Fatalf("collapsed folders after reload = %v", got)
+	}
+	if err := s.SetFolderCollapsed(root.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	got := LoadStore(path).CollapsedFolders()
+	if len(got) != 1 || got[0] != child.ID {
+		t.Fatalf("expanded root not persisted: %v", got)
+	}
+	if err := s.DeleteFolder(child.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadStore(path).CollapsedFolders(); len(got) != 0 {
+		t.Fatalf("deleted folder left collapse state: %v", got)
+	}
+}

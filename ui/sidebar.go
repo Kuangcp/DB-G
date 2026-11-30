@@ -427,7 +427,7 @@ func (a *root) applyTreeDrop(drag treeDrag, targetKind, targetID string, spot dr
 		return
 	}
 	if spot == dropInto && targetKind == "folder" {
-		delete(a.tree.FolderCollapsed, targetID) // 移入后展开，结果立即可见
+		a.setFolderCollapsed(targetID, false) // 移入后展开，结果立即可见
 	}
 	app.LogInfo("conn", "tree moved", "kind", drag.kind, "id", drag.id, "parent", parent, "before", before)
 }
@@ -495,10 +495,28 @@ func (a *root) folderRow(c *ui.Context, f app.ConnFolder, depth int, idx *connTr
 }
 
 func (a *root) toggleFolder(id string) {
+	// 对象搜索时所有文件夹强制展开，点击不应改动持久化的折叠状态。
+	if a.objSearchActive() {
+		return
+	}
+	a.setFolderCollapsed(id, !a.tree.FolderCollapsed[id])
+}
+
+// setFolderCollapsed 同步内存折叠状态并落盘；文件夹可能刚被删，存储层会忽略未知 ID。
+func (a *root) setFolderCollapsed(id string, collapsed bool) {
 	if a.tree.FolderCollapsed == nil {
 		a.tree.FolderCollapsed = map[string]bool{}
 	}
-	a.tree.FolderCollapsed[id] = !a.tree.FolderCollapsed[id]
+	if collapsed {
+		a.tree.FolderCollapsed[id] = true
+	} else {
+		delete(a.tree.FolderCollapsed, id)
+	}
+	if a.store != nil {
+		if err := a.store.SetFolderCollapsed(id, collapsed); err != nil {
+			app.LogWarn("conn", "save folder collapse failed", "id", id, "collapsed", collapsed, "err", err.Error())
+		}
+	}
 }
 
 func (a *root) connRow(c *ui.Context, p app.ConnProfile, depth int, idx *connTreeIndex) {
@@ -1438,7 +1456,7 @@ func (a *root) saveFolderModal() {
 			a.modal.FolderErr = locales.FolderCreateFailed(err.Error())
 			return
 		}
-		delete(a.tree.FolderCollapsed, a.modal.FolderTarget) // 父级展开，新文件夹可见
+		a.setFolderCollapsed(a.modal.FolderTarget, false) // 父级展开，新文件夹可见
 		app.LogInfo("conn", "folder added", "id", f.ID, "name", f.Name, "parent", f.ParentID)
 	case "rename":
 		if err := a.store.RenameFolder(a.modal.FolderTarget, name); err != nil {
