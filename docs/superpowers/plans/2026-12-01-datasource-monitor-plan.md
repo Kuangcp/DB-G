@@ -619,7 +619,7 @@ Commit: `feat: 实现 ClickHouse 监控快照与查询终止`
   func (s *session) MonitorSnapshot(ctx context.Context) (*engine.MonitorSnapshot, error) // 两者
   ```
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 rqlite（用合成 JSON，参考 `/status` 的 `build/node/runtime` 字段）：
 
@@ -676,12 +676,12 @@ func TestSQLiteMonitorSnapshot(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `CGO_ENABLED=0 go1.27 test ./driver/rqlite ./driver/sqlite -run 'TestRqliteMonitorMetadata|TestSQLiteMonitorMetadata|TestParseRqliteStatus|TestSQLiteMonitorSnapshot' -v`
 Expected: 编译失败。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 - rqlite：`s.remote.client.Status(ctx)` 取原始 JSON，解析能识别的字段（`build.version`、`node.start_time`、`node.uptime`、`runtime.num_goroutine`、`runtime.version`）；
   `Version` / `Uptime` / `Extra` / `Raw`；不填 `Connections` / `Queries` / `Memory`；不实现 `QueryKiller`。
@@ -689,12 +689,12 @@ Expected: 编译失败。
   不填连接、查询、CPU、内存；不实现 `QueryKiller`。
 - 两者 `Monitor: true`。
 
-- [ ] **Step 4: 运行测试，确认通过**
+- [x] **Step 4: 运行测试，确认通过**
 
 Run: `CGO_ENABLED=0 go1.27 test ./driver/rqlite ./driver/sqlite -run 'TestRqliteMonitorMetadata|TestSQLiteMonitorMetadata|TestParseRqliteStatus|TestSQLiteMonitorSnapshot' -v`
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 Commit: `feat: 添加 rqlite 与 SQLite 降级监控面板`
 

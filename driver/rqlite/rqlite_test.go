@@ -28,6 +28,8 @@ func fakeNode(t *testing.T, results []string) *httptest.Server {
 		switch r.URL.Path {
 		case "/status":
 			w.Header().Set("X-Rqlite-Version", "v10.8.1")
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprint(w, `{"build":{"version":"10.8.1","branch":"master","commit":"abc"},"node":{"start_time":"2026-12-01T10:00:00Z","uptime":"2h"},"runtime":{"num_goroutine":17,"version":"go1.27"}}`)
 		case "/db/request":
 			if _, ok := r.URL.Query()["blob_array"]; !ok {
 				t.Errorf("blob_array must be requested")
