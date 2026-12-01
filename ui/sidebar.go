@@ -1329,8 +1329,9 @@ func (a *root) saveConnForm() {
 		a.connForm.Err = err.Error()
 		return
 	}
+	var added app.ConnProfile
 	if a.connForm.ID == "" {
-		err = a.store.Add(p)
+		added, err = a.store.AddProfile(p)
 	} else {
 		old, had := a.store.Get(a.connForm.ID)
 		err = a.store.Update(p)
@@ -1352,6 +1353,25 @@ func (a *root) saveConnForm() {
 	}
 	a.connForm.Open = false
 	a.resetConnTest()
+	if added.ID != "" {
+		a.connectAsync(added, nil)
+		a.openDefaultConsole(added.ID)
+	}
+}
+
+// openDefaultConsole 给刚新建的数据源建一个控制台并激活，省去用户手动新建；
+// 该数据源已有控制台时不再重复创建。复制/导入走各自的落盘路径，不经过这里。
+func (a *root) openDefaultConsole(connID string) {
+	m := a.consoleMgr()
+	if m == nil || len(m.ConsolesOf(connID)) > 0 {
+		return
+	}
+	rec, err := m.Create(connID, "")
+	if err != nil {
+		a.reportBackgroundError(locales.ConsoleCreateFailed(err.Error()))
+		return
+	}
+	a.deferActivateConsole(rec.ID, "")
 }
 
 func (a *root) browsePath() {

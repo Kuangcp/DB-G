@@ -86,6 +86,62 @@ func TestSidebarCreateConnFlow(t *testing.T) {
 	}
 }
 
+func TestSidebarCreateConnOpensDefaultConsole(t *testing.T) {
+	path := seedConnFile(t)
+	a := newSidebarRoot(t)
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt.Frame()
+	if err := tt.Click("新建连接"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	a.connForm.Name = "本地库"
+	a.connForm.Path = path
+	tt.Frame()
+	if err := tt.Click("保存"); err != nil {
+		t.Fatal(err)
+	}
+	// 建控制台与激活都排在下一帧。
+	tt.Frame()
+
+	conns := a.store.List()
+	if len(conns) != 1 {
+		t.Fatalf("store: %+v", conns)
+	}
+	recs := a.store.ListConsoles(conns[0].ID)
+	if len(recs) != 1 {
+		t.Fatalf("new connection must get one default console, got %+v", recs)
+	}
+	if a.tabs.ActiveConsole != recs[0].ID {
+		t.Fatalf("default console must be active: active=%q want=%q", a.tabs.ActiveConsole, recs[0].ID)
+	}
+	if !a.connected(conns[0].ID) {
+		t.Fatal("new connection must be opened automatically")
+	}
+
+	// 编辑已有连接不能再多建控制台。
+	a.openConnEdit(conns[0])
+	a.saveConnForm()
+	if got := len(a.store.ListConsoles(conns[0].ID)); got != 1 {
+		t.Fatalf("editing connection must not add consoles, got %d", got)
+	}
+
+	// 复制连接不套用默认控制台逻辑。
+	a.duplicateConn(conns[0])
+	list := a.store.List()
+	if len(list) != 2 {
+		t.Fatalf("duplicate failed: %+v", list)
+	}
+	for _, p := range list {
+		if p.ID == conns[0].ID {
+			continue
+		}
+		if got := len(a.store.ListConsoles(p.ID)); got != 0 {
+			t.Fatalf("duplicated connection must not get a console, got %d", got)
+		}
+	}
+}
+
 func TestSidebarCreateConnValidation(t *testing.T) {
 	a := newSidebarRoot(t)
 	tt := ui.NewTester(rootView(a), 1400, 800)

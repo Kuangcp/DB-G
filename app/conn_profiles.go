@@ -39,34 +39,41 @@ func validateProfile(p ConnProfile) error {
 
 // folderIndexLocked 返回文件夹下标；不存在为 -1。调用方需持有锁。
 func (s *ConnStore) Add(p ConnProfile) error {
+	_, err := s.AddProfile(p)
+	return err
+}
+
+// AddProfile 与 Add 相同，并返回写入后的档案（含自动生成的 ID），
+// 供需要立刻引用新连接的调用方使用。
+func (s *ConnStore) AddProfile(p ConnProfile) (ConnProfile, error) {
 	p.Tags = NormalizeTags(p.Tags)
 	if err := validateProfile(p); err != nil {
-		return err
+		return ConnProfile{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if p.FolderID != "" && s.folderIndexLocked(p.FolderID) < 0 {
-		return errors.New(locales.AppConnFolderMissing(p.FolderID))
+		return ConnProfile{}, errors.New(locales.AppConnFolderMissing(p.FolderID))
 	}
 	if p.ID == "" {
 		id, err := genID()
 		if err != nil {
-			return err
+			return ConnProfile{}, err
 		}
 		p.ID = id
 	}
 	for _, e := range s.conns {
 		if e.ID == p.ID {
-			return errors.New(locales.AppConnIDExists(p.ID))
+			return ConnProfile{}, errors.New(locales.AppConnIDExists(p.ID))
 		}
 	}
 	prev := s.snapshot()
 	s.conns = append(s.conns, p)
 	if err := s.save(); err != nil {
 		s.restore(prev)
-		return err
+		return ConnProfile{}, err
 	}
-	return nil
+	return p, nil
 }
 
 // Update 按 ID 更新连接（校验同 Add）；换了文件夹时移到该文件夹末尾。
