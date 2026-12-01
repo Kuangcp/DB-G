@@ -55,7 +55,7 @@ func (f *schemaFakeSession) ColumnsIn(_ context.Context, schema, table string) (
 	return f.columns[schema][table], nil
 }
 
-func (f *schemaFakeSession) ObjectDDLIn(_ context.Context, schema string, _ engine.ObjectKind, _ string) (string, error) {
+func (f *schemaFakeSession) ObjectDDLIn(_ context.Context, schema string, _ engine.DBObject) (string, error) {
 	f.ddlSchema = schema
 	return "CREATE TABLE " + schema + ".t (id INT)", nil
 }

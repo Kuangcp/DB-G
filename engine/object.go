@@ -1,21 +1,70 @@
 package engine
 
-import "context"
+import (
+	"context"
+	"strconv"
+)
 
 // ObjectKind 是对象树中的条目类型。
+//
+// 新值只能追加在末尾：元数据缓存 meta/<connID>.json 用整数作为 JSON key，
+// 重排会让旧缓存把对象读成另一种类型。
 type ObjectKind int
 
 const (
 	ObjectTable ObjectKind = iota
 	ObjectView
 	ObjectIndex
+	ObjectTrigger
+	ObjectFunction
+	ObjectProcedure
+	ObjectSequence
+	ObjectEvent
+	ObjectMaterializedView
+	ObjectDictionary
 )
+
+// String 返回稳定的类型键，供树分组键、标签页 id 与缓存使用。
+func (k ObjectKind) String() string {
+	switch k {
+	case ObjectTable:
+		return "table"
+	case ObjectView:
+		return "view"
+	case ObjectIndex:
+		return "index"
+	case ObjectTrigger:
+		return "trigger"
+	case ObjectFunction:
+		return "function"
+	case ObjectProcedure:
+		return "procedure"
+	case ObjectSequence:
+		return "sequence"
+	case ObjectEvent:
+		return "event"
+	case ObjectMaterializedView:
+		return "materialized-view"
+	case ObjectDictionary:
+		return "dictionary"
+	default:
+		return "object-" + strconv.Itoa(int(k))
+	}
+}
 
 // DBObject 是对象树枚举出的一个条目。
 type DBObject struct {
-	Kind   ObjectKind
-	Name   string
-	Schema string // 多 schema 数据源的非默认 schema；空 = 默认/无 schema
+	Kind      ObjectKind
+	Name      string
+	Schema    string // 多 schema 数据源的非默认 schema；空 = 默认/无 schema
+	Owner     string // 所属表（触发器、索引）；没有所属关系时为空
+	Signature string // 例程参数签名（PostgreSQL 重载函数/过程）；没有重载概念时为空
+}
+
+// ObjectType 声明某种数据源支持的一种对象类型及其能力。
+type ObjectType struct {
+	Kind ObjectKind
+	DDL  bool // 该类型对象能否取 DDL
 }
 
 // SchemaObjectLister 是可选能力接口：按 schema/库枚举对象。

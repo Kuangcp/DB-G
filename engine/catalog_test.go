@@ -17,7 +17,7 @@ func (scopedStub) ObjectsIn(context.Context, string, ObjectKind) ([]DBObject, er
 func (scopedStub) IndexesIn(context.Context, string, string) ([]Index, error) {
 	return []Index{{Name: "si"}}, nil
 }
-func (scopedStub) ObjectDDLIn(context.Context, string, ObjectKind, string) (string, error) {
+func (scopedStub) ObjectDDLIn(context.Context, string, DBObject) (string, error) {
 	return "scoped ddl", nil
 }
 func (scopedStub) ObjectStatsIn(context.Context, string, ObjectKind, string) (*ObjectStats, error) {
@@ -37,7 +37,7 @@ func TestCatalogResolution(t *testing.T) {
 	if err != nil || objs[0].Schema != "x" {
 		t.Fatalf("objects = %+v %v", objs, err)
 	}
-	if ddl, err := ObjectDDLOf(ctx, scopedStub{}, "x", ObjectTable, "t"); err != nil || ddl != "scoped ddl" {
+	if ddl, err := ObjectDDLOf(ctx, scopedStub{}, "x", DBObject{Kind: ObjectTable, Name: "t"}); err != nil || ddl != "scoped ddl" {
 		t.Fatalf("ddl = %q %v", ddl, err)
 	}
 }

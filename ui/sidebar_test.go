@@ -259,8 +259,17 @@ func (f treeFakeSession) Caps() engine.Capabilities  { return engine.CapObjects 
 func (f treeFakeSession) RunStatement(context.Context, string) (*engine.QueryResult, error) {
 	return &engine.QueryResult{}, nil
 }
-func (f treeFakeSession) ObjectsIn(context.Context, string, engine.ObjectKind) ([]engine.DBObject, error) {
-	return f.objs, f.err
+func (f treeFakeSession) ObjectsIn(_ context.Context, _ string, kind engine.ObjectKind) ([]engine.DBObject, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	var out []engine.DBObject
+	for _, o := range f.objs {
+		if o.Kind == kind {
+			out = append(out, o)
+		}
+	}
+	return out, nil
 }
 
 func TestObjectTreeRendersLeaves(t *testing.T) {

@@ -33,9 +33,9 @@ func IndexesOf(ctx context.Context, sess Session, schema, table string) ([]Index
 }
 
 // ObjectDDLOf 取对象 DDL：优先 schema 感知实现。
-func ObjectDDLOf(ctx context.Context, sess Session, schema string, kind ObjectKind, name string) (string, error) {
+func ObjectDDLOf(ctx context.Context, sess Session, schema string, obj DBObject) (string, error) {
 	if l, ok := sess.(SchemaObjectDDLer); ok {
-		return l.ObjectDDLIn(ctx, schema, kind, name)
+		return l.ObjectDDLIn(ctx, schema, obj)
 	}
 	return "", ErrUnsupported
 }

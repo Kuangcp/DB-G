@@ -15,6 +15,7 @@ type DriverMeta struct {
 	NoDatabase      bool           // 只有一个库的数据源（rqlite）不在连接弹窗显示库名
 	CountExpr       string         // 统计总行数用的表达式；空 = COUNT(*)
 	QuoteIdent      func(string) string
+	ObjectTypes     []ObjectType // 对象树支持的类型与 DDL 能力；空 = 内置默认（表/视图/索引）
 }
 
 // Normalized 返回填好默认值的元数据副本。
@@ -27,6 +28,13 @@ func (m DriverMeta) Normalized() DriverMeta {
 	}
 	if m.QuoteIdent == nil {
 		m.QuoteIdent = func(s string) string { return `"` + s + `"` }
+	}
+	if len(m.ObjectTypes) == 0 {
+		m.ObjectTypes = []ObjectType{
+			{Kind: ObjectTable, DDL: true},
+			{Kind: ObjectView, DDL: true},
+			{Kind: ObjectIndex},
+		}
 	}
 	return m
 }

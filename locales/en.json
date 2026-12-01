@@ -724,6 +724,7 @@
   "objectKindTable": "Table",
   "objectKindView": "View",
   "objectKindIndex": "Index",
+  "objectKindTrigger": "Trigger",
   "connTestCanceled": "Test canceled",
   "connTestRunning": "Testing…",
   "connTestFailed": "Failed: {err}",

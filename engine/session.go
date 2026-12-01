@@ -114,8 +114,9 @@ type Transactional interface {
 
 // SchemaObjectDDLer 是可选能力接口：按对象所在 schema/库取 DDL。
 // 多 schema 数据源用它，避免把其他库的对象拿到当前库去查。
+// 传 DBObject 而不是裸名字：PG 的触发器按表重名、例程支持重载，都需要 owner/signature 定位。
 type SchemaObjectDDLer interface {
-	ObjectDDLIn(ctx context.Context, schema string, kind ObjectKind, name string) (string, error)
+	ObjectDDLIn(ctx context.Context, schema string, obj DBObject) (string, error)
 }
 
 // ExplainOptions 控制执行计划的生成方式。

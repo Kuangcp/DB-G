@@ -27,6 +27,11 @@ func init() {
 		DefaultProtocol: "native", Protocols: []string{"native", "http", "https"},
 		ProtocolPorts: map[string]int{"native": 9000, "http": 8123, "https": 8443},
 		CountExpr:     "count()", QuoteIdent: engine.QuoteIdentFunc("clickhouse"),
+		ObjectTypes: []engine.ObjectType{
+			{Kind: engine.ObjectTable, DDL: true},
+			{Kind: engine.ObjectView, DDL: true},
+			{Kind: engine.ObjectIndex},
+		},
 	}, openSession)
 }
 
@@ -455,19 +460,20 @@ func (s *session) ObjectsIn(ctx context.Context, database string, kind engine.Ob
 // ObjectDDL 用 SHOW CREATE TABLE 取建表语句。
 
 // ObjectDDLIn 按库取 DDL。
-func (s *session) ObjectDDLIn(ctx context.Context, schema string, kind engine.ObjectKind, name string) (string, error) {
+func (s *session) ObjectDDLIn(ctx context.Context, schema string, obj engine.DBObject) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.objectDDLLocked(ctx, schema, kind, name)
+	return s.objectDDLLocked(ctx, schema, obj)
 }
 
-func (s *session) objectDDLLocked(ctx context.Context, schema string, kind engine.ObjectKind, name string) (string, error) {
+func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine.DBObject) (string, error) {
 	if s.db == nil {
 		return "", engine.NewUserError(engine.ErrSessionClosed, "")
 	}
-	if kind != engine.ObjectTable && kind != engine.ObjectView {
+	if obj.Kind != engine.ObjectTable && obj.Kind != engine.ObjectView {
 		return "", engine.NewUserError(engine.ErrDDLUnsupported, "")
 	}
+	name := obj.Name
 	schema, err := s.schemaLocked(ctx, schema)
 	if err != nil {
 		return "", err

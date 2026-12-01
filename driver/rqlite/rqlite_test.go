@@ -258,7 +258,7 @@ func TestIntegration(t *testing.T) {
 	if err != nil || len(fk) != 1 || fk[0].Column != "pid" || fk[0].RefTable != table {
 		t.Fatalf("fks: %+v err=%v", fk, err)
 	}
-	ddl, err := s.(engine.SchemaObjectDDLer).ObjectDDLIn(ctx, "", engine.ObjectTable, table)
+	ddl, err := s.(engine.SchemaObjectDDLer).ObjectDDLIn(ctx, "", engine.DBObject{Kind: engine.ObjectTable, Name: table})
 	if err != nil || !strings.Contains(ddl, table) {
 		t.Fatalf("ddl: %q err=%v", ddl, err)
 	}

@@ -58,6 +58,7 @@ const icons = {
   iconTable:       "table",
   iconView:        "view",
   iconIndex:       "list-ordered",
+  iconTrigger:     "zap",
   iconSidebar:      "panel-left",
   iconPanelClose:   "panel-bottom-close",
   iconMaximize:     "maximize",

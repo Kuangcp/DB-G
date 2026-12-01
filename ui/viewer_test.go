@@ -51,7 +51,7 @@ func (s *viewerFakeSession) ColumnsIn(context.Context, string, string) ([]engine
 func (s *viewerFakeSession) IndexesIn(context.Context, string, string) ([]engine.Index, error) {
 	return s.indexes, nil
 }
-func (s *viewerFakeSession) ObjectDDLIn(context.Context, string, engine.ObjectKind, string) (string, error) {
+func (s *viewerFakeSession) ObjectDDLIn(context.Context, string, engine.DBObject) (string, error) {
 	return s.ddl, s.ddlErr
 }
 func (s *viewerFakeSession) lastQuery() string {

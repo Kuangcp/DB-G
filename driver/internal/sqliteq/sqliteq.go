@@ -184,6 +184,8 @@ func objectType(kind engine.ObjectKind) (string, error) {
 		return "view", nil
 	case engine.ObjectIndex:
 		return "index", nil
+	case engine.ObjectTrigger:
+		return "trigger", nil
 	default:
 		return "", fmt.Errorf("sqlite: unknown object kind %d", kind)
 	}
@@ -216,6 +218,8 @@ func (s *Session) ObjectCounts(ctx context.Context, _ string) (map[engine.Object
 			out[engine.ObjectView] = n
 		case "index":
 			out[engine.ObjectIndex] = n
+		case "trigger":
+			out[engine.ObjectTrigger] = n
 		}
 	}
 	return out, rows.Err()
@@ -439,29 +443,32 @@ func (s *Session) Stream(ctx context.Context, query string, onColumns func([]str
 	return rows.Err()
 }
 
-// ObjectDDLIn 返回表/视图/索引的建对象语句（sqlite_master.sql）。
+// ObjectDDLIn 返回表/视图/索引/触发器的建对象语句（sqlite_master.sql）。
 // SQLite 没有 schema 概念，忽略 schema。
-func (s *Session) ObjectDDLIn(ctx context.Context, _ string, kind engine.ObjectKind, name string) (string, error) {
+func (s *Session) ObjectDDLIn(ctx context.Context, _ string, obj engine.DBObject) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.DB == nil {
 		return "", engine.NewUserError(engine.ErrSessionClosed, "")
 	}
+	name := obj.Name
 	var t string
-	switch kind {
+	switch obj.Kind {
 	case engine.ObjectTable:
 		t = "table"
 	case engine.ObjectView:
 		t = "view"
 	case engine.ObjectIndex:
 		t = "index"
+	case engine.ObjectTrigger:
+		t = "trigger"
 	default:
-		return "", fmt.Errorf("sqlite: unknown object kind %d", kind)
+		return "", fmt.Errorf("sqlite: unknown object kind %d", obj.Kind)
 	}
 	var ddl sql.NullString
 	err := s.DB.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE type = ? AND name = ?`, t, name).Scan(&ddl)
 	// Ctrl+Q 不知道对象类型时按表来问；表里没有同名对象就当成视图再找一次。
-	if errors.Is(err, sql.ErrNoRows) && kind == engine.ObjectTable {
+	if errors.Is(err, sql.ErrNoRows) && obj.Kind == engine.ObjectTable {
 		err = s.DB.QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ?`, name).Scan(&ddl)
 	}
 	if err != nil {

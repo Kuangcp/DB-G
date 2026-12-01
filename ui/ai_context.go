@@ -443,7 +443,7 @@ func (a *root) prepareAIContext(question string, snap ai.ContextSnapshot, allowD
 			}
 		}
 		for _, req := range missingDDL {
-			ddl, err := engine.ObjectDDLOf(ctx, sess, req.schema, req.kind, req.table)
+			ddl, err := engine.ObjectDDLOf(ctx, sess, req.schema, engine.DBObject{Kind: req.kind, Name: req.table, Schema: req.schema})
 			if err != nil {
 				if errors.Is(err, engine.ErrUnsupported) {
 					continue

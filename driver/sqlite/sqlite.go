@@ -19,6 +19,12 @@ func init() {
 	engine.Register("sqlite", engine.DriverMeta{
 		Order: 10, Label: "SQLite",
 		QuoteIdent: engine.QuoteIdentFunc("sqlite"),
+		ObjectTypes: []engine.ObjectType{
+			{Kind: engine.ObjectTable, DDL: true},
+			{Kind: engine.ObjectView, DDL: true},
+			{Kind: engine.ObjectIndex, DDL: true},
+			{Kind: engine.ObjectTrigger, DDL: true},
+		},
 	}, openSession)
 }
 

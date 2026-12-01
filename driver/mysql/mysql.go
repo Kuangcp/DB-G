@@ -21,6 +21,12 @@ func init() {
 	engine.Register("mysql", engine.DriverMeta{
 		Order: 20, Label: "MySQL", DefaultPort: 3306,
 		QuoteIdent: engine.QuoteIdentFunc("mysql"),
+		ObjectTypes: []engine.ObjectType{
+			{Kind: engine.ObjectTable, DDL: true},
+			{Kind: engine.ObjectView, DDL: true},
+			{Kind: engine.ObjectIndex},
+			{Kind: engine.ObjectTrigger, DDL: true},
+		},
 	}, openSession)
 }
 
@@ -365,6 +371,8 @@ func mysqlObjectQuery(kind engine.ObjectKind) (string, error) {
 		return `SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'VIEW'`, nil
 	case engine.ObjectIndex:
 		return `SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? GROUP BY INDEX_NAME`, nil
+	case engine.ObjectTrigger:
+		return `SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?`, nil
 	default:
 		return "", fmt.Errorf("mysql: unknown object kind %d", kind)
 	}
@@ -412,6 +420,12 @@ func (s *session) ObjectCounts(ctx context.Context, schema string) (map[engine.O
 		return nil, err
 	}
 	out[engine.ObjectIndex] = indexes
+	var triggers int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?`, schema).Scan(&triggers); err != nil {
+		return nil, err
+	}
+	out[engine.ObjectTrigger] = triggers
 	return out, nil
 }
 
@@ -614,13 +628,13 @@ func (s *session) Stream(ctx context.Context, query string, onColumns func([]str
 // ObjectDDL 返回表/视图的建对象语句（SHOW CREATE）；索引不支持。
 
 // ObjectDDLIn 按库取 DDL：对象树跨库时不会被当前库带偏。
-func (s *session) ObjectDDLIn(ctx context.Context, schema string, kind engine.ObjectKind, name string) (string, error) {
+func (s *session) ObjectDDLIn(ctx context.Context, schema string, obj engine.DBObject) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.objectDDLLocked(ctx, schema, kind, name)
+	return s.objectDDLLocked(ctx, schema, obj)
 }
 
-func (s *session) objectDDLLocked(ctx context.Context, schema string, kind engine.ObjectKind, name string) (string, error) {
+func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine.DBObject) (string, error) {
 	if s.db == nil {
 		return "", engine.NewUserError(engine.ErrSessionClosed, "")
 	}
@@ -628,13 +642,16 @@ func (s *session) objectDDLLocked(ctx context.Context, schema string, kind engin
 	if err != nil {
 		return "", err
 	}
+	name := obj.Name
 	quoted := quoteIdent(schema) + "." + quoteIdent(name)
 	var q string
-	switch kind {
+	switch obj.Kind {
 	case engine.ObjectTable:
 		q = "SHOW CREATE TABLE " + quoted
 	case engine.ObjectView:
 		q = "SHOW CREATE VIEW " + quoted
+	case engine.ObjectTrigger:
+		q = "SHOW CREATE TRIGGER " + quoted
 	default:
 		return "", engine.NewUserError(engine.ErrDDLUnsupported, "")
 	}
@@ -663,7 +680,8 @@ func (s *session) objectDDLLocked(ctx context.Context, schema string, kind engin
 	// 不能取最后一列，否则视图会拿到 collation_connection。
 	target := -1
 	for i, c := range cols {
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(c)), "create ") {
+		label := strings.ToLower(strings.TrimSpace(c))
+		if strings.HasPrefix(label, "create ") || label == "sql original statement" {
 			target = i
 			break
 		}

@@ -427,20 +427,20 @@ func TestObjectDDL(t *testing.T) {
 	if !ok || !s.Caps().Has(engine.CapObjectDDL) {
 		t.Fatal("sqlite must provide DDL")
 	}
-	ddl, err := lister.ObjectDDLIn(ctx, "", engine.ObjectTable, "ddl_t")
+	ddl, err := lister.ObjectDDLIn(ctx, "", engine.DBObject{Kind: engine.ObjectTable, Name: "ddl_t"})
 	if err != nil || !strings.HasPrefix(strings.ToUpper(ddl), "CREATE TABLE") {
 		t.Fatalf("table ddl: %q err=%v", ddl, err)
 	}
-	ddl, err = lister.ObjectDDLIn(ctx, "", engine.ObjectView, "ddl_v")
+	ddl, err = lister.ObjectDDLIn(ctx, "", engine.DBObject{Kind: engine.ObjectView, Name: "ddl_v"})
 	if err != nil || !strings.Contains(strings.ToUpper(ddl), "CREATE VIEW") {
 		t.Fatalf("view ddl: %q err=%v", ddl, err)
 	}
 	// Ctrl+Q 不认识类型时按表来问，也要能落到视图上。
-	ddl, err = lister.ObjectDDLIn(ctx, "", engine.ObjectTable, "ddl_v")
+	ddl, err = lister.ObjectDDLIn(ctx, "", engine.DBObject{Kind: engine.ObjectTable, Name: "ddl_v"})
 	if err != nil || !strings.Contains(strings.ToUpper(ddl), "CREATE VIEW") {
 		t.Fatalf("view ddl via table kind: %q err=%v", ddl, err)
 	}
-	if _, err := lister.ObjectDDLIn(ctx, "", engine.ObjectTable, "nope"); err == nil {
+	if _, err := lister.ObjectDDLIn(ctx, "", engine.DBObject{Kind: engine.ObjectTable, Name: "nope"}); err == nil {
 		t.Fatal("missing object must error")
 	}
 }
@@ -595,5 +595,28 @@ func TestQueryReportsTimings(t *testing.T) {
 	ddl, err := s.RunStatement(ctx, "CREATE TABLE t2 (id INTEGER)")
 	if err != nil || ddl.ExecDuration <= 0 {
 		t.Fatalf("ddl timing: %+v %v", ddl, err)
+	}
+}
+
+func TestTriggerObjectsAndDDL(t *testing.T) {
+	ctx := context.Background()
+	s := newMemSession(t)
+	if _, err := s.RunStatement(ctx, `CREATE TABLE trig_t (id INTEGER PRIMARY KEY, n INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RunStatement(ctx, `CREATE TRIGGER trig_t_ai AFTER INSERT ON trig_t BEGIN UPDATE trig_t SET n = new.n + 1 WHERE id = new.id; END`); err != nil {
+		t.Fatal(err)
+	}
+	counts, err := s.(engine.ObjectCounter).ObjectCounts(ctx, "")
+	if err != nil || counts[engine.ObjectTrigger] != 1 {
+		t.Fatalf("trigger counts = %+v err=%v", counts, err)
+	}
+	objs, err := s.(engine.SchemaObjectLister).ObjectsIn(ctx, "", engine.ObjectTrigger)
+	if err != nil || len(objs) != 1 || objs[0].Name != "trig_t_ai" {
+		t.Fatalf("triggers = %+v err=%v", objs, err)
+	}
+	ddl, err := s.(engine.SchemaObjectDDLer).ObjectDDLIn(ctx, "", engine.DBObject{Kind: engine.ObjectTrigger, Name: "trig_t_ai"})
+	if err != nil || !strings.Contains(strings.ToUpper(ddl), "CREATE TRIGGER") {
+		t.Fatalf("trigger ddl = %q err=%v", ddl, err)
 	}
 }

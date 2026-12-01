@@ -619,6 +619,7 @@
   "objectKindTable": "表",
   "objectKindView": "视图",
   "objectKindIndex": "索引",
+  "objectKindTrigger": "触发器",
   "connTestCanceled": "已取消测试",
   "connTestRunning": "测试中…",
   "connTestFailed": "失败：{err}",

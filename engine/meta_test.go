@@ -2,6 +2,14 @@ package engine
 
 import "testing"
 
+func TestDriverMetaDefaultObjectTypes(t *testing.T) {
+	m := DriverMeta{}.Normalized()
+	if len(m.ObjectTypes) != 3 || m.ObjectTypes[0].Kind != ObjectTable || !m.ObjectTypes[0].DDL ||
+		m.ObjectTypes[1].Kind != ObjectView || m.ObjectTypes[2].Kind != ObjectIndex || m.ObjectTypes[2].DDL {
+		t.Fatalf("default object types = %+v", m.ObjectTypes)
+	}
+}
+
 func TestDriverMetaRegistry(t *testing.T) {
 	f := func(Profile) (Session, error) { return stubSession{}, nil }
 	Register("meta-z", DriverMeta{Order: 20, Label: "Zeta", DefaultPort: 1234, DefaultProtocol: "native", Protocols: []string{"native", "http"}, CountExpr: "count()", QuoteIdent: func(s string) string { return "`" + s + "`" }}, f)

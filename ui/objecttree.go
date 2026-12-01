@@ -16,13 +16,60 @@ import (
 	"db-g/locales"
 )
 
-var objectKinds = []struct {
+// objectKindDef 是 UI 侧的对象类型定义：文案、图标，以及该连接是否支持 DDL。
+type objectKindDef struct {
 	kind  engine.ObjectKind
 	label func() string
-}{
-	{engine.ObjectTable, locales.ObjectKindTable},
-	{engine.ObjectView, locales.ObjectKindView},
-	{engine.ObjectIndex, locales.ObjectKindIndex},
+	icon  *ui.SVG
+	ddl   bool
+}
+
+// objectKindDefs 只描述类型长什么样；某个数据源支持哪些类型由 DriverMeta.ObjectTypes 决定。
+var objectKindDefs = []objectKindDef{
+	{kind: engine.ObjectTable, label: locales.ObjectKindTable, icon: iconTable},
+	{kind: engine.ObjectView, label: locales.ObjectKindView, icon: iconView},
+	{kind: engine.ObjectIndex, label: locales.ObjectKindIndex, icon: iconIndex},
+	{kind: engine.ObjectTrigger, label: locales.ObjectKindTrigger, icon: iconTrigger},
+}
+
+func objectKindDefOf(kind engine.ObjectKind) (objectKindDef, bool) {
+	for _, d := range objectKindDefs {
+		if d.kind == kind {
+			return d, true
+		}
+	}
+	return objectKindDef{}, false
+}
+
+// objectKindsFor 返回某数据源声明支持的对象类型（含 DDL 能力），顺序沿用驱动顺序。
+func objectKindsFor(connKind string) []objectKindDef {
+	meta, ok := engine.Meta(connKind)
+	if !ok {
+		return nil
+	}
+	out := make([]objectKindDef, 0, len(meta.ObjectTypes))
+	for _, ot := range meta.ObjectTypes {
+		d, ok := objectKindDefOf(ot.Kind)
+		if !ok {
+			continue
+		}
+		d.ddl = ot.DDL
+		out = append(out, d)
+	}
+	return out
+}
+
+func objectKindSupportsDDL(connKind string, kind engine.ObjectKind) bool {
+	meta, ok := engine.Meta(connKind)
+	if !ok {
+		return false
+	}
+	for _, ot := range meta.ObjectTypes {
+		if ot.Kind == kind {
+			return ot.DDL
+		}
+	}
+	return false
 }
 
 const (
@@ -35,14 +82,7 @@ const (
 )
 
 func kindKey(k engine.ObjectKind) string {
-	switch k {
-	case engine.ObjectTable:
-		return "table"
-	case engine.ObjectView:
-		return "view"
-	default:
-		return "index"
-	}
+	return k.String()
 }
 
 // objectTreeKey 是对象缓存/计数/加载状态的键：连接 + schema（空 = 默认 schema）。
@@ -154,7 +194,7 @@ func (a *root) toggleExpandConn(p app.ConnProfile) {
 
 // loadAllObjectKinds 是驱动不支持计数/分页时的兜底：一次拉全量。
 // 只有未知驱动或测试假会话会走这里；内置驱动都实现了 ObjectCounter/PagedObjectLister。
-func (a *root) loadAllObjectKinds(sess engine.Session, schema string) (map[engine.ObjectKind][]engine.DBObject, error) {
+func (a *root) loadAllObjectKinds(p app.ConnProfile, sess engine.Session, schema string) (map[engine.ObjectKind][]engine.DBObject, error) {
 	if sess == nil {
 		return nil, nil
 	}
@@ -164,7 +204,7 @@ func (a *root) loadAllObjectKinds(sess engine.Session, schema string) (map[engin
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	data := map[engine.ObjectKind][]engine.DBObject{}
-	for _, g := range objectKinds {
+	for _, g := range objectKindsFor(p.Kind) {
 		objs, err := engine.ObjectsOf(ctx, sess, schema, g.kind)
 		if err != nil {
 			return nil, err
@@ -223,7 +263,7 @@ func (a *root) loadAllObjects(p app.ConnProfile, schema string, base string) {
 		err  error
 	)
 	a.runBackground(func() {
-		data, err = a.loadAllObjectKinds(sess, schema)
+		data, err = a.loadAllObjectKinds(p, sess, schema)
 	}, func() {
 		done(data, err)
 	})
@@ -398,7 +438,7 @@ func (a *root) loadObjectPage(p app.ConnProfile, schema string, kind engine.Obje
 // loadGroupsIn 保留为同步入口（测试/兼容）：取计数并把每个类型的第一页装好。
 func (a *root) loadGroupsIn(p app.ConnProfile, schema string) {
 	a.ensureObjectCounts(p, schema)
-	for _, g := range objectKinds {
+	for _, g := range objectKindsFor(p.Kind) {
 		a.ensureObjectPage(p, schema, g.kind)
 	}
 }
@@ -481,16 +521,28 @@ func (a *root) schemaTree(c *ui.Context, p app.ConnProfile, lister engine.Schema
 	}
 }
 
-// objectKindIcon 返回表/视图/索引分组的图标。
+// objectKindIcon 返回对象类型的图标；未知类型返回 nil。
 func objectKindIcon(k engine.ObjectKind) *ui.SVG {
-	switch k {
-	case engine.ObjectTable:
-		return iconTable
-	case engine.ObjectView:
-		return iconView
-	default:
-		return iconIndex
+	if d, ok := objectKindDefOf(k); ok {
+		return d.icon
 	}
+	return nil
+}
+
+// objectIsRelation 报告对象是否承载数据、可以打开数据视图标签。
+func objectIsRelation(k engine.ObjectKind) bool {
+	return k == engine.ObjectTable || k == engine.ObjectView
+}
+
+// objectDetail 是对象行的次要信息：触发器的所属表、例程的参数签名。
+func objectDetail(o engine.DBObject) string {
+	switch {
+	case o.Owner != "":
+		return o.Owner
+	case o.Signature != "":
+		return "(" + o.Signature + ")"
+	}
+	return ""
 }
 
 // kindGroups 渲染某个 schema（或默认 schema，schema=""）下的对象分组。
@@ -498,7 +550,16 @@ func objectKindIcon(k engine.ObjectKind) *ui.SVG {
 func (a *root) kindGroups(c *ui.Context, p app.ConnProfile, schema string, depth int) {
 	base := objectTreeKey(p.ID, schema)
 	searching := a.searchFiltersObjects(p)
-	for _, g := range objectKinds {
+	meta, ok := engine.Meta(p.Kind)
+	if !ok {
+		return
+	}
+	for _, ot := range meta.ObjectTypes {
+		g, ok := objectKindDefOf(ot.Kind)
+		if !ok {
+			continue
+		}
+		g.ddl = ot.DDL
 		label := g.label()
 		if searching {
 			n := 0
@@ -516,7 +577,7 @@ func (a *root) kindGroups(c *ui.Context, p app.ConnProfile, schema string, depth
 		}
 		open := a.groupOpen(base+"|"+kindKey(g.kind), false)
 		kind := g.kind
-		treeGroupRow(c, label, open, depth, objectKindIcon(kind), c.Theme().TextMuted, nil)
+		treeGroupRow(c, label, open, depth, g.icon, c.Theme().TextMuted, nil)
 		if !*open {
 			continue
 		}
@@ -550,9 +611,16 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 	if !searching && !a.objSearchActive() && len(objs) == 0 && (a.tree.Loading[groupKey] || a.tree.Loading[base+"|all"] || a.tree.Loading[base+"|counts"]) {
 		treeInfoRow(c, locales.TreeLoading(), depth, t.TextMuted)
 	}
+	ddl := objectKindSupportsDDL(p.Kind, kind)
 	for _, o := range objs {
 		obj := o
-		selKey := base + "|" + obj.Name
+		selKey := base + "|" + kindKey(kind) + "|" + obj.Name
+		if obj.Owner != "" {
+			selKey += "|" + obj.Owner
+		}
+		if obj.Signature != "" {
+			selKey += "|" + obj.Signature
+		}
 		leaf := treeRowBase(c, obj.Name).PaddingStart(float32(4 + depth*folderIndent))
 		if a.tree.Selected == selKey {
 			leaf.Background(t.Accent.Alpha(0.12))
@@ -560,28 +628,35 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 		leaf.Children(func() {
 			ui.Text(c, obj.Name).SingleLine()
 			ui.Spacer(c)
+			if detail := objectDetail(obj); detail != "" {
+				ui.Text(c, detail).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			}
 		})
 		if leaf.Clicked() {
 			a.tree.Selected = selKey
 			a.selConn, a.selObj, a.hasSelObj = p, obj, true
-			// Ctrl+点击表/视图直接打开现有的 DDL 弹窗；双击的第二下跳过，
-			// 避免一次双击发出两次 DDL 请求。
-			if leaf.ClickModifiers()&ui.Ctrl != 0 && !leaf.DoubleClicked() &&
-				(obj.Kind == engine.ObjectTable || obj.Kind == engine.ObjectView) {
+			// Ctrl+点击直接打开 DDL；双击的第二下跳过，避免一次双击发出两次请求。
+			if leaf.ClickModifiers()&ui.Ctrl != 0 && !leaf.DoubleClicked() && ddl {
 				a.showDDL(p, obj)
 			}
 		}
 		if leaf.DoubleClicked() {
-			a.openViewerTab(p, obj)
+			if objectIsRelation(obj.Kind) {
+				a.openViewerTab(p, obj)
+			} else if ddl {
+				a.showDDL(p, obj)
+			}
 		}
 		leaf.ContextMenu(func(m *ui.Menu) {
-			if m.Item(locales.TreePreviewData()).Chosen() {
-				a.openViewerTab(p, obj)
+			if objectIsRelation(obj.Kind) {
+				if m.Item(locales.TreePreviewData()).Chosen() {
+					a.openViewerTab(p, obj)
+				}
+				if m.Item(locales.TreeInsertPreviewSQL()).Chosen() {
+					a.previewObject(p, obj)
+				}
 			}
-			if m.Item(locales.TreeInsertPreviewSQL()).Chosen() {
-				a.previewObject(p, obj)
-			}
-			if m.Item(locales.TreeViewDDL()).Chosen() {
+			if ddl && m.Item(locales.TreeViewDDL()).Chosen() {
 				a.showDDL(p, obj)
 			}
 			if obj.Kind == engine.ObjectTable && m.Item(locales.TreeViewStats()).Chosen() {
@@ -672,7 +747,7 @@ func fetchObjectDDL(ctx context.Context, sess engine.Session, o engine.DBObject)
 	if !sess.Caps().Has(engine.CapObjectDDL) {
 		return "", false, nil
 	}
-	ddl, err := engine.ObjectDDLOf(ctx, sess, o.Schema, o.Kind, o.Name)
+	ddl, err := engine.ObjectDDLOf(ctx, sess, o.Schema, o)
 	if errors.Is(err, engine.ErrUnsupported) {
 		return "", false, nil
 	}

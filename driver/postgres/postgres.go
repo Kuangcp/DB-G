@@ -4,6 +4,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -24,6 +25,12 @@ func init() {
 	engine.Register("postgres", engine.DriverMeta{
 		Order: 30, Label: "PostgreSQL", DefaultPort: 5432,
 		QuoteIdent: engine.QuoteIdentFunc("postgres"),
+		ObjectTypes: []engine.ObjectType{
+			{Kind: engine.ObjectTable, DDL: true},
+			{Kind: engine.ObjectView, DDL: true},
+			{Kind: engine.ObjectIndex},
+			{Kind: engine.ObjectTrigger, DDL: true},
+		},
 	}, openSession)
 }
 
@@ -343,14 +350,21 @@ func (s *session) schemaLocked(ctx context.Context, schema string) (string, erro
 	return name.String, nil
 }
 
+// pgObjectQuery 统一返回 name, owner 两列；owner 只有触发器有（所属表）。
 func pgObjectQuery(kind engine.ObjectKind) (string, error) {
 	switch kind {
 	case engine.ObjectTable:
-		return `SELECT table_name FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE'`, nil
+		return `SELECT table_name, '' FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE'`, nil
 	case engine.ObjectView:
-		return `SELECT table_name FROM information_schema.views WHERE table_schema = $1`, nil
+		return `SELECT table_name, '' FROM information_schema.views WHERE table_schema = $1`, nil
 	case engine.ObjectIndex:
-		return `SELECT indexname FROM pg_indexes WHERE schemaname = $1`, nil
+		return `SELECT indexname, '' FROM pg_indexes WHERE schemaname = $1`, nil
+	case engine.ObjectTrigger:
+		return `SELECT t.tgname, c.relname
+FROM pg_trigger t
+JOIN pg_class c ON c.oid = t.tgrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = $1 AND NOT t.tgisinternal`, nil
 	default:
 		return "", fmt.Errorf("postgres: unknown object kind %d", kind)
 	}
@@ -398,6 +412,15 @@ func (s *session) ObjectCounts(ctx context.Context, schema string) (map[engine.O
 		return nil, err
 	}
 	out[engine.ObjectIndex] = indexes
+	var triggers int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT count(*) FROM pg_trigger t
+		 JOIN pg_class c ON c.oid = t.tgrelid
+		 JOIN pg_namespace n ON n.oid = c.relnamespace
+		 WHERE n.nspname = $1 AND NOT t.tgisinternal`, schema).Scan(&triggers); err != nil {
+		return nil, err
+	}
+	out[engine.ObjectTrigger] = triggers
 	return out, nil
 }
 
@@ -416,7 +439,7 @@ func (s *session) ObjectsPage(ctx context.Context, schema string, kind engine.Ob
 	if err != nil {
 		return nil, err
 	}
-	q += ` ORDER BY 1`
+	q += ` ORDER BY 1, 2`
 	args := []any{schema}
 	if limit > 0 {
 		if offset < 0 {
@@ -432,16 +455,16 @@ func (s *session) ObjectsPage(ctx context.Context, schema string, kind engine.Ob
 	defer rows.Close()
 	var out []engine.DBObject
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var name, owner string
+		if err := rows.Scan(&name, &owner); err != nil {
 			return nil, err
 		}
-		out = append(out, engine.DBObject{Kind: kind, Name: name, Schema: schema})
+		out = append(out, engine.DBObject{Kind: kind, Name: name, Schema: schema, Owner: owner})
 	}
 	return out, rows.Err()
 }
 
-// ObjectsIn 列出某 schema 的表/视图/索引。
+// ObjectsIn 列出某 schema 的表/视图/索引/触发器。
 func (s *session) ObjectsIn(ctx context.Context, schema string, kind engine.ObjectKind) ([]engine.DBObject, error) {
 	return s.ObjectsPage(ctx, schema, kind, 0, 0)
 }
@@ -463,19 +486,41 @@ func (s *session) currentSchema(ctx context.Context) (string, error) {
 // ObjectDDL 尽力拼出建表语句（列/类型/非空/默认/主键）；视图用 pg_get_viewdef。
 
 // ObjectDDLIn 按 schema 取 DDL：对象树跨 schema 时不会拿当前 schema 去查。
-func (s *session) ObjectDDLIn(ctx context.Context, schema string, kind engine.ObjectKind, name string) (string, error) {
+func (s *session) ObjectDDLIn(ctx context.Context, schema string, obj engine.DBObject) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.objectDDLLocked(ctx, schema, kind, name)
+	return s.objectDDLLocked(ctx, schema, obj)
 }
 
-func (s *session) objectDDLLocked(ctx context.Context, schema string, kind engine.ObjectKind, name string) (string, error) {
+func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine.DBObject) (string, error) {
 	if s.db == nil {
 		return "", engine.NewUserError(engine.ErrSessionClosed, "")
 	}
 	schema, err := s.schemaLocked(ctx, schema)
 	if err != nil {
 		return "", err
+	}
+	kind, name := obj.Kind, obj.Name
+	if kind == engine.ObjectTrigger {
+		args := []any{schema, name}
+		q := `SELECT pg_get_triggerdef(t.oid)
+FROM pg_trigger t
+JOIN pg_class c ON c.oid = t.tgrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = $1 AND t.tgname = $2 AND NOT t.tgisinternal`
+		if obj.Owner != "" {
+			q += ` AND c.relname = $3`
+			args = append(args, obj.Owner)
+		}
+		q += ` LIMIT 1`
+		var def string
+		if err := s.db.QueryRowContext(ctx, q, args...).Scan(&def); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return "", engine.NewUserError(engine.ErrDDLNotFound, name)
+			}
+			return "", err
+		}
+		return strings.TrimRight(def, "; \t\n") + ";", nil
 	}
 	// Ctrl+Q 不知道对象类型时按表来问；名字其实是视图就切到视图分支，
 	// 否则会用 information_schema.columns 拼出一个假的 CREATE TABLE。

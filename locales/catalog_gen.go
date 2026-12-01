@@ -6240,6 +6240,16 @@ func (msgs Messages) ObjectKindIndex() string {
 	return Catalog.Format(msgs.locale, "objectKindIndex", nil)
 }
 
+// ObjectKindTrigger says "Trigger"
+// in the language the app shows.
+func ObjectKindTrigger() string { return In(i18n.Locale()).ObjectKindTrigger() }
+
+// ObjectKindTrigger says "Trigger"
+// in the language of msgs.
+func (msgs Messages) ObjectKindTrigger() string {
+	return Catalog.Format(msgs.locale, "objectKindTrigger", nil)
+}
+
 // ConnTestCanceled says "Test canceled"
 // in the language the app shows.
 func ConnTestCanceled() string { return In(i18n.Locale()).ConnTestCanceled() }
