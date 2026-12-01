@@ -43,6 +43,14 @@ func (a *root) dispatchKeys(c *ui.Context) {
 
 // runKeyAction 执行一个窗口级动作。
 func (a *root) runKeyAction(c *ui.Context, id string) {
+	if a.monitorActive() {
+		switch id {
+		case "nextConsole", "commandPalette", "cancelSelection":
+			// 通用动作，继续往下走。
+		default:
+			return // 监控标签里不执行控制台/编辑器动作
+		}
+	}
 	if a.viewerActive() {
 		switch id {
 		case "exec":

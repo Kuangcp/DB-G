@@ -304,6 +304,36 @@ func (msgs Messages) TabNoWorkspace() string {
 	return Catalog.Format(msgs.locale, "tabNoWorkspace", nil)
 }
 
+// MonitorMenuOpen says "Monitor"
+// in the language the app shows.
+func MonitorMenuOpen() string { return In(i18n.Locale()).MonitorMenuOpen() }
+
+// MonitorMenuOpen says "Monitor"
+// in the language of msgs.
+func (msgs Messages) MonitorMenuOpen() string {
+	return Catalog.Format(msgs.locale, "monitorMenuOpen", nil)
+}
+
+// MonitorTabTitle says "Monitor"
+// in the language the app shows.
+func MonitorTabTitle() string { return In(i18n.Locale()).MonitorTabTitle() }
+
+// MonitorTabTitle says "Monitor"
+// in the language of msgs.
+func (msgs Messages) MonitorTabTitle() string {
+	return Catalog.Format(msgs.locale, "monitorTabTitle", nil)
+}
+
+// MonitorTabTooltip says "{conn} · Monitor"
+// in the language the app shows.
+func MonitorTabTooltip(conn string) string { return In(i18n.Locale()).MonitorTabTooltip(conn) }
+
+// MonitorTabTooltip says "{conn} · Monitor"
+// in the language of msgs.
+func (msgs Messages) MonitorTabTooltip(conn string) string {
+	return Catalog.Format(msgs.locale, "monitorTabTooltip", map[string]any{"conn": conn})
+}
+
 // TabEmptyHint says "Create or open a console under a datasource on the left"
 // in the language the app shows.
 func TabEmptyHint() string { return In(i18n.Locale()).TabEmptyHint() }

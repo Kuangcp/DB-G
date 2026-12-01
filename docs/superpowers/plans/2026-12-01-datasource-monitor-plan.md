@@ -791,7 +791,7 @@ Commit: `ui: 收敛活动标签种类判断`
   func (a *root) monitorPane(c *ui.Context) // 本任务占位
   ```
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `ui/monitor_test.go`（用 `newConsoleRoot` + `seedConsoleConn`；不需要真实连接）：
 
@@ -849,12 +849,12 @@ func TestCleanupRemovedConnClosesMonitor(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `CGO_ENABLED=0 go1.27 test ./ui -run 'TestMonitorMenuOpensTab|TestOpenMonitorTab|TestCloseActiveMonitor|TestCleanupRemovedConnClosesMonitor' -v`
 Expected: 编译失败，`openMonitorTab` 未定义。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 - `consolestate.go` 加字段；`root.go` 初始化 `MonitorTabs: map[string]*monitorTab{}`。
 - `newMonitorTab(p)` 保存 `connID / name / profile`；`openMonitorTab` 先检查
@@ -878,12 +878,12 @@ Expected: 编译失败，`openMonitorTab` 未定义。
 - 快捷键：`activeTabKind() != tabConsole` 时不执行控制台动作；监控内 `Ctrl+Enter` 必须不消费给编辑器/结果区。
 - `monitorPane` 本任务先显示空态（临时复用 `locales.ViewerLoading()`），并放一个刷新按钮占位；Task 8 替换为真实仪表盘。
 
-- [ ] **Step 4: 运行测试**
+- [x] **Step 4: 运行测试**
 
 Run: `CGO_ENABLED=0 go1.27 test ./ui -run 'TestMonitorMenuOpensTab|TestOpenMonitorTab|TestCloseActiveMonitor|TestCleanupRemovedConnClosesMonitor|TestActiveTabKind' -v`
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 Commit: `ui: 添加监控标签类型与入口`
 

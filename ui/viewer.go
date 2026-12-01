@@ -104,6 +104,9 @@ func (a *root) activateViewer(id string) {
 	if t == nil {
 		return
 	}
+	if a.monitorActive() {
+		a.leaveMonitor()
+	}
 	if a.tabs.ActiveViewer == id {
 		a.ensureViewerPage(t)
 		return

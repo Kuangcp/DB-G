@@ -17,6 +17,7 @@ const OUT = new URL("../../ui/icons_gen.go", import.meta.url).pathname;
 // goName → lucide 名
 const icons = {
   iconHistory: "history",
+  iconActivity: "activity",
   iconSettings: "settings",
   iconPlay: "play",
   iconSearch: "search",

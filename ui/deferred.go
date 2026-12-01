@@ -41,6 +41,14 @@ func (a *root) deferActivateViewer(id string) {
 	a.deferUI(func() { a.activateViewer(id) })
 }
 
+// deferActivateMonitor 安排下一帧激活监控标签。
+func (a *root) deferActivateMonitor(connID string) {
+	if connID == "" {
+		return
+	}
+	a.deferUI(func() { a.activateMonitor(connID) })
+}
+
 // deferCloseConsole 安排下一帧关闭控制台。
 func (a *root) deferCloseConsole(id string) {
 	if id == "" {

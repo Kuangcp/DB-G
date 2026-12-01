@@ -232,6 +232,9 @@ func (a *root) refreshAfterSync() {
 	for _, id := range append([]string(nil), a.tabs.ViewerOrder...) {
 		a.closeViewerTab(id)
 	}
+	for _, id := range append([]string(nil), a.tabs.MonitorOrder...) {
+		a.closeMonitorTab(id)
+	}
 	a.reloadTree()
 	a.session.Catalog = newCatalogCache()
 	if m := a.consoleMgr(); m != nil {

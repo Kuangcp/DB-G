@@ -114,10 +114,11 @@ func newRoot(text string) *root {
 			ServerInfoSeq: map[string]uint64{},
 		},
 		tabs: consoleTabsState{
-			Consoles:   map[string]*app.Console{},
-			ViewerTabs: map[string]*viewerTab{},
-			LastVer:    map[string]uint64{},
-			PageStates: map[string]*pageState{},
+			Consoles:    map[string]*app.Console{},
+			ViewerTabs:  map[string]*viewerTab{},
+			MonitorTabs: map[string]*monitorTab{},
+			LastVer:     map[string]uint64{},
+			PageStates:  map[string]*pageState{},
 		},
 		external: externalState{Files: map[string]*extFile{}},
 	}
@@ -446,6 +447,9 @@ func (a *root) activateConsole(id string) bool {
 	m := a.consoleMgr()
 	if m == nil {
 		return false
+	}
+	if a.monitorActive() {
+		a.leaveMonitor()
 	}
 	if a.viewerActive() {
 		a.leaveViewer()
@@ -794,6 +798,11 @@ func (a *root) view(c *ui.Context) {
 // consoleContent 是数据源栏下面的编辑器/结果区（含状态栏）。
 func (a *root) consoleContent(c *ui.Context) {
 	ui.Column(c).Grow(1).FillWidth().Padding(8).Gap(6).Children(func() {
+		if a.monitorActive() {
+			a.monitorPane(c)
+			a.resultFooter(c)
+			return
+		}
 		if a.viewerActive() {
 			a.viewerPane(c)
 			a.resultFooter(c)
