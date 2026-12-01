@@ -42,6 +42,8 @@ func ErrorText(err error) string {
 		return locales.AppErrDDLNotFound(ue.Arg)
 	case engine.ErrAnalyzeUnsupported:
 		return locales.AppErrAnalyzeUnsupported()
+	case engine.ErrQueryGone:
+		return locales.AppErrQueryGone()
 	}
 	return err.Error()
 }

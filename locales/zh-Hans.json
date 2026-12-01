@@ -977,6 +977,7 @@
   "appErrDDLNotFound": "未找到 {name} 的 DDL",
   "@appErrDDLNotFound": { "placeholders": { "name": { "type": "String" } } },
   "appErrAnalyzeUnsupported": "该数据源不支持 EXPLAIN ANALYZE",
+  "appErrQueryGone": "查询已结束",
   "appConnFolderMissing": "文件夹不存在: {id}",
   "appConnFolderParentMissing": "父文件夹不存在: {id}",
   "appConnFolderNameEmpty": "文件夹名称不能为空",
