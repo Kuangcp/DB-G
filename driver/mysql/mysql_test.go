@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"db-g/driver/internal/pagetest"
 	"db-g/engine"
@@ -120,6 +121,86 @@ func TestMySQLIntegration(t *testing.T) {
 	}
 	if _, err := lister.ObjectsIn(ctx, "", engine.ObjectTable); err != nil {
 		t.Fatalf("Objects: %v", err)
+	}
+}
+
+func monitorMySQLProfile(t *testing.T) engine.Profile {
+	t.Helper()
+	host := os.Getenv("DB_G_MYSQL_HOST")
+	if host == "" {
+		t.Skip("DB_G_MYSQL_HOST 未设置")
+	}
+	port := 3306
+	if v := os.Getenv("DB_G_MYSQL_PORT"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			port = n
+		}
+	}
+	return engine.Profile{Kind: "mysql", Name: "monitor-it",
+		Host: host, Port: port,
+		User: os.Getenv("DB_G_MYSQL_USER"), Password: os.Getenv("DB_G_MYSQL_PASSWORD"),
+		Database: os.Getenv("DB_G_MYSQL_DATABASE")}
+}
+
+func TestMonitorIntegration(t *testing.T) {
+	p := monitorMySQLProfile(t)
+	mon, err := engine.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mon.Open(t.Context()); err != nil {
+		t.Skipf("mysql 不可用: %v", err)
+	}
+	defer mon.Close()
+	snap, err := mon.(engine.Monitorer).MonitorSnapshot(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Connections == nil || snap.Connections.Max <= 0 {
+		t.Fatalf("connections = %+v", snap.Connections)
+	}
+
+	victim, err := engine.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := victim.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	defer victim.Close()
+	done := make(chan error, 1)
+	go func() {
+		_, err := victim.RunStatement(t.Context(), "SELECT SLEEP(30)")
+		done <- err
+	}()
+
+	var target engine.QueryStat
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		snap, err = mon.(engine.Monitorer).MonitorSnapshot(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, q := range snap.Queries {
+			if strings.Contains(q.SQL, "SLEEP(30)") {
+				target = q
+			}
+		}
+		if target.ID != "" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if target.ID == "" {
+		t.Fatal("SLEEP(30) query not visible in snapshot")
+	}
+	if err := mon.(engine.QueryKiller).KillQuery(t.Context(), target.ID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("victim did not stop after KillQuery")
 	}
 }
 

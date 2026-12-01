@@ -395,7 +395,7 @@ Commit: `feat: 实现 PostgreSQL 监控快照与查询终止`
   func mysqlRowsExcludingOwn(rows []engine.QueryStat, ownID int64) []engine.QueryStat
   ```
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```go
 func TestMySQLMonitorMetadata(t *testing.T) {
@@ -442,12 +442,12 @@ func TestMySQLKillID(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `CGO_ENABLED=0 go1.27 test ./driver/mysql -run 'TestMySQLMonitorMetadata|TestMySQLQueryStat|TestParseMySQLStatus|TestMySQLKillID' -v`
 Expected: 编译失败。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 - 快照：
   - `SHOW GLOBAL STATUS` → `map[string]string`；`SELECT @@max_connections` 补 `Max`；
@@ -483,19 +483,19 @@ Expected: 编译失败。
   非空且不含 `program_name:` 时追加 `,program_name:db-g`。
 - `init()` 加 `Monitor: true`。
 
-- [ ] **Step 4: 单元测试**
+- [x] **Step 4: 单元测试**
 
 Run: `CGO_ENABLED=0 go1.27 test ./driver/mysql -run 'TestMySQLMonitorMetadata|TestMySQLQueryStat|TestParseMySQLStatus|TestMySQLKillID' -v`
 Expected: PASS。
 
-- [ ] **Step 5: 环境变量门控集成测试**
+- [x] **Step 5: 环境变量门控集成测试**
 
 同 Task 2 的模式，用 `SELECT SLEEP(30)` 在第二个会话里跑长查询：
 snapshot 能看到，Kill 后长查询返回，下一次快照不再包含它。
 
 Run（有环境时）：`DB_G_MYSQL_HOST=… CGO_ENABLED=0 go1.27 test ./driver/mysql -run TestMonitorIntegration -v`
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 Commit: `feat: 实现 MySQL 监控快照与查询终止`
 
