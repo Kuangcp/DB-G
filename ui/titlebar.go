@@ -150,6 +150,7 @@ func (a *root) connBar(c *ui.Context) {
 	bar := ui.Row(c).Height(connBarHeight).FillWidth().Padding(0, 8).Gap(6).
 		AlignItems(ui.Center)
 	bar.Children(func() {
+		commands := a.commandConsole()
 		connID := a.activeConnID()
 		if connID != "" && a.store != nil {
 			if p, ok := a.store.Get(connID); ok {
@@ -157,12 +158,12 @@ func (a *root) connBar(c *ui.Context) {
 			}
 		}
 		a.schemaPicker(c)
-		if !a.viewerActive() && a.consoleErr != "" {
+		if !a.tempActive() && a.consoleErr != "" {
 			if ui.Button(c, a.consoleErr).TextColor(t.Danger).SingleLine().Clicked() {
 				a.consoleErr = ""
 			}
 		}
-		if !a.viewerActive() && a.external.Msg != "" {
+		if !a.tempActive() && a.external.Msg != "" {
 			if ui.Button(c, a.external.Msg).FontSize(12).TextColor(t.TextMuted).SingleLine().Clicked() {
 				a.external.Msg = ""
 			}
@@ -183,20 +184,22 @@ func (a *root) connBar(c *ui.Context) {
 		if a.install.Note != "" {
 			ui.Text(c, a.install.Note).FontSize(12).TextColor(t.TextMuted).SingleLine()
 		}
-		// 表视图只读浏览，执行/计划/编辑工具不适用，整组隐藏。
-		if !a.viewerActive() {
+		// 表视图/键查看器只读浏览，执行/计划/编辑工具不适用，整组隐藏。
+		if !a.tempActive() {
 			ui.Toolbar(c, func() {
 				if iconButton(c, iconPlay, locales.TopExec(), t.Success).
 					Disabled(a.currentRuntime().Running() || a.activeSession() == nil).Clicked() {
 					a.deferUI(a.runSQL)
 				}
-				if iconButton(c, iconPlan, locales.TopExecPlan(), ui.Transparent).
-					Disabled(a.currentRuntime().Running() || a.activeSession() == nil).Clicked() {
-					a.runExplain(false)
+				if !commands {
+					if iconButton(c, iconPlan, locales.TopExecPlan(), ui.Transparent).
+						Disabled(a.currentRuntime().Running() || a.activeSession() == nil).Clicked() {
+						a.runExplain(false)
+					}
 				}
 			}).Padding(0).Shrink(0).Label(locales.TopActions())
 			ui.Spacer(c)
-			a.editorToolButtons(c)
+			a.editorToolButtons(c, commands)
 		} else {
 			ui.Spacer(c)
 		}

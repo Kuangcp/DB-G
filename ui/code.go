@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
+
+	"db-g/engine"
 )
 
 // codeEditor 包住 ui/editor：每控制台一个 Buffer（切换零拷贝、撤销历史独立），
@@ -15,6 +17,7 @@ type codeEditor struct {
 	buffers  map[string]*myeditor.Buffer
 	active   string
 	langKind string                // 当前 Buffer 用的数据源类型（决定 SQL 方言高亮）
+	syntax   engine.ConsoleSyntax  // 当前控制台语法；命令式控制台不套 SQL 高亮
 	marks    []myeditor.GutterMark // 语句执行状态点；由编辑器自己画在最左侧，避开行号
 }
 
@@ -34,15 +37,15 @@ func newCodeEditor(placeholder string) *codeEditor {
 	}
 }
 
-// SetLanguageKind 按数据源类型切换 SQL 高亮（MySQL/CK/PG/SQLite 的关键字不同）。
-// 同一类型重复调用不重建高亮器。
-func (c *codeEditor) SetLanguageKind(kind string) {
-	if c.langKind == kind {
+// SetLanguage 按数据源类型与控制台语法切换高亮：SQL 用方言词表，
+// 命令式控制台用无词法的 Commands 语言。类型/语法都没变时不重建。
+func (c *codeEditor) SetLanguage(kind string, syntax engine.ConsoleSyntax) {
+	if c.langKind == kind && c.syntax == syntax {
 		return
 	}
-	c.langKind = kind
+	c.langKind, c.syntax = kind, syntax
 	if c.state.Buffer != nil {
-		c.state.Buffer.SetLanguage(sqlLanguageForKind(kind))
+		c.state.Buffer.SetLanguage(languageForKind(kind, syntax))
 	}
 }
 
@@ -52,7 +55,7 @@ func (c *codeEditor) SetActive(consoleID, text string) {
 	switch {
 	case !ok:
 		buf = myeditor.NewBuffer(text)
-		buf.SetLanguage(sqlLanguageForKind(c.langKind))
+		buf.SetLanguage(languageForKind(c.langKind, c.syntax))
 		c.buffers[consoleID] = buf
 	case buf.String() != text:
 		// 只有正文真的不同（外部改动/首次载入）才 Reset；否则保留撤销历史。
@@ -72,7 +75,7 @@ func (c *codeEditor) Reload(consoleID, text string) {
 // Clear 进入「无激活控制台」空态（保留各控制台的 Buffer）。
 func (c *codeEditor) Clear() {
 	c.state.Buffer = myeditor.NewBuffer("")
-	c.state.Buffer.SetLanguage(sqlLanguageForKind(c.langKind))
+	c.state.Buffer.SetLanguage(languageForKind(c.langKind, c.syntax))
 	c.active = ""
 }
 

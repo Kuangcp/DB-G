@@ -9,6 +9,24 @@ import (
 	"testing"
 )
 
+func TestValidateRedisProfile(t *testing.T) {
+	base := ConnProfile{Name: "R", Kind: "redis", Host: "127.0.0.1", Port: 6379}
+	if err := validateProfile(base); err != nil {
+		t.Fatalf("valid profile: %v", err)
+	}
+	bad := base
+	bad.Database = "16"
+	if err := validateProfile(bad); err == nil {
+		t.Fatal("db 16 must be rejected")
+	}
+	cluster := base
+	cluster.Protocol = "cluster"
+	cluster.Database = "2"
+	if err := validateProfile(cluster); err == nil {
+		t.Fatal("cluster db 2 must be rejected")
+	}
+}
+
 func tempStore(t *testing.T) *ConnStore {
 	t.Helper()
 	return LoadStore(filepath.Join(t.TempDir(), "connections.json"))

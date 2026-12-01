@@ -1,0 +1,313 @@
+package redis
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"sort"
+	"strconv"
+
+	"github.com/redis/go-redis/v9"
+
+	"db-g/engine"
+)
+
+// fingerprintConn 同时适用于 *redis.Client 与 *redis.Tx（WATCH 事务内检查指纹）。
+type fingerprintConn interface {
+	Dump(ctx context.Context, key string) *redis.StringCmd
+	Type(ctx context.Context, key string) *redis.StatusCmd
+	Get(ctx context.Context, key string) *redis.StringCmd
+	HGetAll(ctx context.Context, key string) *redis.MapStringStringCmd
+	LRange(ctx context.Context, key string, start, stop int64) *redis.StringSliceCmd
+	SMembers(ctx context.Context, key string) *redis.StringSliceCmd
+	ZRangeWithScores(ctx context.Context, key string, start, stop int64) *redis.ZSliceCmd
+	XRange(ctx context.Context, stream, start, stop string) *redis.XMessageSliceCmd
+}
+
+func keyFingerprint(ctx context.Context, c fingerprintConn, key string) (string, error) {
+	dump, err := c.Dump(ctx, key).Result()
+	if errors.Is(err, redis.Nil) {
+		return "", nil
+	}
+	if err == nil {
+		sum := sha256.Sum256([]byte(dump))
+		return hex.EncodeToString(sum[:]), nil
+	}
+	// 某些代理/精简服务端不开放 DUMP：退回按类型读取内容做哈希，仍能检测冲突。
+	return fallbackFingerprint(ctx, c, key)
+}
+
+func fallbackFingerprint(ctx context.Context, c fingerprintConn, key string) (string, error) {
+	typ, err := c.Type(ctx, key).Result()
+	if err != nil {
+		return "", err
+	}
+	if typ == "" || typ == "none" {
+		return "", nil
+	}
+	h := sha256.New()
+	_, _ = h.Write([]byte(typ))
+	_, _ = h.Write([]byte{0})
+	switch typ {
+	case "string":
+		v, err := c.Get(ctx, key).Result()
+		if err != nil {
+			return "", err
+		}
+		_, _ = h.Write([]byte(v))
+	case "hash":
+		m, err := c.HGetAll(ctx, key).Result()
+		if err != nil {
+			return "", err
+		}
+		keys := make([]string, 0, len(m))
+		for k := range m {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			_, _ = h.Write([]byte(k))
+			_, _ = h.Write([]byte{0})
+			_, _ = h.Write([]byte(m[k]))
+			_, _ = h.Write([]byte{0})
+		}
+	case "list":
+		v, err := c.LRange(ctx, key, 0, -1).Result()
+		if err != nil {
+			return "", err
+		}
+		for _, s := range v {
+			_, _ = h.Write([]byte(s))
+			_, _ = h.Write([]byte{0})
+		}
+	case "set":
+		v, err := c.SMembers(ctx, key).Result()
+		if err != nil {
+			return "", err
+		}
+		sort.Strings(v)
+		for _, s := range v {
+			_, _ = h.Write([]byte(s))
+			_, _ = h.Write([]byte{0})
+		}
+	case "zset":
+		v, err := c.ZRangeWithScores(ctx, key, 0, -1).Result()
+		if err != nil {
+			return "", err
+		}
+		for _, z := range v {
+			_, _ = h.Write([]byte(fmt.Sprint(z.Member)))
+			_, _ = h.Write([]byte{0})
+			_, _ = h.Write([]byte(strconv.FormatFloat(z.Score, 'g', -1, 64)))
+			_, _ = h.Write([]byte{0})
+		}
+	case "stream":
+		msgs, err := c.XRange(ctx, key, "-", "+").Result()
+		if err != nil {
+			return "", err
+		}
+		for _, msg := range msgs {
+			_, _ = h.Write([]byte(msg.ID))
+			_, _ = h.Write([]byte{0})
+			fields := make([]string, 0, len(msg.Values))
+			for f := range msg.Values {
+				fields = append(fields, f)
+			}
+			sort.Strings(fields)
+			for _, f := range fields {
+				_, _ = h.Write([]byte(f))
+				_, _ = h.Write([]byte{0})
+				_, _ = h.Write([]byte(fmt.Sprint(msg.Values[f])))
+				_, _ = h.Write([]byte{0})
+			}
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func (s *session) EditKey(ctx context.Context, database, key string, edit engine.KeyEdit) error {
+	client, _, err := s.dbClient(database)
+	if err != nil {
+		return err
+	}
+	return client.Watch(ctx, func(tx *redis.Tx) error {
+		if !edit.Force {
+			fp, err := keyFingerprint(ctx, tx, key)
+			if err != nil {
+				return err
+			}
+			if fp != edit.Expect {
+				return engine.ErrKeyChanged
+			}
+		}
+		typ, err := tx.Type(ctx, key).Result()
+		if err != nil {
+			return err
+		}
+		if typ == "none" {
+			return engine.ErrKeyChanged
+		}
+		_, err = tx.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+			return applyKeyEdit(ctx, pipe, typ, key, edit)
+		})
+		return err
+	}, key)
+}
+
+func applyKeyEdit(ctx context.Context, pipe redis.Pipeliner, typ, key string, edit engine.KeyEdit) error {
+	switch edit.Op {
+	case engine.KeyReplaceValue:
+		if typ != "string" {
+			return fmt.Errorf("redis: key is %s, not string", typ)
+		}
+		pipe.Set(ctx, key, edit.Value, redis.KeepTTL)
+	case engine.KeySetEntries:
+		switch typ {
+		case "hash":
+			var vals []any
+			for _, e := range edit.Entries {
+				if e.Deleted {
+					if e.Orig != "" {
+						pipe.HDel(ctx, key, e.Orig)
+					}
+					continue
+				}
+				if e.Orig != "" && e.Orig != e.Field {
+					pipe.HDel(ctx, key, e.Orig)
+				}
+				if e.Field != "" {
+					vals = append(vals, e.Field, e.Value)
+				}
+			}
+			if len(vals) > 0 {
+				pipe.HSet(ctx, key, vals...)
+			}
+		case "set":
+			for _, e := range edit.Entries {
+				if e.Deleted {
+					if e.Orig != "" {
+						pipe.SRem(ctx, key, e.Orig)
+					}
+					continue
+				}
+				if e.Orig != "" && e.Orig != e.Field {
+					pipe.SRem(ctx, key, e.Orig)
+				}
+				if e.Field != "" {
+					pipe.SAdd(ctx, key, e.Field)
+				}
+			}
+		case "zset":
+			for _, e := range edit.Entries {
+				if e.Deleted {
+					if e.Orig != "" {
+						pipe.ZRem(ctx, key, e.Orig)
+					}
+					continue
+				}
+				if e.Orig != "" && e.Orig != e.Field {
+					pipe.ZRem(ctx, key, e.Orig)
+				}
+				if e.Field != "" {
+					pipe.ZAdd(ctx, key, redis.Z{Score: e.Score, Member: e.Field})
+				}
+			}
+		default:
+			return fmt.Errorf("redis: key is %s, not a collection", typ)
+		}
+	case engine.KeyDeleteEntries:
+		fields := make([]string, 0, len(edit.Entries))
+		anyFields := make([]any, 0, len(edit.Entries))
+		for _, e := range edit.Entries {
+			if e.Field != "" {
+				fields = append(fields, e.Field)
+				anyFields = append(anyFields, e.Field)
+			}
+		}
+		if len(fields) == 0 {
+			return nil
+		}
+		switch typ {
+		case "hash":
+			pipe.HDel(ctx, key, fields...)
+		case "set":
+			pipe.SRem(ctx, key, anyFields...)
+		case "zset":
+			pipe.ZRem(ctx, key, anyFields...)
+		default:
+			return fmt.Errorf("redis: key is %s, not a collection", typ)
+		}
+	case engine.KeyExpire:
+		if edit.TTL > 0 {
+			pipe.PExpire(ctx, key, edit.TTL)
+		} else {
+			pipe.Persist(ctx, key)
+		}
+	case engine.KeyListSet:
+		if typ != "list" {
+			return fmt.Errorf("redis: key is %s, not list", typ)
+		}
+		for _, e := range edit.Entries {
+			pipe.LSet(ctx, key, e.Index, e.Value)
+		}
+	case engine.KeyListPush:
+		if typ != "list" {
+			return fmt.Errorf("redis: key is %s, not list", typ)
+		}
+		values := make([]any, 0, len(edit.Entries))
+		for _, e := range edit.Entries {
+			values = append(values, e.Value)
+		}
+		if len(values) == 0 {
+			return nil
+		}
+		if edit.Left {
+			pipe.LPush(ctx, key, values...)
+		} else {
+			pipe.RPush(ctx, key, values...)
+		}
+	default:
+		return errors.New("redis: unknown key edit operation")
+	}
+	return nil
+}
+
+func (s *session) DeleteKey(ctx context.Context, database, key, expect string, force bool) error {
+	client, _, err := s.dbClient(database)
+	if err != nil {
+		return err
+	}
+	return client.Watch(ctx, func(tx *redis.Tx) error {
+		if !force {
+			fp, err := keyFingerprint(ctx, tx, key)
+			if err != nil {
+				return err
+			}
+			if fp != expect {
+				return engine.ErrKeyChanged
+			}
+		}
+		return tx.Del(ctx, key).Err()
+	}, key)
+}
+
+func (s *session) RenameKey(ctx context.Context, database, key, newKey, expect string, force bool) error {
+	client, _, err := s.dbClient(database)
+	if err != nil {
+		return err
+	}
+	return client.Watch(ctx, func(tx *redis.Tx) error {
+		if !force {
+			fp, err := keyFingerprint(ctx, tx, key)
+			if err != nil {
+				return err
+			}
+			if fp != expect {
+				return engine.ErrKeyChanged
+			}
+		}
+		return tx.Rename(ctx, key, newKey).Err()
+	}, key)
+}

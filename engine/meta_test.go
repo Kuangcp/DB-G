@@ -2,6 +2,16 @@ package engine
 
 import "testing"
 
+func TestDriverMetaConsoleDefault(t *testing.T) {
+	if got := (DriverMeta{}).Normalized().Console; got != SyntaxSQL {
+		t.Fatalf("default console = %v, want SQL", got)
+	}
+	m := DriverMeta{Console: SyntaxCommands}.Normalized()
+	if m.Console != SyntaxCommands {
+		t.Fatalf("explicit console = %v", m.Console)
+	}
+}
+
 func TestDriverMetaDefaultObjectTypes(t *testing.T) {
 	m := DriverMeta{}.Normalized()
 	if len(m.ObjectTypes) != 3 || m.ObjectTypes[0].Kind != ObjectTable || !m.ObjectTypes[0].DDL ||

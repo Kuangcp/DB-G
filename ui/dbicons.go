@@ -34,6 +34,9 @@ const (
 		"L 15.60 6.90 C 15.60 6.13 14.97 5.50 14.20 5.50 C 13.43 5.50 12.80 6.13 12.80 6.90 Z " +
 		"M 17.20 9.65 L 17.20 14.35 C 17.20 15.12 17.83 15.75 18.60 15.75 C 19.37 15.75 20.00 15.12 20.00 14.35 " +
 		"L 20.00 9.65 C 20.00 8.88 19.37 8.25 18.60 8.25 C 17.83 8.25 17.20 8.88 17.20 9.65 Z"
+
+	// Simple Icons "redis"（CC0），官方红海狸/堆叠图形，24×24 正方形 viewBox。
+	svgRedisPath = `M22.71 13.145c-1.66 2.092-3.452 4.483-7.038 4.483-3.203 0-4.397-2.825-4.48-5.12.701 1.484 2.073 2.685 4.214 2.63 4.117-.133 6.94-3.852 6.94-7.239 0-4.05-3.022-6.972-8.268-6.972-3.752 0-8.4 1.428-11.455 3.685C2.59 6.937 3.885 9.958 4.35 9.626c2.648-1.904 4.748-3.13 6.784-3.744C8.12 9.244.886 17.05 0 18.425c.1 1.261 1.66 4.648 2.424 4.648.232 0 .431-.133.664-.365a100.49 100.49 0 0 0 5.54-6.765c.222 3.104 1.748 6.898 6.014 6.898 3.819 0 7.604-2.756 9.33-8.965.2-.764-.73-1.361-1.261-.73zm-4.349-5.013c0 1.959-1.926 2.922-3.685 2.922-.941 0-1.664-.247-2.235-.568 1.051-1.592 2.092-3.225 3.21-4.973 1.972.334 2.71 1.43 2.71 2.619z`
 )
 
 func brandSVG(viewBox, path, stroke string) *ui.SVG {
@@ -53,6 +56,7 @@ var (
 	svgSQLite     = brandSVG("5.4 0 24 24", svgSQLitePath, "")
 	svgClickHouse = brandSVG("0 0 24 24", svgClickHousePath, "")
 	svgRqlite     = brandSVG("0 0 100 100", svgRqlitePath, "")
+	svgRedis      = brandSVG("0 0 24 24", svgRedisPath, "")
 )
 
 // connKindIcon 返回数据源类型图标；未知类型给 nil。
@@ -68,6 +72,8 @@ func connKindIcon(kind string) *ui.SVG {
 		return svgClickHouse
 	case "rqlite":
 		return svgRqlite
+	case "redis":
+		return svgRedis
 	}
 	return nil
 }
@@ -85,6 +91,8 @@ func connKindColor(kind string) ui.Color {
 		return ui.RGB(0xB8, 0x86, 0x0B) // 官方黄对比度太低，取暗金
 	case "rqlite":
 		return ui.RGB(0x01, 0x97, 0xFD) // 官方亮蓝
+	case "redis":
+		return ui.RGB(0xDC, 0x38, 0x2D) // 官方 Redis 红
 	}
 	return ui.RGB(0x80, 0x80, 0x80)
 }

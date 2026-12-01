@@ -1,0 +1,91 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+// ErrKeyChanged 表示保存前发现键已被其他客户端修改（指纹不一致）。
+var ErrKeyChanged = errors.New("engine: key changed")
+
+// KeyInfo 是键空间扫描出的一个键。
+type KeyInfo struct {
+	Key      string
+	Type     string        // string/hash/list/set/zset/stream/none
+	TTL      time.Duration // <0：-1 永久、-2 已不存在
+	Size     int64         // MEMORY USAGE；-1 未知
+	Encoding string        // OBJECT ENCODING；空 = 未知
+}
+
+// KeyScan 是一页键空间扫描结果；Cursor 是不透明续扫令牌（Cluster 下含节点信息）。
+type KeyScan struct {
+	Keys      []KeyInfo
+	Cursor    string
+	Done      bool
+	Restarted bool // Cluster 拓扑变化导致令牌失效，已从首页重扫
+}
+
+// KeyValue 是单个键的类型化读取结果。Columns/Rows 直接交给结果网格。
+type KeyValue struct {
+	Type      string
+	Columns   []string
+	Rows      [][]any
+	Total     int64  // HLEN/LLEN/SCARD/ZCARD/XLEN/STRLEN；-1 未知
+	Cursor    string // HSCAN/SSCAN 下一页
+	After     string // XRANGE 下一页的起始 ID
+	Done      bool
+	TTL       time.Duration
+	Size      int64
+	Encoding  string
+	Truncated bool
+	// Fingerprint 是 DUMP 结果的哈希，用于保存前的乐观并发检查。
+	Fingerprint string
+}
+
+// KeyEntry 是一次类型化编辑里的一个字段/成员/元素。
+type KeyEntry struct {
+	Field   string  // hash field / set member / zset member
+	Value   string  // hash value / list value
+	Score   float64 // zset score
+	Index   int64   // list index
+	Orig    string  // 字段/成员改名前的名字；空 = 新增
+	Deleted bool    // KeySetEntries 中表示删除该字段/成员
+}
+
+// KeyEditOp 是键编辑操作。
+type KeyEditOp int
+
+const (
+	KeyReplaceValue  KeyEditOp = iota // string：SET ... KEEPTTL
+	KeySetEntries                     // hash/set/zset：设置或改名
+	KeyDeleteEntries                  // hash/set/zset：删除字段/成员
+	KeyExpire                         // TTL<=0 表示 PERSIST
+	KeyListSet                        // list：按 Index 改值
+	KeyListPush                       // list：Left 决定方向
+)
+
+// KeyEdit 是一次保存的全部变更；Force 跳过指纹冲突检查。
+type KeyEdit struct {
+	Op      KeyEditOp
+	Value   string // string 新值
+	Entries []KeyEntry
+	TTL     time.Duration
+	Left    bool   // KeyListPush：true = LPUSH
+	Expect  string // 读取时的 Fingerprint
+	Force   bool
+}
+
+// KeyMutator 是键值数据源的可选写入能力。
+type KeyMutator interface {
+	EditKey(ctx context.Context, database, key string, edit KeyEdit) error
+	DeleteKey(ctx context.Context, database, key, expect string, force bool) error
+	RenameKey(ctx context.Context, database, key, newKey, expect string, force bool) error
+}
+
+// KeyScanner 是键值数据源的可选能力接口：键空间分页 + 单键类型化读取。
+type KeyScanner interface {
+	ScanKeys(ctx context.Context, database, cursor, match string, count int) (KeyScan, error)
+	KeyCount(ctx context.Context, database string) (int64, error)
+	ReadKey(ctx context.Context, database, key, cursor, after string, offset, limit int) (*KeyValue, error)
+}

@@ -151,8 +151,8 @@ func (a *root) paletteConsoles() []paletteItem {
 		})
 	}
 	// 表视图标签也进面板：搜到就能直接切过去。
-	for _, id := range a.tabs.ViewerOrder {
-		t := a.tabs.ViewerTabs[id]
+	for _, id := range a.tabs.TempOrder {
+		t := a.viewerByID(id)
 		if t == nil {
 			continue
 		}

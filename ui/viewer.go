@@ -70,6 +70,10 @@ type viewerTab struct {
 	ddlView    *myeditor.State
 }
 
+// tempID/tempConnID 实现 tempTab；键查看器将来同样实现这两个方法。
+func (t *viewerTab) tempID() string     { return t.id }
+func (t *viewerTab) tempConnID() string { return t.connID }
+
 // viewerTabID 是表视图标签的稳定 id。
 func viewerTabID(connID, schema string, o engine.DBObject) string {
 	return connID + "|" + schema + "|" + o.Name + "|" + kindKey(o.Kind)
@@ -81,18 +85,18 @@ func (a *root) openViewerTab(p app.ConnProfile, o engine.DBObject) {
 		return
 	}
 	id := viewerTabID(p.ID, o.Schema, o)
-	if a.tabs.ViewerTabs == nil {
-		a.tabs.ViewerTabs = map[string]*viewerTab{}
+	if a.tabs.TempTabs == nil {
+		a.tabs.TempTabs = map[string]tempTab{}
 	}
-	t := a.tabs.ViewerTabs[id]
+	t := a.viewerByID(id)
 	if t == nil {
 		t = &viewerTab{
 			id: id, connID: p.ID, schema: o.Schema, obj: o,
 			page: viewerData,
 			grid: newGridState(),
 		}
-		a.tabs.ViewerTabs[id] = t
-		a.tabs.ViewerOrder = append(a.tabs.ViewerOrder, id)
+		a.tabs.TempTabs[id] = t
+		a.tabs.TempOrder = append(a.tabs.TempOrder, id)
 		app.LogInfo("catalog", "viewer open", "conn", p.Name, "object", o.Name)
 	}
 	a.activateViewer(id)
@@ -100,11 +104,11 @@ func (a *root) openViewerTab(p app.ConnProfile, o engine.DBObject) {
 
 // activateViewer 切到表视图标签：只把当前网格指针切到该标签自己的状态。
 func (a *root) activateViewer(id string) {
-	t := a.tabs.ViewerTabs[id]
+	t := a.viewerByID(id)
 	if t == nil {
 		return
 	}
-	if a.tabs.ActiveViewer == id {
+	if a.tabs.ActiveTemp == id {
 		a.ensureViewerPage(t)
 		return
 	}
@@ -115,7 +119,7 @@ func (a *root) activateViewer(id string) {
 		}
 		a.tabs.ConsoleGrid = a.grid
 	}
-	a.tabs.ActiveViewer = id
+	a.tabs.ActiveTemp = id
 	if t.grid == nil {
 		t.grid = newGridState()
 	}
@@ -128,10 +132,10 @@ func (a *root) activateViewer(id string) {
 
 // leaveViewer 离开表视图回到控制台（换回控制台自己的网格指针）。
 func (a *root) leaveViewer() {
-	if a.tabs.ActiveViewer == "" {
+	if a.tabs.ActiveTemp == "" {
 		return
 	}
-	a.tabs.ActiveViewer = ""
+	a.tabs.ActiveTemp = ""
 	if a.tabs.ConsoleGrid == nil {
 		a.tabs.ConsoleGrid = newGridState()
 	}
@@ -142,23 +146,23 @@ func (a *root) leaveViewer() {
 
 // closeViewerTab 关闭一个表视图标签；关的是当前标签时回落到控制台。
 func (a *root) closeViewerTab(id string) {
-	t := a.tabs.ViewerTabs[id]
+	t := a.viewerByID(id)
 	if t == nil {
 		return
 	}
 	if t.rt != nil {
 		t.rt.Cancel()
 	}
-	delete(a.tabs.ViewerTabs, id)
+	delete(a.tabs.TempTabs, id)
 	delete(a.edit.Sets, viewerRuntimeID(id))
-	for i, v := range a.tabs.ViewerOrder {
+	for i, v := range a.tabs.TempOrder {
 		if v == id {
-			a.tabs.ViewerOrder = append(a.tabs.ViewerOrder[:i], a.tabs.ViewerOrder[i+1:]...)
+			a.tabs.TempOrder = append(a.tabs.TempOrder[:i], a.tabs.TempOrder[i+1:]...)
 			break
 		}
 	}
-	if a.tabs.ActiveViewer == id {
-		a.tabs.ActiveViewer = ""
+	if a.tabs.ActiveTemp == id {
+		a.tabs.ActiveTemp = ""
 		if a.tabs.ConsoleGrid == nil {
 			a.tabs.ConsoleGrid = newGridState()
 		}
@@ -167,11 +171,14 @@ func (a *root) closeViewerTab(id string) {
 	app.LogInfo("catalog", "viewer close", "object", t.obj.Name)
 }
 
-// closeViewersOf 关掉某数据源的全部表视图标签（删连接/同步刷新时用）。
+// closeViewersOf 关掉某数据源的全部临时标签（删连接/同步刷新时用）。
 func (a *root) closeViewersOf(connID string) {
-	for _, id := range append([]string(nil), a.tabs.ViewerOrder...) {
-		if t := a.tabs.ViewerTabs[id]; t != nil && t.connID == connID {
+	for _, id := range append([]string(nil), a.tabs.TempOrder...) {
+		if t := a.viewerByID(id); t != nil && t.connID == connID {
 			a.closeViewerTab(id)
+		}
+		if t := a.keyByID(id); t != nil && t.connID == connID {
+			a.closeKeyTab(id)
 		}
 	}
 }
@@ -253,7 +260,7 @@ func (a *root) ensureViewerSession(t *viewerTab, then func()) {
 	}
 	t.query.loading = true
 	a.connectAsync(p, func(err error) {
-		if a.tabs.ViewerTabs[t.id] != t {
+		if a.tabs.TempTabs[t.id] != t {
 			return
 		}
 		t.query.loading = false
@@ -267,7 +274,7 @@ func (a *root) ensureViewerSession(t *viewerTab, then func()) {
 
 // viewerReload 重新执行数据页查询；after 在结果回投后调用（可为 nil）。
 func (a *root) viewerReload(t *viewerTab, after func()) {
-	if a.tabs.ViewerTabs[t.id] != t {
+	if a.tabs.TempTabs[t.id] != t {
 		return
 	}
 	if t.rt != nil && t.rt.Running() {
@@ -299,12 +306,12 @@ func (a *root) viewerReload(t *viewerTab, after func()) {
 	t.rt.SetOnDone(func(_ *engine.QueryResult, errMsg string, _ time.Duration) {
 		apply := func() {
 			a.endRefreshing(t.rt, errMsg == "")
-			if a.tabs.ViewerTabs[t.id] != t || seq != t.seq {
+			if a.tabs.TempTabs[t.id] != t || seq != t.seq {
 				return
 			}
 			t.query.loading = false
 			t.query.err = errMsg
-			if a.viewerActive() && a.tabs.ActiveViewer == t.id {
+			if a.viewerActive() && a.tabs.ActiveTemp == t.id {
 				a.grid.editKey = "" // 结果变了，可编辑计划重算
 			}
 			if after != nil {
@@ -373,7 +380,7 @@ func (a *root) viewerLoadColumns(t *viewerTab) {
 	}
 	done := func(cols []engine.Column, err error) {
 		t.colsLoading = false
-		if a.tabs.ViewerTabs[t.id] != t {
+		if a.tabs.TempTabs[t.id] != t {
 			return
 		}
 		if err != nil {
@@ -419,7 +426,7 @@ func (a *root) viewerLoadIndexes(t *viewerTab) {
 	}
 	done := func(idx []engine.Index, err error) {
 		t.idxLoading = false
-		if a.tabs.ViewerTabs[t.id] != t {
+		if a.tabs.TempTabs[t.id] != t {
 			return
 		}
 		if err != nil {
@@ -460,7 +467,7 @@ func (a *root) viewerLoadDDL(t *viewerTab) {
 	}
 	done := func(ddl string, supported bool, err error) {
 		t.ddlLoading = false
-		if a.tabs.ViewerTabs[t.id] != t {
+		if a.tabs.TempTabs[t.id] != t {
 			return
 		}
 		switch {

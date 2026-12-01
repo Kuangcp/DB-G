@@ -17,8 +17,8 @@ var (
 // ParsedConnURL 是从 JDBC / URI 里解析出的连接字段；Port 为 0 表示省略，
 // 由 UI 按数据源类型和 ClickHouse 协议填默认端口。
 type ParsedConnURL struct {
-	Kind     string // mysql / postgres / clickhouse / sqlite
-	Protocol string // 仅 ClickHouse：native / http / https
+	Kind     string // mysql / postgres / clickhouse / sqlite / redis
+	Protocol string // ClickHouse: native/http/https；Redis: standalone/cluster/sentinel
 	Host     string
 	Port     int
 	User     string
@@ -26,6 +26,7 @@ type ParsedConnURL struct {
 	Database string
 	Path     string
 	Params   string
+	TLS      bool   // rediss:// 等 scheme 明确要求 TLS
 	Name     string // 建议的连接名：网络库用 database/host，SQLite 用文件名
 }
 
@@ -55,7 +56,8 @@ func ParseConnURL(raw string) (ParsedConnURL, error) {
 			base = base[:i]
 		}
 		switch base {
-		case "mysql", "mariadb", "postgres", "postgresql", "clickhouse", "sqlite", "file":
+		case "mysql", "mariadb", "postgres", "postgresql", "clickhouse", "sqlite", "file",
+			"redis", "rediss", "redis+cluster", "rediss+cluster", "redis+sentinel", "rediss+sentinel":
 		default:
 			return ParsedConnURL{}, ErrConnURLUnsupported
 		}
@@ -130,6 +132,14 @@ func parseNetworkURL(raw, kind, protocol string) (ParsedConnURL, error) {
 			case "native", "http", "https":
 				protocol = driver
 			}
+		case "redis", "rediss":
+			kind = "redis"
+			switch driver {
+			case "cluster", "sentinel":
+				protocol = driver
+			default:
+				protocol = "standalone"
+			}
 		default:
 			return ParsedConnURL{}, ErrConnURLUnsupported
 		}
@@ -138,7 +148,7 @@ func parseNetworkURL(raw, kind, protocol string) (ParsedConnURL, error) {
 	if err != nil || u.Hostname() == "" {
 		return ParsedConnURL{}, ErrConnURLInvalid
 	}
-	out := ParsedConnURL{Kind: kind, Host: u.Hostname()}
+	out := ParsedConnURL{Kind: kind, Host: u.Hostname(), TLS: base == "rediss"}
 	if ps := u.Port(); ps != "" {
 		p, err := strconv.Atoi(ps)
 		if err != nil || p <= 0 || p > 65535 {
@@ -173,6 +183,12 @@ func parseNetworkURL(raw, kind, protocol string) (ParsedConnURL, error) {
 			default:
 				protocol = "native"
 			}
+		}
+		out.Protocol = protocol
+	}
+	if kind == "redis" {
+		if protocol == "" {
+			protocol = "standalone"
 		}
 		out.Protocol = protocol
 	}

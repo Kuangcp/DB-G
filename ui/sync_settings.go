@@ -229,8 +229,8 @@ func (a *root) finishSync(res app.SyncOutcome) {
 func (a *root) refreshAfterSync() {
 	a.closeAllSessions()
 	a.session.Err = map[string]string{}
-	for _, id := range append([]string(nil), a.tabs.ViewerOrder...) {
-		a.closeViewerTab(id)
+	for _, id := range append([]string(nil), a.tabs.TempOrder...) {
+		a.closeTempTab(id)
 	}
 	a.reloadTree()
 	a.session.Catalog = newCatalogCache()

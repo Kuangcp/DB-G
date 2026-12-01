@@ -37,6 +37,7 @@
 | PostgreSQL | pgx | 可写；结果可编辑 | 切换「库.schema」 | JSON |
 | ClickHouse | native / HTTP / HTTPS | 只读 | 切换库 | JSON |
 | rqlite | HTTP API | SQL 可写；结果编辑关闭 | — | SQLite 方言 |
+| Redis | TCP（单机 / Cluster / Sentinel） | 命令控制台可写；键编辑器下一阶段 | 切换 DB 0–15（Cluster 仅 db0） | — |
 
 共同能力：
 
@@ -52,6 +53,21 @@
 - 传输层加密：除本地 SQLite 外，所有数据源都可启用 SSL/TLS、指定自定义 CA（PEM）并选择
   是否跳过证书校验（仅自签调试）；ClickHouse 的 HTTPS 协议隐含启用。
 - rqlite 可配置读一致性 level 与服务端 timeout（连接参数）。
+- Redis 使用**命令控制台**：一行一条命令，支持引号/反斜杠转义、`#` 注释与 `\` 续行；
+  `MULTI`/`EXEC`/`DISCARD` 按事务语义执行，结果表格展示每条命令的回复。
+  命令名/子命令有补全；`FLUSHALL`/`FLUSHDB`/`SHUTDOWN`/`CONFIG SET`/`EVAL` 等高危命令
+  走与高危 SQL 相同的确认/阻断流程，`KEYS` 会提示改用 `SCAN`。
+- Redis 连接协议选 Standalone / Cluster / Sentinel；Cluster 的主机可填逗号或分号分隔的种子列表
+  （`h1:6379,h2:6379`），只支持 DB 0。`rediss://` URL 自动启用 TLS；
+  `clientName`、`maxRetries`、`poolSize`、`routeByLatency`、`maxRedirects`、`masterName`
+  等写在连接参数里。
+- Redis 不参与 SQL 对象树、列补全、执行计划、结果编辑与派生表分页。侧栏按 DB 展开键空间：
+  `SCAN` 分页 + `MATCH` 过滤，按 `:` 生成虚拟文件夹；双击键打开临时键查看器
+  （string/hash/list/set/zset/stream 分页读取，string 大值可再加载完整内容）。
+- 键查看器支持类型化修改：string 替换（保留 TTL）、hash/set/zset 字段或成员增删改、
+  list 按索引改值与左右 push、TTL 设置/清除、重命名、删除；hash/set/zset 的字段改名
+  与删除在同一事务里提交。保存前用 `DUMP` 指纹做乐观并发检查（不支持 `DUMP` 的服务端
+  退回按类型内容哈希），冲突时提示刷新或强制覆盖。stream 只读。
 
 ### 1.2 连接管理
 

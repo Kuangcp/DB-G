@@ -35,15 +35,21 @@ func newGridState() *gridState {
 
 // viewerActive 报告当前展示的是否是表视图标签。
 func (a *root) viewerActive() bool {
-	return a.tabs.ActiveViewer != "" && a.tabs.ViewerTabs[a.tabs.ActiveViewer] != nil
+	return a.activeViewerTab() != nil
+}
+
+// viewerByID 从统一临时标签表里取表视图；不存在的返回 nil。
+func (a *root) viewerByID(id string) *viewerTab {
+	if id == "" {
+		return nil
+	}
+	t, _ := a.tabs.TempTabs[id].(*viewerTab)
+	return t
 }
 
 // activeViewerTab 返回当前展示的表视图标签；没有返回 nil。
 func (a *root) activeViewerTab() *viewerTab {
-	if !a.viewerActive() {
-		return nil
-	}
-	return a.tabs.ViewerTabs[a.tabs.ActiveViewer]
+	return a.viewerByID(a.tabs.ActiveTemp)
 }
 
 // gridRuntime 返回网格展示结果对应的运行态：表视图用它的临时运行态。

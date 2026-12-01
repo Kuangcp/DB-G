@@ -5,7 +5,7 @@ import "testing"
 func TestEveryCapabilityHasName(t *testing.T) {
 	all := CapEditableResult | CapFetchMore | CapObjectDDL | CapSQLCompletion |
 		CapObjects | CapColumns | CapExplain | CapExplainAnalyze |
-		CapObjectStats | CapForeignKeys | CapIndexes
+		CapObjectStats | CapForeignKeys | CapIndexes | CapKeys | CapKeyEdit
 	seen := map[Capabilities]bool{}
 	for _, info := range capabilityInfos {
 		if info.name == "" {
@@ -19,7 +19,7 @@ func TestEveryCapabilityHasName(t *testing.T) {
 			t.Fatalf("name for unknown bit %d", info.bit)
 		}
 	}
-	for bit := Capabilities(1); bit <= CapIndexes; bit <<= 1 {
+	for bit := Capabilities(1); bit <= CapKeyEdit; bit <<= 1 {
 		if !seen[bit] {
 			t.Fatalf("capability bit %d has no name", bit)
 		}

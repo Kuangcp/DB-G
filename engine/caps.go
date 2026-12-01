@@ -15,6 +15,8 @@ const (
 	CapObjectStats
 	CapForeignKeys
 	CapIndexes
+	CapKeys
+	CapKeyEdit
 )
 
 type capabilityInfo struct {
@@ -35,6 +37,8 @@ var capabilityInfos = []capabilityInfo{
 	{CapObjectStats, "object-stats"},
 	{CapForeignKeys, "foreign-keys"},
 	{CapIndexes, "indexes"},
+	{CapKeys, "keys"},
+	{CapKeyEdit, "key-edit"},
 }
 
 func (c Capabilities) Has(x Capabilities) bool { return c&x != 0 }

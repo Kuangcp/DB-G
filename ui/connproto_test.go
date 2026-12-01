@@ -107,3 +107,42 @@ func TestConnProfileParamsRoundTrip(t *testing.T) {
 		t.Fatalf("回填协议下标: %d", a.connProto)
 	}
 }
+
+func TestRedisFormProtocolAndDBIndex(t *testing.T) {
+	a, tt := openConnModal(t)
+	if err := tt.Click("Redis"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.connForm.Port != "6379" {
+		t.Fatalf("redis default port = %q", a.connForm.Port)
+	}
+	if !tt.HasText("Standalone") || !tt.HasText("Cluster") || !tt.HasText("Sentinel") {
+		t.Fatalf("redis protocol options missing: %v", tt.Texts())
+	}
+	a.connForm.Name, a.connForm.Host, a.connForm.DB = "R", "127.0.0.1", "3"
+	if err := tt.Click("Cluster"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	p, err := a.connFormProfile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Protocol != "cluster" || p.Database != "" {
+		t.Fatalf("cluster profile = %+v", p)
+	}
+}
+
+func TestProtocolHelpersAreKindScoped(t *testing.T) {
+	if got := connProtoIndexFor("clickhouse", "http"); got != 1 {
+		t.Fatalf("http index = %d", got)
+	}
+	if got := connProtoPortFor("clickhouse", 2); got != 8443 {
+		t.Fatalf("https port = %d", got)
+	}
+	labels := protocolLabels([]string{"native", "http", "https", "cluster"})
+	if labels[0] != "Native" || labels[1] != "HTTP" || labels[2] != "HTTPS" || labels[3] != "Cluster" {
+		t.Fatalf("labels = %v", labels)
+	}
+}

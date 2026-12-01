@@ -74,6 +74,9 @@ func (a *root) markConnUsed(connID string) {
 // activeConnID 返回当前的执行目标数据源：优先激活控制台所属的那个；
 // 没有控制台时（临时缓冲执行、脚本导入）退回最近用过的会话。
 func (a *root) activeConnID() string {
+	if t := a.activeKeyTab(); t != nil {
+		return t.connID
+	}
 	if t := a.activeViewerTab(); t != nil {
 		return t.connID
 	}
@@ -653,8 +656,8 @@ func (a *root) cancelConnRuns(connID string) {
 			rt.Cancel()
 		}
 	}
-	for _, t := range a.tabs.ViewerTabs {
-		if t != nil && t.connID == connID && t.rt != nil && t.rt.Running() {
+	for _, tt := range a.tabs.TempTabs {
+		if t, ok := tt.(*viewerTab); ok && t.connID == connID && t.rt != nil && t.rt.Running() {
 			t.rt.Cancel()
 		}
 	}

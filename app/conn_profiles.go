@@ -3,6 +3,8 @@ package app
 import (
 	"errors"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"db-g/locales"
@@ -21,7 +23,7 @@ func validateProfile(p ConnProfile) error {
 		if fi.IsDir() {
 			return errors.New(locales.AppConnPathIsDir())
 		}
-	case "mysql", "postgres", "clickhouse", "rqlite":
+	case "mysql", "postgres", "clickhouse", "rqlite", "redis":
 		if p.Host == "" {
 			return errors.New(locales.AppConnHostEmpty())
 		}
@@ -30,6 +32,18 @@ func validateProfile(p ConnProfile) error {
 		}
 	default:
 		return errors.New(locales.AppConnUnsupportedKind(p.Kind))
+	}
+	if p.Kind == "redis" {
+		db := strings.TrimSpace(p.Database)
+		if db != "" {
+			n, err := strconv.Atoi(db)
+			if err != nil || n < 0 || n > 15 {
+				return errors.New(locales.AppConnRedisDBRange())
+			}
+		}
+		if strings.EqualFold(p.Protocol, "cluster") && db != "" && db != "0" {
+			return errors.New(locales.AppConnRedisClusterDB())
+		}
 	}
 	if p.QueryTimeout < 0 || p.QueryTimeout > 86400 {
 		return errors.New(locales.AppConnTimeoutRange())

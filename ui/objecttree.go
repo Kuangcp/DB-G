@@ -136,6 +136,7 @@ func (a *root) reloadTree() {
 	a.tree.PageStarted = nil
 	a.tree.GroupStale = nil
 	a.tree.Schemas = map[string][]string{}
+	a.tree.Keyspace = map[string]*keyspaceState{}
 	a.tree.SchemaLoading = map[string]bool{}
 	a.tree.MetaCacheTried = nil
 	a.tree.MetaCacheLoading = nil
@@ -516,6 +517,10 @@ func (a *root) schemaTree(c *ui.Context, p app.ConnProfile, lister engine.Schema
 			a.setActiveSchema(p, schema)
 		}
 		if !*open {
+			continue
+		}
+		if sess := a.sessionFor(p.ID); sess != nil && sess.Caps().Has(engine.CapKeys) {
+			a.keyspaceDB(c, p, schema, depth+1)
 			continue
 		}
 		a.ensureObjectCounts(p, schema)

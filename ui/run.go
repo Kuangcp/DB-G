@@ -283,19 +283,34 @@ func (a *root) runSQL() {
 	if len(ranges) == 0 {
 		return
 	}
-	var risks []app.SQLRisk
-	for _, st := range ranges {
-		risks = append(risks, app.CheckSQLRisks(textSlice(text, st.Start, st.End))...)
-	}
-	if len(risks) > 0 {
+	if a.consoleSyntax() != engine.SyntaxCommands {
+		var risks []app.SQLRisk
+		for _, st := range ranges {
+			risks = append(risks, app.CheckSQLRisks(textSlice(text, st.Start, st.End))...)
+		}
+		if len(risks) > 0 {
+			blocked := false
+			if p, ok := a.store.Get(a.activeConnID()); ok {
+				blocked = p.GuardBlock
+			}
+			a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
+			a.modal.GuardCommand = false
+			if blocked {
+				a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
+				app.LogWarn("exec", "risky sql blocked", "rule", risks[0].Rule)
+			}
+			return
+		}
+	} else if risks := a.commandRisks(ranges, text); len(risks) > 0 {
 		blocked := false
 		if p, ok := a.store.Get(a.activeConnID()); ok {
 			blocked = p.GuardBlock
 		}
 		a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
+		a.modal.GuardCommand = true
 		if blocked {
 			a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
-			app.LogWarn("exec", "risky sql blocked", "rule", risks[0].Rule)
+			app.LogWarn("exec", "risky command blocked", "rule", risks[0].Rule)
 		}
 		return
 	}
@@ -335,20 +350,42 @@ func (a *root) startRuns(ranges []app.SQLStatement) {
 }
 
 // execRanges 算出本次要执行的语句：有选区 → 选区切分（偏移加上选区起点）；
-// 否则 → 光标所在单条语句。
+// 否则 → 光标所在单条语句。SQL 按分号切，命令式控制台按行切。
 func (a *root) execRanges(text string) []app.SQLStatement {
 	if sel, ok := a.code.SelectedText(); ok && strings.TrimSpace(sel) != "" {
 		selStart, _, _ := a.code.Selection()
+		return execRangesFor(a.consoleSyntax(), text, selStart, selStart+len(sel), a.code.state.Cursor())
+	}
+	return execRangesFor(a.consoleSyntax(), text, 0, 0, a.code.state.Cursor())
+}
+
+// execRangesFor 是 execRanges 的纯函数版本，便于按两种方言直接测试。
+func execRangesFor(syntax engine.ConsoleSyntax, text string, selStart, selEnd, cursor int) []app.SQLStatement {
+	if selStart >= 0 && selEnd > selStart && selEnd <= len(text) &&
+		strings.TrimSpace(text[selStart:selEnd]) != "" {
+		split := app.SplitStatements
+		if syntax == engine.SyntaxCommands {
+			split = app.SplitCommands
+		}
 		out := make([]app.SQLStatement, 0, 4)
-		for _, st := range app.SplitStatements(sel) {
+		for _, st := range split(text[selStart:selEnd]) {
 			out = append(out, app.SQLStatement{Start: st.Start + selStart, End: st.End + selStart})
 		}
 		return out
 	}
-	if st, ok := app.StatementAt(text, a.code.state.Cursor()); ok {
-		return []app.SQLStatement{st}
+	var (
+		st app.SQLStatement
+		ok bool
+	)
+	if syntax == engine.SyntaxCommands {
+		st, ok = app.CommandAt(text, cursor)
+	} else {
+		st, ok = app.StatementAt(text, cursor)
 	}
-	return nil
+	if !ok {
+		return nil
+	}
+	return []app.SQLStatement{st}
 }
 
 // truncateLogSQL 把日志里的 SQL 压到 200 个字符以内，截断时补 "..." 以示省略。

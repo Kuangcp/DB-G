@@ -1,0 +1,198 @@
+package redis
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"db-g/engine"
+)
+
+func readKey(t *testing.T, s *session, key string) *engine.KeyValue {
+	t.Helper()
+	kv, err := s.ReadKey(context.Background(), "db0", key, "", "", 0, 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kv.Fingerprint == "" {
+		t.Fatalf("missing fingerprint for %q", key)
+	}
+	return kv
+}
+
+func TestEditStringKeepsTTLAndChecksFingerprint(t *testing.T) {
+	s := testSession(t)
+	run(t, s, "SET k old")
+	run(t, s, "PEXPIRE k 60000")
+	kv := readKey(t, s, "k")
+	if err := s.EditKey(context.Background(), "db0", "k", engine.KeyEdit{
+		Op: engine.KeyReplaceValue, Value: "new", Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, s, "GET k").Rows[0][0]; got != "new" {
+		t.Fatalf("value = %v", got)
+	}
+	if ttl := s.client().TTL(context.Background(), "k").Val(); ttl <= 0 {
+		t.Fatalf("TTL not preserved: %v", ttl)
+	}
+
+	run(t, s, "SET k external")
+	if err := s.EditKey(context.Background(), "db0", "k", engine.KeyEdit{
+		Op: engine.KeyReplaceValue, Value: "mine", Expect: kv.Fingerprint,
+	}); !errors.Is(err, engine.ErrKeyChanged) {
+		t.Fatalf("expected key changed, got %v", err)
+	}
+	if err := s.EditKey(context.Background(), "db0", "k", engine.KeyEdit{
+		Op: engine.KeyReplaceValue, Value: "mine", Expect: kv.Fingerprint, Force: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, s, "GET k").Rows[0][0]; got != "mine" {
+		t.Fatalf("forced value = %v", got)
+	}
+}
+
+func TestEditHashRenameAddDelete(t *testing.T) {
+	s := testSession(t)
+	run(t, s, "HSET h f1 v1 f2 v2")
+	kv := readKey(t, s, "h")
+	err := s.EditKey(context.Background(), "db0", "h", engine.KeyEdit{
+		Op: engine.KeySetEntries,
+		Entries: []engine.KeyEntry{
+			{Orig: "f1", Field: "f1x", Value: "v1x"},
+			{Field: "f3", Value: "v3"},
+			{Orig: "f2", Field: "f2", Value: "v2b"},
+		},
+		Expect: kv.Fingerprint,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.client().HGetAll(context.Background(), "h").Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["f1x"] != "v1x" || got["f2"] != "v2b" || got["f3"] != "v3" {
+		t.Fatalf("hash = %v", got)
+	}
+	if _, ok := got["f1"]; ok {
+		t.Fatalf("old field still present: %v", got)
+	}
+
+	kv = readKey(t, s, "h")
+	if err := s.EditKey(context.Background(), "db0", "h", engine.KeyEdit{
+		Op: engine.KeyDeleteEntries, Entries: []engine.KeyEntry{{Field: "f3"}}, Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.client().HLen(context.Background(), "h").Val(); n != 2 {
+		t.Fatalf("hlen = %d", n)
+	}
+}
+
+func TestEditSetZsetAndList(t *testing.T) {
+	s := testSession(t)
+	ctx := context.Background()
+
+	run(t, s, "SADD st a b")
+	kv := readKey(t, s, "st")
+	if err := s.EditKey(ctx, "db0", "st", engine.KeyEdit{
+		Op: engine.KeySetEntries,
+		Entries: []engine.KeyEntry{
+			{Orig: "a", Field: "a2"},
+			{Field: "c"},
+		},
+		Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !s.client().SIsMember(ctx, "st", "a2").Val() || !s.client().SIsMember(ctx, "st", "c").Val() {
+		t.Fatal("set edits missing")
+	}
+	kv = readKey(t, s, "st")
+	if err := s.EditKey(ctx, "db0", "st", engine.KeyEdit{
+		Op: engine.KeyDeleteEntries, Entries: []engine.KeyEntry{{Field: "b"}}, Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if s.client().SIsMember(ctx, "st", "b").Val() {
+		t.Fatal("set member not deleted")
+	}
+
+	run(t, s, "ZADD z 1 a 2 b")
+	kv = readKey(t, s, "z")
+	if err := s.EditKey(ctx, "db0", "z", engine.KeyEdit{
+		Op: engine.KeySetEntries,
+		Entries: []engine.KeyEntry{
+			{Orig: "a", Field: "a2", Score: 1.5},
+			{Field: "c", Score: 3},
+		},
+		Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if score := s.client().ZScore(ctx, "z", "a2").Val(); score != 1.5 {
+		t.Fatalf("zset score = %v", score)
+	}
+
+	run(t, s, "RPUSH l a b")
+	kv = readKey(t, s, "l")
+	if err := s.EditKey(ctx, "db0", "l", engine.KeyEdit{
+		Op: engine.KeyListSet, Entries: []engine.KeyEntry{{Index: 1, Value: "B"}}, Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.client().LIndex(ctx, "l", 1).Val(); got != "B" {
+		t.Fatalf("list value = %v", got)
+	}
+	kv = readKey(t, s, "l")
+	if err := s.EditKey(ctx, "db0", "l", engine.KeyEdit{
+		Op: engine.KeyListPush, Entries: []engine.KeyEntry{{Value: "c"}}, Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.client().LLen(ctx, "l").Val(); got != 3 {
+		t.Fatalf("llen = %d", got)
+	}
+}
+
+func TestEditTTLDeleteRename(t *testing.T) {
+	s := testSession(t)
+	ctx := context.Background()
+	run(t, s, "SET k v")
+	kv := readKey(t, s, "k")
+	if err := s.EditKey(ctx, "db0", "k", engine.KeyEdit{
+		Op: engine.KeyExpire, TTL: time.Minute, Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ttl := s.client().TTL(ctx, "k").Val(); ttl <= 0 {
+		t.Fatalf("ttl = %v", ttl)
+	}
+	kv = readKey(t, s, "k")
+	if err := s.EditKey(ctx, "db0", "k", engine.KeyEdit{
+		Op: engine.KeyExpire, Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if ttl := s.client().TTL(ctx, "k").Val(); ttl >= 0 {
+		t.Fatalf("ttl after persist = %v", ttl)
+	}
+
+	kv = readKey(t, s, "k")
+	if err := s.RenameKey(ctx, "db0", "k", "k2", kv.Fingerprint, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, s, "GET k2").Rows[0][0]; got != "v" {
+		t.Fatalf("renamed value = %v", got)
+	}
+	kv2 := readKey(t, s, "k2")
+	if err := s.DeleteKey(ctx, "db0", "k2", kv2.Fingerprint, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, s, "GET k2").Rows[0][0]; got != nil {
+		t.Fatalf("deleted key value = %v", got)
+	}
+}

@@ -14,8 +14,9 @@ type treeState struct {
 	Loading          map[string]bool
 	PageStarted      map[string]bool
 	Schemas          map[string][]string
-	SchemaLoading    map[string]bool   // connID → schema 列表加载中
-	ConnSchema       map[string]string // connID → 当前 schema/库（空 = 未选）
+	Keyspace         map[string]*keyspaceState // connID|db → Redis 键空间树
+	SchemaLoading    map[string]bool           // connID → schema 列表加载中
+	ConnSchema       map[string]string         // connID → 当前 schema/库（空 = 未选）
 	Err              map[string]string
 	Selected         string
 	ObjSearch        string          // 搜索词；非空时过滤连接/文件夹/已加载对象
