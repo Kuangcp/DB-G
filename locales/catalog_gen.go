@@ -10358,6 +10358,16 @@ func (msgs Messages) AppErrClusterDatabase() string {
 	return Catalog.Format(msgs.locale, "appErrClusterDatabase", nil)
 }
 
+// AppErrQueryGone says "The query has already finished"
+// in the language the app shows.
+func AppErrQueryGone() string { return In(i18n.Locale()).AppErrQueryGone() }
+
+// AppErrQueryGone says "The query has already finished"
+// in the language of msgs.
+func (msgs Messages) AppErrQueryGone() string {
+	return Catalog.Format(msgs.locale, "appErrQueryGone", nil)
+}
+
 // AppConnFolderMissing says "Folder not found: {id}"
 // in the language the app shows.
 func AppConnFolderMissing(id string) string { return In(i18n.Locale()).AppConnFolderMissing(id) }

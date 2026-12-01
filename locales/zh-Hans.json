@@ -1046,6 +1046,7 @@
   "appErrDatabaseRange": "数据库编号超出范围：{db}",
   "@appErrDatabaseRange": { "placeholders": { "db": { "type": "String" } } },
   "appErrClusterDatabase": "Redis Cluster 只支持 DB 0",
+  "appErrQueryGone": "查询已结束",
   "appConnFolderMissing": "文件夹不存在: {id}",
   "appConnFolderParentMissing": "父文件夹不存在: {id}",
   "appConnFolderNameEmpty": "文件夹名称不能为空",

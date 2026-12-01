@@ -48,6 +48,8 @@ func ErrorText(err error) string {
 		return locales.AppErrDatabaseRange(ue.Arg)
 	case engine.ErrClusterDatabase:
 		return locales.AppErrClusterDatabase()
+	case engine.ErrQueryGone:
+		return locales.AppErrQueryGone()
 	}
 	return err.Error()
 }

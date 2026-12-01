@@ -1227,6 +1227,7 @@
   "appErrDatabaseRange": "Database index out of range: {db}",
   "@appErrDatabaseRange": { "placeholders": { "db": { "type": "String" } } },
   "appErrClusterDatabase": "Redis Cluster only supports DB 0",
+  "appErrQueryGone": "The query has already finished",
   "appConnFolderMissing": "Folder not found: {id}",
   "@appConnFolderMissing": { "placeholders": { "id": { "type": "String" } } },
   "appConnFolderParentMissing": "Parent folder not found: {id}",
