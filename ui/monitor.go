@@ -3,6 +3,8 @@ package ui
 import (
 	"context"
 	"fmt"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,6 +50,13 @@ type monitorTab struct {
 	rawFilter     string
 	processFilter string
 	list          ui.ListState
+
+	killOpen   bool
+	killTarget engine.QueryStat
+	killing    bool
+	sqlOpen    bool
+	sqlTitle   string
+	sqlText    string
 }
 
 func (t *monitorTab) id() string { return t.connID }
@@ -280,6 +289,8 @@ func (a *root) monitorPane(c *ui.Context) {
 	if t == nil {
 		return
 	}
+	defer a.monitorKillModal(c, t)
+	defer a.monitorSQLModal(c, t)
 	now := c.Now()
 	if t.session == nil && !t.opening && (t.openErr == "" || (!t.nextAt.IsZero() && now.After(t.nextAt))) {
 		a.ensureMonitorSession(t)
@@ -383,6 +394,7 @@ func (a *root) monitorOverview(c *ui.Context, t *monitorTab) {
 	ui.Scroll(c).Grow(1).Children(func() {
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
 			a.monitorCards(c, t)
+			a.monitorCharts(c, t)
 			a.monitorRawStatus(c, t)
 			if len(t.snap.Warnings) > 0 {
 				warn := strings.Join(t.snap.Warnings, "; ")
@@ -574,21 +586,37 @@ func (a *root) monitorProcesses(c *ui.Context, t *monitorTab) {
 		ui.Spacer(c)
 		ui.Text(c, fmt.Sprintf("%d", len(rows))).FontSize(11).TextColor(th.TextMuted)
 	})
+	var selected engine.QueryStat
+	hasSelected := t.sel >= 0 && t.sel < len(rows)
+	if hasSelected {
+		selected = rows[t.sel]
+	}
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		if ui.Button(c, locales.MonitorKillSelected()).
+			Disabled(!hasSelected || !selected.Killable || t.killing).Clicked() {
+			a.requestMonitorKill(t, selected)
+		}
+		if ui.Button(c, locales.MonitorViewSQL()).
+			Disabled(!hasSelected || selected.SQL == "").Clicked() {
+			t.sqlText, t.sqlTitle, t.sqlOpen = selected.SQL, selected.PID, true
+		}
+		ui.Spacer(c)
+	})
 	if len(rows) == 0 {
 		ui.Text(c, locales.MonitorNoQueries()).FontSize(12).TextColor(th.TextMuted).Padding(6)
 		return
 	}
 	t.list.Selected = &t.sel
 	cols := []ui.TableColumn{
-		{Title: locales.MonitorPID(), Width: 70},
-		{Title: locales.MonitorUser(), Width: 90},
-		{Title: locales.MonitorDatabase(), Width: 100},
-		{Title: locales.MonitorState(), Width: 90},
-		{Title: locales.MonitorWait(), Width: 100},
-		{Title: locales.MonitorCommand(), Width: 80},
-		{Title: locales.MonitorElapsed(), Width: 70},
-		{Title: locales.MonitorClient(), Width: 120},
-		{Title: locales.MonitorSQL()},
+		{Title: locales.MonitorPID(), Width: 70, Sortable: true},
+		{Title: locales.MonitorUser(), Width: 90, Sortable: true},
+		{Title: locales.MonitorDatabase(), Width: 100, Sortable: true},
+		{Title: locales.MonitorState(), Width: 90, Sortable: true},
+		{Title: locales.MonitorWait(), Width: 100, Sortable: true},
+		{Title: locales.MonitorCommand(), Width: 80, Sortable: true},
+		{Title: locales.MonitorElapsed(), Width: 70, Sortable: true},
+		{Title: locales.MonitorClient(), Width: 120, Sortable: true},
+		{Title: locales.MonitorSQL(), Sortable: false},
 	}
 	ui.Table(c, &t.list, cols, len(rows), func(row, col int) {
 		q := rows[row]
@@ -648,6 +676,7 @@ func (a *root) monitorVisibleQueries(t *monitorTab) []engine.QueryStat {
 		}
 		out = append(out, q)
 	}
+	monitorSortQueries(out, t.list.Sort)
 	return out
 }
 
@@ -656,4 +685,148 @@ func monitorIntervalLabel(d time.Duration) string {
 		return locales.MonitorIntervalOff()
 	}
 	return locales.MonitorIntervalSeconds(int(d / time.Second))
+}
+
+func monitorSortQueries(rows []engine.QueryStat, order *ui.SortOrder) {
+	if order == nil || len(rows) < 2 {
+		return
+	}
+	compare := func(a, b engine.QueryStat) int {
+		switch order.Column {
+		case locales.MonitorPID():
+			ai, aerr := strconv.Atoi(a.PID)
+			bi, berr := strconv.Atoi(b.PID)
+			if aerr == nil && berr == nil {
+				switch {
+				case ai < bi:
+					return -1
+				case ai > bi:
+					return 1
+				}
+				return 0
+			}
+			return strings.Compare(a.PID, b.PID)
+		case locales.MonitorUser():
+			return strings.Compare(a.User, b.User)
+		case locales.MonitorDatabase():
+			return strings.Compare(a.Database, b.Database)
+		case locales.MonitorState():
+			return strings.Compare(a.State, b.State)
+		case locales.MonitorWait():
+			return strings.Compare(a.Wait, b.Wait)
+		case locales.MonitorCommand():
+			return strings.Compare(a.Command, b.Command)
+		case locales.MonitorElapsed():
+			switch {
+			case a.Elapsed < b.Elapsed:
+				return -1
+			case a.Elapsed > b.Elapsed:
+				return 1
+			}
+			return 0
+		case locales.MonitorClient():
+			return strings.Compare(a.Client, b.Client)
+		}
+		return 0
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		cmp := compare(rows[i], rows[j])
+		if order.Descending {
+			return cmp > 0
+		}
+		return cmp < 0
+	})
+}
+
+func (a *root) requestMonitorKill(t *monitorTab, q engine.QueryStat) {
+	if t == nil || q.ID == "" || !q.Killable {
+		return
+	}
+	t.killTarget = q
+	t.killOpen = true
+}
+
+func (a *root) confirmMonitorKill(t *monitorTab) {
+	if t == nil || t.killing {
+		return
+	}
+	t.killOpen = false
+	killer, ok := t.session.(engine.QueryKiller)
+	if !ok {
+		a.toastError(locales.MonitorUnsupported())
+		return
+	}
+	target := t.killTarget
+	t.killing = true
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		err = killer.KillQuery(ctx, target.ID)
+	}, func() {
+		if a.tabs.MonitorTabs[t.connID] != t {
+			return
+		}
+		t.killing = false
+		if err != nil {
+			if ue, ok := engine.AsUserError(err); ok && ue.Code == engine.ErrQueryGone {
+				a.toastInfo(locales.MonitorAlreadyFinished())
+			} else {
+				a.toastError(app.ErrorText(err))
+			}
+		} else {
+			a.toastInfo(locales.MonitorKillSent())
+		}
+		a.startMonitorRefresh(t)
+	})
+}
+
+func (a *root) monitorKillModal(c *ui.Context, t *monitorTab) {
+	if !t.killOpen {
+		return
+	}
+	th := c.Theme()
+	target := t.killTarget
+	ui.Modal(c, &t.killOpen, func() {
+		ui.Text(c, locales.MonitorKillConfirmTitle()).Bold()
+		ui.Text(c, locales.MonitorKillConfirmBody()).FontSize(12).TextColor(th.TextMuted)
+		ui.Text(c, fmt.Sprintf("%s: %s   %s@%s", locales.MonitorPID(), target.PID, target.User, target.Database)).
+			FontSize(12).SingleLine()
+		sqlText := target.SQL
+		if sqlText == "" {
+			sqlText = "—"
+		}
+		ui.Text(c, sqlText).Font("monospace").FontSize(11).TextColor(th.TextMuted).SingleLine().Tooltip(sqlText)
+		ui.Spacer(c)
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if ui.Button(c, locales.CommonCancel()).Clicked() {
+				t.killOpen = false
+			}
+			if ui.PrimaryButton(c, locales.MonitorKill()).Clicked() {
+				a.confirmMonitorKill(t)
+			}
+		})
+	})
+}
+
+func (a *root) monitorSQLModal(c *ui.Context, t *monitorTab) {
+	if !t.sqlOpen {
+		return
+	}
+	ui.Modal(c, &t.sqlOpen, func() {
+		ui.Text(c, locales.MonitorSQLTitle()+" — "+t.sqlTitle).Bold()
+		ui.Scroll(c).Height(260).Children(func() {
+			ui.Text(c, t.sqlText).Font("monospace").FontSize(12)
+		})
+		ui.Spacer(c)
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if ui.Button(c, locales.MonitorCopySQL()).Clicked() {
+				c.WriteClipboard(t.sqlText)
+				a.toastInfo(locales.ViewerCopied())
+			}
+			if ui.PrimaryButton(c, locales.CommonClose()).Clicked() {
+				t.sqlOpen = false
+			}
+		})
+	})
 }

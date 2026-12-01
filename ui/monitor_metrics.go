@@ -9,10 +9,13 @@ import (
 
 // monitorSample 是趋势图与速率计算的紧凑样本；不保存查询正文。
 type monitorSample struct {
-	At         time.Time
-	Values     map[string]float64
-	ConnTotal  int
-	ConnActive int
+	At          time.Time
+	Values      map[string]float64
+	ConnTotal   int
+	ConnActive  int
+	MemoryBytes int64
+	CPUPercent  float64
+	HasCPU      bool
 }
 
 func monitorSampleFromSnapshot(s *engine.MonitorSnapshot) monitorSample {
@@ -29,6 +32,13 @@ func monitorSampleFromSnapshot(s *engine.MonitorSnapshot) monitorSample {
 		sample.ConnActive = s.Connections.Active
 		sample.Values["connections_total"] = float64(s.Connections.Total)
 		sample.Values["connections_active"] = float64(s.Connections.Active)
+	}
+	if s.Memory != nil {
+		sample.MemoryBytes = s.Memory.Used
+	}
+	if s.CPU != nil {
+		sample.CPUPercent = s.CPU.Percent
+		sample.HasCPU = s.CPU.Percent > 0
 	}
 	for _, m := range s.Extra {
 		sample.Values[m.Key] = m.Value

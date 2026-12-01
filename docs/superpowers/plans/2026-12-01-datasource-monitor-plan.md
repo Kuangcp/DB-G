@@ -1102,7 +1102,7 @@ Commit: `ui: 接入监控快照、速率与可配置轮询`
   func monitorSeriesRate(samples []monitorSample, key string) []float64
   ```
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```go
 func TestMonitorChartDegradesWithFewSamples(t *testing.T) {
@@ -1139,7 +1139,7 @@ func TestMonitorChartWithSamplesDoesNotPanic(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 实现**
+- [x] **Step 2: 实现**
 
 - 用 `github.com/egoist/mygo/ui/chart`：`chart.Plot` + `chart.NewLinear`/`chart.NewTime` + `chart.Line`
   （在 `Draw` 里用 `chart.X/Y` 把样本映射到 plot 区域）。
@@ -1151,12 +1151,12 @@ func TestMonitorChartWithSamplesDoesNotPanic(t *testing.T) {
 - 少于 2 个样本：显示 `monitorChartCollecting`，不调用绘图。
 - 图表只在 `t.samples` 变化后重建；每帧最多 4 张，高度固定，避免页面跳动。
 
-- [ ] **Step 3: 运行测试**
+- [x] **Step 3: 运行测试**
 
 Run: `CGO_ENABLED=0 go1.27 test ./ui -run 'TestMonitorChart' -v`
 Expected: PASS。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 Commit: `ui: 添加监控趋势图`
 
@@ -1195,7 +1195,7 @@ Commit: `ui: 添加监控趋势图`
   - `Own` 行弱化 + 「本客户端」标记；
   - SQL 单行截断，点击/右键「查看完整 SQL」打开只读弹窗并支持复制。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```go
 type fakeKiller struct {
@@ -1248,7 +1248,7 @@ func TestMonitorProcessFilter(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 实现**
+- [x] **Step 2: 实现**
 
 - 查询表选中行：工具条「终止选中查询」按钮，`t.sel` 指向行；`Killable=false` 或 `ID==""` 时禁用。
 - 行右键菜单「终止查询」调用 `requestMonitorKill`。
@@ -1263,12 +1263,12 @@ func TestMonitorProcessFilter(t *testing.T) {
 - `monitorPane` 末尾调用 `monitorKillModal(c)` / `monitorSQLModal(c)`；刷新后按 `ID` 重新定位/清空选中行。
 - 批量取消/终止会话：v1 不做。
 
-- [ ] **Step 3: 运行测试**
+- [x] **Step 3: 运行测试**
 
 Run: `CGO_ENABLED=0 go1.27 test ./ui -run 'TestMonitorKill|TestMonitorProcessFilter' -v`
 Expected: PASS。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 Commit: `ui: 添加监控查询终止与进程表交互`
 

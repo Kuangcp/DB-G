@@ -564,6 +564,146 @@ func (msgs Messages) MonitorFilter() string {
 	return Catalog.Format(msgs.locale, "monitorFilter", nil)
 }
 
+// MonitorChartThroughput says "Throughput"
+// in the language the app shows.
+func MonitorChartThroughput() string { return In(i18n.Locale()).MonitorChartThroughput() }
+
+// MonitorChartThroughput says "Throughput"
+// in the language of msgs.
+func (msgs Messages) MonitorChartThroughput() string {
+	return Catalog.Format(msgs.locale, "monitorChartThroughput", nil)
+}
+
+// MonitorChartSessions says "Sessions"
+// in the language the app shows.
+func MonitorChartSessions() string { return In(i18n.Locale()).MonitorChartSessions() }
+
+// MonitorChartSessions says "Sessions"
+// in the language of msgs.
+func (msgs Messages) MonitorChartSessions() string {
+	return Catalog.Format(msgs.locale, "monitorChartSessions", nil)
+}
+
+// MonitorChartMemory says "Memory"
+// in the language the app shows.
+func MonitorChartMemory() string { return In(i18n.Locale()).MonitorChartMemory() }
+
+// MonitorChartMemory says "Memory"
+// in the language of msgs.
+func (msgs Messages) MonitorChartMemory() string {
+	return Catalog.Format(msgs.locale, "monitorChartMemory", nil)
+}
+
+// MonitorChartGeneric says "Series"
+// in the language the app shows.
+func MonitorChartGeneric() string { return In(i18n.Locale()).MonitorChartGeneric() }
+
+// MonitorChartGeneric says "Series"
+// in the language of msgs.
+func (msgs Messages) MonitorChartGeneric() string {
+	return Catalog.Format(msgs.locale, "monitorChartGeneric", nil)
+}
+
+// MonitorChartCollecting says "Collecting samples…"
+// in the language the app shows.
+func MonitorChartCollecting() string { return In(i18n.Locale()).MonitorChartCollecting() }
+
+// MonitorChartCollecting says "Collecting samples…"
+// in the language of msgs.
+func (msgs Messages) MonitorChartCollecting() string {
+	return Catalog.Format(msgs.locale, "monitorChartCollecting", nil)
+}
+
+// MonitorViewSQL says "View SQL"
+// in the language the app shows.
+func MonitorViewSQL() string { return In(i18n.Locale()).MonitorViewSQL() }
+
+// MonitorViewSQL says "View SQL"
+// in the language of msgs.
+func (msgs Messages) MonitorViewSQL() string {
+	return Catalog.Format(msgs.locale, "monitorViewSQL", nil)
+}
+
+// MonitorCopySQL says "Copy SQL"
+// in the language the app shows.
+func MonitorCopySQL() string { return In(i18n.Locale()).MonitorCopySQL() }
+
+// MonitorCopySQL says "Copy SQL"
+// in the language of msgs.
+func (msgs Messages) MonitorCopySQL() string {
+	return Catalog.Format(msgs.locale, "monitorCopySQL", nil)
+}
+
+// MonitorKill says "Kill query"
+// in the language the app shows.
+func MonitorKill() string { return In(i18n.Locale()).MonitorKill() }
+
+// MonitorKill says "Kill query"
+// in the language of msgs.
+func (msgs Messages) MonitorKill() string {
+	return Catalog.Format(msgs.locale, "monitorKill", nil)
+}
+
+// MonitorKillSelected says "Kill selected query"
+// in the language the app shows.
+func MonitorKillSelected() string { return In(i18n.Locale()).MonitorKillSelected() }
+
+// MonitorKillSelected says "Kill selected query"
+// in the language of msgs.
+func (msgs Messages) MonitorKillSelected() string {
+	return Catalog.Format(msgs.locale, "monitorKillSelected", nil)
+}
+
+// MonitorKillConfirmTitle says "Kill query?"
+// in the language the app shows.
+func MonitorKillConfirmTitle() string { return In(i18n.Locale()).MonitorKillConfirmTitle() }
+
+// MonitorKillConfirmTitle says "Kill query?"
+// in the language of msgs.
+func (msgs Messages) MonitorKillConfirmTitle() string {
+	return Catalog.Format(msgs.locale, "monitorKillConfirmTitle", nil)
+}
+
+// MonitorKillConfirmBody says "Cancel the selected query? The connection stays open."
+// in the language the app shows.
+func MonitorKillConfirmBody() string { return In(i18n.Locale()).MonitorKillConfirmBody() }
+
+// MonitorKillConfirmBody says "Cancel the selected query? The connection stays open."
+// in the language of msgs.
+func (msgs Messages) MonitorKillConfirmBody() string {
+	return Catalog.Format(msgs.locale, "monitorKillConfirmBody", nil)
+}
+
+// MonitorKillSent says "Cancel requested"
+// in the language the app shows.
+func MonitorKillSent() string { return In(i18n.Locale()).MonitorKillSent() }
+
+// MonitorKillSent says "Cancel requested"
+// in the language of msgs.
+func (msgs Messages) MonitorKillSent() string {
+	return Catalog.Format(msgs.locale, "monitorKillSent", nil)
+}
+
+// MonitorAlreadyFinished says "The query has already finished"
+// in the language the app shows.
+func MonitorAlreadyFinished() string { return In(i18n.Locale()).MonitorAlreadyFinished() }
+
+// MonitorAlreadyFinished says "The query has already finished"
+// in the language of msgs.
+func (msgs Messages) MonitorAlreadyFinished() string {
+	return Catalog.Format(msgs.locale, "monitorAlreadyFinished", nil)
+}
+
+// MonitorSQLTitle says "SQL"
+// in the language the app shows.
+func MonitorSQLTitle() string { return In(i18n.Locale()).MonitorSQLTitle() }
+
+// MonitorSQLTitle says "SQL"
+// in the language of msgs.
+func (msgs Messages) MonitorSQLTitle() string {
+	return Catalog.Format(msgs.locale, "monitorSQLTitle", nil)
+}
+
 // MonitorNoQueries says "No running sessions"
 // in the language the app shows.
 func MonitorNoQueries() string { return In(i18n.Locale()).MonitorNoQueries() }

@@ -188,3 +188,79 @@ func TestMonitorProcessFilter(t *testing.T) {
 		t.Fatalf("search filter = %+v", got)
 	}
 }
+
+func TestMonitorChartDegradesWithFewSamples(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	tb.snap = &engine.MonitorSnapshot{CapturedAt: time.Now(), Connections: &engine.ConnStat{Total: 1}}
+	tb.session = &fakeMonitorSession{snap: tb.snap}
+	tb.samples = []monitorSample{{At: time.Now(), ConnTotal: 1}}
+	tb.interval, tb.nextAt = 0, time.Time{}
+	a.tabs.MonitorTabs[p.ID] = tb
+	a.tabs.ActiveMonitor = p.ID
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	if !tt.HasText("采集中") {
+		t.Fatalf("chart placeholder missing: %q", tt.Texts())
+	}
+}
+
+func TestMonitorChartWithSamplesDoesNotPanic(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	now := time.Now()
+	for i := 0; i < 3; i++ {
+		tb.samples = append(tb.samples, monitorSample{
+			At: now.Add(time.Duration(i) * 5 * time.Second), ConnTotal: i + 1, ConnActive: i,
+			Values: map[string]float64{"connections_total": float64(i + 1)},
+		})
+	}
+	tb.snap = &engine.MonitorSnapshot{CapturedAt: now.Add(10 * time.Second), Connections: &engine.ConnStat{Total: 3, Active: 2}}
+	tb.session = &fakeMonitorSession{snap: tb.snap}
+	tb.interval, tb.nextAt = 0, time.Time{}
+	a.tabs.MonitorTabs[p.ID] = tb
+	a.tabs.ActiveMonitor = p.ID
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+}
+
+type fakeKiller struct {
+	fakeMonitorSession
+	killed []string
+}
+
+func (s *fakeKiller) KillQuery(_ context.Context, id string) error {
+	s.killed = append(s.killed, id)
+	return nil
+}
+
+func TestMonitorKillRequiresConfirm(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	fk := &fakeKiller{fakeMonitorSession: fakeMonitorSession{snap: &engine.MonitorSnapshot{
+		CapturedAt: time.Now(),
+		Queries:    []engine.QueryStat{{ID: "42@1700000000000000", PID: "42", Running: true, Killable: true}},
+	}}}
+	tb.session = fk
+	tb.snap = fk.snap
+	tb.interval = 0
+	a.tabs.MonitorTabs[p.ID] = tb
+	a.tabs.ActiveMonitor = p.ID
+	a.requestMonitorKill(tb, fk.snap.Queries[0])
+	if len(fk.killed) != 0 {
+		t.Fatal("kill must wait for confirmation")
+	}
+	if !tb.killOpen {
+		t.Fatal("confirmation modal must open")
+	}
+	a.confirmMonitorKill(tb)
+	if len(fk.killed) != 1 || fk.killed[0] != "42@1700000000000000" {
+		t.Fatalf("killed = %v", fk.killed)
+	}
+	if tb.killOpen {
+		t.Fatal("modal must close after confirm")
+	}
+}
