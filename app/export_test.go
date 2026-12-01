@@ -176,6 +176,33 @@ func TestTimeTextFor(t *testing.T) {
 	}
 }
 
+func TestTimeZoneHint(t *testing.T) {
+	zone := time.FixedZone("CST", 8*3600)
+	ts := time.Date(2030, 11, 11, 18, 28, 47, 123000000, zone)
+	cases := []struct {
+		name   string
+		kind   string
+		dbType string
+		in     any
+		want   string
+		ok     bool
+	}{
+		{"postgres timestamptz", "postgres", "TIMESTAMPTZ", ts, "UTC+08:00 (CST)", true},
+		{"postgres timestamp without zone", "postgres", "TIMESTAMP", ts, "", false},
+		{"mysql timestamp has no stored zone", "mysql", "TIMESTAMP", ts, "", false},
+		{"clickhouse datetime", "clickhouse", "Nullable(DateTime64(3))", ts, "UTC+08:00 (CST)", true},
+		{"sqlite string with zone", "sqlite", "DATETIME", "2030-11-11 18:28:47.123+08:00", "UTC+08:00", true},
+		{"sqlite string without zone", "sqlite", "DATETIME", "2030-11-11 18:28:47.123", "", false},
+		{"utc value", "postgres", "TIMESTAMPTZ", time.Date(2030, 11, 11, 18, 28, 47, 0, time.UTC), "UTC", true},
+	}
+	for _, c := range cases {
+		got, ok := TimeZoneHint(c.kind, c.dbType, c.in)
+		if ok != c.ok || got != c.want {
+			t.Errorf("%s: TimeZoneHint = %q ok=%v want %q ok=%v", c.name, got, ok, c.want, c.ok)
+		}
+	}
+}
+
 func TestInsertStatementWithColumnTypes(t *testing.T) {
 	zone := time.FixedZone("CST", 8*3600)
 	ts := time.Date(2030, 11, 11, 18, 28, 47, 0, zone)

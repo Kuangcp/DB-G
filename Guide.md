@@ -171,6 +171,8 @@
 - 时间列统一按 SQL 友好文本显示与复制，不带时区：日期 `YYYY-MM-DD`、时间
   `HH:MM:SS[.mmm]`、日期时间 `YYYY-MM-DD HH:MM:SS[.mmm]`（有毫秒才带三位小数）。
   MySQL / PostgreSQL / ClickHouse / SQLite 都按列类型识别；「复制本行 → INSERT」使用同一字面量。
+  带时区信息的时间值（PostgreSQL `timestamptz`/`timetz`、ClickHouse `DateTime`、显式带偏移的
+  文本时间）在双击预览时于标题旁显示只读的 UTC 偏移提示；复制仍只复制值本身。
 
 ### 4.3 结果标签与工具条
 

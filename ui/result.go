@@ -343,6 +343,10 @@ func (a *root) openCellViewer(r *engine.QueryResult, row, col int) {
 	}
 	a.cellView.Text = text
 	a.fitCellModal(text, isJSON)
+	a.cellView.TimeZone = ""
+	if hint, ok := app.TimeZoneHint(a.gridKind(), resultColumnType(r, col), v); ok {
+		a.cellView.TimeZone = locales.CellViewerTimeZone(hint)
+	}
 	a.cellView.JSONOK = false
 	a.cellView.JSONRoot, a.cellView.JSONRows = nil, nil
 	a.cellView.JSONExpanded, a.cellView.JSONTruncated = nil, false
@@ -474,6 +478,9 @@ func (a *root) cellModalGrip(c *ui.Context) {
 func (a *root) viewerToolbar(c *ui.Context) {
 	ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
 		ui.Text(c, a.cellView.Title).Bold().SingleLine()
+		if a.cellView.TimeZone != "" {
+			ui.Text(c, a.cellView.TimeZone).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+		}
 		if a.cellView.JSONOK && a.cellView.JSONTruncated {
 			ui.Text(c, locales.JsonTooManyNodes(maxJSONTreeRows)).
 				FontSize(11).TextColor(c.Theme().Warning).SingleLine()

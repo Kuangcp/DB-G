@@ -6340,6 +6340,16 @@ func (msgs Messages) TreeInsertSequenceValue() string {
 	return Catalog.Format(msgs.locale, "treeInsertSequenceValue", nil)
 }
 
+// CellViewerTimeZone says "Time zone: {zone}"
+// in the language the app shows.
+func CellViewerTimeZone(zone string) string { return In(i18n.Locale()).CellViewerTimeZone(zone) }
+
+// CellViewerTimeZone says "Time zone: {zone}"
+// in the language of msgs.
+func (msgs Messages) CellViewerTimeZone(zone string) string {
+	return Catalog.Format(msgs.locale, "cellViewerTimeZone", map[string]any{"zone": zone})
+}
+
 // ConnTestCanceled says "Test canceled"
 // in the language the app shows.
 func ConnTestCanceled() string { return In(i18n.Locale()).ConnTestCanceled() }

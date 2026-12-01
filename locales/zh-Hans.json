@@ -629,6 +629,7 @@
   "treeInsertCallTemplate": "插入调用模板",
   "treeInsertNextval": "插入 nextval 模板",
   "treeInsertSequenceValue": "插入查看当前值 SQL",
+  "cellViewerTimeZone": "时区：{zone}",
   "connTestCanceled": "已取消测试",
   "connTestRunning": "测试中…",
   "connTestFailed": "失败：{err}",

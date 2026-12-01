@@ -149,6 +149,107 @@ func TimeTextFor(kind, dbType string, v any) (string, bool) {
 	return "", false
 }
 
+// timeTypeHasZone 报告列类型本身是否保留时区信息。
+// MySQL TIMESTAMP 只存 UTC 瞬时、不保存原时区，因此不算。
+func timeTypeHasZone(kind, dbType string) bool {
+	s := strings.ToUpper(strings.TrimSpace(dbType))
+	if strings.Contains(s, "TIMESTAMPTZ") || strings.Contains(s, "TIMETZ") ||
+		strings.Contains(s, "WITH TIME ZONE") {
+		return true
+	}
+	return kind == "clickhouse" && strings.Contains(s, "DATETIME")
+}
+
+// stringHasTimeZone 判断时间字符串是否显式带 Z / ±HH:MM / ±HHMM。
+func stringHasTimeZone(s string) bool {
+	s = strings.TrimSpace(s)
+	if strings.HasSuffix(s, "Z") {
+		return true
+	}
+	allDigits := func(v string) bool {
+		if v == "" {
+			return false
+		}
+		for _, r := range v {
+			if r < '0' || r > '9' {
+				return false
+			}
+		}
+		return true
+	}
+	if n := len(s); n >= 6 {
+		tail := s[n-6:]
+		if (tail[0] == '+' || tail[0] == '-') && tail[3] == ':' &&
+			allDigits(tail[1:3]) && allDigits(tail[4:6]) {
+			return true
+		}
+	}
+	if n := len(s); n >= 5 {
+		tail := s[n-5:]
+		if (tail[0] == '+' || tail[0] == '-') && allDigits(tail[1:5]) {
+			return true
+		}
+	}
+	return false
+}
+
+// formatTimeZone 输出 UTC 偏移；有命名时区时附带名称（如 Asia/Shanghai）。
+func formatTimeZone(t time.Time, withName bool) string {
+	name, offset := t.Zone()
+	sign := "+"
+	if offset < 0 {
+		sign = "-"
+		offset = -offset
+	}
+	base := "UTC"
+	if offset != 0 {
+		base = fmt.Sprintf("UTC%s%02d:%02d", sign, offset/3600, (offset%3600)/60)
+	}
+	loc := t.Location().String()
+	if !withName {
+		return base
+	}
+	if loc != "" && loc != "UTC" && loc != "Local" && loc != base {
+		return base + " (" + loc + ")"
+	}
+	if name != "" && name != "UTC" && name != "Local" {
+		return base + " (" + name + ")"
+	}
+	return base
+}
+
+// TimeZoneHint 返回时间值所属的 UTC 偏移提示；列类型或字符串本身不带时区时
+// 返回 false。只用于查看器提示，不参与复制文本。
+func TimeZoneHint(kind, dbType string, v any) (string, bool) {
+	aware := timeTypeHasZone(kind, dbType)
+	switch t := v.(type) {
+	case time.Time:
+		if !aware {
+			return "", false
+		}
+		return formatTimeZone(t, true), true
+	case string:
+		if !stringHasTimeZone(t) {
+			return "", false
+		}
+		parsed, ok := parseTimeShape(t)
+		if !ok {
+			return "", false
+		}
+		return formatTimeZone(parsed, false), true
+	case []byte:
+		if !utf8.Valid(t) || !stringHasTimeZone(string(t)) {
+			return "", false
+		}
+		parsed, ok := parseTimeShape(string(t))
+		if !ok {
+			return "", false
+		}
+		return formatTimeZone(parsed, false), true
+	}
+	return "", false
+}
+
 // QuoteValueForType 在 QuoteValueFor 基础上带列类型：时间列用 SQL 友好字面量，
 // 其余情况保持原行为。
 func QuoteValueForType(kind, dbType string, v any) string {

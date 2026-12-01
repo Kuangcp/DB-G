@@ -734,6 +734,8 @@
   "treeInsertCallTemplate": "Insert Call Template",
   "treeInsertNextval": "Insert nextval Template",
   "treeInsertSequenceValue": "Insert Current Value SQL",
+  "cellViewerTimeZone": "Time zone: {zone}",
+  "@cellViewerTimeZone": { "placeholders": { "zone": { "type": "String" } } },
   "connTestCanceled": "Test canceled",
   "connTestRunning": "Testing…",
   "connTestFailed": "Failed: {err}",

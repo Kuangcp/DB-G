@@ -19,6 +19,7 @@ type cellViewState struct {
 	FindCur       int
 	FindLast      string
 	Wrap          bool    // 长文本是否自动折行
+	TimeZone      string  // 时间列带时区时的只读提示；不参与复制
 	ModalW        float32 // 单元格查看/编辑弹窗宽度
 	ModalH        float32 // 单元格查看/编辑弹窗高度
 }

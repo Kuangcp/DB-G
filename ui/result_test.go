@@ -517,6 +517,39 @@ func TestResultSelectionCopyAndExport(t *testing.T) {
 	}
 }
 
+func TestCellViewerShowsTimeZoneHint(t *testing.T) {
+	a := newTestRoot()
+	zone := time.FixedZone("CST", 8*3600)
+	ts := time.Date(2030, 11, 11, 18, 28, 47, 123000000, zone)
+	a.con.SetOutcome(&engine.QueryResult{
+		IsQuery:     true,
+		Columns:     []string{"ts"},
+		ColumnTypes: []string{"TIMESTAMPTZ"},
+		Rows:        [][]any{{ts}},
+	}, "")
+	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt.Frame()
+	a.openCellViewer(a.con.Result(), 0, 0)
+	tt.Frame()
+
+	hint, ok := app.TimeZoneHint("postgres", "TIMESTAMPTZ", ts)
+	if !ok {
+		t.Fatal("test value must have a time zone")
+	}
+	if !tt.HasText(locales.CellViewerTimeZone(hint)) {
+		t.Fatalf("time zone hint missing: %q", tt.Texts())
+	}
+	if strings.Contains(a.cellView.Text, "UTC") || strings.Contains(a.cellView.Text, "CST") {
+		t.Fatalf("zone info must not enter the copied text: %q", a.cellView.Text)
+	}
+	if err := tt.Click(locales.JsonCopyRaw()); err != nil {
+		t.Fatal(err)
+	}
+	if got := tt.Clipboard(); got != a.cellView.Text {
+		t.Fatalf("copy must keep raw value: got %q want %q", got, a.cellView.Text)
+	}
+}
+
 func TestCellViewerResizable(t *testing.T) {
 	a := newTestRoot()
 	a.con.SetOutcome(&engine.QueryResult{
