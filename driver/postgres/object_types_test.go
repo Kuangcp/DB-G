@@ -31,6 +31,50 @@ func TestMetaSupportsTriggers(t *testing.T) {
 	}
 }
 
+func TestMetaSupportsSequencesAndMatviews(t *testing.T) {
+	meta, ok := engine.Meta("postgres")
+	if !ok {
+		t.Fatal("postgres meta missing")
+	}
+	ddl := map[engine.ObjectKind]bool{}
+	for _, typ := range meta.ObjectTypes {
+		ddl[typ.Kind] = typ.DDL
+	}
+	if !ddl[engine.ObjectSequence] || !ddl[engine.ObjectMaterializedView] {
+		t.Fatalf("postgres sequence/matview need DDL: %+v", meta.ObjectTypes)
+	}
+	seq, err := pgObjectQuery(engine.ObjectSequence)
+	if err != nil || !strings.Contains(seq, "relkind = 'S'") {
+		t.Fatalf("sequence query = %q err=%v", seq, err)
+	}
+	mv, err := pgObjectQuery(engine.ObjectMaterializedView)
+	if err != nil || !strings.Contains(mv, "pg_matviews") {
+		t.Fatalf("matview query = %q err=%v", mv, err)
+	}
+}
+
+func TestSequenceAndMatviewDDLBuilders(t *testing.T) {
+	seq := sequenceDDL("public", "order_id", "1", "1", "9223372036854775807", "1", true, `"public"."orders"."id"`)
+	for _, want := range []string{
+		`CREATE SEQUENCE "public"."order_id"`,
+		" INCREMENT BY 1",
+		" MINVALUE 1",
+		" MAXVALUE 9223372036854775807",
+		" START WITH 1",
+		" CYCLE",
+		` OWNED BY "public"."orders"."id"`,
+		";",
+	} {
+		if !strings.Contains(seq, want) {
+			t.Fatalf("sequence ddl missing %q:\n%s", want, seq)
+		}
+	}
+	mv := materializedViewDDL("public", "daily_sales", "SELECT 1;")
+	if !strings.Contains(mv, `CREATE MATERIALIZED VIEW "public"."daily_sales" AS`) || !strings.Contains(mv, "SELECT 1;") {
+		t.Fatalf("matview ddl = %q", mv)
+	}
+}
+
 func TestMetaSupportsRoutines(t *testing.T) {
 	meta, ok := engine.Meta("postgres")
 	if !ok {

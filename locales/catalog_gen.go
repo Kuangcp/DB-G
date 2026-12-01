@@ -6270,6 +6270,26 @@ func (msgs Messages) ObjectKindProcedure() string {
 	return Catalog.Format(msgs.locale, "objectKindProcedure", nil)
 }
 
+// ObjectKindSequence says "Sequence"
+// in the language the app shows.
+func ObjectKindSequence() string { return In(i18n.Locale()).ObjectKindSequence() }
+
+// ObjectKindSequence says "Sequence"
+// in the language of msgs.
+func (msgs Messages) ObjectKindSequence() string {
+	return Catalog.Format(msgs.locale, "objectKindSequence", nil)
+}
+
+// ObjectKindMaterializedView says "Materialized View"
+// in the language the app shows.
+func ObjectKindMaterializedView() string { return In(i18n.Locale()).ObjectKindMaterializedView() }
+
+// ObjectKindMaterializedView says "Materialized View"
+// in the language of msgs.
+func (msgs Messages) ObjectKindMaterializedView() string {
+	return Catalog.Format(msgs.locale, "objectKindMaterializedView", nil)
+}
+
 // TreeInsertCallTemplate says "Insert Call Template"
 // in the language the app shows.
 func TreeInsertCallTemplate() string { return In(i18n.Locale()).TreeInsertCallTemplate() }
@@ -6278,6 +6298,26 @@ func TreeInsertCallTemplate() string { return In(i18n.Locale()).TreeInsertCallTe
 // in the language of msgs.
 func (msgs Messages) TreeInsertCallTemplate() string {
 	return Catalog.Format(msgs.locale, "treeInsertCallTemplate", nil)
+}
+
+// TreeInsertNextval says "Insert nextval Template"
+// in the language the app shows.
+func TreeInsertNextval() string { return In(i18n.Locale()).TreeInsertNextval() }
+
+// TreeInsertNextval says "Insert nextval Template"
+// in the language of msgs.
+func (msgs Messages) TreeInsertNextval() string {
+	return Catalog.Format(msgs.locale, "treeInsertNextval", nil)
+}
+
+// TreeInsertSequenceValue says "Insert Current Value SQL"
+// in the language the app shows.
+func TreeInsertSequenceValue() string { return In(i18n.Locale()).TreeInsertSequenceValue() }
+
+// TreeInsertSequenceValue says "Insert Current Value SQL"
+// in the language of msgs.
+func (msgs Messages) TreeInsertSequenceValue() string {
+	return Catalog.Format(msgs.locale, "treeInsertSequenceValue", nil)
 }
 
 // ConnTestCanceled says "Test canceled"

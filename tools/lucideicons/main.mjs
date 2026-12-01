@@ -61,6 +61,8 @@ const icons = {
   iconTrigger:     "zap",
   iconFunction:    "square-function",
   iconProcedure:   "file-code",
+  iconSequence:    "hash",
+  iconMaterializedView: "layers",
   iconSidebar:      "panel-left",
   iconPanelClose:   "panel-bottom-close",
   iconMaximize:     "maximize",

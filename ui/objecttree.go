@@ -32,6 +32,8 @@ var objectKindDefs = []objectKindDef{
 	{kind: engine.ObjectTrigger, label: locales.ObjectKindTrigger, icon: iconTrigger},
 	{kind: engine.ObjectFunction, label: locales.ObjectKindFunction, icon: iconFunction},
 	{kind: engine.ObjectProcedure, label: locales.ObjectKindProcedure, icon: iconProcedure},
+	{kind: engine.ObjectSequence, label: locales.ObjectKindSequence, icon: iconSequence},
+	{kind: engine.ObjectMaterializedView, label: locales.ObjectKindMaterializedView, icon: iconMaterializedView},
 }
 
 func objectKindDefOf(kind engine.ObjectKind) (objectKindDef, bool) {
@@ -533,7 +535,7 @@ func objectKindIcon(k engine.ObjectKind) *ui.SVG {
 
 // objectIsRelation 报告对象是否承载数据、可以打开数据视图标签。
 func objectIsRelation(k engine.ObjectKind) bool {
-	return k == engine.ObjectTable || k == engine.ObjectView
+	return k == engine.ObjectTable || k == engine.ObjectView || k == engine.ObjectMaterializedView
 }
 
 // objectDetail 是对象行的次要信息：触发器的所属表、例程的参数签名。
@@ -557,6 +559,16 @@ func objectCallTemplate(connKind string, o engine.DBObject) string {
 		return "CALL " + name + "();"
 	}
 	return ""
+}
+
+// objectSequenceNextvalSQL 生成取下一个序列值的 SQL；引号引用整体名，兼容混合大小写。
+func objectSequenceNextvalSQL(connKind string, o engine.DBObject) string {
+	return "SELECT nextval(" + engine.QuoteString(connKind, qualifiedName(connKind, o)) + ");"
+}
+
+// objectSequenceValueSQL 生成查看序列当前值/是否已调用的 SQL。
+func objectSequenceValueSQL(connKind string, o engine.DBObject) string {
+	return "SELECT last_value, is_called FROM " + qualifiedName(connKind, o) + ";"
 }
 
 // kindGroups 渲染某个 schema（或默认 schema，schema=""）下的对象分组。
@@ -678,6 +690,14 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 			}
 			if call := objectCallTemplate(p.Kind, obj); call != "" && m.Item(locales.TreeInsertCallTemplate()).Chosen() {
 				a.code.Insert(call)
+			}
+			if obj.Kind == engine.ObjectSequence {
+				if m.Item(locales.TreeInsertNextval()).Chosen() {
+					a.code.Insert(objectSequenceNextvalSQL(p.Kind, obj))
+				}
+				if m.Item(locales.TreeInsertSequenceValue()).Chosen() {
+					a.code.Insert(objectSequenceValueSQL(p.Kind, obj))
+				}
 			}
 			if m.Item(locales.TreeInsertName()).Chosen() {
 				a.code.Insert(obj.Name)
@@ -879,7 +899,7 @@ func (a *root) knownObjects(connID string) map[string]engine.ObjectKind {
 		}
 	}
 	if m := a.tree.Data[key]; m != nil {
-		for _, kind := range []engine.ObjectKind{engine.ObjectTable, engine.ObjectView} {
+		for _, kind := range []engine.ObjectKind{engine.ObjectTable, engine.ObjectView, engine.ObjectMaterializedView} {
 			for _, o := range m[kind] {
 				out[strings.ToLower(o.Name)] = kind
 			}

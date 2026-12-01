@@ -92,6 +92,17 @@ func waitViewer(t *testing.T, a *root, id string) *viewerTab {
 	return nil
 }
 
+func TestViewerMaterializedViewTab(t *testing.T) {
+	obj := engine.DBObject{Kind: engine.ObjectMaterializedView, Name: "daily_sales"}
+	fake := &viewerFakeSession{result: &engine.QueryResult{IsQuery: true, Columns: []string{"id"}}}
+	a, p, id := viewerRoot(t, fake, obj)
+	a.openViewerTab(p, obj)
+	waitViewer(t, a, id)
+	if !strings.Contains(fake.lastQuery(), `SELECT * FROM "daily_sales"`) {
+		t.Fatalf("matview data query: %q", fake.lastQuery())
+	}
+}
+
 // 双击树里的表：打开一个表视图标签；再双击同一张表只激活已有标签。
 func TestViewerDoubleClickOpensOneTab(t *testing.T) {
 	a := newSidebarRoot(t)

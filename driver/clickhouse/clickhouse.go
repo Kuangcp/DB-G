@@ -30,6 +30,7 @@ func init() {
 		ObjectTypes: []engine.ObjectType{
 			{Kind: engine.ObjectTable, DDL: true},
 			{Kind: engine.ObjectView, DDL: true},
+			{Kind: engine.ObjectMaterializedView, DDL: true},
 			{Kind: engine.ObjectIndex},
 		},
 	}, openSession)
@@ -362,7 +363,9 @@ func clickhouseObjectClause(kind engine.ObjectKind) (string, error) {
 	case engine.ObjectTable:
 		return "engine NOT IN ('View','MaterializedView')", nil
 	case engine.ObjectView:
-		return "engine IN ('View','MaterializedView')", nil
+		return "engine = 'View'", nil
+	case engine.ObjectMaterializedView:
+		return "engine = 'MaterializedView'", nil
 	case engine.ObjectIndex:
 		return "", nil // ClickHouse 无索引对象
 	default:
@@ -382,7 +385,8 @@ func (s *session) ObjectCounts(ctx context.Context, database string) (map[engine
 		return nil, err
 	}
 	q := `SELECT countIf(engine NOT IN ('View','MaterializedView')),
-	             countIf(engine IN ('View','MaterializedView'))
+	             countIf(engine = 'View'),
+	             countIf(engine = 'MaterializedView')
 	      FROM system.tables WHERE is_temporary = 0`
 	var args []any
 	if database != "" {
@@ -391,14 +395,15 @@ func (s *session) ObjectCounts(ctx context.Context, database string) (map[engine
 	} else {
 		q += ` AND database = currentDatabase()`
 	}
-	var tables, views uint64
-	if err := s.db.QueryRowContext(ctx, q, args...).Scan(&tables, &views); err != nil {
+	var tables, views, matviews uint64
+	if err := s.db.QueryRowContext(ctx, q, args...).Scan(&tables, &views, &matviews); err != nil {
 		return nil, err
 	}
 	return map[engine.ObjectKind]int{
-		engine.ObjectTable: int(tables),
-		engine.ObjectView:  int(views),
-		engine.ObjectIndex: 0,
+		engine.ObjectTable:            int(tables),
+		engine.ObjectView:             int(views),
+		engine.ObjectMaterializedView: int(matviews),
+		engine.ObjectIndex:            0,
 	}, nil
 }
 
@@ -470,7 +475,7 @@ func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine
 	if s.db == nil {
 		return "", engine.NewUserError(engine.ErrSessionClosed, "")
 	}
-	if obj.Kind != engine.ObjectTable && obj.Kind != engine.ObjectView {
+	if obj.Kind != engine.ObjectTable && obj.Kind != engine.ObjectView && obj.Kind != engine.ObjectMaterializedView {
 		return "", engine.NewUserError(engine.ErrDDLUnsupported, "")
 	}
 	name := obj.Name

@@ -32,6 +32,8 @@ func init() {
 			{Kind: engine.ObjectTrigger, DDL: true},
 			{Kind: engine.ObjectFunction, DDL: true},
 			{Kind: engine.ObjectProcedure, DDL: true},
+			{Kind: engine.ObjectSequence, DDL: true},
+			{Kind: engine.ObjectMaterializedView, DDL: true},
 		},
 	}, openSession)
 }
@@ -378,6 +380,13 @@ WHERE n.nspname = $1 AND p.prokind = 'f'`, nil
 FROM pg_proc p
 JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = $1 AND p.prokind = 'p'`, nil
+	case engine.ObjectSequence:
+		return `SELECT c.relname, '', ''
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = $1 AND c.relkind = 'S'`, nil
+	case engine.ObjectMaterializedView:
+		return `SELECT matviewname, '', '' FROM pg_matviews WHERE schemaname = $1`, nil
 	default:
 		return "", fmt.Errorf("postgres: unknown object kind %d", kind)
 	}
@@ -445,6 +454,19 @@ func (s *session) ObjectCounts(ctx context.Context, schema string) (map[engine.O
 	}
 	out[engine.ObjectFunction] = functions
 	out[engine.ObjectProcedure] = procedures
+	var sequences, matviews int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT count(*) FROM pg_class c
+		 JOIN pg_namespace n ON n.oid = c.relnamespace
+		 WHERE n.nspname = $1 AND c.relkind = 'S'`, schema).Scan(&sequences); err != nil {
+		return nil, err
+	}
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT count(*) FROM pg_matviews WHERE schemaname = $1`, schema).Scan(&matviews); err != nil {
+		return nil, err
+	}
+	out[engine.ObjectSequence] = sequences
+	out[engine.ObjectMaterializedView] = matviews
 	return out, nil
 }
 
@@ -509,6 +531,40 @@ func (s *session) currentSchema(ctx context.Context) (string, error) {
 
 // ObjectDDL 尽力拼出建表语句（列/类型/非空/默认/主键）；视图用 pg_get_viewdef。
 
+// sequenceDDL 用目录里的属性重建 CREATE SEQUENCE；information_schema.sequences
+// 不暴露 CACHE，注释里明确说明这是重建结果。
+func sequenceDDL(schema, name, start, min, max, inc string, cycle bool, owner string) string {
+	var b strings.Builder
+	b.WriteString("-- Reconstructed from information_schema.sequences; CACHE is omitted.\n")
+	fmt.Fprintf(&b, "CREATE SEQUENCE %s.%s", quoteIdent(schema), quoteIdent(name))
+	if inc != "" {
+		b.WriteString(" INCREMENT BY " + inc)
+	}
+	if min != "" {
+		b.WriteString(" MINVALUE " + min)
+	}
+	if max != "" {
+		b.WriteString(" MAXVALUE " + max)
+	}
+	if start != "" {
+		b.WriteString(" START WITH " + start)
+	}
+	if cycle {
+		b.WriteString(" CYCLE")
+	}
+	if owner != "" {
+		b.WriteString(" OWNED BY " + owner)
+	}
+	b.WriteString(";")
+	return b.String()
+}
+
+// materializedViewDDL 重建物化视图定义；存储参数与 WITH NO DATA 不在目录里单独暴露。
+func materializedViewDDL(schema, name, query string) string {
+	return fmt.Sprintf("-- Reconstructed from pg_get_viewdef; storage parameters and WITH NO DATA are not included.\nCREATE MATERIALIZED VIEW %s.%s AS\n%s;",
+		quoteIdent(schema), quoteIdent(name), strings.TrimRight(query, "; \t\n"))
+}
+
 // ObjectDDLIn 按 schema 取 DDL：对象树跨 schema 时不会拿当前 schema 去查。
 func (s *session) ObjectDDLIn(ctx context.Context, schema string, obj engine.DBObject) (string, error) {
 	s.mu.Lock()
@@ -569,6 +625,47 @@ WHERE n.nspname = $1 AND p.proname = $2 AND p.prokind = $3`
 			return "", err
 		}
 		return strings.TrimRight(def, "; \t\n") + ";", nil
+	}
+	if kind == engine.ObjectSequence {
+		var start, min, max, inc, cycle string
+		if err := s.db.QueryRowContext(ctx,
+			`SELECT start_value, minimum_value, maximum_value, increment, cycle_option
+			 FROM information_schema.sequences
+			 WHERE sequence_schema = $1 AND sequence_name = $2`, schema, name).
+			Scan(&start, &min, &max, &inc, &cycle); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return "", engine.NewUserError(engine.ErrDDLNotFound, name)
+			}
+			return "", err
+		}
+		owner := ""
+		var ownerSchema, ownerTable, ownerColumn string
+		if err := s.db.QueryRowContext(ctx,
+			`SELECT tn.nspname, t.relname, a.attname
+			 FROM pg_class c
+			 JOIN pg_namespace n ON n.oid = c.relnamespace
+			 JOIN pg_depend d ON d.objid = c.oid AND d.classid = 'pg_class'::regclass
+			 JOIN pg_class t ON t.oid = d.refobjid
+			 JOIN pg_namespace tn ON tn.oid = t.relnamespace
+			 JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = d.refobjsubid
+			 WHERE n.nspname = $1 AND c.relname = $2
+			   AND d.refclassid = 'pg_class'::regclass AND d.deptype IN ('a', 'i')
+			 LIMIT 1`, schema, name).Scan(&ownerSchema, &ownerTable, &ownerColumn); err == nil {
+			owner = quoteIdent(ownerSchema) + "." + quoteIdent(ownerTable) + "." + quoteIdent(ownerColumn)
+		}
+		return sequenceDDL(schema, name, start, min, max, inc, cycle == "YES", owner), nil
+	}
+	if kind == engine.ObjectMaterializedView {
+		var def string
+		err := s.db.QueryRowContext(ctx,
+			`SELECT pg_get_viewdef(format('%I.%I', $1, $2)::regclass, true)`, schema, name).Scan(&def)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return "", engine.NewUserError(engine.ErrDDLNotFound, name)
+			}
+			return "", err
+		}
+		return materializedViewDDL(schema, name, def), nil
 	}
 	// Ctrl+Q 不知道对象类型时按表来问；名字其实是视图就切到视图分支，
 	// 否则会用 information_schema.columns 拼出一个假的 CREATE TABLE。
@@ -699,15 +796,46 @@ ORDER BY c.ordinal_position`
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []engine.Column
 	for rows.Next() {
 		var name, typ, nullable, comment string
 		var pk bool
 		if err := rows.Scan(&name, &typ, &nullable, &pk, &comment); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		out = append(out, engine.Column{Name: name, Type: typ, Nullable: nullable == "YES", PrimaryKey: pk, Comment: comment})
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	if len(out) > 0 {
+		return out, nil
+	}
+	// information_schema.columns 不包含物化视图；退回 pg_attribute 取列。
+	const fallback = `
+SELECT a.attname, format_type(a.atttypid, a.atttypmod), NOT a.attnotnull,
+       COALESCE(d.description, '')
+FROM pg_catalog.pg_attribute a
+JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+LEFT JOIN pg_catalog.pg_description d ON d.objoid = c.oid AND d.objsubid = a.attnum
+WHERE n.nspname = $1 AND c.relname = $2 AND a.attnum > 0 AND NOT a.attisdropped
+ORDER BY a.attnum`
+	rows, err = s.db.QueryContext(ctx, fallback, schema, table)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, typ, comment string
+		var notNull bool
+		if err := rows.Scan(&name, &typ, &notNull, &comment); err != nil {
+			return nil, err
+		}
+		out = append(out, engine.Column{Name: name, Type: typ, Nullable: !notNull, Comment: comment})
 	}
 	return out, rows.Err()
 }

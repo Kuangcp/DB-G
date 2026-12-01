@@ -77,7 +77,7 @@ func viewerTabID(connID, schema string, o engine.DBObject) string {
 
 // openViewerTab 打开（或激活）一个表/视图浏览标签。
 func (a *root) openViewerTab(p app.ConnProfile, o engine.DBObject) {
-	if o.Kind != engine.ObjectTable && o.Kind != engine.ObjectView {
+	if o.Kind != engine.ObjectTable && o.Kind != engine.ObjectView && o.Kind != engine.ObjectMaterializedView {
 		return
 	}
 	id := viewerTabID(p.ID, o.Schema, o)

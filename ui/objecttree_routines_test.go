@@ -34,10 +34,23 @@ func TestObjectDetailShowsSignature(t *testing.T) {
 }
 
 func TestObjectKindDefsIncludeRoutines(t *testing.T) {
-	for _, kind := range []engine.ObjectKind{engine.ObjectFunction, engine.ObjectProcedure} {
+	for _, kind := range []engine.ObjectKind{engine.ObjectFunction, engine.ObjectProcedure, engine.ObjectSequence, engine.ObjectMaterializedView} {
 		def, ok := objectKindDefOf(kind)
 		if !ok || def.label() == "" || def.icon == nil {
 			t.Fatalf("routine kind def missing: kind=%v ok=%v def=%+v", kind, ok, def)
 		}
+	}
+}
+
+func TestSequenceTemplatesAndMatviewRelation(t *testing.T) {
+	seq := engine.DBObject{Kind: engine.ObjectSequence, Name: "Order_ID", Schema: "public"}
+	if got, want := objectSequenceNextvalSQL("postgres", seq), `SELECT nextval('"public"."Order_ID"');`; got != want {
+		t.Fatalf("nextval template = %q, want %q", got, want)
+	}
+	if got, want := objectSequenceValueSQL("postgres", seq), `SELECT last_value, is_called FROM "public"."Order_ID";`; got != want {
+		t.Fatalf("sequence value sql = %q, want %q", got, want)
+	}
+	if !objectIsRelation(engine.ObjectMaterializedView) {
+		t.Fatal("materialized view must open the data viewer")
 	}
 }
