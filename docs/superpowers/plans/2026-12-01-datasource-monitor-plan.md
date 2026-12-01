@@ -1282,7 +1282,7 @@ Commit: `ui: 添加监控查询终止与进程表交互`
 - Modify: `Roadmap.md`（状态）
 - Verify: `locales/en.json` / `locales/zh-Hans.json` / `locales/catalog_gen.go`
 
-- [ ] **Step 1: 文案审计**
+- [x] **Step 1: 文案审计**
 
 ```bash
 grep -o '"monitor[A-Za-z]*"' locales/en.json | sort -u
@@ -1291,14 +1291,14 @@ grep -o '"monitor[A-Za-z]*"' locales/zh-Hans.json | sort -u
 
 两边 key 必须一致；`Metric.Key` 已知项（`qps` / `tps` / `cache_hit` / `transactions` / `deadlocks` 等）在 UI 里有映射，未知项回退 `Metric.Label`。
 
-- [ ] **Step 2: 文档**
+- [x] **Step 2: 文档**
 
 - `Readme.md` / `Readme.en.md`：功能概览加一条「数据源监控仪表盘」；
 - `Guide.md` / `Guide.en.md`：入口、支持矩阵、速率/趋势/原始状态、刷新间隔与退避、
   PG/MySQL CPU/内存限制、进程筛选与 Kill 语义/权限；
 - `Roadmap.md`：加一行「数据源监控仪表盘」状态「已实现」或「进行中」（按实际）。
 
-- [ ] **Step 3: 全量验证**
+- [x] **Step 3: 全量验证**
 
 ```bash
 make ci
@@ -1325,7 +1325,7 @@ DB_G_CK_HOST=… CGO_ENABLED=0 go1.27 test ./driver/clickhouse -run TestMonitorI
 8. 删除连接 / 修改目标 / 同步刷新 → 监控标签关闭、连接释放；
 9. 失败退避：断开网络/停库后观察请求间隔增长，恢复后手动刷新重置。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 Commit: `docs: 补充数据源监控仪表盘说明`
 
