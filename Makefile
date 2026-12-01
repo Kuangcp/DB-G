@@ -28,6 +28,11 @@ release:
 	CGO_ENABLED=0 MYGO_LDFLAGS="-X db-g/app.buildVersion=$(VERSION) -X db-g/app.releaseBuild=1 -X db-g/app.updateBuild=1" \
 		go tool mygo build -platform linux/amd64,windows/amd64
 
+# 单发布windows平台，临时使用
+releaseWindows:
+	CGO_ENABLED=0 MYGO_LDFLAGS="-X db-g/app.buildVersion=$(VERSION) -X db-g/app.releaseBuild=1 -X db-g/app.updateBuild=1" \
+		go tool mygo build -platform windows/amd64
+
 # 本地发布构建：装到配置目录供自举启动用；version 文件格式与 app.InstallSelf 一致：
 # [db-g] / build=10203 / version=1.2.3。build 只取 x.y.z（dev/commit hash 记 0）。
 CONFIG_DIR ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g
