@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"db-g/driver/internal/tlsconf"
@@ -25,6 +26,7 @@ func init() {
 	engine.Register("postgres", engine.DriverMeta{
 		Order: 30, Label: "PostgreSQL", DefaultPort: 5432,
 		QuoteIdent: engine.QuoteIdentFunc("postgres"),
+		Monitor:    true,
 		ObjectTypes: []engine.ObjectType{
 			{Kind: engine.ObjectTable, DDL: true},
 			{Kind: engine.ObjectView, DDL: true},
@@ -45,6 +47,9 @@ type session struct {
 	mu      sync.Mutex
 	schema  string // 期望的 search_path 首项（UseSchema 设置）
 	applied string // 已应用到连接池的 schema
+
+	// monitorLegacyWait 记录监控会话是否已回退到 PG<9.6 的 waiting 列。
+	monitorLegacyWait atomic.Bool
 }
 
 func openSession(p engine.Profile) (engine.Session, error) {
@@ -71,6 +76,9 @@ func openSession(p engine.Profile) (engine.Session, error) {
 		}
 		for k, v := range params {
 			q.Set(k, v)
+		}
+		if q.Get("application_name") == "" {
+			q.Set("application_name", "db-g")
 		}
 		u.RawQuery = q.Encode()
 		dsn = u.String()

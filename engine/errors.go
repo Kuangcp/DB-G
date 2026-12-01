@@ -20,6 +20,7 @@ const (
 	ErrDDLUnsupported     ErrorCode = "ddl_unsupported"
 	ErrDDLNotFound        ErrorCode = "ddl_not_found"
 	ErrAnalyzeUnsupported ErrorCode = "analyze_unsupported"
+	ErrQueryGone          ErrorCode = "query_gone"
 )
 
 // UserError 是一个可本地化的用户可见错误；Arg 供文案占位符使用。

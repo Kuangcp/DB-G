@@ -33,6 +33,7 @@ func init() {
 		// rqlite 单库；连接弹窗不显示“数据库”输入。
 		NoDatabase: true,
 		QuoteIdent: engine.QuoteIdentFunc("rqlite"),
+		Monitor:    true,
 		ObjectTypes: []engine.ObjectType{
 			{Kind: engine.ObjectTable, DDL: true},
 			{Kind: engine.ObjectView, DDL: true},

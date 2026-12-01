@@ -21,6 +21,7 @@ func init() {
 	engine.Register("mysql", engine.DriverMeta{
 		Order: 20, Label: "MySQL", DefaultPort: 3306,
 		QuoteIdent: engine.QuoteIdentFunc("mysql"),
+		Monitor:    true,
 		ObjectTypes: []engine.ObjectType{
 			{Kind: engine.ObjectTable, DDL: true},
 			{Kind: engine.ObjectView, DDL: true},
@@ -69,6 +70,17 @@ func openSession(p engine.Profile) (engine.Session, error) {
 	}
 	for k, v := range params {
 		cfg.Params[k] = v
+	}
+	// connectionAttributes 是 Config 的独立字段；用户从 Params 传进来时搬过去，
+	// 再补上 db-g 的程序名，监控面板据此标记本客户端。
+	if v, ok := cfg.Params["connectionAttributes"]; ok {
+		cfg.ConnectionAttributes = v
+		delete(cfg.Params, "connectionAttributes")
+	}
+	if cfg.ConnectionAttributes == "" {
+		cfg.ConnectionAttributes = "program_name:db-g"
+	} else if !strings.Contains(cfg.ConnectionAttributes, "program_name:") {
+		cfg.ConnectionAttributes += ",program_name:db-g"
 	}
 	if p.TLS {
 		tlsCfg, err := tlsconf.Config(p.TLSCA, p.TLSInsecure)

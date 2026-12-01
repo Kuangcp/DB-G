@@ -16,6 +16,7 @@ func TestErrorText(t *testing.T) {
 		{engine.NewUserError(engine.ErrNoSchemaSelected, ""), "未选择 schema"},
 		{engine.NewUserError(engine.ErrDDLNotFound, "orders"), "未找到 orders 的 DDL"},
 		{engine.NewUserError(engine.ErrAnalyzeUnsupported, ""), "该数据源不支持 EXPLAIN ANALYZE"},
+		{engine.NewUserError(engine.ErrQueryGone, ""), "查询已结束"},
 		{engine.NewUserError(engine.ErrParamsFormat, "bogus"), "连接参数格式应为 key=value: bogus"},
 	}
 	for _, c := range cases {

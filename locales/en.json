@@ -1158,6 +1158,7 @@
   "appErrDDLNotFound": "DDL not found for {name}",
   "@appErrDDLNotFound": { "placeholders": { "name": { "type": "String" } } },
   "appErrAnalyzeUnsupported": "This datasource does not support EXPLAIN ANALYZE",
+  "appErrQueryGone": "The query has already finished",
   "appConnFolderMissing": "Folder not found: {id}",
   "@appConnFolderMissing": { "placeholders": { "id": { "type": "String" } } },
   "appConnFolderParentMissing": "Parent folder not found: {id}",
