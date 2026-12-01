@@ -154,7 +154,7 @@ Commit: `feat: 添加数据源监控契约与元数据标记`
   func pgQueryStat(pid int, user, db, client, state, wait string, started time.Time, elapsed time.Duration, sql string, running, own bool) engine.QueryStat
   ```
 
-- [ ] **Step 1: 写失败测试（纯映射 + id 往返）**
+- [x] **Step 1: 写失败测试（纯映射 + id 往返）**
 
 `driver/postgres/monitor_test.go`：
 
@@ -211,12 +211,12 @@ func TestPGQueryStatIdleNotRunning(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `CGO_ENABLED=0 go1.27 test ./driver/postgres -run 'TestPGMonitorMetadata|TestPGQueryID|TestDecodePGQueryID|TestPGQueryStat' -v`
 Expected: 编译失败，`pgQueryStat` 签名/字段未定义。
 
-- [ ] **Step 3: 实现 `monitor.go`**
+- [x] **Step 3: 实现 `monitor.go`**
 
 要点：
 
@@ -230,6 +230,7 @@ Expected: 编译失败，`pgQueryStat` 签名/字段未定义。
            current_setting('max_connections')::int,
            extract(epoch FROM (now() - pg_postmaster_start_time()))::bigint
     FROM pg_stat_activity
+    WHERE pid <> pg_backend_pid()
     ```
 
   - 查询列表（`pg_stat_activity`，排除自身 `pg_backend_pid()`，**不按 state 过滤**：
@@ -273,12 +274,12 @@ Expected: 编译失败，`pgQueryStat` 签名/字段未定义。
 - 快照里 `application_name == "db-g"` → `Own=true`。
 - `init()` 元数据加 `Monitor: true`。
 
-- [ ] **Step 4: 运行单元测试**
+- [x] **Step 4: 运行单元测试**
 
 Run: `CGO_ENABLED=0 go1.27 test ./driver/postgres -run 'TestPGMonitorMetadata|TestPGQueryID|TestDecodePGQueryID|TestPGQueryStat' -v`
 Expected: PASS。
 
-- [ ] **Step 5: 加环境变量门控的集成测试**
+- [x] **Step 5: 加环境变量门控的集成测试**
 
 在 `driver/postgres/postgres_test.go` 追加（复用现有 `DB_G_PG_*` 环境变量；没有则 `t.Skip`）：
 
@@ -370,7 +371,7 @@ func TestMonitorIntegration(t *testing.T) {
 Run（有环境时）：
 `DB_G_PG_HOST=… DB_G_PG_USER=… DB_G_PG_PASSWORD=… DB_G_PG_DATABASE=… CGO_ENABLED=0 go1.27 test ./driver/postgres -run TestMonitorIntegration -v`
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 Commit: `feat: 实现 PostgreSQL 监控快照与查询终止`
 

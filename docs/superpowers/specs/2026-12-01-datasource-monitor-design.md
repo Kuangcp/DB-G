@@ -229,7 +229,8 @@ SELECT
   count(*) FILTER (WHERE state = 'active') AS active,
   current_setting('max_connections')::int AS max_conns,
   extract(epoch FROM (now() - pg_postmaster_start_time()))::bigint AS uptime_s
-FROM pg_stat_activity;
+FROM pg_stat_activity
+WHERE pid <> pg_backend_pid();
 ```
 
 查询列表：
