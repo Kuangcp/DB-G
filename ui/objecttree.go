@@ -34,6 +34,8 @@ var objectKindDefs = []objectKindDef{
 	{kind: engine.ObjectProcedure, label: locales.ObjectKindProcedure, icon: iconProcedure},
 	{kind: engine.ObjectSequence, label: locales.ObjectKindSequence, icon: iconSequence},
 	{kind: engine.ObjectMaterializedView, label: locales.ObjectKindMaterializedView, icon: iconMaterializedView},
+	{kind: engine.ObjectEvent, label: locales.ObjectKindEvent, icon: iconEvent},
+	{kind: engine.ObjectDictionary, label: locales.ObjectKindDictionary, icon: iconDictionary},
 }
 
 func objectKindDefOf(kind engine.ObjectKind) (objectKindDef, bool) {

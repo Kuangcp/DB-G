@@ -27,6 +27,26 @@ func TestMetaSupportsTriggers(t *testing.T) {
 	}
 }
 
+func TestMetaSupportsEvents(t *testing.T) {
+	meta, ok := engine.Meta("mysql")
+	if !ok {
+		t.Fatal("mysql meta missing")
+	}
+	found := false
+	for _, typ := range meta.ObjectTypes {
+		if typ.Kind == engine.ObjectEvent {
+			found = typ.DDL
+		}
+	}
+	if !found {
+		t.Fatalf("mysql must enumerate events with DDL: %+v", meta.ObjectTypes)
+	}
+	q, err := mysqlObjectQuery(engine.ObjectEvent)
+	if err != nil || !strings.Contains(q, "information_schema.EVENTS") || !strings.Contains(q, "EVENT_NAME") {
+		t.Fatalf("event query = %q err=%v", q, err)
+	}
+}
+
 func TestMetaSupportsRoutines(t *testing.T) {
 	meta, ok := engine.Meta("mysql")
 	if !ok {

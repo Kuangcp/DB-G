@@ -6290,6 +6290,26 @@ func (msgs Messages) ObjectKindMaterializedView() string {
 	return Catalog.Format(msgs.locale, "objectKindMaterializedView", nil)
 }
 
+// ObjectKindEvent says "Event"
+// in the language the app shows.
+func ObjectKindEvent() string { return In(i18n.Locale()).ObjectKindEvent() }
+
+// ObjectKindEvent says "Event"
+// in the language of msgs.
+func (msgs Messages) ObjectKindEvent() string {
+	return Catalog.Format(msgs.locale, "objectKindEvent", nil)
+}
+
+// ObjectKindDictionary says "Dictionary"
+// in the language the app shows.
+func ObjectKindDictionary() string { return In(i18n.Locale()).ObjectKindDictionary() }
+
+// ObjectKindDictionary says "Dictionary"
+// in the language of msgs.
+func (msgs Messages) ObjectKindDictionary() string {
+	return Catalog.Format(msgs.locale, "objectKindDictionary", nil)
+}
+
 // TreeInsertCallTemplate says "Insert Call Template"
 // in the language the app shows.
 func TreeInsertCallTemplate() string { return In(i18n.Locale()).TreeInsertCallTemplate() }

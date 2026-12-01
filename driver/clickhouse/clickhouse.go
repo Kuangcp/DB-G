@@ -31,6 +31,7 @@ func init() {
 			{Kind: engine.ObjectTable, DDL: true},
 			{Kind: engine.ObjectView, DDL: true},
 			{Kind: engine.ObjectMaterializedView, DDL: true},
+			{Kind: engine.ObjectDictionary, DDL: true},
 			{Kind: engine.ObjectIndex},
 		},
 	}, openSession)
@@ -395,26 +396,42 @@ func (s *session) ObjectCounts(ctx context.Context, database string) (map[engine
 	} else {
 		q += ` AND database = currentDatabase()`
 	}
-	var tables, views, matviews uint64
+	var tables, views, matviews, dictionaries uint64
 	if err := s.db.QueryRowContext(ctx, q, args...).Scan(&tables, &views, &matviews); err != nil {
+		return nil, err
+	}
+	dictQuery := `SELECT count(*) FROM system.dictionaries`
+	dictArgs := []any(nil)
+	if database != "" {
+		dictQuery += ` WHERE database = ?`
+		dictArgs = append(dictArgs, database)
+	} else {
+		dictQuery += ` WHERE database = currentDatabase()`
+	}
+	if err := s.db.QueryRowContext(ctx, dictQuery, dictArgs...).Scan(&dictionaries); err != nil {
 		return nil, err
 	}
 	return map[engine.ObjectKind]int{
 		engine.ObjectTable:            int(tables),
 		engine.ObjectView:             int(views),
 		engine.ObjectMaterializedView: int(matviews),
+		engine.ObjectDictionary:       int(dictionaries),
 		engine.ObjectIndex:            0,
 	}, nil
 }
 
-// ObjectsPage 按页列出某库的表/视图；limit <= 0 表示不分页。
+// ObjectsPage 按页列出某库的表/视图/物化视图/字典；limit <= 0 表示不分页。
 func (s *session) ObjectsPage(ctx context.Context, database string, kind engine.ObjectKind, offset, limit int) ([]engine.DBObject, error) {
-	clause, err := clickhouseObjectClause(kind)
-	if err != nil {
-		return nil, err
-	}
 	if kind == engine.ObjectIndex {
 		return []engine.DBObject{}, nil
+	}
+	var clause string
+	var err error
+	if kind != engine.ObjectDictionary {
+		clause, err = clickhouseObjectClause(kind)
+		if err != nil {
+			return nil, err
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -425,13 +442,24 @@ func (s *session) ObjectsPage(ctx context.Context, database string, kind engine.
 	if err != nil {
 		return nil, err
 	}
-	q := `SELECT name FROM system.tables WHERE is_temporary = 0 AND ` + clause
+	var q string
 	var args []any
-	if database != "" {
-		q += ` AND database = ?`
-		args = append(args, database)
+	if kind == engine.ObjectDictionary {
+		q = `SELECT name FROM system.dictionaries`
+		if database != "" {
+			q += ` WHERE database = ?`
+			args = append(args, database)
+		} else {
+			q += ` WHERE database = currentDatabase()`
+		}
 	} else {
-		q += ` AND database = currentDatabase()`
+		q = `SELECT name FROM system.tables WHERE is_temporary = 0 AND ` + clause
+		if database != "" {
+			q += ` AND database = ?`
+			args = append(args, database)
+		} else {
+			q += ` AND database = currentDatabase()`
+		}
 	}
 	q += ` ORDER BY name`
 	if limit > 0 {
@@ -475,7 +503,8 @@ func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine
 	if s.db == nil {
 		return "", engine.NewUserError(engine.ErrSessionClosed, "")
 	}
-	if obj.Kind != engine.ObjectTable && obj.Kind != engine.ObjectView && obj.Kind != engine.ObjectMaterializedView {
+	if obj.Kind != engine.ObjectTable && obj.Kind != engine.ObjectView &&
+		obj.Kind != engine.ObjectMaterializedView && obj.Kind != engine.ObjectDictionary {
 		return "", engine.NewUserError(engine.ErrDDLUnsupported, "")
 	}
 	name := obj.Name
@@ -487,7 +516,11 @@ func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine
 	if schema != "" {
 		qualified = quoteIdent(schema) + "." + qualified
 	}
-	q := "SHOW CREATE TABLE " + qualified
+	stmt := "SHOW CREATE TABLE "
+	if obj.Kind == engine.ObjectDictionary {
+		stmt = "SHOW CREATE DICTIONARY "
+	}
+	q := stmt + qualified
 	rows, err := s.db.QueryContext(ctx, q)
 	if err != nil {
 		return "", err

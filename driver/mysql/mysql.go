@@ -28,6 +28,7 @@ func init() {
 			{Kind: engine.ObjectTrigger, DDL: true},
 			{Kind: engine.ObjectFunction, DDL: true},
 			{Kind: engine.ObjectProcedure, DDL: true},
+			{Kind: engine.ObjectEvent, DDL: true},
 		},
 	}, openSession)
 }
@@ -379,6 +380,8 @@ func mysqlObjectQuery(kind engine.ObjectKind) (string, error) {
 		return `SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'FUNCTION'`, nil
 	case engine.ObjectProcedure:
 		return `SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'PROCEDURE'`, nil
+	case engine.ObjectEvent:
+		return `SELECT EVENT_NAME FROM information_schema.EVENTS WHERE EVENT_SCHEMA = ?`, nil
 	default:
 		return "", fmt.Errorf("mysql: unknown object kind %d", kind)
 	}
@@ -451,7 +454,16 @@ func (s *session) ObjectCounts(ctx context.Context, schema string) (map[engine.O
 			out[engine.ObjectProcedure] = n
 		}
 	}
-	return out, routines.Err()
+	if err := routines.Err(); err != nil {
+		return nil, err
+	}
+	var events int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM information_schema.EVENTS WHERE EVENT_SCHEMA = ?`, schema).Scan(&events); err != nil {
+		return nil, err
+	}
+	out[engine.ObjectEvent] = events
+	return out, nil
 }
 
 // ObjectsPage 按页列出某库的对象；limit <= 0 表示不分页。
@@ -681,6 +693,8 @@ func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine
 		q = "SHOW CREATE FUNCTION " + quoted
 	case engine.ObjectProcedure:
 		q = "SHOW CREATE PROCEDURE " + quoted
+	case engine.ObjectEvent:
+		q = "SHOW CREATE EVENT " + quoted
 	default:
 		return "", engine.NewUserError(engine.ErrDDLUnsupported, "")
 	}

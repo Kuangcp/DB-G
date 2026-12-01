@@ -624,6 +624,8 @@
   "objectKindProcedure": "存储过程",
   "objectKindSequence": "序列",
   "objectKindMaterializedView": "物化视图",
+  "objectKindEvent": "事件",
+  "objectKindDictionary": "字典",
   "treeInsertCallTemplate": "插入调用模板",
   "treeInsertNextval": "插入 nextval 模板",
   "treeInsertSequenceValue": "插入查看当前值 SQL",

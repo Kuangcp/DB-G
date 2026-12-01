@@ -63,6 +63,8 @@ const icons = {
   iconProcedure:   "file-code",
   iconSequence:    "hash",
   iconMaterializedView: "layers",
+  iconEvent:       "calendar-clock",
+  iconDictionary:  "book-open",
   iconSidebar:      "panel-left",
   iconPanelClose:   "panel-bottom-close",
   iconMaximize:     "maximize",

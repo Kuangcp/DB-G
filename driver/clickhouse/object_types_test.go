@@ -23,6 +23,15 @@ func TestMetaHasNoTriggerObjects(t *testing.T) {
 	if !hasMV {
 		t.Fatalf("clickhouse materialized views need DDL: %+v", meta.ObjectTypes)
 	}
+	hasDict := false
+	for _, typ := range meta.ObjectTypes {
+		if typ.Kind == engine.ObjectDictionary && typ.DDL {
+			hasDict = true
+		}
+	}
+	if !hasDict {
+		t.Fatalf("clickhouse dictionaries need DDL: %+v", meta.ObjectTypes)
+	}
 	view, err := clickhouseObjectClause(engine.ObjectView)
 	if err != nil || view != "engine = 'View'" {
 		t.Fatalf("view clause = %q err=%v", view, err)

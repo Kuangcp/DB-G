@@ -34,7 +34,7 @@ func TestObjectDetailShowsSignature(t *testing.T) {
 }
 
 func TestObjectKindDefsIncludeRoutines(t *testing.T) {
-	for _, kind := range []engine.ObjectKind{engine.ObjectFunction, engine.ObjectProcedure, engine.ObjectSequence, engine.ObjectMaterializedView} {
+	for _, kind := range []engine.ObjectKind{engine.ObjectFunction, engine.ObjectProcedure, engine.ObjectSequence, engine.ObjectMaterializedView, engine.ObjectEvent, engine.ObjectDictionary} {
 		def, ok := objectKindDefOf(kind)
 		if !ok || def.label() == "" || def.icon == nil {
 			t.Fatalf("routine kind def missing: kind=%v ok=%v def=%+v", kind, ok, def)
