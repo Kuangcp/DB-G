@@ -59,6 +59,8 @@ const icons = {
   iconView:        "view",
   iconIndex:       "list-ordered",
   iconTrigger:     "zap",
+  iconFunction:    "square-function",
+  iconProcedure:   "file-code",
   iconSidebar:      "panel-left",
   iconPanelClose:   "panel-bottom-close",
   iconMaximize:     "maximize",

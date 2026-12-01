@@ -26,7 +26,30 @@ func TestMetaSupportsTriggers(t *testing.T) {
 		t.Fatalf("trigger query = %q err=%v", q, err)
 	}
 	tableQ, err := pgObjectQuery(engine.ObjectTable)
-	if err != nil || !strings.Contains(tableQ, "SELECT table_name, ''") {
-		t.Fatalf("table query must return name, owner: %q err=%v", tableQ, err)
+	if err != nil || !strings.Contains(tableQ, "SELECT table_name, '', ''") {
+		t.Fatalf("table query must return name, owner, signature: %q err=%v", tableQ, err)
+	}
+}
+
+func TestMetaSupportsRoutines(t *testing.T) {
+	meta, ok := engine.Meta("postgres")
+	if !ok {
+		t.Fatal("postgres meta missing")
+	}
+	ddl := map[engine.ObjectKind]bool{}
+	for _, typ := range meta.ObjectTypes {
+		ddl[typ.Kind] = typ.DDL
+	}
+	if !ddl[engine.ObjectFunction] || !ddl[engine.ObjectProcedure] {
+		t.Fatalf("postgres routines need DDL: %+v", meta.ObjectTypes)
+	}
+	fn, err := pgObjectQuery(engine.ObjectFunction)
+	if err != nil || !strings.Contains(fn, "pg_proc") || !strings.Contains(fn, "prokind = 'f'") ||
+		!strings.Contains(fn, "pg_get_function_identity_arguments") {
+		t.Fatalf("function query = %q err=%v", fn, err)
+	}
+	proc, err := pgObjectQuery(engine.ObjectProcedure)
+	if err != nil || !strings.Contains(proc, "prokind = 'p'") {
+		t.Fatalf("procedure query = %q err=%v", proc, err)
 	}
 }

@@ -6250,6 +6250,36 @@ func (msgs Messages) ObjectKindTrigger() string {
 	return Catalog.Format(msgs.locale, "objectKindTrigger", nil)
 }
 
+// ObjectKindFunction says "Function"
+// in the language the app shows.
+func ObjectKindFunction() string { return In(i18n.Locale()).ObjectKindFunction() }
+
+// ObjectKindFunction says "Function"
+// in the language of msgs.
+func (msgs Messages) ObjectKindFunction() string {
+	return Catalog.Format(msgs.locale, "objectKindFunction", nil)
+}
+
+// ObjectKindProcedure says "Procedure"
+// in the language the app shows.
+func ObjectKindProcedure() string { return In(i18n.Locale()).ObjectKindProcedure() }
+
+// ObjectKindProcedure says "Procedure"
+// in the language of msgs.
+func (msgs Messages) ObjectKindProcedure() string {
+	return Catalog.Format(msgs.locale, "objectKindProcedure", nil)
+}
+
+// TreeInsertCallTemplate says "Insert Call Template"
+// in the language the app shows.
+func TreeInsertCallTemplate() string { return In(i18n.Locale()).TreeInsertCallTemplate() }
+
+// TreeInsertCallTemplate says "Insert Call Template"
+// in the language of msgs.
+func (msgs Messages) TreeInsertCallTemplate() string {
+	return Catalog.Format(msgs.locale, "treeInsertCallTemplate", nil)
+}
+
 // ConnTestCanceled says "Test canceled"
 // in the language the app shows.
 func ConnTestCanceled() string { return In(i18n.Locale()).ConnTestCanceled() }

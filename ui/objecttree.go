@@ -30,6 +30,8 @@ var objectKindDefs = []objectKindDef{
 	{kind: engine.ObjectView, label: locales.ObjectKindView, icon: iconView},
 	{kind: engine.ObjectIndex, label: locales.ObjectKindIndex, icon: iconIndex},
 	{kind: engine.ObjectTrigger, label: locales.ObjectKindTrigger, icon: iconTrigger},
+	{kind: engine.ObjectFunction, label: locales.ObjectKindFunction, icon: iconFunction},
+	{kind: engine.ObjectProcedure, label: locales.ObjectKindProcedure, icon: iconProcedure},
 }
 
 func objectKindDefOf(kind engine.ObjectKind) (objectKindDef, bool) {
@@ -545,6 +547,18 @@ func objectDetail(o engine.DBObject) string {
 	return ""
 }
 
+// objectCallTemplate 为函数/存储过程生成可编辑的调用模板；其他类型返回空。
+func objectCallTemplate(connKind string, o engine.DBObject) string {
+	name := qualifiedName(connKind, o)
+	switch o.Kind {
+	case engine.ObjectFunction:
+		return "SELECT " + name + "();"
+	case engine.ObjectProcedure:
+		return "CALL " + name + "();"
+	}
+	return ""
+}
+
 // kindGroups 渲染某个 schema（或默认 schema，schema=""）下的对象分组。
 // 标题只显示计数，不拉正文；正文在组展开时按页加载。
 func (a *root) kindGroups(c *ui.Context, p app.ConnProfile, schema string, depth int) {
@@ -661,6 +675,9 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 			}
 			if obj.Kind == engine.ObjectTable && m.Item(locales.TreeViewStats()).Chosen() {
 				a.showStats(p, obj)
+			}
+			if call := objectCallTemplate(p.Kind, obj); call != "" && m.Item(locales.TreeInsertCallTemplate()).Chosen() {
+				a.code.Insert(call)
 			}
 			if m.Item(locales.TreeInsertName()).Chosen() {
 				a.code.Insert(obj.Name)

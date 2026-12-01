@@ -26,6 +26,8 @@ func init() {
 			{Kind: engine.ObjectView, DDL: true},
 			{Kind: engine.ObjectIndex},
 			{Kind: engine.ObjectTrigger, DDL: true},
+			{Kind: engine.ObjectFunction, DDL: true},
+			{Kind: engine.ObjectProcedure, DDL: true},
 		},
 	}, openSession)
 }
@@ -373,6 +375,10 @@ func mysqlObjectQuery(kind engine.ObjectKind) (string, error) {
 		return `SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? GROUP BY INDEX_NAME`, nil
 	case engine.ObjectTrigger:
 		return `SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?`, nil
+	case engine.ObjectFunction:
+		return `SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'FUNCTION'`, nil
+	case engine.ObjectProcedure:
+		return `SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'PROCEDURE'`, nil
 	default:
 		return "", fmt.Errorf("mysql: unknown object kind %d", kind)
 	}
@@ -426,7 +432,26 @@ func (s *session) ObjectCounts(ctx context.Context, schema string) (map[engine.O
 		return nil, err
 	}
 	out[engine.ObjectTrigger] = triggers
-	return out, nil
+	routines, err := s.db.QueryContext(ctx,
+		`SELECT ROUTINE_TYPE, COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? GROUP BY ROUTINE_TYPE`, schema)
+	if err != nil {
+		return nil, err
+	}
+	defer routines.Close()
+	for routines.Next() {
+		var typ string
+		var n int
+		if err := routines.Scan(&typ, &n); err != nil {
+			return nil, err
+		}
+		switch typ {
+		case "FUNCTION":
+			out[engine.ObjectFunction] = n
+		case "PROCEDURE":
+			out[engine.ObjectProcedure] = n
+		}
+	}
+	return out, routines.Err()
 }
 
 // ObjectsPage 按页列出某库的对象；limit <= 0 表示不分页。
@@ -652,6 +677,10 @@ func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine
 		q = "SHOW CREATE VIEW " + quoted
 	case engine.ObjectTrigger:
 		q = "SHOW CREATE TRIGGER " + quoted
+	case engine.ObjectFunction:
+		q = "SHOW CREATE FUNCTION " + quoted
+	case engine.ObjectProcedure:
+		q = "SHOW CREATE PROCEDURE " + quoted
 	default:
 		return "", engine.NewUserError(engine.ErrDDLUnsupported, "")
 	}

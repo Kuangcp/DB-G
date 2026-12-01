@@ -30,6 +30,8 @@ func init() {
 			{Kind: engine.ObjectView, DDL: true},
 			{Kind: engine.ObjectIndex},
 			{Kind: engine.ObjectTrigger, DDL: true},
+			{Kind: engine.ObjectFunction, DDL: true},
+			{Kind: engine.ObjectProcedure, DDL: true},
 		},
 	}, openSession)
 }
@@ -350,21 +352,32 @@ func (s *session) schemaLocked(ctx context.Context, schema string) (string, erro
 	return name.String, nil
 }
 
-// pgObjectQuery 统一返回 name, owner 两列；owner 只有触发器有（所属表）。
+// pgObjectQuery 统一返回 name, owner, signature 三列；owner 只有触发器有（所属表），
+// signature 只有例程有（identity arguments，用于区分重载）。
 func pgObjectQuery(kind engine.ObjectKind) (string, error) {
 	switch kind {
 	case engine.ObjectTable:
-		return `SELECT table_name, '' FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE'`, nil
+		return `SELECT table_name, '', '' FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE'`, nil
 	case engine.ObjectView:
-		return `SELECT table_name, '' FROM information_schema.views WHERE table_schema = $1`, nil
+		return `SELECT table_name, '', '' FROM information_schema.views WHERE table_schema = $1`, nil
 	case engine.ObjectIndex:
-		return `SELECT indexname, '' FROM pg_indexes WHERE schemaname = $1`, nil
+		return `SELECT indexname, '', '' FROM pg_indexes WHERE schemaname = $1`, nil
 	case engine.ObjectTrigger:
-		return `SELECT t.tgname, c.relname
+		return `SELECT t.tgname, c.relname, ''
 FROM pg_trigger t
 JOIN pg_class c ON c.oid = t.tgrelid
 JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = $1 AND NOT t.tgisinternal`, nil
+	case engine.ObjectFunction:
+		return `SELECT p.proname, '', pg_get_function_identity_arguments(p.oid)
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = $1 AND p.prokind = 'f'`, nil
+	case engine.ObjectProcedure:
+		return `SELECT p.proname, '', pg_get_function_identity_arguments(p.oid)
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = $1 AND p.prokind = 'p'`, nil
 	default:
 		return "", fmt.Errorf("postgres: unknown object kind %d", kind)
 	}
@@ -421,6 +434,17 @@ func (s *session) ObjectCounts(ctx context.Context, schema string) (map[engine.O
 		return nil, err
 	}
 	out[engine.ObjectTrigger] = triggers
+	var functions, procedures int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT count(*) FILTER (WHERE p.prokind = 'f'),
+		        count(*) FILTER (WHERE p.prokind = 'p')
+		 FROM pg_proc p
+		 JOIN pg_namespace n ON n.oid = p.pronamespace
+		 WHERE n.nspname = $1`, schema).Scan(&functions, &procedures); err != nil {
+		return nil, err
+	}
+	out[engine.ObjectFunction] = functions
+	out[engine.ObjectProcedure] = procedures
 	return out, nil
 }
 
@@ -439,7 +463,7 @@ func (s *session) ObjectsPage(ctx context.Context, schema string, kind engine.Ob
 	if err != nil {
 		return nil, err
 	}
-	q += ` ORDER BY 1, 2`
+	q += ` ORDER BY 1, 2, 3`
 	args := []any{schema}
 	if limit > 0 {
 		if offset < 0 {
@@ -455,16 +479,16 @@ func (s *session) ObjectsPage(ctx context.Context, schema string, kind engine.Ob
 	defer rows.Close()
 	var out []engine.DBObject
 	for rows.Next() {
-		var name, owner string
-		if err := rows.Scan(&name, &owner); err != nil {
+		var name, owner, signature string
+		if err := rows.Scan(&name, &owner, &signature); err != nil {
 			return nil, err
 		}
-		out = append(out, engine.DBObject{Kind: kind, Name: name, Schema: schema, Owner: owner})
+		out = append(out, engine.DBObject{Kind: kind, Name: name, Schema: schema, Owner: owner, Signature: signature})
 	}
 	return out, rows.Err()
 }
 
-// ObjectsIn 列出某 schema 的表/视图/索引/触发器。
+// ObjectsIn 列出某 schema 的表/视图/索引/触发器/函数/过程。
 func (s *session) ObjectsIn(ctx context.Context, schema string, kind engine.ObjectKind) ([]engine.DBObject, error) {
 	return s.ObjectsPage(ctx, schema, kind, 0, 0)
 }
@@ -511,6 +535,30 @@ WHERE n.nspname = $1 AND t.tgname = $2 AND NOT t.tgisinternal`
 		if obj.Owner != "" {
 			q += ` AND c.relname = $3`
 			args = append(args, obj.Owner)
+		}
+		q += ` LIMIT 1`
+		var def string
+		if err := s.db.QueryRowContext(ctx, q, args...).Scan(&def); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return "", engine.NewUserError(engine.ErrDDLNotFound, name)
+			}
+			return "", err
+		}
+		return strings.TrimRight(def, "; \t\n") + ";", nil
+	}
+	if kind == engine.ObjectFunction || kind == engine.ObjectProcedure {
+		prokind := "f"
+		if kind == engine.ObjectProcedure {
+			prokind = "p"
+		}
+		args := []any{schema, name, prokind}
+		q := `SELECT pg_get_functiondef(p.oid)
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = $1 AND p.proname = $2 AND p.prokind = $3`
+		if obj.Signature != "" {
+			q += ` AND pg_get_function_identity_arguments(p.oid) = $4`
+			args = append(args, obj.Signature)
 		}
 		q += ` LIMIT 1`
 		var def string

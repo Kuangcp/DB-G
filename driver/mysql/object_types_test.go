@@ -26,3 +26,25 @@ func TestMetaSupportsTriggers(t *testing.T) {
 		t.Fatalf("trigger query = %q err=%v", q, err)
 	}
 }
+
+func TestMetaSupportsRoutines(t *testing.T) {
+	meta, ok := engine.Meta("mysql")
+	if !ok {
+		t.Fatal("mysql meta missing")
+	}
+	ddl := map[engine.ObjectKind]bool{}
+	for _, typ := range meta.ObjectTypes {
+		ddl[typ.Kind] = typ.DDL
+	}
+	if !ddl[engine.ObjectFunction] || !ddl[engine.ObjectProcedure] {
+		t.Fatalf("mysql routines need DDL: %+v", meta.ObjectTypes)
+	}
+	fn, err := mysqlObjectQuery(engine.ObjectFunction)
+	if err != nil || !strings.Contains(fn, "information_schema.ROUTINES") || !strings.Contains(fn, "ROUTINE_TYPE = 'FUNCTION'") {
+		t.Fatalf("function query = %q err=%v", fn, err)
+	}
+	proc, err := mysqlObjectQuery(engine.ObjectProcedure)
+	if err != nil || !strings.Contains(proc, "ROUTINE_TYPE = 'PROCEDURE'") {
+		t.Fatalf("procedure query = %q err=%v", proc, err)
+	}
+}
