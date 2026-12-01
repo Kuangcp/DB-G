@@ -8,6 +8,23 @@ import (
 	"db-g/app"
 )
 
+// tabKind 是当前展示的标签类型。
+type tabKind int
+
+const (
+	tabConsole tabKind = iota
+	tabViewer
+	tabMonitor
+)
+
+// activeTabKind 返回当前标签类型；监控标签在 Task 7 接入后优先返回 tabMonitor。
+func (a *root) activeTabKind() tabKind {
+	if a.viewerActive() {
+		return tabViewer
+	}
+	return tabConsole
+}
+
 // consoleTabsState 是控制台运行态、标签/工作区视图与结果 tab 的状态。
 type consoleTabsState struct {
 	Consoles         map[string]*app.Console // 运行态 id → 执行状态

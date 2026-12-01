@@ -446,7 +446,7 @@ func (a *root) tabPanelConsoleRow(c *ui.Context, rec app.ConsoleRecord, showCons
 	t := c.Theme()
 	src, kind, dirty, warn := a.consoleTabState(rec)
 	label := a.consoleTabLabel(rec, showConsole)
-	active := rec.ID == a.tabs.ActiveConsole && !a.viewerActive()
+	active := rec.ID == a.tabs.ActiveConsole && a.activeTabKind() == tabConsole
 	size := a.tabFontSize()
 	row := a.tabPanelRowFrame(c, label, collapsed, active)
 	row.Children(func() {
@@ -625,7 +625,7 @@ func (a *root) tab(c *ui.Context, rec app.ConsoleRecord, showConsole, first bool
 	t := c.Theme()
 	src, kind, dirty, warn := a.consoleTabState(rec)
 	label := a.consoleTabLabel(rec, showConsole)
-	active := rec.ID == a.tabs.ActiveConsole && !a.viewerActive()
+	active := rec.ID == a.tabs.ActiveConsole && a.activeTabKind() == tabConsole
 	size := a.tabFontSize()
 	height := a.tabContentHeight(c)
 	// 简约标签：无边框无底色，标签之间一条竖分隔线（第一个没有）。

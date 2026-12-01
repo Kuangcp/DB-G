@@ -719,7 +719,7 @@ Commit: `feat: 添加 rqlite 与 SQLite 降级监控面板`
   func (a *root) activeTabKind() tabKind // 本任务里 monitor 分支先返回 tabConsole
   ```
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 ```go
 func TestActiveTabKindConsoleByDefault(t *testing.T) {
@@ -730,7 +730,7 @@ func TestActiveTabKindConsoleByDefault(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 实现**
+- [x] **Step 2: 实现**
 
 - 在 `ui/consolestate.go` 加类型与函数；`tabMonitor` 常量先保留，等 Task 7 使用。
 - 搜索并替换「控制台专属动作」判断：
@@ -743,12 +743,12 @@ func TestActiveTabKindConsoleByDefault(t *testing.T) {
   `gridSession` / `gridRuntime` / `viewerPane` 等**表视图专用**逻辑保持 `viewerActive()`。
 - 不改任何用户可见行为；现有 UI 测试必须原样通过。
 
-- [ ] **Step 3: 跑 UI 测试**
+- [x] **Step 3: 跑 UI 测试**
 
 Run: `CGO_ENABLED=0 go1.27 test ./ui -run 'TestTab|TestShortcut|TestActiveTabKind' -v`
 Expected: PASS；随后 `make ci`。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 Commit: `ui: 收敛活动标签种类判断`
 
