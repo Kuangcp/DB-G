@@ -168,8 +168,9 @@
   520×360，长文本/复杂 JSON 最多到 1280×900，再按窗口大小收口）。
 - **Ctrl+双击编辑**：短内容直接在表格里编辑（Enter/失焦提交、Escape 取消）；长内容或多行文本
   打开与查看器同尺寸、可调整大小的编辑窗口。
-- MySQL 的 `DATETIME`/`TIMESTAMP` 统一按 `YYYY-MM-DD HH:MM:SS[.ffffff]` 显示与复制，
-  「复制本行 → INSERT」使用该字面量；`DATE` 与其它数据源保持原格式。
+- 时间列统一按 SQL 友好文本显示与复制，不带时区：日期 `YYYY-MM-DD`、时间
+  `HH:MM:SS[.mmm]`、日期时间 `YYYY-MM-DD HH:MM:SS[.mmm]`（有毫秒才带三位小数）。
+  MySQL / PostgreSQL / ClickHouse / SQLite 都按列类型识别；「复制本行 → INSERT」使用同一字面量。
 
 ### 4.3 结果标签与工具条
 

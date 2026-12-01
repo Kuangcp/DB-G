@@ -920,6 +920,11 @@ func cellText(v any) string {
 		return fmt.Sprintf("[%d bytes]", len(t))
 	case string:
 		return t
+	case time.Time:
+		if text, ok := app.TimeTextFor("", "", t); ok {
+			return text
+		}
+		return fmt.Sprint(t)
 	default:
 		return fmt.Sprint(t)
 	}

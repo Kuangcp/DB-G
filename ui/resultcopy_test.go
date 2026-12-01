@@ -25,7 +25,7 @@ func TestCellStringFullValue(t *testing.T) {
 		{int64(42), "42"},
 		{3.5, "3.5"},
 		{true, "true"},
-		{time.Date(2026, 11, 5, 1, 2, 3, 0, time.UTC), "2026-11-05T01:02:03Z"},
+		{time.Date(2026, 11, 5, 1, 2, 3, 0, time.UTC), "2026-11-05 01:02:03"},
 		{long, long}, // 复制不截断
 	}
 	for _, c := range cases {
@@ -106,32 +106,38 @@ func TestInsertSQLKeepsJSONStructure(t *testing.T) {
 	}
 }
 
-func TestCellStringForMySQLDateTime(t *testing.T) {
+func TestCellStringForTimeColumns(t *testing.T) {
 	zone := time.FixedZone("CST", 8*3600)
-	ts := time.Date(2030, 11, 11, 18, 28, 47, 0, zone)
+	ts := time.Date(2030, 11, 11, 18, 28, 47, 123000000, zone)
 	r := &engine.QueryResult{
 		IsQuery:     true,
-		Columns:     []string{"created_at", "updated_at", "day"},
-		ColumnTypes: []string{"DATETIME", "TIMESTAMP", "DATE"},
-		Rows:        [][]any{{ts, ts, ts}},
+		Columns:     []string{"created_at", "updated_at", "day", "clock"},
+		ColumnTypes: []string{"DATETIME", "TIMESTAMPTZ", "DATE", "TIME(3)"},
+		Rows:        [][]any{{ts, ts, ts, ts}},
 	}
-	if got := cellStringFor("mysql", r, 0, ts); got != "2030-11-11 18:28:47" {
+	if got := cellStringFor("mysql", r, 0, ts); got != "2030-11-11 18:28:47.123" {
 		t.Fatalf("DATETIME = %q", got)
 	}
-	if got := cellStringFor("mysql", r, 1, ts); got != "2030-11-11 18:28:47" {
-		t.Fatalf("TIMESTAMP = %q", got)
+	if got := cellStringFor("postgres", r, 1, ts); got != "2030-11-11 18:28:47.123" {
+		t.Fatalf("TIMESTAMPTZ = %q", got)
 	}
-	if got := cellStringFor("mysql", r, 2, ts); got != "2030-11-11T18:28:47+08:00" {
-		t.Fatalf("DATE must keep RFC3339, got %q", got)
+	if got := cellStringFor("sqlite", r, 2, ts); got != "2030-11-11" {
+		t.Fatalf("DATE = %q", got)
 	}
-	if got := cellStringFor("sqlite", r, 0, ts); got != "2030-11-11T18:28:47+08:00" {
-		t.Fatalf("non-mysql must keep RFC3339, got %q", got)
+	if got := cellStringFor("mysql", r, 3, ts); got != "18:28:47.123" {
+		t.Fatalf("TIME = %q", got)
 	}
 	if got := cellStringFor("mysql", r, 0, nil); got != "NULL" {
 		t.Fatalf("nil = %q", got)
 	}
-	if got := cellTextFor("mysql", r, 0, ts); got != "2030-11-11 18:28:47" {
+	if got := cellTextFor("mysql", r, 0, ts); got != "2030-11-11 18:28:47.123" {
 		t.Fatalf("table text = %q", got)
+	}
+	// 驱动只给字符串时，按列类型解析并去掉时区。
+	r.Columns = append(r.Columns, "text_time")
+	r.ColumnTypes = append(r.ColumnTypes, "DATETIME")
+	if got := cellStringFor("sqlite", r, 4, "2030-11-11 18:28:47.123+00:00"); got != "2030-11-11 18:28:47.123" {
+		t.Fatalf("string time = %q", got)
 	}
 }
 

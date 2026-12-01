@@ -140,31 +140,39 @@ func TestSQLStringEscapingKeepsJSON(t *testing.T) {
 	}
 }
 
-func TestMySQLDateTimeText(t *testing.T) {
+func TestTimeTextFor(t *testing.T) {
 	zone := time.FixedZone("CST", 8*3600)
+	ts := time.Date(2030, 11, 11, 18, 28, 47, 123456000, zone)
 	cases := []struct {
-		in   time.Time
-		want string
+		name   string
+		kind   string
+		dbType string
+		in     any
+		want   string
 	}{
-		{time.Date(2030, 11, 11, 18, 28, 47, 0, zone), "2030-11-11 18:28:47"},
-		{time.Date(2030, 11, 11, 18, 28, 47, 123456000, zone), "2030-11-11 18:28:47.123456"},
-		{time.Date(2030, 11, 11, 18, 28, 47, 500000000, zone), "2030-11-11 18:28:47.5"},
-		{time.Time{}, "0000-00-00 00:00:00"},
+		{"mysql datetime", "mysql", "DATETIME", ts, "2030-11-11 18:28:47.123"},
+		{"postgres timestamptz", "postgres", "TIMESTAMPTZ", ts, "2030-11-11 18:28:47.123"},
+		{"clickhouse datetime64", "clickhouse", "DateTime64(3)", ts, "2030-11-11 18:28:47.123"},
+		{"clickhouse nullable", "clickhouse", "Nullable(DateTime64(3))", ts, "2030-11-11 18:28:47.123"},
+		{"date", "mysql", "DATE", ts, "2030-11-11"},
+		{"time", "mysql", "TIME(3)", ts, "18:28:47.123"},
+		{"no fraction", "mysql", "DATETIME", time.Date(2030, 11, 11, 18, 28, 47, 0, zone), "2030-11-11 18:28:47"},
+		{"datetime string with zone", "sqlite", "DATETIME", "2030-11-11 18:28:47.123+00:00", "2030-11-11 18:28:47.123"},
+		{"date string", "sqlite", "DATE", "2030-11-11", "2030-11-11"},
+		{"time string", "sqlite", "TIME", "18:28:47.123", "18:28:47.123"},
+		{"mysql zero time", "mysql", "DATETIME", time.Time{}, "0000-00-00 00:00:00"},
 	}
 	for _, c := range cases {
-		if got := MySQLDateTimeText(c.in); got != c.want {
-			t.Fatalf("MySQLDateTimeText(%v) = %q want %q", c.in, got, c.want)
+		got, ok := TimeTextFor(c.kind, c.dbType, c.in)
+		if !ok || got != c.want {
+			t.Errorf("%s: TimeTextFor = %q ok=%v want %q", c.name, got, ok, c.want)
 		}
 	}
-	for _, typ := range []string{"DATETIME", "timestamp", " DateTime "} {
-		if !MySQLDateTimeType(typ) {
-			t.Fatalf("%q 应当识别为 MySQL 日期时间", typ)
-		}
+	if _, ok := TimeTextFor("mysql", "VARCHAR", "hello"); ok {
+		t.Fatal("non-time text must not be formatted as time")
 	}
-	for _, typ := range []string{"DATE", "VARCHAR", "", "TIMESTAMP(6)"} {
-		if MySQLDateTimeType(typ) {
-			t.Fatalf("%q 不应识别为 MySQL DATETIME/TIMESTAMP", typ)
-		}
+	if _, ok := TimeTextFor("sqlite", "DATETIME", "not a time"); ok {
+		t.Fatal("unparsable time string must keep its original text")
 	}
 }
 
@@ -179,15 +187,15 @@ func TestInsertStatementWithColumnTypes(t *testing.T) {
 	if got != want {
 		t.Fatalf("typed insert:\n got %q\nwant %q", got, want)
 	}
-	// DATE 不走特殊格式，保持原有 RFC3339 行为。
+	// DATE 只写日期。
 	got = InsertStatementFor("mysql", "t", []string{"d"}, []string{"DATE"}, []any{ts})
-	if !strings.Contains(got, "'2030-11-11T18:28:47+08:00'") {
-		t.Fatalf("DATE must keep RFC3339: %s", got)
+	if !strings.Contains(got, "'2030-11-11'") {
+		t.Fatalf("DATE must use date literal: %s", got)
 	}
-	// 非 MySQL 数据源不特殊处理。
+	// 非 MySQL 数据源同样按列类型生成 SQL 友好的时间字面量。
 	got = InsertStatementFor("postgres", "t", []string{"ts"}, []string{"TIMESTAMP"}, []any{ts})
-	if !strings.Contains(got, "'2030-11-11T18:28:47+08:00'") {
-		t.Fatalf("postgres must keep RFC3339: %s", got)
+	if !strings.Contains(got, "'2030-11-11 18:28:47'") {
+		t.Fatalf("postgres timestamp must use datetime literal: %s", got)
 	}
 }
 

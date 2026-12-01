@@ -32,34 +32,129 @@ func QuoteValueFor(kind string, v any) string {
 	return QuoteValueForType(kind, "", v)
 }
 
-// MySQLDateTimeType 报告 DatabaseTypeName 是否是 MySQL 的 DATETIME/TIMESTAMP。
-// 只看 time.Time 无法区分 DATE：ParseTime 下 MySQL 的 DATE 也会解析成 time.Time。
-func MySQLDateTimeType(dbType string) bool {
-	switch strings.ToUpper(strings.TrimSpace(dbType)) {
-	case "DATETIME", "TIMESTAMP":
-		return true
+// timeShape 是按列类型归类的时间形态：日期、时间、日期时间。
+type timeShape int
+
+const (
+	timeShapeNone timeShape = iota
+	timeShapeDate
+	timeShapeTime
+	timeShapeDateTime
+)
+
+// timeShapeOf 从 DatabaseTypeName 判断时间类型；兼容 MySQL、PostgreSQL、
+// ClickHouse 与 SQLite 的常见声明（DATETIME(3)、TIMESTAMPTZ、DateTime64(3) 等）。
+func timeShapeOf(dbType string) timeShape {
+	s := strings.ToUpper(strings.TrimSpace(dbType))
+	if s == "" {
+		return timeShapeNone
 	}
-	return false
+	// ClickHouse 可能返回 Nullable(DateTime64(3)) 这类包装。
+	for {
+		lower := strings.ToLower(s)
+		open := strings.IndexByte(s, '(')
+		switch {
+		case open > 0 && strings.HasSuffix(s, ")") &&
+			(strings.HasPrefix(lower, "nullable(") || strings.HasPrefix(lower, "lowcardinality(")):
+			s = strings.TrimSpace(s[open+1 : len(s)-1])
+			continue
+		}
+		break
+	}
+	if i := strings.IndexByte(s, '('); i >= 0 {
+		s = strings.TrimSpace(s[:i])
+	}
+	switch {
+	case strings.Contains(s, "TIMESTAMP"), strings.Contains(s, "DATETIME"):
+		return timeShapeDateTime
+	case s == "DATE" || s == "DATE32":
+		return timeShapeDate
+	case strings.HasPrefix(s, "TIME"):
+		return timeShapeTime
+	}
+	return timeShapeNone
 }
 
-// MySQLDateTimeText 把时间渲染成 MySQL 惯用的字面量：YYYY-MM-DD HH:MM:SS[.ffffff]。
-// 有小微秒时最多保留 6 位并去掉尾零（MySQL 的小数秒精度上限是 6）。
-func MySQLDateTimeText(t time.Time) string {
-	if t.IsZero() {
-		return "0000-00-00 00:00:00"
+// formatTimeShape 输出 SQL 友好的时间文本：日期 2006-01-02、时间 15:04:05[.mmm]、
+// 日期时间 2006-01-02 15:04:05[.mmm]。有毫秒才带三位小数，不带时区。
+func formatTimeShape(shape timeShape, t time.Time) string {
+	millis := t.Nanosecond() / int(time.Millisecond)
+	fraction := ""
+	if millis != 0 {
+		fraction = fmt.Sprintf(".%03d", millis)
 	}
-	if t.Nanosecond() != 0 {
-		return t.Format("2006-01-02 15:04:05.999999")
+	switch shape {
+	case timeShapeDate:
+		return t.Format("2006-01-02")
+	case timeShapeTime:
+		return t.Format("15:04:05") + fraction
+	default:
+		return t.Format("2006-01-02 15:04:05") + fraction
 	}
-	return t.Format("2006-01-02 15:04:05")
 }
 
-// QuoteValueForType 在 QuoteValueFor 基础上带列类型：MySQL DATETIME/TIMESTAMP
-// 用 "YYYY-MM-DD HH:MM:SS" 字面量，其余情况保持原行为。
+// parseTimeShape 解析驱动可能返回的时间字符串；日期/时间/日期时间都接受常见的
+// 空格、T 分隔与带时区写法，输出时统一丢掉时区。
+func parseTimeShape(s string) (time.Time, bool) {
+	s = strings.TrimSpace(s)
+	layouts := []string{
+		"2006-01-02 15:04:05.999999999Z07:00",
+		"2006-01-02 15:04:05.999999999",
+		"2006-01-02T15:04:05.999999999Z07:00",
+		"2006-01-02T15:04:05.999999999",
+		"2006-01-02",
+		"15:04:05.999999999",
+		"15:04:05",
+	}
+	for _, layout := range layouts {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// TimeTextFor 把时间列的值渲染成可直接粘进 SQL 的文本。
+// dbType 为空但值是 time.Time 时按日期时间处理；字符串只在类型明确时解析。
+func TimeTextFor(kind, dbType string, v any) (string, bool) {
+	shape := timeShapeOf(dbType)
+	switch t := v.(type) {
+	case time.Time:
+		if shape == timeShapeNone {
+			shape = timeShapeDateTime
+		}
+		if kind == "mysql" && shape == timeShapeDateTime && t.IsZero() {
+			return "0000-00-00 00:00:00", true
+		}
+		return formatTimeShape(shape, t), true
+	case string:
+		if shape == timeShapeNone {
+			return "", false
+		}
+		parsed, ok := parseTimeShape(t)
+		if !ok {
+			return "", false
+		}
+		return formatTimeShape(shape, parsed), true
+	case []byte:
+		if shape == timeShapeNone || !utf8.Valid(t) {
+			return "", false
+		}
+		parsed, ok := parseTimeShape(string(t))
+		if !ok {
+			return "", false
+		}
+		return formatTimeShape(shape, parsed), true
+	}
+	return "", false
+}
+
+// QuoteValueForType 在 QuoteValueFor 基础上带列类型：时间列用 SQL 友好字面量，
+// 其余情况保持原行为。
 func QuoteValueForType(kind, dbType string, v any) string {
-	if kind == "mysql" && MySQLDateTimeType(dbType) {
-		if t, ok := v.(time.Time); ok {
-			return quoteSQLString(kind, MySQLDateTimeText(t))
+	if t, ok := v.(time.Time); ok {
+		if s, ok := TimeTextFor(kind, dbType, t); ok {
+			return quoteSQLString(kind, s)
 		}
 	}
 	switch t := v.(type) {

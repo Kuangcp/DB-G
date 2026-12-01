@@ -598,6 +598,29 @@ func TestQueryReportsTimings(t *testing.T) {
 	}
 }
 
+func TestQueryColumnTypes(t *testing.T) {
+	ctx := context.Background()
+	s := newMemSession(t)
+	if _, err := s.RunStatement(ctx, `CREATE TABLE times (d DATE, dt DATETIME, tm TIME)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RunStatement(ctx, `INSERT INTO times VALUES ('2030-11-11', '2030-11-11 18:28:47.123', '18:28:47.123')`); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.RunStatement(ctx, `SELECT d, dt, tm FROM times`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.ColumnTypes) != 3 {
+		t.Fatalf("column types = %+v", res.ColumnTypes)
+	}
+	for i, want := range []string{"DATE", "DATETIME", "TIME"} {
+		if !strings.EqualFold(strings.TrimSpace(res.ColumnTypes[i]), want) {
+			t.Fatalf("column %d type = %q, want %q", i, res.ColumnTypes[i], want)
+		}
+	}
+}
+
 func TestTriggerObjectsAndDDL(t *testing.T) {
 	ctx := context.Background()
 	s := newMemSession(t)

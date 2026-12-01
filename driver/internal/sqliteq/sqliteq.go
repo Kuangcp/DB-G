@@ -107,6 +107,12 @@ func (s *Session) query(ctx context.Context, query string) (*engine.QueryResult,
 		return nil, err
 	}
 	out := &engine.QueryResult{Columns: cols, IsQuery: true, ExecDuration: execDur}
+	if cts, err := rows.ColumnTypes(); err == nil && len(cts) == len(cols) {
+		out.ColumnTypes = make([]string, len(cols))
+		for i, ct := range cts {
+			out.ColumnTypes[i] = ct.DatabaseTypeName()
+		}
+	}
 	total := 0
 	limit := engine.PageSize(ctx)
 	for rows.Next() {

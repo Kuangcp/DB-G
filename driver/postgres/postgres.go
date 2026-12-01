@@ -193,6 +193,12 @@ func (s *session) RunStatement(parent context.Context, query string) (*engine.Qu
 		return nil, err
 	}
 	out := &engine.QueryResult{Columns: cols, IsQuery: true, ExecDuration: execDur}
+	if cts, err := rows.ColumnTypes(); err == nil && len(cts) == len(cols) {
+		out.ColumnTypes = make([]string, len(cols))
+		for i, ct := range cts {
+			out.ColumnTypes[i] = ct.DatabaseTypeName()
+		}
+	}
 	vals := make([]any, len(cols))
 	ptrs := make([]any, len(cols))
 	for i := range vals {

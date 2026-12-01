@@ -92,6 +92,14 @@ type rows struct {
 
 func (r *rows) Columns() []string { return r.columns }
 
+// ColumnTypeDatabaseTypeName 让上层能按列类型格式化时间等值；rqlite 在响应里带 types。
+func (r *rows) ColumnTypeDatabaseTypeName(index int) string {
+	if index < 0 || index >= len(r.types) {
+		return ""
+	}
+	return r.types[index]
+}
+
 func (r *rows) Close() error { return nil }
 
 func (r *rows) Next(dest []driver.Value) error {

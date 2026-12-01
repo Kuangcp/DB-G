@@ -25,6 +25,9 @@ func cellString(v any) string {
 	case string:
 		return t
 	case time.Time:
+		if text, ok := app.TimeTextFor("", "", t); ok {
+			return text
+		}
 		return t.Format(time.RFC3339Nano)
 	default:
 		return fmt.Sprint(t)
@@ -39,13 +42,12 @@ func resultColumnType(r *engine.QueryResult, col int) string {
 	return r.ColumnTypes[col]
 }
 
-// cellStringFor 返回某列值的完整文本。MySQL 的 DATETIME/TIMESTAMP 用
-// YYYY-MM-DD HH:MM:SS[.ffffff]，方便复制出去直接写 SQL；其它列保持原样。
+// cellStringFor 返回某列值的完整文本。时间列渲染成可直接写进 SQL 的字面量：
+// 日期 YYYY-MM-DD、时间 HH:MM:SS[.mmm]、日期时间 YYYY-MM-DD HH:MM:SS[.mmm]；
+// 有毫秒才带三位小数，不带时区。其它列保持原样。
 func cellStringFor(kind string, r *engine.QueryResult, col int, v any) string {
-	if kind == "mysql" && app.MySQLDateTimeType(resultColumnType(r, col)) {
-		if t, ok := v.(time.Time); ok {
-			return app.MySQLDateTimeText(t)
-		}
+	if text, ok := app.TimeTextFor(kind, resultColumnType(r, col), v); ok {
+		return text
 	}
 	return cellString(v)
 }
@@ -85,13 +87,11 @@ func cellTextDisplay(v any) string {
 	}
 }
 
-// cellTextFor 是表格单元格的展示文本：MySQL DATETIME/TIMESTAMP 用
-// YYYY-MM-DD HH:MM:SS[.ffffff]，其余列只渲染前 512 个字符。
+// cellTextFor 是表格单元格的展示文本：时间列与复制文本一致，其余列只渲染前
+// 512 个字符。
 func cellTextFor(kind string, r *engine.QueryResult, col int, v any) string {
-	if kind == "mysql" && app.MySQLDateTimeType(resultColumnType(r, col)) {
-		if t, ok := v.(time.Time); ok {
-			return app.MySQLDateTimeText(t)
-		}
+	if text, ok := app.TimeTextFor(kind, resultColumnType(r, col), v); ok {
+		return text
 	}
 	return cellTextDisplay(v)
 }
