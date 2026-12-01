@@ -522,7 +522,7 @@ func TestCellViewerResizable(t *testing.T) {
 	a.con.SetOutcome(&engine.QueryResult{
 		IsQuery: true,
 		Columns: []string{"v"},
-		Rows:    [][]any{{strings.Repeat("长文本", 200)}},
+		Rows:    [][]any{{strings.Repeat("长文本", 20)}},
 	}, "")
 	tt := ui.NewTester(rootView(a), 1200, 800)
 	tt.Frame()
@@ -555,8 +555,11 @@ func TestCellViewerSizesToContent(t *testing.T) {
 	ts.Frame()
 	short.openCellViewer(short.con.Result(), 0, 0)
 	ts.Frame()
-	if short.cellView.ModalW > 440 || short.cellView.ModalH > 280 {
-		t.Fatalf("short text should use a small dialog: %v×%v", short.cellView.ModalW, short.cellView.ModalH)
+	if short.cellView.ModalW > 560 || short.cellView.ModalH > 400 {
+		t.Fatalf("short text should use the minimum dialog: %v×%v", short.cellView.ModalW, short.cellView.ModalH)
+	}
+	if short.cellView.ModalW < cellModalMinW || short.cellView.ModalH < cellModalMinH {
+		t.Fatalf("dialog must keep a readable minimum: %v×%v", short.cellView.ModalW, short.cellView.ModalH)
 	}
 
 	big := newTestRoot()
@@ -572,6 +575,26 @@ func TestCellViewerSizesToContent(t *testing.T) {
 	tb.Frame()
 	if big.cellView.ModalW < 500 || big.cellView.ModalH < 600 {
 		t.Fatalf("large JSON should use a large dialog: %v×%v", big.cellView.ModalW, big.cellView.ModalH)
+	}
+}
+
+func TestCellViewerFitUsesDisplayWidthAndLines(t *testing.T) {
+	a := newTestRoot()
+	a.fitCellModal(strings.Repeat("x", 80), false)
+	asciiW := a.cellView.ModalW
+	a.fitCellModal(strings.Repeat("字", 80), false)
+	if a.cellView.ModalW <= asciiW {
+		t.Fatalf("full-width text must ask for a wider dialog: ascii=%v cjk=%v", asciiW, a.cellView.ModalW)
+	}
+	a.fitCellModal(strings.Repeat("line\n", 60), false)
+	if a.cellView.ModalH <= cellModalMinH {
+		t.Fatalf("many lines must grow the dialog: %v", a.cellView.ModalH)
+	}
+	if a.cellView.ModalH > cellModalMaxH {
+		t.Fatalf("dialog height must stay at the expected ceiling: %v", a.cellView.ModalH)
+	}
+	if a.cellView.ModalW < cellModalMinW || a.cellView.ModalH < cellModalMinH {
+		t.Fatalf("dialog must keep a readable minimum: %v×%v", a.cellView.ModalW, a.cellView.ModalH)
 	}
 }
 

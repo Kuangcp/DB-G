@@ -373,12 +373,15 @@ func humanBytes(n int64) string {
 	}
 }
 
-// 单元格查看/编辑弹窗的默认与最小尺寸；窗口再小时由 Modal 的 MaxWidth/MaxHeight 兜底。
+// 单元格查看/编辑弹窗的默认、最小与期望最大尺寸；窗口再小时由 Modal 的
+// MaxWidth/MaxHeight 兜底，fitCellModal 负责按内容给出初始值。
 const (
 	cellModalDefaultW = 880
 	cellModalDefaultH = 660
-	cellModalMinW     = 360
-	cellModalMinH     = 240
+	cellModalMinW     = 520
+	cellModalMinH     = 360
+	cellModalMaxW     = 1280
+	cellModalMaxH     = 900
 )
 
 // cellModalSize 返回查看/编辑弹窗当前尺寸；首次使用时补默认值。
@@ -392,35 +395,55 @@ func (a *root) cellModalSize() (float32, float32) {
 	return a.cellView.ModalW, a.cellView.ModalH
 }
 
-// fitCellModal 按内容给查看/编辑弹窗一个合适的初始尺寸：短文本用小窗口，
-// 大段文本/复杂 JSON 才用默认大窗口；用户仍可拖拽右下角调整。
+// fitCellModal 按内容给查看/编辑弹窗一个合适的初始尺寸：短文本用最小窗口，
+// 大段文本/复杂 JSON 按显示宽度与行数放大，最多到期望上限；用户仍可拖拽调整。
 func (a *root) fitCellModal(text string, isJSON bool) {
-	const charW = 7.5
-	minW, minH := float32(380), float32(220)
+	const (
+		charW      = 7.5 // 半角字符在 12px 等宽字体下的估算宽度
+		lineH      = 20  // 一行文本的高度
+		chromeW    = 120 // 弹窗左右留白、滚动条与工具条
+		chromeH    = 120 // 标题栏、上下留白与底部按钮
+		tabColumns = 4
+	)
+	minW, minH := float32(cellModalMinW), float32(cellModalMinH)
 	if isJSON {
-		minW, minH = 520, 380
+		minW, minH = 600, 420
 	}
 	lines := strings.Split(text, "\n")
-	maxRunes, total := 0, 0
+	maxUnits, totalLines := 0, 0
 	for _, line := range lines {
-		n := utf8.RuneCountInString(line)
-		if n > maxRunes {
-			maxRunes = n
+		units := 0
+		for _, r := range line {
+			if r == '\t' {
+				units += tabColumns - units%tabColumns
+				continue
+			}
+			units += runeWidth(r)
 		}
-		total += n
+		if units > maxUnits {
+			maxUnits = units
+		}
+		totalLines++
 	}
-	if total == 0 {
+	if totalLines == 0 {
 		a.cellView.ModalW, a.cellView.ModalH = minW, minH
 		return
 	}
-	w := min(max(float32(maxRunes)*charW+100, minW), cellModalDefaultW)
-	perLine := max(int((w-60)/charW), 8)
+	w := min(max(float32(maxUnits)*charW+chromeW, minW), cellModalMaxW)
+	perLine := max(int((w-chromeW/2)/charW), 8)
 	wrapped := 0
 	for _, line := range lines {
-		n := utf8.RuneCountInString(line)
-		wrapped += max((n+perLine-1)/perLine, 1)
+		units := 0
+		for _, r := range line {
+			if r == '\t' {
+				units += tabColumns - units%tabColumns
+				continue
+			}
+			units += runeWidth(r)
+		}
+		wrapped += max((units+perLine-1)/perLine, 1)
 	}
-	h := min(max(float32(wrapped)*20+110, minH), cellModalDefaultH)
+	h := min(max(float32(wrapped)*lineH+chromeH, minH), cellModalMaxH)
 	a.cellView.ModalW, a.cellView.ModalH = w, h
 }
 
@@ -494,6 +517,12 @@ func (a *root) cellViewer(c *ui.Context) {
 		return
 	}
 	w, h := a.cellModalSize()
+	if cw, ch := c.Size(); cw > 0 && ch > 0 {
+		t := c.Theme()
+		w = min(w, cw-t.Space(10))
+		h = min(h, ch-t.Space(10))
+		a.cellView.ModalW, a.cellView.ModalH = w, h
+	}
 	m := ui.Modal(c, &a.cellView.Open, func() {
 		a.viewerToolbar(c)
 		if a.cellView.JSONOK && a.cellView.FindOpen {
