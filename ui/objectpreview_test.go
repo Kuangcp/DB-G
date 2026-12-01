@@ -80,6 +80,42 @@ func TestPreviewObjectReusesFirstConsole(t *testing.T) {
 	}
 }
 
+// 当前激活的是另一个数据源的控制台：仍要回到本数据源自己的控制台。
+func TestInsertSQLForConnUsesOwnConsole(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "本地")
+	other := seedConsoleConn(t, a, "另一个")
+	m := a.consoleMgr()
+	rec, err := m.Create(prof.ID, "序列")
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherRec, err := m.Create(other.ID, "别处")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(otherRec.ID) {
+		t.Fatal("activate other console")
+	}
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt.Frame()
+
+	const sql = `SELECT last_value, is_called FROM "order_id";`
+	a.insertSQLForConn(prof, sql, "序列当前值")
+	tt.Frame()
+	tt.Frame()
+
+	if a.tabs.ActiveConsole != rec.ID {
+		t.Fatalf("应跳到本数据源的控制台: %q", a.tabs.ActiveConsole)
+	}
+	if got := a.activeText(); got != sql {
+		t.Fatalf("SQL 没插到本数据源控制台:\n got %q\nwant %q", got, sql)
+	}
+	if got, want := len(m.ConsolesOf(prof.ID)), 1; got != want {
+		t.Fatalf("已有控制台时不该新建: %d", got)
+	}
+}
+
 // 当前激活的就是本数据源的控制台：直接在它的光标处追加，不切换。
 func TestPreviewObjectAppendsToActiveConsole(t *testing.T) {
 	a := newConsoleRoot(t)

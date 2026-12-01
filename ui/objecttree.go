@@ -691,14 +691,14 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 				a.showStats(p, obj)
 			}
 			if call := objectCallTemplate(p.Kind, obj); call != "" && m.Item(locales.TreeInsertCallTemplate()).Chosen() {
-				a.code.Insert(call)
+				a.insertSQLForConn(p, call, locales.TreePreviewConsole(obj.Name))
 			}
 			if obj.Kind == engine.ObjectSequence {
 				if m.Item(locales.TreeInsertNextval()).Chosen() {
-					a.code.Insert(objectSequenceNextvalSQL(p.Kind, obj))
+					a.insertSQLForConn(p, objectSequenceNextvalSQL(p.Kind, obj), locales.TreePreviewConsole(obj.Name))
 				}
 				if m.Item(locales.TreeInsertSequenceValue()).Chosen() {
-					a.code.Insert(objectSequenceValueSQL(p.Kind, obj))
+					a.insertSQLForConn(p, objectSequenceValueSQL(p.Kind, obj), locales.TreePreviewConsole(obj.Name))
 				}
 			}
 			if m.Item(locales.TreeInsertName()).Chosen() {
@@ -743,28 +743,38 @@ func (a *root) previewObject(p app.ConnProfile, o engine.DBObject) {
 		if err != nil {
 			return // 建连失败已由 setSessionErr 弹出 toast
 		}
-		a.previewObjectNow(p, o, m)
+		a.previewObjectNow(p, o)
 	})
 }
 
-// previewObjectNow 是 previewObject 建连之后的部分：只插 SQL，不自动执行。
-func (a *root) previewObjectNow(p app.ConnProfile, o engine.DBObject, m *app.ConsoleManager) {
-	sql := "SELECT * FROM " + qualifiedName(p.Kind, o) + " LIMIT 200;"
+// insertSQLForConn 把一段 SQL 追加到该数据源自己的控制台：
+// 当前激活的控制台属于它时留在原地，否则用它已有控制台里第一个，
+// 一个都没有才新建。找不到连接库时什么也不做。
+func (a *root) insertSQLForConn(p app.ConnProfile, sql, consoleName string) {
+	m := a.consoleMgr()
+	if m == nil {
+		return
+	}
 	if recs := m.ConsolesOf(p.ID); len(recs) > 0 {
 		target := recs[0]
-		// 当前激活的控制台已经属于这个数据源时，优先留在原地。
 		if cur, ok := a.store.GetConsole(a.tabs.ActiveConsole); ok && cur.ConnectionID == p.ID {
 			target = cur
 		}
 		a.deferActivateConsole(target.ID, sql)
 		return
 	}
-	rec, err := m.Create(p.ID, locales.TreePreviewConsole(o.Name))
+	rec, err := m.Create(p.ID, consoleName)
 	if err != nil {
 		a.reportBackgroundError(locales.TreePreviewFailed(err.Error()))
 		return
 	}
 	a.deferActivateConsole(rec.ID, sql)
+}
+
+// previewObjectNow 是 previewObject 建连之后的部分：只插 SQL，不自动执行。
+func (a *root) previewObjectNow(p app.ConnProfile, o engine.DBObject) {
+	sql := "SELECT * FROM " + qualifiedName(p.Kind, o) + " LIMIT 200;"
+	a.insertSQLForConn(p, sql, locales.TreePreviewConsole(o.Name))
 }
 
 // showDDL 取对象的 DDL 并弹窗（headless 同步，有窗口时后台 + Update）。
