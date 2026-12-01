@@ -469,6 +469,7 @@ type session struct {
 
 1. `KeyScanner`：SCAN/TYPE/TTL 分页、Cluster 跨主节点不透明游标与拓扑重置、`DBSIZE` 求和。
 2. 侧栏 `keyspaceTree`：DB 计数、SCAN 分页、MATCH 过滤、去重、加载更多、前缀树增量插入。
+   最终交互：侧栏只列 DB，双击 DB 在控制台标签区打开 `dbTab`，键空间在标签内渲染。
 3. `keyTab` + 标签条接入 + 类型化只读网格/文本；string 大值可再加载完整内容。
 4. 验收：分页 cursor/拓扑重置、虚拟文件夹展开折叠/同名键/5000 键渲染、空态、截断标记、
    超大值、非法 UTF-8；大键空间下手动验证不一次性拉全量。

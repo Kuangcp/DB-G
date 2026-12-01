@@ -104,6 +104,12 @@ func (a *root) consoleTabs(c *ui.Context) {
 					btn.ScrollIntoView()
 				}
 				first = false
+			case *dbTab:
+				btn := a.dbTabButton(c, t, first)
+				if reveal && key == "d:"+t.id {
+					btn.ScrollIntoView()
+				}
+				first = false
 			}
 		}
 	})
@@ -122,6 +128,8 @@ func (a *root) activeTabReveal() (string, bool) {
 		key = "v:" + activeTemp
 	case a.activeKeyTab() != nil:
 		key = "k:" + activeTemp
+	case a.activeDBTab() != nil:
+		key = "d:" + activeTemp
 	case activeConsole != "":
 		key = "c:" + activeConsole
 	}
@@ -413,6 +421,16 @@ func (a *root) tabPanelTabs(c *ui.Context, collapsed bool) {
 			}
 			row := a.tabPanelKeyRow(c, t, collapsed)
 			if reveal && key == "k:"+t.id {
+				row.ScrollIntoView()
+			}
+			shown++
+		case *dbTab:
+			label := t.db + " · " + a.connName(t.connID)
+			if !tabMatchesFilter(filter, label) {
+				continue
+			}
+			row := a.tabPanelDBRow(c, t, collapsed)
+			if reveal && key == "d:"+t.id {
 				row.ScrollIntoView()
 			}
 			shown++
@@ -848,6 +866,9 @@ func (a *root) activeTabKey() string {
 	}
 	if t := a.activeKeyTab(); t != nil {
 		return "key:" + t.id
+	}
+	if t := a.activeDBTab(); t != nil {
+		return "db:" + t.id
 	}
 	return a.tabs.ActiveConsole
 }

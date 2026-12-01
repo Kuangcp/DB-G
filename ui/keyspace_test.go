@@ -88,6 +88,41 @@ func redisTestRoot(t *testing.T, sess engine.Session) (*root, app.ConnProfile) {
 	return a, added
 }
 
+func TestDBTabFromSidebar(t *testing.T) {
+	sess := &fakeKeySession{
+		count: 2,
+		pages: []engine.KeyScan{{
+			Keys: []engine.KeyInfo{{Key: "user:1", Type: "string"}, {Key: "other", Type: "string"}},
+			Done: true,
+		}},
+	}
+	a, p := redisTestRoot(t, sess)
+	a.tree.Expand[p.ID] = true
+	a.tree.Schemas[p.ID] = []string{"db0"}
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	if tt.HasText("该数据源不支持对象树") {
+		t.Fatalf("redis tree must not fall back to object tree: %v", tt.Texts())
+	}
+	rect, ok := tt.Find("db0")
+	if !ok {
+		t.Fatalf("db0 missing: %v", tt.Texts())
+	}
+	tt.ClickAt(rect.X+2, rect.Y+rect.H/2)
+	tt.Frame()
+	tt.ClickAt(rect.X+2, rect.Y+rect.H/2)
+	tt.ClickAt(rect.X+2, rect.Y+rect.H/2)
+	tt.Frame()
+	tb := a.activeDBTab()
+	if tb == nil || tb.db != "db0" {
+		t.Fatalf("db tab = %+v", tb)
+	}
+	tt.Frame()
+	if !tt.HasText("user/") || !tt.HasText("other") {
+		t.Fatalf("db tab keyspace missing: %v", tt.Texts())
+	}
+}
+
 func TestKeyspaceVirtualFoldersAndPaging(t *testing.T) {
 	sess := &fakeKeySession{
 		count: 3,
@@ -102,7 +137,7 @@ func TestKeyspaceVirtualFoldersAndPaging(t *testing.T) {
 	}
 	a, p := redisTestRoot(t, sess)
 	a.tree.Schemas[p.ID] = []string{"db0"}
-	tt := ui.NewTester(func(c *ui.Context) { a.keyspaceDB(c, p, "db0", 1) }, 500, 600)
+	tt := ui.NewTester(func(c *ui.Context) { a.keyspaceBody(c, p, "db0", 1) }, 500, 600)
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("user/") || !tt.HasText("other") {
@@ -133,7 +168,7 @@ func TestKeyspaceLoadMore(t *testing.T) {
 	}
 	a, p := redisTestRoot(t, sess)
 	a.tree.Schemas[p.ID] = []string{"db0"}
-	tt := ui.NewTester(func(c *ui.Context) { a.keyspaceDB(c, p, "db0", 1) }, 500, 600)
+	tt := ui.NewTester(func(c *ui.Context) { a.keyspaceBody(c, p, "db0", 1) }, 500, 600)
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("加载更多键") {

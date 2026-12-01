@@ -6400,6 +6400,16 @@ func (msgs Messages) KeyspaceTooMany() string {
 	return Catalog.Format(msgs.locale, "keyspaceTooMany", nil)
 }
 
+// DbOpenTabHint says "Double-click the database to open the key browser"
+// in the language the app shows.
+func DbOpenTabHint() string { return In(i18n.Locale()).DbOpenTabHint() }
+
+// DbOpenTabHint says "Double-click the database to open the key browser"
+// in the language of msgs.
+func (msgs Messages) DbOpenTabHint() string {
+	return Catalog.Format(msgs.locale, "dbOpenTabHint", nil)
+}
+
 // KeyCopy says "Copy key"
 // in the language the app shows.
 func KeyCopy() string { return In(i18n.Locale()).KeyCopy() }

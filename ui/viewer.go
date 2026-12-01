@@ -180,6 +180,9 @@ func (a *root) closeViewersOf(connID string) {
 		if t := a.keyByID(id); t != nil && t.connID == connID {
 			a.closeKeyTab(id)
 		}
+		if t := a.dbByID(id); t != nil && t.connID == connID {
+			a.closeDBTab(id)
+		}
 	}
 }
 

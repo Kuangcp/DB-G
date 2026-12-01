@@ -61,9 +61,10 @@
   （`h1:6379,h2:6379`），只支持 DB 0。`rediss://` URL 自动启用 TLS；
   `clientName`、`maxRetries`、`poolSize`、`routeByLatency`、`maxRedirects`、`masterName`
   等写在连接参数里。
-- Redis 不参与 SQL 对象树、列补全、执行计划、结果编辑与派生表分页。侧栏按 DB 展开键空间：
-  `SCAN` 分页 + `MATCH` 过滤，按 `:` 生成虚拟文件夹；双击键打开临时键查看器
-  （string/hash/list/set/zset/stream 分页读取，string 大值可再加载完整内容）。
+- Redis 不参与 SQL 对象树、列补全、执行计划、结果编辑与派生表分页。侧栏只列 DB（`db0…`）；
+  双击 DB 在控制台标签区打开 Redis 键浏览器标签，标签内是 `SCAN` 分页 + `MATCH` 过滤、
+  按 `:` 生成的虚拟文件夹和键列表；双击键再打开临时键查看器（string/hash/list/set/zset/stream
+  分页读取，string 大值可再加载完整内容）。
 - 键查看器支持类型化修改：string 替换（保留 TTL）、hash/set/zset 字段或成员增删改、
   list 按索引改值与左右 push、TTL 设置/清除、重命名、删除；hash/set/zset 的字段改名
   与删除在同一事务里提交。保存前用 `DUMP` 指纹做乐观并发检查（不支持 `DUMP` 的服务端

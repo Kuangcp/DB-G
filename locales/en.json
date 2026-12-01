@@ -740,6 +740,7 @@
   "keyspaceEmpty": "No keys",
   "keyspaceRestarted": "Cluster topology changed; key list restarted",
   "keyspaceTooMany": "Too many keys loaded; narrow the MATCH pattern",
+  "dbOpenTabHint": "Double-click the database to open the key browser",
   "keyCopy": "Copy key",
   "keyPersistent": "No expiry",
   "keySize": "Memory",

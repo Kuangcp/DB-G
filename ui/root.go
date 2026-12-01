@@ -800,6 +800,10 @@ func (a *root) view(c *ui.Context) {
 // consoleContent 是数据源栏下面的编辑器/结果区（含状态栏）。
 func (a *root) consoleContent(c *ui.Context) {
 	ui.Column(c).Grow(1).FillWidth().Padding(8).Gap(6).Children(func() {
+		if t := a.activeDBTab(); t != nil {
+			a.dbTabPane(c, t)
+			return
+		}
 		if t := a.activeKeyTab(); t != nil {
 			a.keyPane(c, t)
 			return

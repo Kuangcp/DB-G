@@ -126,7 +126,11 @@ func (a *root) closeTempTab(id string) {
 		a.closeViewerTab(id)
 		return
 	}
-	a.closeKeyTab(id)
+	if a.keyByID(id) != nil {
+		a.closeKeyTab(id)
+		return
+	}
+	a.closeDBTab(id)
 }
 
 func (a *root) leaveTemp() {
@@ -134,15 +138,19 @@ func (a *root) leaveTemp() {
 		a.leaveViewer()
 		return
 	}
-	if a.activeKeyTab() != nil {
-		a.tabs.ActiveTemp = ""
-		if a.tabs.ConsoleGrid == nil {
-			a.tabs.ConsoleGrid = newGridState()
-		}
-		a.grid = a.tabs.ConsoleGrid
-		a.stopInlineEdit()
-		a.edit.CellOpen, a.edit.PreviewOpen, a.grid.filterOpen = false, false, false
+	if a.activeDBTab() != nil || a.activeKeyTab() != nil {
+		a.closeActiveTemp()
 	}
+}
+
+func (a *root) closeActiveTemp() {
+	a.tabs.ActiveTemp = ""
+	if a.tabs.ConsoleGrid == nil {
+		a.tabs.ConsoleGrid = newGridState()
+	}
+	a.grid = a.tabs.ConsoleGrid
+	a.stopInlineEdit()
+	a.edit.CellOpen, a.edit.PreviewOpen, a.grid.filterOpen = false, false, false
 }
 
 func (a *root) tempActive() bool { return a.tabs.ActiveTemp != "" }

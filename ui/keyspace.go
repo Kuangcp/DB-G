@@ -97,8 +97,9 @@ func (a *root) keyspaceFor(connID, schema string) *keyspaceState {
 	return st
 }
 
-// keyspaceDB 是 Redis 的 DB 展开内容：过滤框 + 加载更多 + 虚拟文件夹。
-func (a *root) keyspaceDB(c *ui.Context, p app.ConnProfile, schema string, depth int) {
+// keyspaceBody 是 Redis 键空间主体：过滤框 + 加载更多 + 虚拟文件夹。
+// 侧栏不再内联渲染，DB tab 与测试直接调用。
+func (a *root) keyspaceBody(c *ui.Context, p app.ConnProfile, schema string, depth int) {
 	sess := a.sessionFor(p.ID)
 	if sess == nil {
 		return
