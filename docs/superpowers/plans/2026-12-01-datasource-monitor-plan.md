@@ -518,7 +518,7 @@ Commit: `feat: 实现 MySQL 监控快照与查询终止`
   func chCPU(async map[string]float64) *engine.CPUStat
   ```
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```go
 func TestCHMonitorMetadata(t *testing.T) {
@@ -556,12 +556,12 @@ func TestCHConnectionsAndCPU(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `CGO_ENABLED=0 go1.27 test ./driver/clickhouse -run 'TestCHMonitorMetadata|TestCHKillID|TestCHConnectionsAndCPU' -v`
 Expected: 编译失败。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 - 快照：
   - `system.metrics` 一次取 `Query/TCPConnection/HTTPConnection/MySQLConnection/PostgreSQLConnection/InterserverConnection/MemoryTracking`；
@@ -589,17 +589,17 @@ Expected: 编译失败。
   id 已通过白名单校验，无需再转义。
 - `init()` 加 `Monitor: true`。
 
-- [ ] **Step 4: 单元测试**
+- [x] **Step 4: 单元测试**
 
 Run: `CGO_ENABLED=0 go1.27 test ./driver/clickhouse -run 'TestCHMonitorMetadata|TestCHKillID|TestCHConnectionsAndCPU' -v`
 Expected: PASS。
 
-- [ ] **Step 5: 环境变量门控集成测试**
+- [x] **Step 5: 环境变量门控集成测试**
 
 `DB_G_CK_*` 存在时：跑一个耗时查询（例如大 `numbers()` 聚合），snapshot 能看到；
 Kill 后查询在超时内结束。若目标版本不支持 `SETTINGS query_id`，集成用例允许 skip 并记录。
 
-- [ ] **Step 6: 提交**
+- [x] **Step 6: 提交**
 
 Commit: `feat: 实现 ClickHouse 监控快照与查询终止`
 

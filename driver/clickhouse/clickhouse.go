@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"db-g/driver/internal/tlsconf"
@@ -27,6 +28,7 @@ func init() {
 		DefaultProtocol: "native", Protocols: []string{"native", "http", "https"},
 		ProtocolPorts: map[string]int{"native": 9000, "http": 8123, "https": 8443},
 		CountExpr:     "count()", QuoteIdent: engine.QuoteIdentFunc("clickhouse"),
+		Monitor: true,
 		ObjectTypes: []engine.ObjectType{
 			{Kind: engine.ObjectTable, DDL: true},
 			{Kind: engine.ObjectView, DDL: true},
@@ -44,6 +46,9 @@ type session struct {
 	mu      sync.Mutex
 	schema  string // 期望的当前库（UseSchema 设置）
 	applied string // 已应用到连接池的库
+
+	// monitorNoQueryID 记录监控会话是否已回退到不带 SETTINGS query_id 的查询。
+	monitorNoQueryID atomic.Bool
 }
 
 // schemeFor 把连接协议换成 DSN 的 scheme：clickhouse-go 靠它决定走 native 还是
