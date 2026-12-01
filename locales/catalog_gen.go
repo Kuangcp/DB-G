@@ -334,6 +334,376 @@ func (msgs Messages) MonitorTabTooltip(conn string) string {
 	return Catalog.Format(msgs.locale, "monitorTabTooltip", map[string]any{"conn": conn})
 }
 
+// MonitorIntervalOff says "Off"
+// in the language the app shows.
+func MonitorIntervalOff() string { return In(i18n.Locale()).MonitorIntervalOff() }
+
+// MonitorIntervalOff says "Off"
+// in the language of msgs.
+func (msgs Messages) MonitorIntervalOff() string {
+	return Catalog.Format(msgs.locale, "monitorIntervalOff", nil)
+}
+
+// MonitorIntervalSeconds says "{n}s"
+// in the language the app shows.
+func MonitorIntervalSeconds(n int) string { return In(i18n.Locale()).MonitorIntervalSeconds(n) }
+
+// MonitorIntervalSeconds says "{n}s"
+// in the language of msgs.
+func (msgs Messages) MonitorIntervalSeconds(n int) string {
+	return Catalog.Format(msgs.locale, "monitorIntervalSeconds", map[string]any{"n": n})
+}
+
+// MonitorRefresh says "Refresh"
+// in the language the app shows.
+func MonitorRefresh() string { return In(i18n.Locale()).MonitorRefresh() }
+
+// MonitorRefresh says "Refresh"
+// in the language of msgs.
+func (msgs Messages) MonitorRefresh() string {
+	return Catalog.Format(msgs.locale, "monitorRefresh", nil)
+}
+
+// MonitorOverview says "Overview"
+// in the language the app shows.
+func MonitorOverview() string { return In(i18n.Locale()).MonitorOverview() }
+
+// MonitorOverview says "Overview"
+// in the language of msgs.
+func (msgs Messages) MonitorOverview() string {
+	return Catalog.Format(msgs.locale, "monitorOverview", nil)
+}
+
+// MonitorProcesses says "Processes"
+// in the language the app shows.
+func MonitorProcesses() string { return In(i18n.Locale()).MonitorProcesses() }
+
+// MonitorProcesses says "Processes"
+// in the language of msgs.
+func (msgs Messages) MonitorProcesses() string {
+	return Catalog.Format(msgs.locale, "monitorProcesses", nil)
+}
+
+// MonitorConnections says "Connections"
+// in the language the app shows.
+func MonitorConnections() string { return In(i18n.Locale()).MonitorConnections() }
+
+// MonitorConnections says "Connections"
+// in the language of msgs.
+func (msgs Messages) MonitorConnections() string {
+	return Catalog.Format(msgs.locale, "monitorConnections", nil)
+}
+
+// MonitorRunningQueries says "Running"
+// in the language the app shows.
+func MonitorRunningQueries() string { return In(i18n.Locale()).MonitorRunningQueries() }
+
+// MonitorRunningQueries says "Running"
+// in the language of msgs.
+func (msgs Messages) MonitorRunningQueries() string {
+	return Catalog.Format(msgs.locale, "monitorRunningQueries", nil)
+}
+
+// MonitorCPU says "CPU"
+// in the language the app shows.
+func MonitorCPU() string { return In(i18n.Locale()).MonitorCPU() }
+
+// MonitorCPU says "CPU"
+// in the language of msgs.
+func (msgs Messages) MonitorCPU() string {
+	return Catalog.Format(msgs.locale, "monitorCPU", nil)
+}
+
+// MonitorMemory says "Memory"
+// in the language the app shows.
+func MonitorMemory() string { return In(i18n.Locale()).MonitorMemory() }
+
+// MonitorMemory says "Memory"
+// in the language of msgs.
+func (msgs Messages) MonitorMemory() string {
+	return Catalog.Format(msgs.locale, "monitorMemory", nil)
+}
+
+// MonitorCacheHit says "Cache hit"
+// in the language the app shows.
+func MonitorCacheHit() string { return In(i18n.Locale()).MonitorCacheHit() }
+
+// MonitorCacheHit says "Cache hit"
+// in the language of msgs.
+func (msgs Messages) MonitorCacheHit() string {
+	return Catalog.Format(msgs.locale, "monitorCacheHit", nil)
+}
+
+// MonitorQPS says "QPS"
+// in the language the app shows.
+func MonitorQPS() string { return In(i18n.Locale()).MonitorQPS() }
+
+// MonitorQPS says "QPS"
+// in the language of msgs.
+func (msgs Messages) MonitorQPS() string {
+	return Catalog.Format(msgs.locale, "monitorQPS", nil)
+}
+
+// MonitorTPS says "TPS"
+// in the language the app shows.
+func MonitorTPS() string { return In(i18n.Locale()).MonitorTPS() }
+
+// MonitorTPS says "TPS"
+// in the language of msgs.
+func (msgs Messages) MonitorTPS() string {
+	return Catalog.Format(msgs.locale, "monitorTPS", nil)
+}
+
+// MonitorUptime says "Uptime"
+// in the language the app shows.
+func MonitorUptime() string { return In(i18n.Locale()).MonitorUptime() }
+
+// MonitorUptime says "Uptime"
+// in the language of msgs.
+func (msgs Messages) MonitorUptime() string {
+	return Catalog.Format(msgs.locale, "monitorUptime", nil)
+}
+
+// MonitorVersion says "Version"
+// in the language the app shows.
+func MonitorVersion() string { return In(i18n.Locale()).MonitorVersion() }
+
+// MonitorVersion says "Version"
+// in the language of msgs.
+func (msgs Messages) MonitorVersion() string {
+	return Catalog.Format(msgs.locale, "monitorVersion", nil)
+}
+
+// MonitorUnsupported says "Not supported by this data source"
+// in the language the app shows.
+func MonitorUnsupported() string { return In(i18n.Locale()).MonitorUnsupported() }
+
+// MonitorUnsupported says "Not supported by this data source"
+// in the language of msgs.
+func (msgs Messages) MonitorUnsupported() string {
+	return Catalog.Format(msgs.locale, "monitorUnsupported", nil)
+}
+
+// MonitorConnecting says "Connecting…"
+// in the language the app shows.
+func MonitorConnecting() string { return In(i18n.Locale()).MonitorConnecting() }
+
+// MonitorConnecting says "Connecting…"
+// in the language of msgs.
+func (msgs Messages) MonitorConnecting() string {
+	return Catalog.Format(msgs.locale, "monitorConnecting", nil)
+}
+
+// MonitorConnectFailed says "Could not open the monitor connection"
+// in the language the app shows.
+func MonitorConnectFailed() string { return In(i18n.Locale()).MonitorConnectFailed() }
+
+// MonitorConnectFailed says "Could not open the monitor connection"
+// in the language of msgs.
+func (msgs Messages) MonitorConnectFailed() string {
+	return Catalog.Format(msgs.locale, "monitorConnectFailed", nil)
+}
+
+// MonitorSnapshotFailed says "Monitor refresh failed"
+// in the language the app shows.
+func MonitorSnapshotFailed() string { return In(i18n.Locale()).MonitorSnapshotFailed() }
+
+// MonitorSnapshotFailed says "Monitor refresh failed"
+// in the language of msgs.
+func (msgs Messages) MonitorSnapshotFailed() string {
+	return Catalog.Format(msgs.locale, "monitorSnapshotFailed", nil)
+}
+
+// MonitorRetry says "Retry"
+// in the language the app shows.
+func MonitorRetry() string { return In(i18n.Locale()).MonitorRetry() }
+
+// MonitorRetry says "Retry"
+// in the language of msgs.
+func (msgs Messages) MonitorRetry() string {
+	return Catalog.Format(msgs.locale, "monitorRetry", nil)
+}
+
+// MonitorWarnings says "Warnings"
+// in the language the app shows.
+func MonitorWarnings() string { return In(i18n.Locale()).MonitorWarnings() }
+
+// MonitorWarnings says "Warnings"
+// in the language of msgs.
+func (msgs Messages) MonitorWarnings() string {
+	return Catalog.Format(msgs.locale, "monitorWarnings", nil)
+}
+
+// MonitorRawStatus says "Raw status"
+// in the language the app shows.
+func MonitorRawStatus() string { return In(i18n.Locale()).MonitorRawStatus() }
+
+// MonitorRawStatus says "Raw status"
+// in the language of msgs.
+func (msgs Messages) MonitorRawStatus() string {
+	return Catalog.Format(msgs.locale, "monitorRawStatus", nil)
+}
+
+// MonitorRawSearch says "Search status"
+// in the language the app shows.
+func MonitorRawSearch() string { return In(i18n.Locale()).MonitorRawSearch() }
+
+// MonitorRawSearch says "Search status"
+// in the language of msgs.
+func (msgs Messages) MonitorRawSearch() string {
+	return Catalog.Format(msgs.locale, "monitorRawSearch", nil)
+}
+
+// MonitorFilter says "Filter sessions"
+// in the language the app shows.
+func MonitorFilter() string { return In(i18n.Locale()).MonitorFilter() }
+
+// MonitorFilter says "Filter sessions"
+// in the language of msgs.
+func (msgs Messages) MonitorFilter() string {
+	return Catalog.Format(msgs.locale, "monitorFilter", nil)
+}
+
+// MonitorNoQueries says "No running sessions"
+// in the language the app shows.
+func MonitorNoQueries() string { return In(i18n.Locale()).MonitorNoQueries() }
+
+// MonitorNoQueries says "No running sessions"
+// in the language of msgs.
+func (msgs Messages) MonitorNoQueries() string {
+	return Catalog.Format(msgs.locale, "monitorNoQueries", nil)
+}
+
+// MonitorRunningOnly says "Running only"
+// in the language the app shows.
+func MonitorRunningOnly() string { return In(i18n.Locale()).MonitorRunningOnly() }
+
+// MonitorRunningOnly says "Running only"
+// in the language of msgs.
+func (msgs Messages) MonitorRunningOnly() string {
+	return Catalog.Format(msgs.locale, "monitorRunningOnly", nil)
+}
+
+// MonitorAllSessions says "All sessions"
+// in the language the app shows.
+func MonitorAllSessions() string { return In(i18n.Locale()).MonitorAllSessions() }
+
+// MonitorAllSessions says "All sessions"
+// in the language of msgs.
+func (msgs Messages) MonitorAllSessions() string {
+	return Catalog.Format(msgs.locale, "monitorAllSessions", nil)
+}
+
+// MonitorTruncated says "Showing the first {n} sessions"
+// in the language the app shows.
+func MonitorTruncated(n int) string { return In(i18n.Locale()).MonitorTruncated(n) }
+
+// MonitorTruncated says "Showing the first {n} sessions"
+// in the language of msgs.
+func (msgs Messages) MonitorTruncated(n int) string {
+	return Catalog.Format(msgs.locale, "monitorTruncated", map[string]any{"n": n})
+}
+
+// MonitorOwn says "This client"
+// in the language the app shows.
+func MonitorOwn() string { return In(i18n.Locale()).MonitorOwn() }
+
+// MonitorOwn says "This client"
+// in the language of msgs.
+func (msgs Messages) MonitorOwn() string {
+	return Catalog.Format(msgs.locale, "monitorOwn", nil)
+}
+
+// MonitorPID says "PID"
+// in the language the app shows.
+func MonitorPID() string { return In(i18n.Locale()).MonitorPID() }
+
+// MonitorPID says "PID"
+// in the language of msgs.
+func (msgs Messages) MonitorPID() string {
+	return Catalog.Format(msgs.locale, "monitorPID", nil)
+}
+
+// MonitorUser says "User"
+// in the language the app shows.
+func MonitorUser() string { return In(i18n.Locale()).MonitorUser() }
+
+// MonitorUser says "User"
+// in the language of msgs.
+func (msgs Messages) MonitorUser() string {
+	return Catalog.Format(msgs.locale, "monitorUser", nil)
+}
+
+// MonitorDatabase says "Database"
+// in the language the app shows.
+func MonitorDatabase() string { return In(i18n.Locale()).MonitorDatabase() }
+
+// MonitorDatabase says "Database"
+// in the language of msgs.
+func (msgs Messages) MonitorDatabase() string {
+	return Catalog.Format(msgs.locale, "monitorDatabase", nil)
+}
+
+// MonitorState says "State"
+// in the language the app shows.
+func MonitorState() string { return In(i18n.Locale()).MonitorState() }
+
+// MonitorState says "State"
+// in the language of msgs.
+func (msgs Messages) MonitorState() string {
+	return Catalog.Format(msgs.locale, "monitorState", nil)
+}
+
+// MonitorWait says "Wait"
+// in the language the app shows.
+func MonitorWait() string { return In(i18n.Locale()).MonitorWait() }
+
+// MonitorWait says "Wait"
+// in the language of msgs.
+func (msgs Messages) MonitorWait() string {
+	return Catalog.Format(msgs.locale, "monitorWait", nil)
+}
+
+// MonitorCommand says "Command"
+// in the language the app shows.
+func MonitorCommand() string { return In(i18n.Locale()).MonitorCommand() }
+
+// MonitorCommand says "Command"
+// in the language of msgs.
+func (msgs Messages) MonitorCommand() string {
+	return Catalog.Format(msgs.locale, "monitorCommand", nil)
+}
+
+// MonitorElapsed says "Elapsed"
+// in the language the app shows.
+func MonitorElapsed() string { return In(i18n.Locale()).MonitorElapsed() }
+
+// MonitorElapsed says "Elapsed"
+// in the language of msgs.
+func (msgs Messages) MonitorElapsed() string {
+	return Catalog.Format(msgs.locale, "monitorElapsed", nil)
+}
+
+// MonitorClient says "Client"
+// in the language the app shows.
+func MonitorClient() string { return In(i18n.Locale()).MonitorClient() }
+
+// MonitorClient says "Client"
+// in the language of msgs.
+func (msgs Messages) MonitorClient() string {
+	return Catalog.Format(msgs.locale, "monitorClient", nil)
+}
+
+// MonitorSQL says "SQL"
+// in the language the app shows.
+func MonitorSQL() string { return In(i18n.Locale()).MonitorSQL() }
+
+// MonitorSQL says "SQL"
+// in the language of msgs.
+func (msgs Messages) MonitorSQL() string {
+	return Catalog.Format(msgs.locale, "monitorSQL", nil)
+}
+
 // TabEmptyHint says "Create or open a console under a datasource on the left"
 // in the language the app shows.
 func TabEmptyHint() string { return In(i18n.Locale()).TabEmptyHint() }

@@ -1,6 +1,11 @@
 package ui
 
 import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -8,11 +13,41 @@ import (
 	"db-g/locales"
 )
 
+const monitorSessionLimit = 500
+
+type monitorPage int
+
+const (
+	monitorOverview monitorPage = iota
+	monitorProcesses
+)
+
 // monitorTab 是一个数据源的临时监控标签；不落盘，一个连接一个。
 type monitorTab struct {
 	connID  string
 	name    string
 	profile app.ConnProfile
+
+	session engine.Session
+	opening bool
+	openErr string
+
+	snap     *engine.MonitorSnapshot
+	samples  []monitorSample
+	loading  bool
+	err      string
+	seq      uint64
+	nextAt   time.Time
+	interval time.Duration
+	failures int
+
+	page          monitorPage
+	sel           int
+	runningOnly   bool
+	rawOpen       bool
+	rawFilter     string
+	processFilter string
+	list          ui.ListState
 }
 
 func (t *monitorTab) id() string { return t.connID }
@@ -22,7 +57,14 @@ func (a *root) newMonitorTab(p app.ConnProfile) *monitorTab {
 	if name == "" {
 		name = p.ID
 	}
-	return &monitorTab{connID: p.ID, name: name, profile: p}
+	return &monitorTab{
+		connID:      p.ID,
+		name:        name,
+		profile:     p,
+		interval:    5 * time.Second,
+		runningOnly: true,
+		sel:         -1,
+	}
 }
 
 // openMonitorTab 打开或激活一个数据源的监控标签；不支持的数据源直接忽略。
@@ -93,6 +135,11 @@ func (a *root) closeMonitorTab(connID string) {
 	if t == nil {
 		return
 	}
+	t.seq++
+	if t.session != nil {
+		_ = t.session.Close()
+		t.session = nil
+	}
 	delete(a.tabs.MonitorTabs, connID)
 	for i, id := range a.tabs.MonitorOrder {
 		if id == connID {
@@ -115,23 +162,498 @@ func (a *root) closeMonitorsOf(connID string) {
 	}
 }
 
-// monitorPane 是监控标签的内容区。Task 8 接入快照后替换为真实仪表盘。
+func (a *root) ensureMonitorSession(t *monitorTab) {
+	if t == nil || t.session != nil || t.opening {
+		return
+	}
+	t.opening = true
+	t.openErr = ""
+	seq := t.seq
+
+	var (
+		sess engine.Session
+		err  error
+	)
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		sess, err = engine.Open(engineProfile(t.profile))
+		if err != nil {
+			sess = nil
+			return
+		}
+		if err = sess.Open(ctx); err != nil {
+			_ = sess.Close()
+			sess = nil
+			return
+		}
+		if _, ok := sess.(engine.Monitorer); !ok {
+			_ = sess.Close()
+			sess = nil
+			err = engine.ErrUnsupported
+		}
+	}, func() {
+		if a.tabs.MonitorTabs[t.connID] != t || t.seq != seq {
+			if sess != nil {
+				_ = sess.Close()
+			}
+			return
+		}
+		t.opening = false
+		if err != nil {
+			t.openErr = app.ErrorText(err)
+			t.failures++
+			if t.interval > 0 {
+				t.nextAt = time.Now().Add(monitorBackoff(t.failures, t.interval))
+			}
+			return
+		}
+		t.session = sess
+		t.openErr = ""
+		t.failures = 0
+		a.startMonitorRefresh(t)
+	})
+}
+
+func (a *root) startMonitorRefresh(t *monitorTab) {
+	if t == nil {
+		return
+	}
+	if t.interval > 0 {
+		t.nextAt = time.Now().Add(t.interval)
+	}
+	a.refreshMonitor(t)
+}
+
+func (a *root) refreshMonitor(t *monitorTab) {
+	if t == nil || t.loading {
+		return
+	}
+	if t.session == nil {
+		a.ensureMonitorSession(t)
+		return
+	}
+	mon, ok := t.session.(engine.Monitorer)
+	if !ok {
+		t.err = app.ErrorText(engine.ErrUnsupported)
+		return
+	}
+	t.loading = true
+	t.seq++
+	seq := t.seq
+	var (
+		snap *engine.MonitorSnapshot
+		err  error
+	)
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		snap, err = mon.MonitorSnapshot(ctx)
+	}, func() {
+		if a.tabs.MonitorTabs[t.connID] != t || t.seq != seq {
+			return
+		}
+		t.loading = false
+		if err != nil {
+			t.err = app.ErrorText(err)
+			t.failures++
+			if t.interval > 0 {
+				t.nextAt = time.Now().Add(monitorBackoff(t.failures, t.interval))
+			}
+			return
+		}
+		t.err = ""
+		t.failures = 0
+		t.snap = snap
+		t.samples = append(t.samples, monitorSampleFromSnapshot(snap))
+		if len(t.samples) > 60 {
+			t.samples = t.samples[len(t.samples)-60:]
+		}
+		if t.interval > 0 {
+			t.nextAt = time.Now().Add(t.interval)
+		}
+	})
+}
+
 func (a *root) monitorPane(c *ui.Context) {
 	t := a.activeMonitorTab()
 	if t == nil {
 		return
 	}
-	th := c.Theme()
+	now := c.Now()
+	if t.session == nil && !t.opening && (t.openErr == "" || (!t.nextAt.IsZero() && now.After(t.nextAt))) {
+		a.ensureMonitorSession(t)
+	}
+
 	ui.Column(c).Fill().Gap(8).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if icon := connKindIcon(t.profile.Kind); icon != nil {
-				ui.Icon(c, icon).FontSize(16).TextColor(connKindColor(t.profile.Kind))
-			}
-			ui.Text(c, t.name).FontSize(14).Bold()
-			ui.Text(c, locales.MonitorTabTitle()).FontSize(12).TextColor(th.TextMuted)
-			ui.Spacer(c)
-		})
-		ui.Text(c, locales.ViewerLoading()).FontSize(12).TextColor(th.TextMuted)
-		ui.Spacer(c)
+		a.monitorHeader(c, t)
+		if t.opening || (t.session == nil && t.openErr == "") {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Spinner(c)
+				ui.Text(c, locales.MonitorConnecting()).FontSize(12).TextColor(c.Theme().TextMuted)
+			})
+			return
+		}
+		if t.openErr != "" {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locales.MonitorConnectFailed()+": "+t.openErr).FontSize(12).TextColor(c.Theme().Danger).SingleLine()
+				ui.Spacer(c)
+				if ui.Button(c, locales.MonitorRetry()).Clicked() {
+					t.openErr, t.failures, t.nextAt = "", 0, time.Time{}
+					a.ensureMonitorSession(t)
+				}
+			})
+			return
+		}
+		if t.snap == nil {
+			ui.Text(c, locales.MonitorConnecting()).FontSize(12).TextColor(c.Theme().TextMuted)
+			return
+		}
+		if t.err != "" {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locales.MonitorSnapshotFailed()+": "+t.err).FontSize(12).TextColor(c.Theme().Danger).SingleLine()
+				ui.Spacer(c)
+				if ui.Button(c, locales.MonitorRetry()).Clicked() {
+					t.failures = 0
+					a.startMonitorRefresh(t)
+				}
+			})
+		}
+		if ui.Segmented(c, (*int)(&t.page), locales.MonitorOverview(), locales.MonitorProcesses()).Changed() {
+			// 切换分段只改本地状态。
+		}
+		switch t.page {
+		case monitorOverview:
+			a.monitorOverview(c, t)
+		default:
+			a.monitorProcesses(c, t)
+		}
 	})
+
+	if t.session != nil && t.interval > 0 && !t.loading && !now.Before(t.nextAt) {
+		a.startMonitorRefresh(t)
+	}
+	if t.interval > 0 {
+		if d := time.Until(t.nextAt); d > 0 {
+			c.After(d)
+		}
+	}
+}
+
+func (a *root) monitorHeader(c *ui.Context, t *monitorTab) {
+	th := c.Theme()
+	ui.Row(c).Height(30).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+		if icon := connKindIcon(t.profile.Kind); icon != nil {
+			ui.Icon(c, icon).FontSize(16).TextColor(connKindColor(t.profile.Kind))
+		}
+		ui.Text(c, t.name).FontSize(14).Bold()
+		if t.snap != nil && t.snap.Version != "" {
+			ui.Text(c, t.snap.Version).FontSize(11).TextColor(th.TextMuted)
+		}
+		ui.Spacer(c)
+		ui.MenuButton(c, monitorIntervalLabel(t.interval), func(menu *ui.Menu) {
+			for _, d := range []time.Duration{0, time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second} {
+				if menu.Item(monitorIntervalLabel(d)).Checked(t.interval == d).Chosen() {
+					t.interval = d
+					t.failures = 0
+					if d == 0 {
+						t.nextAt = time.Time{}
+					} else {
+						t.nextAt = time.Now().Add(d)
+					}
+				}
+			}
+		})
+		if iconButtonPlain(c, iconRefresh, locales.MonitorRefresh(), th.TextMuted).Clicked() {
+			t.failures = 0
+			if t.session == nil {
+				t.openErr, t.nextAt = "", time.Time{}
+				a.ensureMonitorSession(t)
+			} else {
+				a.startMonitorRefresh(t)
+			}
+		}
+		if iconButtonPlain(c, iconClose, locales.TabMenuClose(), th.TextMuted).Clicked() {
+			a.deferUI(func() { a.closeMonitorTab(t.connID) })
+		}
+	})
+}
+
+func (a *root) monitorOverview(c *ui.Context, t *monitorTab) {
+	ui.Scroll(c).Grow(1).Children(func() {
+		ui.Column(c).FillWidth().Gap(8).Children(func() {
+			a.monitorCards(c, t)
+			a.monitorRawStatus(c, t)
+			if len(t.snap.Warnings) > 0 {
+				warn := strings.Join(t.snap.Warnings, "; ")
+				ui.Text(c, locales.MonitorWarnings()+": "+warn).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Tooltip(warn)
+			}
+		})
+	})
+}
+
+func (a *root) monitorCards(c *ui.Context, t *monitorTab) {
+	snap := t.snap
+	if snap == nil {
+		return
+	}
+	latest, hasLatest := monitorLatestSample(t.samples)
+	prev := monitorPreviousSample(t.samples)
+	used := map[string]bool{
+		"connections_total": true, "connections_active": true,
+		"queries": true, "xact_commit": true, "xact_rollback": true, "cache_hit": true,
+	}
+	var cards []struct{ label, value, tip string }
+	add := func(label, value, tip string) {
+		cards = append(cards, struct{ label, value, tip string }{label, value, tip})
+	}
+
+	if hasLatest {
+		if _, ok := latest.Values["queries"]; ok && prev != nil {
+			add(locales.MonitorQPS(), formatMonitorRate(monitorRate(*prev, latest, "queries")), "")
+		}
+		_, hasCommit := latest.Values["xact_commit"]
+		_, hasRollback := latest.Values["xact_rollback"]
+		if (hasCommit || hasRollback) && prev != nil {
+			add(locales.MonitorTPS(), formatMonitorRate(monitorRate(*prev, latest, "xact_commit")+monitorRate(*prev, latest, "xact_rollback")), "")
+		}
+	}
+	if snap.Connections != nil {
+		value := fmt.Sprintf("%d", snap.Connections.Total)
+		if snap.Connections.Max > 0 {
+			value = fmt.Sprintf("%d / %d", snap.Connections.Total, snap.Connections.Max)
+		}
+		add(locales.MonitorConnections(), value, "")
+		add(locales.MonitorRunningQueries(), fmt.Sprintf("%d", snap.Connections.Active), "")
+	}
+	if snap.CPU == nil {
+		add(locales.MonitorCPU(), "—", locales.MonitorUnsupported())
+	} else if snap.CPU.Percent > 0 {
+		add(locales.MonitorCPU(), fmt.Sprintf("%.1f%%", snap.CPU.Percent), "")
+	} else if snap.CPU.HasLoad {
+		add(locales.MonitorCPU(), fmt.Sprintf("load %.2f", snap.CPU.Load1), "")
+	}
+	if snap.Memory == nil {
+		add(locales.MonitorMemory(), "—", locales.MonitorUnsupported())
+	} else {
+		value := humanBytes(snap.Memory.Used)
+		if snap.Memory.Total > 0 {
+			value += " / " + humanBytes(snap.Memory.Total)
+		}
+		add(locales.MonitorMemory(), value, "")
+	}
+	if m, ok := monitorExtra(snap, "cache_hit"); ok {
+		add(locales.MonitorCacheHit(), fmt.Sprintf("%.1f%%", m.Value), "")
+	}
+	if snap.Uptime != nil {
+		add(locales.MonitorUptime(), formatMonitorDuration(*snap.Uptime), "")
+	}
+	for _, m := range snap.Extra {
+		if used[m.Key] {
+			continue
+		}
+		add(m.Label, monitorMetricValue(t, m), "")
+	}
+
+	ui.ScrollHorizontal(c).Height(76).Children(func() {
+		for _, card := range cards {
+			monitorCard(c, card.label, card.value, card.tip)
+		}
+	})
+}
+
+func monitorCard(c *ui.Context, label, value, tip string) {
+	th := c.Theme()
+	ui.Column(c).Width(128).Height(64).Padding(8).Gap(2).
+		Background(th.Surface).BorderWidth(1).BorderColor(th.Border).Radius(6).
+		Children(func() {
+			ui.Text(c, label).FontSize(11).TextColor(th.TextMuted).SingleLine()
+			text := ui.Text(c, value).FontSize(15).Bold().SingleLine()
+			if tip != "" {
+				text.Tooltip(tip)
+			}
+		})
+}
+
+func monitorLatestSample(samples []monitorSample) (monitorSample, bool) {
+	if len(samples) == 0 {
+		return monitorSample{}, false
+	}
+	return samples[len(samples)-1], true
+}
+
+func monitorPreviousSample(samples []monitorSample) *monitorSample {
+	if len(samples) < 2 {
+		return nil
+	}
+	return &samples[len(samples)-2]
+}
+
+func monitorMetricValue(t *monitorTab, m engine.Metric) string {
+	if m.Counter {
+		prev := monitorPreviousSample(t.samples)
+		if prev == nil || len(t.samples) == 0 {
+			return "—"
+		}
+		return formatMonitorRate(monitorRate(*prev, t.samples[len(t.samples)-1], m.Key))
+	}
+	if m.Text != "" {
+		return m.Text
+	}
+	switch m.Unit {
+	case "bytes":
+		return humanBytes(int64(m.Value))
+	case "percent":
+		return fmt.Sprintf("%.1f%%", m.Value)
+	case "seconds":
+		return formatMonitorDuration(time.Duration(m.Value * float64(time.Second)))
+	case "count":
+		return fmt.Sprintf("%.0f", m.Value)
+	default:
+		return fmt.Sprintf("%.1f", m.Value)
+	}
+}
+
+func monitorExtra(s *engine.MonitorSnapshot, key string) (engine.Metric, bool) {
+	if s == nil {
+		return engine.Metric{}, false
+	}
+	for _, m := range s.Extra {
+		if m.Key == key {
+			return m, true
+		}
+	}
+	return engine.Metric{}, false
+}
+
+func (a *root) monitorRawStatus(c *ui.Context, t *monitorTab) {
+	th := c.Theme()
+	arrow := "▸"
+	if t.rawOpen {
+		arrow = "▾"
+	}
+	label := fmt.Sprintf("%s %s (%d)", arrow, locales.MonitorRawStatus(), len(t.snap.Raw))
+	if ui.ButtonBase(c).Label(label).Justify(ui.Start).FillWidth().Height(26).Padding(2, 6).Radius(4).Clicked() {
+		t.rawOpen = !t.rawOpen
+	}
+	if !t.rawOpen {
+		return
+	}
+	ui.TextInput(c, &t.rawFilter).Placeholder(locales.MonitorRawSearch()).Padding(3, 6).Radius(4).Fill()
+	filter := strings.ToLower(strings.TrimSpace(t.rawFilter))
+	ui.Scroll(c).Height(180).Children(func() {
+		ui.Column(c).FillWidth().Gap(2).Children(func() {
+			shown := 0
+			for _, kv := range t.snap.Raw {
+				if filter != "" && !strings.Contains(strings.ToLower(kv.Name+" "+kv.Value), filter) {
+					continue
+				}
+				shown++
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, kv.Name).FontSize(11).TextColor(th.TextMuted).SingleLine()
+					ui.Spacer(c)
+					ui.Text(c, kv.Value).FontSize(11).SingleLine().Tooltip(kv.Value)
+				})
+			}
+			if shown == 0 {
+				ui.Text(c, locales.MonitorUnsupported()).FontSize(11).TextColor(th.TextMuted)
+			}
+		})
+	})
+}
+
+func (a *root) monitorProcesses(c *ui.Context, t *monitorTab) {
+	th := c.Theme()
+	rows := a.monitorVisibleQueries(t)
+	if t.sel >= len(rows) {
+		t.sel = -1
+	}
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.TextInput(c, &t.processFilter).Placeholder(locales.MonitorFilter()).Padding(3, 6).Radius(4).Fill()
+		ui.Checkbox(c, &t.runningOnly, locales.MonitorRunningOnly()).Label(locales.MonitorRunningOnly())
+		ui.Spacer(c)
+		ui.Text(c, fmt.Sprintf("%d", len(rows))).FontSize(11).TextColor(th.TextMuted)
+	})
+	if len(rows) == 0 {
+		ui.Text(c, locales.MonitorNoQueries()).FontSize(12).TextColor(th.TextMuted).Padding(6)
+		return
+	}
+	t.list.Selected = &t.sel
+	cols := []ui.TableColumn{
+		{Title: locales.MonitorPID(), Width: 70},
+		{Title: locales.MonitorUser(), Width: 90},
+		{Title: locales.MonitorDatabase(), Width: 100},
+		{Title: locales.MonitorState(), Width: 90},
+		{Title: locales.MonitorWait(), Width: 100},
+		{Title: locales.MonitorCommand(), Width: 80},
+		{Title: locales.MonitorElapsed(), Width: 70},
+		{Title: locales.MonitorClient(), Width: 120},
+		{Title: locales.MonitorSQL()},
+	}
+	ui.Table(c, &t.list, cols, len(rows), func(row, col int) {
+		q := rows[row]
+		color := th.Text
+		if q.Own {
+			color = th.Accent
+		}
+		cell := func(text string) {
+			ui.Text(c, text).FontSize(12).TextColor(color).SingleLine()
+		}
+		switch col {
+		case 0:
+			cell(q.PID)
+		case 1:
+			cell(q.User)
+		case 2:
+			cell(q.Database)
+		case 3:
+			cell(q.State)
+		case 4:
+			cell(q.Wait)
+		case 5:
+			cell(q.Command)
+		case 6:
+			cell(formatMonitorDuration(q.Elapsed))
+		case 7:
+			cell(q.Client)
+		case 8:
+			text := ui.Text(c, q.SQL).FontSize(12).TextColor(color).SingleLine()
+			if q.SQL != "" {
+				text.Tooltip(q.SQL)
+			}
+		}
+	}).Grow(1)
+	if t.snap.QueriesTruncated {
+		ui.Text(c, locales.MonitorTruncated(monitorSessionLimit)).FontSize(11).TextColor(th.TextMuted)
+	}
+}
+
+func (a *root) monitorVisibleQueries(t *monitorTab) []engine.QueryStat {
+	if t.snap == nil {
+		return nil
+	}
+	filter := strings.ToLower(strings.TrimSpace(t.processFilter))
+	out := make([]engine.QueryStat, 0, len(t.snap.Queries))
+	for _, q := range t.snap.Queries {
+		if t.runningOnly && !q.Running {
+			continue
+		}
+		if filter != "" {
+			text := strings.ToLower(strings.Join([]string{
+				q.PID, q.User, q.Database, q.State, q.Wait, q.Command, q.Client, q.SQL,
+			}, " "))
+			if !strings.Contains(text, filter) {
+				continue
+			}
+		}
+		out = append(out, q)
+	}
+	return out
+}
+
+func monitorIntervalLabel(d time.Duration) string {
+	if d <= 0 {
+		return locales.MonitorIntervalOff()
+	}
+	return locales.MonitorIntervalSeconds(int(d / time.Second))
 }

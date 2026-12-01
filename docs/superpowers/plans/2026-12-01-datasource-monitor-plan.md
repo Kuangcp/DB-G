@@ -944,7 +944,7 @@ Commit: `ui: 添加监控标签类型与入口`
   list ui.ListState
   ```
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```go
 type fakeMonitorSession struct {
@@ -1030,7 +1030,7 @@ func TestMonitorIntervalOffStopsScheduling(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 实现**
+- [x] **Step 2: 实现**
 
 - `monitor_metrics.go`：
   - `monitorSampleFromSnapshot`：把 `Extra` 的 `Value` 按 `Key` 存入 `Values`，再加
@@ -1072,12 +1072,12 @@ func TestMonitorIntervalOffStopsScheduling(t *testing.T) {
     ```
     标签不可见时 `monitorPane` 不渲染，因此不排帧。
 
-- [ ] **Step 3: 运行测试**
+- [x] **Step 3: 运行测试**
 
 Run: `CGO_ENABLED=0 go1.27 test ./ui -run 'TestMonitorRate|TestMonitorBackoff|TestMonitorPane|TestMonitorIntervalOff' -v`
 Expected: PASS。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 Commit: `ui: 接入监控快照、速率与可配置轮询`
 

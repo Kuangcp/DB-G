@@ -1,9 +1,14 @@
 package ui
 
 import (
+	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"db-g/engine"
 )
 
 func TestMonitorMenuOpensTab(t *testing.T) {
@@ -79,5 +84,107 @@ func TestActivateConsoleLeavesMonitor(t *testing.T) {
 	}
 	if a.tabs.ActiveMonitor != "" || a.activeTabKind() != tabConsole {
 		t.Fatalf("monitor still active: %q kind=%v", a.tabs.ActiveMonitor, a.activeTabKind())
+	}
+}
+
+type fakeMonitorSession struct {
+	snap *engine.MonitorSnapshot
+	err  error
+}
+
+func (s *fakeMonitorSession) Open(context.Context) error { return nil }
+func (s *fakeMonitorSession) Close() error               { return nil }
+func (s *fakeMonitorSession) Caps() engine.Capabilities  { return 0 }
+func (s *fakeMonitorSession) RunStatement(context.Context, string) (*engine.QueryResult, error) {
+	return nil, errors.New("not used")
+}
+func (s *fakeMonitorSession) MonitorSnapshot(context.Context) (*engine.MonitorSnapshot, error) {
+	return s.snap, s.err
+}
+
+func TestMonitorRateAndReset(t *testing.T) {
+	prev := monitorSample{At: time.Unix(100, 0), Values: map[string]float64{"queries": 100}}
+	curr := monitorSample{At: time.Unix(102, 0), Values: map[string]float64{"queries": 160}}
+	if got := monitorRate(prev, curr, "queries"); got != 30 {
+		t.Fatalf("rate = %v", got)
+	}
+	reset := monitorSample{At: time.Unix(103, 0), Values: map[string]float64{"queries": 5}}
+	if got := monitorRate(curr, reset, "queries"); got != 0 {
+		t.Fatalf("reset rate = %v", got)
+	}
+	if got := monitorRate(curr, curr, "queries"); got != 0 {
+		t.Fatalf("zero dt rate = %v", got)
+	}
+}
+
+func TestMonitorBackoff(t *testing.T) {
+	want := []time.Duration{3 * time.Second, 6 * time.Second, 12 * time.Second, 30 * time.Second, 30 * time.Second}
+	for i, w := range want {
+		if got := monitorBackoff(i+1, 5*time.Second); got != w {
+			t.Fatalf("backoff(%d) = %v, want %v", i+1, got, w)
+		}
+	}
+}
+
+func TestMonitorPaneRendersSnapshot(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	fk := &fakeMonitorSession{snap: &engine.MonitorSnapshot{
+		CapturedAt:  time.Now(),
+		Version:     "16.2",
+		Connections: &engine.ConnStat{Total: 12, Active: 3, Max: 100},
+		Queries:     []engine.QueryStat{{PID: "8421", User: "app", Database: "orders", SQL: "select 1", Running: true, Elapsed: 2 * time.Second}},
+		Extra:       []engine.Metric{{Key: "qps", Value: 12, Unit: "count", Counter: true}},
+		Raw:         []engine.KeyValue{{Name: "max_connections", Value: "100"}},
+	}}
+	tb.session, tb.snap = fk, fk.snap
+	tb.interval = 5 * time.Second
+	tb.nextAt = time.Now().Add(time.Hour)
+	tb.samples = []monitorSample{monitorSampleFromSnapshot(fk.snap)}
+	a.tabs.MonitorTabs[p.ID] = tb
+	a.tabs.ActiveMonitor = p.ID
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	for _, want := range []string{"12", "3", "16.2"} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing %q in %q", want, tt.Texts())
+		}
+	}
+}
+
+func TestMonitorIntervalOffStopsScheduling(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	tb.session, tb.snap = &fakeMonitorSession{}, &engine.MonitorSnapshot{CapturedAt: time.Now()}
+	tb.interval, tb.nextAt = 0, time.Time{}
+	a.tabs.MonitorTabs[p.ID] = tb
+	a.tabs.ActiveMonitor = p.ID
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	if !tb.nextAt.IsZero() {
+		t.Fatalf("nextAt = %v, want zero while auto refresh off", tb.nextAt)
+	}
+	if tb.loading {
+		t.Fatal("auto refresh off must not start a request")
+	}
+}
+
+func TestMonitorProcessFilter(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	tb.snap = &engine.MonitorSnapshot{Queries: []engine.QueryStat{
+		{PID: "1", SQL: "select a", Running: true},
+		{PID: "2", SQL: "select b", Running: false},
+	}}
+	tb.runningOnly = true
+	if got := a.monitorVisibleQueries(tb); len(got) != 1 || got[0].PID != "1" {
+		t.Fatalf("running filter = %+v", got)
+	}
+	tb.runningOnly, tb.processFilter = false, "select b"
+	if got := a.monitorVisibleQueries(tb); len(got) != 1 || got[0].PID != "2" {
+		t.Fatalf("search filter = %+v", got)
 	}
 }
