@@ -731,6 +731,7 @@
   "keyTypeZset": "zset",
   "keyTypeStream": "stream",
   "keyTypeNone": "none",
+  "keyBinaryReadOnly": "二进制值以转义形式显示，不支持直接编辑",
   "keyUnsupportedType": "暂不支持查看 {type} 类型的键",
   "@keyUnsupportedType": { "placeholders": { "type": { "type": "String" } } },
   "keyEdit": "编辑",

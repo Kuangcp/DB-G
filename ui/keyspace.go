@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 
@@ -282,7 +283,7 @@ func (a *root) keyRow(c *ui.Context, p app.ConnProfile, schema string, k engine.
 	}
 	row.Children(func() {
 		ui.Icon(c, iconHash).FontSize(14).TextColor(t.TextMuted)
-		ui.Text(c, displayKey(k.Key)).SingleLine()
+		ui.Text(c, escapeControlChars(k.Key)).SingleLine()
 		ui.Spacer(c)
 		ui.Text(c, keyTypeLabel(k.Type)).FontSize(10.5).TextColor(t.TextMuted)
 		if k.TTL > 0 {
@@ -299,23 +300,41 @@ func (a *root) keyRow(c *ui.Context, p app.ConnProfile, schema string, k engine.
 	})
 }
 
-func displayKey(key string) string {
+// escapeControlChars 把不可直接显示的字节转义成 \n/\r/\t/\xNN。
+// 非法 UTF-8 按字节转义，保证二进制键名/值也能安全展示；可打印文本原样保留。
+func escapeControlChars(s string) string {
 	var b strings.Builder
-	for _, r := range key {
-		switch {
-		case r == '\n':
-			b.WriteString(`\n`)
-		case r == '\r':
-			b.WriteString(`\r`)
-		case r == '\t':
-			b.WriteString(`\t`)
-		case r < 0x20:
-			b.WriteString(`\x` + strconv.FormatInt(int64(r), 16))
-		default:
-			b.WriteRune(r)
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
+			writeHexByte(&b, s[i])
+			i++
+			continue
 		}
+		switch r {
+		case '\n':
+			b.WriteString(`\n`)
+		case '\r':
+			b.WriteString(`\r`)
+		case '\t':
+			b.WriteString(`\t`)
+		default:
+			if r < 0x20 || r == 0x7f {
+				writeHexByte(&b, byte(r))
+			} else {
+				b.WriteRune(r)
+			}
+		}
+		i += size
 	}
 	return b.String()
+}
+
+func writeHexByte(b *strings.Builder, v byte) {
+	const hexDigits = "0123456789abcdef"
+	b.WriteString(`\x`)
+	b.WriteByte(hexDigits[v>>4])
+	b.WriteByte(hexDigits[v&0xf])
 }
 
 func keyTypeLabel(typ string) string {

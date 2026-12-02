@@ -35,6 +35,7 @@ type keyTab struct {
 	offset     int
 	pageSize   int
 	full       bool // 本次读取是否要求完整 string 值
+	binary     bool // string 值不是可显示文本：已转义展示且禁止编辑
 
 	edit       *keyEditState
 	conflict   bool
@@ -117,7 +118,7 @@ func (a *root) ensureKeyTab(t *keyTab) {
 		return
 	}
 	if t.value == nil && !t.loading && t.err == "" {
-		a.loadKeyTab(t, 0, "", "")
+		a.loadKeyTab(t, 0, "", "", "")
 	}
 }
 
@@ -228,7 +229,7 @@ func (a *root) closeActiveTemp() {
 
 func (a *root) tempActive() bool { return a.tabs.ActiveTemp != "" }
 
-func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after string) {
+func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 	if t.loading {
 		return
 	}
@@ -254,7 +255,7 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after string) {
 	a.runBackground(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		kv, err = scanner.ReadKey(ctx, t.db, t.key, cursor, after, offset, limit)
+		kv, err = scanner.ReadKey(ctx, t.db, t.key, cursor, after, before, offset, limit)
 	}, func() {
 		if !a.keyAlive(t) || seq != t.seq {
 			return
@@ -267,11 +268,16 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after string) {
 		t.value = kv
 		t.typ = kv.Type
 		t.offset = offset
+		t.binary = false
 		t.list = ui.ListState{}
 		if kv.Type == "string" {
 			text := ""
 			if len(kv.Rows) > 0 && len(kv.Rows[0]) > 0 {
 				text = fmt.Sprint(kv.Rows[0][0])
+			}
+			if !isTextBytes([]byte(text)) {
+				t.binary = true
+				text = escapeControlChars(text)
 			}
 			if t.stringView == nil {
 				t.stringView = &myeditor.State{
@@ -293,12 +299,12 @@ func (a *root) keyReload(t *keyTab) {
 	t.edit = nil
 	t.streamDelID = ""
 	t.conflict, t.conflictOp, t.err = false, "", ""
-	a.loadKeyTab(t, 0, "", "")
+	a.loadKeyTab(t, 0, "", "", "")
 }
 
 func (a *root) keyLoadFull(t *keyTab) {
 	t.full = true
-	a.loadKeyTab(t, 0, "", "")
+	a.loadKeyTab(t, 0, "", "", "")
 }
 
 func (a *root) keyNext(t *keyTab) {
@@ -307,15 +313,22 @@ func (a *root) keyNext(t *keyTab) {
 	}
 	switch t.value.Type {
 	case "hash", "set":
-		a.loadKeyTab(t, 0, t.value.Cursor, "")
+		a.loadKeyTab(t, 0, t.value.Cursor, "", "")
 	case "stream":
-		a.loadKeyTab(t, 0, "", t.value.After)
+		a.loadKeyTab(t, 0, "", t.value.After, "")
 	default:
-		a.loadKeyTab(t, t.offset+t.pageSize, "", "")
+		a.loadKeyTab(t, t.offset+t.pageSize, "", "", "")
 	}
 }
 
 func (a *root) keyPrev(t *keyTab) {
+	if t.value != nil && t.value.Type == "stream" {
+		if !t.value.HasBefore || t.value.Before == "" {
+			return
+		}
+		a.loadKeyTab(t, 0, "", "", t.value.Before)
+		return
+	}
 	if t.offset <= 0 {
 		return
 	}
@@ -323,7 +336,7 @@ func (a *root) keyPrev(t *keyTab) {
 	if offset < 0 {
 		offset = 0
 	}
-	a.loadKeyTab(t, offset, "", "")
+	a.loadKeyTab(t, offset, "", "", "")
 }
 
 func (a *root) keyPane(c *ui.Context, t *keyTab) {
@@ -337,7 +350,7 @@ func (a *root) keyPane(c *ui.Context, t *keyTab) {
 			if typ != "" {
 				ui.Badge(c, keyTypeLabel(typ))
 			}
-			ui.Text(c, displayKey(t.key)).Bold().SingleLine()
+			ui.Text(c, escapeControlChars(t.key)).Bold().SingleLine()
 			ui.Spacer(c)
 			if t.value != nil {
 				if t.value.TTL > 0 {
@@ -377,10 +390,13 @@ func (a *root) keyPane(c *ui.Context, t *keyTab) {
 					if ui.Button(c, locales.KeyCancel()).Clicked() {
 						a.keyCancelEdit(t)
 					}
-				} else if mutable && keyEditableType(t.value.Type) {
+				} else if mutable && keyEditableType(t.value.Type) && !t.binary {
 					if ui.Button(c, locales.KeyEdit()).Clicked() {
 						a.keyBeginEdit(t)
 					}
+				}
+				if t.binary {
+					ui.Text(c, locales.KeyBinaryReadOnly()).FontSize(11).TextColor(th.TextMuted)
 				}
 				if mutable {
 					if t.value.Type == "stream" {
@@ -520,7 +536,11 @@ func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
 		cols = append(cols, ui.TableColumn{Title: name, ID: name, Width: keyColumnWidth(name)})
 	}
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		if (kv.Type == "list" || kv.Type == "zset") && t.offset > 0 {
+		prev := (kv.Type == "list" || kv.Type == "zset") && t.offset > 0
+		if kv.Type == "stream" && kv.HasBefore && kv.Before != "" {
+			prev = true
+		}
+		if prev {
 			if ui.Button(c, locales.KeyPrevious()).Clicked() {
 				a.keyPrev(t)
 			}
@@ -598,7 +618,7 @@ func (a *root) keyViewTabs(c *ui.Context, t *dbTab) {
 				continue
 			}
 			active := t.activeKey == key
-			btn := ui.ButtonBase(c).Label(displayKey(key)).Gap(5).Height(height).Padding(2, 9)
+			btn := ui.ButtonBase(c).Label(escapeControlChars(key)).Gap(5).Height(height).Padding(2, 9)
 			if i > 0 {
 				btn.BorderWidth(0, 0, 0, 1).BorderColor(th.Border)
 			}
@@ -611,7 +631,7 @@ func (a *root) keyViewTabs(c *ui.Context, t *dbTab) {
 			}
 			btn.Children(func() {
 				ui.Icon(c, iconHash).FontSize(size).TextColor(th.TextMuted)
-				txt := ui.Text(c, displayKey(key)).FontSize(size).SingleLine()
+				txt := ui.Text(c, escapeControlChars(key)).FontSize(size).SingleLine()
 				if active {
 					txt.Bold()
 				}

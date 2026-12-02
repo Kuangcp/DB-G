@@ -33,7 +33,9 @@ type KeyValue struct {
 	Rows      [][]any
 	Total     int64  // HLEN/LLEN/SCARD/ZCARD/XLEN/STRLEN；-1 未知
 	Cursor    string // HSCAN/SSCAN 下一页
-	After     string // XRANGE 下一页的起始 ID
+	After     string // 下一页起点（stream 为最后一条 ID）
+	Before    string // 上一页终点（stream 为当前页第一条 ID，XREVRANGE 用）
+	HasBefore bool   // stream 当前页之前还有条目
 	Done      bool
 	TTL       time.Duration
 	Size      int64
@@ -98,5 +100,5 @@ type KeyMutator interface {
 type KeyScanner interface {
 	ScanKeys(ctx context.Context, database, cursor, match string, count int) (KeyScan, error)
 	KeyCount(ctx context.Context, database string) (int64, error)
-	ReadKey(ctx context.Context, database, key, cursor, after string, offset, limit int) (*KeyValue, error)
+	ReadKey(ctx context.Context, database, key, cursor, after, before string, offset, limit int) (*KeyValue, error)
 }

@@ -164,7 +164,7 @@ func (s *session) KeyCount(ctx context.Context, database string) (int64, error) 
 }
 
 // ReadKey 读取单个键的一页内容。集合类按 cursor/offset/after 分页，string 按字节截断。
-func (s *session) ReadKey(ctx context.Context, database, key, cursor, after string, offset, limit int) (*engine.KeyValue, error) {
+func (s *session) ReadKey(ctx context.Context, database, key, cursor, after, before string, offset, limit int) (*engine.KeyValue, error) {
 	client, _, err := s.dbClient(database)
 	if err != nil {
 		return nil, err
@@ -299,28 +299,51 @@ func (s *session) ReadKey(ctx context.Context, database, key, cursor, after stri
 			kv.StreamMaxDeletedID = info.MaxDeletedEntryID
 			kv.StreamGroups = info.Groups
 		}
+		kv.Total = total
+		kv.Columns = []string{"id", "field", "value"}
+		if before != "" {
+			// 回翻：XREVRANGE 从 before（不含）往前取一页，再反转为时间正序。
+			msgs, err := client.XRevRangeN(ctx, key, "("+before, "-", int64(limit+1)).Result()
+			if err != nil {
+				return nil, err
+			}
+			more := len(msgs) > limit
+			if more {
+				msgs = msgs[:limit]
+			}
+			for i := len(msgs) - 1; i >= 0; i-- {
+				appendStreamRows(kv, msgs[i])
+			}
+			if len(msgs) > 0 {
+				kv.Before = msgs[len(msgs)-1].ID
+				kv.After = msgs[0].ID
+			}
+			kv.HasBefore = more
+			kv.Done = false
+			break
+		}
 		start := "-"
 		if after != "" {
 			start = "(" + after
 		}
-		msgs, err := client.XRangeN(ctx, key, start, "+", int64(limit)).Result()
+		msgs, err := client.XRangeN(ctx, key, start, "+", int64(limit+1)).Result()
 		if err != nil {
 			return nil, err
 		}
-		kv.Total = total
-		kv.Columns = []string{"id", "field", "value"}
-		for _, msg := range msgs {
-			fields := make([]string, 0, len(msg.Values))
-			for f := range msg.Values {
-				fields = append(fields, f)
-			}
-			sort.Strings(fields)
-			for _, f := range fields {
-				kv.Rows = append(kv.Rows, []any{msg.ID, f, fmt.Sprint(msg.Values[f])})
-			}
-			kv.After = msg.ID
+		more := len(msgs) > limit
+		if more {
+			msgs = msgs[:limit]
 		}
-		kv.Done = len(msgs) < limit
+		for _, msg := range msgs {
+			appendStreamRows(kv, msg)
+		}
+		if len(msgs) > 0 {
+			kv.After = msgs[len(msgs)-1].ID
+			kv.Before = msgs[0].ID
+		}
+		// 从第二页起还能回翻；第一页没有更早的条目。
+		kv.HasBefore = after != ""
+		kv.Done = !more
 	default:
 		// 模块类型（RedisJSON/TimeSeries/…）或旧版本不认识的类型：保留原始类型名，
 		// 交给 UI 显示“暂不支持”，不要整页报错。
@@ -332,6 +355,18 @@ func (s *session) ReadKey(ctx context.Context, database, key, cursor, after stri
 		kv.Fingerprint = fp
 	}
 	return kv, nil
+}
+
+// appendStreamRows 把一条 stream 条目按字段展开成 id/field/value 三列。
+func appendStreamRows(kv *engine.KeyValue, msg redis.XMessage) {
+	fields := make([]string, 0, len(msg.Values))
+	for f := range msg.Values {
+		fields = append(fields, f)
+	}
+	sort.Strings(fields)
+	for _, f := range fields {
+		kv.Rows = append(kv.Rows, []any{msg.ID, f, fmt.Sprint(msg.Values[f])})
+	}
 }
 
 func (s *session) dbClient(database string) (redis.UniversalClient, int, error) {

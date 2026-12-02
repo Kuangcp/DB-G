@@ -835,6 +835,7 @@
   "keyTypeZset": "zset",
   "keyTypeStream": "stream",
   "keyTypeNone": "none",
+  "keyBinaryReadOnly": "Binary value is shown escaped; editing is disabled",
   "keyUnsupportedType": "Viewing {type} keys is not supported yet",
   "@keyUnsupportedType": { "placeholders": { "type": { "type": "String" } } },
   "keyEdit": "Edit",

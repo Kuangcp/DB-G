@@ -11,7 +11,7 @@ import (
 
 func readKey(t *testing.T, s *session, key string) *engine.KeyValue {
 	t.Helper()
-	kv, err := s.ReadKey(context.Background(), "db0", key, "", "", 0, 200)
+	kv, err := s.ReadKey(context.Background(), "db0", key, "", "", "", 0, 200)
 	if err != nil {
 		t.Fatal(err)
 	}

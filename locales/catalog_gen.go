@@ -7300,6 +7300,16 @@ func (msgs Messages) KeyTypeNone() string {
 	return Catalog.Format(msgs.locale, "keyTypeNone", nil)
 }
 
+// KeyBinaryReadOnly says "Binary value is shown escaped; editing is disabled"
+// in the language the app shows.
+func KeyBinaryReadOnly() string { return In(i18n.Locale()).KeyBinaryReadOnly() }
+
+// KeyBinaryReadOnly says "Binary value is shown escaped; editing is disabled"
+// in the language of msgs.
+func (msgs Messages) KeyBinaryReadOnly() string {
+	return Catalog.Format(msgs.locale, "keyBinaryReadOnly", nil)
+}
+
 // KeyUnsupportedType says "Viewing {type} keys is not supported yet"
 // in the language the app shows.
 func KeyUnsupportedType(type_ string) string { return In(i18n.Locale()).KeyUnsupportedType(type_) }

@@ -22,6 +22,7 @@ type fakeKeySession struct {
 		key    string
 		cursor string
 		after  string
+		before string
 		offset int
 	}
 	mutated []engine.KeyEdit
@@ -50,8 +51,9 @@ func (f *fakeKeySession) ScanKeys(_ context.Context, _ string, cursor, match str
 
 func (f *fakeKeySession) KeyCount(context.Context, string) (int64, error) { return f.count, nil }
 
-func (f *fakeKeySession) ReadKey(_ context.Context, _ string, key, cursor, after string, offset, limit int) (*engine.KeyValue, error) {
-	f.lastRead.key, f.lastRead.cursor, f.lastRead.after, f.lastRead.offset = key, cursor, after, offset
+func (f *fakeKeySession) ReadKey(_ context.Context, _ string, key, cursor, after, before string, offset, limit int) (*engine.KeyValue, error) {
+	f.lastRead.key, f.lastRead.cursor, f.lastRead.after, f.lastRead.before = key, cursor, after, before
+	f.lastRead.offset = offset
 	if f.readCall >= len(f.values) {
 		return &engine.KeyValue{Type: "none", Done: true}, nil
 	}
@@ -480,7 +482,8 @@ func TestStreamKeyUI(t *testing.T) {
 			Total: 1, Done: true, Fingerprint: "fp", StreamLastID: "1-1", StreamGroups: 2},
 		{Type: "stream", Columns: []string{"id", "field", "value"},
 			Rows:  [][]any{{"1-1", "f", "v"}, {"2-1", "f2", "v2"}},
-			Total: 2, Done: true, Fingerprint: "fp2", StreamLastID: "2-1"},
+			Total: 2, Done: false, Fingerprint: "fp2", StreamLastID: "2-1",
+			After: "2-1", Before: "1-1", HasBefore: true},
 		{Type: "stream", Columns: []string{"id", "field", "value"},
 			Rows:  [][]any{{"1-1", "f", "v"}},
 			Total: 1, Done: true, Fingerprint: "fp3", StreamLastID: "2-1"},
@@ -501,10 +504,43 @@ func TestStreamKeyUI(t *testing.T) {
 		len(sess.mutated[0].Entries) != 1 || sess.mutated[0].Entries[0].Field != "f2" {
 		t.Fatalf("stream add = %+v", sess.mutated)
 	}
+	tt.Frame()
+	if !tt.HasText("上一页") {
+		t.Fatalf("stream previous page button missing: %v", tt.Texts())
+	}
+	a.keyPrev(tb)
+	if sess.lastRead.before != "1-1" {
+		t.Fatalf("stream backward read before = %q", sess.lastRead.before)
+	}
 	a.keyStreamDelete(tb, "1-1", false)
 	if len(sess.mutated) != 2 || sess.mutated[1].Op != engine.KeyStreamDelete ||
 		len(sess.mutated[1].IDs) != 1 || sess.mutated[1].IDs[0] != "1-1" {
 		t.Fatalf("stream delete = %+v", sess.mutated)
+	}
+}
+
+func TestBinaryStringEscaped(t *testing.T) {
+	sess := &fakeKeySession{values: []engine.KeyValue{{
+		Type: "string", Columns: []string{"value"},
+		Rows: [][]any{{"\xff\x00a\n"}}, Total: 4, Done: true, Fingerprint: "fp",
+	}}}
+	a, p := redisTestRoot(t, sess)
+	a.openKeyTab(p, "db0", "bin")
+	tb := a.activeKeyTab()
+	if !tb.binary {
+		t.Fatal("binary string not detected")
+	}
+	if got := tb.stringView.Buffer.String(); got != `\xff\x00a\n` {
+		t.Fatalf("escaped value = %q", got)
+	}
+	tt := ui.NewTester(rootView(a), 900, 600)
+	tt.Frame()
+	if !tt.HasText("二进制值以转义形式显示，不支持直接编辑") {
+		t.Fatalf("binary hint missing: %v", tt.Texts())
+	}
+	a.keyBeginEdit(tb)
+	if tb.edit != nil {
+		t.Fatal("binary string must not enter edit mode")
 	}
 }
 

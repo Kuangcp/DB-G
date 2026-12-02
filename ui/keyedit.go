@@ -50,7 +50,7 @@ func (a *root) keyEditable(t *keyTab) bool {
 }
 
 func (a *root) keyBeginEdit(t *keyTab) {
-	if !a.keyEditable(t) || !keyEditableType(t.value.Type) {
+	if !a.keyEditable(t) || !keyEditableType(t.value.Type) || t.binary {
 		return
 	}
 	st := &keyEditState{}
@@ -214,7 +214,7 @@ func hashEditEntry(r keyEditRow) (*engine.KeyEntry, error) {
 }
 
 func (a *root) keySave(t *keyTab, force bool) {
-	if t.saving {
+	if t.saving || t.binary {
 		return
 	}
 	sess := a.sessionFor(t.connID)

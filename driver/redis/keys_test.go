@@ -60,7 +60,7 @@ func TestReadKeyTypes(t *testing.T) {
 	ctx := context.Background()
 
 	run(t, s, `SET str "hello"`)
-	kv, err := scanner.ReadKey(ctx, "db0", "str", "", "", 0, 200)
+	kv, err := scanner.ReadKey(ctx, "db0", "str", "", "", "", 0, 200)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestReadKeyTypes(t *testing.T) {
 	}
 
 	run(t, s, "HSET hash f1 v1 f2 v2")
-	kv, err = scanner.ReadKey(ctx, "db0", "hash", "", "", 0, 200)
+	kv, err = scanner.ReadKey(ctx, "db0", "hash", "", "", "", 0, 200)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,14 +78,14 @@ func TestReadKeyTypes(t *testing.T) {
 	}
 
 	run(t, s, "RPUSH list a b c")
-	kv, err = scanner.ReadKey(ctx, "db0", "list", "", "", 0, 2)
+	kv, err = scanner.ReadKey(ctx, "db0", "list", "", "", "", 0, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if kv.Type != "list" || len(kv.Rows) != 2 || kv.Done || kv.Total != 3 {
 		t.Fatalf("list page 1 = %+v", kv)
 	}
-	kv, err = scanner.ReadKey(ctx, "db0", "list", "", "", 2, 2)
+	kv, err = scanner.ReadKey(ctx, "db0", "list", "", "", "", 2, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestReadKeyTypes(t *testing.T) {
 	}
 
 	run(t, s, "SADD set a b c")
-	kv, err = scanner.ReadKey(ctx, "db0", "set", "", "", 0, 200)
+	kv, err = scanner.ReadKey(ctx, "db0", "set", "", "", "", 0, 200)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestReadKeyTypes(t *testing.T) {
 	}
 
 	run(t, s, "ZADD zset 1 alice 2.5 bob")
-	kv, err = scanner.ReadKey(ctx, "db0", "zset", "", "", 0, 200)
+	kv, err = scanner.ReadKey(ctx, "db0", "zset", "", "", "", 0, 200)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestReadKeyTypes(t *testing.T) {
 	}
 
 	run(t, s, "XADD stream * field value")
-	kv, err = scanner.ReadKey(ctx, "db0", "stream", "", "", 0, 200)
+	kv, err = scanner.ReadKey(ctx, "db0", "stream", "", "", "", 0, 200)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestReadKeyTypes(t *testing.T) {
 
 func TestReadKeyMissing(t *testing.T) {
 	s := testSession(t)
-	kv, err := s.ReadKey(context.Background(), "db0", "nope", "", "", 0, 200)
+	kv, err := s.ReadKey(context.Background(), "db0", "nope", "", "", "", 0, 200)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,5 +147,41 @@ func TestScanTokenRoundTrip(t *testing.T) {
 	}
 	if idx, cur, restarted := decodeScanToken("", "abcd1234", 4); idx != 0 || cur != 0 || restarted {
 		t.Fatalf("empty token = %d %d %v", idx, cur, restarted)
+	}
+}
+
+func TestReadStreamBackward(t *testing.T) {
+	s := testSession(t)
+	for _, v := range []string{"0", "1", "2", "3", "4"} {
+		run(t, s, "XADD st * f "+v)
+	}
+	ctx := context.Background()
+
+	first, err := s.ReadKey(ctx, "db0", "st", "", "", "", 0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Rows) != 2 || first.HasBefore || first.Done || first.After == "" || first.Before == "" {
+		t.Fatalf("first page = %+v", first)
+	}
+	second, err := s.ReadKey(ctx, "db0", "st", "", first.After, "", 0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(second.Rows) != 2 || !second.HasBefore || second.Done {
+		t.Fatalf("second page = %+v", second)
+	}
+	back, err := s.ReadKey(ctx, "db0", "st", "", "", second.Before, 0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(back.Rows) != 2 || back.HasBefore {
+		t.Fatalf("back page = %+v", back)
+	}
+	if back.Rows[0][0] != first.Rows[0][0] || back.Rows[1][0] != first.Rows[1][0] {
+		t.Fatalf("back ids = %+v, want %+v", back.Rows, first.Rows)
+	}
+	if got := run(t, s, "XLEN st").Rows[0][0]; got != int64(5) {
+		t.Fatalf("xlen = %v", got)
 	}
 }
