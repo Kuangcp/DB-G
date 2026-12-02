@@ -3,6 +3,8 @@ package ui
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -37,6 +39,40 @@ type dbTab struct {
 	newScore  string
 	newErr    string
 	newSaving bool
+
+	// 命令 REPL（弹窗）。
+	replOpen        bool
+	replInput       string
+	replLines       []replLine
+	replBusy        bool
+	replScroll      ui.ScrollState
+	replScrollToEnd bool
+}
+
+type replLineKind int
+
+const (
+	replInput replLineKind = iota
+	replOutput
+	replError
+)
+
+type replLine struct {
+	text string
+	kind replLineKind
+}
+
+const (
+	replMaxLines = 500
+	replMaxRows  = 200
+)
+
+func (t *dbTab) replAppend(lines ...replLine) {
+	t.replLines = append(t.replLines, lines...)
+	if len(t.replLines) > replMaxLines {
+		t.replLines = append([]replLine(nil), t.replLines[len(t.replLines)-replMaxLines:]...)
+	}
+	t.replScrollToEnd = true
 }
 
 const (
@@ -155,6 +191,9 @@ func (a *root) dbTabPane(c *ui.Context, t *dbTab) {
 			ui.Text(c, t.db).Bold()
 			ui.Text(c, p.Name).FontSize(12).TextColor(th.TextMuted)
 			ui.Spacer(c)
+			if iconButtonPlain(c, iconTerminal, locales.ReplOpen(), th.TextMuted).Clicked() {
+				t.replOpen = true
+			}
 			if iconButtonPlain(c, iconPlus, locales.KeyCreate(), th.TextMuted).Clicked() {
 				a.keyCreateBegin(t)
 			}
@@ -366,4 +405,176 @@ func (a *root) keyCreatePane(c *ui.Context, t *dbTab, p app.ConnProfile) {
 			ui.Text(c, t.newErr).FontSize(11).TextColor(th.Danger).SingleLine().Tooltip(t.newErr)
 		}
 	})
+}
+
+// replScalar 按 redis-cli 的风格格式化一个回复值。
+func replScalar(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "(nil)"
+	case string:
+		return `"` + escapeControlChars(x) + `"`
+	case []byte:
+		return `"` + escapeControlChars(string(x)) + `"`
+	case int64:
+		return "(integer) " + strconv.FormatInt(x, 10)
+	case int:
+		return "(integer) " + strconv.Itoa(x)
+	case float64:
+		return "(double) " + strconv.FormatFloat(x, 'g', -1, 64)
+	case bool:
+		return "(boolean) " + strconv.FormatBool(x)
+	default:
+		return escapeControlChars(fmt.Sprint(v))
+	}
+}
+
+// replFormatResult 把查询结果转成 REPL 里的文本行。
+func replFormatResult(res *engine.QueryResult) []replLine {
+	if res == nil {
+		return []replLine{{text: "(nil)", kind: replOutput}}
+	}
+	if len(res.Columns) == 0 {
+		if !res.IsQuery && res.Affected > 0 {
+			return []replLine{{text: fmt.Sprintf("(affected) %d", res.Affected), kind: replOutput}}
+		}
+		return []replLine{{text: "(ok)", kind: replOutput}}
+	}
+	if len(res.Rows) == 0 {
+		return []replLine{{text: locales.ReplEmpty(), kind: replOutput}}
+	}
+	rows := res.Rows
+	if len(rows) > replMaxRows {
+		rows = rows[:replMaxRows]
+	}
+	out := make([]replLine, 0, len(rows)+1)
+	if len(res.Columns) == 1 {
+		for _, row := range rows {
+			var v any
+			if len(row) > 0 {
+				v = row[0]
+			}
+			out = append(out, replLine{text: replScalar(v), kind: replOutput})
+		}
+		return out
+	}
+	out = append(out, replLine{text: strings.Join(res.Columns, "  "), kind: replOutput})
+	for i, row := range rows {
+		if len(res.Columns) == 2 {
+			var a, b any
+			if len(row) > 0 {
+				a = row[0]
+			}
+			if len(row) > 1 {
+				b = row[1]
+			}
+			out = append(out, replLine{text: fmt.Sprintf("%d) %s => %s", i+1, replScalar(a), replScalar(b)), kind: replOutput})
+			continue
+		}
+		parts := make([]string, 0, len(row))
+		for _, v := range row {
+			parts = append(parts, replScalar(v))
+		}
+		out = append(out, replLine{text: fmt.Sprintf("%d) %s", i+1, strings.Join(parts, "  ")), kind: replOutput})
+	}
+	if len(res.Rows) > len(rows) {
+		out = append(out, replLine{text: fmt.Sprintf("… (%d more)", len(res.Rows)-len(rows)), kind: replOutput})
+	}
+	return out
+}
+
+// replRun 执行一行命令并把回复追加到 REPL 输出。
+func (a *root) replRun(t *dbTab, p app.ConnProfile) {
+	cmd := strings.TrimSpace(t.replInput)
+	if cmd == "" || t.replBusy {
+		return
+	}
+	t.replInput = ""
+	t.replAppend(replLine{text: "> " + escapeControlChars(cmd), kind: replInput})
+	sess := a.sessionFor(t.connID)
+	if sess == nil {
+		t.replAppend(replLine{text: locales.ReplNotConnected(), kind: replError})
+		return
+	}
+	t.replBusy = true
+	var res *engine.QueryResult
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		// 命令走会话当前库；REPL 绑定到 DB 页签，执行前切到该库。
+		if sw, ok := sess.(engine.SchemaSwitcher); ok && t.db != "" {
+			if switchErr := sw.UseSchema(ctx, t.db); switchErr != nil {
+				err = switchErr
+				return
+			}
+		}
+		res, err = sess.RunStatement(ctx, cmd)
+	}, func() {
+		t.replBusy = false
+		if a.dbByID(t.id) != t {
+			return
+		}
+		if err != nil {
+			t.replAppend(replLine{text: "(error) " + app.ErrorText(err), kind: replError})
+			return
+		}
+		t.replAppend(replFormatResult(res)...)
+	})
+}
+
+// replModal 渲染当前 DB 页签的 Redis 命令 REPL 弹窗。
+func (a *root) replModal(c *ui.Context) {
+	t := a.activeDBTab()
+	if t == nil || !t.replOpen {
+		return
+	}
+	p, ok := a.store.Get(t.connID)
+	if !ok {
+		t.replOpen = false
+		return
+	}
+	th := c.Theme()
+	if t.replScrollToEnd {
+		t.replScroll.Y = math.MaxFloat32
+		t.replScrollToEnd = false
+	}
+	ui.Modal(c, &t.replOpen, func() {
+		ui.Column(c).Fill().Gap(6).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, iconTerminal).FontSize(16).TextColor(th.TextMuted)
+				ui.Text(c, locales.ReplTitle()).Bold()
+				ui.Text(c, p.Name+" · "+t.db).FontSize(12).TextColor(th.TextMuted)
+				ui.Spacer(c)
+				if iconButtonPlain(c, iconTrash, locales.ReplClear(), th.TextMuted).Clicked() {
+					t.replLines = nil
+					t.replScrollToEnd = true
+				}
+			})
+			ui.Scroll(c).Grow(1).TrackScroll(&t.replScroll).Children(func() {
+				for _, ln := range t.replLines {
+					col := th.Text
+					switch ln.kind {
+					case replInput:
+						col = th.Accent
+					case replError:
+						col = th.Danger
+					}
+					ui.Text(c, ln.text).Font("monospace").FontSize(12).TextColor(col)
+				}
+				if t.replBusy {
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						ui.Spinner(c)
+						ui.Text(c, locales.ReplRunning()).FontSize(11.5).TextColor(th.TextMuted)
+					})
+				}
+			})
+			in := ui.TextInput(c, &t.replInput).Placeholder(locales.ReplPlaceholder()).
+				Font("monospace").AutoFocus()
+			in.Fill()
+			if in.Submitted() {
+				a.replRun(t, p)
+			}
+		})
+	}).Width(760).Height(520)
 }

@@ -7320,6 +7320,76 @@ func (msgs Messages) KeyBinaryReadOnly() string {
 	return Catalog.Format(msgs.locale, "keyBinaryReadOnly", nil)
 }
 
+// ReplOpen says "Redis command console"
+// in the language the app shows.
+func ReplOpen() string { return In(i18n.Locale()).ReplOpen() }
+
+// ReplOpen says "Redis command console"
+// in the language of msgs.
+func (msgs Messages) ReplOpen() string {
+	return Catalog.Format(msgs.locale, "replOpen", nil)
+}
+
+// ReplTitle says "Redis Console"
+// in the language the app shows.
+func ReplTitle() string { return In(i18n.Locale()).ReplTitle() }
+
+// ReplTitle says "Redis Console"
+// in the language of msgs.
+func (msgs Messages) ReplTitle() string {
+	return Catalog.Format(msgs.locale, "replTitle", nil)
+}
+
+// ReplPlaceholder says "Enter a Redis command and press Enter"
+// in the language the app shows.
+func ReplPlaceholder() string { return In(i18n.Locale()).ReplPlaceholder() }
+
+// ReplPlaceholder says "Enter a Redis command and press Enter"
+// in the language of msgs.
+func (msgs Messages) ReplPlaceholder() string {
+	return Catalog.Format(msgs.locale, "replPlaceholder", nil)
+}
+
+// ReplClear says "Clear output"
+// in the language the app shows.
+func ReplClear() string { return In(i18n.Locale()).ReplClear() }
+
+// ReplClear says "Clear output"
+// in the language of msgs.
+func (msgs Messages) ReplClear() string {
+	return Catalog.Format(msgs.locale, "replClear", nil)
+}
+
+// ReplRunning says "Running…"
+// in the language the app shows.
+func ReplRunning() string { return In(i18n.Locale()).ReplRunning() }
+
+// ReplRunning says "Running…"
+// in the language of msgs.
+func (msgs Messages) ReplRunning() string {
+	return Catalog.Format(msgs.locale, "replRunning", nil)
+}
+
+// ReplNotConnected says "(not connected)"
+// in the language the app shows.
+func ReplNotConnected() string { return In(i18n.Locale()).ReplNotConnected() }
+
+// ReplNotConnected says "(not connected)"
+// in the language of msgs.
+func (msgs Messages) ReplNotConnected() string {
+	return Catalog.Format(msgs.locale, "replNotConnected", nil)
+}
+
+// ReplEmpty says "(empty)"
+// in the language the app shows.
+func ReplEmpty() string { return In(i18n.Locale()).ReplEmpty() }
+
+// ReplEmpty says "(empty)"
+// in the language of msgs.
+func (msgs Messages) ReplEmpty() string {
+	return Catalog.Format(msgs.locale, "replEmpty", nil)
+}
+
 // KeyCreate says "New key"
 // in the language the app shows.
 func KeyCreate() string { return In(i18n.Locale()).KeyCreate() }

@@ -717,6 +717,7 @@ func (a *root) view(c *ui.Context) {
 	a.frameStart(c)
 	{
 		a.modals.draw(c)
+		a.replModal(c)
 
 		pane := func() {
 			main := func() {

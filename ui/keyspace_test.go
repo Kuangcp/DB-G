@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -38,6 +39,10 @@ type fakeKeySession struct {
 	createdKey string
 	created    []engine.KeyCreate
 	createErr  error
+
+	runResult *engine.QueryResult
+	runErr    error
+	runCalls  []string
 }
 
 func (f *fakeKeySession) Open(context.Context) error { return nil }
@@ -45,7 +50,14 @@ func (f *fakeKeySession) Close() error               { return nil }
 func (f *fakeKeySession) Caps() engine.Capabilities {
 	return engine.CapKeys | engine.CapKeyEdit
 }
-func (f *fakeKeySession) RunStatement(context.Context, string) (*engine.QueryResult, error) {
+func (f *fakeKeySession) RunStatement(_ context.Context, cmd string) (*engine.QueryResult, error) {
+	f.runCalls = append(f.runCalls, cmd)
+	if f.runErr != nil {
+		return nil, f.runErr
+	}
+	if f.runResult != nil {
+		return f.runResult, nil
+	}
 	return &engine.QueryResult{IsQuery: true, Columns: []string{"value"}, Rows: [][]any{{"OK"}}}, nil
 }
 
@@ -809,5 +821,47 @@ func TestCreateKeyUI(t *testing.T) {
 	a.keyCreateSubmit(tb, p)
 	if tb.newErr != "键已存在" {
 		t.Fatalf("exists err = %q", tb.newErr)
+	}
+}
+
+func TestRedisRepl(t *testing.T) {
+	sess := &fakeKeySession{}
+	a, p := redisTestRoot(t, sess)
+	a.openDBTab(p, "db0")
+	tb := a.activeDBTab()
+	tb.replOpen = true
+	tt := ui.NewTester(rootView(a), 900, 650)
+	tt.Frame()
+	if !tt.HasText("Redis 控制台") {
+		t.Fatalf("repl modal missing: %v", tt.Texts())
+	}
+
+	tb.replInput = "PING"
+	a.replRun(tb, p)
+	if len(sess.runCalls) != 1 || sess.runCalls[0] != "PING" {
+		t.Fatalf("run calls = %+v", sess.runCalls)
+	}
+	if len(tb.replLines) != 2 || tb.replLines[0].text != "> PING" || tb.replLines[1].text != `"OK"` {
+		t.Fatalf("repl lines = %+v", tb.replLines)
+	}
+
+	sess.runResult = &engine.QueryResult{IsQuery: true, Columns: []string{"value"}, Rows: [][]any{{int64(7)}}}
+	tb.replInput = "INCR k"
+	a.replRun(tb, p)
+	if got := tb.replLines[len(tb.replLines)-1].text; got != "(integer) 7" {
+		t.Fatalf("integer reply = %q", got)
+	}
+
+	sess.runResult = nil
+	sess.runErr = errors.New("ERR boom")
+	tb.replInput = "BAD"
+	a.replRun(tb, p)
+	if last := tb.replLines[len(tb.replLines)-1]; last.kind != replError || !strings.Contains(last.text, "ERR boom") {
+		t.Fatalf("error line = %+v", last)
+	}
+
+	tt.Frame()
+	if !tt.HasText("> PING") || !tt.HasText(`"OK"`) {
+		t.Fatalf("repl output not rendered: %v", tt.Texts())
 	}
 }
