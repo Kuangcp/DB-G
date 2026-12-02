@@ -271,6 +271,28 @@ func TestMonitorChartDegradesWithFewSamples(t *testing.T) {
 	}
 }
 
+func TestMonitorTimeAxisLabels(t *testing.T) {
+	base := time.Date(2026, 12, 3, 0, 19, 0, 0, time.UTC)
+	short := monitorTimeScale(base, base.Add(30*time.Second)).Ticks(3)
+	if len(short) == 0 {
+		t.Fatal("no ticks for a 30s span")
+	}
+	for _, tick := range short {
+		if _, err := time.Parse("15:04:05", tick.Label); err != nil {
+			t.Fatalf("short-span tick %q is not HH:MM:SS", tick.Label)
+		}
+	}
+	long := monitorTimeScale(base, base.Add(10*time.Minute)).Ticks(3)
+	if len(long) == 0 {
+		t.Fatal("no ticks for a 10m span")
+	}
+	for _, tick := range long {
+		if _, err := time.Parse("15:04", tick.Label); err != nil {
+			t.Fatalf("long-span tick %q is not HH:MM", tick.Label)
+		}
+	}
+}
+
 func TestMonitorChartWithSamplesDoesNotPanic(t *testing.T) {
 	a := newConsoleRoot(t)
 	p := seedConsoleConn(t, a, "本地")

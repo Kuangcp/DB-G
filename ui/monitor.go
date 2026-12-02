@@ -540,7 +540,7 @@ func monitorMetricSection(c *ui.Context, title string, metrics []monitorMetric) 
 		Background(th.Surface).BorderWidth(1).BorderColor(th.Border).Radius(6).
 		Children(func() {
 			ui.Text(c, title).FontSize(11).Bold().TextColor(th.TextMuted)
-			ui.Grid(c).FillWidth().Columns(3).GapX(24).GapY(6).Children(func() {
+			ui.Grid(c).FillWidth().Columns(4).GapX(16).GapY(6).Children(func() {
 				for _, metric := range metrics {
 					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Baseline).Children(func() {
 						label := ui.Text(c, metric.label).FontSize(11).TextColor(th.TextMuted).SingleLine()

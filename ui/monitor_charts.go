@@ -155,7 +155,7 @@ func (a *root) monitorLineChart(c *ui.Context, spec monitorChartSpec) {
 	if !to.After(from) {
 		from = to.Add(-time.Second)
 	}
-	x := chart.NewTime(from, to)
+	x := monitorTimeScale(from, to)
 	hi := 0.0
 	for _, series := range spec.series {
 		for _, v := range series.Values {
@@ -193,6 +193,18 @@ func (a *root) monitorLineChart(c *ui.Context, spec monitorChartSpec) {
 			}
 		})
 	}).Height(120).GapX(6).GapY(4)
+}
+
+// monitorTimeScale 用完整的时钟标签画横轴：跨度短时精确到秒，
+// 否则到分钟；不要 chart 多尺度格式省略到只剩 ":15" 的片段。
+func monitorTimeScale(from, to time.Time) chart.Time {
+	x := chart.NewTime(from, to)
+	if to.Sub(from) < 2*time.Minute {
+		x.Format = func(t time.Time) string { return t.Format("15:04:05") }
+	} else {
+		x.Format = func(t time.Time) string { return t.Format("15:04") }
+	}
+	return x
 }
 
 func allZero(values []float64) bool {
