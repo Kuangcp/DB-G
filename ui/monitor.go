@@ -45,6 +45,7 @@ type monitorTab struct {
 
 	page          monitorPage
 	sel           int
+	chartSel      int
 	runningOnly   bool
 	rawOpen       bool
 	rawFilter     string
@@ -73,6 +74,7 @@ func (a *root) newMonitorTab(p app.ConnProfile) *monitorTab {
 		interval:    5 * time.Second,
 		runningOnly: true,
 		sel:         -1,
+		chartSel:    -1,
 	}
 }
 
@@ -275,8 +277,8 @@ func (a *root) refreshMonitor(t *monitorTab) {
 		t.failures = 0
 		t.snap = snap
 		t.samples = append(t.samples, monitorSampleFromSnapshot(snap))
-		if len(t.samples) > 60 {
-			t.samples = t.samples[len(t.samples)-60:]
+		if len(t.samples) > monitorSampleLimit {
+			t.samples = t.samples[len(t.samples)-monitorSampleLimit:]
 		}
 		if t.interval > 0 {
 			t.nextAt = time.Now().Add(t.interval)

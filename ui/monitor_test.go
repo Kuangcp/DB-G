@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"db-g/app"
 	"db-g/engine"
 )
 
@@ -262,5 +263,54 @@ func TestMonitorKillRequiresConfirm(t *testing.T) {
 	}
 	if tb.killOpen {
 		t.Fatal("modal must close after confirm")
+	}
+}
+
+func TestMonitorChartRendersThroughput(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	now := time.Now()
+	for i := 0; i < 4; i++ {
+		tb.samples = append(tb.samples, monitorSample{
+			At: now.Add(time.Duration(i) * 5 * time.Second), ConnTotal: i + 1, ConnActive: i,
+			Values: map[string]float64{"queries": float64(100 + i*10)},
+		})
+	}
+	tb.snap = &engine.MonitorSnapshot{
+		CapturedAt:  now.Add(15 * time.Second),
+		Connections: &engine.ConnStat{Total: 4, Active: 3},
+		Extra:       []engine.Metric{{Key: "queries", Value: 130, Counter: true}},
+	}
+	tb.session = &fakeMonitorSession{snap: tb.snap}
+	tb.interval, tb.nextAt = 0, time.Time{}
+	tb.chartSel = 1
+	a.tabs.MonitorTabs[p.ID] = tb
+	a.tabs.ActiveMonitor = p.ID
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	for _, want := range []string{"吞吐", "连接/会话"} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing %q in %q", want, tt.Texts())
+		}
+	}
+}
+
+func TestMonitorChartSpecsKindSpecific(t *testing.T) {
+	samples := []monitorSample{
+		{At: time.Now(), Values: map[string]float64{"queries": 100, "com_select": 10}},
+		{At: time.Now().Add(5 * time.Second), Values: map[string]float64{"queries": 120, "com_select": 12}},
+	}
+	tb := &monitorTab{
+		profile: app.ConnProfile{Kind: "mysql"},
+		samples: samples,
+		snap:    &engine.MonitorSnapshot{Connections: &engine.ConnStat{Total: 2, Active: 1}},
+	}
+	specs := monitorChartSpecs(tb)
+	if len(specs) != 3 {
+		t.Fatalf("mysql chart specs = %+v", specs)
+	}
+	if specs[2].Title != "命令" {
+		t.Fatalf("mysql extra chart = %+v", specs[2].Title)
 	}
 }
