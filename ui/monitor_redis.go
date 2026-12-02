@@ -91,11 +91,13 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 	}
 
 	// 服务信息。
-	ui.Text(c, locales.MonitorRedisServer()).FontSize(12).Bold()
-	server := redisServerRows(t.detail)
-	if len(server) == 0 {
-		ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
-	} else {
+	ui.Column(c).Gap(4).MarginTop(6).Children(func() {
+		ui.Text(c, locales.MonitorRedisServer()).FontSize(12).Bold()
+		server := redisServerRows(t.detail)
+		if len(server) == 0 {
+			ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
+			return
+		}
 		cols := []ui.TableColumn{
 			{Title: locales.MonitorRedisName(), Width: 260},
 			{Title: locales.MonitorRedisValue()},
@@ -110,20 +112,28 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 				text = r.value
 			}
 			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-		}).Height(170)
-	}
+		}).Height(280)
+	})
 
-	// 按 DB 的键空间统计。
-	ui.Text(c, locales.MonitorRedisKeyspace()).FontSize(12).Bold()
-	ks := t.detail.Keyspaces
-	if len(ks) == 0 {
-		ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
-	} else {
+	// 按 DB 的键空间统计；行数少时不要把表格撑得过高。
+	ui.Column(c).Gap(4).Children(func() {
+		ui.Text(c, locales.MonitorRedisKeyspace()).FontSize(12).Bold()
+		ks := t.detail.Keyspaces
+		if len(ks) == 0 {
+			ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
+			return
+		}
 		cols := []ui.TableColumn{
 			{Title: locales.MonitorRedisDB(), Width: 90},
 			{Title: locales.MonitorRedisKeys(), Width: 120},
 			{Title: locales.MonitorRedisExpires(), Width: 120},
 			{Title: locales.MonitorRedisAvgTTL(), Width: 140},
+		}
+		h := float32(36 + 28*len(ks))
+		if h < 120 {
+			h = 120
+		} else if h > 260 {
+			h = 260
 		}
 		ui.Table(c, &t.keyspaceList, cols, len(ks), func(row, col int) {
 			if row < 0 || row >= len(ks) {
@@ -146,15 +156,17 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 				}
 			}
 			ui.Text(c, text).FontSize(12).SingleLine()
-		}).Height(130)
-	}
+		}).Height(h)
+	})
 
 	// 慢日志。
-	ui.Text(c, locales.MonitorRedisSlowlog()).FontSize(12).Bold()
-	slow := t.detail.Slowlog
-	if len(slow) == 0 {
-		ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
-	} else {
+	ui.Column(c).Gap(4).Children(func() {
+		ui.Text(c, locales.MonitorRedisSlowlog()).FontSize(12).Bold()
+		slow := t.detail.Slowlog
+		if len(slow) == 0 {
+			ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
+			return
+		}
 		cols := []ui.TableColumn{
 			{Title: locales.MonitorRedisSlowID(), Width: 70},
 			{Title: locales.MonitorRedisSlowTime(), Width: 170},
@@ -181,36 +193,39 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 				text = escapeControlChars(strings.Join(e.Args, " "))
 			}
 			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-		}).Height(220)
-	}
+		}).Height(280)
+	})
 
-	// 完整 INFO。
-	ui.Text(c, locales.MonitorRedisInfo()).FontSize(12).Bold()
-	ui.TextInput(c, &t.infoFilter).Placeholder(locales.MonitorRedisFilter()).Padding(3, 6).Radius(4).Fill()
-	info := redisInfoRows(t.detail, t.infoFilter)
-	if len(info) == 0 {
-		ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
-		return
-	}
-	cols := []ui.TableColumn{
-		{Title: locales.MonitorRedisSection(), Width: 140},
-		{Title: locales.MonitorRedisName(), Width: 240},
-		{Title: locales.MonitorRedisValue()},
-	}
-	ui.Table(c, &t.infoList, cols, len(info), func(row, col int) {
-		if row < 0 || row >= len(info) {
+	// 完整 INFO：过滤框保持单行高度，表格给足空间并在内部滚动。
+	ui.Column(c).Gap(4).Children(func() {
+		ui.Text(c, locales.MonitorRedisInfo()).FontSize(12).Bold()
+		ui.TextInput(c, &t.infoFilter).Placeholder(locales.MonitorRedisFilter()).
+			Padding(3, 6).Radius(4).FillWidth()
+		info := redisInfoRows(t.detail, t.infoFilter)
+		if len(info) == 0 {
+			ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
 			return
 		}
-		r := info[row]
-		var text string
-		switch col {
-		case 0:
-			text = r.section
-		case 1:
-			text = r.key
-		default:
-			text = r.value
+		cols := []ui.TableColumn{
+			{Title: locales.MonitorRedisSection(), Width: 140},
+			{Title: locales.MonitorRedisName(), Width: 240},
+			{Title: locales.MonitorRedisValue()},
 		}
-		ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-	}).Height(320)
+		ui.Table(c, &t.infoList, cols, len(info), func(row, col int) {
+			if row < 0 || row >= len(info) {
+				return
+			}
+			r := info[row]
+			var text string
+			switch col {
+			case 0:
+				text = r.section
+			case 1:
+				text = r.key
+			default:
+				text = r.value
+			}
+			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
+		}).Height(420)
+	})
 }

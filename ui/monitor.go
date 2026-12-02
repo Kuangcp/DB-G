@@ -419,7 +419,7 @@ func (a *root) monitorHeader(c *ui.Context, t *monitorTab) {
 
 func (a *root) monitorOverview(c *ui.Context, t *monitorTab) {
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.Column(c).FillWidth().Gap(10).PaddingTop(8).PaddingBottom(16).Children(func() {
 			a.monitorCards(c, t)
 			a.monitorCharts(c, t)
 			if t.profile.Kind == "redis" {
