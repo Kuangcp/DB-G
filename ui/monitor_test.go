@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,6 +125,71 @@ func TestMonitorRateAndReset(t *testing.T) {
 	}
 }
 
+func TestMonitorMetricGroup(t *testing.T) {
+	cases := map[string]monitorGroup{
+		"bytes_received":       monitorGroupTraffic,
+		"wal_bytes":            monitorGroupTraffic,
+		"com_select":           monitorGroupStatements,
+		"tup_inserted":         monitorGroupStatements,
+		"slow_queries":         monitorGroupStatements,
+		"innodb_reads":         monitorGroupStorage,
+		"blks_hit":             monitorGroupStorage,
+		"os_memory_used":       monitorGroupStorage,
+		"file_size":            monitorGroupStorage,
+		"something_unexpected": monitorGroupOther,
+	}
+	for key, want := range cases {
+		if got := monitorMetricGroup(key); got != want {
+			t.Errorf("monitorMetricGroup(%q) = %v, want %v", key, got, want)
+		}
+	}
+}
+
+func TestMonitorPaneGroupsMetrics(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	tb.snap = &engine.MonitorSnapshot{
+		CapturedAt:  time.Now(),
+		Connections: &engine.ConnStat{Total: 7, Active: 1, Max: 151},
+		Extra: []engine.Metric{
+			{Key: "bytes_received", Label: "Bytes received", Value: 87.9, Unit: "count"},
+			{Key: "bytes_sent", Label: "Bytes sent", Value: 2308.2, Unit: "count"},
+			{Key: "com_select", Label: "SELECT statements", Value: 1, Unit: "count"},
+			{Key: "innodb_reads", Label: "InnoDB disk reads", Value: 0, Unit: "count"},
+			{Key: "custom_key", Label: "Custom metric", Value: 1, Unit: "count"},
+		},
+	}
+	tb.session, tb.samples = &fakeMonitorSession{}, []monitorSample{monitorSampleFromSnapshot(tb.snap)}
+	tb.interval, tb.nextAt = 0, time.Time{}
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	for _, want := range []string{
+		"核心指标", "流量", "语句", "存储", "其他指标",
+		"Bytes received", "Bytes sent", "SELECT statements", "InnoDB disk reads", "Custom metric",
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing %q in %q", want, tt.Texts())
+		}
+	}
+	// 同一块里的指标排成一行多列，分组按顺序垂直排列。
+	recv, _ := tt.Find("Bytes received")
+	sent, _ := tt.Find("Bytes sent")
+	if recv.Y != sent.Y || sent.X <= recv.X {
+		t.Fatalf("traffic metrics not side by side: recv=%+v sent=%+v", recv, sent)
+	}
+	lastY := float32(-1)
+	for _, group := range []string{"核心指标", "流量", "语句", "存储", "其他指标"} {
+		r, ok := tt.Find(group)
+		if !ok || r.Y <= lastY {
+			t.Fatalf("group %q out of order: %+v", group, r)
+		}
+		lastY = r.Y
+	}
+}
+
 func TestMonitorBackoff(t *testing.T) {
 	want := []time.Duration{3 * time.Second, 6 * time.Second, 12 * time.Second, 30 * time.Second, 30 * time.Second}
 	for i, w := range want {
@@ -213,6 +279,91 @@ func TestMonitorChartDegradesWithFewSamples(t *testing.T) {
 	}
 }
 
+func TestMonitorTimeAxisLabels(t *testing.T) {
+	base := time.Date(2026, 12, 3, 0, 19, 0, 0, time.UTC)
+	short := monitorTimeScale(base, base.Add(30*time.Second)).Ticks(3)
+	if len(short) == 0 {
+		t.Fatal("no ticks for a 30s span")
+	}
+	for _, tick := range short {
+		if _, err := time.Parse("15:04:05", tick.Label); err != nil {
+			t.Fatalf("short-span tick %q is not HH:MM:SS", tick.Label)
+		}
+	}
+	long := monitorTimeScale(base, base.Add(10*time.Minute)).Ticks(3)
+	if len(long) == 0 {
+		t.Fatal("no ticks for a 10m span")
+	}
+	for _, tick := range long {
+		if _, err := time.Parse("15:04", tick.Label); err != nil {
+			t.Fatalf("long-span tick %q is not HH:MM", tick.Label)
+		}
+	}
+}
+
+func TestMonitorChartHoverShowsLinkedValues(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	now := time.Date(2026, 12, 3, 0, 19, 0, 0, time.Local)
+	for i := 0; i < 3; i++ {
+		tb.samples = append(tb.samples, monitorSample{
+			At: now.Add(time.Duration(i) * 5 * time.Second), ConnTotal: 7, ConnActive: 1,
+			MemoryBytes: 2048,
+			Values:      map[string]float64{"queries": float64(100 + i*10)},
+		})
+	}
+	tb.snap = &engine.MonitorSnapshot{
+		CapturedAt:  now.Add(10 * time.Second),
+		Connections: &engine.ConnStat{Total: 7, Active: 1},
+		Memory:      &engine.MemStat{Used: 2048},
+	}
+	tb.session = &fakeMonitorSession{snap: tb.snap}
+	tb.interval, tb.nextAt = 0, time.Time{}
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	title, ok := tt.Find("吞吐")
+	if !ok {
+		t.Fatalf("throughput chart title missing: %q", tt.Texts())
+	}
+	tt.Move(title.X+title.W/2, title.Y+80)
+	tt.Frame()
+	if !tb.hoverOn {
+		t.Fatal("hovering a chart must set the shared cursor")
+	}
+	var throughput, sessions, memory string
+	for _, text := range tt.Texts() {
+		switch {
+		case strings.Contains(text, "QPS") && strings.Contains(text, " · "):
+			throughput = text
+		case strings.Contains(text, "连接 7") && strings.Contains(text, " · "):
+			sessions = text
+		case strings.Contains(text, "内存") && strings.Contains(text, " · "):
+			memory = text
+		}
+	}
+	if throughput == "" || sessions == "" || memory == "" {
+		t.Fatalf("hover tooltips missing: throughput=%q sessions=%q memory=%q texts=%q",
+			throughput, sessions, memory, tt.Texts())
+	}
+	timeOf := func(s string) string {
+		if len(s) < 8 {
+			return s
+		}
+		return s[:8]
+	}
+	if timeOf(throughput) != timeOf(sessions) || timeOf(throughput) != timeOf(memory) {
+		t.Fatalf("charts not synchronized: throughput=%q sessions=%q memory=%q", throughput, sessions, memory)
+	}
+	tt.Move(2, 2)
+	tt.Frame()
+	if tb.hoverOn {
+		t.Fatal("leaving the charts must clear the shared cursor")
+	}
+}
+
 func TestMonitorChartWithSamplesDoesNotPanic(t *testing.T) {
 	a := newConsoleRoot(t)
 	p := seedConsoleConn(t, a, "本地")
@@ -290,7 +441,7 @@ func TestMonitorChartRendersThroughput(t *testing.T) {
 	}
 	tb.session = &fakeMonitorSession{snap: tb.snap}
 	tb.interval, tb.nextAt = 0, time.Time{}
-	tb.chartSel = 1
+	tb.chartSel = []int{1}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
 	tt := ui.NewTester(rootView(a), 1200, 700)
