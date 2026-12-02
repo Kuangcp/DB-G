@@ -39,6 +39,13 @@ type KeyValue struct {
 	Size      int64
 	Encoding  string
 	Truncated bool
+	// Unsupported 表示服务端返回了未接入的类型（如模块类型）；Type 保留原始类型名，
+	// 内容为空，UI 只展示“暂不支持”的说明。
+	Unsupported bool
+	// stream 元信息（XINFO STREAM），仅 Type=="stream" 时填充。
+	StreamLastID       string
+	StreamMaxDeletedID string
+	StreamGroups       int64
 	// Fingerprint 是 DUMP 结果的哈希，用于保存前的乐观并发检查。
 	Fingerprint string
 }
@@ -63,6 +70,8 @@ const (
 	KeyExpire                         // TTL<=0 表示 PERSIST
 	KeyListSet                        // list：按 Index 改值
 	KeyListPush                       // list：Left 决定方向
+	KeyStreamAdd                      // stream：按 ID（空 = *）追加一条，Entries 是字段/值
+	KeyStreamDelete                   // stream：删除 IDs 指定的条目
 )
 
 // KeyEdit 是一次保存的全部变更；Force 跳过指纹冲突检查。
@@ -71,8 +80,10 @@ type KeyEdit struct {
 	Value   string // string 新值
 	Entries []KeyEntry
 	TTL     time.Duration
-	Left    bool   // KeyListPush：true = LPUSH
-	Expect  string // 读取时的 Fingerprint
+	Left    bool     // KeyListPush：true = LPUSH
+	ID      string   // KeyStreamAdd：新条目 ID（空或 "*" = 自动生成）
+	IDs     []string // KeyStreamDelete：要删除的条目 ID
+	Expect  string   // 读取时的 Fingerprint
 	Force   bool
 }
 

@@ -46,6 +46,12 @@ type keyTab struct {
 	renameOpen bool
 	renameText string
 	deleteOpen bool
+
+	// stream 追加/删除条目的临时状态（内容仍走 KeyMutator，不混进通用编辑集）。
+	streamOpen  bool
+	streamID    string
+	streamRows  []keyEditRow
+	streamDelID string
 }
 
 func keyTabID(connID, db, key string) string {
@@ -285,6 +291,7 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after string) {
 func (a *root) keyReload(t *keyTab) {
 	t.full = false
 	t.edit = nil
+	t.streamDelID = ""
 	t.conflict, t.conflictOp, t.err = false, "", ""
 	a.loadKeyTab(t, 0, "", "")
 }
@@ -344,6 +351,14 @@ func (a *root) keyPane(c *ui.Context, t *keyTab) {
 				if t.value.Encoding != "" {
 					ui.Text(c, locales.KeyEncoding()+" "+t.value.Encoding).FontSize(11.5).TextColor(th.TextMuted)
 				}
+				if t.value.Type == "stream" {
+					if t.value.StreamLastID != "" {
+						ui.Text(c, locales.KeyStreamLastID()+" "+t.value.StreamLastID).FontSize(11.5).
+							TextColor(th.TextMuted).Tooltip(locales.KeyStreamMaxDeletedID() + " " + t.value.StreamMaxDeletedID)
+					}
+					ui.Text(c, locales.KeyStreamGroups()+" "+strconv.FormatInt(t.value.StreamGroups, 10)).
+						FontSize(11.5).TextColor(th.TextMuted)
+				}
 			}
 			if iconButtonPlain(c, iconRefresh, locales.KeyspaceRefresh(), th.TextMuted).Clicked() {
 				a.keyReload(t)
@@ -368,6 +383,11 @@ func (a *root) keyPane(c *ui.Context, t *keyTab) {
 					}
 				}
 				if mutable {
+					if t.value.Type == "stream" {
+						if ui.Button(c, locales.KeyStreamAppend()).Clicked() {
+							a.keyStreamBeginAdd(t)
+						}
+					}
 					if ui.Button(c, locales.KeyTTL()).Clicked() {
 						t.ttlOpen, t.ttlErr = !t.ttlOpen, ""
 						if t.ttlOpen && t.value.TTL > 0 {
@@ -453,6 +473,8 @@ func (a *root) keyPane(c *ui.Context, t *keyTab) {
 			} else {
 				a.keyEditTable(c, t)
 			}
+		case t.value.Unsupported:
+			ui.Text(c, locales.KeyUnsupportedType(t.value.Type)).TextColor(th.TextMuted)
 		case t.value.Type == "none":
 			ui.Text(c, locales.KeyMissing()).TextColor(th.TextMuted)
 		case t.value.Type == "string":
@@ -469,6 +491,9 @@ func (a *root) keyPane(c *ui.Context, t *keyTab) {
 			}
 		default:
 			a.keyValueTable(c, t)
+			if t.value.Type == "stream" {
+				a.keyStreamTools(c, t)
+			}
 		}
 	})
 }
@@ -485,9 +510,14 @@ func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
 	if kv == nil || len(kv.Columns) == 0 {
 		return
 	}
-	cols := make([]ui.TableColumn, len(kv.Columns))
-	for i, name := range kv.Columns {
-		cols[i] = ui.TableColumn{Title: name, ID: name, Width: keyColumnWidth(name)}
+	// stream 的每一行是“某个条目的一个字段”，删除按钮删掉该 ID 的整条条目。
+	streamDelete := kv.Type == "stream" && a.keyEditable(t)
+	cols := make([]ui.TableColumn, 0, len(kv.Columns)+1)
+	if streamDelete {
+		cols = append(cols, ui.TableColumn{Title: "", ID: "del", Width: 36})
+	}
+	for _, name := range kv.Columns {
+		cols = append(cols, ui.TableColumn{Title: name, ID: name, Width: keyColumnWidth(name)})
 	}
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 		if (kv.Type == "list" || kv.Type == "zset") && t.offset > 0 {
@@ -506,10 +536,25 @@ func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
 		ui.Spacer(c)
 	})
 	ui.Table(c.Key("keyvalue:"+t.id), &t.list, cols, len(kv.Rows), func(row, col int) {
-		if row < 0 || row >= len(kv.Rows) || col >= len(kv.Rows[row]) {
+		if row < 0 || row >= len(kv.Rows) {
 			return
 		}
-		ui.Text(c, cellTextDisplay(kv.Rows[row][col])).SingleLine()
+		if streamDelete && col == 0 {
+			if iconButtonPlain(c, iconTrash, locales.KeyStreamDeleteEntry(), c.Theme().Danger).Clicked() {
+				if len(kv.Rows[row]) > 0 {
+					t.streamDelID = fmt.Sprint(kv.Rows[row][0])
+				}
+			}
+			return
+		}
+		dataCol := col
+		if streamDelete {
+			dataCol--
+		}
+		if dataCol < 0 || dataCol >= len(kv.Rows[row]) {
+			return
+		}
+		ui.Text(c, cellTextDisplay(kv.Rows[row][dataCol])).SingleLine()
 	}).Grow(1).FillWidth()
 }
 

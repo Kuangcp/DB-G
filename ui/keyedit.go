@@ -436,6 +436,158 @@ func (a *root) keyRenameApply(t *keyTab, force bool) {
 	})
 }
 
+func (a *root) keyStreamBeginAdd(t *keyTab) {
+	t.streamOpen = true
+	t.streamID = ""
+	t.streamRows = []keyEditRow{{}}
+	t.streamDelID = ""
+	t.err = ""
+}
+
+func (a *root) keyStreamRemoveRow(t *keyTab, i int) {
+	if i < 0 || i >= len(t.streamRows) {
+		return
+	}
+	t.streamRows = append(t.streamRows[:i], t.streamRows[i+1:]...)
+}
+
+func (a *root) keyStreamAdd(t *keyTab, force bool) {
+	if t.saving {
+		return
+	}
+	sess := a.sessionFor(t.connID)
+	mut, ok := sess.(engine.KeyMutator)
+	if !ok {
+		return
+	}
+	entries := make([]engine.KeyEntry, 0, len(t.streamRows))
+	for _, r := range t.streamRows {
+		if r.field == "" {
+			continue
+		}
+		entries = append(entries, engine.KeyEntry{Field: r.field, Value: r.value})
+	}
+	if len(entries) == 0 {
+		t.err = locales.KeyStreamFieldsRequired()
+		return
+	}
+	edit := engine.KeyEdit{
+		Op: engine.KeyStreamAdd, ID: strings.TrimSpace(t.streamID),
+		Entries: entries, Expect: t.value.Fingerprint, Force: force,
+	}
+	t.saving = true
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = mut.EditKey(ctx, t.db, t.key, edit)
+	}, func() {
+		t.saving = false
+		if !a.keyAlive(t) {
+			return
+		}
+		if err != nil {
+			if errors.Is(err, engine.ErrKeyChanged) {
+				t.conflict, t.conflictOp = true, "stream-add"
+				t.err = locales.KeyConflict()
+			} else {
+				t.err = app.ErrorText(err)
+			}
+			return
+		}
+		t.streamOpen, t.streamID, t.streamRows = false, "", nil
+		t.conflict, t.conflictOp, t.err = false, "", ""
+		a.keyReload(t)
+	})
+}
+
+func (a *root) keyStreamDelete(t *keyTab, id string, force bool) {
+	if t.saving || id == "" {
+		return
+	}
+	sess := a.sessionFor(t.connID)
+	mut, ok := sess.(engine.KeyMutator)
+	if !ok {
+		return
+	}
+	edit := engine.KeyEdit{
+		Op: engine.KeyStreamDelete, IDs: []string{id},
+		Expect: t.value.Fingerprint, Force: force,
+	}
+	t.saving = true
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = mut.EditKey(ctx, t.db, t.key, edit)
+	}, func() {
+		t.saving = false
+		if !a.keyAlive(t) {
+			return
+		}
+		if err != nil {
+			if errors.Is(err, engine.ErrKeyChanged) {
+				t.conflict, t.conflictOp = true, "stream-del"
+				t.err = locales.KeyConflict()
+			} else {
+				t.err = app.ErrorText(err)
+			}
+			return
+		}
+		t.streamDelID = ""
+		t.conflict, t.conflictOp, t.err = false, "", ""
+		a.keyReload(t)
+	})
+}
+
+// keyStreamTools 渲染追加条目表单与删除条目确认；只有 stream 且可写时才出现。
+func (a *root) keyStreamTools(c *ui.Context, t *keyTab) {
+	if !a.keyEditable(t) {
+		return
+	}
+	th := c.Theme()
+	if t.streamOpen {
+		ui.Column(c).Gap(4).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locales.KeyStreamID()).FontSize(12).TextColor(th.TextMuted)
+				ui.TextInput(c, &t.streamID).Placeholder(locales.KeyStreamIDPlaceholder()).Width(220)
+			})
+			for i := range t.streamRows {
+				r := &t.streamRows[i]
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.TextInput(c, &r.field).Placeholder(locales.KeyStreamField()).Fill()
+					ui.TextInput(c, &r.value).Placeholder(locales.KeyStreamValue()).Fill()
+					if iconButtonPlain(c, iconTrash, locales.KeyStreamDeleteEntry(), th.Danger).Clicked() {
+						a.keyStreamRemoveRow(t, i)
+					}
+				})
+			}
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				if ui.Button(c, locales.KeyAddRow()).Clicked() {
+					t.streamRows = append(t.streamRows, keyEditRow{})
+				}
+				if ui.Button(c, locales.KeySave()).Clicked() {
+					a.keyStreamAdd(t, false)
+				}
+				if ui.Button(c, locales.KeyCancel()).Clicked() {
+					t.streamOpen, t.streamID, t.streamRows = false, "", nil
+				}
+			})
+		})
+	}
+	if t.streamDelID != "" {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.KeyStreamDeleteConfirm(t.streamDelID)).TextColor(th.Danger)
+			if ui.Button(c, locales.KeyDeleteConfirmAction()).TextColor(th.Danger).Clicked() {
+				a.keyStreamDelete(t, t.streamDelID, false)
+			}
+			if ui.Button(c, locales.KeyCancel()).Clicked() {
+				t.streamDelID = ""
+			}
+		})
+	}
+}
+
 func (a *root) keyForceConflict(t *keyTab) {
 	switch t.conflictOp {
 	case "save":
@@ -450,6 +602,10 @@ func (a *root) keyForceConflict(t *keyTab) {
 		a.keyPush(t, true, true)
 	case "push-right":
 		a.keyPush(t, false, true)
+	case "stream-add":
+		a.keyStreamAdd(t, true)
+	case "stream-del":
+		a.keyStreamDelete(t, t.streamDelID, true)
 	}
 }
 

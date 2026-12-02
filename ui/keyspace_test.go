@@ -472,3 +472,57 @@ func TestKeyTabString(t *testing.T) {
 		t.Fatalf("string value = %+v", tb)
 	}
 }
+
+func TestStreamKeyUI(t *testing.T) {
+	sess := &fakeKeySession{values: []engine.KeyValue{
+		{Type: "stream", Columns: []string{"id", "field", "value"},
+			Rows:  [][]any{{"1-1", "f", "v"}},
+			Total: 1, Done: true, Fingerprint: "fp", StreamLastID: "1-1", StreamGroups: 2},
+		{Type: "stream", Columns: []string{"id", "field", "value"},
+			Rows:  [][]any{{"1-1", "f", "v"}, {"2-1", "f2", "v2"}},
+			Total: 2, Done: true, Fingerprint: "fp2", StreamLastID: "2-1"},
+		{Type: "stream", Columns: []string{"id", "field", "value"},
+			Rows:  [][]any{{"1-1", "f", "v"}},
+			Total: 1, Done: true, Fingerprint: "fp3", StreamLastID: "2-1"},
+	}}
+	a, p := redisTestRoot(t, sess)
+	a.openKeyTab(p, "db0", "events")
+	tb := a.activeKeyTab()
+	tt := ui.NewTester(rootView(a), 1000, 650)
+	tt.Frame()
+	if !tt.HasText("最后 ID 1-1") || !tt.HasText("消费组 2") {
+		t.Fatalf("stream metadata missing: %v", tt.Texts())
+	}
+
+	a.keyStreamBeginAdd(tb)
+	tb.streamRows = []keyEditRow{{field: "f2", value: "v2"}}
+	a.keyStreamAdd(tb, false)
+	if len(sess.mutated) != 1 || sess.mutated[0].Op != engine.KeyStreamAdd ||
+		len(sess.mutated[0].Entries) != 1 || sess.mutated[0].Entries[0].Field != "f2" {
+		t.Fatalf("stream add = %+v", sess.mutated)
+	}
+	a.keyStreamDelete(tb, "1-1", false)
+	if len(sess.mutated) != 2 || sess.mutated[1].Op != engine.KeyStreamDelete ||
+		len(sess.mutated[1].IDs) != 1 || sess.mutated[1].IDs[0] != "1-1" {
+		t.Fatalf("stream delete = %+v", sess.mutated)
+	}
+}
+
+func TestUnsupportedKeyTypeUI(t *testing.T) {
+	sess := &fakeKeySession{values: []engine.KeyValue{{
+		Type: "ReJSON-RL", Unsupported: true, Done: true,
+	}}}
+	a, p := redisTestRoot(t, sess)
+	a.openKeyTab(p, "db0", "doc")
+	tt := ui.NewTester(rootView(a), 900, 600)
+	tt.Frame()
+	if !tt.HasText("暂不支持查看 ReJSON-RL 类型的键") {
+		t.Fatalf("unsupported hint missing: %v", tt.Texts())
+	}
+	if keyTypeLabel("ReJSON-RL") != "ReJSON-RL" {
+		t.Fatalf("unknown type must keep its name: %q", keyTypeLabel("ReJSON-RL"))
+	}
+	if keyTypeLabel("") != "none" {
+		t.Fatalf("empty type = %q", keyTypeLabel(""))
+	}
+}

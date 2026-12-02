@@ -7300,6 +7300,16 @@ func (msgs Messages) KeyTypeNone() string {
 	return Catalog.Format(msgs.locale, "keyTypeNone", nil)
 }
 
+// KeyUnsupportedType says "Viewing {type} keys is not supported yet"
+// in the language the app shows.
+func KeyUnsupportedType(type_ string) string { return In(i18n.Locale()).KeyUnsupportedType(type_) }
+
+// KeyUnsupportedType says "Viewing {type} keys is not supported yet"
+// in the language of msgs.
+func (msgs Messages) KeyUnsupportedType(type_ string) string {
+	return Catalog.Format(msgs.locale, "keyUnsupportedType", map[string]any{"type": type_})
+}
+
 // KeyEdit says "Edit"
 // in the language the app shows.
 func KeyEdit() string { return In(i18n.Locale()).KeyEdit() }
@@ -7488,6 +7498,116 @@ func KeyPushRight() string { return In(i18n.Locale()).KeyPushRight() }
 // in the language of msgs.
 func (msgs Messages) KeyPushRight() string {
 	return Catalog.Format(msgs.locale, "keyPushRight", nil)
+}
+
+// KeyStreamLastID says "Last ID"
+// in the language the app shows.
+func KeyStreamLastID() string { return In(i18n.Locale()).KeyStreamLastID() }
+
+// KeyStreamLastID says "Last ID"
+// in the language of msgs.
+func (msgs Messages) KeyStreamLastID() string {
+	return Catalog.Format(msgs.locale, "keyStreamLastID", nil)
+}
+
+// KeyStreamMaxDeletedID says "Max deleted ID"
+// in the language the app shows.
+func KeyStreamMaxDeletedID() string { return In(i18n.Locale()).KeyStreamMaxDeletedID() }
+
+// KeyStreamMaxDeletedID says "Max deleted ID"
+// in the language of msgs.
+func (msgs Messages) KeyStreamMaxDeletedID() string {
+	return Catalog.Format(msgs.locale, "keyStreamMaxDeletedID", nil)
+}
+
+// KeyStreamGroups says "Groups"
+// in the language the app shows.
+func KeyStreamGroups() string { return In(i18n.Locale()).KeyStreamGroups() }
+
+// KeyStreamGroups says "Groups"
+// in the language of msgs.
+func (msgs Messages) KeyStreamGroups() string {
+	return Catalog.Format(msgs.locale, "keyStreamGroups", nil)
+}
+
+// KeyStreamAppend says "Append entry"
+// in the language the app shows.
+func KeyStreamAppend() string { return In(i18n.Locale()).KeyStreamAppend() }
+
+// KeyStreamAppend says "Append entry"
+// in the language of msgs.
+func (msgs Messages) KeyStreamAppend() string {
+	return Catalog.Format(msgs.locale, "keyStreamAppend", nil)
+}
+
+// KeyStreamID says "Entry ID"
+// in the language the app shows.
+func KeyStreamID() string { return In(i18n.Locale()).KeyStreamID() }
+
+// KeyStreamID says "Entry ID"
+// in the language of msgs.
+func (msgs Messages) KeyStreamID() string {
+	return Catalog.Format(msgs.locale, "keyStreamID", nil)
+}
+
+// KeyStreamIDPlaceholder says "Blank or * = auto"
+// in the language the app shows.
+func KeyStreamIDPlaceholder() string { return In(i18n.Locale()).KeyStreamIDPlaceholder() }
+
+// KeyStreamIDPlaceholder says "Blank or * = auto"
+// in the language of msgs.
+func (msgs Messages) KeyStreamIDPlaceholder() string {
+	return Catalog.Format(msgs.locale, "keyStreamIDPlaceholder", nil)
+}
+
+// KeyStreamField says "Field"
+// in the language the app shows.
+func KeyStreamField() string { return In(i18n.Locale()).KeyStreamField() }
+
+// KeyStreamField says "Field"
+// in the language of msgs.
+func (msgs Messages) KeyStreamField() string {
+	return Catalog.Format(msgs.locale, "keyStreamField", nil)
+}
+
+// KeyStreamValue says "Value"
+// in the language the app shows.
+func KeyStreamValue() string { return In(i18n.Locale()).KeyStreamValue() }
+
+// KeyStreamValue says "Value"
+// in the language of msgs.
+func (msgs Messages) KeyStreamValue() string {
+	return Catalog.Format(msgs.locale, "keyStreamValue", nil)
+}
+
+// KeyStreamDeleteEntry says "Delete entry"
+// in the language the app shows.
+func KeyStreamDeleteEntry() string { return In(i18n.Locale()).KeyStreamDeleteEntry() }
+
+// KeyStreamDeleteEntry says "Delete entry"
+// in the language of msgs.
+func (msgs Messages) KeyStreamDeleteEntry() string {
+	return Catalog.Format(msgs.locale, "keyStreamDeleteEntry", nil)
+}
+
+// KeyStreamDeleteConfirm says "Delete stream entry {id}?"
+// in the language the app shows.
+func KeyStreamDeleteConfirm(id string) string { return In(i18n.Locale()).KeyStreamDeleteConfirm(id) }
+
+// KeyStreamDeleteConfirm says "Delete stream entry {id}?"
+// in the language of msgs.
+func (msgs Messages) KeyStreamDeleteConfirm(id string) string {
+	return Catalog.Format(msgs.locale, "keyStreamDeleteConfirm", map[string]any{"id": id})
+}
+
+// KeyStreamFieldsRequired says "Add at least one field"
+// in the language the app shows.
+func KeyStreamFieldsRequired() string { return In(i18n.Locale()).KeyStreamFieldsRequired() }
+
+// KeyStreamFieldsRequired says "Add at least one field"
+// in the language of msgs.
+func (msgs Messages) KeyStreamFieldsRequired() string {
+	return Catalog.Format(msgs.locale, "keyStreamFieldsRequired", nil)
 }
 
 // TreeCopyAll says "Copy All"

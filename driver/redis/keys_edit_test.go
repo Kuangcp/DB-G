@@ -196,3 +196,50 @@ func TestEditTTLDeleteRename(t *testing.T) {
 		t.Fatalf("deleted key value = %v", got)
 	}
 }
+
+func TestEditStreamAddDelete(t *testing.T) {
+	s := testSession(t)
+	ctx := context.Background()
+	run(t, s, "XADD stream * f1 v1")
+	kv := readKey(t, s, "stream")
+	if kv.Type != "stream" || kv.Total != 1 {
+		t.Fatalf("initial stream = %+v", kv)
+	}
+
+	// 自动生成 ID 追加一条，字段顺序按 Entries。
+	if err := s.EditKey(ctx, "db0", "stream", engine.KeyEdit{
+		Op: engine.KeyStreamAdd,
+		Entries: []engine.KeyEntry{
+			{Field: "f2", Value: "v2"},
+			{Field: "f3", Value: "v3"},
+		},
+		Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	msgs, err := s.client().XRange(ctx, "stream", "-", "+").Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 2 || msgs[1].Values["f2"] != "v2" || msgs[1].Values["f3"] != "v3" {
+		t.Fatalf("entries = %+v", msgs)
+	}
+
+	// 删除最后一条；指纹过期时提示冲突，强制删除成功。
+	lastID := msgs[len(msgs)-1].ID
+	kv = readKey(t, s, "stream")
+	if err := s.EditKey(ctx, "db0", "stream", engine.KeyEdit{
+		Op: engine.KeyStreamDelete, IDs: []string{lastID}, Expect: "stale",
+	}); !errors.Is(err, engine.ErrKeyChanged) {
+		t.Fatalf("expected key changed, got %v", err)
+	}
+	if err := s.EditKey(ctx, "db0", "stream", engine.KeyEdit{
+		Op: engine.KeyStreamDelete, IDs: []string{lastID}, Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	kv = readKey(t, s, "stream")
+	if kv.Total != 1 || len(kv.Rows) != 1 {
+		t.Fatalf("after delete = %+v", kv)
+	}
+}

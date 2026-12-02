@@ -333,7 +333,11 @@ func keyTypeLabel(typ string) string {
 	case "stream":
 		return locales.KeyTypeStream()
 	}
-	return locales.KeyTypeNone()
+	// 模块类型（RedisJSON/TimeSeries/…）保留原始类型名，不伪装成 none。
+	if typ == "" {
+		return locales.KeyTypeNone()
+	}
+	return typ
 }
 
 func (a *root) reloadKeyspace(p app.ConnProfile, schema string) {

@@ -239,6 +239,38 @@ func applyKeyEdit(ctx context.Context, pipe redis.Pipeliner, typ, key string, ed
 		default:
 			return fmt.Errorf("redis: key is %s, not a collection", typ)
 		}
+	case engine.KeyStreamAdd:
+		if typ != "stream" {
+			return fmt.Errorf("redis: key is %s, not stream", typ)
+		}
+		values := make([]any, 0, len(edit.Entries)*2)
+		for _, e := range edit.Entries {
+			if e.Field == "" {
+				continue
+			}
+			values = append(values, e.Field, e.Value)
+		}
+		if len(values) == 0 {
+			return errors.New("redis: stream entry needs at least one field")
+		}
+		id := edit.ID
+		if id == "" {
+			id = "*"
+		}
+		pipe.XAdd(ctx, &redis.XAddArgs{Stream: key, ID: id, Values: values})
+	case engine.KeyStreamDelete:
+		if typ != "stream" {
+			return fmt.Errorf("redis: key is %s, not stream", typ)
+		}
+		ids := make([]string, 0, len(edit.IDs))
+		for _, id := range edit.IDs {
+			if id != "" {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) > 0 {
+			pipe.XDel(ctx, key, ids...)
+		}
 	case engine.KeyExpire:
 		if edit.TTL > 0 {
 			pipe.PExpire(ctx, key, edit.TTL)

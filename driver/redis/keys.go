@@ -294,6 +294,11 @@ func (s *session) ReadKey(ctx context.Context, database, key, cursor, after stri
 		if err != nil {
 			return nil, err
 		}
+		if info, err := client.XInfoStream(ctx, key).Result(); err == nil && info != nil {
+			kv.StreamLastID = info.LastGeneratedID
+			kv.StreamMaxDeletedID = info.MaxDeletedEntryID
+			kv.StreamGroups = info.Groups
+		}
 		start := "-"
 		if after != "" {
 			start = "(" + after
@@ -317,7 +322,11 @@ func (s *session) ReadKey(ctx context.Context, database, key, cursor, after stri
 		}
 		kv.Done = len(msgs) < limit
 	default:
-		return nil, fmt.Errorf("redis: unsupported key type %q", typ)
+		// 模块类型（RedisJSON/TimeSeries/…）或旧版本不认识的类型：保留原始类型名，
+		// 交给 UI 显示“暂不支持”，不要整页报错。
+		kv.Unsupported = true
+		kv.Done = true
+		return kv, nil
 	}
 	if fp, err := keyFingerprint(ctx, client, key); err == nil {
 		kv.Fingerprint = fp
