@@ -7300,6 +7300,16 @@ func (msgs Messages) KeyTypeNone() string {
 	return Catalog.Format(msgs.locale, "keyTypeNone", nil)
 }
 
+// KeyBinaryFieldsLocked says "Binary fields are shown escaped and cannot be edited"
+// in the language the app shows.
+func KeyBinaryFieldsLocked() string { return In(i18n.Locale()).KeyBinaryFieldsLocked() }
+
+// KeyBinaryFieldsLocked says "Binary fields are shown escaped and cannot be edited"
+// in the language of msgs.
+func (msgs Messages) KeyBinaryFieldsLocked() string {
+	return Catalog.Format(msgs.locale, "keyBinaryFieldsLocked", nil)
+}
+
 // KeyBinaryReadOnly says "Binary value is shown escaped; editing is disabled"
 // in the language the app shows.
 func KeyBinaryReadOnly() string { return In(i18n.Locale()).KeyBinaryReadOnly() }

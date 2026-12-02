@@ -25,6 +25,9 @@ type keyEditRow struct {
 	origScore string
 	deleted   bool
 	isNew     bool
+	// 字段/成员或值含不可显示字节：只读展示转义文本，不提供 TextInput。
+	fieldBinary bool
+	valueBinary bool
 }
 
 type keyEditState struct {
@@ -91,6 +94,18 @@ func (a *root) keyBeginEdit(t *keyTab) {
 	t.edit = st
 	t.err = ""
 	t.conflict = false
+	for i := range st.rows {
+		r := &st.rows[i]
+		switch t.value.Type {
+		case "hash":
+			r.fieldBinary = !isTextBytes([]byte(r.field))
+			r.valueBinary = !isTextBytes([]byte(r.value))
+		case "set", "zset":
+			r.fieldBinary = !isTextBytes([]byte(r.field))
+		case "list":
+			r.valueBinary = !isTextBytes([]byte(r.value))
+		}
+	}
 }
 
 func keyColumn(kv *engine.KeyValue, name string) int {
@@ -107,6 +122,44 @@ func keyCellString(row []any, i int) string {
 		return ""
 	}
 	return fmt.Sprint(row[i])
+}
+
+// keyValueHasBinary 报告集合类键里是否有不可直接编辑的字段/成员/值。
+func keyValueHasBinary(kv *engine.KeyValue) bool {
+	if kv == nil {
+		return false
+	}
+	check := func(row []any, i int) bool {
+		if i < 0 || i >= len(row) {
+			return false
+		}
+		s, ok := row[i].(string)
+		return ok && !isTextBytes([]byte(s))
+	}
+	switch kv.Type {
+	case "hash":
+		fi, vi := keyColumn(kv, "field"), keyColumn(kv, "value")
+		for _, r := range kv.Rows {
+			if check(r, fi) || check(r, vi) {
+				return true
+			}
+		}
+	case "set", "zset":
+		mi := keyColumn(kv, "member")
+		for _, r := range kv.Rows {
+			if check(r, mi) {
+				return true
+			}
+		}
+	case "list":
+		vi := keyColumn(kv, "value")
+		for _, r := range kv.Rows {
+			if check(r, vi) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func cellInt(row []any, i int) int64 {
@@ -639,21 +692,35 @@ func (a *root) keyEditTable(c *ui.Context, t *keyTab) {
 		switch typ {
 		case "hash":
 			if col == 0 {
-				ui.TextInput(c, &r.field).Fill().Disabled(r.deleted)
+				if r.fieldBinary {
+					ui.Text(c, escapeControlChars(r.field)).SingleLine()
+				} else {
+					ui.TextInput(c, &r.field).Fill().Disabled(r.deleted)
+				}
+			} else if r.valueBinary {
+				ui.Text(c, escapeControlChars(r.value)).SingleLine()
 			} else {
 				ui.TextInput(c, &r.value).Fill().Disabled(r.deleted)
 			}
 		case "set":
-			ui.TextInput(c, &r.field).Fill().Disabled(r.deleted)
+			if r.fieldBinary {
+				ui.Text(c, escapeControlChars(r.field)).SingleLine()
+			} else {
+				ui.TextInput(c, &r.field).Fill().Disabled(r.deleted)
+			}
 		case "zset":
 			if col == 0 {
 				ui.TextInput(c, &r.score).Fill().Disabled(r.deleted)
+			} else if r.fieldBinary {
+				ui.Text(c, escapeControlChars(r.field)).SingleLine()
 			} else {
 				ui.TextInput(c, &r.field).Fill().Disabled(r.deleted)
 			}
 		case "list":
 			if col == 0 {
 				ui.Text(c, strconv.FormatInt(r.index, 10)).TextColor(th.TextMuted)
+			} else if r.valueBinary {
+				ui.Text(c, escapeControlChars(r.value)).SingleLine()
 			} else {
 				ui.TextInput(c, &r.value).Fill()
 			}

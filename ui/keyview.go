@@ -25,17 +25,18 @@ type keyTab struct {
 	db     string
 	key    string
 
-	typ        string
-	value      *engine.KeyValue
-	list       ui.ListState
-	stringView *myeditor.State
-	loading    bool
-	err        string
-	seq        uint64
-	offset     int
-	pageSize   int
-	full       bool // 本次读取是否要求完整 string 值
-	binary     bool // string 值不是可显示文本：已转义展示且禁止编辑
+	typ          string
+	value        *engine.KeyValue
+	list         ui.ListState
+	stringView   *myeditor.State
+	loading      bool
+	err          string
+	seq          uint64
+	offset       int
+	pageSize     int
+	full         bool // 本次读取是否要求完整 string 值
+	binary       bool // string 值不是可显示文本：已转义展示且禁止编辑
+	binaryFields bool // 集合类键含二进制字段/成员/值：这些单元格只读展示转义文本
 
 	edit       *keyEditState
 	conflict   bool
@@ -269,6 +270,7 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 		t.typ = kv.Type
 		t.offset = offset
 		t.binary = false
+		t.binaryFields = false
 		t.list = ui.ListState{}
 		if kv.Type == "string" {
 			text := ""
@@ -291,6 +293,7 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 				t.stringView.Buffer.Reset(text)
 			}
 		}
+		t.binaryFields = keyValueHasBinary(kv)
 	})
 }
 
@@ -397,6 +400,9 @@ func (a *root) keyPane(c *ui.Context, t *keyTab) {
 				}
 				if t.binary {
 					ui.Text(c, locales.KeyBinaryReadOnly()).FontSize(11).TextColor(th.TextMuted)
+				}
+				if t.binaryFields {
+					ui.Text(c, locales.KeyBinaryFieldsLocked()).FontSize(11).TextColor(th.TextMuted)
 				}
 				if mutable {
 					if t.value.Type == "stream" {
@@ -574,7 +580,7 @@ func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
 		if dataCol < 0 || dataCol >= len(kv.Rows[row]) {
 			return
 		}
-		ui.Text(c, cellTextDisplay(kv.Rows[row][dataCol])).SingleLine()
+		ui.Text(c, escapeControlChars(cellTextDisplay(kv.Rows[row][dataCol]))).SingleLine()
 	}).Grow(1).FillWidth()
 }
 

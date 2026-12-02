@@ -562,3 +562,42 @@ func TestUnsupportedKeyTypeUI(t *testing.T) {
 		t.Fatalf("empty type = %q", keyTypeLabel(""))
 	}
 }
+
+func TestBinaryCollectionFields(t *testing.T) {
+	sess := &fakeKeySession{values: []engine.KeyValue{{
+		Type: "hash", Columns: []string{"field", "value"},
+		Rows:  [][]any{{"ok", "v"}, {"bin", "\xff\x00"}},
+		Total: 2, Done: true, Fingerprint: "fp",
+	}}}
+	a, p := redisTestRoot(t, sess)
+	a.openKeyTab(p, "db0", "h")
+	tb := a.activeKeyTab()
+	if !tb.binaryFields {
+		t.Fatal("binary hash value not detected")
+	}
+	tt := ui.NewTester(rootView(a), 900, 600)
+	tt.Frame()
+	if !tt.HasText("二进制字段以转义形式显示，不能直接修改") {
+		t.Fatalf("binary fields hint missing: %v", tt.Texts())
+	}
+	if !tt.HasText(`\xff\x00`) {
+		t.Fatalf("binary value not escaped in table: %v", tt.Texts())
+	}
+
+	a.keyBeginEdit(tb)
+	if tb.edit == nil {
+		t.Fatal("collections with binary fields must stay editable")
+	}
+	if tb.edit.rows[0].valueBinary || !tb.edit.rows[1].valueBinary {
+		t.Fatalf("row binary flags = %+v", tb.edit.rows)
+	}
+	tb.edit.rows[0].value = "v2"
+	a.keySave(tb, false)
+	if len(sess.mutated) != 1 || len(sess.mutated[0].Entries) != 1 {
+		t.Fatalf("mutated = %+v", sess.mutated)
+	}
+	e := sess.mutated[0].Entries[0]
+	if e.Field != "ok" || e.Value != "v2" {
+		t.Fatalf("entry = %+v", e)
+	}
+}
