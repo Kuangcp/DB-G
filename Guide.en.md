@@ -248,6 +248,25 @@ version (read asynchronously after connecting), data-source tags, and the last r
   page and `Ctrl+Q` switches to DDL.
 - Deleting a connection or a sync refresh closes the corresponding table view tabs.
 
+### 5.3 Data-source monitor
+
+- Right-click a data source in the sidebar and choose **Monitor** to open a transient tab (not persisted,
+  one per connection; opening it again only activates the existing tab).
+- **Overview**: server identity/version, connections, running sessions, QPS/TPS, traffic, cache hit,
+  CPU/memory when the data source exposes them, uptime; trends over the last 60 samples; a collapsible,
+  searchable raw-status table.
+- Refresh interval: off / 1 / 2 / 5 / 10 seconds, default 5s. Polling stops while the tab is hidden;
+  failures back off at 3/6/12/30 seconds and a manual refresh resets it.
+- **Processes**: search by PID/user/database/state/wait/SQL, sort by column, show only running sessions
+  (or all sessions), inspect the full SQL, or **Kill selected query** after confirmation (the connection
+  stays open).
+- Support matrix: full monitoring for PostgreSQL / MySQL / ClickHouse; rqlite shows `/status` node and
+  runtime information; SQLite shows file size, pages and `journal_mode`.
+- PostgreSQL/MySQL CPU and PostgreSQL memory have no reliable SQL source and display “not supported”;
+  MySQL memory depends on `sys.memory_global_total` or `performance_schema`.
+- The monitor uses its own connection, separate from console sessions; deleting a connection, changing
+  its target, syncing, or disconnecting closes the monitor.
+
 ## 6. Data writes
 
 - Result editing requires all of: a **single table**, the **primary key present in the result columns**, and

@@ -183,6 +183,9 @@ func (a *root) closeViewersOf(connID string) {
 		if t := a.dbByID(id); t != nil && t.connID == connID {
 			a.closeDBTab(id)
 		}
+		if t := a.monitorByID(id); t != nil && t.connID == connID {
+			a.closeMonitorTabID(id)
+		}
 	}
 }
 

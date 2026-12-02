@@ -79,6 +79,7 @@ func (a *root) cleanupRemovedConn(id string, recs []app.ConsoleRecord) {
 	a.forgetAIRelations(id)
 	a.forgetConnMeta(id)
 	a.closeViewersOf(id)
+	a.closeMonitorsOf(id)
 	a.closeSession(id, "connection removed")
 	if a.connErrOf(id) != "" {
 		delete(a.session.Err, id)

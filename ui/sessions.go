@@ -639,6 +639,7 @@ func (a *root) disconnectConn(p app.ConnProfile) {
 		return
 	}
 	a.cancelConnRuns(p.ID)
+	a.closeMonitorsOf(p.ID)
 	a.closeSession(p.ID, "user disconnect")
 	delete(a.session.Err, p.ID)
 	if a.session.Catalog != nil {

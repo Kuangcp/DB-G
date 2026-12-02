@@ -592,6 +592,12 @@ func (a *root) connRow(c *ui.Context, p app.ConnProfile, depth int, idx *connTre
 	})
 	// 编辑 / 刷新元数据 / 复制 / 删除都是低频且易误触的操作：放右键菜单，不占行内位置。
 	row.ContextMenu(func(menu *ui.Menu) {
+		if meta, ok := engine.Meta(p.Kind); ok && meta.Monitor {
+			if menu.Item(locales.MonitorMenuOpen()).Chosen() {
+				a.openMonitorTab(p)
+			}
+			menu.Separator()
+		}
 		if menu.Item(locales.ConnRefreshMeta()).Chosen() {
 			a.refreshConnMeta(p.ID)
 		}
@@ -1396,6 +1402,7 @@ func (a *root) saveConnForm() {
 		err = a.store.Update(p)
 		if err == nil && had && app.MetaFingerprint(old) != app.MetaFingerprint(p) {
 			// 目标库变了：关掉旧会话，旧元数据缓存与内存树都不再适用。
+			a.closeMonitorsOf(p.ID)
 			a.closeSession(p.ID, "connection changed")
 			if a.session.Catalog != nil {
 				a.session.Catalog.invalidate(p.ID)

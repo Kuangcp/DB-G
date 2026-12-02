@@ -110,6 +110,12 @@ func (a *root) consoleTabs(c *ui.Context) {
 					btn.ScrollIntoView()
 				}
 				first = false
+			case *monitorTab:
+				btn := a.monitorTabButton(c, t, first)
+				if reveal && key == "m:"+t.tempID() {
+					btn.ScrollIntoView()
+				}
+				first = false
 			}
 		}
 	})
@@ -124,6 +130,8 @@ func (a *root) activeTabReveal() (string, bool) {
 	}
 	key := ""
 	switch {
+	case a.activeMonitorTab() != nil:
+		key = "m:" + activeTemp
 	case a.activeViewerTab() != nil:
 		key = "v:" + activeTemp
 	case a.activeKeyTab() != nil:
@@ -187,6 +195,49 @@ func (a *root) viewerTabMenu(btn ui.Element, t *viewerTab) {
 			a.closeViewerTab(t.id)
 		}
 	})
+}
+
+// monitorTabButton 渲染一个数据源监控标签。
+func (a *root) monitorTabButton(c *ui.Context, t *monitorTab, first bool) ui.Element {
+	th := c.Theme()
+	size := a.tabFontSize()
+	height := a.tabContentHeight(c)
+	active := a.tabs.ActiveTemp == t.tempID()
+	btn := ui.ButtonBase(c).Label(locales.MonitorTabTooltip(t.name)).Gap(5).Height(height).Padding(2, 9)
+	if !first {
+		btn.BorderWidth(0, 0, 0, 1).BorderColor(th.Border)
+	}
+	if active {
+		btn.Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, th.Accent, 0)
+		})
+	} else if btn.Hovered() {
+		btn.Background(th.SurfaceHover)
+	}
+	btn.Children(func() {
+		ui.Icon(c, iconActivity).FontSize(size).TextColor(th.TextMuted)
+		title := ui.Text(c, locales.MonitorTabTitle()).FontSize(size).SingleLine()
+		if active {
+			title.Bold()
+		}
+		sub := max(float32(10), size-2)
+		ui.Text(c, "/").FontSize(sub).TextColor(th.TextMuted)
+		nameColor := th.TextMuted
+		if active {
+			nameColor = th.Text
+		}
+		ui.Text(c, t.name).FontSize(sub).TextColor(nameColor).SingleLine()
+	})
+	btn.Tooltip(locales.MonitorTabTooltip(t.name))
+	if btn.Clicked() {
+		a.deferActivateMonitor(t.connID)
+	}
+	btn.ContextMenu(func(menu *ui.Menu) {
+		if menu.Item(locales.TabMenuClose()).Chosen() {
+			a.closeMonitorTab(t.connID)
+		}
+	})
+	return btn
 }
 
 // tabsRow 是标题栏下的控制台标签行（标签之间用竖线分隔）。最左侧是标签设置，
@@ -434,6 +485,16 @@ func (a *root) tabPanelTabs(c *ui.Context, collapsed bool) {
 				row.ScrollIntoView()
 			}
 			shown++
+		case *monitorTab:
+			label := locales.MonitorTabTitle() + " · " + t.name
+			if !tabMatchesFilter(filter, label) {
+				continue
+			}
+			row := a.tabPanelMonitorRow(c, t, collapsed)
+			if reveal && key == "m:"+t.tempID() {
+				row.ScrollIntoView()
+			}
+			shown++
 		}
 	}
 	if shown > 0 {
@@ -545,6 +606,37 @@ func (a *root) tabPanelViewerRow(c *ui.Context, t *viewerTab, collapsed bool) ui
 		a.deferActivateViewer(t.id)
 	}
 	a.viewerTabMenu(row, t)
+	return row
+}
+
+// tabPanelMonitorRow 渲染面板里的监控标签行。
+func (a *root) tabPanelMonitorRow(c *ui.Context, t *monitorTab, collapsed bool) ui.Element {
+	th := c.Theme()
+	active := a.tabs.ActiveTemp == t.tempID()
+	label := locales.MonitorTabTitle() + " · " + t.name
+	row := a.tabPanelRowFrame(c, label, collapsed, active)
+	row.Tooltip(locales.MonitorTabTooltip(t.name))
+	row.Children(func() {
+		ui.Icon(c, iconActivity).FontSize(15).TextColor(th.TextMuted)
+		if collapsed {
+			return
+		}
+		title := ui.Text(c, locales.MonitorTabTitle()).FontSize(a.tabFontSize()).SingleLine()
+		if active {
+			title.Bold()
+		}
+		sub := max(float32(10), a.tabFontSize()-2)
+		ui.Text(c, "/").FontSize(sub).TextColor(th.TextMuted)
+		ui.Text(c, t.name).FontSize(sub).TextColor(th.TextMuted).SingleLine()
+	})
+	if row.Clicked() {
+		a.deferActivateMonitor(t.connID)
+	}
+	row.ContextMenu(func(menu *ui.Menu) {
+		if menu.Item(locales.TabMenuClose()).Chosen() {
+			a.closeMonitorTab(t.connID)
+		}
+	})
 	return row
 }
 
@@ -845,6 +937,14 @@ func (a *root) switchToRecentConsole() {
 		if key == current {
 			continue
 		}
+		if id, ok := strings.CutPrefix(key, "mon:"); ok {
+			if t := a.monitorByID(id); t != nil {
+				connID := t.connID
+				a.deferUI(func() { a.activateMonitor(connID) })
+				return
+			}
+			continue
+		}
 		if id, ok := strings.CutPrefix(key, "vw:"); ok {
 			if a.viewerByID(id) != nil {
 				a.deferActivateViewer(id)
@@ -861,6 +961,9 @@ func (a *root) switchToRecentConsole() {
 
 // activeTabKey 返回当前标签在最近使用序列里的键。
 func (a *root) activeTabKey() string {
+	if t := a.activeMonitorTab(); t != nil {
+		return "mon:" + t.tempID()
+	}
 	if a.viewerActive() {
 		return viewerRuntimeID(a.tabs.ActiveTemp)
 	}

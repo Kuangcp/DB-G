@@ -719,7 +719,7 @@ Commit: `feat: 添加 rqlite 与 SQLite 降级监控面板`
   func (a *root) activeTabKind() tabKind // 本任务里 monitor 分支先返回 tabConsole
   ```
 
-- [ ] **Step 1: 写测试**
+- [x] **Step 1: 写测试**
 
 ```go
 func TestActiveTabKindConsoleByDefault(t *testing.T) {
@@ -730,7 +730,7 @@ func TestActiveTabKindConsoleByDefault(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 实现**
+- [x] **Step 2: 实现**
 
 - 在 `ui/consolestate.go` 加类型与函数；`tabMonitor` 常量先保留，等 Task 7 使用。
 - 搜索并替换「控制台专属动作」判断：
@@ -743,12 +743,12 @@ func TestActiveTabKindConsoleByDefault(t *testing.T) {
   `gridSession` / `gridRuntime` / `viewerPane` 等**表视图专用**逻辑保持 `viewerActive()`。
 - 不改任何用户可见行为；现有 UI 测试必须原样通过。
 
-- [ ] **Step 3: 跑 UI 测试**
+- [x] **Step 3: 跑 UI 测试**
 
 Run: `CGO_ENABLED=0 go1.27 test ./ui -run 'TestTab|TestShortcut|TestActiveTabKind' -v`
 Expected: PASS；随后 `make ci`。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 Commit: `ui: 收敛活动标签种类判断`
 
@@ -791,7 +791,7 @@ Commit: `ui: 收敛活动标签种类判断`
   func (a *root) monitorPane(c *ui.Context) // 本任务占位
   ```
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 `ui/monitor_test.go`（用 `newConsoleRoot` + `seedConsoleConn`；不需要真实连接）：
 
@@ -849,12 +849,12 @@ func TestCleanupRemovedConnClosesMonitor(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 运行测试，确认失败**
+- [x] **Step 2: 运行测试，确认失败**
 
 Run: `CGO_ENABLED=0 go1.27 test ./ui -run 'TestMonitorMenuOpensTab|TestOpenMonitorTab|TestCloseActiveMonitor|TestCleanupRemovedConnClosesMonitor' -v`
 Expected: 编译失败，`openMonitorTab` 未定义。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 - `consolestate.go` 加字段；`root.go` 初始化 `MonitorTabs: map[string]*monitorTab{}`。
 - `newMonitorTab(p)` 保存 `connID / name / profile`；`openMonitorTab` 先检查
@@ -878,12 +878,12 @@ Expected: 编译失败，`openMonitorTab` 未定义。
 - 快捷键：`activeTabKind() != tabConsole` 时不执行控制台动作；监控内 `Ctrl+Enter` 必须不消费给编辑器/结果区。
 - `monitorPane` 本任务先显示空态（临时复用 `locales.ViewerLoading()`），并放一个刷新按钮占位；Task 8 替换为真实仪表盘。
 
-- [ ] **Step 4: 运行测试**
+- [x] **Step 4: 运行测试**
 
 Run: `CGO_ENABLED=0 go1.27 test ./ui -run 'TestMonitorMenuOpensTab|TestOpenMonitorTab|TestCloseActiveMonitor|TestCleanupRemovedConnClosesMonitor|TestActiveTabKind' -v`
 Expected: PASS。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 Commit: `ui: 添加监控标签类型与入口`
 
@@ -944,7 +944,7 @@ Commit: `ui: 添加监控标签类型与入口`
   list ui.ListState
   ```
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```go
 type fakeMonitorSession struct {
@@ -1030,7 +1030,7 @@ func TestMonitorIntervalOffStopsScheduling(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 实现**
+- [x] **Step 2: 实现**
 
 - `monitor_metrics.go`：
   - `monitorSampleFromSnapshot`：把 `Extra` 的 `Value` 按 `Key` 存入 `Values`，再加
@@ -1072,12 +1072,12 @@ func TestMonitorIntervalOffStopsScheduling(t *testing.T) {
     ```
     标签不可见时 `monitorPane` 不渲染，因此不排帧。
 
-- [ ] **Step 3: 运行测试**
+- [x] **Step 3: 运行测试**
 
 Run: `CGO_ENABLED=0 go1.27 test ./ui -run 'TestMonitorRate|TestMonitorBackoff|TestMonitorPane|TestMonitorIntervalOff' -v`
 Expected: PASS。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 Commit: `ui: 接入监控快照、速率与可配置轮询`
 
@@ -1102,7 +1102,7 @@ Commit: `ui: 接入监控快照、速率与可配置轮询`
   func monitorSeriesRate(samples []monitorSample, key string) []float64
   ```
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```go
 func TestMonitorChartDegradesWithFewSamples(t *testing.T) {
@@ -1139,7 +1139,7 @@ func TestMonitorChartWithSamplesDoesNotPanic(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 实现**
+- [x] **Step 2: 实现**
 
 - 用 `github.com/egoist/mygo/ui/chart`：`chart.Plot` + `chart.NewLinear`/`chart.NewTime` + `chart.Line`
   （在 `Draw` 里用 `chart.X/Y` 把样本映射到 plot 区域）。
@@ -1151,12 +1151,12 @@ func TestMonitorChartWithSamplesDoesNotPanic(t *testing.T) {
 - 少于 2 个样本：显示 `monitorChartCollecting`，不调用绘图。
 - 图表只在 `t.samples` 变化后重建；每帧最多 4 张，高度固定，避免页面跳动。
 
-- [ ] **Step 3: 运行测试**
+- [x] **Step 3: 运行测试**
 
 Run: `CGO_ENABLED=0 go1.27 test ./ui -run 'TestMonitorChart' -v`
 Expected: PASS。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 Commit: `ui: 添加监控趋势图`
 
@@ -1195,7 +1195,7 @@ Commit: `ui: 添加监控趋势图`
   - `Own` 行弱化 + 「本客户端」标记；
   - SQL 单行截断，点击/右键「查看完整 SQL」打开只读弹窗并支持复制。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```go
 type fakeKiller struct {
@@ -1248,7 +1248,7 @@ func TestMonitorProcessFilter(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 实现**
+- [x] **Step 2: 实现**
 
 - 查询表选中行：工具条「终止选中查询」按钮，`t.sel` 指向行；`Killable=false` 或 `ID==""` 时禁用。
 - 行右键菜单「终止查询」调用 `requestMonitorKill`。
@@ -1263,12 +1263,12 @@ func TestMonitorProcessFilter(t *testing.T) {
 - `monitorPane` 末尾调用 `monitorKillModal(c)` / `monitorSQLModal(c)`；刷新后按 `ID` 重新定位/清空选中行。
 - 批量取消/终止会话：v1 不做。
 
-- [ ] **Step 3: 运行测试**
+- [x] **Step 3: 运行测试**
 
 Run: `CGO_ENABLED=0 go1.27 test ./ui -run 'TestMonitorKill|TestMonitorProcessFilter' -v`
 Expected: PASS。
 
-- [ ] **Step 4: 提交**
+- [x] **Step 4: 提交**
 
 Commit: `ui: 添加监控查询终止与进程表交互`
 
@@ -1282,7 +1282,7 @@ Commit: `ui: 添加监控查询终止与进程表交互`
 - Modify: `Roadmap.md`（状态）
 - Verify: `locales/en.json` / `locales/zh-Hans.json` / `locales/catalog_gen.go`
 
-- [ ] **Step 1: 文案审计**
+- [x] **Step 1: 文案审计**
 
 ```bash
 grep -o '"monitor[A-Za-z]*"' locales/en.json | sort -u
@@ -1291,14 +1291,14 @@ grep -o '"monitor[A-Za-z]*"' locales/zh-Hans.json | sort -u
 
 两边 key 必须一致；`Metric.Key` 已知项（`qps` / `tps` / `cache_hit` / `transactions` / `deadlocks` 等）在 UI 里有映射，未知项回退 `Metric.Label`。
 
-- [ ] **Step 2: 文档**
+- [x] **Step 2: 文档**
 
 - `Readme.md` / `Readme.en.md`：功能概览加一条「数据源监控仪表盘」；
 - `Guide.md` / `Guide.en.md`：入口、支持矩阵、速率/趋势/原始状态、刷新间隔与退避、
   PG/MySQL CPU/内存限制、进程筛选与 Kill 语义/权限；
 - `Roadmap.md`：加一行「数据源监控仪表盘」状态「已实现」或「进行中」（按实际）。
 
-- [ ] **Step 3: 全量验证**
+- [x] **Step 3: 全量验证**
 
 ```bash
 make ci
@@ -1325,7 +1325,7 @@ DB_G_CK_HOST=… CGO_ENABLED=0 go1.27 test ./driver/clickhouse -run TestMonitorI
 8. 删除连接 / 修改目标 / 同步刷新 → 监控标签关闭、连接释放；
 9. 失败退避：断开网络/停库后观察请求间隔增长，恢复后手动刷新重置。
 
-- [ ] **Step 5: 提交**
+- [x] **Step 5: 提交**
 
 Commit: `docs: 补充数据源监控仪表盘说明`
 

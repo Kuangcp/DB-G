@@ -122,6 +122,10 @@ func (a *root) closeKeyTab(id string) {
 
 // closeTempTab 关闭任意临时标签（表视图/键查看器）。
 func (a *root) closeTempTab(id string) {
+	if a.monitorByID(id) != nil {
+		a.closeMonitorTabID(id)
+		return
+	}
 	if a.viewerByID(id) != nil {
 		a.closeViewerTab(id)
 		return
@@ -138,7 +142,7 @@ func (a *root) leaveTemp() {
 		a.leaveViewer()
 		return
 	}
-	if a.activeDBTab() != nil || a.activeKeyTab() != nil {
+	if a.activeDBTab() != nil || a.activeKeyTab() != nil || a.activeMonitorTab() != nil {
 		a.closeActiveTemp()
 	}
 }

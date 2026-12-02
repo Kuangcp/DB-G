@@ -170,6 +170,17 @@ func (a *root) paletteConsoles() []paletteItem {
 			run:   func() { a.deferActivateViewer(run) },
 		})
 	}
+	for _, id := range a.tabs.TempOrder {
+		t := a.monitorByID(id)
+		if t == nil {
+			continue
+		}
+		run := t.connID
+		items = append(items, paletteItem{
+			label: locales.MonitorTabTitle() + " · " + t.name,
+			run:   func() { a.deferActivateMonitor(run) },
+		})
+	}
 	return items
 }
 
