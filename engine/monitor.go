@@ -95,3 +95,28 @@ type MonitorSnapshot struct {
 	// QueriesTruncated 表示服务端还有更多会话，只返回了前 N 条。
 	QueriesTruncated bool
 }
+
+// InfoSection 是 INFO 类命令的一个分节，保持服务端返回顺序。
+type InfoSection struct {
+	Name   string
+	Values []RawValue
+}
+
+// KeyspaceStat 是按 key 空间统计的一个数据库。
+type KeyspaceStat struct {
+	Database string
+	Keys     int64
+	Expires  int64
+	AvgTTL   time.Duration
+}
+
+// MonitorDetail 是监控页的补充明细（Redis 的服务信息、键空间与 INFO 分节）。
+type MonitorDetail struct {
+	Info      []InfoSection
+	Keyspaces []KeyspaceStat
+}
+
+// MonitorDetailer 是可选能力接口：监控标签在快照之外再取一份明细。
+type MonitorDetailer interface {
+	MonitorDetail(ctx context.Context) (*MonitorDetail, error)
+}

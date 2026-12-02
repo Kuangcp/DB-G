@@ -58,6 +58,14 @@ type monitorTab struct {
 	sqlOpen    bool
 	sqlTitle   string
 	sqlText    string
+
+	// Redis 专用明细。
+	detail       *engine.MonitorDetail
+	detailErr    string
+	serverList   ui.ListState
+	keyspaceList ui.ListState
+	infoList     ui.ListState
+	infoFilter   string
 }
 
 func monitorTabID(connID string) string { return "mon|" + connID }
@@ -253,14 +261,20 @@ func (a *root) refreshMonitor(t *monitorTab) {
 	t.loading = true
 	t.seq++
 	seq := t.seq
+	detailer, _ := t.session.(engine.MonitorDetailer)
 	var (
-		snap *engine.MonitorSnapshot
-		err  error
+		snap      *engine.MonitorSnapshot
+		detail    *engine.MonitorDetail
+		detailErr error
+		err       error
 	)
 	a.runBackground(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		snap, err = mon.MonitorSnapshot(ctx)
+		if err == nil && detailer != nil {
+			detail, detailErr = detailer.MonitorDetail(ctx)
+		}
 	}, func() {
 		if a.monitorByID(monitorTabID(t.connID)) != t || t.seq != seq {
 			return
@@ -277,6 +291,11 @@ func (a *root) refreshMonitor(t *monitorTab) {
 		t.err = ""
 		t.failures = 0
 		t.snap = snap
+		t.detail = detail
+		t.detailErr = ""
+		if detailErr != nil {
+			t.detailErr = app.ErrorText(detailErr)
+		}
 		t.samples = append(t.samples, monitorSampleFromSnapshot(snap))
 		if len(t.samples) > monitorSampleLimit {
 			t.samples = t.samples[len(t.samples)-monitorSampleLimit:]
@@ -332,6 +351,10 @@ func (a *root) monitorPane(c *ui.Context) {
 					a.startMonitorRefresh(t)
 				}
 			})
+		}
+		if t.profile.Kind == "redis" {
+			a.monitorOverview(c, t)
+			return
 		}
 		if ui.Segmented(c, (*int)(&t.page), locales.MonitorOverview(), locales.MonitorProcesses()).Changed() {
 			// 切换分段只改本地状态。
@@ -398,7 +421,11 @@ func (a *root) monitorOverview(c *ui.Context, t *monitorTab) {
 		ui.Column(c).FillWidth().Gap(8).Children(func() {
 			a.monitorCards(c, t)
 			a.monitorCharts(c, t)
-			a.monitorRawStatus(c, t)
+			if t.profile.Kind == "redis" {
+				a.monitorRedisPanels(c, t)
+			} else {
+				a.monitorRawStatus(c, t)
+			}
 			if len(t.snap.Warnings) > 0 {
 				warn := strings.Join(t.snap.Warnings, "; ")
 				ui.Text(c, locales.MonitorWarnings()+": "+warn).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Tooltip(warn)
@@ -439,7 +466,9 @@ func (a *root) monitorCards(c *ui.Context, t *monitorTab) {
 			value = fmt.Sprintf("%d / %d", snap.Connections.Total, snap.Connections.Max)
 		}
 		add(locales.MonitorConnections(), value, "")
-		add(locales.MonitorRunningQueries(), fmt.Sprintf("%d", snap.Connections.Active), "")
+		if t.profile.Kind != "redis" {
+			add(locales.MonitorRunningQueries(), fmt.Sprintf("%d", snap.Connections.Active), "")
+		}
 	}
 	if snap.CPU == nil {
 		add(locales.MonitorCPU(), "—", locales.MonitorUnsupported())

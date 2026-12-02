@@ -89,8 +89,10 @@ func TestActivateConsoleLeavesMonitor(t *testing.T) {
 }
 
 type fakeMonitorSession struct {
-	snap *engine.MonitorSnapshot
-	err  error
+	snap      *engine.MonitorSnapshot
+	err       error
+	detail    *engine.MonitorDetail
+	detailErr error
 }
 
 func (s *fakeMonitorSession) Open(context.Context) error { return nil }
@@ -101,6 +103,10 @@ func (s *fakeMonitorSession) RunStatement(context.Context, string) (*engine.Quer
 }
 func (s *fakeMonitorSession) MonitorSnapshot(context.Context) (*engine.MonitorSnapshot, error) {
 	return s.snap, s.err
+}
+
+func (s *fakeMonitorSession) MonitorDetail(context.Context) (*engine.MonitorDetail, error) {
+	return s.detail, s.detailErr
 }
 
 func TestMonitorRateAndReset(t *testing.T) {
@@ -312,5 +318,47 @@ func TestMonitorChartSpecsKindSpecific(t *testing.T) {
 	}
 	if specs[2].Title != "命令" {
 		t.Fatalf("mysql extra chart = %+v", specs[2].Title)
+	}
+}
+
+func TestRedisMonitorPanels(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := app.ConnProfile{Name: "R", Kind: "redis", Host: "127.0.0.1", Port: 6379, Protocol: "standalone"}
+	added, err := a.store.AddProfile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tb := a.newMonitorTab(added)
+	tb.interval = 0
+	tb.session = &fakeMonitorSession{}
+	uptime := time.Hour
+	tb.snap = &engine.MonitorSnapshot{
+		CapturedAt: time.Now(), Version: "7.2.0", Uptime: &uptime,
+		Connections: &engine.ConnStat{Total: 3, Max: 100},
+		Memory:      &engine.MemStat{Used: 2048},
+	}
+	tb.detail = &engine.MonitorDetail{
+		Info: []engine.InfoSection{
+			{Name: "Server", Values: []engine.RawValue{
+				{Name: "redis_version", Value: "7.2.0"},
+				{Name: "os", Value: "Linux"},
+			}},
+			{Name: "Clients", Values: []engine.RawValue{
+				{Name: "connected_clients", Value: "3"},
+			}},
+		},
+		Keyspaces: []engine.KeyspaceStat{{Database: "db0", Keys: 3, Expires: 1, AvgTTL: time.Second}},
+	}
+	id := monitorTabID(added.ID)
+	a.tabs.TempTabs[id] = tb
+	a.tabs.TempOrder = append(a.tabs.TempOrder, id)
+	a.tabs.ActiveTemp = id
+
+	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt.Frame()
+	for _, want := range []string{"服务信息", "redis_version", "7.2.0", "键空间统计", "db0", "Redis INFO", "connected_clients"} {
+		if !tt.HasText(want) {
+			t.Fatalf("%q missing: %v", want, tt.Texts())
+		}
 	}
 }

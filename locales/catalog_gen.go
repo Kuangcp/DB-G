@@ -534,6 +534,126 @@ func (msgs Messages) MonitorWarnings() string {
 	return Catalog.Format(msgs.locale, "monitorWarnings", nil)
 }
 
+// MonitorRedisServer says "Server info"
+// in the language the app shows.
+func MonitorRedisServer() string { return In(i18n.Locale()).MonitorRedisServer() }
+
+// MonitorRedisServer says "Server info"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisServer() string {
+	return Catalog.Format(msgs.locale, "monitorRedisServer", nil)
+}
+
+// MonitorRedisKeyspace says "Keyspace"
+// in the language the app shows.
+func MonitorRedisKeyspace() string { return In(i18n.Locale()).MonitorRedisKeyspace() }
+
+// MonitorRedisKeyspace says "Keyspace"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisKeyspace() string {
+	return Catalog.Format(msgs.locale, "monitorRedisKeyspace", nil)
+}
+
+// MonitorRedisInfo says "Redis INFO"
+// in the language the app shows.
+func MonitorRedisInfo() string { return In(i18n.Locale()).MonitorRedisInfo() }
+
+// MonitorRedisInfo says "Redis INFO"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisInfo() string {
+	return Catalog.Format(msgs.locale, "monitorRedisInfo", nil)
+}
+
+// MonitorRedisName says "Name"
+// in the language the app shows.
+func MonitorRedisName() string { return In(i18n.Locale()).MonitorRedisName() }
+
+// MonitorRedisName says "Name"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisName() string {
+	return Catalog.Format(msgs.locale, "monitorRedisName", nil)
+}
+
+// MonitorRedisValue says "Value"
+// in the language the app shows.
+func MonitorRedisValue() string { return In(i18n.Locale()).MonitorRedisValue() }
+
+// MonitorRedisValue says "Value"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisValue() string {
+	return Catalog.Format(msgs.locale, "monitorRedisValue", nil)
+}
+
+// MonitorRedisSection says "Section"
+// in the language the app shows.
+func MonitorRedisSection() string { return In(i18n.Locale()).MonitorRedisSection() }
+
+// MonitorRedisSection says "Section"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSection() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSection", nil)
+}
+
+// MonitorRedisDB says "DB"
+// in the language the app shows.
+func MonitorRedisDB() string { return In(i18n.Locale()).MonitorRedisDB() }
+
+// MonitorRedisDB says "DB"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisDB() string {
+	return Catalog.Format(msgs.locale, "monitorRedisDB", nil)
+}
+
+// MonitorRedisKeys says "Keys"
+// in the language the app shows.
+func MonitorRedisKeys() string { return In(i18n.Locale()).MonitorRedisKeys() }
+
+// MonitorRedisKeys says "Keys"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisKeys() string {
+	return Catalog.Format(msgs.locale, "monitorRedisKeys", nil)
+}
+
+// MonitorRedisExpires says "Expires"
+// in the language the app shows.
+func MonitorRedisExpires() string { return In(i18n.Locale()).MonitorRedisExpires() }
+
+// MonitorRedisExpires says "Expires"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisExpires() string {
+	return Catalog.Format(msgs.locale, "monitorRedisExpires", nil)
+}
+
+// MonitorRedisAvgTTL says "Avg TTL"
+// in the language the app shows.
+func MonitorRedisAvgTTL() string { return In(i18n.Locale()).MonitorRedisAvgTTL() }
+
+// MonitorRedisAvgTTL says "Avg TTL"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisAvgTTL() string {
+	return Catalog.Format(msgs.locale, "monitorRedisAvgTTL", nil)
+}
+
+// MonitorRedisFilter says "Filter INFO"
+// in the language the app shows.
+func MonitorRedisFilter() string { return In(i18n.Locale()).MonitorRedisFilter() }
+
+// MonitorRedisFilter says "Filter INFO"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisFilter() string {
+	return Catalog.Format(msgs.locale, "monitorRedisFilter", nil)
+}
+
+// MonitorRedisEmpty says "No data"
+// in the language the app shows.
+func MonitorRedisEmpty() string { return In(i18n.Locale()).MonitorRedisEmpty() }
+
+// MonitorRedisEmpty says "No data"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisEmpty() string {
+	return Catalog.Format(msgs.locale, "monitorRedisEmpty", nil)
+}
+
 // MonitorRawStatus says "Raw status"
 // in the language the app shows.
 func MonitorRawStatus() string { return In(i18n.Locale()).MonitorRawStatus() }

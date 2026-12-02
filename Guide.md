@@ -274,6 +274,9 @@
   选中后「查看 SQL」，或「终止选中查询」并在确认弹窗后取消查询（保留连接）。
 - 支持矩阵：PostgreSQL / MySQL / ClickHouse 完整；rqlite 显示 `/status` 节点/运行时信息；
   SQLite 显示文件大小、页数与 `journal_mode`。
+- Redis：概览卡片/趋势图来自 `INFO`（命令速率、连接数、内存、命中率、键总数等），
+  下方按 ARDM 风格展示**服务信息**、**按 DB 的键空间统计**（键数/过期键/平均 TTL）与
+  可搜索的完整 **INFO 分节表**；不提供进程页，Cluster 的 INFO 只反映所连节点。
 - PostgreSQL / MySQL 的 CPU 与 PostgreSQL 的内存没有可靠 SQL 来源，界面显示「该数据源不支持」；
   MySQL 内存依赖 `sys.memory_global_total` 或 `performance_schema`。
 - 监控使用独立连接，不占控制台会话；删除连接、修改目标、同步刷新或主动断开时自动关闭。

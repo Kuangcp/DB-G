@@ -132,12 +132,13 @@ func monitorChartSpecs(t *monitorTab) []monitorChartSpec {
 		for i, s := range samples {
 			total[i], active[i] = float64(s.ConnTotal), float64(s.ConnActive)
 		}
+		series := []monitorSeries{{Name: locales.MonitorConnections(), Values: total}}
+		if t.profile.Kind != "redis" {
+			series = append(series, monitorSeries{Name: locales.MonitorRunningQueries(), Values: active})
+		}
 		add(monitorChartSpec{
-			Title: locales.MonitorChartSessions(),
-			Series: []monitorSeries{
-				{Name: locales.MonitorConnections(), Values: total},
-				{Name: locales.MonitorRunningQueries(), Values: active},
-			},
+			Title:  locales.MonitorChartSessions(),
+			Series: series,
 			Format: formatMonitorCount,
 		})
 	}

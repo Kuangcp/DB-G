@@ -38,6 +38,7 @@ func init() {
 		},
 		Console:       engine.SyntaxCommands,
 		DatabaseIndex: true,
+		Monitor:       true,
 		QuoteIdent:    engine.QuoteIdentFunc("redis"),
 	}, openSession)
 }
