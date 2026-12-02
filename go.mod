@@ -7,7 +7,7 @@ require (
 	// client_protocol_version；ClickHouse 22.3 等老服务器会分别报 UNKNOWN_FUNCTION /
 	// UNKNOWN_SETTING。固定在 v2.36.0（旧 HTTP 实现只查 version()）。
 	github.com/ClickHouse/clickhouse-go/v2 v2.36.0
-	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo v0.11.1
 	github.com/go-sql-driver/mysql v1.10.1
 	github.com/jackc/pgx/v5 v5.12.0
 	// rqlite-go-http 没有版本 tag，按 commit 固定；升级前先跑 driver/rqlite 的集成测试。
