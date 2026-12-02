@@ -117,6 +117,71 @@ func TestMonitorRateAndReset(t *testing.T) {
 	}
 }
 
+func TestMonitorMetricGroup(t *testing.T) {
+	cases := map[string]monitorGroup{
+		"bytes_received":       monitorGroupTraffic,
+		"wal_bytes":            monitorGroupTraffic,
+		"com_select":           monitorGroupStatements,
+		"tup_inserted":         monitorGroupStatements,
+		"slow_queries":         monitorGroupStatements,
+		"innodb_reads":         monitorGroupStorage,
+		"blks_hit":             monitorGroupStorage,
+		"os_memory_used":       monitorGroupStorage,
+		"file_size":            monitorGroupStorage,
+		"something_unexpected": monitorGroupOther,
+	}
+	for key, want := range cases {
+		if got := monitorMetricGroup(key); got != want {
+			t.Errorf("monitorMetricGroup(%q) = %v, want %v", key, got, want)
+		}
+	}
+}
+
+func TestMonitorPaneGroupsMetrics(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	tb.snap = &engine.MonitorSnapshot{
+		CapturedAt:  time.Now(),
+		Connections: &engine.ConnStat{Total: 7, Active: 1, Max: 151},
+		Extra: []engine.Metric{
+			{Key: "bytes_received", Label: "Bytes received", Value: 87.9, Unit: "count"},
+			{Key: "bytes_sent", Label: "Bytes sent", Value: 2308.2, Unit: "count"},
+			{Key: "com_select", Label: "SELECT statements", Value: 1, Unit: "count"},
+			{Key: "innodb_reads", Label: "InnoDB disk reads", Value: 0, Unit: "count"},
+			{Key: "custom_key", Label: "Custom metric", Value: 1, Unit: "count"},
+		},
+	}
+	tb.session, tb.samples = &fakeMonitorSession{}, []monitorSample{monitorSampleFromSnapshot(tb.snap)}
+	tb.interval, tb.nextAt = 0, time.Time{}
+	a.tabs.MonitorTabs[p.ID] = tb
+	a.tabs.ActiveMonitor = p.ID
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	for _, want := range []string{
+		"核心指标", "流量", "语句", "存储", "其他指标",
+		"Bytes received", "Bytes sent", "SELECT statements", "InnoDB disk reads", "Custom metric",
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing %q in %q", want, tt.Texts())
+		}
+	}
+	// 同一块里的指标排成一行多列，分组按顺序垂直排列。
+	recv, _ := tt.Find("Bytes received")
+	sent, _ := tt.Find("Bytes sent")
+	if recv.Y != sent.Y || sent.X <= recv.X {
+		t.Fatalf("traffic metrics not side by side: recv=%+v sent=%+v", recv, sent)
+	}
+	lastY := float32(-1)
+	for _, group := range []string{"核心指标", "流量", "语句", "存储", "其他指标"} {
+		r, ok := tt.Find(group)
+		if !ok || r.Y <= lastY {
+			t.Fatalf("group %q out of order: %+v", group, r)
+		}
+		lastY = r.Y
+	}
+}
+
 func TestMonitorBackoff(t *testing.T) {
 	want := []time.Duration{3 * time.Second, 6 * time.Second, 12 * time.Second, 30 * time.Second, 30 * time.Second}
 	for i, w := range want {

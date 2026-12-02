@@ -434,6 +434,56 @@ func (msgs Messages) MonitorCacheHit() string {
 	return Catalog.Format(msgs.locale, "monitorCacheHit", nil)
 }
 
+// MonitorGroupOverview says "Core metrics"
+// in the language the app shows.
+func MonitorGroupOverview() string { return In(i18n.Locale()).MonitorGroupOverview() }
+
+// MonitorGroupOverview says "Core metrics"
+// in the language of msgs.
+func (msgs Messages) MonitorGroupOverview() string {
+	return Catalog.Format(msgs.locale, "monitorGroupOverview", nil)
+}
+
+// MonitorGroupTraffic says "Traffic"
+// in the language the app shows.
+func MonitorGroupTraffic() string { return In(i18n.Locale()).MonitorGroupTraffic() }
+
+// MonitorGroupTraffic says "Traffic"
+// in the language of msgs.
+func (msgs Messages) MonitorGroupTraffic() string {
+	return Catalog.Format(msgs.locale, "monitorGroupTraffic", nil)
+}
+
+// MonitorGroupStatements says "Statements"
+// in the language the app shows.
+func MonitorGroupStatements() string { return In(i18n.Locale()).MonitorGroupStatements() }
+
+// MonitorGroupStatements says "Statements"
+// in the language of msgs.
+func (msgs Messages) MonitorGroupStatements() string {
+	return Catalog.Format(msgs.locale, "monitorGroupStatements", nil)
+}
+
+// MonitorGroupStorage says "Storage"
+// in the language the app shows.
+func MonitorGroupStorage() string { return In(i18n.Locale()).MonitorGroupStorage() }
+
+// MonitorGroupStorage says "Storage"
+// in the language of msgs.
+func (msgs Messages) MonitorGroupStorage() string {
+	return Catalog.Format(msgs.locale, "monitorGroupStorage", nil)
+}
+
+// MonitorGroupOther says "Other metrics"
+// in the language the app shows.
+func MonitorGroupOther() string { return In(i18n.Locale()).MonitorGroupOther() }
+
+// MonitorGroupOther says "Other metrics"
+// in the language of msgs.
+func (msgs Messages) MonitorGroupOther() string {
+	return Catalog.Format(msgs.locale, "monitorGroupOther", nil)
+}
+
 // MonitorQPS says "QPS"
 // in the language the app shows.
 func MonitorQPS() string { return In(i18n.Locale()).MonitorQPS() }

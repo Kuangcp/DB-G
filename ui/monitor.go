@@ -413,21 +413,22 @@ func (a *root) monitorCards(c *ui.Context, t *monitorTab) {
 	prev := monitorPreviousSample(t.samples)
 	used := map[string]bool{
 		"connections_total": true, "connections_active": true,
+		"threads_connected": true, "threads_running": true,
 		"queries": true, "xact_commit": true, "xact_rollback": true, "cache_hit": true,
 	}
-	var cards []struct{ label, value, tip string }
-	add := func(label, value, tip string) {
-		cards = append(cards, struct{ label, value, tip string }{label, value, tip})
+	grouped := make([][]monitorMetric, monitorGroupCount)
+	add := func(group monitorGroup, label, value, tip string) {
+		grouped[group] = append(grouped[group], monitorMetric{label: label, value: value, tip: tip})
 	}
 
 	if hasLatest {
 		if _, ok := latest.Values["queries"]; ok && prev != nil {
-			add(locales.MonitorQPS(), formatMonitorRate(monitorRate(*prev, latest, "queries")), "")
+			add(monitorGroupOverview, locales.MonitorQPS(), formatMonitorRate(monitorRate(*prev, latest, "queries")), "")
 		}
 		_, hasCommit := latest.Values["xact_commit"]
 		_, hasRollback := latest.Values["xact_rollback"]
 		if (hasCommit || hasRollback) && prev != nil {
-			add(locales.MonitorTPS(), formatMonitorRate(monitorRate(*prev, latest, "xact_commit")+monitorRate(*prev, latest, "xact_rollback")), "")
+			add(monitorGroupOverview, locales.MonitorTPS(), formatMonitorRate(monitorRate(*prev, latest, "xact_commit")+monitorRate(*prev, latest, "xact_rollback")), "")
 		}
 	}
 	if snap.Connections != nil {
@@ -435,55 +436,123 @@ func (a *root) monitorCards(c *ui.Context, t *monitorTab) {
 		if snap.Connections.Max > 0 {
 			value = fmt.Sprintf("%d / %d", snap.Connections.Total, snap.Connections.Max)
 		}
-		add(locales.MonitorConnections(), value, "")
-		add(locales.MonitorRunningQueries(), fmt.Sprintf("%d", snap.Connections.Active), "")
+		add(monitorGroupOverview, locales.MonitorConnections(), value, "")
+		add(monitorGroupOverview, locales.MonitorRunningQueries(), fmt.Sprintf("%d", snap.Connections.Active), "")
 	}
 	if snap.CPU == nil {
-		add(locales.MonitorCPU(), "—", locales.MonitorUnsupported())
+		add(monitorGroupOverview, locales.MonitorCPU(), "—", locales.MonitorUnsupported())
 	} else if snap.CPU.Percent > 0 {
-		add(locales.MonitorCPU(), fmt.Sprintf("%.1f%%", snap.CPU.Percent), "")
+		add(monitorGroupOverview, locales.MonitorCPU(), fmt.Sprintf("%.1f%%", snap.CPU.Percent), "")
 	} else if snap.CPU.HasLoad {
-		add(locales.MonitorCPU(), fmt.Sprintf("load %.2f", snap.CPU.Load1), "")
+		add(monitorGroupOverview, locales.MonitorCPU(), fmt.Sprintf("load %.2f", snap.CPU.Load1), "")
 	}
 	if snap.Memory == nil {
-		add(locales.MonitorMemory(), "—", locales.MonitorUnsupported())
+		add(monitorGroupOverview, locales.MonitorMemory(), "—", locales.MonitorUnsupported())
 	} else {
 		value := humanBytes(snap.Memory.Used)
 		if snap.Memory.Total > 0 {
 			value += " / " + humanBytes(snap.Memory.Total)
 		}
-		add(locales.MonitorMemory(), value, "")
+		add(monitorGroupOverview, locales.MonitorMemory(), value, "")
 	}
 	if m, ok := monitorExtra(snap, "cache_hit"); ok {
-		add(locales.MonitorCacheHit(), fmt.Sprintf("%.1f%%", m.Value), "")
+		add(monitorGroupOverview, locales.MonitorCacheHit(), fmt.Sprintf("%.1f%%", m.Value), "")
 	}
 	if snap.Uptime != nil {
-		add(locales.MonitorUptime(), formatMonitorDuration(*snap.Uptime), "")
+		add(monitorGroupOverview, locales.MonitorUptime(), formatMonitorDuration(*snap.Uptime), "")
 	}
 	for _, m := range snap.Extra {
 		if used[m.Key] {
 			continue
 		}
-		add(m.Label, monitorMetricValue(t, m), "")
+		add(monitorMetricGroup(m.Key), m.Label, monitorMetricValue(t, m), "")
 	}
 
-	ui.ScrollHorizontal(c).Height(76).Children(func() {
-		for _, card := range cards {
-			monitorCard(c, card.label, card.value, card.tip)
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
+		for group := monitorGroup(0); group < monitorGroupCount; group++ {
+			if len(grouped[group]) == 0 {
+				continue
+			}
+			monitorMetricSection(c, monitorGroupTitle(group), grouped[group])
 		}
 	})
 }
 
-func monitorCard(c *ui.Context, label, value, tip string) {
+// monitorGroup 是概览页指标块的类型；同类指标放在同一个表格里。
+type monitorGroup int
+
+const (
+	monitorGroupOverview monitorGroup = iota
+	monitorGroupTraffic
+	monitorGroupStatements
+	monitorGroupStorage
+	monitorGroupOther
+	monitorGroupCount
+)
+
+type monitorMetric struct {
+	label, value, tip string
+}
+
+// monitorMetricGroup 按指标键把驱动返回的附加指标归到展示分组。
+// 未知键落到「其他指标」，新驱动不用改这里也能显示。
+func monitorMetricGroup(key string) monitorGroup {
+	switch key {
+	case "bytes_received", "bytes_sent", "wal_bytes":
+		return monitorGroupTraffic
+	case "queries", "com_select", "com_insert", "com_update", "com_delete", "slow_queries",
+		"xact_commit", "xact_rollback", "deadlocks", "temp_files":
+		return monitorGroupStatements
+	case "innodb_read_requests", "innodb_reads", "innodb_buffer_pool_bytes_data",
+		"database_size", "file_size", "freelist_count":
+		return monitorGroupStorage
+	}
+	switch {
+	case strings.HasPrefix(key, "tup_"):
+		return monitorGroupStatements
+	case strings.HasPrefix(key, "blks_"),
+		strings.HasPrefix(key, "os_memory_"),
+		strings.HasPrefix(key, "page_"):
+		return monitorGroupStorage
+	}
+	return monitorGroupOther
+}
+
+func monitorGroupTitle(group monitorGroup) string {
+	switch group {
+	case monitorGroupTraffic:
+		return locales.MonitorGroupTraffic()
+	case monitorGroupStatements:
+		return locales.MonitorGroupStatements()
+	case monitorGroupStorage:
+		return locales.MonitorGroupStorage()
+	case monitorGroupOther:
+		return locales.MonitorGroupOther()
+	default:
+		return locales.MonitorGroupOverview()
+	}
+}
+
+// monitorMetricSection 把一个分组画成块：标题 + 三列表格，指标名弱化、值加粗。
+func monitorMetricSection(c *ui.Context, title string, metrics []monitorMetric) {
 	th := c.Theme()
-	ui.Column(c).Width(128).Height(64).Padding(8).Gap(2).
+	ui.Column(c).FillWidth().Padding(8).Gap(6).
 		Background(th.Surface).BorderWidth(1).BorderColor(th.Border).Radius(6).
 		Children(func() {
-			ui.Text(c, label).FontSize(11).TextColor(th.TextMuted).SingleLine()
-			text := ui.Text(c, value).FontSize(15).Bold().SingleLine()
-			if tip != "" {
-				text.Tooltip(tip)
-			}
+			ui.Text(c, title).FontSize(11).Bold().TextColor(th.TextMuted)
+			ui.Grid(c).FillWidth().Columns(3).GapX(24).GapY(6).Children(func() {
+				for _, metric := range metrics {
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Baseline).Children(func() {
+						label := ui.Text(c, metric.label).FontSize(11).TextColor(th.TextMuted).SingleLine()
+						ui.Spacer(c)
+						value := ui.Text(c, metric.value).FontSize(13).Bold().SingleLine()
+						if metric.tip != "" {
+							label.Tooltip(metric.tip)
+							value.Tooltip(metric.tip)
+						}
+					})
+				}
+			})
 		})
 }
 
