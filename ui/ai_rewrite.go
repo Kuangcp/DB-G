@@ -31,6 +31,9 @@ type aiRewriteState struct {
 
 // openAIRewrite 用当前选区（无选区时用光标所在语句）打开改写弹窗。
 func (a *root) openAIRewrite() {
+	if a.commandConsole() {
+		return
+	}
 	text := a.code.Text()
 	start, end, hasSel := a.code.Selection()
 	if !hasSel || strings.TrimSpace(text[start:end]) == "" {

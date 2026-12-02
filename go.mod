@@ -7,9 +7,11 @@ require (
 	// client_protocol_version；ClickHouse 22.3 等老服务器会分别报 UNKNOWN_FUNCTION /
 	// UNKNOWN_SETTING。固定在 v2.36.0（旧 HTTP 实现只查 version()）。
 	github.com/ClickHouse/clickhouse-go/v2 v2.36.0
-	github.com/egoist/mygo v0.10.0
+	github.com/alicebob/miniredis/v2 v2.35.0
+	github.com/egoist/mygo v0.11.1
 	github.com/go-sql-driver/mysql v1.10.1
 	github.com/jackc/pgx/v5 v5.12.0
+	github.com/redis/go-redis/v9 v9.7.3
 	// rqlite-go-http 没有版本 tag，按 commit 固定；升级前先跑 driver/rqlite 的集成测试。
 	github.com/rqlite/rqlite-go-http v0.0.0-20261015135318-559f1a735b56
 	github.com/sashabaranov/go-openai v1.43.0
@@ -24,6 +26,7 @@ require (
 	github.com/andybalholm/brotli v1.2.6 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/cloudflare/circl v1.6.2 // indirect
+	github.com/dgryski/go-rendezvous v0.0.0-20200823014737-9f7001d12a5f // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
 	github.com/go-faster/city v1.0.1 // indirect
@@ -45,6 +48,7 @@ require (
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/shopspring/decimal v1.5.0 // indirect
 	github.com/ulikunitz/xz v0.5.15 // indirect
+	github.com/yuin/gopher-lua v1.1.1 // indirect
 	go.digitalxero.dev/rpm v0.3.4 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/trace v1.47.0 // indirect

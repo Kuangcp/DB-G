@@ -28,7 +28,7 @@ func (s *session) MonitorSnapshot(ctx context.Context) (*engine.MonitorSnapshot,
 			snap.Extra = append(snap.Extra, engine.Metric{
 				Key: "file_size", Label: "Database file size", Value: float64(info.Size()), Unit: "bytes",
 			})
-			snap.Raw = append(snap.Raw, engine.KeyValue{Name: "file_size", Value: strconv.FormatInt(info.Size(), 10)})
+			snap.Raw = append(snap.Raw, engine.RawValue{Name: "file_size", Value: strconv.FormatInt(info.Size(), 10)})
 		}
 	}
 
@@ -48,7 +48,7 @@ func (s *session) MonitorSnapshot(ctx context.Context) (*engine.MonitorSnapshot,
 		snap.Extra = append(snap.Extra, engine.Metric{
 			Key: p.key, Label: p.label, Value: float64(value), Unit: p.unit,
 		})
-		snap.Raw = append(snap.Raw, engine.KeyValue{Name: p.key, Value: strconv.FormatInt(value, 10)})
+		snap.Raw = append(snap.Raw, engine.RawValue{Name: p.key, Value: strconv.FormatInt(value, 10)})
 	}
 
 	var journalMode string
@@ -58,7 +58,7 @@ func (s *session) MonitorSnapshot(ctx context.Context) (*engine.MonitorSnapshot,
 		snap.Extra = append(snap.Extra, engine.Metric{
 			Key: "journal_mode", Label: "Journal mode", Text: journalMode, Unit: "text",
 		})
-		snap.Raw = append(snap.Raw, engine.KeyValue{Name: "journal_mode", Value: journalMode})
+		snap.Raw = append(snap.Raw, engine.RawValue{Name: "journal_mode", Value: journalMode})
 	}
 	return snap, nil
 }

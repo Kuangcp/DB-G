@@ -53,8 +53,8 @@ func (s *session) MonitorSnapshot(ctx context.Context) (*engine.MonitorSnapshot,
 
 	s.mysqlExtras(status, snap)
 	snap.Raw = append(snap.Raw,
-		engine.KeyValue{Name: "version", Value: version},
-		engine.KeyValue{Name: "max_connections", Value: strconv.Itoa(maxConns)},
+		engine.RawValue{Name: "version", Value: version},
+		engine.RawValue{Name: "max_connections", Value: strconv.Itoa(maxConns)},
 	)
 	s.mysqlMemory(ctx, snap)
 	return snap, nil
@@ -185,7 +185,7 @@ func (s *session) mysqlExtras(status map[string]string, snap *engine.MonitorSnap
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		snap.Raw = append(snap.Raw, engine.KeyValue{Name: k, Value: status[k]})
+		snap.Raw = append(snap.Raw, engine.RawValue{Name: k, Value: status[k]})
 	}
 }
 

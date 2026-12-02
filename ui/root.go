@@ -38,6 +38,12 @@ type root struct {
 	selObj             engine.DBObject
 	hasSelObj          bool
 	sidebarWidth       float32
+	cmdHistoryOpen     bool
+	cmdHistoryWidth    float32
+	cmdHistoryFilter   string
+	cmdHistoryConn     string
+	cmdHistoryEntries  []app.HistoryEntry
+	cmdHistoryStale    bool
 	store              *app.ConnStore
 	toasts             toastState
 	connForm           connFormState // 新建/编辑连接弹窗
@@ -56,6 +62,7 @@ type root struct {
 	session             sessionState
 	tabs                consoleTabsState
 	history             *app.History
+	replHistory         *app.ReplHistory
 	edit                editState
 	modal               modalState
 	exportState         exportState
@@ -70,10 +77,12 @@ type root struct {
 
 func newRoot(text string) *root {
 	a := &root{
-		code:          newCodeEditor(locales.TabEmptyHint()),
-		con:           app.NewConsole(),
-		editorPercent: 65,
-		sidebarWidth:  280,
+		code:            newCodeEditor(locales.TabEmptyHint()),
+		con:             app.NewConsole(),
+		editorPercent:   65,
+		sidebarWidth:    280,
+		cmdHistoryWidth: 320,
+		cmdHistoryStale: true,
 		tree: treeState{
 			Expand:           map[string]bool{},
 			Open:             map[string]*bool{},
@@ -82,6 +91,7 @@ func newRoot(text string) *root {
 			Loading:          map[string]bool{},
 			PageStarted:      map[string]bool{},
 			Schemas:          map[string][]string{},
+			Keyspace:         map[string]*keyspaceState{},
 			SchemaLoading:    map[string]bool{},
 			ConnSchema:       map[string]string{},
 			Err:              map[string]string{},
@@ -114,11 +124,10 @@ func newRoot(text string) *root {
 			ServerInfoSeq: map[string]uint64{},
 		},
 		tabs: consoleTabsState{
-			Consoles:    map[string]*app.Console{},
-			ViewerTabs:  map[string]*viewerTab{},
-			MonitorTabs: map[string]*monitorTab{},
-			LastVer:     map[string]uint64{},
-			PageStates:  map[string]*pageState{},
+			Consoles:   map[string]*app.Console{},
+			TempTabs:   map[string]tempTab{},
+			LastVer:    map[string]uint64{},
+			PageStates: map[string]*pageState{},
 		},
 		external: externalState{Files: map[string]*extFile{}},
 	}
@@ -243,6 +252,7 @@ func newRootWithStore(storePath string) *root {
 	}
 	r.tree.MetaCache = app.NewMetaCache(paths.MetaDir())
 	r.history = app.OpenHistory(paths.HistoryDir())
+	r.replHistory = app.OpenReplHistory(paths.ReplHistory())
 	if err := r.history.MigrateLegacy(filepath.Join(filepath.Dir(storePath), "history.jsonl")); err != nil {
 		app.LogWarn("history", "legacy migration failed", "err", err.Error())
 	}
@@ -331,8 +341,8 @@ func (a *root) applyResultLimits() {
 	for _, c := range a.tabs.Consoles {
 		set(c)
 	}
-	for _, t := range a.tabs.ViewerTabs {
-		if t != nil {
+	for _, tt := range a.tabs.TempTabs {
+		if t, ok := tt.(*viewerTab); ok && t.rt != nil {
 			set(t.rt)
 		}
 	}
@@ -448,11 +458,8 @@ func (a *root) activateConsole(id string) bool {
 	if m == nil {
 		return false
 	}
-	if a.monitorActive() {
-		a.leaveMonitor()
-	}
-	if a.viewerActive() {
-		a.leaveViewer()
+	if a.tempActive() {
+		a.leaveTemp()
 		if id == a.tabs.ActiveConsole {
 			return true
 		}
@@ -497,7 +504,11 @@ func (a *root) activateConsole(id string) bool {
 }
 
 // formatActive 格式化选区（无选区时整篇）；看不懂就保持原样。
+// 命令式控制台没有 SQL 格式化。
 func (a *root) formatActive() {
+	if a.commandConsole() {
+		return
+	}
 	text := a.code.Text()
 	start, end := 0, len(text)
 	if s, e, has := a.code.Selection(); has {
@@ -646,9 +657,10 @@ func (a *root) Attach(win *mygo.Window) {
 	})
 }
 
-// applyEditorLanguage 让编辑器的 SQL 高亮跟随当前数据源（MySQL 的 AUTO_INCREMENT 等）。
+// applyEditorLanguage 让编辑器的语法跟随当前数据源与控制台方言
+// （MySQL 的 AUTO_INCREMENT 等按方言高亮；命令式控制台不套 SQL 词表）。
 func (a *root) applyEditorLanguage() {
-	a.code.SetLanguageKind(a.connKind())
+	a.code.SetLanguage(a.connKind(), a.consoleSyntax())
 }
 
 // View 是窗口内容入口。
@@ -715,6 +727,7 @@ func (a *root) view(c *ui.Context) {
 	a.frameStart(c)
 	{
 		a.modals.draw(c)
+		a.replModal(c)
 
 		pane := func() {
 			main := func() {
@@ -798,9 +811,12 @@ func (a *root) view(c *ui.Context) {
 // consoleContent 是数据源栏下面的编辑器/结果区（含状态栏）。
 func (a *root) consoleContent(c *ui.Context) {
 	ui.Column(c).Grow(1).FillWidth().Padding(8).Gap(6).Children(func() {
-		if a.monitorActive() {
+		if a.activeMonitorTab() != nil {
 			a.monitorPane(c)
-			a.resultFooter(c)
+			return
+		}
+		if t := a.activeDBTab(); t != nil {
+			a.dbTabPane(c, t)
 			return
 		}
 		if a.viewerActive() {
@@ -813,14 +829,35 @@ func (a *root) consoleContent(c *ui.Context) {
 			a.externalBanner(c)
 			a.code.ViewWithDots(c).Label(locales.TopEditor())
 		}
-		if a.resultsHidden {
-			ui.Column(c).Grow(1).Children(editor)
-		} else if a.resultsMaximized {
-			a.resultPane(c)
-		} else {
-			ui.SplitVerticalPercent(c, &a.editorPercent, editor, func() {
+		work := func() {
+			if a.resultsHidden {
+				ui.Column(c).Grow(1).Children(editor)
+			} else if a.resultsMaximized {
 				a.resultPane(c)
-			}).Grow(1).SplitReset(65)
+			} else {
+				ui.SplitVerticalPercent(c, &a.editorPercent, editor, func() {
+					a.resultPane(c)
+				}).Grow(1).SplitReset(65)
+			}
+		}
+		if a.commandConsole() && a.cmdHistoryOpen {
+			if a.cmdHistoryWidth <= 0 {
+				a.cmdHistoryWidth = 320
+			}
+			a.cmdHistoryWidth = max(240, min(520, a.cmdHistoryWidth))
+			// 面板在右侧：整个 Split 在「从右到左」容器里出生，第一块（历史）
+			// 落到右边，分隔线与拖动方向自然镜像。
+			box := ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth()
+			box.Children(func() {
+				split := ui.Split(c, &a.cmdHistoryWidth, func() {
+					a.commandHistoryPanel(c)
+				}, func() {
+					ui.Column(c).Direction(ui.LeftToRight).Grow(1).FillHeight().Children(work)
+				})
+				split.Fill()
+			})
+		} else {
+			work()
 		}
 		// 状态栏贴在主窗口底部：结果区隐藏、执行计划或结果很高时都不会被挤掉。
 		a.resultFooter(c)

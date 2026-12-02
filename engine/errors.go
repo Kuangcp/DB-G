@@ -20,6 +20,9 @@ const (
 	ErrDDLUnsupported     ErrorCode = "ddl_unsupported"
 	ErrDDLNotFound        ErrorCode = "ddl_not_found"
 	ErrAnalyzeUnsupported ErrorCode = "analyze_unsupported"
+	ErrCommandSyntax      ErrorCode = "command_syntax"
+	ErrDatabaseRange      ErrorCode = "database_range"
+	ErrClusterDatabase    ErrorCode = "cluster_database"
 	ErrQueryGone          ErrorCode = "query_gone"
 )
 

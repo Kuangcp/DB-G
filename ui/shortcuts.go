@@ -22,6 +22,9 @@ func (a *root) dispatchKeys(c *ui.Context) {
 		if act.Cmd != myeditor.NoCommand || !act.applies(editorFocused) {
 			continue
 		}
+		if !a.keyActionEnabled(act.ID) {
+			continue
+		}
 		if act.Active != nil && !act.Active(a) {
 			continue
 		}
@@ -41,12 +44,42 @@ func (a *root) dispatchKeys(c *ui.Context) {
 	}
 }
 
+// keyActionEnabled 按控制台方言过滤动作。命令式控制台没有 SQL 格式化、
+// SQL 补全、DDL 与结果编辑，键位也不注册，避免按了没反应或误触发 SQL。
+func (a *root) keyActionEnabled(id string) bool {
+	if !a.commandConsole() {
+		return true
+	}
+	switch id {
+	case "format", "completion", "aiComplete", "aiRewrite", "viewDDL", "setNull":
+		return false
+	}
+	return true
+}
+
 // runKeyAction 执行一个窗口级动作。
 func (a *root) runKeyAction(c *ui.Context, id string) {
-	if a.monitorActive() {
+	if !a.keyActionEnabled(id) {
+		return
+	}
+	if t := a.activeDBTab(); t != nil {
+		switch id {
+		case "exec":
+			if k := a.activeKeyTab(); k != nil {
+				a.keyReload(k)
+			} else if p, ok := a.store.Get(t.connID); ok {
+				a.reloadKeyspace(p, t.db)
+			}
+			return
+		case "nextConsole", "commandPalette", "cancelSelection", "toggleResults":
+		default:
+			return
+		}
+	}
+	if a.activeMonitorTab() != nil {
 		switch id {
 		case "nextConsole", "commandPalette", "cancelSelection":
-			// 通用动作，继续往下走。
+			// 通用动作继续往下走。
 		default:
 			return // 监控标签里不执行控制台/编辑器动作
 		}

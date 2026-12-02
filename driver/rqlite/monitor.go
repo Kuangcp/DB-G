@@ -58,7 +58,7 @@ func parseRqliteStatus(raw []byte) (*engine.MonitorSnapshot, error) {
 
 	addRaw := func(name, value string) {
 		if value != "" {
-			snap.Raw = append(snap.Raw, engine.KeyValue{Name: name, Value: value})
+			snap.Raw = append(snap.Raw, engine.RawValue{Name: name, Value: value})
 		}
 	}
 	addRaw("build.version", status.Build.Version)

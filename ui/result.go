@@ -155,8 +155,10 @@ func (a *root) resultPane(c *ui.Context) {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, locales.ResultFailed()).Bold()
 					ui.Spacer(c)
-					if ui.Button(c, locales.ResultAIFix()).Clicked() {
-						a.fixErrorSQL()
+					if !a.commandConsole() {
+						if ui.Button(c, locales.ResultAIFix()).Clicked() {
+							a.fixErrorSQL()
+						}
 					}
 				})
 				a.withResultFont(ui.Text(c, a.currentRuntime().Err()).TextColor(c.Theme().Danger).Font("monospace"))

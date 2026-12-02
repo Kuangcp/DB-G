@@ -73,8 +73,9 @@ type Metric struct {
 	Counter bool   // true = 累计计数器，UI 用相邻样本差值算速率
 }
 
-// KeyValue 是原始状态表的一行，展示服务器返回的键值原文。
-type KeyValue struct {
+// RawValue 是原始状态表的一行，展示服务器返回的键值原文。
+// 注意与 Redis 的 KeyValue（单键读取结果）区分。
+type RawValue struct {
 	Name  string
 	Value string
 }
@@ -89,8 +90,44 @@ type MonitorSnapshot struct {
 	Memory      *MemStat
 	Queries     []QueryStat
 	Extra       []Metric
-	Raw         []KeyValue
+	Raw         []RawValue
 	Warnings    []string // 驱动/服务器的诊断原文，UI 折叠显示
 	// QueriesTruncated 表示服务端还有更多会话，只返回了前 N 条。
 	QueriesTruncated bool
+}
+
+// InfoSection 是 INFO 类命令的一个分节，保持服务端返回顺序。
+type InfoSection struct {
+	Name   string
+	Values []RawValue
+}
+
+// KeyspaceStat 是按 key 空间统计的一个数据库。
+type KeyspaceStat struct {
+	Database string
+	Keys     int64
+	Expires  int64
+	AvgTTL   time.Duration
+}
+
+// SlowlogEntry 是一条慢日志。
+type SlowlogEntry struct {
+	ID       int64
+	At       time.Time
+	Duration time.Duration
+	Args     []string
+	Client   string
+}
+
+// MonitorDetail 是监控页的补充明细（Redis 的服务信息、键空间、慢日志与 INFO 分节）。
+type MonitorDetail struct {
+	Info      []InfoSection
+	Keyspaces []KeyspaceStat
+	Slowlog   []SlowlogEntry
+	Warnings  []string
+}
+
+// MonitorDetailer 是可选能力接口：监控标签在快照之外再取一份明细。
+type MonitorDetailer interface {
+	MonitorDetail(ctx context.Context) (*MonitorDetail, error)
 }

@@ -16,8 +16,17 @@ func (a *root) guardModal(c *ui.Context) {
 	}
 	t := c.Theme()
 	title := locales.GuardTitle()
+	blockedTitle := locales.GuardBlockedTitle()
+	blockedBody := locales.GuardBlockedBody()
+	confirmBody := locales.GuardConfirmBody()
+	if a.modal.GuardCommand {
+		title = locales.GuardCommandTitle()
+		blockedTitle = locales.GuardCommandBlockedTitle()
+		blockedBody = locales.GuardCommandBlockedBody()
+		confirmBody = locales.GuardCommandConfirmBody()
+	}
 	if a.modal.GuardBlocked {
-		title = locales.GuardBlockedTitle()
+		title = blockedTitle
 	}
 	ui.Modal(c, &a.modal.GuardOpen, func() {
 		ui.Text(c, title).Bold().TextColor(t.Danger)
@@ -33,10 +42,10 @@ func (a *root) guardModal(c *ui.Context) {
 			}
 		})
 		if a.modal.GuardBlocked {
-			ui.Text(c, locales.GuardBlockedBody()).
+			ui.Text(c, blockedBody).
 				FontSize(12).TextColor(t.TextMuted)
 		} else {
-			ui.Text(c, locales.GuardConfirmBody()).
+			ui.Text(c, confirmBody).
 				FontSize(12).TextColor(t.TextMuted)
 		}
 		ui.Spacer(c)

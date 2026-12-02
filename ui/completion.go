@@ -22,6 +22,11 @@ const completionTimeout = 5 * time.Second
 
 // onCompletion 是编辑器的补全回调：按光标上下文给候选（点号列 / 语句表列 / 目录 / 词表）。
 func (a *root) onCompletion(r myeditor.CompletionRequest) {
+	// 命令式控制台补命令名/子命令，不弹 SQL 候选。
+	if a.commandConsole() {
+		a.showCommandCompletions(r)
+		return
+	}
 	kind := a.connKindOf(a.activeConsoleConnID())
 	// 注释里不做自动补全；显式 Ctrl+Space 仍然可以调出候选。
 	if !r.Explicit && sqlInComment(a.code.Text(), r.Offset, kind) {

@@ -22,7 +22,7 @@ func (a *root) consoleTabs(c *ui.Context) {
 	for _, rec := range open {
 		counts[rec.ConnectionID]++
 	}
-	if len(open) == 0 && len(a.tabs.ViewerOrder) == 0 && len(a.tabs.MonitorOrder) == 0 {
+	if len(open) == 0 && len(a.tabs.TempOrder) == 0 {
 		ui.Text(c, locales.TabEmptyHint()).TextColor(c.Theme().TextMuted).FontSize(a.tabFontSize()).SingleLine()
 		ui.Spacer(c)
 		return
@@ -89,21 +89,24 @@ func (a *root) consoleTabs(c *ui.Context) {
 			}
 			first = false
 		}
-		// 表视图是临时标签，排在控制台之后。
-		for _, id := range a.tabs.ViewerOrder {
-			if t := a.tabs.ViewerTabs[id]; t != nil {
+		// 表视图与键查看器是临时标签，排在控制台之后。
+		for _, id := range a.tabs.TempOrder {
+			switch t := a.tabs.TempTabs[id].(type) {
+			case *viewerTab:
 				btn := a.viewerTabButton(c, t, first)
 				if reveal && key == "v:"+t.id {
 					btn.ScrollIntoView()
 				}
 				first = false
-			}
-		}
-		// 监控标签同样临时，排在表视图之后。
-		for _, id := range a.tabs.MonitorOrder {
-			if t := a.tabs.MonitorTabs[id]; t != nil {
+			case *dbTab:
+				btn := a.dbTabButton(c, t, first)
+				if reveal && key == "d:"+t.id {
+					btn.ScrollIntoView()
+				}
+				first = false
+			case *monitorTab:
 				btn := a.monitorTabButton(c, t, first)
-				if reveal && key == "m:"+t.id() {
+				if reveal && key == "m:"+t.tempID() {
 					btn.ScrollIntoView()
 				}
 				first = false
@@ -115,16 +118,18 @@ func (a *root) consoleTabs(c *ui.Context) {
 // activeTabReveal 返回当前活动标签的键（"c:<id>"/"v:<id>"，空串 = 无活动标签），
 // 以及它是否刚变化到需要滚进可视区。
 func (a *root) activeTabReveal() (string, bool) {
-	activeConsole, activeViewer, activeMonitor := a.tabs.ActiveConsole, a.tabs.ActiveViewer, a.tabs.ActiveMonitor
-	if activeViewer != "" || activeMonitor != "" {
+	activeConsole, activeTemp := a.tabs.ActiveConsole, a.tabs.ActiveTemp
+	if activeTemp != "" {
 		activeConsole = ""
 	}
 	key := ""
 	switch {
-	case activeMonitor != "":
-		key = "m:" + activeMonitor
-	case activeViewer != "":
-		key = "v:" + activeViewer
+	case a.activeMonitorTab() != nil:
+		key = "m:" + activeTemp
+	case a.activeViewerTab() != nil:
+		key = "v:" + activeTemp
+	case a.activeDBTab() != nil:
+		key = "d:" + activeTemp
 	case activeConsole != "":
 		key = "c:" + activeConsole
 	}
@@ -138,7 +143,7 @@ func (a *root) viewerTabButton(c *ui.Context, t *viewerTab, first bool) ui.Eleme
 	th := c.Theme()
 	size := a.tabFontSize()
 	height := a.tabContentHeight(c)
-	active := a.tabs.ActiveViewer == t.id
+	active := a.tabs.ActiveTemp == t.id
 	btn := ui.ButtonBase(c).Label(t.obj.Name).Gap(5).Height(height).Padding(2, 9)
 	if !first {
 		btn.BorderWidth(0, 0, 0, 1).BorderColor(th.Border)
@@ -189,7 +194,7 @@ func (a *root) monitorTabButton(c *ui.Context, t *monitorTab, first bool) ui.Ele
 	th := c.Theme()
 	size := a.tabFontSize()
 	height := a.tabContentHeight(c)
-	active := a.tabs.ActiveMonitor == t.connID
+	active := a.tabs.ActiveTemp == t.tempID()
 	btn := ui.ButtonBase(c).Label(locales.MonitorTabTooltip(t.name)).Gap(5).Height(height).Padding(2, 9)
 	if !first {
 		btn.BorderWidth(0, 0, 0, 1).BorderColor(th.Border)
@@ -439,36 +444,40 @@ func (a *root) tabPanelTabs(c *ui.Context, collapsed bool) {
 		}
 		shown++
 	}
-	// 表视图是临时标签，排在控制台之后。
-	for _, id := range a.tabs.ViewerOrder {
-		t := a.tabs.ViewerTabs[id]
-		if t == nil {
-			continue
+	// 表视图与键查看器是临时标签，排在控制台之后。
+	for _, id := range a.tabs.TempOrder {
+		switch t := a.tabs.TempTabs[id].(type) {
+		case *viewerTab:
+			label := t.obj.Name + " · " + a.connName(t.connID)
+			if !tabMatchesFilter(filter, label) {
+				continue
+			}
+			row := a.tabPanelViewerRow(c, t, collapsed)
+			if reveal && key == "v:"+t.id {
+				row.ScrollIntoView()
+			}
+			shown++
+		case *dbTab:
+			label := t.db + " · " + a.connName(t.connID)
+			if !tabMatchesFilter(filter, label) {
+				continue
+			}
+			row := a.tabPanelDBRow(c, t, collapsed)
+			if reveal && key == "d:"+t.id {
+				row.ScrollIntoView()
+			}
+			shown++
+		case *monitorTab:
+			label := locales.MonitorTabTitle() + " · " + t.name
+			if !tabMatchesFilter(filter, label) {
+				continue
+			}
+			row := a.tabPanelMonitorRow(c, t, collapsed)
+			if reveal && key == "m:"+t.tempID() {
+				row.ScrollIntoView()
+			}
+			shown++
 		}
-		label := t.obj.Name + " · " + a.connName(t.connID)
-		if !tabMatchesFilter(filter, label) {
-			continue
-		}
-		row := a.tabPanelViewerRow(c, t, collapsed)
-		if reveal && key == "v:"+t.id {
-			row.ScrollIntoView()
-		}
-		shown++
-	}
-	for _, id := range a.tabs.MonitorOrder {
-		t := a.tabs.MonitorTabs[id]
-		if t == nil {
-			continue
-		}
-		label := locales.MonitorTabTitle() + " · " + t.name
-		if !tabMatchesFilter(filter, label) {
-			continue
-		}
-		row := a.tabPanelMonitorRow(c, t, collapsed)
-		if reveal && key == "m:"+t.connID {
-			row.ScrollIntoView()
-		}
-		shown++
 	}
 	if shown > 0 {
 		return
@@ -516,7 +525,7 @@ func (a *root) tabPanelConsoleRow(c *ui.Context, rec app.ConsoleRecord, showCons
 	t := c.Theme()
 	src, kind, dirty, warn := a.consoleTabState(rec)
 	label := a.consoleTabLabel(rec, showConsole)
-	active := rec.ID == a.tabs.ActiveConsole && a.activeTabKind() == tabConsole
+	active := rec.ID == a.tabs.ActiveConsole && !a.tempActive()
 	size := a.tabFontSize()
 	row := a.tabPanelRowFrame(c, label, collapsed, active)
 	row.Children(func() {
@@ -560,7 +569,7 @@ func (a *root) tabPanelConsoleRow(c *ui.Context, rec app.ConsoleRecord, showCons
 // tabPanelViewerRow 渲染面板里的表视图行。
 func (a *root) tabPanelViewerRow(c *ui.Context, t *viewerTab, collapsed bool) ui.Element {
 	th := c.Theme()
-	active := a.tabs.ActiveViewer == t.id
+	active := a.tabs.ActiveTemp == t.id
 	row := a.tabPanelRowFrame(c, t.obj.Name, collapsed, active)
 	row.Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), t.obj.Name))
 	row.Children(func() {
@@ -585,7 +594,7 @@ func (a *root) tabPanelViewerRow(c *ui.Context, t *viewerTab, collapsed bool) ui
 // tabPanelMonitorRow 渲染面板里的监控标签行。
 func (a *root) tabPanelMonitorRow(c *ui.Context, t *monitorTab, collapsed bool) ui.Element {
 	th := c.Theme()
-	active := a.tabs.ActiveMonitor == t.connID
+	active := a.tabs.ActiveTemp == t.tempID()
 	label := locales.MonitorTabTitle() + " · " + t.name
 	row := a.tabPanelRowFrame(c, label, collapsed, active)
 	row.Tooltip(locales.MonitorTabTooltip(t.name))
@@ -726,7 +735,7 @@ func (a *root) tab(c *ui.Context, rec app.ConsoleRecord, showConsole, first bool
 	t := c.Theme()
 	src, kind, dirty, warn := a.consoleTabState(rec)
 	label := a.consoleTabLabel(rec, showConsole)
-	active := rec.ID == a.tabs.ActiveConsole && a.activeTabKind() == tabConsole
+	active := rec.ID == a.tabs.ActiveConsole && !a.tempActive()
 	size := a.tabFontSize()
 	height := a.tabContentHeight(c)
 	// 简约标签：无边框无底色，标签之间一条竖分隔线（第一个没有）。
@@ -911,14 +920,15 @@ func (a *root) switchToRecentConsole() {
 			continue
 		}
 		if id, ok := strings.CutPrefix(key, "mon:"); ok {
-			if _, exists := a.tabs.MonitorTabs[id]; exists {
-				a.deferActivateMonitor(id)
+			if t := a.monitorByID(id); t != nil {
+				connID := t.connID
+				a.deferUI(func() { a.activateMonitor(connID) })
 				return
 			}
 			continue
 		}
 		if id, ok := strings.CutPrefix(key, "vw:"); ok {
-			if _, exists := a.tabs.ViewerTabs[id]; exists {
+			if a.viewerByID(id) != nil {
 				a.deferActivateViewer(id)
 				return
 			}
@@ -933,11 +943,14 @@ func (a *root) switchToRecentConsole() {
 
 // activeTabKey 返回当前标签在最近使用序列里的键。
 func (a *root) activeTabKey() string {
-	if a.monitorActive() {
-		return "mon:" + a.tabs.ActiveMonitor
+	if t := a.activeMonitorTab(); t != nil {
+		return "mon:" + t.tempID()
 	}
 	if a.viewerActive() {
-		return viewerRuntimeID(a.tabs.ActiveViewer)
+		return viewerRuntimeID(a.tabs.ActiveTemp)
+	}
+	if t := a.activeDBTab(); t != nil {
+		return "db:" + t.id
 	}
 	return a.tabs.ActiveConsole
 }

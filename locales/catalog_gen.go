@@ -584,6 +584,186 @@ func (msgs Messages) MonitorWarnings() string {
 	return Catalog.Format(msgs.locale, "monitorWarnings", nil)
 }
 
+// MonitorRedisServer says "Server info"
+// in the language the app shows.
+func MonitorRedisServer() string { return In(i18n.Locale()).MonitorRedisServer() }
+
+// MonitorRedisServer says "Server info"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisServer() string {
+	return Catalog.Format(msgs.locale, "monitorRedisServer", nil)
+}
+
+// MonitorRedisKeyspace says "Keyspace"
+// in the language the app shows.
+func MonitorRedisKeyspace() string { return In(i18n.Locale()).MonitorRedisKeyspace() }
+
+// MonitorRedisKeyspace says "Keyspace"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisKeyspace() string {
+	return Catalog.Format(msgs.locale, "monitorRedisKeyspace", nil)
+}
+
+// MonitorRedisSlowlog says "Slow log"
+// in the language the app shows.
+func MonitorRedisSlowlog() string { return In(i18n.Locale()).MonitorRedisSlowlog() }
+
+// MonitorRedisSlowlog says "Slow log"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSlowlog() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSlowlog", nil)
+}
+
+// MonitorRedisSlowID says "ID"
+// in the language the app shows.
+func MonitorRedisSlowID() string { return In(i18n.Locale()).MonitorRedisSlowID() }
+
+// MonitorRedisSlowID says "ID"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSlowID() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSlowID", nil)
+}
+
+// MonitorRedisSlowTime says "Time"
+// in the language the app shows.
+func MonitorRedisSlowTime() string { return In(i18n.Locale()).MonitorRedisSlowTime() }
+
+// MonitorRedisSlowTime says "Time"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSlowTime() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSlowTime", nil)
+}
+
+// MonitorRedisSlowDuration says "Duration"
+// in the language the app shows.
+func MonitorRedisSlowDuration() string { return In(i18n.Locale()).MonitorRedisSlowDuration() }
+
+// MonitorRedisSlowDuration says "Duration"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSlowDuration() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSlowDuration", nil)
+}
+
+// MonitorRedisSlowClient says "Client"
+// in the language the app shows.
+func MonitorRedisSlowClient() string { return In(i18n.Locale()).MonitorRedisSlowClient() }
+
+// MonitorRedisSlowClient says "Client"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSlowClient() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSlowClient", nil)
+}
+
+// MonitorRedisSlowCommand says "Command"
+// in the language the app shows.
+func MonitorRedisSlowCommand() string { return In(i18n.Locale()).MonitorRedisSlowCommand() }
+
+// MonitorRedisSlowCommand says "Command"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSlowCommand() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSlowCommand", nil)
+}
+
+// MonitorRedisInfo says "Redis INFO"
+// in the language the app shows.
+func MonitorRedisInfo() string { return In(i18n.Locale()).MonitorRedisInfo() }
+
+// MonitorRedisInfo says "Redis INFO"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisInfo() string {
+	return Catalog.Format(msgs.locale, "monitorRedisInfo", nil)
+}
+
+// MonitorRedisName says "Name"
+// in the language the app shows.
+func MonitorRedisName() string { return In(i18n.Locale()).MonitorRedisName() }
+
+// MonitorRedisName says "Name"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisName() string {
+	return Catalog.Format(msgs.locale, "monitorRedisName", nil)
+}
+
+// MonitorRedisValue says "Value"
+// in the language the app shows.
+func MonitorRedisValue() string { return In(i18n.Locale()).MonitorRedisValue() }
+
+// MonitorRedisValue says "Value"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisValue() string {
+	return Catalog.Format(msgs.locale, "monitorRedisValue", nil)
+}
+
+// MonitorRedisSection says "Section"
+// in the language the app shows.
+func MonitorRedisSection() string { return In(i18n.Locale()).MonitorRedisSection() }
+
+// MonitorRedisSection says "Section"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSection() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSection", nil)
+}
+
+// MonitorRedisDB says "DB"
+// in the language the app shows.
+func MonitorRedisDB() string { return In(i18n.Locale()).MonitorRedisDB() }
+
+// MonitorRedisDB says "DB"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisDB() string {
+	return Catalog.Format(msgs.locale, "monitorRedisDB", nil)
+}
+
+// MonitorRedisKeys says "Keys"
+// in the language the app shows.
+func MonitorRedisKeys() string { return In(i18n.Locale()).MonitorRedisKeys() }
+
+// MonitorRedisKeys says "Keys"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisKeys() string {
+	return Catalog.Format(msgs.locale, "monitorRedisKeys", nil)
+}
+
+// MonitorRedisExpires says "Expires"
+// in the language the app shows.
+func MonitorRedisExpires() string { return In(i18n.Locale()).MonitorRedisExpires() }
+
+// MonitorRedisExpires says "Expires"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisExpires() string {
+	return Catalog.Format(msgs.locale, "monitorRedisExpires", nil)
+}
+
+// MonitorRedisAvgTTL says "Avg TTL"
+// in the language the app shows.
+func MonitorRedisAvgTTL() string { return In(i18n.Locale()).MonitorRedisAvgTTL() }
+
+// MonitorRedisAvgTTL says "Avg TTL"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisAvgTTL() string {
+	return Catalog.Format(msgs.locale, "monitorRedisAvgTTL", nil)
+}
+
+// MonitorRedisFilter says "Filter INFO"
+// in the language the app shows.
+func MonitorRedisFilter() string { return In(i18n.Locale()).MonitorRedisFilter() }
+
+// MonitorRedisFilter says "Filter INFO"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisFilter() string {
+	return Catalog.Format(msgs.locale, "monitorRedisFilter", nil)
+}
+
+// MonitorRedisEmpty says "No data"
+// in the language the app shows.
+func MonitorRedisEmpty() string { return In(i18n.Locale()).MonitorRedisEmpty() }
+
+// MonitorRedisEmpty says "No data"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisEmpty() string {
+	return Catalog.Format(msgs.locale, "monitorRedisEmpty", nil)
+}
+
 // MonitorRawStatus says "Raw status"
 // in the language the app shows.
 func MonitorRawStatus() string { return In(i18n.Locale()).MonitorRawStatus() }
@@ -662,6 +842,176 @@ func MonitorChartCollecting() string { return In(i18n.Locale()).MonitorChartColl
 // in the language of msgs.
 func (msgs Messages) MonitorChartCollecting() string {
 	return Catalog.Format(msgs.locale, "monitorChartCollecting", nil)
+}
+
+// MonitorChartTransactions says "Transactions"
+// in the language the app shows.
+func MonitorChartTransactions() string { return In(i18n.Locale()).MonitorChartTransactions() }
+
+// MonitorChartTransactions says "Transactions"
+// in the language of msgs.
+func (msgs Messages) MonitorChartTransactions() string {
+	return Catalog.Format(msgs.locale, "monitorChartTransactions", nil)
+}
+
+// MonitorChartCommands says "Commands"
+// in the language the app shows.
+func MonitorChartCommands() string { return In(i18n.Locale()).MonitorChartCommands() }
+
+// MonitorChartCommands says "Commands"
+// in the language of msgs.
+func (msgs Messages) MonitorChartCommands() string {
+	return Catalog.Format(msgs.locale, "monitorChartCommands", nil)
+}
+
+// MonitorChartTraffic says "Traffic"
+// in the language the app shows.
+func MonitorChartTraffic() string { return In(i18n.Locale()).MonitorChartTraffic() }
+
+// MonitorChartTraffic says "Traffic"
+// in the language of msgs.
+func (msgs Messages) MonitorChartTraffic() string {
+	return Catalog.Format(msgs.locale, "monitorChartTraffic", nil)
+}
+
+// MonitorChartTuples says "Tuples"
+// in the language the app shows.
+func MonitorChartTuples() string { return In(i18n.Locale()).MonitorChartTuples() }
+
+// MonitorChartTuples says "Tuples"
+// in the language of msgs.
+func (msgs Messages) MonitorChartTuples() string {
+	return Catalog.Format(msgs.locale, "monitorChartTuples", nil)
+}
+
+// MonitorChartIO says "Block I/O"
+// in the language the app shows.
+func MonitorChartIO() string { return In(i18n.Locale()).MonitorChartIO() }
+
+// MonitorChartIO says "Block I/O"
+// in the language of msgs.
+func (msgs Messages) MonitorChartIO() string {
+	return Catalog.Format(msgs.locale, "monitorChartIO", nil)
+}
+
+// MonitorChartCPU says "CPU"
+// in the language the app shows.
+func MonitorChartCPU() string { return In(i18n.Locale()).MonitorChartCPU() }
+
+// MonitorChartCPU says "CPU"
+// in the language of msgs.
+func (msgs Messages) MonitorChartCPU() string {
+	return Catalog.Format(msgs.locale, "monitorChartCPU", nil)
+}
+
+// MonitorChartQueries says "Running queries"
+// in the language the app shows.
+func MonitorChartQueries() string { return In(i18n.Locale()).MonitorChartQueries() }
+
+// MonitorChartQueries says "Running queries"
+// in the language of msgs.
+func (msgs Messages) MonitorChartQueries() string {
+	return Catalog.Format(msgs.locale, "monitorChartQueries", nil)
+}
+
+// MonitorChartPages says "Pages"
+// in the language the app shows.
+func MonitorChartPages() string { return In(i18n.Locale()).MonitorChartPages() }
+
+// MonitorChartPages says "Pages"
+// in the language of msgs.
+func (msgs Messages) MonitorChartPages() string {
+	return Catalog.Format(msgs.locale, "monitorChartPages", nil)
+}
+
+// MonitorCommit says "Commit"
+// in the language the app shows.
+func MonitorCommit() string { return In(i18n.Locale()).MonitorCommit() }
+
+// MonitorCommit says "Commit"
+// in the language of msgs.
+func (msgs Messages) MonitorCommit() string {
+	return Catalog.Format(msgs.locale, "monitorCommit", nil)
+}
+
+// MonitorRollback says "Rollback"
+// in the language the app shows.
+func MonitorRollback() string { return In(i18n.Locale()).MonitorRollback() }
+
+// MonitorRollback says "Rollback"
+// in the language of msgs.
+func (msgs Messages) MonitorRollback() string {
+	return Catalog.Format(msgs.locale, "monitorRollback", nil)
+}
+
+// MonitorIn says "In"
+// in the language the app shows.
+func MonitorIn() string { return In(i18n.Locale()).MonitorIn() }
+
+// MonitorIn says "In"
+// in the language of msgs.
+func (msgs Messages) MonitorIn() string {
+	return Catalog.Format(msgs.locale, "monitorIn", nil)
+}
+
+// MonitorOut says "Out"
+// in the language the app shows.
+func MonitorOut() string { return In(i18n.Locale()).MonitorOut() }
+
+// MonitorOut says "Out"
+// in the language of msgs.
+func (msgs Messages) MonitorOut() string {
+	return Catalog.Format(msgs.locale, "monitorOut", nil)
+}
+
+// MonitorRead says "Read"
+// in the language the app shows.
+func MonitorRead() string { return In(i18n.Locale()).MonitorRead() }
+
+// MonitorRead says "Read"
+// in the language of msgs.
+func (msgs Messages) MonitorRead() string {
+	return Catalog.Format(msgs.locale, "monitorRead", nil)
+}
+
+// MonitorWrite says "Write"
+// in the language the app shows.
+func MonitorWrite() string { return In(i18n.Locale()).MonitorWrite() }
+
+// MonitorWrite says "Write"
+// in the language of msgs.
+func (msgs Messages) MonitorWrite() string {
+	return Catalog.Format(msgs.locale, "monitorWrite", nil)
+}
+
+// MonitorInserted says "Inserted"
+// in the language the app shows.
+func MonitorInserted() string { return In(i18n.Locale()).MonitorInserted() }
+
+// MonitorInserted says "Inserted"
+// in the language of msgs.
+func (msgs Messages) MonitorInserted() string {
+	return Catalog.Format(msgs.locale, "monitorInserted", nil)
+}
+
+// MonitorUpdated says "Updated"
+// in the language the app shows.
+func MonitorUpdated() string { return In(i18n.Locale()).MonitorUpdated() }
+
+// MonitorUpdated says "Updated"
+// in the language of msgs.
+func (msgs Messages) MonitorUpdated() string {
+	return Catalog.Format(msgs.locale, "monitorUpdated", nil)
+}
+
+// MonitorDeleted says "Deleted"
+// in the language the app shows.
+func MonitorDeleted() string { return In(i18n.Locale()).MonitorDeleted() }
+
+// MonitorDeleted says "Deleted"
+// in the language of msgs.
+func (msgs Messages) MonitorDeleted() string {
+	return Catalog.Format(msgs.locale, "monitorDeleted", nil)
 }
 
 // MonitorViewSQL says "View SQL"
@@ -1388,6 +1738,68 @@ func (msgs Messages) FooterNotConnected() string {
 	return Catalog.Format(msgs.locale, "footerNotConnected", nil)
 }
 
+// CmdHistoryTitleConn says "Command history · {conn} (latest {n})"
+// in the language the app shows.
+func CmdHistoryTitleConn(conn string, n int) string {
+	return In(i18n.Locale()).CmdHistoryTitleConn(conn, n)
+}
+
+// CmdHistoryTitleConn says "Command history · {conn} (latest {n})"
+// in the language of msgs.
+func (msgs Messages) CmdHistoryTitleConn(conn string, n int) string {
+	return Catalog.Format(msgs.locale, "cmdHistoryTitleConn", map[string]any{"conn": conn, "n": n})
+}
+
+// CmdHistoryTitle says "Command history"
+// in the language the app shows.
+func CmdHistoryTitle() string { return In(i18n.Locale()).CmdHistoryTitle() }
+
+// CmdHistoryTitle says "Command history"
+// in the language of msgs.
+func (msgs Messages) CmdHistoryTitle() string {
+	return Catalog.Format(msgs.locale, "cmdHistoryTitle", nil)
+}
+
+// CmdHistoryOpen says "Command history panel"
+// in the language the app shows.
+func CmdHistoryOpen() string { return In(i18n.Locale()).CmdHistoryOpen() }
+
+// CmdHistoryOpen says "Command history panel"
+// in the language of msgs.
+func (msgs Messages) CmdHistoryOpen() string {
+	return Catalog.Format(msgs.locale, "cmdHistoryOpen", nil)
+}
+
+// CmdHistoryFilter says "Filter commands"
+// in the language the app shows.
+func CmdHistoryFilter() string { return In(i18n.Locale()).CmdHistoryFilter() }
+
+// CmdHistoryFilter says "Filter commands"
+// in the language of msgs.
+func (msgs Messages) CmdHistoryFilter() string {
+	return Catalog.Format(msgs.locale, "cmdHistoryFilter", nil)
+}
+
+// CmdHistoryEmpty says "No commands have run on this datasource yet"
+// in the language the app shows.
+func CmdHistoryEmpty() string { return In(i18n.Locale()).CmdHistoryEmpty() }
+
+// CmdHistoryEmpty says "No commands have run on this datasource yet"
+// in the language of msgs.
+func (msgs Messages) CmdHistoryEmpty() string {
+	return Catalog.Format(msgs.locale, "cmdHistoryEmpty", nil)
+}
+
+// HistoryCopyCommand says "Copy command"
+// in the language the app shows.
+func HistoryCopyCommand() string { return In(i18n.Locale()).HistoryCopyCommand() }
+
+// HistoryCopyCommand says "Copy command"
+// in the language of msgs.
+func (msgs Messages) HistoryCopyCommand() string {
+	return Catalog.Format(msgs.locale, "historyCopyCommand", nil)
+}
+
 // HistoryTitle says "SQL History"
 // in the language the app shows.
 func HistoryTitle() string { return In(i18n.Locale()).HistoryTitle() }
@@ -1516,6 +1928,136 @@ func GuardConfirmBody() string { return In(i18n.Locale()).GuardConfirmBody() }
 // in the language of msgs.
 func (msgs Messages) GuardConfirmBody() string {
 	return Catalog.Format(msgs.locale, "guardConfirmBody", nil)
+}
+
+// GuardCommandTitle says "High-Risk Command Warning"
+// in the language the app shows.
+func GuardCommandTitle() string { return In(i18n.Locale()).GuardCommandTitle() }
+
+// GuardCommandTitle says "High-Risk Command Warning"
+// in the language of msgs.
+func (msgs Messages) GuardCommandTitle() string {
+	return Catalog.Format(msgs.locale, "guardCommandTitle", nil)
+}
+
+// GuardCommandBlockedTitle says "High-Risk Command Blocked"
+// in the language the app shows.
+func GuardCommandBlockedTitle() string { return In(i18n.Locale()).GuardCommandBlockedTitle() }
+
+// GuardCommandBlockedTitle says "High-Risk Command Blocked"
+// in the language of msgs.
+func (msgs Messages) GuardCommandBlockedTitle() string {
+	return Catalog.Format(msgs.locale, "guardCommandBlockedTitle", nil)
+}
+
+// GuardCommandBlockedBody says "This connection blocks high-risk commands; edit the command and retry."
+// in the language the app shows.
+func GuardCommandBlockedBody() string { return In(i18n.Locale()).GuardCommandBlockedBody() }
+
+// GuardCommandBlockedBody says "This connection blocks high-risk commands; edit the command and retry."
+// in the language of msgs.
+func (msgs Messages) GuardCommandBlockedBody() string {
+	return Catalog.Format(msgs.locale, "guardCommandBlockedBody", nil)
+}
+
+// GuardCommandConfirmBody says "Run it anyway? This can delete data or change server state."
+// in the language the app shows.
+func GuardCommandConfirmBody() string { return In(i18n.Locale()).GuardCommandConfirmBody() }
+
+// GuardCommandConfirmBody says "Run it anyway? This can delete data or change server state."
+// in the language of msgs.
+func (msgs Messages) GuardCommandConfirmBody() string {
+	return Catalog.Format(msgs.locale, "guardCommandConfirmBody", nil)
+}
+
+// CmdRiskFlush says "This command deletes keys in the current database or on every database."
+// in the language the app shows.
+func CmdRiskFlush() string { return In(i18n.Locale()).CmdRiskFlush() }
+
+// CmdRiskFlush says "This command deletes keys in the current database or on every database."
+// in the language of msgs.
+func (msgs Messages) CmdRiskFlush() string {
+	return Catalog.Format(msgs.locale, "cmdRiskFlush", nil)
+}
+
+// CmdRiskKeys says "KEYS blocks the server while scanning the whole keyspace; use SCAN with MATCH instead."
+// in the language the app shows.
+func CmdRiskKeys() string { return In(i18n.Locale()).CmdRiskKeys() }
+
+// CmdRiskKeys says "KEYS blocks the server while scanning the whole keyspace; use SCAN with MATCH instead."
+// in the language of msgs.
+func (msgs Messages) CmdRiskKeys() string {
+	return Catalog.Format(msgs.locale, "cmdRiskKeys", nil)
+}
+
+// CmdRiskShutdown says "This command stops the Redis server."
+// in the language the app shows.
+func CmdRiskShutdown() string { return In(i18n.Locale()).CmdRiskShutdown() }
+
+// CmdRiskShutdown says "This command stops the Redis server."
+// in the language of msgs.
+func (msgs Messages) CmdRiskShutdown() string {
+	return Catalog.Format(msgs.locale, "cmdRiskShutdown", nil)
+}
+
+// CmdRiskDebug says "DEBUG can crash or leak internal server state."
+// in the language the app shows.
+func CmdRiskDebug() string { return In(i18n.Locale()).CmdRiskDebug() }
+
+// CmdRiskDebug says "DEBUG can crash or leak internal server state."
+// in the language of msgs.
+func (msgs Messages) CmdRiskDebug() string {
+	return Catalog.Format(msgs.locale, "cmdRiskDebug", nil)
+}
+
+// CmdRiskConfig says "This command changes server configuration at runtime."
+// in the language the app shows.
+func CmdRiskConfig() string { return In(i18n.Locale()).CmdRiskConfig() }
+
+// CmdRiskConfig says "This command changes server configuration at runtime."
+// in the language of msgs.
+func (msgs Messages) CmdRiskConfig() string {
+	return Catalog.Format(msgs.locale, "cmdRiskConfig", nil)
+}
+
+// CmdRiskACL says "This command changes users or permissions."
+// in the language the app shows.
+func CmdRiskACL() string { return In(i18n.Locale()).CmdRiskACL() }
+
+// CmdRiskACL says "This command changes users or permissions."
+// in the language of msgs.
+func (msgs Messages) CmdRiskACL() string {
+	return Catalog.Format(msgs.locale, "cmdRiskACL", nil)
+}
+
+// CmdRiskScript says "This command clears the server-side script cache."
+// in the language the app shows.
+func CmdRiskScript() string { return In(i18n.Locale()).CmdRiskScript() }
+
+// CmdRiskScript says "This command clears the server-side script cache."
+// in the language of msgs.
+func (msgs Messages) CmdRiskScript() string {
+	return Catalog.Format(msgs.locale, "cmdRiskScript", nil)
+}
+
+// CmdRiskEval says "Server-side scripts can modify arbitrary keys and cannot be reviewed as a plain command."
+// in the language the app shows.
+func CmdRiskEval() string { return In(i18n.Locale()).CmdRiskEval() }
+
+// CmdRiskEval says "Server-side scripts can modify arbitrary keys and cannot be reviewed as a plain command."
+// in the language of msgs.
+func (msgs Messages) CmdRiskEval() string {
+	return Catalog.Format(msgs.locale, "cmdRiskEval", nil)
+}
+
+// CmdRiskCluster says "This command changes cluster topology or state."
+// in the language the app shows.
+func CmdRiskCluster() string { return In(i18n.Locale()).CmdRiskCluster() }
+
+// CmdRiskCluster says "This command changes cluster topology or state."
+// in the language of msgs.
+func (msgs Messages) CmdRiskCluster() string {
+	return Catalog.Format(msgs.locale, "cmdRiskCluster", nil)
 }
 
 // GuardRunAnyway says "Run Anyway"
@@ -2112,6 +2654,16 @@ func (msgs Messages) ConnFormDatabase() string {
 	return Catalog.Format(msgs.locale, "connFormDatabase", nil)
 }
 
+// ConnFormDatabaseIndex says "DB index (0–15)"
+// in the language the app shows.
+func ConnFormDatabaseIndex() string { return In(i18n.Locale()).ConnFormDatabaseIndex() }
+
+// ConnFormDatabaseIndex says "DB index (0–15)"
+// in the language of msgs.
+func (msgs Messages) ConnFormDatabaseIndex() string {
+	return Catalog.Format(msgs.locale, "connFormDatabaseIndex", nil)
+}
+
 // ConnFormHost says "Host"
 // in the language the app shows.
 func ConnFormHost() string { return In(i18n.Locale()).ConnFormHost() }
@@ -2630,6 +3182,16 @@ func ParamsRqlite() string { return In(i18n.Locale()).ParamsRqlite() }
 // in the language of msgs.
 func (msgs Messages) ParamsRqlite() string {
 	return Catalog.Format(msgs.locale, "paramsRqlite", nil)
+}
+
+// ParamsRedis says "Connection parameters (optional): clientName=db-g&maxRetries=2&poolSize=10"
+// in the language the app shows.
+func ParamsRedis() string { return In(i18n.Locale()).ParamsRedis() }
+
+// ParamsRedis says "Connection parameters (optional): clientName=db-g&maxRetries=2&poolSize=10"
+// in the language of msgs.
+func (msgs Messages) ParamsRedis() string {
+	return Catalog.Format(msgs.locale, "paramsRedis", nil)
 }
 
 // ParamsDefault says "Connection parameters (optional): key=value"
@@ -6770,6 +7332,1018 @@ func (msgs Messages) TreeUnsupported() string {
 	return Catalog.Format(msgs.locale, "treeUnsupported", nil)
 }
 
+// KeyspacePattern says "Filter keys (MATCH)"
+// in the language the app shows.
+func KeyspacePattern() string { return In(i18n.Locale()).KeyspacePattern() }
+
+// KeyspacePattern says "Filter keys (MATCH)"
+// in the language of msgs.
+func (msgs Messages) KeyspacePattern() string {
+	return Catalog.Format(msgs.locale, "keyspacePattern", nil)
+}
+
+// KeyspaceRefresh says "Refresh keys"
+// in the language the app shows.
+func KeyspaceRefresh() string { return In(i18n.Locale()).KeyspaceRefresh() }
+
+// KeyspaceRefresh says "Refresh keys"
+// in the language of msgs.
+func (msgs Messages) KeyspaceRefresh() string {
+	return Catalog.Format(msgs.locale, "keyspaceRefresh", nil)
+}
+
+// KeyspaceLoadMore says "Load more keys"
+// in the language the app shows.
+func KeyspaceLoadMore() string { return In(i18n.Locale()).KeyspaceLoadMore() }
+
+// KeyspaceLoadMore says "Load more keys"
+// in the language of msgs.
+func (msgs Messages) KeyspaceLoadMore() string {
+	return Catalog.Format(msgs.locale, "keyspaceLoadMore", nil)
+}
+
+// KeyspaceApprox says "About {n, number} keys"
+// in the language the app shows.
+func KeyspaceApprox(n int) string { return In(i18n.Locale()).KeyspaceApprox(n) }
+
+// KeyspaceApprox says "About {n, number} keys"
+// in the language of msgs.
+func (msgs Messages) KeyspaceApprox(n int) string {
+	return Catalog.Format(msgs.locale, "keyspaceApprox", map[string]any{"n": n})
+}
+
+// KeyspaceEmpty says "No keys"
+// in the language the app shows.
+func KeyspaceEmpty() string { return In(i18n.Locale()).KeyspaceEmpty() }
+
+// KeyspaceEmpty says "No keys"
+// in the language of msgs.
+func (msgs Messages) KeyspaceEmpty() string {
+	return Catalog.Format(msgs.locale, "keyspaceEmpty", nil)
+}
+
+// DbKeyEmpty says "Select a key on the left to view it here"
+// in the language the app shows.
+func DbKeyEmpty() string { return In(i18n.Locale()).DbKeyEmpty() }
+
+// DbKeyEmpty says "Select a key on the left to view it here"
+// in the language of msgs.
+func (msgs Messages) DbKeyEmpty() string {
+	return Catalog.Format(msgs.locale, "dbKeyEmpty", nil)
+}
+
+// KeyspaceRestarted says "Cluster topology changed; key list restarted"
+// in the language the app shows.
+func KeyspaceRestarted() string { return In(i18n.Locale()).KeyspaceRestarted() }
+
+// KeyspaceRestarted says "Cluster topology changed; key list restarted"
+// in the language of msgs.
+func (msgs Messages) KeyspaceRestarted() string {
+	return Catalog.Format(msgs.locale, "keyspaceRestarted", nil)
+}
+
+// KeyspaceTooMany says "Too many keys loaded; narrow the MATCH pattern"
+// in the language the app shows.
+func KeyspaceTooMany() string { return In(i18n.Locale()).KeyspaceTooMany() }
+
+// KeyspaceTooMany says "Too many keys loaded; narrow the MATCH pattern"
+// in the language of msgs.
+func (msgs Messages) KeyspaceTooMany() string {
+	return Catalog.Format(msgs.locale, "keyspaceTooMany", nil)
+}
+
+// DbOpenTabHint says "Double-click the database to open the key browser"
+// in the language the app shows.
+func DbOpenTabHint() string { return In(i18n.Locale()).DbOpenTabHint() }
+
+// DbOpenTabHint says "Double-click the database to open the key browser"
+// in the language of msgs.
+func (msgs Messages) DbOpenTabHint() string {
+	return Catalog.Format(msgs.locale, "dbOpenTabHint", nil)
+}
+
+// KeyCopy says "Copy key"
+// in the language the app shows.
+func KeyCopy() string { return In(i18n.Locale()).KeyCopy() }
+
+// KeyCopy says "Copy key"
+// in the language of msgs.
+func (msgs Messages) KeyCopy() string {
+	return Catalog.Format(msgs.locale, "keyCopy", nil)
+}
+
+// KeyPersistent says "No expiry"
+// in the language the app shows.
+func KeyPersistent() string { return In(i18n.Locale()).KeyPersistent() }
+
+// KeyPersistent says "No expiry"
+// in the language of msgs.
+func (msgs Messages) KeyPersistent() string {
+	return Catalog.Format(msgs.locale, "keyPersistent", nil)
+}
+
+// KeySize says "Memory"
+// in the language the app shows.
+func KeySize() string { return In(i18n.Locale()).KeySize() }
+
+// KeySize says "Memory"
+// in the language of msgs.
+func (msgs Messages) KeySize() string {
+	return Catalog.Format(msgs.locale, "keySize", nil)
+}
+
+// KeyEncoding says "Encoding"
+// in the language the app shows.
+func KeyEncoding() string { return In(i18n.Locale()).KeyEncoding() }
+
+// KeyEncoding says "Encoding"
+// in the language of msgs.
+func (msgs Messages) KeyEncoding() string {
+	return Catalog.Format(msgs.locale, "keyEncoding", nil)
+}
+
+// KeyTotal says "Total {n, number}"
+// in the language the app shows.
+func KeyTotal(n int) string { return In(i18n.Locale()).KeyTotal(n) }
+
+// KeyTotal says "Total {n, number}"
+// in the language of msgs.
+func (msgs Messages) KeyTotal(n int) string {
+	return Catalog.Format(msgs.locale, "keyTotal", map[string]any{"n": n})
+}
+
+// KeyTruncated says "Value truncated (first {n, number} bytes)"
+// in the language the app shows.
+func KeyTruncated(n int) string { return In(i18n.Locale()).KeyTruncated(n) }
+
+// KeyTruncated says "Value truncated (first {n, number} bytes)"
+// in the language of msgs.
+func (msgs Messages) KeyTruncated(n int) string {
+	return Catalog.Format(msgs.locale, "keyTruncated", map[string]any{"n": n})
+}
+
+// KeyLoadFull says "Load full value"
+// in the language the app shows.
+func KeyLoadFull() string { return In(i18n.Locale()).KeyLoadFull() }
+
+// KeyLoadFull says "Load full value"
+// in the language of msgs.
+func (msgs Messages) KeyLoadFull() string {
+	return Catalog.Format(msgs.locale, "keyLoadFull", nil)
+}
+
+// KeyPrevious says "Previous page"
+// in the language the app shows.
+func KeyPrevious() string { return In(i18n.Locale()).KeyPrevious() }
+
+// KeyPrevious says "Previous page"
+// in the language of msgs.
+func (msgs Messages) KeyPrevious() string {
+	return Catalog.Format(msgs.locale, "keyPrevious", nil)
+}
+
+// KeyNext says "Next page"
+// in the language the app shows.
+func KeyNext() string { return In(i18n.Locale()).KeyNext() }
+
+// KeyNext says "Next page"
+// in the language of msgs.
+func (msgs Messages) KeyNext() string {
+	return Catalog.Format(msgs.locale, "keyNext", nil)
+}
+
+// KeyMissing says "Key no longer exists"
+// in the language the app shows.
+func KeyMissing() string { return In(i18n.Locale()).KeyMissing() }
+
+// KeyMissing says "Key no longer exists"
+// in the language of msgs.
+func (msgs Messages) KeyMissing() string {
+	return Catalog.Format(msgs.locale, "keyMissing", nil)
+}
+
+// KeyTypeString says "string"
+// in the language the app shows.
+func KeyTypeString() string { return In(i18n.Locale()).KeyTypeString() }
+
+// KeyTypeString says "string"
+// in the language of msgs.
+func (msgs Messages) KeyTypeString() string {
+	return Catalog.Format(msgs.locale, "keyTypeString", nil)
+}
+
+// KeyTypeHash says "hash"
+// in the language the app shows.
+func KeyTypeHash() string { return In(i18n.Locale()).KeyTypeHash() }
+
+// KeyTypeHash says "hash"
+// in the language of msgs.
+func (msgs Messages) KeyTypeHash() string {
+	return Catalog.Format(msgs.locale, "keyTypeHash", nil)
+}
+
+// KeyTypeList says "list"
+// in the language the app shows.
+func KeyTypeList() string { return In(i18n.Locale()).KeyTypeList() }
+
+// KeyTypeList says "list"
+// in the language of msgs.
+func (msgs Messages) KeyTypeList() string {
+	return Catalog.Format(msgs.locale, "keyTypeList", nil)
+}
+
+// KeyTypeSet says "set"
+// in the language the app shows.
+func KeyTypeSet() string { return In(i18n.Locale()).KeyTypeSet() }
+
+// KeyTypeSet says "set"
+// in the language of msgs.
+func (msgs Messages) KeyTypeSet() string {
+	return Catalog.Format(msgs.locale, "keyTypeSet", nil)
+}
+
+// KeyTypeZset says "zset"
+// in the language the app shows.
+func KeyTypeZset() string { return In(i18n.Locale()).KeyTypeZset() }
+
+// KeyTypeZset says "zset"
+// in the language of msgs.
+func (msgs Messages) KeyTypeZset() string {
+	return Catalog.Format(msgs.locale, "keyTypeZset", nil)
+}
+
+// KeyTypeStream says "stream"
+// in the language the app shows.
+func KeyTypeStream() string { return In(i18n.Locale()).KeyTypeStream() }
+
+// KeyTypeStream says "stream"
+// in the language of msgs.
+func (msgs Messages) KeyTypeStream() string {
+	return Catalog.Format(msgs.locale, "keyTypeStream", nil)
+}
+
+// KeyTypeNone says "none"
+// in the language the app shows.
+func KeyTypeNone() string { return In(i18n.Locale()).KeyTypeNone() }
+
+// KeyTypeNone says "none"
+// in the language of msgs.
+func (msgs Messages) KeyTypeNone() string {
+	return Catalog.Format(msgs.locale, "keyTypeNone", nil)
+}
+
+// KeyBinaryFieldsLocked says "Binary fields are shown escaped and cannot be edited"
+// in the language the app shows.
+func KeyBinaryFieldsLocked() string { return In(i18n.Locale()).KeyBinaryFieldsLocked() }
+
+// KeyBinaryFieldsLocked says "Binary fields are shown escaped and cannot be edited"
+// in the language of msgs.
+func (msgs Messages) KeyBinaryFieldsLocked() string {
+	return Catalog.Format(msgs.locale, "keyBinaryFieldsLocked", nil)
+}
+
+// KeyBinaryReadOnly says "Binary value is shown escaped; editing is disabled"
+// in the language the app shows.
+func KeyBinaryReadOnly() string { return In(i18n.Locale()).KeyBinaryReadOnly() }
+
+// KeyBinaryReadOnly says "Binary value is shown escaped; editing is disabled"
+// in the language of msgs.
+func (msgs Messages) KeyBinaryReadOnly() string {
+	return Catalog.Format(msgs.locale, "keyBinaryReadOnly", nil)
+}
+
+// ReplTabKeys says "Keys:"
+// in the language the app shows.
+func ReplTabKeys() string { return In(i18n.Locale()).ReplTabKeys() }
+
+// ReplTabKeys says "Keys:"
+// in the language of msgs.
+func (msgs Messages) ReplTabKeys() string {
+	return Catalog.Format(msgs.locale, "replTabKeys", nil)
+}
+
+// ReplTabHint says "Tab:"
+// in the language the app shows.
+func ReplTabHint() string { return In(i18n.Locale()).ReplTabHint() }
+
+// ReplTabHint says "Tab:"
+// in the language of msgs.
+func (msgs Messages) ReplTabHint() string {
+	return Catalog.Format(msgs.locale, "replTabHint", nil)
+}
+
+// ReplOpen says "Redis command console"
+// in the language the app shows.
+func ReplOpen() string { return In(i18n.Locale()).ReplOpen() }
+
+// ReplOpen says "Redis command console"
+// in the language of msgs.
+func (msgs Messages) ReplOpen() string {
+	return Catalog.Format(msgs.locale, "replOpen", nil)
+}
+
+// ReplTitle says "Redis Console"
+// in the language the app shows.
+func ReplTitle() string { return In(i18n.Locale()).ReplTitle() }
+
+// ReplTitle says "Redis Console"
+// in the language of msgs.
+func (msgs Messages) ReplTitle() string {
+	return Catalog.Format(msgs.locale, "replTitle", nil)
+}
+
+// ReplPlaceholder says "Enter a Redis command and press Enter"
+// in the language the app shows.
+func ReplPlaceholder() string { return In(i18n.Locale()).ReplPlaceholder() }
+
+// ReplPlaceholder says "Enter a Redis command and press Enter"
+// in the language of msgs.
+func (msgs Messages) ReplPlaceholder() string {
+	return Catalog.Format(msgs.locale, "replPlaceholder", nil)
+}
+
+// ReplClear says "Clear output"
+// in the language the app shows.
+func ReplClear() string { return In(i18n.Locale()).ReplClear() }
+
+// ReplClear says "Clear output"
+// in the language of msgs.
+func (msgs Messages) ReplClear() string {
+	return Catalog.Format(msgs.locale, "replClear", nil)
+}
+
+// ReplRunning says "Running…"
+// in the language the app shows.
+func ReplRunning() string { return In(i18n.Locale()).ReplRunning() }
+
+// ReplRunning says "Running…"
+// in the language of msgs.
+func (msgs Messages) ReplRunning() string {
+	return Catalog.Format(msgs.locale, "replRunning", nil)
+}
+
+// ReplNotConnected says "(not connected)"
+// in the language the app shows.
+func ReplNotConnected() string { return In(i18n.Locale()).ReplNotConnected() }
+
+// ReplNotConnected says "(not connected)"
+// in the language of msgs.
+func (msgs Messages) ReplNotConnected() string {
+	return Catalog.Format(msgs.locale, "replNotConnected", nil)
+}
+
+// ReplEmpty says "(empty)"
+// in the language the app shows.
+func ReplEmpty() string { return In(i18n.Locale()).ReplEmpty() }
+
+// ReplEmpty says "(empty)"
+// in the language of msgs.
+func (msgs Messages) ReplEmpty() string {
+	return Catalog.Format(msgs.locale, "replEmpty", nil)
+}
+
+// KeyCreate says "New key"
+// in the language the app shows.
+func KeyCreate() string { return In(i18n.Locale()).KeyCreate() }
+
+// KeyCreate says "New key"
+// in the language of msgs.
+func (msgs Messages) KeyCreate() string {
+	return Catalog.Format(msgs.locale, "keyCreate", nil)
+}
+
+// KeyCreateName says "Key name"
+// in the language the app shows.
+func KeyCreateName() string { return In(i18n.Locale()).KeyCreateName() }
+
+// KeyCreateName says "Key name"
+// in the language of msgs.
+func (msgs Messages) KeyCreateName() string {
+	return Catalog.Format(msgs.locale, "keyCreateName", nil)
+}
+
+// KeyCreateType says "Type"
+// in the language the app shows.
+func KeyCreateType() string { return In(i18n.Locale()).KeyCreateType() }
+
+// KeyCreateType says "Type"
+// in the language of msgs.
+func (msgs Messages) KeyCreateType() string {
+	return Catalog.Format(msgs.locale, "keyCreateType", nil)
+}
+
+// KeyCreateField says "Field"
+// in the language the app shows.
+func KeyCreateField() string { return In(i18n.Locale()).KeyCreateField() }
+
+// KeyCreateField says "Field"
+// in the language of msgs.
+func (msgs Messages) KeyCreateField() string {
+	return Catalog.Format(msgs.locale, "keyCreateField", nil)
+}
+
+// KeyCreateMember says "Member"
+// in the language the app shows.
+func KeyCreateMember() string { return In(i18n.Locale()).KeyCreateMember() }
+
+// KeyCreateMember says "Member"
+// in the language of msgs.
+func (msgs Messages) KeyCreateMember() string {
+	return Catalog.Format(msgs.locale, "keyCreateMember", nil)
+}
+
+// KeyCreateValue says "Value"
+// in the language the app shows.
+func KeyCreateValue() string { return In(i18n.Locale()).KeyCreateValue() }
+
+// KeyCreateValue says "Value"
+// in the language of msgs.
+func (msgs Messages) KeyCreateValue() string {
+	return Catalog.Format(msgs.locale, "keyCreateValue", nil)
+}
+
+// KeyCreateScore says "Score"
+// in the language the app shows.
+func KeyCreateScore() string { return In(i18n.Locale()).KeyCreateScore() }
+
+// KeyCreateScore says "Score"
+// in the language of msgs.
+func (msgs Messages) KeyCreateScore() string {
+	return Catalog.Format(msgs.locale, "keyCreateScore", nil)
+}
+
+// KeyCreateSubmit says "Create"
+// in the language the app shows.
+func KeyCreateSubmit() string { return In(i18n.Locale()).KeyCreateSubmit() }
+
+// KeyCreateSubmit says "Create"
+// in the language of msgs.
+func (msgs Messages) KeyCreateSubmit() string {
+	return Catalog.Format(msgs.locale, "keyCreateSubmit", nil)
+}
+
+// KeyCreateNameEmpty says "Key name is required"
+// in the language the app shows.
+func KeyCreateNameEmpty() string { return In(i18n.Locale()).KeyCreateNameEmpty() }
+
+// KeyCreateNameEmpty says "Key name is required"
+// in the language of msgs.
+func (msgs Messages) KeyCreateNameEmpty() string {
+	return Catalog.Format(msgs.locale, "keyCreateNameEmpty", nil)
+}
+
+// KeyCreateFieldRequired says "Field or member is required"
+// in the language the app shows.
+func KeyCreateFieldRequired() string { return In(i18n.Locale()).KeyCreateFieldRequired() }
+
+// KeyCreateFieldRequired says "Field or member is required"
+// in the language of msgs.
+func (msgs Messages) KeyCreateFieldRequired() string {
+	return Catalog.Format(msgs.locale, "keyCreateFieldRequired", nil)
+}
+
+// KeyCreateScoreInvalid says "Score must be a number"
+// in the language the app shows.
+func KeyCreateScoreInvalid() string { return In(i18n.Locale()).KeyCreateScoreInvalid() }
+
+// KeyCreateScoreInvalid says "Score must be a number"
+// in the language of msgs.
+func (msgs Messages) KeyCreateScoreInvalid() string {
+	return Catalog.Format(msgs.locale, "keyCreateScoreInvalid", nil)
+}
+
+// KeyCreateExists says "Key already exists"
+// in the language the app shows.
+func KeyCreateExists() string { return In(i18n.Locale()).KeyCreateExists() }
+
+// KeyCreateExists says "Key already exists"
+// in the language of msgs.
+func (msgs Messages) KeyCreateExists() string {
+	return Catalog.Format(msgs.locale, "keyCreateExists", nil)
+}
+
+// KeyCreateUnsupported says "This datasource cannot create keys"
+// in the language the app shows.
+func KeyCreateUnsupported() string { return In(i18n.Locale()).KeyCreateUnsupported() }
+
+// KeyCreateUnsupported says "This datasource cannot create keys"
+// in the language of msgs.
+func (msgs Messages) KeyCreateUnsupported() string {
+	return Catalog.Format(msgs.locale, "keyCreateUnsupported", nil)
+}
+
+// KeyUnsupportedType says "Viewing {type} keys is not supported yet"
+// in the language the app shows.
+func KeyUnsupportedType(type_ string) string { return In(i18n.Locale()).KeyUnsupportedType(type_) }
+
+// KeyUnsupportedType says "Viewing {type} keys is not supported yet"
+// in the language of msgs.
+func (msgs Messages) KeyUnsupportedType(type_ string) string {
+	return Catalog.Format(msgs.locale, "keyUnsupportedType", map[string]any{"type": type_})
+}
+
+// KeyEdit says "Edit"
+// in the language the app shows.
+func KeyEdit() string { return In(i18n.Locale()).KeyEdit() }
+
+// KeyEdit says "Edit"
+// in the language of msgs.
+func (msgs Messages) KeyEdit() string {
+	return Catalog.Format(msgs.locale, "keyEdit", nil)
+}
+
+// KeySave says "Save"
+// in the language the app shows.
+func KeySave() string { return In(i18n.Locale()).KeySave() }
+
+// KeySave says "Save"
+// in the language of msgs.
+func (msgs Messages) KeySave() string {
+	return Catalog.Format(msgs.locale, "keySave", nil)
+}
+
+// KeyCancel says "Cancel"
+// in the language the app shows.
+func KeyCancel() string { return In(i18n.Locale()).KeyCancel() }
+
+// KeyCancel says "Cancel"
+// in the language of msgs.
+func (msgs Messages) KeyCancel() string {
+	return Catalog.Format(msgs.locale, "keyCancel", nil)
+}
+
+// KeyDelete says "Delete key"
+// in the language the app shows.
+func KeyDelete() string { return In(i18n.Locale()).KeyDelete() }
+
+// KeyDelete says "Delete key"
+// in the language of msgs.
+func (msgs Messages) KeyDelete() string {
+	return Catalog.Format(msgs.locale, "keyDelete", nil)
+}
+
+// KeyDeleteConfirm says "Delete this key?"
+// in the language the app shows.
+func KeyDeleteConfirm() string { return In(i18n.Locale()).KeyDeleteConfirm() }
+
+// KeyDeleteConfirm says "Delete this key?"
+// in the language of msgs.
+func (msgs Messages) KeyDeleteConfirm() string {
+	return Catalog.Format(msgs.locale, "keyDeleteConfirm", nil)
+}
+
+// KeyDeleteConfirmAction says "Delete"
+// in the language the app shows.
+func KeyDeleteConfirmAction() string { return In(i18n.Locale()).KeyDeleteConfirmAction() }
+
+// KeyDeleteConfirmAction says "Delete"
+// in the language of msgs.
+func (msgs Messages) KeyDeleteConfirmAction() string {
+	return Catalog.Format(msgs.locale, "keyDeleteConfirmAction", nil)
+}
+
+// KeyRename says "Rename"
+// in the language the app shows.
+func KeyRename() string { return In(i18n.Locale()).KeyRename() }
+
+// KeyRename says "Rename"
+// in the language of msgs.
+func (msgs Messages) KeyRename() string {
+	return Catalog.Format(msgs.locale, "keyRename", nil)
+}
+
+// KeyRenamePlaceholder says "New key name"
+// in the language the app shows.
+func KeyRenamePlaceholder() string { return In(i18n.Locale()).KeyRenamePlaceholder() }
+
+// KeyRenamePlaceholder says "New key name"
+// in the language of msgs.
+func (msgs Messages) KeyRenamePlaceholder() string {
+	return Catalog.Format(msgs.locale, "keyRenamePlaceholder", nil)
+}
+
+// KeyApply says "Apply"
+// in the language the app shows.
+func KeyApply() string { return In(i18n.Locale()).KeyApply() }
+
+// KeyApply says "Apply"
+// in the language of msgs.
+func (msgs Messages) KeyApply() string {
+	return Catalog.Format(msgs.locale, "keyApply", nil)
+}
+
+// KeyTTL says "TTL"
+// in the language the app shows.
+func KeyTTL() string { return In(i18n.Locale()).KeyTTL() }
+
+// KeyTTL says "TTL"
+// in the language of msgs.
+func (msgs Messages) KeyTTL() string {
+	return Catalog.Format(msgs.locale, "keyTTL", nil)
+}
+
+// KeyTTLPlaceholder says "Seconds (empty = no expiry)"
+// in the language the app shows.
+func KeyTTLPlaceholder() string { return In(i18n.Locale()).KeyTTLPlaceholder() }
+
+// KeyTTLPlaceholder says "Seconds (empty = no expiry)"
+// in the language of msgs.
+func (msgs Messages) KeyTTLPlaceholder() string {
+	return Catalog.Format(msgs.locale, "keyTTLPlaceholder", nil)
+}
+
+// KeyTTLInvalid says "TTL must be a non-negative number of seconds"
+// in the language the app shows.
+func KeyTTLInvalid() string { return In(i18n.Locale()).KeyTTLInvalid() }
+
+// KeyTTLInvalid says "TTL must be a non-negative number of seconds"
+// in the language of msgs.
+func (msgs Messages) KeyTTLInvalid() string {
+	return Catalog.Format(msgs.locale, "keyTTLInvalid", nil)
+}
+
+// KeyConflict says "The key was changed by another client."
+// in the language the app shows.
+func KeyConflict() string { return In(i18n.Locale()).KeyConflict() }
+
+// KeyConflict says "The key was changed by another client."
+// in the language of msgs.
+func (msgs Messages) KeyConflict() string {
+	return Catalog.Format(msgs.locale, "keyConflict", nil)
+}
+
+// KeyForceSave says "Overwrite anyway"
+// in the language the app shows.
+func KeyForceSave() string { return In(i18n.Locale()).KeyForceSave() }
+
+// KeyForceSave says "Overwrite anyway"
+// in the language of msgs.
+func (msgs Messages) KeyForceSave() string {
+	return Catalog.Format(msgs.locale, "keyForceSave", nil)
+}
+
+// KeyForce says "Continue anyway"
+// in the language the app shows.
+func KeyForce() string { return In(i18n.Locale()).KeyForce() }
+
+// KeyForce says "Continue anyway"
+// in the language of msgs.
+func (msgs Messages) KeyForce() string {
+	return Catalog.Format(msgs.locale, "keyForce", nil)
+}
+
+// KeyAddRow says "Add row"
+// in the language the app shows.
+func KeyAddRow() string { return In(i18n.Locale()).KeyAddRow() }
+
+// KeyAddRow says "Add row"
+// in the language of msgs.
+func (msgs Messages) KeyAddRow() string {
+	return Catalog.Format(msgs.locale, "keyAddRow", nil)
+}
+
+// KeyPushValue says "Value to push"
+// in the language the app shows.
+func KeyPushValue() string { return In(i18n.Locale()).KeyPushValue() }
+
+// KeyPushValue says "Value to push"
+// in the language of msgs.
+func (msgs Messages) KeyPushValue() string {
+	return Catalog.Format(msgs.locale, "keyPushValue", nil)
+}
+
+// KeyPushLeft says "Push left"
+// in the language the app shows.
+func KeyPushLeft() string { return In(i18n.Locale()).KeyPushLeft() }
+
+// KeyPushLeft says "Push left"
+// in the language of msgs.
+func (msgs Messages) KeyPushLeft() string {
+	return Catalog.Format(msgs.locale, "keyPushLeft", nil)
+}
+
+// KeyPushRight says "Push right"
+// in the language the app shows.
+func KeyPushRight() string { return In(i18n.Locale()).KeyPushRight() }
+
+// KeyPushRight says "Push right"
+// in the language of msgs.
+func (msgs Messages) KeyPushRight() string {
+	return Catalog.Format(msgs.locale, "keyPushRight", nil)
+}
+
+// KeyStreamLastID says "Last ID"
+// in the language the app shows.
+func KeyStreamLastID() string { return In(i18n.Locale()).KeyStreamLastID() }
+
+// KeyStreamLastID says "Last ID"
+// in the language of msgs.
+func (msgs Messages) KeyStreamLastID() string {
+	return Catalog.Format(msgs.locale, "keyStreamLastID", nil)
+}
+
+// KeyStreamMaxDeletedID says "Max deleted ID"
+// in the language the app shows.
+func KeyStreamMaxDeletedID() string { return In(i18n.Locale()).KeyStreamMaxDeletedID() }
+
+// KeyStreamMaxDeletedID says "Max deleted ID"
+// in the language of msgs.
+func (msgs Messages) KeyStreamMaxDeletedID() string {
+	return Catalog.Format(msgs.locale, "keyStreamMaxDeletedID", nil)
+}
+
+// KeyStreamGroupsTitle says "Consumer groups"
+// in the language the app shows.
+func KeyStreamGroupsTitle() string { return In(i18n.Locale()).KeyStreamGroupsTitle() }
+
+// KeyStreamGroupsTitle says "Consumer groups"
+// in the language of msgs.
+func (msgs Messages) KeyStreamGroupsTitle() string {
+	return Catalog.Format(msgs.locale, "keyStreamGroupsTitle", nil)
+}
+
+// KeyStreamGroupsEmpty says "No consumer groups"
+// in the language the app shows.
+func KeyStreamGroupsEmpty() string { return In(i18n.Locale()).KeyStreamGroupsEmpty() }
+
+// KeyStreamGroupsEmpty says "No consumer groups"
+// in the language of msgs.
+func (msgs Messages) KeyStreamGroupsEmpty() string {
+	return Catalog.Format(msgs.locale, "keyStreamGroupsEmpty", nil)
+}
+
+// KeyStreamGroupConsumers says "consumers"
+// in the language the app shows.
+func KeyStreamGroupConsumers() string { return In(i18n.Locale()).KeyStreamGroupConsumers() }
+
+// KeyStreamGroupConsumers says "consumers"
+// in the language of msgs.
+func (msgs Messages) KeyStreamGroupConsumers() string {
+	return Catalog.Format(msgs.locale, "keyStreamGroupConsumers", nil)
+}
+
+// KeyStreamGroupPending says "pending"
+// in the language the app shows.
+func KeyStreamGroupPending() string { return In(i18n.Locale()).KeyStreamGroupPending() }
+
+// KeyStreamGroupPending says "pending"
+// in the language of msgs.
+func (msgs Messages) KeyStreamGroupPending() string {
+	return Catalog.Format(msgs.locale, "keyStreamGroupPending", nil)
+}
+
+// KeyStreamGroupLag says "lag"
+// in the language the app shows.
+func KeyStreamGroupLag() string { return In(i18n.Locale()).KeyStreamGroupLag() }
+
+// KeyStreamGroupLag says "lag"
+// in the language of msgs.
+func (msgs Messages) KeyStreamGroupLag() string {
+	return Catalog.Format(msgs.locale, "keyStreamGroupLag", nil)
+}
+
+// KeyStreamPendingTitle says "Pending"
+// in the language the app shows.
+func KeyStreamPendingTitle() string { return In(i18n.Locale()).KeyStreamPendingTitle() }
+
+// KeyStreamPendingTitle says "Pending"
+// in the language of msgs.
+func (msgs Messages) KeyStreamPendingTitle() string {
+	return Catalog.Format(msgs.locale, "keyStreamPendingTitle", nil)
+}
+
+// KeyStreamPendingEmpty says "No pending entries"
+// in the language the app shows.
+func KeyStreamPendingEmpty() string { return In(i18n.Locale()).KeyStreamPendingEmpty() }
+
+// KeyStreamPendingEmpty says "No pending entries"
+// in the language of msgs.
+func (msgs Messages) KeyStreamPendingEmpty() string {
+	return Catalog.Format(msgs.locale, "keyStreamPendingEmpty", nil)
+}
+
+// KeyStreamPendingRange says "Pending {count, number} ({min} – {max})"
+// in the language the app shows.
+func KeyStreamPendingRange(count int, min string, max string) string {
+	return In(i18n.Locale()).KeyStreamPendingRange(count, min, max)
+}
+
+// KeyStreamPendingRange says "Pending {count, number} ({min} – {max})"
+// in the language of msgs.
+func (msgs Messages) KeyStreamPendingRange(count int, min string, max string) string {
+	return Catalog.Format(msgs.locale, "keyStreamPendingRange", map[string]any{"count": count, "min": min, "max": max})
+}
+
+// KeyStreamPendingConsumers says "By consumer"
+// in the language the app shows.
+func KeyStreamPendingConsumers() string { return In(i18n.Locale()).KeyStreamPendingConsumers() }
+
+// KeyStreamPendingConsumers says "By consumer"
+// in the language of msgs.
+func (msgs Messages) KeyStreamPendingConsumers() string {
+	return Catalog.Format(msgs.locale, "keyStreamPendingConsumers", nil)
+}
+
+// KeyStreamGroups says "Groups"
+// in the language the app shows.
+func KeyStreamGroups() string { return In(i18n.Locale()).KeyStreamGroups() }
+
+// KeyStreamGroups says "Groups"
+// in the language of msgs.
+func (msgs Messages) KeyStreamGroups() string {
+	return Catalog.Format(msgs.locale, "keyStreamGroups", nil)
+}
+
+// KeyStreamAppend says "Append entry"
+// in the language the app shows.
+func KeyStreamAppend() string { return In(i18n.Locale()).KeyStreamAppend() }
+
+// KeyStreamAppend says "Append entry"
+// in the language of msgs.
+func (msgs Messages) KeyStreamAppend() string {
+	return Catalog.Format(msgs.locale, "keyStreamAppend", nil)
+}
+
+// KeyStreamID says "Entry ID"
+// in the language the app shows.
+func KeyStreamID() string { return In(i18n.Locale()).KeyStreamID() }
+
+// KeyStreamID says "Entry ID"
+// in the language of msgs.
+func (msgs Messages) KeyStreamID() string {
+	return Catalog.Format(msgs.locale, "keyStreamID", nil)
+}
+
+// KeyStreamIDPlaceholder says "Blank or * = auto"
+// in the language the app shows.
+func KeyStreamIDPlaceholder() string { return In(i18n.Locale()).KeyStreamIDPlaceholder() }
+
+// KeyStreamIDPlaceholder says "Blank or * = auto"
+// in the language of msgs.
+func (msgs Messages) KeyStreamIDPlaceholder() string {
+	return Catalog.Format(msgs.locale, "keyStreamIDPlaceholder", nil)
+}
+
+// KeyStreamField says "Field"
+// in the language the app shows.
+func KeyStreamField() string { return In(i18n.Locale()).KeyStreamField() }
+
+// KeyStreamField says "Field"
+// in the language of msgs.
+func (msgs Messages) KeyStreamField() string {
+	return Catalog.Format(msgs.locale, "keyStreamField", nil)
+}
+
+// KeyStreamValue says "Value"
+// in the language the app shows.
+func KeyStreamValue() string { return In(i18n.Locale()).KeyStreamValue() }
+
+// KeyStreamValue says "Value"
+// in the language of msgs.
+func (msgs Messages) KeyStreamValue() string {
+	return Catalog.Format(msgs.locale, "keyStreamValue", nil)
+}
+
+// KeyListDeleteElement says "Delete element"
+// in the language the app shows.
+func KeyListDeleteElement() string { return In(i18n.Locale()).KeyListDeleteElement() }
+
+// KeyListDeleteElement says "Delete element"
+// in the language of msgs.
+func (msgs Messages) KeyListDeleteElement() string {
+	return Catalog.Format(msgs.locale, "keyListDeleteElement", nil)
+}
+
+// KeyListDeleteConfirm says "Delete element at index {n}?"
+// in the language the app shows.
+func KeyListDeleteConfirm(n int) string { return In(i18n.Locale()).KeyListDeleteConfirm(n) }
+
+// KeyListDeleteConfirm says "Delete element at index {n}?"
+// in the language of msgs.
+func (msgs Messages) KeyListDeleteConfirm(n int) string {
+	return Catalog.Format(msgs.locale, "keyListDeleteConfirm", map[string]any{"n": n})
+}
+
+// KeyListInsert says "Insert element"
+// in the language the app shows.
+func KeyListInsert() string { return In(i18n.Locale()).KeyListInsert() }
+
+// KeyListInsert says "Insert element"
+// in the language of msgs.
+func (msgs Messages) KeyListInsert() string {
+	return Catalog.Format(msgs.locale, "keyListInsert", nil)
+}
+
+// KeyListIndex says "Index"
+// in the language the app shows.
+func KeyListIndex() string { return In(i18n.Locale()).KeyListIndex() }
+
+// KeyListIndex says "Index"
+// in the language of msgs.
+func (msgs Messages) KeyListIndex() string {
+	return Catalog.Format(msgs.locale, "keyListIndex", nil)
+}
+
+// KeyListIndexPlaceholder says "Element index"
+// in the language the app shows.
+func KeyListIndexPlaceholder() string { return In(i18n.Locale()).KeyListIndexPlaceholder() }
+
+// KeyListIndexPlaceholder says "Element index"
+// in the language of msgs.
+func (msgs Messages) KeyListIndexPlaceholder() string {
+	return Catalog.Format(msgs.locale, "keyListIndexPlaceholder", nil)
+}
+
+// KeyListBefore says "Before"
+// in the language the app shows.
+func KeyListBefore() string { return In(i18n.Locale()).KeyListBefore() }
+
+// KeyListBefore says "Before"
+// in the language of msgs.
+func (msgs Messages) KeyListBefore() string {
+	return Catalog.Format(msgs.locale, "keyListBefore", nil)
+}
+
+// KeyListAfter says "After"
+// in the language the app shows.
+func KeyListAfter() string { return In(i18n.Locale()).KeyListAfter() }
+
+// KeyListAfter says "After"
+// in the language of msgs.
+func (msgs Messages) KeyListAfter() string {
+	return Catalog.Format(msgs.locale, "keyListAfter", nil)
+}
+
+// KeyListValue says "Value"
+// in the language the app shows.
+func KeyListValue() string { return In(i18n.Locale()).KeyListValue() }
+
+// KeyListValue says "Value"
+// in the language of msgs.
+func (msgs Messages) KeyListValue() string {
+	return Catalog.Format(msgs.locale, "keyListValue", nil)
+}
+
+// KeyListValuePlaceholder says "Value to insert"
+// in the language the app shows.
+func KeyListValuePlaceholder() string { return In(i18n.Locale()).KeyListValuePlaceholder() }
+
+// KeyListValuePlaceholder says "Value to insert"
+// in the language of msgs.
+func (msgs Messages) KeyListValuePlaceholder() string {
+	return Catalog.Format(msgs.locale, "keyListValuePlaceholder", nil)
+}
+
+// KeyListDeletedTarget says "Cannot insert next to an element marked for deletion"
+// in the language the app shows.
+func KeyListDeletedTarget() string { return In(i18n.Locale()).KeyListDeletedTarget() }
+
+// KeyListDeletedTarget says "Cannot insert next to an element marked for deletion"
+// in the language of msgs.
+func (msgs Messages) KeyListDeletedTarget() string {
+	return Catalog.Format(msgs.locale, "keyListDeletedTarget", nil)
+}
+
+// KeyListIndexInvalid says "Index must be a non-negative integer within the list"
+// in the language the app shows.
+func KeyListIndexInvalid() string { return In(i18n.Locale()).KeyListIndexInvalid() }
+
+// KeyListIndexInvalid says "Index must be a non-negative integer within the list"
+// in the language of msgs.
+func (msgs Messages) KeyListIndexInvalid() string {
+	return Catalog.Format(msgs.locale, "keyListIndexInvalid", nil)
+}
+
+// KeyStreamDeleteEntry says "Delete entry"
+// in the language the app shows.
+func KeyStreamDeleteEntry() string { return In(i18n.Locale()).KeyStreamDeleteEntry() }
+
+// KeyStreamDeleteEntry says "Delete entry"
+// in the language of msgs.
+func (msgs Messages) KeyStreamDeleteEntry() string {
+	return Catalog.Format(msgs.locale, "keyStreamDeleteEntry", nil)
+}
+
+// KeyStreamDeleteConfirm says "Delete stream entry {id}?"
+// in the language the app shows.
+func KeyStreamDeleteConfirm(id string) string { return In(i18n.Locale()).KeyStreamDeleteConfirm(id) }
+
+// KeyStreamDeleteConfirm says "Delete stream entry {id}?"
+// in the language of msgs.
+func (msgs Messages) KeyStreamDeleteConfirm(id string) string {
+	return Catalog.Format(msgs.locale, "keyStreamDeleteConfirm", map[string]any{"id": id})
+}
+
+// KeyStreamFieldsRequired says "Add at least one field"
+// in the language the app shows.
+func KeyStreamFieldsRequired() string { return In(i18n.Locale()).KeyStreamFieldsRequired() }
+
+// KeyStreamFieldsRequired says "Add at least one field"
+// in the language of msgs.
+func (msgs Messages) KeyStreamFieldsRequired() string {
+	return Catalog.Format(msgs.locale, "keyStreamFieldsRequired", nil)
+}
+
 // TreeCopyAll says "Copy All"
 // in the language the app shows.
 func TreeCopyAll() string { return In(i18n.Locale()).TreeCopyAll() }
@@ -10218,6 +11792,26 @@ func (msgs Messages) AppConnTimeoutRange() string {
 	return Catalog.Format(msgs.locale, "appConnTimeoutRange", nil)
 }
 
+// AppConnRedisDBRange says "Redis DB index must be 0–15"
+// in the language the app shows.
+func AppConnRedisDBRange() string { return In(i18n.Locale()).AppConnRedisDBRange() }
+
+// AppConnRedisDBRange says "Redis DB index must be 0–15"
+// in the language of msgs.
+func (msgs Messages) AppConnRedisDBRange() string {
+	return Catalog.Format(msgs.locale, "appConnRedisDBRange", nil)
+}
+
+// AppConnRedisClusterDB says "Redis Cluster only supports DB 0"
+// in the language the app shows.
+func AppConnRedisClusterDB() string { return In(i18n.Locale()).AppConnRedisClusterDB() }
+
+// AppConnRedisClusterDB says "Redis Cluster only supports DB 0"
+// in the language of msgs.
+func (msgs Messages) AppConnRedisClusterDB() string {
+	return Catalog.Format(msgs.locale, "appConnRedisClusterDB", nil)
+}
+
 // AppErrParamsFormat says "Connection parameters must be key=value: {param}"
 // in the language the app shows.
 func AppErrParamsFormat(param string) string { return In(i18n.Locale()).AppErrParamsFormat(param) }
@@ -10306,6 +11900,36 @@ func AppErrAnalyzeUnsupported() string { return In(i18n.Locale()).AppErrAnalyzeU
 // in the language of msgs.
 func (msgs Messages) AppErrAnalyzeUnsupported() string {
 	return Catalog.Format(msgs.locale, "appErrAnalyzeUnsupported", nil)
+}
+
+// AppErrCommandSyntax says "Invalid command syntax: {detail}"
+// in the language the app shows.
+func AppErrCommandSyntax(detail string) string { return In(i18n.Locale()).AppErrCommandSyntax(detail) }
+
+// AppErrCommandSyntax says "Invalid command syntax: {detail}"
+// in the language of msgs.
+func (msgs Messages) AppErrCommandSyntax(detail string) string {
+	return Catalog.Format(msgs.locale, "appErrCommandSyntax", map[string]any{"detail": detail})
+}
+
+// AppErrDatabaseRange says "Database index out of range: {db}"
+// in the language the app shows.
+func AppErrDatabaseRange(db string) string { return In(i18n.Locale()).AppErrDatabaseRange(db) }
+
+// AppErrDatabaseRange says "Database index out of range: {db}"
+// in the language of msgs.
+func (msgs Messages) AppErrDatabaseRange(db string) string {
+	return Catalog.Format(msgs.locale, "appErrDatabaseRange", map[string]any{"db": db})
+}
+
+// AppErrClusterDatabase says "Redis Cluster only supports DB 0"
+// in the language the app shows.
+func AppErrClusterDatabase() string { return In(i18n.Locale()).AppErrClusterDatabase() }
+
+// AppErrClusterDatabase says "Redis Cluster only supports DB 0"
+// in the language of msgs.
+func (msgs Messages) AppErrClusterDatabase() string {
+	return Catalog.Format(msgs.locale, "appErrClusterDatabase", nil)
 }
 
 // AppErrQueryGone says "The query has already finished"

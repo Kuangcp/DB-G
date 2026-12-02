@@ -651,10 +651,3 @@ func TestCloseAllStopsOnExternalConflict(t *testing.T) {
 		t.Fatalf("conflict console not activated: %q", a.tabs.ActiveConsole)
 	}
 }
-
-func TestActiveTabKindConsoleByDefault(t *testing.T) {
-	a := newConsoleRoot(t)
-	if got := a.activeTabKind(); got != tabConsole {
-		t.Fatalf("kind = %v", got)
-	}
-}

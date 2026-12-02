@@ -46,7 +46,7 @@ main.go ──> ui ──> app ──> engine
 | `engine/` | **协议无关契约**：`Session` / `Capabilities` / `Profile` / `QueryResult` / `Params` | 只用标准库 |
 | `sql/` | **纯叶层**：SQL 词法/作用域/关系解析/标识符规则/示例 SQL | 只用标准库，**禁止 import mygo/ui/app/engine** |
 | `metrics/` | **纯叶层**：耗时采样器与分位数 | 只用标准库 |
-| `driver/<kind>/` | 各数据源实现（`sqlite` `mysql` `postgres` `clickhouse`），`init()` 里 `engine.Register` | `engine` + 驱动库，**禁止 import app/ui** |
+| `driver/<kind>/` | 各数据源实现（`sqlite` `mysql` `postgres` `clickhouse` `rqlite` `redis`），`init()` 里 `engine.Register` | `engine` + 驱动库，**禁止 import app/ui** |
 | `ai/` | **纯叶层**：Provider 接口、go-openai SDK 封装、上下文 DTO、提示词、检索、计划解析 | 标准库 + go-openai，**禁止 import ui/app/engine** |
 | `app/` | 纯逻辑与落盘：连接库、控制台文件、历史、日志、加解密、导出、SQL 切分/格式化/编辑计划、git 同步编排 | `engine`、`ai`、`sync`、`sql`、`locales`，**禁止 import ui / mygo** |
 | `sync/` | **纯叶层**：系统 git 封装、AES-GCM/KCV、仓库路径与 DTO、工作树读写 | 只用标准库 |
@@ -84,6 +84,8 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 | `CapObjectStats` | 表右键「查看统计」；各驱动都实现，`SchemaObjectStatter` 返回估算行数/列数/占用与数据源特有项，并带上实际执行的 SQL 与未执行的精确 COUNT(*) 语句 |
 | `CapForeignKeys` | 外键查询（`ForeignKeyer`）：只服务 AI 检索的一跳扩展，不进入补全/对象树热路径；SQLite / MySQL / PostgreSQL / rqlite 实现，ClickHouse 无外键 |
 | `CapIndexes` | 表视图结构页的索引列表（`SchemaIndexLister`）：MySQL / PostgreSQL / SQLite / rqlite 实现；ClickHouse 返回空 |
+| `CapKeys` | Redis 侧栏键空间（`KeyScanner`）：SCAN 分页、类型/TTL、单键类型化读取 |
+| `CapKeyEdit` | Redis 键值类型化写入（`KeyMutator`）：保存前 DUMP 指纹冲突检查 |
 
 连接参数：`app.ConnProfile` → `ui.engineProfile()` → `engine.Profile`，**三处打开连接
 （`connect` / 测试连接）都走这个函数**，不要各自拼 `engine.Profile`。
@@ -159,6 +161,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 | 外部控制台正文 | 用户磁盘上的 `.sql`（`ConsoleRecord.External`） | 只在原文件写回，不复制；删除记录不删文件；写前校验外部修改，保留 BOM/换行/权限 |
 | 数据源元数据缓存 | `meta/<connID>.json` | `app.MetaCache`；schema/计数/已加载对象页，24h TTL，指纹不含密码/名称；删除连接/改目标地址/重载时清理 |
 | SQL 历史 | `history/<connectionID>.jsonl` | 每个数据源一个文件；到 6000 条惰性裁剪到 5000 条，面板只展示最近 100 条 |
+| Redis REPL 命令历史 | `history/repl.json` | 按 connectionID → database 分桶，每桶最多 200 条；连续重复不重复记录；0600 |
 | 日志 | `logs/YYYY-MM/YYYY-MM-DD_N.log` | 纯文本（时间/级别/标签/消息/kv），一次启动一个文件，0600 |
 | 全局字体（编辑区/结果区/控制台标签/功能界面） | `fonts.json` | `app.FontPrefs`，改完即时生效；控制台标签字号也在这里；启动时把旧 `editor.json` 自动迁移过来 |
 | 外观设置（模式/强调色/密度/圆角/字号/GPU 渲染） | `theme.json` | `app.ThemePrefs`；系统模式无覆盖时不调 SetTheme，保留桌面偏好；关闭 GPU 时 `main` 在首帧前设 `MYGO_GPU=0`，重启生效 |

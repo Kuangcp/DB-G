@@ -37,6 +37,9 @@ func (a *root) currentRunSQL() string {
 
 // fixErrorSQL 用 AI 修复当前失败语句。
 func (a *root) fixErrorSQL() {
+	if a.commandConsole() {
+		return
+	}
 	sql := a.currentRunSQL()
 	errText := a.currentRuntime().Err()
 	if sql == "" || errText == "" {

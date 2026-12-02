@@ -1,0 +1,1094 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"db-g/app"
+	"db-g/engine"
+	"db-g/locales"
+)
+
+type keyEditRow struct {
+	index     int64
+	field     string
+	value     string
+	score     string
+	origField string
+	origValue string
+	origScore string
+	deleted   bool
+	isNew     bool
+	// 字段/成员或值含不可显示字节：只读展示转义文本，不提供 TextInput。
+	fieldBinary bool
+	valueBinary bool
+}
+
+type keyListInsertDraft struct {
+	index int64
+	value string
+	after bool
+}
+
+type keyEditState struct {
+	value   string
+	rows    []keyEditRow
+	push    string
+	inserts []keyListInsertDraft
+}
+
+func keyEditableType(typ string) bool {
+	switch typ {
+	case "string", "hash", "list", "set", "zset":
+		return true
+	}
+	return false
+}
+
+func (a *root) keyEditable(t *keyTab) bool {
+	if t == nil || t.value == nil {
+		return false
+	}
+	sess := a.sessionFor(t.connID)
+	return sess != nil && sess.Caps().Has(engine.CapKeyEdit)
+}
+
+func (a *root) keyBeginEdit(t *keyTab) {
+	if !a.keyEditable(t) || !keyEditableType(t.value.Type) || t.binary {
+		return
+	}
+	st := &keyEditState{}
+	switch t.value.Type {
+	case "string":
+		if len(t.value.Rows) > 0 && len(t.value.Rows[0]) > 0 {
+			st.value = fmt.Sprint(t.value.Rows[0][0])
+		}
+	case "hash":
+		fi, vi := keyColumn(t.value, "field"), keyColumn(t.value, "value")
+		for _, r := range t.value.Rows {
+			row := keyEditRow{field: keyCellString(r, fi), value: keyCellString(r, vi)}
+			row.origField, row.origValue = row.field, row.value
+			st.rows = append(st.rows, row)
+		}
+	case "set":
+		mi := keyColumn(t.value, "member")
+		for _, r := range t.value.Rows {
+			row := keyEditRow{field: keyCellString(r, mi)}
+			row.origField = row.field
+			st.rows = append(st.rows, row)
+		}
+	case "zset":
+		si, mi := keyColumn(t.value, "score"), keyColumn(t.value, "member")
+		for _, r := range t.value.Rows {
+			row := keyEditRow{score: keyCellString(r, si), field: keyCellString(r, mi)}
+			row.origScore, row.origField = row.score, row.field
+			st.rows = append(st.rows, row)
+		}
+	case "list":
+		ii, vi := keyColumn(t.value, "index"), keyColumn(t.value, "value")
+		for _, r := range t.value.Rows {
+			row := keyEditRow{index: cellInt(r, ii), value: keyCellString(r, vi)}
+			row.origValue = row.value
+			st.rows = append(st.rows, row)
+		}
+	}
+	t.edit = st
+	t.listDelOpen, t.listInsertOpen = false, false
+	t.err = ""
+	t.conflict = false
+	for i := range st.rows {
+		r := &st.rows[i]
+		switch t.value.Type {
+		case "hash":
+			r.fieldBinary = !isTextBytes([]byte(r.field))
+			r.valueBinary = !isTextBytes([]byte(r.value))
+		case "set", "zset":
+			r.fieldBinary = !isTextBytes([]byte(r.field))
+		case "list":
+			r.valueBinary = !isTextBytes([]byte(r.value))
+		}
+	}
+}
+
+func keyColumn(kv *engine.KeyValue, name string) int {
+	for i, c := range kv.Columns {
+		if c == name {
+			return i
+		}
+	}
+	return -1
+}
+
+func keyCellString(row []any, i int) string {
+	if i < 0 || i >= len(row) || row[i] == nil {
+		return ""
+	}
+	return fmt.Sprint(row[i])
+}
+
+// keyValueHasBinary 报告集合类键里是否有不可直接编辑的字段/成员/值。
+func keyValueHasBinary(kv *engine.KeyValue) bool {
+	if kv == nil {
+		return false
+	}
+	check := func(row []any, i int) bool {
+		if i < 0 || i >= len(row) {
+			return false
+		}
+		s, ok := row[i].(string)
+		return ok && !isTextBytes([]byte(s))
+	}
+	switch kv.Type {
+	case "hash":
+		fi, vi := keyColumn(kv, "field"), keyColumn(kv, "value")
+		for _, r := range kv.Rows {
+			if check(r, fi) || check(r, vi) {
+				return true
+			}
+		}
+	case "set", "zset":
+		mi := keyColumn(kv, "member")
+		for _, r := range kv.Rows {
+			if check(r, mi) {
+				return true
+			}
+		}
+	case "list":
+		vi := keyColumn(kv, "value")
+		for _, r := range kv.Rows {
+			if check(r, vi) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func cellInt(row []any, i int) int64 {
+	if i < 0 || i >= len(row) {
+		return 0
+	}
+	switch v := row[i].(type) {
+	case int64:
+		return v
+	case int:
+		return int64(v)
+	case string:
+		n, _ := strconv.ParseInt(v, 10, 64)
+		return n
+	}
+	return 0
+}
+
+func (a *root) keyCancelEdit(t *keyTab) {
+	t.edit = nil
+	t.conflict = false
+	t.conflictOp = ""
+	t.err = ""
+}
+
+func (a *root) keyBuildEdit(t *keyTab, force bool) (engine.KeyEdit, error) {
+	edit := engine.KeyEdit{Expect: t.value.Fingerprint, Force: force}
+	switch t.value.Type {
+	case "string":
+		edit.Op = engine.KeyReplaceValue
+		edit.Value = t.edit.value
+	case "list":
+		edit.Op = engine.KeyListApply
+		deleted := map[int64]bool{}
+		for _, r := range t.edit.rows {
+			if r.deleted {
+				deleted[r.index] = true
+				continue
+			}
+			if r.value != r.origValue {
+				edit.Sets = append(edit.Sets, engine.ListSet{Index: r.index, Value: r.value})
+			}
+		}
+		for _, r := range t.edit.rows {
+			if r.deleted {
+				edit.Deletes = append(edit.Deletes, r.index)
+			}
+		}
+		for _, in := range t.edit.inserts {
+			if deleted[in.index] {
+				return edit, errors.New(locales.KeyListDeletedTarget())
+			}
+			edit.Inserts = append(edit.Inserts, engine.ListInsertion{Index: in.index, Value: in.value, After: in.after})
+		}
+	case "hash":
+		edit.Op = engine.KeySetEntries
+		for _, r := range t.edit.rows {
+			e, err := hashEditEntry(r)
+			if err != nil {
+				return edit, err
+			}
+			if e != nil {
+				edit.Entries = append(edit.Entries, *e)
+			}
+		}
+	case "set":
+		edit.Op = engine.KeySetEntries
+		for _, r := range t.edit.rows {
+			if r.deleted {
+				if !r.isNew && r.origField != "" {
+					edit.Entries = append(edit.Entries, engine.KeyEntry{Field: r.origField, Orig: r.origField, Deleted: true})
+				}
+				continue
+			}
+			if r.field == "" {
+				continue
+			}
+			if r.isNew || r.field != r.origField {
+				edit.Entries = append(edit.Entries, engine.KeyEntry{Field: r.field, Orig: r.origField})
+			}
+		}
+	case "zset":
+		edit.Op = engine.KeySetEntries
+		for _, r := range t.edit.rows {
+			if r.deleted {
+				if !r.isNew && r.origField != "" {
+					edit.Entries = append(edit.Entries, engine.KeyEntry{Field: r.origField, Orig: r.origField, Deleted: true})
+				}
+				continue
+			}
+			if r.field == "" {
+				continue
+			}
+			score, err := strconv.ParseFloat(strings.TrimSpace(r.score), 64)
+			if err != nil {
+				return edit, fmt.Errorf("score %q: %w", r.score, err)
+			}
+			if r.isNew || r.field != r.origField || r.score != r.origScore {
+				edit.Entries = append(edit.Entries, engine.KeyEntry{Field: r.field, Orig: r.origField, Score: score})
+			}
+		}
+	}
+	return edit, nil
+}
+
+func hashEditEntry(r keyEditRow) (*engine.KeyEntry, error) {
+	if r.deleted {
+		if r.isNew || r.origField == "" {
+			return nil, nil
+		}
+		return &engine.KeyEntry{Field: r.origField, Orig: r.origField, Deleted: true}, nil
+	}
+	if r.field == "" {
+		return nil, errors.New("hash field cannot be empty")
+	}
+	if r.isNew || r.field != r.origField || r.value != r.origValue {
+		return &engine.KeyEntry{Field: r.field, Orig: r.origField, Value: r.value}, nil
+	}
+	return nil, nil
+}
+
+func (a *root) keySave(t *keyTab, force bool) {
+	if t.saving || t.binary {
+		return
+	}
+	sess := a.sessionFor(t.connID)
+	mut, ok := sess.(engine.KeyMutator)
+	if !ok {
+		t.err = locales.TreeUnsupported()
+		return
+	}
+	edit, err := a.keyBuildEdit(t, force)
+	if err != nil {
+		t.err = err.Error()
+		return
+	}
+	t.saving = true
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = mut.EditKey(ctx, t.db, t.key, edit)
+	}, func() {
+		t.saving = false
+		if !a.keyAlive(t) {
+			return
+		}
+		if err != nil {
+			if errors.Is(err, engine.ErrKeyChanged) {
+				t.conflict, t.conflictOp = true, "save"
+				t.err = locales.KeyConflict()
+			} else {
+				t.err = app.ErrorText(err)
+			}
+			return
+		}
+		t.edit = nil
+		t.conflict, t.conflictOp, t.err = false, "", ""
+		a.keyReload(t)
+	})
+}
+
+func (a *root) keyAddRow(t *keyTab) {
+	if t.edit == nil {
+		return
+	}
+	row := keyEditRow{isNew: true}
+	if t.value != nil && t.value.Type == "zset" {
+		row.score = "0"
+	}
+	t.edit.rows = append(t.edit.rows, row)
+}
+
+func (a *root) keyToggleDelete(t *keyTab, i int) {
+	if t.edit == nil || i < 0 || i >= len(t.edit.rows) {
+		return
+	}
+	t.edit.rows[i].deleted = !t.edit.rows[i].deleted
+}
+
+func (a *root) keyPush(t *keyTab, left bool, force bool) {
+	if t.saving || t.edit == nil || strings.TrimSpace(t.edit.push) == "" {
+		return
+	}
+	sess := a.sessionFor(t.connID)
+	mut, ok := sess.(engine.KeyMutator)
+	if !ok {
+		return
+	}
+	value := t.edit.push
+	edit := engine.KeyEdit{
+		Op: engine.KeyListPush, Left: left, Force: force,
+		Entries: []engine.KeyEntry{{Value: value}},
+		Expect:  t.value.Fingerprint,
+	}
+	t.saving = true
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = mut.EditKey(ctx, t.db, t.key, edit)
+	}, func() {
+		t.saving = false
+		if !a.keyAlive(t) {
+			return
+		}
+		if err != nil {
+			if errors.Is(err, engine.ErrKeyChanged) {
+				t.conflict = true
+				if left {
+					t.conflictOp = "push-left"
+				} else {
+					t.conflictOp = "push-right"
+				}
+				t.err = locales.KeyConflict()
+			} else {
+				t.err = app.ErrorText(err)
+			}
+			return
+		}
+		t.edit = nil
+		t.conflict, t.conflictOp, t.err = false, "", ""
+		a.keyReload(t)
+	})
+}
+
+func (a *root) keyDelete(t *keyTab, force bool) {
+	if t.saving {
+		return
+	}
+	sess := a.sessionFor(t.connID)
+	mut, ok := sess.(engine.KeyMutator)
+	if !ok {
+		return
+	}
+	t.saving = true
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = mut.DeleteKey(ctx, t.db, t.key, t.value.Fingerprint, force)
+	}, func() {
+		t.saving = false
+		if !a.keyAlive(t) {
+			return
+		}
+		if err != nil {
+			if errors.Is(err, engine.ErrKeyChanged) {
+				t.conflict, t.conflictOp = true, "delete"
+				t.err = locales.KeyConflict()
+			} else {
+				t.err = app.ErrorText(err)
+			}
+			return
+		}
+		a.closeKeyTab(t)
+		if p, ok := a.store.Get(t.connID); ok {
+			a.reloadKeyspace(p, t.db)
+		}
+	})
+}
+
+func (a *root) keyTTLApply(t *keyTab, force bool) {
+	if t.saving {
+		return
+	}
+	sess := a.sessionFor(t.connID)
+	mut, ok := sess.(engine.KeyMutator)
+	if !ok {
+		return
+	}
+	sec, err := strconv.Atoi(strings.TrimSpace(t.ttlText))
+	if t.ttlText != "" && (err != nil || sec < 0) {
+		t.ttlErr = locales.KeyTTLInvalid()
+		return
+	}
+	ttl := time.Duration(sec) * time.Second
+	edit := engine.KeyEdit{Op: engine.KeyExpire, TTL: ttl, Expect: t.value.Fingerprint, Force: force}
+	t.saving = true
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = mut.EditKey(ctx, t.db, t.key, edit)
+	}, func() {
+		t.saving = false
+		if !a.keyAlive(t) {
+			return
+		}
+		if err != nil {
+			if errors.Is(err, engine.ErrKeyChanged) {
+				t.conflict, t.conflictOp = true, "ttl"
+				t.err = locales.KeyConflict()
+			} else {
+				t.ttlErr = app.ErrorText(err)
+			}
+			return
+		}
+		t.ttlOpen, t.ttlText, t.ttlErr = false, "", ""
+		t.conflict, t.conflictOp, t.err = false, "", ""
+		a.keyReload(t)
+	})
+}
+
+func (a *root) keyRenameApply(t *keyTab, force bool) {
+	if t.saving {
+		return
+	}
+	newKey := strings.TrimSpace(t.renameText)
+	if newKey == "" {
+		return
+	}
+	sess := a.sessionFor(t.connID)
+	mut, ok := sess.(engine.KeyMutator)
+	if !ok {
+		return
+	}
+	t.saving = true
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = mut.RenameKey(ctx, t.db, t.key, newKey, t.value.Fingerprint, force)
+	}, func() {
+		t.saving = false
+		if !a.keyAlive(t) {
+			return
+		}
+		if err != nil {
+			if errors.Is(err, engine.ErrKeyChanged) {
+				t.conflict, t.conflictOp = true, "rename"
+				t.err = locales.KeyConflict()
+			} else {
+				t.err = app.ErrorText(err)
+			}
+			return
+		}
+		a.keyViewRenamed(t, newKey)
+		t.renameOpen, t.renameText = false, ""
+		if p, ok := a.store.Get(t.connID); ok {
+			a.reloadKeyspace(p, t.db)
+		}
+		a.keyReload(t)
+	})
+}
+
+func (a *root) keyStreamBeginAdd(t *keyTab) {
+	t.streamOpen = true
+	t.streamID = ""
+	t.streamRows = []keyEditRow{{}}
+	t.streamDelID = ""
+	t.err = ""
+}
+
+func (a *root) keyStreamRemoveRow(t *keyTab, i int) {
+	if i < 0 || i >= len(t.streamRows) {
+		return
+	}
+	t.streamRows = append(t.streamRows[:i], t.streamRows[i+1:]...)
+}
+
+func (a *root) keyStreamAdd(t *keyTab, force bool) {
+	if t.saving {
+		return
+	}
+	sess := a.sessionFor(t.connID)
+	mut, ok := sess.(engine.KeyMutator)
+	if !ok {
+		return
+	}
+	entries := make([]engine.KeyEntry, 0, len(t.streamRows))
+	for _, r := range t.streamRows {
+		if r.field == "" {
+			continue
+		}
+		entries = append(entries, engine.KeyEntry{Field: r.field, Value: r.value})
+	}
+	if len(entries) == 0 {
+		t.err = locales.KeyStreamFieldsRequired()
+		return
+	}
+	edit := engine.KeyEdit{
+		Op: engine.KeyStreamAdd, ID: strings.TrimSpace(t.streamID),
+		Entries: entries, Expect: t.value.Fingerprint, Force: force,
+	}
+	t.saving = true
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = mut.EditKey(ctx, t.db, t.key, edit)
+	}, func() {
+		t.saving = false
+		if !a.keyAlive(t) {
+			return
+		}
+		if err != nil {
+			if errors.Is(err, engine.ErrKeyChanged) {
+				t.conflict, t.conflictOp = true, "stream-add"
+				t.err = locales.KeyConflict()
+			} else {
+				t.err = app.ErrorText(err)
+			}
+			return
+		}
+		t.streamOpen, t.streamID, t.streamRows = false, "", nil
+		t.conflict, t.conflictOp, t.err = false, "", ""
+		a.keyReload(t)
+	})
+}
+
+func (a *root) keyStreamDelete(t *keyTab, id string, force bool) {
+	if t.saving || id == "" {
+		return
+	}
+	sess := a.sessionFor(t.connID)
+	mut, ok := sess.(engine.KeyMutator)
+	if !ok {
+		return
+	}
+	edit := engine.KeyEdit{
+		Op: engine.KeyStreamDelete, IDs: []string{id},
+		Expect: t.value.Fingerprint, Force: force,
+	}
+	t.saving = true
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = mut.EditKey(ctx, t.db, t.key, edit)
+	}, func() {
+		t.saving = false
+		if !a.keyAlive(t) {
+			return
+		}
+		if err != nil {
+			if errors.Is(err, engine.ErrKeyChanged) {
+				t.conflict, t.conflictOp = true, "stream-del"
+				t.err = locales.KeyConflict()
+			} else {
+				t.err = app.ErrorText(err)
+			}
+			return
+		}
+		t.streamDelID = ""
+		t.conflict, t.conflictOp, t.err = false, "", ""
+		a.keyReload(t)
+	})
+}
+
+// keyStreamTools 渲染追加/删除条目的写操作与消费组只读信息。
+func (a *root) keyStreamTools(c *ui.Context, t *keyTab) {
+	th := c.Theme()
+	mutable := a.keyEditable(t)
+	if mutable && t.streamOpen {
+		ui.Column(c).Gap(4).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locales.KeyStreamID()).FontSize(12).TextColor(th.TextMuted)
+				ui.TextInput(c, &t.streamID).Placeholder(locales.KeyStreamIDPlaceholder()).Width(220)
+			})
+			for i := range t.streamRows {
+				r := &t.streamRows[i]
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.TextInput(c, &r.field).Placeholder(locales.KeyStreamField()).Fill()
+					ui.TextInput(c, &r.value).Placeholder(locales.KeyStreamValue()).Fill()
+					if iconButtonPlain(c, iconTrash, locales.KeyStreamDeleteEntry(), th.Danger).Clicked() {
+						a.keyStreamRemoveRow(t, i)
+					}
+				})
+			}
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				if ui.Button(c, locales.KeyAddRow()).Clicked() {
+					t.streamRows = append(t.streamRows, keyEditRow{})
+				}
+				if ui.Button(c, locales.KeySave()).Clicked() {
+					a.keyStreamAdd(t, false)
+				}
+				if ui.Button(c, locales.KeyCancel()).Clicked() {
+					t.streamOpen, t.streamID, t.streamRows = false, "", nil
+				}
+			})
+		})
+	}
+	if mutable && t.streamDelID != "" {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.KeyStreamDeleteConfirm(t.streamDelID)).TextColor(th.Danger)
+			if ui.Button(c, locales.KeyDeleteConfirmAction()).TextColor(th.Danger).Clicked() {
+				a.keyStreamDelete(t, t.streamDelID, false)
+			}
+			if ui.Button(c, locales.KeyCancel()).Clicked() {
+				t.streamDelID = ""
+			}
+		})
+	}
+	a.keyStreamGroupsSection(c, t)
+}
+
+func (a *root) keyStreamLoadGroups(t *keyTab) {
+	sess := a.sessionFor(t.connID)
+	inspector, ok := sess.(engine.StreamInspector)
+	if !ok {
+		return
+	}
+	t.groupsLoading = true
+	t.groupsSeq++
+	seq := t.groupsSeq
+	var groups []engine.StreamGroup
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		groups, err = inspector.StreamGroups(ctx, t.db, t.key)
+	}, func() {
+		if !a.keyAlive(t) || seq != t.groupsSeq {
+			return
+		}
+		t.groupsLoading = false
+		if err != nil {
+			t.groupsErr = app.ErrorText(err)
+			return
+		}
+		t.groups, t.groupsLoaded, t.groupsErr = groups, true, ""
+	})
+}
+
+func (a *root) keyStreamEnsureGroups(t *keyTab) {
+	if t.groupsLoaded || t.groupsLoading || t.groupsErr != "" {
+		return
+	}
+	a.keyStreamLoadGroups(t)
+}
+
+func (a *root) keyStreamReloadGroups(t *keyTab) {
+	t.groupsLoaded, t.groupsLoading, t.groupsErr = false, false, ""
+	t.groups = nil
+	t.pendingGroup, t.pending, t.pendingErr, t.pendingLoading = "", nil, "", false
+	t.groupsSeq++
+	t.pendingSeq++
+	a.keyStreamLoadGroups(t)
+}
+
+func (a *root) keyStreamLoadPending(t *keyTab, group string) {
+	sess := a.sessionFor(t.connID)
+	inspector, ok := sess.(engine.StreamInspector)
+	if !ok {
+		return
+	}
+	t.pendingGroup = group
+	t.pending, t.pendingErr = nil, ""
+	t.pendingLoading = true
+	t.pendingSeq++
+	seq := t.pendingSeq
+	var pending engine.StreamPending
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		pending, err = inspector.StreamPending(ctx, t.db, t.key, group)
+	}, func() {
+		if !a.keyAlive(t) || seq != t.pendingSeq || t.pendingGroup != group {
+			return
+		}
+		t.pendingLoading = false
+		if err != nil {
+			t.pendingErr = app.ErrorText(err)
+			return
+		}
+		t.pending = &pending
+	})
+}
+
+// keyStreamGroupsSection 渲染消费组列表与选中组的 pending 摘要（只读）。
+func (a *root) keyStreamGroupsSection(c *ui.Context, t *keyTab) {
+	if t.value == nil || t.value.Type != "stream" {
+		return
+	}
+	a.keyStreamEnsureGroups(t)
+	th := c.Theme()
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, locales.KeyStreamGroupsTitle()).Bold().FontSize(12)
+		if t.groupsLoading {
+			ui.Spinner(c)
+		}
+		if t.groupsLoaded {
+			ui.Text(c, strconv.Itoa(len(t.groups))).FontSize(11).TextColor(th.TextMuted)
+		}
+		if iconButtonPlain(c, iconRefresh, locales.KeyspaceRefresh(), th.TextMuted).Clicked() {
+			a.keyStreamReloadGroups(t)
+		}
+	})
+	if t.groupsErr != "" {
+		ui.Text(c, t.groupsErr).TextColor(th.Danger).FontSize(11.5).SingleLine().Tooltip(t.groupsErr)
+	} else if t.groupsLoaded && len(t.groups) == 0 {
+		ui.Text(c, locales.KeyStreamGroupsEmpty()).FontSize(11.5).TextColor(th.TextMuted)
+	}
+	for _, g := range t.groups {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, g.Name).Bold().FontSize(11.5)
+			ui.Text(c, locales.KeyStreamGroupConsumers()+" "+strconv.FormatInt(g.Consumers, 10)).FontSize(11).TextColor(th.TextMuted)
+			ui.Text(c, locales.KeyStreamGroupPending()+" "+strconv.FormatInt(g.Pending, 10)).FontSize(11).TextColor(th.TextMuted)
+			if g.LastDeliveredID != "" {
+				ui.Text(c, locales.KeyStreamLastID()+" "+g.LastDeliveredID).FontSize(11).TextColor(th.TextMuted)
+			}
+			if g.Lag >= 0 {
+				ui.Text(c, locales.KeyStreamGroupLag()+" "+strconv.FormatInt(g.Lag, 10)).FontSize(11).TextColor(th.TextMuted)
+			}
+			ui.Spacer(c)
+			if ui.Button(c, locales.KeyStreamPendingTitle()).Clicked() {
+				if t.pendingGroup == g.Name {
+					t.pendingGroup, t.pending, t.pendingErr, t.pendingLoading = "", nil, "", false
+				} else {
+					a.keyStreamLoadPending(t, g.Name)
+				}
+			}
+		})
+		if t.pendingGroup != g.Name {
+			continue
+		}
+		ui.Column(c).Gap(2).PaddingStart(12).Children(func() {
+			switch {
+			case t.pendingLoading:
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Spinner(c)
+					ui.Text(c, locales.TreeLoadingMeta()).FontSize(11).TextColor(th.TextMuted)
+				})
+			case t.pendingErr != "":
+				ui.Text(c, t.pendingErr).FontSize(11).TextColor(th.Danger).SingleLine().Tooltip(t.pendingErr)
+			case t.pending != nil:
+				if t.pending.Count == 0 {
+					ui.Text(c, locales.KeyStreamPendingEmpty()).FontSize(11).TextColor(th.TextMuted)
+					return
+				}
+				ui.Text(c, locales.KeyStreamPendingRange(int(t.pending.Count), t.pending.MinID, t.pending.MaxID)).
+					FontSize(11).TextColor(th.TextMuted)
+				if len(t.pending.Consumers) > 0 {
+					ui.Text(c, locales.KeyStreamPendingConsumers()).FontSize(11).TextColor(th.TextMuted)
+					for _, pc := range t.pending.Consumers {
+						ui.Text(c, pc.Name+" · "+strconv.FormatInt(pc.Pending, 10)).FontSize(11).TextColor(th.TextMuted)
+					}
+				}
+			}
+		})
+	}
+}
+
+func (a *root) keyListBeginInsert(t *keyTab) {
+	t.listInsertOpen = true
+	t.listInsertIndex = ""
+	t.listInsertValue = ""
+	t.listInsertMode = 0
+	t.listDelOpen = false
+	t.err = ""
+}
+
+func (a *root) keyListDelete(t *keyTab, index int64, force bool) {
+	if t.saving || index < 0 {
+		return
+	}
+	sess := a.sessionFor(t.connID)
+	mut, ok := sess.(engine.KeyMutator)
+	if !ok {
+		return
+	}
+	edit := engine.KeyEdit{
+		Op: engine.KeyListDelete, Entries: []engine.KeyEntry{{Index: index}},
+		Expect: t.value.Fingerprint, Force: force,
+	}
+	t.saving = true
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = mut.EditKey(ctx, t.db, t.key, edit)
+	}, func() {
+		t.saving = false
+		if !a.keyAlive(t) {
+			return
+		}
+		if err != nil {
+			if errors.Is(err, engine.ErrKeyChanged) {
+				t.conflict, t.conflictOp = true, "list-del"
+				t.err = locales.KeyConflict()
+			} else {
+				t.err = app.ErrorText(err)
+			}
+			return
+		}
+		t.listDelOpen = false
+		t.conflict, t.conflictOp, t.err = false, "", ""
+		a.keyReload(t)
+	})
+}
+
+func (a *root) keyListInsert(t *keyTab, force bool) {
+	if t.saving || t.edit != nil {
+		return
+	}
+	index, err := strconv.ParseInt(strings.TrimSpace(t.listInsertIndex), 10, 64)
+	if err != nil || index < 0 || (t.value.Total >= 0 && index >= t.value.Total) {
+		t.err = locales.KeyListIndexInvalid()
+		return
+	}
+	sess := a.sessionFor(t.connID)
+	mut, ok := sess.(engine.KeyMutator)
+	if !ok {
+		return
+	}
+	edit := engine.KeyEdit{
+		Op: engine.KeyListInsert, After: t.listInsertMode == 1,
+		Entries: []engine.KeyEntry{{Index: index, Value: t.listInsertValue}},
+		Expect:  t.value.Fingerprint, Force: force,
+	}
+	t.saving = true
+	var editErr error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		editErr = mut.EditKey(ctx, t.db, t.key, edit)
+	}, func() {
+		t.saving = false
+		if !a.keyAlive(t) {
+			return
+		}
+		if editErr != nil {
+			if errors.Is(editErr, engine.ErrKeyChanged) {
+				t.conflict, t.conflictOp = true, "list-insert"
+				t.err = locales.KeyConflict()
+			} else {
+				t.err = app.ErrorText(editErr)
+			}
+			return
+		}
+		t.listInsertOpen, t.listInsertIndex, t.listInsertValue = false, "", ""
+		t.conflict, t.conflictOp, t.err = false, "", ""
+		a.keyReload(t)
+	})
+}
+
+// keyListTools 渲染按索引插入表单与删除确认；只在只读列表视图出现。
+func (a *root) keyListTools(c *ui.Context, t *keyTab) {
+	if !a.keyEditable(t) {
+		return
+	}
+	th := c.Theme()
+	if t.listInsertOpen {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.KeyListIndex()).FontSize(12).TextColor(th.TextMuted)
+			ui.TextInput(c, &t.listInsertIndex).Placeholder(locales.KeyListIndexPlaceholder()).Width(120)
+			ui.Segmented(c, &t.listInsertMode, locales.KeyListBefore(), locales.KeyListAfter())
+			ui.Text(c, locales.KeyListValue()).FontSize(12).TextColor(th.TextMuted)
+			ui.TextInput(c, &t.listInsertValue).Placeholder(locales.KeyListValuePlaceholder()).Fill()
+			if ui.Button(c, locales.KeyApply()).Clicked() {
+				if t.edit != nil {
+					a.keyListAddPendingInsert(t)
+				} else {
+					a.keyListInsert(t, false)
+				}
+			}
+			if ui.Button(c, locales.KeyCancel()).Clicked() {
+				t.listInsertOpen, t.listInsertIndex, t.listInsertValue = false, "", ""
+			}
+		})
+	}
+	if t.listDelOpen && t.edit == nil {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.KeyListDeleteConfirm(int(t.listDelIndex))).TextColor(th.Danger)
+			if ui.Button(c, locales.KeyDeleteConfirmAction()).TextColor(th.Danger).Clicked() {
+				a.keyListDelete(t, t.listDelIndex, false)
+			}
+			if ui.Button(c, locales.KeyCancel()).Clicked() {
+				t.listDelOpen = false
+			}
+		})
+	}
+	// 编辑模式下的插入先挂进待提交列表，和其它改动一起随保存提交。
+	if t.edit != nil {
+		for i, in := range t.edit.inserts {
+			dir := locales.KeyListBefore()
+			if in.after {
+				dir = locales.KeyListAfter()
+			}
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locales.KeyListInsert()+" "+strconv.FormatInt(in.index, 10)+" "+dir+" → "+escapeControlChars(in.value)).
+					FontSize(11.5).TextColor(th.TextMuted).SingleLine()
+				ui.Spacer(c)
+				if iconButtonPlain(c, iconTrash, locales.CommonClose(), th.Danger).Clicked() {
+					t.edit.inserts = append(t.edit.inserts[:i], t.edit.inserts[i+1:]...)
+				}
+			})
+		}
+	}
+}
+
+// keyListAddPendingInsert 把编辑模式下的插入挂到待提交列表。
+func (a *root) keyListAddPendingInsert(t *keyTab) {
+	if t.edit == nil {
+		return
+	}
+	index, err := strconv.ParseInt(strings.TrimSpace(t.listInsertIndex), 10, 64)
+	if err != nil || index < 0 || (t.value.Total >= 0 && index >= t.value.Total) {
+		t.err = locales.KeyListIndexInvalid()
+		return
+	}
+	for _, r := range t.edit.rows {
+		if r.index == index && r.deleted {
+			t.err = locales.KeyListDeletedTarget()
+			return
+		}
+	}
+	t.edit.inserts = append(t.edit.inserts, keyListInsertDraft{
+		index: index, value: t.listInsertValue, after: t.listInsertMode == 1,
+	})
+	t.listInsertOpen, t.listInsertIndex, t.listInsertValue = false, "", ""
+	t.err = ""
+}
+
+func (a *root) keyForceConflict(t *keyTab) {
+	switch t.conflictOp {
+	case "save":
+		a.keySave(t, true)
+	case "delete":
+		a.keyDelete(t, true)
+	case "ttl":
+		a.keyTTLApply(t, true)
+	case "rename":
+		a.keyRenameApply(t, true)
+	case "push-left":
+		a.keyPush(t, true, true)
+	case "push-right":
+		a.keyPush(t, false, true)
+	case "stream-add":
+		a.keyStreamAdd(t, true)
+	case "stream-del":
+		a.keyStreamDelete(t, t.streamDelID, true)
+	case "list-del":
+		a.keyListDelete(t, t.listDelIndex, true)
+	case "list-insert":
+		a.keyListInsert(t, true)
+	}
+}
+
+func (a *root) keyEditTable(c *ui.Context, t *keyTab) {
+	st := t.edit
+	typ := t.value.Type
+	th := c.Theme()
+	var cols []ui.TableColumn
+	switch typ {
+	case "hash":
+		cols = []ui.TableColumn{{Title: "field", ID: "field", Width: 200}, {Title: "value", ID: "value", Width: 320}, {Title: "", ID: "del", Width: 36}}
+	case "set":
+		cols = []ui.TableColumn{{Title: "member", ID: "member", Width: 420}, {Title: "", ID: "del", Width: 36}}
+	case "zset":
+		cols = []ui.TableColumn{{Title: "score", ID: "score", Width: 110}, {Title: "member", ID: "member", Width: 320}, {Title: "", ID: "del", Width: 36}}
+	case "list":
+		cols = []ui.TableColumn{{Title: "index", ID: "index", Width: 80}, {Title: "value", ID: "value", Width: 460}, {Title: "", ID: "del", Width: 36}}
+	}
+	ui.Table(c.Key("keyedit:"+t.id), &t.list, cols, len(st.rows), func(row, col int) {
+		if row < 0 || row >= len(st.rows) {
+			return
+		}
+		r := &st.rows[row]
+		last := col == len(cols)-1 && (typ == "hash" || typ == "set" || typ == "zset" || typ == "list")
+		if last {
+			if iconButtonPlain(c, iconTrash, locales.KeyDelete(), th.Danger).Clicked() {
+				a.keyToggleDelete(t, row)
+			}
+			return
+		}
+		switch typ {
+		case "hash":
+			if col == 0 {
+				if r.fieldBinary {
+					ui.Text(c, escapeControlChars(r.field)).SingleLine()
+				} else {
+					ui.TextInput(c, &r.field).Fill().Disabled(r.deleted)
+				}
+			} else if r.valueBinary {
+				ui.Text(c, escapeControlChars(r.value)).SingleLine()
+			} else {
+				ui.TextInput(c, &r.value).Fill().Disabled(r.deleted)
+			}
+		case "set":
+			if r.fieldBinary {
+				ui.Text(c, escapeControlChars(r.field)).SingleLine()
+			} else {
+				ui.TextInput(c, &r.field).Fill().Disabled(r.deleted)
+			}
+		case "zset":
+			if col == 0 {
+				ui.TextInput(c, &r.score).Fill().Disabled(r.deleted)
+			} else if r.fieldBinary {
+				ui.Text(c, escapeControlChars(r.field)).SingleLine()
+			} else {
+				ui.TextInput(c, &r.field).Fill().Disabled(r.deleted)
+			}
+		case "list":
+			if col == 0 {
+				ui.Text(c, strconv.FormatInt(r.index, 10)).TextColor(th.TextMuted)
+			} else if r.valueBinary {
+				ui.Text(c, escapeControlChars(r.value)).SingleLine()
+			} else {
+				ui.TextInput(c, &r.value).Fill().Disabled(r.deleted)
+			}
+		}
+	}).Grow(1).FillWidth()
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		if typ == "hash" || typ == "set" || typ == "zset" {
+			if ui.Button(c, locales.KeyAddRow()).Clicked() {
+				a.keyAddRow(t)
+			}
+		}
+		if typ == "list" {
+			ui.TextInput(c, &st.push).Placeholder(locales.KeyPushValue()).Fill()
+			if ui.Button(c, locales.KeyPushLeft()).Clicked() {
+				a.keyPush(t, true, false)
+			}
+			if ui.Button(c, locales.KeyPushRight()).Clicked() {
+				a.keyPush(t, false, false)
+			}
+		}
+	})
+}
+
+func (a *root) keyEditString(c *ui.Context, t *keyTab) {
+	ui.TextArea(c, &t.edit.value).Lines(8, 24).Grow(1).FillWidth()
+}

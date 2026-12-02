@@ -4,7 +4,7 @@
 
 **Goal:** 在控制台标签区增加独立的「监控」标签类型，对每个数据源展示连接数、会话、速率、趋势与原始状态，并支持二次确认后 Kill 当前查询。
 
-**Architecture:** `engine` 增加可选的 `Monitorer` / `QueryKiller` 契约、`Raw`/`Counter` 快照字段与 `DriverMeta.Monitor` 标记；各驱动在自己的 `monitor.go` 里用**专用监控会话**查询服务端状态，绝不与控制台会话共享串行锁；UI 新增第三种临时标签（`MonitorTabs`），先收敛活动标签判断再接入，标签可见时按可配置间隔轮询，并用最近 60 个样本算速率、画趋势。
+**Architecture:** `engine` 增加可选的 `Monitorer` / `QueryKiller` 契约、`Raw`/`Counter` 快照字段与 `DriverMeta.Monitor` 标记；各驱动在自己的 `monitor.go` 里用**专用监控会话**查询服务端状态，绝不与控制台会话共享串行锁；UI 新增第三种临时标签（`MonitorTabs`），先收敛活动标签判断再接入，标签可见时按可配置间隔轮询，并用最近 300 个样本算速率、画趋势。
 
 **Tech Stack:** Go 1.27、`database/sql`、mygo（`ui.Table` / `ui.Modal` / `ui/chart` / `ui.Tester` headless）、现有驱动依赖；不新增第三方库。
 
@@ -17,7 +17,7 @@
 - **监控必须走专用连接**：`engine.Open(engineProfile(p))` 得到独立 `engine.Session`，不放进 `a.session.Sessions`，不占 `maxOpenSessions` 名额。禁止在控制台会话上调用 `MonitorSnapshot`。
 - 查询快照没有副作用：只读 SQL、全部带 `LIMIT`、单次 `context.WithTimeout(..., 5*time.Second)`。
 - 刷新间隔固定为 0（关闭）/ 1 / 2 / 5 / 10 秒，默认 5 秒；失败退避 3s → 6s → 12s → 30s，成功或手动刷新重置。
-- 样本环最多 60 个，只存数值与时间戳，不存整份快照（避免重复持有 SQL 文本）。
+- 样本环最多 300 个，只存数值与时间戳，不存整份快照（避免重复持有 SQL 文本）。
 - 趋势图只用 mygo `ui/chart`；少于 2 个样本不画线。
 - v1 不做批量取消、终止会话/断开连接。
 - Kill SQL 只拼接经过校验的 id（PG 用参数、MySQL 校验纯数字、CH 校验 `[A-Za-z0-9_-]{1,128}`）；绝不拼接被终止的 SQL 文本。
@@ -1047,7 +1047,7 @@ func TestMonitorIntervalOffStopsScheduling(t *testing.T) {
 - `refreshMonitor`：
   - 未打开则先 `ensureMonitorSession`；
   - `t.loading = true; t.seq++`；后台 `sess.(engine.Monitorer).MonitorSnapshot(ctx)`；
-  - 成功替换 `t.snap`、清 `err`、`failures=0`、追加 `monitorSample`（最多 60）；
+  - 成功替换 `t.snap`、清 `err`、`failures=0`、追加 `monitorSample`（最多 300）；
   - 失败保留旧 `snap`、`err`、`failures++`；
   - 回调检查 `seq` 与标签仍在。
 - `monitorPane`：
@@ -1083,7 +1083,7 @@ Commit: `ui: 接入监控快照、速率与可配置轮询`
 
 ---
 
-### Task 9: 趋势图（最近 60 个样本）
+### Task 9: 趋势图（最近 300 个样本）
 
 **Files:**
 - Create: `ui/monitor_charts.go`

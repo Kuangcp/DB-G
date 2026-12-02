@@ -228,7 +228,7 @@ func (s *session) appendMonitorRaw(ctx context.Context, snap *engine.MonitorSnap
 			return
 		}
 		for i, v := range vals {
-			snap.Raw = append(snap.Raw, engine.KeyValue{Name: prefix + cols[i], Value: pgRawValue(v)})
+			snap.Raw = append(snap.Raw, engine.RawValue{Name: prefix + cols[i], Value: pgRawValue(v)})
 		}
 	}
 	if err := rows.Err(); err != nil {

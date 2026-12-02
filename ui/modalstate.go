@@ -50,6 +50,7 @@ type modalState struct {
 
 	GuardOpen    bool
 	GuardBlocked bool
+	GuardCommand bool // 高危检查来自命令控制台（Redis），文案不用 SQL
 	GuardRisks   []app.SQLRisk
 
 	// DB-G 导出/导入的 AES 口令弹窗。

@@ -62,9 +62,21 @@ type monitorTab struct {
 	sqlOpen    bool
 	sqlTitle   string
 	sqlText    string
+
+	// Redis 专用明细。
+	detail       *engine.MonitorDetail
+	detailErr    string
+	serverList   ui.ListState
+	keyspaceList ui.ListState
+	slowlogList  ui.ListState
+	infoList     ui.ListState
+	infoFilter   string
 }
 
-func (t *monitorTab) id() string { return t.connID }
+func monitorTabID(connID string) string { return "mon|" + connID }
+
+func (t *monitorTab) tempID() string     { return monitorTabID(t.connID) }
+func (t *monitorTab) tempConnID() string { return t.connID }
 
 func (a *root) newMonitorTab(p app.ConnProfile) *monitorTab {
 	name := p.Name
@@ -81,20 +93,26 @@ func (a *root) newMonitorTab(p app.ConnProfile) *monitorTab {
 	}
 }
 
+func (a *root) monitorByID(id string) *monitorTab {
+	t, _ := a.tabs.TempTabs[id].(*monitorTab)
+	return t
+}
+
 // openMonitorTab 打开或激活一个数据源的监控标签；不支持的数据源直接忽略。
 func (a *root) openMonitorTab(p app.ConnProfile) {
 	meta, ok := engine.Meta(p.Kind)
 	if !ok || !meta.Monitor {
 		return
 	}
-	if a.tabs.MonitorTabs == nil {
-		a.tabs.MonitorTabs = map[string]*monitorTab{}
+	if a.tabs.TempTabs == nil {
+		a.tabs.TempTabs = map[string]tempTab{}
 	}
-	t := a.tabs.MonitorTabs[p.ID]
+	id := monitorTabID(p.ID)
+	t := a.monitorByID(id)
 	if t == nil {
 		t = a.newMonitorTab(p)
-		a.tabs.MonitorTabs[p.ID] = t
-		a.tabs.MonitorOrder = append(a.tabs.MonitorOrder, p.ID)
+		a.tabs.TempTabs[id] = t
+		a.tabs.TempOrder = append(a.tabs.TempOrder, id)
 		app.LogInfo("monitor", "open", "conn", p.Name, "kind", p.Kind)
 	}
 	a.activateMonitor(p.ID)
@@ -102,50 +120,38 @@ func (a *root) openMonitorTab(p app.ConnProfile) {
 
 // activateMonitor 切到监控标签；监控标签不拥有编辑器/结果网格。
 func (a *root) activateMonitor(connID string) {
-	if a.tabs.MonitorTabs[connID] == nil {
+	id := monitorTabID(connID)
+	if a.monitorByID(id) == nil {
 		return
 	}
-	if a.tabs.ActiveMonitor == connID {
-		return
-	}
-	if a.tabs.ActiveMonitor != "" {
-		a.tabs.ActiveMonitor = connID
-		a.touchConsoleMRU("mon:" + connID)
+	if a.tabs.ActiveTemp == id {
 		return
 	}
 	if a.viewerActive() {
 		a.leaveViewer()
-	} else if a.tabs.ActiveConsole != "" {
-		if err := a.flushActive(); err != nil {
-			a.externalFlushFailed(err)
-			return
-		}
-		a.tabs.ConsoleGrid = a.grid
 	}
-	a.tabs.ActiveMonitor = connID
+	a.tabs.ActiveTemp = id
+	if a.tabs.ConsoleGrid == nil {
+		a.tabs.ConsoleGrid = newGridState()
+	}
+	a.grid = a.tabs.ConsoleGrid
 	a.stopInlineEdit()
 	a.edit.CellOpen, a.edit.PreviewOpen, a.grid.filterOpen = false, false, false
-	a.touchConsoleMRU("mon:" + connID)
+	a.touchConsoleMRU("mon:" + id)
 }
 
-// leaveMonitor 离开监控标签，回到原来的控制台/表视图。
-func (a *root) leaveMonitor() {
-	a.tabs.ActiveMonitor = ""
-}
-
-func (a *root) monitorActive() bool {
-	return a.tabs.ActiveMonitor != "" && a.tabs.MonitorTabs[a.tabs.ActiveMonitor] != nil
-}
+func (a *root) monitorActive() bool { return a.activeMonitorTab() != nil }
 
 func (a *root) activeMonitorTab() *monitorTab {
-	if !a.monitorActive() {
-		return nil
-	}
-	return a.tabs.MonitorTabs[a.tabs.ActiveMonitor]
+	return a.monitorByID(a.tabs.ActiveTemp)
 }
 
 func (a *root) closeMonitorTab(connID string) {
-	t := a.tabs.MonitorTabs[connID]
+	a.closeMonitorTabID(monitorTabID(connID))
+}
+
+func (a *root) closeMonitorTabID(id string) {
+	t := a.monitorByID(id)
 	if t == nil {
 		return
 	}
@@ -154,24 +160,28 @@ func (a *root) closeMonitorTab(connID string) {
 		_ = t.session.Close()
 		t.session = nil
 	}
-	delete(a.tabs.MonitorTabs, connID)
-	for i, id := range a.tabs.MonitorOrder {
-		if id == connID {
-			a.tabs.MonitorOrder = append(a.tabs.MonitorOrder[:i], a.tabs.MonitorOrder[i+1:]...)
+	delete(a.tabs.TempTabs, id)
+	for i, v := range a.tabs.TempOrder {
+		if v == id {
+			a.tabs.TempOrder = append(a.tabs.TempOrder[:i], a.tabs.TempOrder[i+1:]...)
 			break
 		}
 	}
-	if a.tabs.ActiveMonitor == connID {
-		a.tabs.ActiveMonitor = ""
+	if a.tabs.ActiveTemp == id {
+		a.tabs.ActiveTemp = ""
+		if a.tabs.ConsoleGrid == nil {
+			a.tabs.ConsoleGrid = newGridState()
+		}
+		a.grid = a.tabs.ConsoleGrid
 	}
 	app.LogInfo("monitor", "close", "conn", t.name)
 }
 
 // closeMonitorsOf 关闭某个数据源的全部监控标签（删连接/改目标/同步刷新时用）。
 func (a *root) closeMonitorsOf(connID string) {
-	for _, id := range append([]string(nil), a.tabs.MonitorOrder...) {
-		if t := a.tabs.MonitorTabs[id]; t != nil && t.connID == connID {
-			a.closeMonitorTab(id)
+	for _, id := range append([]string(nil), a.tabs.TempOrder...) {
+		if t := a.monitorByID(id); t != nil && t.connID == connID {
+			a.closeMonitorTabID(id)
 		}
 	}
 }
@@ -207,7 +217,7 @@ func (a *root) ensureMonitorSession(t *monitorTab) {
 			err = engine.ErrUnsupported
 		}
 	}, func() {
-		if a.tabs.MonitorTabs[t.connID] != t || t.seq != seq {
+		if a.monitorByID(monitorTabID(t.connID)) != t || t.seq != seq {
 			if sess != nil {
 				_ = sess.Close()
 			}
@@ -255,16 +265,22 @@ func (a *root) refreshMonitor(t *monitorTab) {
 	t.loading = true
 	t.seq++
 	seq := t.seq
+	detailer, _ := t.session.(engine.MonitorDetailer)
 	var (
-		snap *engine.MonitorSnapshot
-		err  error
+		snap      *engine.MonitorSnapshot
+		detail    *engine.MonitorDetail
+		detailErr error
+		err       error
 	)
 	a.runBackground(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		snap, err = mon.MonitorSnapshot(ctx)
+		if err == nil && detailer != nil {
+			detail, detailErr = detailer.MonitorDetail(ctx)
+		}
 	}, func() {
-		if a.tabs.MonitorTabs[t.connID] != t || t.seq != seq {
+		if a.monitorByID(monitorTabID(t.connID)) != t || t.seq != seq {
 			return
 		}
 		t.loading = false
@@ -279,9 +295,14 @@ func (a *root) refreshMonitor(t *monitorTab) {
 		t.err = ""
 		t.failures = 0
 		t.snap = snap
+		t.detail = detail
+		t.detailErr = ""
+		if detailErr != nil {
+			t.detailErr = app.ErrorText(detailErr)
+		}
 		t.samples = append(t.samples, monitorSampleFromSnapshot(snap))
-		if len(t.samples) > 60 {
-			t.samples = t.samples[len(t.samples)-60:]
+		if len(t.samples) > monitorSampleLimit {
+			t.samples = t.samples[len(t.samples)-monitorSampleLimit:]
 		}
 		if t.interval > 0 {
 			t.nextAt = time.Now().Add(t.interval)
@@ -334,6 +355,10 @@ func (a *root) monitorPane(c *ui.Context) {
 					a.startMonitorRefresh(t)
 				}
 			})
+		}
+		if t.profile.Kind == "redis" {
+			a.monitorOverview(c, t)
+			return
 		}
 		if ui.Segmented(c, (*int)(&t.page), locales.MonitorOverview(), locales.MonitorProcesses()).Changed() {
 			// 切换分段只改本地状态。
@@ -397,10 +422,14 @@ func (a *root) monitorHeader(c *ui.Context, t *monitorTab) {
 
 func (a *root) monitorOverview(c *ui.Context, t *monitorTab) {
 	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
+		ui.Column(c).FillWidth().Gap(10).PaddingTop(8).PaddingBottom(16).Children(func() {
 			a.monitorCards(c, t)
 			a.monitorCharts(c, t)
-			a.monitorRawStatus(c, t)
+			if t.profile.Kind == "redis" {
+				a.monitorRedisPanels(c, t)
+			} else {
+				a.monitorRawStatus(c, t)
+			}
 			if len(t.snap.Warnings) > 0 {
 				warn := strings.Join(t.snap.Warnings, "; ")
 				ui.Text(c, locales.MonitorWarnings()+": "+warn).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Tooltip(warn)
@@ -442,7 +471,9 @@ func (a *root) monitorCards(c *ui.Context, t *monitorTab) {
 			value = fmt.Sprintf("%d / %d", snap.Connections.Total, snap.Connections.Max)
 		}
 		add(monitorGroupOverview, locales.MonitorConnections(), value, "")
-		add(monitorGroupOverview, locales.MonitorRunningQueries(), fmt.Sprintf("%d", snap.Connections.Active), "")
+		if t.profile.Kind != "redis" {
+			add(monitorGroupOverview, locales.MonitorRunningQueries(), fmt.Sprintf("%d", snap.Connections.Active), "")
+		}
 	}
 	if snap.CPU == nil {
 		add(monitorGroupOverview, locales.MonitorCPU(), "—", locales.MonitorUnsupported())
@@ -838,7 +869,7 @@ func (a *root) confirmMonitorKill(t *monitorTab) {
 		defer cancel()
 		err = killer.KillQuery(ctx, target.ID)
 	}, func() {
-		if a.tabs.MonitorTabs[t.connID] != t {
+		if a.monitorByID(monitorTabID(t.connID)) != t {
 			return
 		}
 		t.killing = false

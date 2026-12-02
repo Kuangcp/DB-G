@@ -208,6 +208,13 @@ func (a *root) schemaHasMatch(connID, schema string) bool {
 			}
 		}
 	}
+	if st := a.tree.Keyspace[keyspaceKey(connID, schema)]; st != nil {
+		for key := range st.keys {
+			if a.objMatch(key) {
+				return true
+			}
+		}
+	}
 	return false
 }
 
@@ -646,7 +653,7 @@ func (a *root) openConnEdit(p app.ConnProfile) {
 	}
 	a.connForm.Guard = p.GuardBlock
 	a.connForm.AIStrict = p.AIContextStrict
-	a.connProto = connProtoIndex(p.Protocol)
+	a.connProto = connProtoIndexFor(p.Kind, p.Protocol)
 	a.connForm.Folder = p.FolderID
 	a.setConnTagForm(p.Tags)
 	a.resetConnTest()
@@ -795,8 +802,16 @@ func (a *root) connModal(c *ui.Context) {
 				}
 				if a.connForm.Kind != "sqlite" {
 					meta := kindMeta(a.connForm.Kind)
-					if !meta.NoDatabase {
-						ui.TextInput(c, &a.connForm.DB).Placeholder(locales.ConnFormDatabase()).Radius(radius)
+					showDB := !meta.NoDatabase
+					if meta.DatabaseIndex && strings.EqualFold(connProtoNameFor(a.connForm.Kind, a.connProto), "cluster") {
+						showDB = false
+					}
+					if showDB {
+						ph := locales.ConnFormDatabase()
+						if meta.DatabaseIndex {
+							ph = locales.ConnFormDatabaseIndex()
+						}
+						ui.TextInput(c, &a.connForm.DB).Placeholder(ph).Radius(radius)
 					}
 					ui.Row(c).Gap(6).Children(func() {
 						ui.TextInput(c, &a.connForm.Host).Placeholder(locales.ConnFormHost()).Radius(radius).Fill()
@@ -806,20 +821,20 @@ func (a *root) connModal(c *ui.Context) {
 						ui.TextInput(c, &a.connForm.User).Placeholder(locales.ConnFormUser()).Radius(radius).Fill()
 						a.connPasswordInput(c, radius)
 					})
-					if a.connForm.Kind == "clickhouse" {
-						// 协议决定 DSN 的 scheme，也决定默认端口：native 9000、
-						// HTTP 8123、HTTPS 8443。填错端口会握手失败。
+					if len(meta.Protocols) > 0 {
+						// 协议决定连接方式与默认端口：ClickHouse 是 native/http/https，
+						// Redis 是 standalone/cluster/sentinel。端口跟随协议默认值。
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, locales.ConnFormProtocol()).FontSize(12).TextColor(c.Theme().TextMuted)
-							if ui.Segmented(c, &a.connProto, "Native", "HTTP", "HTTPS").Radius(radius).Changed() {
+							if ui.Segmented(c, &a.connProto, protocolLabels(meta.Protocols)...).Radius(radius).Changed() {
 								a.applyConnProto()
 							}
 							ui.Spacer(c)
 						})
 					}
-					// TLS 是通用的：MySQL/PostgreSQL/rqlite 用开关；ClickHouse 的 https
+					// TLS 是通用的：MySQL/PostgreSQL/rqlite/Redis 用开关；ClickHouse 的 https
 					// 协议本身就隐含 TLS，所以只保留 CA / 跳过校验。
-					a.connTLSSection(c, radius, len(meta.Protocols) == 0)
+					a.connTLSSection(c, radius, a.connForm.Kind != "clickhouse")
 					ui.TextInput(c, &a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Radius(radius)
 				} else {
 					ui.Row(c).Gap(6).Children(func() {
@@ -1025,6 +1040,10 @@ var connKindDefaults = []engine.DriverMeta{
 		ProtocolPorts: map[string]int{"native": 9000, "http": 8123, "https": 8443},
 		CountExpr:     "count()"},
 	{Kind: "rqlite", Order: 15, Label: "rqlite", DefaultPort: 4001, NoDatabase: true},
+	{Kind: "redis", Order: 50, Label: "Redis", DefaultPort: 6379,
+		DefaultProtocol: "standalone", Protocols: []string{"standalone", "cluster", "sentinel"},
+		ProtocolPorts: map[string]int{"standalone": 6379, "cluster": 6379, "sentinel": 26379},
+		Console:       engine.SyntaxCommands, DatabaseIndex: true},
 }
 
 func connKindMetas() []engine.DriverMeta {
@@ -1108,11 +1127,12 @@ func kindLabel(kind string) string {
 func (a *root) switchConnKind(kind string) {
 	old := a.connForm.Kind
 	a.connForm.Kind = kind
+	a.connProto = 0
 	port := strings.TrimSpace(a.connForm.Port)
 	if port == "" || port == strconv.Itoa(defaultPort(old)) {
 		var p int
-		if kind == "clickhouse" {
-			p = clickhouseProtoPort(a.connProto)
+		if meta := kindMeta(kind); len(meta.Protocols) > 0 {
+			p = connProtoPortFor(kind, 0)
 		} else {
 			p = defaultPort(kind)
 		}
@@ -1178,16 +1198,17 @@ func (a *root) applyConnURL() {
 	a.connForm.Host, a.connForm.User, a.connForm.Pass, a.connForm.DB = p.Host, p.User, p.Password, p.Database
 	a.connForm.Path = p.Path
 	a.connForm.Params = p.Params
+	a.connForm.TLS = p.TLS
 	a.connProto = 0
-	if p.Kind == "clickhouse" {
-		a.connProto = connProtoIndex(p.Protocol)
+	if meta := kindMeta(p.Kind); len(meta.Protocols) > 0 {
+		a.connProto = connProtoIndexFor(p.Kind, p.Protocol)
 	}
 	a.connForm.Port = ""
 	switch {
 	case p.Port > 0:
 		a.connForm.Port = strconv.Itoa(p.Port)
-	case p.Kind == "clickhouse":
-		a.connForm.Port = strconv.Itoa(clickhouseProtoPort(a.connProto))
+	case len(kindMeta(p.Kind).Protocols) > 0:
+		a.connForm.Port = strconv.Itoa(connProtoPortFor(p.Kind, a.connProto))
 	case p.Kind != "sqlite":
 		if port := defaultPort(p.Kind); port > 0 {
 			a.connForm.Port = strconv.Itoa(port)
@@ -1247,39 +1268,47 @@ func (a *root) connFormProfile() (app.ConnProfile, error) {
 	p.TLS = a.connForm.TLS
 	p.TLSCA = strings.TrimSpace(a.connForm.TLSCA)
 	p.TLSInsecure = a.connForm.TLSInsecure
-	if a.connForm.Kind == "clickhouse" {
-		p.Protocol = connProtoName(a.connProto)
-		if p.Protocol == "https" {
+	if meta := kindMeta(a.connForm.Kind); len(meta.Protocols) > 0 {
+		p.Protocol = connProtoNameFor(a.connForm.Kind, a.connProto)
+		if a.connForm.Kind == "clickhouse" && p.Protocol == "https" {
 			p.TLS = true
+		}
+		if meta.DatabaseIndex && strings.EqualFold(p.Protocol, "cluster") {
+			p.Database = ""
 		}
 	}
 	return p, nil
 }
 
-// connProtoName 把协议下拉的下标换成档案里的协议名。
-func connProtoName(idx int) string {
-	meta := kindMeta("clickhouse")
+// connProtoNameFor 把协议下拉的下标换成档案里的协议名。
+func connProtoNameFor(kind string, idx int) string {
+	meta := kindMeta(kind)
 	if idx >= 0 && idx < len(meta.Protocols) {
 		return meta.Protocols[idx]
 	}
 	return meta.DefaultProtocol
 }
 
-// connProtoIndex 是 connProtoName 的反向：编辑连接时把档案读回下拉。
-func connProtoIndex(name string) int {
-	meta := kindMeta("clickhouse")
+// connProtoIndexFor 是 connProtoNameFor 的反向：编辑连接时把档案读回下拉。
+func connProtoIndexFor(kind, name string) int {
+	meta := kindMeta(kind)
 	name = strings.ToLower(name)
 	for i, p := range meta.Protocols {
-		if p == name {
+		if strings.ToLower(p) == name {
 			return i
 		}
 	}
 	return 0
 }
 
-// clickhouseProtoPort 返回 ClickHouse 各协议的默认端口。
-func clickhouseProtoPort(idx int) int {
-	meta := kindMeta("clickhouse")
+// connProtoIndex 保留给 ClickHouse 旧调用点（测试与默认协议回填）。
+func connProtoIndex(name string) int {
+	return connProtoIndexFor("clickhouse", name)
+}
+
+// connProtoPortFor 返回某数据源某协议的默认端口；没有协议映射时退回默认端口。
+func connProtoPortFor(kind string, idx int) int {
+	meta := kindMeta(kind)
 	if idx >= 0 && idx < len(meta.Protocols) {
 		if p, ok := meta.ProtocolPorts[meta.Protocols[idx]]; ok {
 			return p
@@ -1288,11 +1317,39 @@ func clickhouseProtoPort(idx int) int {
 	return meta.DefaultPort
 }
 
+// clickhouseProtoPort 保留给 ClickHouse 旧调用点。
+func clickhouseProtoPort(idx int) int {
+	return connProtoPortFor("clickhouse", idx)
+}
+
+// protocolLabels 把协议名转成下拉标签；HTTP/HTTPS 保持大写。
+func protocolLabels(protocols []string) []string {
+	out := make([]string, len(protocols))
+	for i, p := range protocols {
+		out[i] = protocolLabel(p)
+	}
+	return out
+}
+
+func protocolLabel(p string) string {
+	switch strings.ToLower(p) {
+	case "http", "https":
+		return strings.ToUpper(p)
+	case "":
+		return p
+	}
+	return strings.ToUpper(p[:1]) + p[1:]
+}
+
 // applyConnProto 换协议后把端口跟着换成该协议的默认端口；用户自己填的端口不动。
 func (a *root) applyConnProto() {
+	kind := a.connForm.Kind
+	meta := kindMeta(kind)
+	if len(meta.Protocols) == 0 {
+		return
+	}
 	port := strings.TrimSpace(a.connForm.Port)
 	old := false
-	meta := kindMeta("clickhouse")
 	ports := []int{meta.DefaultPort}
 	for _, p := range meta.ProtocolPorts {
 		ports = append(ports, p)
@@ -1304,7 +1361,7 @@ func (a *root) applyConnProto() {
 		}
 	}
 	if old {
-		a.connForm.Port = strconv.Itoa(clickhouseProtoPort(a.connProto))
+		a.connForm.Port = strconv.Itoa(connProtoPortFor(kind, a.connProto))
 	}
 	a.connForm.Err = ""
 	a.resetConnTest()
@@ -1321,6 +1378,8 @@ func paramsPlaceholder(kind string) string {
 		return locales.ParamsClickHouse()
 	case "rqlite":
 		return locales.ParamsRqlite()
+	case "redis":
+		return locales.ParamsRedis()
 	}
 	return locales.ParamsDefault()
 }

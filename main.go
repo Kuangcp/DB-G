@@ -20,6 +20,7 @@ import (
 	_ "db-g/driver/clickhouse"
 	_ "db-g/driver/mysql"
 	_ "db-g/driver/postgres"
+	_ "db-g/driver/redis"
 	_ "db-g/driver/rqlite"
 	_ "db-g/driver/sqlite"
 	"db-g/ui"

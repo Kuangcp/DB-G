@@ -61,7 +61,7 @@ func TestAppIconPixels(t *testing.T) {
 // `_ "db-g/driver/xxx"`，它的 init() 就不跑，注册表里没有这个类型，新建连接时
 // 一打开就报 "engine: unknown data source kind"。
 func TestAllConnKindsLinked(t *testing.T) {
-	for _, kind := range []string{"sqlite", "mysql", "postgres", "clickhouse", "rqlite"} {
+	for _, kind := range []string{"sqlite", "mysql", "postgres", "clickhouse", "rqlite", "redis"} {
 		if !engine.Registered(kind) {
 			t.Fatalf("%s 未注册：main.go 缺 _ \"db-g/driver/%s\"", kind, kind)
 		}

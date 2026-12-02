@@ -84,7 +84,7 @@ func (s *session) MonitorSnapshot(ctx context.Context) (*engine.MonitorSnapshot,
 	}
 	snap.Extra = chExtras(metrics, async)
 	snap.Raw = chRaw(metrics, async)
-	snap.Raw = append(snap.Raw, engine.KeyValue{Name: "version", Value: version})
+	snap.Raw = append(snap.Raw, engine.RawValue{Name: "version", Value: version})
 
 	queries, truncated, err := s.chQueries(ctx)
 	if err != nil {
@@ -240,8 +240,8 @@ func chExtras(metrics, async map[string]float64) []engine.Metric {
 	return out
 }
 
-func chRaw(metrics, async map[string]float64) []engine.KeyValue {
-	out := make([]engine.KeyValue, 0, len(metrics)+len(async))
+func chRaw(metrics, async map[string]float64) []engine.RawValue {
+	out := make([]engine.RawValue, 0, len(metrics)+len(async))
 	appendMap := func(prefix string, values map[string]float64) {
 		keys := make([]string, 0, len(values))
 		for k := range values {
@@ -249,7 +249,7 @@ func chRaw(metrics, async map[string]float64) []engine.KeyValue {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			out = append(out, engine.KeyValue{
+			out = append(out, engine.RawValue{
 				Name:  prefix + k,
 				Value: strconv.FormatFloat(values[k], 'f', -1, 64),
 			})

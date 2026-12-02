@@ -2,9 +2,19 @@ package engine
 
 import "sort"
 
+// ConsoleSyntax 是控制台正文的语法：SQL 语句或一行一条命令。
+// 零值故意是 SyntaxSQL，旧驱动不填也不需要改。
+type ConsoleSyntax int
+
+const (
+	SyntaxSQL ConsoleSyntax = iota
+	SyntaxCommands
+)
+
 // DriverMeta 是数据源的展示/方言元数据。驱动在 Register 时提供，
 // UI 不再按 kind 散落 switch；图标/品牌色等纯视觉信息仍留在 ui。
 type DriverMeta struct {
+	Console         ConsoleSyntax // 控制台语法；零值 = SQL
 	Kind            string
 	Order           int            // 展示顺序，小的在前
 	Label           string         // 数据源名称（品牌名，不翻译）
@@ -13,6 +23,7 @@ type DriverMeta struct {
 	Protocols       []string       // 可选协议；空 = 固定
 	ProtocolPorts   map[string]int // 各协议默认端口（可选）
 	NoDatabase      bool           // 只有一个库的数据源（rqlite）不在连接弹窗显示库名
+	DatabaseIndex   bool           // “数据库”字段是数字编号（Redis 0–15），UI 用不同标签
 	CountExpr       string         // 统计总行数用的表达式；空 = COUNT(*)
 	QuoteIdent      func(string) string
 	ObjectTypes     []ObjectType // 对象树支持的类型与 DDL 能力；空 = 内置默认（表/视图/索引）

@@ -136,6 +136,7 @@ func (a *root) reloadTree() {
 	a.tree.PageStarted = nil
 	a.tree.GroupStale = nil
 	a.tree.Schemas = map[string][]string{}
+	a.tree.Keyspace = map[string]*keyspaceState{}
 	a.tree.SchemaLoading = map[string]bool{}
 	a.tree.MetaCacheTried = nil
 	a.tree.MetaCacheLoading = nil
@@ -509,15 +510,24 @@ func (a *root) schemaTree(c *ui.Context, p app.ConnProfile, lister engine.Schema
 			continue
 		}
 		key := p.ID + "|" + schema
-		base := objectTreeKey(p.ID, schema)
 		open := a.groupOpen(key+"|schema", false)
 		row := treeGroupRow(c, schema, open, depth, iconDatabase, c.Theme().TextMuted, nil)
 		if row.Clicked() {
 			a.setActiveSchema(p, schema)
 		}
+		sess := a.sessionFor(p.ID)
+		keyspace := sess != nil && sess.Caps().Has(engine.CapKeys)
+		if keyspace && row.DoubleClicked() {
+			a.openDBTab(p, schema)
+		}
 		if !*open {
 			continue
 		}
+		if keyspace {
+			treeInfoRow(c, locales.DbOpenTabHint(), depth+1, c.Theme().TextMuted)
+			continue
+		}
+		base := objectTreeKey(p.ID, schema)
 		a.ensureObjectCounts(p, schema)
 		if err := a.tree.Err[base]; err != "" {
 			treeInfoRow(c, err, depth+1, c.Theme().Danger)

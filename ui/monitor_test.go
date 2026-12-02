@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"db-g/app"
 	"db-g/engine"
 )
 
@@ -23,8 +24,8 @@ func TestMonitorMenuOpensTab(t *testing.T) {
 	if err := tt.ChooseMenuItem("监控"); err != nil {
 		t.Fatal(err)
 	}
-	if a.tabs.ActiveMonitor != p.ID {
-		t.Fatalf("monitor not opened: %+v", a.tabs.MonitorOrder)
+	if a.tabs.ActiveTemp != monitorTabID(p.ID) {
+		t.Fatalf("monitor not opened: %+v", a.tabs.TempOrder)
 	}
 	tt.Frame()
 	if !tt.HasText("监控") {
@@ -37,11 +38,11 @@ func TestOpenMonitorTabOncePerConnection(t *testing.T) {
 	p := seedConsoleConn(t, a, "本地")
 	a.openMonitorTab(p)
 	a.openMonitorTab(p)
-	if len(a.tabs.MonitorOrder) != 1 || a.tabs.ActiveMonitor != p.ID {
-		t.Fatalf("order=%v active=%q", a.tabs.MonitorOrder, a.tabs.ActiveMonitor)
+	if len(a.tabs.TempOrder) != 1 || a.tabs.ActiveTemp != monitorTabID(p.ID) {
+		t.Fatalf("order=%v active=%q", a.tabs.TempOrder, a.tabs.ActiveTemp)
 	}
-	if a.activeTabKind() != tabMonitor {
-		t.Fatalf("kind = %v", a.activeTabKind())
+	if a.activeMonitorTab() == nil {
+		t.Fatal("monitor tab must be active")
 	}
 }
 
@@ -57,8 +58,8 @@ func TestCloseActiveMonitorReturnsToConsole(t *testing.T) {
 	}
 	a.openMonitorTab(p)
 	a.closeMonitorTab(p.ID)
-	if a.tabs.ActiveMonitor != "" || a.activeTabKind() != tabConsole {
-		t.Fatalf("active monitor=%q kind=%v", a.tabs.ActiveMonitor, a.activeTabKind())
+	if a.tempActive() {
+		t.Fatalf("temp tab still active: %q", a.tabs.ActiveTemp)
 	}
 }
 
@@ -67,8 +68,8 @@ func TestCleanupRemovedConnClosesMonitor(t *testing.T) {
 	p := seedConsoleConn(t, a, "本地")
 	a.openMonitorTab(p)
 	a.closeMonitorsOf(p.ID)
-	if len(a.tabs.MonitorOrder) != 0 || a.tabs.ActiveMonitor != "" {
-		t.Fatalf("monitor not closed: %+v", a.tabs)
+	if a.monitorByID(monitorTabID(p.ID)) != nil || a.tabs.ActiveTemp != "" {
+		t.Fatalf("monitor not closed: %+v", a.tabs.TempOrder)
 	}
 }
 
@@ -83,14 +84,16 @@ func TestActivateConsoleLeavesMonitor(t *testing.T) {
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate console failed")
 	}
-	if a.tabs.ActiveMonitor != "" || a.activeTabKind() != tabConsole {
-		t.Fatalf("monitor still active: %q kind=%v", a.tabs.ActiveMonitor, a.activeTabKind())
+	if a.tempActive() {
+		t.Fatalf("monitor still active: %q", a.tabs.ActiveTemp)
 	}
 }
 
 type fakeMonitorSession struct {
-	snap *engine.MonitorSnapshot
-	err  error
+	snap      *engine.MonitorSnapshot
+	err       error
+	detail    *engine.MonitorDetail
+	detailErr error
 }
 
 func (s *fakeMonitorSession) Open(context.Context) error { return nil }
@@ -101,6 +104,10 @@ func (s *fakeMonitorSession) RunStatement(context.Context, string) (*engine.Quer
 }
 func (s *fakeMonitorSession) MonitorSnapshot(context.Context) (*engine.MonitorSnapshot, error) {
 	return s.snap, s.err
+}
+
+func (s *fakeMonitorSession) MonitorDetail(context.Context) (*engine.MonitorDetail, error) {
+	return s.detail, s.detailErr
 }
 
 func TestMonitorRateAndReset(t *testing.T) {
@@ -155,8 +162,8 @@ func TestMonitorPaneGroupsMetrics(t *testing.T) {
 	}
 	tb.session, tb.samples = &fakeMonitorSession{}, []monitorSample{monitorSampleFromSnapshot(tb.snap)}
 	tb.interval, tb.nextAt = 0, time.Time{}
-	a.tabs.MonitorTabs[p.ID] = tb
-	a.tabs.ActiveMonitor = p.ID
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
 	tt := ui.NewTester(rootView(a), 1200, 700)
 	tt.Frame()
 	for _, want := range []string{
@@ -202,14 +209,14 @@ func TestMonitorPaneRendersSnapshot(t *testing.T) {
 		Connections: &engine.ConnStat{Total: 12, Active: 3, Max: 100},
 		Queries:     []engine.QueryStat{{PID: "8421", User: "app", Database: "orders", SQL: "select 1", Running: true, Elapsed: 2 * time.Second}},
 		Extra:       []engine.Metric{{Key: "qps", Value: 12, Unit: "count", Counter: true}},
-		Raw:         []engine.KeyValue{{Name: "max_connections", Value: "100"}},
+		Raw:         []engine.RawValue{{Name: "max_connections", Value: "100"}},
 	}}
 	tb.session, tb.snap = fk, fk.snap
 	tb.interval = 5 * time.Second
 	tb.nextAt = time.Now().Add(time.Hour)
 	tb.samples = []monitorSample{monitorSampleFromSnapshot(fk.snap)}
-	a.tabs.MonitorTabs[p.ID] = tb
-	a.tabs.ActiveMonitor = p.ID
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
 	tt := ui.NewTester(rootView(a), 1200, 700)
 	tt.Frame()
 	for _, want := range []string{"12", "3", "16.2"} {
@@ -225,8 +232,8 @@ func TestMonitorIntervalOffStopsScheduling(t *testing.T) {
 	tb := a.newMonitorTab(p)
 	tb.session, tb.snap = &fakeMonitorSession{}, &engine.MonitorSnapshot{CapturedAt: time.Now()}
 	tb.interval, tb.nextAt = 0, time.Time{}
-	a.tabs.MonitorTabs[p.ID] = tb
-	a.tabs.ActiveMonitor = p.ID
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
 	tt := ui.NewTester(rootView(a), 1200, 700)
 	tt.Frame()
 	if !tb.nextAt.IsZero() {
@@ -263,8 +270,8 @@ func TestMonitorChartDegradesWithFewSamples(t *testing.T) {
 	tb.session = &fakeMonitorSession{snap: tb.snap}
 	tb.samples = []monitorSample{{At: time.Now(), ConnTotal: 1}}
 	tb.interval, tb.nextAt = 0, time.Time{}
-	a.tabs.MonitorTabs[p.ID] = tb
-	a.tabs.ActiveMonitor = p.ID
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
 	tt := ui.NewTester(rootView(a), 1200, 700)
 	tt.Frame()
 	if !tt.HasText("采集中") {
@@ -302,14 +309,19 @@ func TestMonitorChartHoverShowsLinkedValues(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		tb.samples = append(tb.samples, monitorSample{
 			At: now.Add(time.Duration(i) * 5 * time.Second), ConnTotal: 7, ConnActive: 1,
-			Values: map[string]float64{"queries": float64(100 + i*10)},
+			MemoryBytes: 2048,
+			Values:      map[string]float64{"queries": float64(100 + i*10)},
 		})
 	}
-	tb.snap = &engine.MonitorSnapshot{CapturedAt: now.Add(10 * time.Second), Connections: &engine.ConnStat{Total: 7, Active: 1}}
+	tb.snap = &engine.MonitorSnapshot{
+		CapturedAt:  now.Add(10 * time.Second),
+		Connections: &engine.ConnStat{Total: 7, Active: 1},
+		Memory:      &engine.MemStat{Used: 2048},
+	}
 	tb.session = &fakeMonitorSession{snap: tb.snap}
 	tb.interval, tb.nextAt = 0, time.Time{}
-	a.tabs.MonitorTabs[p.ID] = tb
-	a.tabs.ActiveMonitor = p.ID
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
 	tt := ui.NewTester(rootView(a), 1200, 700)
 	tt.Frame()
 	title, ok := tt.Find("吞吐")
@@ -321,17 +333,20 @@ func TestMonitorChartHoverShowsLinkedValues(t *testing.T) {
 	if !tb.hoverOn {
 		t.Fatal("hovering a chart must set the shared cursor")
 	}
-	var throughput, sessions string
+	var throughput, sessions, memory string
 	for _, text := range tt.Texts() {
 		switch {
 		case strings.Contains(text, "QPS") && strings.Contains(text, " · "):
 			throughput = text
 		case strings.Contains(text, "连接 7") && strings.Contains(text, " · "):
 			sessions = text
+		case strings.Contains(text, "内存") && strings.Contains(text, " · "):
+			memory = text
 		}
 	}
-	if throughput == "" || sessions == "" {
-		t.Fatalf("hover tooltips missing: throughput=%q sessions=%q texts=%q", throughput, sessions, tt.Texts())
+	if throughput == "" || sessions == "" || memory == "" {
+		t.Fatalf("hover tooltips missing: throughput=%q sessions=%q memory=%q texts=%q",
+			throughput, sessions, memory, tt.Texts())
 	}
 	timeOf := func(s string) string {
 		if len(s) < 8 {
@@ -339,8 +354,8 @@ func TestMonitorChartHoverShowsLinkedValues(t *testing.T) {
 		}
 		return s[:8]
 	}
-	if timeOf(throughput) != timeOf(sessions) {
-		t.Fatalf("charts not synchronized: throughput=%q sessions=%q", throughput, sessions)
+	if timeOf(throughput) != timeOf(sessions) || timeOf(throughput) != timeOf(memory) {
+		t.Fatalf("charts not synchronized: throughput=%q sessions=%q memory=%q", throughput, sessions, memory)
 	}
 	tt.Move(2, 2)
 	tt.Frame()
@@ -363,8 +378,8 @@ func TestMonitorChartWithSamplesDoesNotPanic(t *testing.T) {
 	tb.snap = &engine.MonitorSnapshot{CapturedAt: now.Add(10 * time.Second), Connections: &engine.ConnStat{Total: 3, Active: 2}}
 	tb.session = &fakeMonitorSession{snap: tb.snap}
 	tb.interval, tb.nextAt = 0, time.Time{}
-	a.tabs.MonitorTabs[p.ID] = tb
-	a.tabs.ActiveMonitor = p.ID
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
 	tt := ui.NewTester(rootView(a), 1200, 700)
 	tt.Frame()
 }
@@ -390,8 +405,8 @@ func TestMonitorKillRequiresConfirm(t *testing.T) {
 	tb.session = fk
 	tb.snap = fk.snap
 	tb.interval = 0
-	a.tabs.MonitorTabs[p.ID] = tb
-	a.tabs.ActiveMonitor = p.ID
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
 	a.requestMonitorKill(tb, fk.snap.Queries[0])
 	if len(fk.killed) != 0 {
 		t.Fatal("kill must wait for confirmation")
@@ -405,5 +420,100 @@ func TestMonitorKillRequiresConfirm(t *testing.T) {
 	}
 	if tb.killOpen {
 		t.Fatal("modal must close after confirm")
+	}
+}
+
+func TestMonitorChartRendersThroughput(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	now := time.Now()
+	for i := 0; i < 4; i++ {
+		tb.samples = append(tb.samples, monitorSample{
+			At: now.Add(time.Duration(i) * 5 * time.Second), ConnTotal: i + 1, ConnActive: i,
+			Values: map[string]float64{"queries": float64(100 + i*10)},
+		})
+	}
+	tb.snap = &engine.MonitorSnapshot{
+		CapturedAt:  now.Add(15 * time.Second),
+		Connections: &engine.ConnStat{Total: 4, Active: 3},
+		Extra:       []engine.Metric{{Key: "queries", Value: 130, Counter: true}},
+	}
+	tb.session = &fakeMonitorSession{snap: tb.snap}
+	tb.interval, tb.nextAt = 0, time.Time{}
+	tb.chartSel = []int{1}
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	for _, want := range []string{"吞吐", "连接/会话"} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing %q in %q", want, tt.Texts())
+		}
+	}
+}
+
+func TestMonitorChartSpecsKindSpecific(t *testing.T) {
+	samples := []monitorSample{
+		{At: time.Now(), Values: map[string]float64{"queries": 100, "com_select": 10}},
+		{At: time.Now().Add(5 * time.Second), Values: map[string]float64{"queries": 120, "com_select": 12}},
+	}
+	tb := &monitorTab{
+		profile: app.ConnProfile{Kind: "mysql"},
+		samples: samples,
+		snap:    &engine.MonitorSnapshot{Connections: &engine.ConnStat{Total: 2, Active: 1}},
+	}
+	specs := monitorChartSpecs(tb)
+	if len(specs) != 3 {
+		t.Fatalf("mysql chart specs = %+v", specs)
+	}
+	if specs[2].Title != "命令" {
+		t.Fatalf("mysql extra chart = %+v", specs[2].Title)
+	}
+}
+
+func TestRedisMonitorPanels(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := app.ConnProfile{Name: "R", Kind: "redis", Host: "127.0.0.1", Port: 6379, Protocol: "standalone"}
+	added, err := a.store.AddProfile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tb := a.newMonitorTab(added)
+	tb.interval = 0
+	tb.session = &fakeMonitorSession{}
+	uptime := time.Hour
+	tb.snap = &engine.MonitorSnapshot{
+		CapturedAt: time.Now(), Version: "7.2.0", Uptime: &uptime,
+		Connections: &engine.ConnStat{Total: 3, Max: 100},
+		Memory:      &engine.MemStat{Used: 2048},
+	}
+	tb.detail = &engine.MonitorDetail{
+		Info: []engine.InfoSection{
+			{Name: "Server", Values: []engine.RawValue{
+				{Name: "redis_version", Value: "7.2.0"},
+				{Name: "os", Value: "Linux"},
+			}},
+			{Name: "Clients", Values: []engine.RawValue{
+				{Name: "connected_clients", Value: "3"},
+			}},
+		},
+		Keyspaces: []engine.KeyspaceStat{{Database: "db0", Keys: 3, Expires: 1, AvgTTL: time.Second}},
+		Slowlog: []engine.SlowlogEntry{{
+			ID: 7, At: time.Unix(1700000000, 0), Duration: 2 * time.Millisecond,
+			Args: []string{"GET", "user:1"}, Client: "127.0.0.1:5555",
+		}},
+	}
+	id := monitorTabID(added.ID)
+	a.tabs.TempTabs[id] = tb
+	a.tabs.TempOrder = append(a.tabs.TempOrder, id)
+	a.tabs.ActiveTemp = id
+
+	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt.Frame()
+	for _, want := range []string{"服务信息", "redis_version", "7.2.0", "键空间统计", "db0", "慢日志", "GET user:1", "Redis INFO", "connected_clients"} {
+		if !tt.HasText(want) {
+			t.Fatalf("%q missing: %v", want, tt.Texts())
+		}
 	}
 }

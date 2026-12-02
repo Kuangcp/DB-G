@@ -7,6 +7,8 @@ import (
 	"db-g/engine"
 )
 
+const monitorSampleLimit = 300
+
 // monitorSample 是趋势图与速率计算的紧凑样本；不保存查询正文。
 type monitorSample struct {
 	At          time.Time

@@ -47,6 +47,9 @@ func (a *root) explainSQL() (string, bool) {
 
 // runExplain 生成执行计划；analyze 为 true 时必须由调用方先确认。
 func (a *root) runExplain(analyze bool) {
+	if a.commandConsole() {
+		return
+	}
 	if a.ai.Plan.loading {
 		return
 	}

@@ -78,6 +78,26 @@ func TestParseConnURL(t *testing.T) {
 			want: ParsedConnURL{Kind: "sqlite", Path: "/tmp/a.db", Name: "a.db"},
 		},
 		{
+			name: "redis with db and params",
+			raw:  "redis://u:p@host:6379/3?clientName=db-g",
+			want: ParsedConnURL{Kind: "redis", Protocol: "standalone", Host: "host", Port: 6379, User: "u", Password: "p", Database: "3", Params: "clientName=db-g", Name: "3"},
+		},
+		{
+			name: "rediss enables TLS",
+			raw:  "rediss://host",
+			want: ParsedConnURL{Kind: "redis", Protocol: "standalone", Host: "host", TLS: true, Name: "host"},
+		},
+		{
+			name: "redis cluster scheme",
+			raw:  "redis+cluster://h1:7000",
+			want: ParsedConnURL{Kind: "redis", Protocol: "cluster", Host: "h1", Port: 7000, Name: "h1"},
+		},
+		{
+			name: "jdbc redis",
+			raw:  "jdbc:redis://host/0",
+			want: ParsedConnURL{Kind: "redis", Protocol: "standalone", Host: "host", Database: "0", Name: "0"},
+		},
+		{
 			name: "file uri",
 			raw:  "file:/tmp/a.db",
 			want: ParsedConnURL{Kind: "sqlite", Path: "/tmp/a.db", Name: "a.db"},

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -17,10 +18,11 @@ type monitorSeries struct {
 }
 
 type monitorChartSpec struct {
-	title   string
-	samples []monitorSample
-	series  []monitorSeries
-	format  func(float64) string
+	Title    string
+	Samples  []monitorSample
+	Series   []monitorSeries
+	Format   func(float64) string
+	FixedMax float64 // 0 = 自动；百分比类固定 0–100
 }
 
 func monitorSeriesValues(samples []monitorSample, key string) []float64 {
@@ -32,12 +34,12 @@ func monitorSeriesValues(samples []monitorSample, key string) []float64 {
 }
 
 func monitorSeriesRate(samples []monitorSample, key string) []float64 {
-	if len(samples) < 2 {
-		return nil
+	out := make([]float64, len(samples))
+	for i := range out {
+		out[i] = math.NaN()
 	}
-	out := make([]float64, len(samples)-1)
 	for i := 1; i < len(samples); i++ {
-		out[i-1] = monitorRate(samples[i-1], samples[i], key)
+		out[i] = monitorRate(samples[i-1], samples[i], key)
 	}
 	return out
 }
@@ -51,86 +53,30 @@ func monitorHasKey(samples []monitorSample, key string) bool {
 	return false
 }
 
+func monitorAnyMemory(samples []monitorSample) bool {
+	for _, s := range samples {
+		if s.MemoryBytes > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func monitorAnyCPU(samples []monitorSample) bool {
+	for _, s := range samples {
+		if s.HasCPU {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *root) monitorCharts(c *ui.Context, t *monitorTab) {
-	th := c.Theme()
 	if len(t.samples) < 2 {
-		ui.Text(c, locales.MonitorChartCollecting()).FontSize(11).TextColor(th.TextMuted)
+		ui.Text(c, locales.MonitorChartCollecting()).FontSize(11).TextColor(c.Theme().TextMuted)
 		return
 	}
-	samples := t.samples
-	rateSamples := samples[1:]
-	var specs []monitorChartSpec
-
-	if monitorHasKey(samples, "queries") {
-		specs = append(specs, monitorChartSpec{
-			title:   locales.MonitorChartThroughput(),
-			samples: rateSamples,
-			series:  []monitorSeries{{Name: locales.MonitorQPS(), Values: monitorSeriesRate(samples, "queries")}},
-			format:  formatMonitorRate,
-		})
-	} else if monitorHasKey(samples, "xact_commit") || monitorHasKey(samples, "xact_rollback") {
-		commit := monitorSeriesRate(samples, "xact_commit")
-		rollback := monitorSeriesRate(samples, "xact_rollback")
-		total := make([]float64, len(commit))
-		for i := range commit {
-			total[i] = commit[i] + rollback[i]
-		}
-		specs = append(specs, monitorChartSpec{
-			title:   locales.MonitorChartThroughput(),
-			samples: rateSamples,
-			series:  []monitorSeries{{Name: locales.MonitorTPS(), Values: total}},
-			format:  formatMonitorRate,
-		})
-	}
-
-	var total, active []float64
-	for _, s := range samples {
-		total = append(total, float64(s.ConnTotal))
-		active = append(active, float64(s.ConnActive))
-	}
-	if !allZero(total) || !allZero(active) {
-		specs = append(specs, monitorChartSpec{
-			title:   locales.MonitorChartSessions(),
-			samples: samples,
-			series: []monitorSeries{
-				{Name: locales.MonitorConnections(), Values: total},
-				{Name: locales.MonitorRunningQueries(), Values: active},
-			},
-			format: func(v float64) string { return fmt.Sprintf("%.0f", v) },
-		})
-	}
-
-	if monitorAnyMemory(samples) {
-		values := make([]float64, len(samples))
-		for i, s := range samples {
-			values[i] = float64(s.MemoryBytes)
-		}
-		specs = append(specs, monitorChartSpec{
-			title:   locales.MonitorChartMemory(),
-			samples: samples,
-			series:  []monitorSeries{{Name: locales.MonitorMemory(), Values: values}},
-			format:  func(v float64) string { return humanBytes(int64(v)) },
-		})
-	} else if monitorHasKey(samples, "cache_hit") {
-		specs = append(specs, monitorChartSpec{
-			title:   locales.MonitorCacheHit(),
-			samples: samples,
-			series:  []monitorSeries{{Name: locales.MonitorCacheHit(), Values: monitorSeriesValues(samples, "cache_hit")}},
-			format:  func(v float64) string { return fmt.Sprintf("%.1f%%", v) },
-		})
-	}
-
-	if monitorHasKey(samples, "goroutines") {
-		specs = append(specs, monitorChartSpec{
-			title:   locales.MonitorChartGeneric(),
-			samples: samples,
-			series:  []monitorSeries{{Name: "goroutines", Values: monitorSeriesValues(samples, "goroutines")}},
-			format:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
-		})
-	}
-	if len(specs) > 4 {
-		specs = specs[:4]
-	}
+	specs := monitorChartSpecs(t)
 	if len(specs) == 0 {
 		return
 	}
@@ -152,45 +98,237 @@ func (a *root) monitorCharts(c *ui.Context, t *monitorTab) {
 		for i, spec := range specs {
 			i, spec := i, spec
 			ui.Column(c).Grow(1).MinWidth(0).Gap(10).Children(func() {
-				ui.Text(c, spec.title).FontSize(11).TextColor(th.TextMuted).SingleLine()
+				// 标题与图例压在一起，和下方绘图区之间留出间距，
+				// 避免纵轴顶端刻度贴到图例上。
+				ui.Column(c).Gap(3).Children(func() {
+					a.monitorChartHeader(c, spec)
+					a.monitorChartLegend(c, spec)
+				})
 				a.monitorLineChart(c, t, i, spec, from, to)
 			})
 		}
 	})
 }
 
+func (a *root) monitorChartHeader(c *ui.Context, spec monitorChartSpec) {
+	th := c.Theme()
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, spec.Title).FontSize(11).TextColor(th.TextMuted).SingleLine().Grow(1)
+		if len(spec.Series) == 1 {
+			ui.Text(c, monitorSeriesLast(spec.Series[0], spec.Format)).FontSize(12).Bold().SingleLine()
+		}
+	})
+}
+
+func (a *root) monitorChartLegend(c *ui.Context, spec monitorChartSpec) {
+	th := c.Theme()
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+		for i, series := range spec.Series {
+			ui.Box(c).Width(8).Height(8).Radius(4).Background(monitorSeriesColor(i, th))
+			ui.Text(c, series.Name+" "+monitorSeriesLast(series, spec.Format)).FontSize(10).
+				TextColor(th.TextMuted).SingleLine()
+		}
+	})
+}
+
+func monitorChartSpecs(t *monitorTab) []monitorChartSpec {
+	samples := t.samples
+	if len(samples) < 2 || t.snap == nil {
+		return nil
+	}
+	var specs []monitorChartSpec
+	add := func(spec monitorChartSpec) {
+		if spec.Title == "" || len(spec.Series) == 0 {
+			return
+		}
+		spec.Samples = samples
+		specs = append(specs, spec)
+	}
+
+	// 吞吐：MySQL 用 queries，PostgreSQL 用事务提交/回滚速率。
+	if monitorHasKey(samples, "queries") {
+		add(monitorChartSpec{
+			Title:  locales.MonitorChartThroughput(),
+			Series: []monitorSeries{{Name: locales.MonitorQPS(), Values: monitorSeriesRate(samples, "queries")}},
+			Format: formatMonitorRate,
+		})
+	} else if monitorHasKey(samples, "xact_commit") || monitorHasKey(samples, "xact_rollback") {
+		add(monitorChartSpec{
+			Title: locales.MonitorChartTransactions(),
+			Series: []monitorSeries{
+				{Name: locales.MonitorCommit(), Values: monitorSeriesRate(samples, "xact_commit")},
+				{Name: locales.MonitorRollback(), Values: monitorSeriesRate(samples, "xact_rollback")},
+			},
+			Format: formatMonitorRate,
+		})
+	}
+
+	if t.snap.Connections != nil {
+		total := make([]float64, len(samples))
+		active := make([]float64, len(samples))
+		for i, s := range samples {
+			total[i], active[i] = float64(s.ConnTotal), float64(s.ConnActive)
+		}
+		series := []monitorSeries{{Name: locales.MonitorConnections(), Values: total}}
+		if t.profile.Kind != "redis" {
+			series = append(series, monitorSeries{Name: locales.MonitorRunningQueries(), Values: active})
+		}
+		add(monitorChartSpec{
+			Title:  locales.MonitorChartSessions(),
+			Series: series,
+			Format: formatMonitorCount,
+		})
+	}
+
+	if monitorAnyMemory(samples) {
+		values := make([]float64, len(samples))
+		for i, s := range samples {
+			values[i] = float64(s.MemoryBytes)
+		}
+		add(monitorChartSpec{
+			Title:  locales.MonitorChartMemory(),
+			Series: []monitorSeries{{Name: locales.MonitorMemory(), Values: values}},
+			Format: formatMonitorBytes,
+		})
+	} else if monitorHasKey(samples, "cache_hit") {
+		add(monitorChartSpec{
+			Title:    locales.MonitorCacheHit(),
+			Series:   []monitorSeries{{Name: locales.MonitorCacheHit(), Values: monitorSeriesValues(samples, "cache_hit")}},
+			Format:   formatMonitorPercent,
+			FixedMax: 100,
+		})
+	}
+
+	switch t.profile.Kind {
+	case "mysql":
+		if monitorHasKey(samples, "com_select") {
+			add(monitorChartSpec{
+				Title: locales.MonitorChartCommands(),
+				Series: []monitorSeries{
+					{Name: "SELECT", Values: monitorSeriesRate(samples, "com_select")},
+					{Name: "INSERT", Values: monitorSeriesRate(samples, "com_insert")},
+					{Name: "UPDATE", Values: monitorSeriesRate(samples, "com_update")},
+					{Name: "DELETE", Values: monitorSeriesRate(samples, "com_delete")},
+				},
+				Format: formatMonitorRate,
+			})
+		} else if monitorHasKey(samples, "bytes_received") {
+			add(monitorChartSpec{
+				Title: locales.MonitorChartTraffic(),
+				Series: []monitorSeries{
+					{Name: locales.MonitorIn(), Values: monitorSeriesRate(samples, "bytes_received")},
+					{Name: locales.MonitorOut(), Values: monitorSeriesRate(samples, "bytes_sent")},
+				},
+				Format: formatMonitorBytesRate,
+			})
+		}
+	case "postgres":
+		if monitorHasKey(samples, "tup_inserted") {
+			add(monitorChartSpec{
+				Title: locales.MonitorChartTuples(),
+				Series: []monitorSeries{
+					{Name: locales.MonitorInserted(), Values: monitorSeriesRate(samples, "tup_inserted")},
+					{Name: locales.MonitorUpdated(), Values: monitorSeriesRate(samples, "tup_updated")},
+					{Name: locales.MonitorDeleted(), Values: monitorSeriesRate(samples, "tup_deleted")},
+				},
+				Format: formatMonitorRate,
+			})
+		}
+	case "clickhouse":
+		if monitorAnyCPU(samples) {
+			values := make([]float64, len(samples))
+			for i, s := range samples {
+				values[i] = s.CPUPercent
+			}
+			add(monitorChartSpec{
+				Title:    locales.MonitorChartCPU(),
+				Series:   []monitorSeries{{Name: locales.MonitorCPU(), Values: values}},
+				Format:   formatMonitorPercent,
+				FixedMax: 100,
+			})
+		} else if monitorHasKey(samples, "connections_active") {
+			add(monitorChartSpec{
+				Title:  locales.MonitorChartQueries(),
+				Series: []monitorSeries{{Name: locales.MonitorRunningQueries(), Values: monitorSeriesValues(samples, "connections_active")}},
+				Format: formatMonitorCount,
+			})
+		}
+	case "rqlite":
+		if monitorHasKey(samples, "goroutines") {
+			add(monitorChartSpec{
+				Title:  locales.MonitorChartGeneric(),
+				Series: []monitorSeries{{Name: "goroutines", Values: monitorSeriesValues(samples, "goroutines")}},
+				Format: formatMonitorCount,
+			})
+		}
+	case "sqlite":
+		if monitorHasKey(samples, "page_count") {
+			add(monitorChartSpec{
+				Title:  locales.MonitorChartPages(),
+				Series: []monitorSeries{{Name: locales.MonitorChartPages(), Values: monitorSeriesValues(samples, "page_count")}},
+				Format: formatMonitorCount,
+			})
+		}
+	}
+
+	if len(specs) < 4 && monitorHasKey(samples, "goroutines") && t.profile.Kind != "rqlite" {
+		add(monitorChartSpec{
+			Title:  locales.MonitorChartGeneric(),
+			Series: []monitorSeries{{Name: "goroutines", Values: monitorSeriesValues(samples, "goroutines")}},
+			Format: formatMonitorCount,
+		})
+	}
+	if len(specs) > 4 {
+		specs = specs[:4]
+	}
+	return specs
+}
+
 func (a *root) monitorLineChart(c *ui.Context, t *monitorTab, chartIndex int, spec monitorChartSpec, from, to time.Time) {
 	th := c.Theme()
-	if len(spec.samples) < 2 || len(spec.series) == 0 {
+	samples := spec.Samples
+	if len(samples) < 2 || len(spec.Series) == 0 {
 		return
 	}
 	x := monitorTimeScale(from, to)
-	hi := 0.0
-	for _, series := range spec.series {
-		for _, v := range series.Values {
-			if v > hi {
-				hi = v
+	hi := spec.FixedMax
+	if hi <= 0 {
+		for _, series := range spec.Series {
+			for _, v := range series.Values {
+				if !math.IsNaN(v) && !math.IsInf(v, 0) && v > hi {
+					hi = v
+				}
 			}
 		}
 	}
 	if hi <= 0 {
 		hi = 1
 	}
-	y := chart.NewLinear(0, hi).Nice(3)
-	xs := make([]float32, len(spec.samples))
-	for i, s := range spec.samples {
+	y := chart.NewLinear(0, hi)
+	if spec.FixedMax <= 0 {
+		y = y.Nice(3)
+	}
+	xs := make([]float32, len(samples))
+	for i, s := range samples {
 		xs[i] = x.At(s.At)
 	}
-	colors := []ui.Color{th.Accent, th.Success, th.Warning, th.Danger}
+	colors := monitorSeriesColors(th)
 	describe := func(i int) string {
-		at := spec.samples[i].At.Format("15:04:05")
-		parts := []string{at}
-		for _, series := range spec.series {
-			if i < len(series.Values) {
-				parts = append(parts, series.Name+" "+spec.format(series.Values[i]))
-			}
+		if i < 0 || i >= len(samples) {
+			return ""
 		}
-		return strings.Join(parts, " · ")
+		var b strings.Builder
+		b.WriteString(monitorTimeLabel(samples[i].At))
+		for _, series := range spec.Series {
+			if i >= len(series.Values) {
+				continue
+			}
+			b.WriteString(" · ")
+			b.WriteString(series.Name)
+			b.WriteString(" ")
+			b.WriteString(monitorFormatValue(spec.Format, series.Values[i]))
+		}
+		return b.String()
 	}
 	label := func(_ chart.Side, tick chart.Tick) {
 		ui.Text(c, tick.Label).NoWrap().FontSize(9).TextColor(th.TextMuted)
@@ -208,7 +346,7 @@ func (a *root) monitorLineChart(c *ui.Context, t *monitorTab, chartIndex int, sp
 			if t.chartSel[chartIndex] >= 0 {
 				t.hoverOn = true
 				t.hoverOwner = chartIndex
-				t.hoverAt = spec.samples[t.chartSel[chartIndex]].At
+				t.hoverAt = samples[t.chartSel[chartIndex]].At
 			} else if t.hoverOwner == chartIndex {
 				t.hoverOn = false
 			}
@@ -217,11 +355,12 @@ func (a *root) monitorLineChart(c *ui.Context, t *monitorTab, chartIndex int, sp
 			hoverF := x.At(t.hoverAt)
 			if hover := chart.Nearest(xs, hoverF); hover >= 0 {
 				chart.RuleX(c, hoverF, 1).Background(th.TextMuted)
-				for si, series := range spec.series {
-					if hover < len(series.Values) {
-						chart.Point(c, hoverF, y.At(series.Values[hover]), 6, 6).
-							Radius(3).Background(colors[si%len(colors)])
+				for si, series := range spec.Series {
+					if hover >= len(series.Values) || math.IsNaN(series.Values[hover]) {
+						continue
 					}
+					chart.Point(c, hoverF, y.At(series.Values[hover]), 6, 6).
+						Radius(3).Background(colors[si%len(colors)])
 				}
 				align := ui.Center
 				switch {
@@ -240,15 +379,19 @@ func (a *root) monitorLineChart(c *ui.Context, t *monitorTab, chartIndex int, sp
 			for _, tick := range y.Ticks(3) {
 				p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, th.Border)
 			}
-			for i, series := range spec.series {
+			for i, series := range spec.Series {
 				ys := make([]float32, len(series.Values))
 				for j, v := range series.Values {
 					ys[j] = y.At(v)
 				}
-				if len(ys) == 0 {
+				if len(ys) < 2 {
 					continue
 				}
-				p.StrokePath(chart.Line(r, xs, ys, chart.CurveMonotone), 2, colors[i%len(colors)])
+				color := colors[i%len(colors)]
+				if len(spec.Series) == 1 {
+					p.FillPath(chart.Area(r, xs, nil, ys, chart.CurveMonotone), color.Alpha(0.12))
+				}
+				p.StrokePath(chart.Line(r, xs, ys, chart.CurveMonotone), 2, color)
 			}
 		})
 	}).Height(150).GapX(6).GapY(6)
@@ -266,20 +409,53 @@ func monitorTimeScale(from, to time.Time) chart.Time {
 	return x
 }
 
-func allZero(values []float64) bool {
-	for _, v := range values {
-		if v != 0 {
-			return false
+func monitorSeriesLast(series monitorSeries, format func(float64) string) string {
+	for i := len(series.Values) - 1; i >= 0; i-- {
+		if !math.IsNaN(series.Values[i]) && !math.IsInf(series.Values[i], 0) {
+			return monitorFormatValue(format, series.Values[i])
 		}
 	}
-	return true
+	return "—"
 }
 
-func monitorAnyMemory(samples []monitorSample) bool {
-	for _, s := range samples {
-		if s.MemoryBytes > 0 {
-			return true
-		}
+func monitorFormatValue(format func(float64) string, v float64) string {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return "—"
 	}
-	return false
+	if format == nil {
+		return fmt.Sprintf("%.1f", v)
+	}
+	return format(v)
+}
+
+func monitorSeriesColors(th *ui.Theme) []ui.Color {
+	return []ui.Color{th.Accent, th.Success, th.Warning, th.Danger}
+}
+
+func monitorSeriesColor(i int, th *ui.Theme) ui.Color {
+	colors := monitorSeriesColors(th)
+	return colors[i%len(colors)]
+}
+
+func monitorTimeLabel(t time.Time) string {
+	if time.Since(t) > time.Hour {
+		return t.Format("01-02 15:04")
+	}
+	return t.Format("15:04:05")
+}
+
+func formatMonitorCount(v float64) string {
+	return fmt.Sprintf("%.0f", v)
+}
+
+func formatMonitorPercent(v float64) string {
+	return fmt.Sprintf("%.1f%%", v)
+}
+
+func formatMonitorBytes(v float64) string {
+	return humanBytes(int64(v))
+}
+
+func formatMonitorBytesRate(v float64) string {
+	return humanBytes(int64(v)) + "/s"
 }

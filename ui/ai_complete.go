@@ -25,6 +25,9 @@ type aiCompletionState struct {
 
 // requestAICompletion 以当前光标为位置发起一次 AI 补全。
 func (a *root) requestAICompletion() {
+	if a.commandConsole() {
+		return
+	}
 	provider, err := a.aiProviderFor()
 	if err != nil {
 		a.consoleErr = err.Error()

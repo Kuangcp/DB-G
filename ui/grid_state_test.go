@@ -18,8 +18,8 @@ func TestGridStateSwitchingKeepsIndependentState(t *testing.T) {
 		grid: newGridState(),
 	}
 	tab.grid.row = 7
-	a.tabs.ViewerTabs = map[string]*viewerTab{"v1": tab}
-	a.tabs.ViewerOrder = []string{"v1"}
+	a.tabs.TempTabs = map[string]tempTab{"v1": tab}
+	a.tabs.TempOrder = []string{"v1"}
 
 	a.activateViewer("v1")
 	if a.grid != tab.grid || a.grid.row != 7 {

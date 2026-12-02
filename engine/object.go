@@ -72,11 +72,10 @@ type SchemaObjectLister interface {
 	ObjectsIn(ctx context.Context, schema string, kind ObjectKind) ([]DBObject, error)
 }
 
-// SchemaLister 是可选能力接口：数据源有多个 schema/库可切换（PG、MySQL、CK）。
-// UI 先列 Schemas，再用 ObjectsIn 取某个 schema 的对象。
+// SchemaLister 是可选能力接口：数据源有多个 schema/库可切换（PG、MySQL、CK、Redis DB）。
+// 只要求列名；是否支持对象由 SchemaObjectLister 单独判断（Redis 有 DB 但没有对象树）。
 type SchemaLister interface {
 	Schemas(ctx context.Context) ([]string, error)
-	SchemaObjectLister
 }
 
 // ObjectCounter 是可选能力接口：快速返回某 schema 下各类型对象的数量。
