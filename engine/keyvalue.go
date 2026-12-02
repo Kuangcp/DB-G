@@ -72,6 +72,8 @@ const (
 	KeyExpire                         // TTL<=0 表示 PERSIST
 	KeyListSet                        // list：按 Index 改值
 	KeyListPush                       // list：Left 决定方向
+	KeyListDelete                     // list：删除 Index 指定的单个元素
+	KeyListInsert                     // list：在 Index 指定元素前/后插入 Value
 	KeyStreamAdd                      // stream：按 ID（空 = *）追加一条，Entries 是字段/值
 	KeyStreamDelete                   // stream：删除 IDs 指定的条目
 )
@@ -83,6 +85,7 @@ type KeyEdit struct {
 	Entries []KeyEntry
 	TTL     time.Duration
 	Left    bool     // KeyListPush：true = LPUSH
+	After   bool     // KeyListInsert：true = 插到 Index 之后
 	ID      string   // KeyStreamAdd：新条目 ID（空或 "*" = 自动生成）
 	IDs     []string // KeyStreamDelete：要删除的条目 ID
 	Expect  string   // 读取时的 Fingerprint

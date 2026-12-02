@@ -7600,6 +7600,106 @@ func (msgs Messages) KeyStreamValue() string {
 	return Catalog.Format(msgs.locale, "keyStreamValue", nil)
 }
 
+// KeyListDeleteElement says "Delete element"
+// in the language the app shows.
+func KeyListDeleteElement() string { return In(i18n.Locale()).KeyListDeleteElement() }
+
+// KeyListDeleteElement says "Delete element"
+// in the language of msgs.
+func (msgs Messages) KeyListDeleteElement() string {
+	return Catalog.Format(msgs.locale, "keyListDeleteElement", nil)
+}
+
+// KeyListDeleteConfirm says "Delete element at index {n}?"
+// in the language the app shows.
+func KeyListDeleteConfirm(n int) string { return In(i18n.Locale()).KeyListDeleteConfirm(n) }
+
+// KeyListDeleteConfirm says "Delete element at index {n}?"
+// in the language of msgs.
+func (msgs Messages) KeyListDeleteConfirm(n int) string {
+	return Catalog.Format(msgs.locale, "keyListDeleteConfirm", map[string]any{"n": n})
+}
+
+// KeyListInsert says "Insert element"
+// in the language the app shows.
+func KeyListInsert() string { return In(i18n.Locale()).KeyListInsert() }
+
+// KeyListInsert says "Insert element"
+// in the language of msgs.
+func (msgs Messages) KeyListInsert() string {
+	return Catalog.Format(msgs.locale, "keyListInsert", nil)
+}
+
+// KeyListIndex says "Index"
+// in the language the app shows.
+func KeyListIndex() string { return In(i18n.Locale()).KeyListIndex() }
+
+// KeyListIndex says "Index"
+// in the language of msgs.
+func (msgs Messages) KeyListIndex() string {
+	return Catalog.Format(msgs.locale, "keyListIndex", nil)
+}
+
+// KeyListIndexPlaceholder says "Element index"
+// in the language the app shows.
+func KeyListIndexPlaceholder() string { return In(i18n.Locale()).KeyListIndexPlaceholder() }
+
+// KeyListIndexPlaceholder says "Element index"
+// in the language of msgs.
+func (msgs Messages) KeyListIndexPlaceholder() string {
+	return Catalog.Format(msgs.locale, "keyListIndexPlaceholder", nil)
+}
+
+// KeyListBefore says "Before"
+// in the language the app shows.
+func KeyListBefore() string { return In(i18n.Locale()).KeyListBefore() }
+
+// KeyListBefore says "Before"
+// in the language of msgs.
+func (msgs Messages) KeyListBefore() string {
+	return Catalog.Format(msgs.locale, "keyListBefore", nil)
+}
+
+// KeyListAfter says "After"
+// in the language the app shows.
+func KeyListAfter() string { return In(i18n.Locale()).KeyListAfter() }
+
+// KeyListAfter says "After"
+// in the language of msgs.
+func (msgs Messages) KeyListAfter() string {
+	return Catalog.Format(msgs.locale, "keyListAfter", nil)
+}
+
+// KeyListValue says "Value"
+// in the language the app shows.
+func KeyListValue() string { return In(i18n.Locale()).KeyListValue() }
+
+// KeyListValue says "Value"
+// in the language of msgs.
+func (msgs Messages) KeyListValue() string {
+	return Catalog.Format(msgs.locale, "keyListValue", nil)
+}
+
+// KeyListValuePlaceholder says "Value to insert"
+// in the language the app shows.
+func KeyListValuePlaceholder() string { return In(i18n.Locale()).KeyListValuePlaceholder() }
+
+// KeyListValuePlaceholder says "Value to insert"
+// in the language of msgs.
+func (msgs Messages) KeyListValuePlaceholder() string {
+	return Catalog.Format(msgs.locale, "keyListValuePlaceholder", nil)
+}
+
+// KeyListIndexInvalid says "Index must be a non-negative integer within the list"
+// in the language the app shows.
+func KeyListIndexInvalid() string { return In(i18n.Locale()).KeyListIndexInvalid() }
+
+// KeyListIndexInvalid says "Index must be a non-negative integer within the list"
+// in the language of msgs.
+func (msgs Messages) KeyListIndexInvalid() string {
+	return Catalog.Format(msgs.locale, "keyListIndexInvalid", nil)
+}
+
 // KeyStreamDeleteEntry says "Delete entry"
 // in the language the app shows.
 func KeyStreamDeleteEntry() string { return In(i18n.Locale()).KeyStreamDeleteEntry() }

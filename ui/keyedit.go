@@ -641,6 +641,133 @@ func (a *root) keyStreamTools(c *ui.Context, t *keyTab) {
 	}
 }
 
+func (a *root) keyListBeginInsert(t *keyTab) {
+	t.listInsertOpen = true
+	t.listInsertIndex = ""
+	t.listInsertValue = ""
+	t.listInsertMode = 0
+	t.listDelOpen = false
+	t.err = ""
+}
+
+func (a *root) keyListDelete(t *keyTab, index int64, force bool) {
+	if t.saving || index < 0 {
+		return
+	}
+	sess := a.sessionFor(t.connID)
+	mut, ok := sess.(engine.KeyMutator)
+	if !ok {
+		return
+	}
+	edit := engine.KeyEdit{
+		Op: engine.KeyListDelete, Entries: []engine.KeyEntry{{Index: index}},
+		Expect: t.value.Fingerprint, Force: force,
+	}
+	t.saving = true
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = mut.EditKey(ctx, t.db, t.key, edit)
+	}, func() {
+		t.saving = false
+		if !a.keyAlive(t) {
+			return
+		}
+		if err != nil {
+			if errors.Is(err, engine.ErrKeyChanged) {
+				t.conflict, t.conflictOp = true, "list-del"
+				t.err = locales.KeyConflict()
+			} else {
+				t.err = app.ErrorText(err)
+			}
+			return
+		}
+		t.listDelOpen = false
+		t.conflict, t.conflictOp, t.err = false, "", ""
+		a.keyReload(t)
+	})
+}
+
+func (a *root) keyListInsert(t *keyTab, force bool) {
+	if t.saving {
+		return
+	}
+	index, err := strconv.ParseInt(strings.TrimSpace(t.listInsertIndex), 10, 64)
+	if err != nil || index < 0 || (t.value.Total >= 0 && index >= t.value.Total) {
+		t.err = locales.KeyListIndexInvalid()
+		return
+	}
+	sess := a.sessionFor(t.connID)
+	mut, ok := sess.(engine.KeyMutator)
+	if !ok {
+		return
+	}
+	edit := engine.KeyEdit{
+		Op: engine.KeyListInsert, After: t.listInsertMode == 1,
+		Entries: []engine.KeyEntry{{Index: index, Value: t.listInsertValue}},
+		Expect:  t.value.Fingerprint, Force: force,
+	}
+	t.saving = true
+	var editErr error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		editErr = mut.EditKey(ctx, t.db, t.key, edit)
+	}, func() {
+		t.saving = false
+		if !a.keyAlive(t) {
+			return
+		}
+		if editErr != nil {
+			if errors.Is(editErr, engine.ErrKeyChanged) {
+				t.conflict, t.conflictOp = true, "list-insert"
+				t.err = locales.KeyConflict()
+			} else {
+				t.err = app.ErrorText(editErr)
+			}
+			return
+		}
+		t.listInsertOpen, t.listInsertIndex, t.listInsertValue = false, "", ""
+		t.conflict, t.conflictOp, t.err = false, "", ""
+		a.keyReload(t)
+	})
+}
+
+// keyListTools 渲染按索引插入表单与删除确认；只在只读列表视图出现。
+func (a *root) keyListTools(c *ui.Context, t *keyTab) {
+	if !a.keyEditable(t) {
+		return
+	}
+	th := c.Theme()
+	if t.listInsertOpen {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.KeyListIndex()).FontSize(12).TextColor(th.TextMuted)
+			ui.TextInput(c, &t.listInsertIndex).Placeholder(locales.KeyListIndexPlaceholder()).Width(120)
+			ui.Segmented(c, &t.listInsertMode, locales.KeyListBefore(), locales.KeyListAfter())
+			ui.Text(c, locales.KeyListValue()).FontSize(12).TextColor(th.TextMuted)
+			ui.TextInput(c, &t.listInsertValue).Placeholder(locales.KeyListValuePlaceholder()).Fill()
+			if ui.Button(c, locales.KeyApply()).Clicked() {
+				a.keyListInsert(t, false)
+			}
+			if ui.Button(c, locales.KeyCancel()).Clicked() {
+				t.listInsertOpen, t.listInsertIndex, t.listInsertValue = false, "", ""
+			}
+		})
+	}
+	if t.listDelOpen {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.KeyListDeleteConfirm(int(t.listDelIndex))).TextColor(th.Danger)
+			if ui.Button(c, locales.KeyDeleteConfirmAction()).TextColor(th.Danger).Clicked() {
+				a.keyListDelete(t, t.listDelIndex, false)
+			}
+			if ui.Button(c, locales.KeyCancel()).Clicked() {
+				t.listDelOpen = false
+			}
+		})
+	}
+}
+
 func (a *root) keyForceConflict(t *keyTab) {
 	switch t.conflictOp {
 	case "save":
@@ -659,6 +786,10 @@ func (a *root) keyForceConflict(t *keyTab) {
 		a.keyStreamAdd(t, true)
 	case "stream-del":
 		a.keyStreamDelete(t, t.streamDelID, true)
+	case "list-del":
+		a.keyListDelete(t, t.listDelIndex, true)
+	case "list-insert":
+		a.keyListInsert(t, true)
 	}
 }
 

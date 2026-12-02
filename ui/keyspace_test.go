@@ -601,3 +601,51 @@ func TestBinaryCollectionFields(t *testing.T) {
 		t.Fatalf("entry = %+v", e)
 	}
 }
+
+func TestListDeleteInsertUI(t *testing.T) {
+	sess := &fakeKeySession{values: []engine.KeyValue{
+		{Type: "list", Columns: []string{"index", "value"},
+			Rows:  [][]any{{int64(0), "a"}, {int64(1), "b"}, {int64(2), "c"}},
+			Total: 3, Done: true, Fingerprint: "fp"},
+		{Type: "list", Columns: []string{"index", "value"},
+			Rows:  [][]any{{int64(0), "a"}, {int64(1), "x"}, {int64(2), "b"}, {int64(3), "c"}},
+			Total: 4, Done: true, Fingerprint: "fp2"},
+		{Type: "list", Columns: []string{"index", "value"},
+			Rows:  [][]any{{int64(0), "a"}, {int64(1), "b"}, {int64(2), "c"}},
+			Total: 3, Done: true, Fingerprint: "fp3"},
+	}}
+	a, p := redisTestRoot(t, sess)
+	a.openKeyTab(p, "db0", "l")
+	tb := a.activeKeyTab()
+	tt := ui.NewTester(rootView(a), 900, 600)
+	tt.Frame()
+	if !tt.HasText("插入元素") {
+		t.Fatalf("list insert button missing: %v", tt.Texts())
+	}
+
+	a.keyListBeginInsert(tb)
+	tb.listInsertIndex, tb.listInsertValue, tb.listInsertMode = "1", "x", 0
+	a.keyListInsert(tb, false)
+	if len(sess.mutated) != 1 || sess.mutated[0].Op != engine.KeyListInsert ||
+		sess.mutated[0].After || sess.mutated[0].Entries[0].Index != 1 {
+		t.Fatalf("list insert = %+v", sess.mutated)
+	}
+	a.keyListDelete(tb, 1, false)
+	if len(sess.mutated) != 2 || sess.mutated[1].Op != engine.KeyListDelete ||
+		sess.mutated[1].Entries[0].Index != 1 {
+		t.Fatalf("list delete = %+v", sess.mutated)
+	}
+
+	tb.listDelOpen, tb.listDelIndex = true, 1
+	tt.Frame()
+	if !tt.HasText("删除索引 1 的元素？") {
+		t.Fatalf("list delete confirm missing: %v", tt.Texts())
+	}
+
+	a.keyListBeginInsert(tb)
+	tb.listInsertIndex = "99"
+	a.keyListInsert(tb, false)
+	if len(sess.mutated) != 2 || tb.err != "索引必须是列表范围内的非负整数" {
+		t.Fatalf("invalid insert accepted: %+v err=%q", sess.mutated, tb.err)
+	}
+}

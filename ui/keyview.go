@@ -54,6 +54,14 @@ type keyTab struct {
 	streamID    string
 	streamRows  []keyEditRow
 	streamDelID string
+
+	// list 按索引删除/插入的临时状态（在只读视图里立即执行并刷新）。
+	listDelOpen     bool
+	listDelIndex    int64
+	listInsertOpen  bool
+	listInsertIndex string
+	listInsertValue string
+	listInsertMode  int // 0 = 插到索引之前，1 = 之后
 }
 
 func keyTabID(connID, db, key string) string {
@@ -301,6 +309,8 @@ func (a *root) keyReload(t *keyTab) {
 	t.full = false
 	t.edit = nil
 	t.streamDelID = ""
+	t.listDelOpen = false
+	t.listInsertOpen = false
 	t.conflict, t.conflictOp, t.err = false, "", ""
 	a.loadKeyTab(t, 0, "", "", "")
 }
@@ -410,6 +420,11 @@ func (a *root) keyPane(c *ui.Context, t *keyTab) {
 							a.keyStreamBeginAdd(t)
 						}
 					}
+					if t.value.Type == "list" && t.edit == nil {
+						if ui.Button(c, locales.KeyListInsert()).Clicked() {
+							a.keyListBeginInsert(t)
+						}
+					}
 					if ui.Button(c, locales.KeyTTL()).Clicked() {
 						t.ttlOpen, t.ttlErr = !t.ttlOpen, ""
 						if t.ttlOpen && t.value.TTL > 0 {
@@ -516,6 +531,9 @@ func (a *root) keyPane(c *ui.Context, t *keyTab) {
 			if t.value.Type == "stream" {
 				a.keyStreamTools(c, t)
 			}
+			if t.value.Type == "list" {
+				a.keyListTools(c, t)
+			}
 		}
 	})
 }
@@ -532,10 +550,10 @@ func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
 	if kv == nil || len(kv.Columns) == 0 {
 		return
 	}
-	// stream 的每一行是“某个条目的一个字段”，删除按钮删掉该 ID 的整条条目。
-	streamDelete := kv.Type == "stream" && a.keyEditable(t)
+	// stream 的行是“条目的一个字段”；list 的行是元素本身。两者都在行首放删除动作。
+	rowAction := a.keyEditable(t) && (kv.Type == "stream" || kv.Type == "list")
 	cols := make([]ui.TableColumn, 0, len(kv.Columns)+1)
-	if streamDelete {
+	if rowAction {
 		cols = append(cols, ui.TableColumn{Title: "", ID: "del", Width: 36})
 	}
 	for _, name := range kv.Columns {
@@ -565,16 +583,27 @@ func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
 		if row < 0 || row >= len(kv.Rows) {
 			return
 		}
-		if streamDelete && col == 0 {
-			if iconButtonPlain(c, iconTrash, locales.KeyStreamDeleteEntry(), c.Theme().Danger).Clicked() {
-				if len(kv.Rows[row]) > 0 {
-					t.streamDelID = fmt.Sprint(kv.Rows[row][0])
+		if rowAction && col == 0 {
+			label := locales.KeyListDeleteElement()
+			if kv.Type == "stream" {
+				label = locales.KeyStreamDeleteEntry()
+			}
+			if iconButtonPlain(c, iconTrash, label, c.Theme().Danger).Clicked() {
+				switch kv.Type {
+				case "stream":
+					if len(kv.Rows[row]) > 0 {
+						t.streamDelID = fmt.Sprint(kv.Rows[row][0])
+					}
+				case "list":
+					t.listDelIndex = cellInt(kv.Rows[row], 0)
+					t.listDelOpen = true
+					t.listInsertOpen = false
 				}
 			}
 			return
 		}
 		dataCol := col
-		if streamDelete {
+		if rowAction {
 			dataCol--
 		}
 		if dataCol < 0 || dataCol >= len(kv.Rows[row]) {

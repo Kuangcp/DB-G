@@ -2,6 +2,7 @@ package redis
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -13,6 +14,15 @@ import (
 
 	"db-g/engine"
 )
+
+// listSentinel 是按索引删除时用来标记目标元素的随机串；碰撞概率可忽略。
+func listSentinel() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return "db-g:list-del:" + hex.EncodeToString(b[:]), nil
+}
 
 // fingerprintConn 同时适用于 *redis.Client 与 *redis.Tx（WATCH 事务内检查指纹）。
 type fingerprintConn interface {
@@ -284,6 +294,41 @@ func applyKeyEdit(ctx context.Context, pipe redis.Pipeliner, typ, key string, ed
 		for _, e := range edit.Entries {
 			pipe.LSet(ctx, key, e.Index, e.Value)
 		}
+	case engine.KeyListDelete:
+		if typ != "list" {
+			return fmt.Errorf("redis: key is %s, not list", typ)
+		}
+		if len(edit.Entries) == 0 {
+			return nil
+		}
+		// Redis 没有按索引删除：替换成随机哨兵再 LREM；用 Lua 保证原子。
+		sentinel, err := listSentinel()
+		if err != nil {
+			return err
+		}
+		const delScript = `local v = redis.call('LINDEX', KEYS[1], ARGV[1])
+if v == false then return redis.error_reply('list index out of range') end
+redis.call('LSET', KEYS[1], ARGV[1], ARGV[2])
+redis.call('LREM', KEYS[1], 1, ARGV[2])
+return 1`
+		pipe.Eval(ctx, delScript, []string{key}, edit.Entries[0].Index, sentinel)
+	case engine.KeyListInsert:
+		if typ != "list" {
+			return fmt.Errorf("redis: key is %s, not list", typ)
+		}
+		if len(edit.Entries) == 0 {
+			return nil
+		}
+		dir := "BEFORE"
+		if edit.After {
+			dir = "AFTER"
+		}
+		const insScript = `local p = redis.call('LINDEX', KEYS[1], ARGV[1])
+if p == false then return redis.error_reply('list index out of range') end
+local n = redis.call('LINSERT', KEYS[1], ARGV[2], p, ARGV[3])
+if n == -1 then return redis.error_reply('list index out of range') end
+return n`
+		pipe.Eval(ctx, insScript, []string{key}, edit.Entries[0].Index, dir, edit.Entries[0].Value)
 	case engine.KeyListPush:
 		if typ != "list" {
 			return fmt.Errorf("redis: key is %s, not list", typ)

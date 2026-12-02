@@ -243,3 +243,47 @@ func TestEditStreamAddDelete(t *testing.T) {
 		t.Fatalf("after delete = %+v", kv)
 	}
 }
+
+func TestEditListDeleteInsert(t *testing.T) {
+	s := testSession(t)
+	ctx := context.Background()
+	run(t, s, "RPUSH l a b c")
+
+	kv := readKey(t, s, "l")
+	if err := s.EditKey(ctx, "db0", "l", engine.KeyEdit{
+		Op: engine.KeyListDelete, Entries: []engine.KeyEntry{{Index: 1}}, Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.client().LRange(ctx, "l", 0, -1).Val(); len(got) != 2 || got[0] != "a" || got[1] != "c" {
+		t.Fatalf("after delete = %v", got)
+	}
+
+	kv = readKey(t, s, "l")
+	if err := s.EditKey(ctx, "db0", "l", engine.KeyEdit{
+		Op: engine.KeyListInsert, Entries: []engine.KeyEntry{{Index: 0, Value: "x"}}, Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.client().LRange(ctx, "l", 0, -1).Val(); len(got) != 3 || got[0] != "x" || got[1] != "a" {
+		t.Fatalf("after insert before = %v", got)
+	}
+
+	kv = readKey(t, s, "l")
+	if err := s.EditKey(ctx, "db0", "l", engine.KeyEdit{
+		Op: engine.KeyListInsert, After: true,
+		Entries: []engine.KeyEntry{{Index: 2, Value: "y"}}, Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.client().LRange(ctx, "l", 0, -1).Val(); len(got) != 4 || got[3] != "y" {
+		t.Fatalf("after insert after = %v", got)
+	}
+
+	kv = readKey(t, s, "l")
+	if err := s.EditKey(ctx, "db0", "l", engine.KeyEdit{
+		Op: engine.KeyListDelete, Entries: []engine.KeyEntry{{Index: 99}}, Expect: kv.Fingerprint,
+	}); err == nil {
+		t.Fatal("out-of-range delete must fail")
+	}
+}
