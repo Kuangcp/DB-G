@@ -47,6 +47,9 @@ type dbTab struct {
 	replBusy        bool
 	replScroll      ui.ScrollState
 	replScrollToEnd bool
+	replHistory     []string
+	replHistPos     int
+	replDraft       string
 }
 
 type replLineKind int
@@ -63,9 +66,54 @@ type replLine struct {
 }
 
 const (
-	replMaxLines = 500
-	replMaxRows  = 200
+	replMaxLines   = 500
+	replMaxRows    = 200
+	replMaxHistory = 200
 )
+
+// replRemember 把成功提交前的命令记入历史；连续重复命令只记一次。
+func (t *dbTab) replRemember(cmd string) {
+	if cmd == "" {
+		return
+	}
+	if n := len(t.replHistory); n == 0 || t.replHistory[n-1] != cmd {
+		t.replHistory = append(t.replHistory, cmd)
+		if len(t.replHistory) > replMaxHistory {
+			t.replHistory = append([]string(nil), t.replHistory[len(t.replHistory)-replMaxHistory:]...)
+		}
+	}
+	t.replHistPos = len(t.replHistory)
+	t.replDraft = ""
+}
+
+// replHistoryPrev 向上翻历史；第一次翻时保存当前输入为草稿。
+func (a *root) replHistoryPrev(t *dbTab) {
+	if len(t.replHistory) == 0 {
+		return
+	}
+	if t.replHistPos >= len(t.replHistory) {
+		t.replDraft = t.replInput
+		t.replHistPos = len(t.replHistory)
+	}
+	if t.replHistPos > 0 {
+		t.replHistPos--
+	}
+	t.replInput = t.replHistory[t.replHistPos]
+}
+
+// replHistoryNext 向下翻历史；越过最后一条回到草稿。
+func (a *root) replHistoryNext(t *dbTab) {
+	if len(t.replHistory) == 0 || t.replHistPos >= len(t.replHistory) {
+		return
+	}
+	t.replHistPos++
+	if t.replHistPos >= len(t.replHistory) {
+		t.replHistPos = len(t.replHistory)
+		t.replInput = t.replDraft
+		return
+	}
+	t.replInput = t.replHistory[t.replHistPos]
+}
 
 func (t *dbTab) replAppend(lines ...replLine) {
 	t.replLines = append(t.replLines, lines...)
@@ -490,6 +538,7 @@ func (a *root) replRun(t *dbTab, p app.ConnProfile) {
 		return
 	}
 	t.replInput = ""
+	t.replRemember(cmd)
 	t.replAppend(replLine{text: "> " + escapeControlChars(cmd), kind: replInput})
 	sess := a.sessionFor(t.connID)
 	if sess == nil {
@@ -572,6 +621,20 @@ func (a *root) replModal(c *ui.Context) {
 			in := ui.TextInput(c, &t.replInput).Placeholder(locales.ReplPlaceholder()).
 				Font("monospace").AutoFocus()
 			in.Fill()
+			in.HandleInput(func(ev ui.InputEvent) bool {
+				if ev.Kind != ui.InputKeyDown {
+					return false
+				}
+				switch ev.Key {
+				case ui.KeyUp:
+					a.replHistoryPrev(t)
+					return true
+				case ui.KeyDown:
+					a.replHistoryNext(t)
+					return true
+				}
+				return false
+			})
 			if in.Submitted() {
 				a.replRun(t, p)
 			}

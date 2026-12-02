@@ -865,3 +865,56 @@ func TestRedisRepl(t *testing.T) {
 		t.Fatalf("repl output not rendered: %v", tt.Texts())
 	}
 }
+
+func TestRedisReplHistory(t *testing.T) {
+	sess := &fakeKeySession{}
+	a, p := redisTestRoot(t, sess)
+	a.openDBTab(p, "db0")
+	tb := a.activeDBTab()
+	tb.replOpen = true
+	tt := ui.NewTester(rootView(a), 900, 650)
+	for _, cmd := range []string{"PING", "GET k", "SET k v"} {
+		tb.replInput = cmd
+		a.replRun(tb, p)
+	}
+	if len(tb.replHistory) != 3 || tb.replHistPos != 3 {
+		t.Fatalf("history = %+v pos=%d", tb.replHistory, tb.replHistPos)
+	}
+
+	tt.Frame()
+	tt.KeyDown(ui.KeyUp)
+	if tb.replInput != "SET k v" {
+		t.Fatalf("up 1 = %q", tb.replInput)
+	}
+	tt.KeyDown(ui.KeyUp)
+	tt.KeyDown(ui.KeyUp)
+	tt.KeyDown(ui.KeyUp)
+	if tb.replInput != "PING" {
+		t.Fatalf("up clamp = %q", tb.replInput)
+	}
+	tt.KeyDown(ui.KeyDown)
+	if tb.replInput != "GET k" {
+		t.Fatalf("down 1 = %q", tb.replInput)
+	}
+	tt.KeyDown(ui.KeyDown)
+	tt.KeyDown(ui.KeyDown)
+	if tb.replInput != "" {
+		t.Fatalf("down to draft = %q", tb.replInput)
+	}
+
+	tb.replInput = "draft"
+	a.replHistoryPrev(tb)
+	if tb.replInput != "SET k v" {
+		t.Fatalf("draft up = %q", tb.replInput)
+	}
+	a.replHistoryNext(tb)
+	if tb.replInput != "draft" {
+		t.Fatalf("draft restore = %q", tb.replInput)
+	}
+
+	tb.replInput = "SET k v"
+	a.replRun(tb, p)
+	if len(tb.replHistory) != 3 {
+		t.Fatalf("consecutive duplicate recorded: %+v", tb.replHistory)
+	}
+}
