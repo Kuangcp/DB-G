@@ -77,6 +77,9 @@ func redisInfoRows(detail *engine.MonitorDetail, filter string) []redisMonitorRo
 	return out
 }
 
+// redisTableRightGap 让表格内部的滚动条与监控页滚动条错开，避免两条并在一起。
+const redisTableRightGap float32 = 12
+
 // monitorRedisPanels 渲染 ARDM 风格的 Redis 服务信息、键空间与 INFO 表。
 func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 	th := c.Theme()
@@ -112,7 +115,7 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 				text = r.value
 			}
 			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-		}).Height(280)
+		}).Height(280).MarginRight(redisTableRightGap)
 	})
 
 	// 按 DB 的键空间统计；行数少时不要把表格撑得过高。
@@ -156,7 +159,7 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 				}
 			}
 			ui.Text(c, text).FontSize(12).SingleLine()
-		}).Height(h)
+		}).Height(h).MarginRight(redisTableRightGap)
 	})
 
 	// 慢日志。
@@ -193,7 +196,7 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 				text = escapeControlChars(strings.Join(e.Args, " "))
 			}
 			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-		}).Height(280)
+		}).Height(280).MarginRight(redisTableRightGap)
 	})
 
 	// 完整 INFO：过滤框保持单行高度，表格给足空间并在内部滚动。
@@ -226,6 +229,6 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 				text = r.value
 			}
 			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-		}).Height(420)
+		}).Height(420).MarginRight(redisTableRightGap)
 	})
 }
