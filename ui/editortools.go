@@ -15,6 +15,13 @@ func (a *root) editorToolButtons(c *ui.Context, commands bool) {
 			a.code.Find()
 		}
 		if commands {
+			color := t.TextMuted
+			if a.cmdHistoryOpen {
+				color = t.Accent
+			}
+			if iconButtonPlain(c, iconHistory, locales.CmdHistoryOpen(), color).Clicked() {
+				a.cmdHistoryOpen = !a.cmdHistoryOpen
+			}
 			return
 		}
 		if iconButtonPlain(c, iconFormat, locales.KeyFormat(), t.TextMuted).Clicked() {

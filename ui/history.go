@@ -18,6 +18,7 @@ func (a *root) historyPanel(c *ui.Context) {
 		return
 	}
 	connID := a.activeConnID()
+	commands := a.commandConsole()
 	entries := []app.HistoryEntry(nil)
 	path := ""
 	if a.history != nil && connID != "" {
@@ -26,8 +27,15 @@ func (a *root) historyPanel(c *ui.Context) {
 	}
 	ui.Modal(c, &a.modal.HistoryOpen, func() {
 		title := locales.HistoryTitle()
+		if commands {
+			title = locales.CmdHistoryTitle()
+		}
 		if connID != "" {
-			title = locales.HistoryTitleConn(a.activeConnName(), len(entries))
+			if commands {
+				title = locales.CmdHistoryTitleConn(a.activeConnName(), len(entries))
+			} else {
+				title = locales.HistoryTitleConn(a.activeConnName(), len(entries))
+			}
 		}
 		ui.Text(c, title).Bold().SingleLine()
 		if connID == "" {
@@ -39,7 +47,11 @@ func (a *root) historyPanel(c *ui.Context) {
 				FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
 		}
 		if len(entries) == 0 && connID != "" {
-			ui.Text(c, locales.HistoryEmpty()).TextColor(c.Theme().TextMuted)
+			empty := locales.HistoryEmpty()
+			if commands {
+				empty = locales.CmdHistoryEmpty()
+			}
+			ui.Text(c, empty).TextColor(c.Theme().TextMuted)
 		}
 		ui.Scroll(c).Height(360).Children(func() {
 			for _, e := range entries {
@@ -76,7 +88,11 @@ func (a *root) historyRow(c *ui.Context, e app.HistoryEntry) {
 			a.code.Insert(e.SQL)
 			a.modal.HistoryOpen = false
 		}
-		if iconButtonPlain(c, iconCopy, locales.HistoryCopySQL(), ui.Transparent).Clicked() {
+		copyLabel := locales.HistoryCopySQL()
+		if a.commandConsole() {
+			copyLabel = locales.HistoryCopyCommand()
+		}
+		if iconButtonPlain(c, iconCopy, copyLabel, ui.Transparent).Clicked() {
 			c.WriteClipboard(e.SQL)
 		}
 	})

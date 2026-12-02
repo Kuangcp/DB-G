@@ -1688,6 +1688,68 @@ func (msgs Messages) FooterNotConnected() string {
 	return Catalog.Format(msgs.locale, "footerNotConnected", nil)
 }
 
+// CmdHistoryTitleConn says "Command history · {conn} (latest {n})"
+// in the language the app shows.
+func CmdHistoryTitleConn(conn string, n int) string {
+	return In(i18n.Locale()).CmdHistoryTitleConn(conn, n)
+}
+
+// CmdHistoryTitleConn says "Command history · {conn} (latest {n})"
+// in the language of msgs.
+func (msgs Messages) CmdHistoryTitleConn(conn string, n int) string {
+	return Catalog.Format(msgs.locale, "cmdHistoryTitleConn", map[string]any{"conn": conn, "n": n})
+}
+
+// CmdHistoryTitle says "Command history"
+// in the language the app shows.
+func CmdHistoryTitle() string { return In(i18n.Locale()).CmdHistoryTitle() }
+
+// CmdHistoryTitle says "Command history"
+// in the language of msgs.
+func (msgs Messages) CmdHistoryTitle() string {
+	return Catalog.Format(msgs.locale, "cmdHistoryTitle", nil)
+}
+
+// CmdHistoryOpen says "Command history panel"
+// in the language the app shows.
+func CmdHistoryOpen() string { return In(i18n.Locale()).CmdHistoryOpen() }
+
+// CmdHistoryOpen says "Command history panel"
+// in the language of msgs.
+func (msgs Messages) CmdHistoryOpen() string {
+	return Catalog.Format(msgs.locale, "cmdHistoryOpen", nil)
+}
+
+// CmdHistoryFilter says "Filter commands"
+// in the language the app shows.
+func CmdHistoryFilter() string { return In(i18n.Locale()).CmdHistoryFilter() }
+
+// CmdHistoryFilter says "Filter commands"
+// in the language of msgs.
+func (msgs Messages) CmdHistoryFilter() string {
+	return Catalog.Format(msgs.locale, "cmdHistoryFilter", nil)
+}
+
+// CmdHistoryEmpty says "No commands have run on this datasource yet"
+// in the language the app shows.
+func CmdHistoryEmpty() string { return In(i18n.Locale()).CmdHistoryEmpty() }
+
+// CmdHistoryEmpty says "No commands have run on this datasource yet"
+// in the language of msgs.
+func (msgs Messages) CmdHistoryEmpty() string {
+	return Catalog.Format(msgs.locale, "cmdHistoryEmpty", nil)
+}
+
+// HistoryCopyCommand says "Copy command"
+// in the language the app shows.
+func HistoryCopyCommand() string { return In(i18n.Locale()).HistoryCopyCommand() }
+
+// HistoryCopyCommand says "Copy command"
+// in the language of msgs.
+func (msgs Messages) HistoryCopyCommand() string {
+	return Catalog.Format(msgs.locale, "historyCopyCommand", nil)
+}
+
 // HistoryTitle says "SQL History"
 // in the language the app shows.
 func HistoryTitle() string { return In(i18n.Locale()).HistoryTitle() }

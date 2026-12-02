@@ -2,9 +2,11 @@ package ui
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
 	"db-g/app"
@@ -86,5 +88,43 @@ func TestRedisCommandConsoleUI(t *testing.T) {
 	}
 	if !strings.Contains(a.modal.GuardRisks[0].Message, "删除") {
 		t.Fatalf("risk message = %q", a.modal.GuardRisks[0].Message)
+	}
+}
+
+func TestRedisCommandHistoryPanel(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := app.ConnProfile{Name: "R", Kind: "redis", Host: "127.0.0.1", Port: 6379, Protocol: "standalone"}
+	added, err := a.store.AddProfile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.session.Sessions == nil {
+		a.session.Sessions = map[string]engine.Session{}
+	}
+	a.session.Sessions[added.ID] = &fakeCommandSession{}
+	rec, err := a.consoleMgr().Create(added.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.tabs.ActiveConsole = rec.ID
+	a.code.SetActive(rec.ID, "")
+
+	a.history = app.OpenHistory(filepath.Join(t.TempDir(), "history"))
+	for _, cmd := range []string{"GET user:1", "SET a 1"} {
+		if err := a.history.Add(app.HistoryEntry{ConnID: added.ID, ConnName: added.Name, SQL: cmd, OK: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.cmdHistoryOpen = true
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	if !tt.HasText("命令历史") || !tt.HasText("GET user:1") || !tt.HasText("SET a 1") {
+		t.Fatalf("history panel missing: %v", tt.Texts())
+	}
+
+	a.cmdHistoryFilter = "set"
+	tt.Frame()
+	if !tt.HasText("SET a 1") || tt.HasText("GET user:1") {
+		t.Fatalf("filter not applied: %v", tt.Texts())
 	}
 }

@@ -38,6 +38,12 @@ type root struct {
 	selObj             engine.DBObject
 	hasSelObj          bool
 	sidebarWidth       float32
+	cmdHistoryOpen     bool
+	cmdHistoryWidth    float32
+	cmdHistoryFilter   string
+	cmdHistoryConn     string
+	cmdHistoryEntries  []app.HistoryEntry
+	cmdHistoryStale    bool
 	store              *app.ConnStore
 	toasts             toastState
 	connForm           connFormState // 新建/编辑连接弹窗
@@ -71,10 +77,12 @@ type root struct {
 
 func newRoot(text string) *root {
 	a := &root{
-		code:          newCodeEditor(locales.TabEmptyHint()),
-		con:           app.NewConsole(),
-		editorPercent: 65,
-		sidebarWidth:  280,
+		code:            newCodeEditor(locales.TabEmptyHint()),
+		con:             app.NewConsole(),
+		editorPercent:   65,
+		sidebarWidth:    280,
+		cmdHistoryWidth: 320,
+		cmdHistoryStale: true,
 		tree: treeState{
 			Expand:           map[string]bool{},
 			Open:             map[string]*bool{},
@@ -821,14 +829,35 @@ func (a *root) consoleContent(c *ui.Context) {
 			a.externalBanner(c)
 			a.code.ViewWithDots(c).Label(locales.TopEditor())
 		}
-		if a.resultsHidden {
-			ui.Column(c).Grow(1).Children(editor)
-		} else if a.resultsMaximized {
-			a.resultPane(c)
-		} else {
-			ui.SplitVerticalPercent(c, &a.editorPercent, editor, func() {
+		work := func() {
+			if a.resultsHidden {
+				ui.Column(c).Grow(1).Children(editor)
+			} else if a.resultsMaximized {
 				a.resultPane(c)
-			}).Grow(1).SplitReset(65)
+			} else {
+				ui.SplitVerticalPercent(c, &a.editorPercent, editor, func() {
+					a.resultPane(c)
+				}).Grow(1).SplitReset(65)
+			}
+		}
+		if a.commandConsole() && a.cmdHistoryOpen {
+			if a.cmdHistoryWidth <= 0 {
+				a.cmdHistoryWidth = 320
+			}
+			a.cmdHistoryWidth = max(240, min(520, a.cmdHistoryWidth))
+			// 面板在右侧：整个 Split 在「从右到左」容器里出生，第一块（历史）
+			// 落到右边，分隔线与拖动方向自然镜像。
+			box := ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth()
+			box.Children(func() {
+				split := ui.Split(c, &a.cmdHistoryWidth, func() {
+					a.commandHistoryPanel(c)
+				}, func() {
+					ui.Column(c).Direction(ui.LeftToRight).Grow(1).FillHeight().Children(work)
+				})
+				split.Fill()
+			})
+		} else {
+			work()
 		}
 		// 状态栏贴在主窗口底部：结果区隐藏、执行计划或结果很高时都不会被挤掉。
 		a.resultFooter(c)

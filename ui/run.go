@@ -492,6 +492,7 @@ func (a *root) rerunDone(rtID, sql string) func(*engine.QueryResult, string, tim
 				e.Rows = len(res.Rows)
 			}
 			_ = a.history.Add(e)
+			a.cmdHistoryStale = true
 		}
 		rec := func() {
 			a.endRefreshing(a.runtimeFor(rtID), res != nil && res.IsQuery)
@@ -630,6 +631,7 @@ func (a *root) stmtDoneFor(rtID, sql, connID string) func(*engine.QueryResult, s
 				e.Rows = len(res.Rows)
 			}
 			_ = a.history.Add(e)
+			a.cmdHistoryStale = true
 		}
 		rec := func() { a.recordPageState(rtID, sql, res) }
 		if a.hasWindow() {
