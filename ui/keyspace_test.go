@@ -649,3 +649,59 @@ func TestListDeleteInsertUI(t *testing.T) {
 		t.Fatalf("invalid insert accepted: %+v err=%q", sess.mutated, tb.err)
 	}
 }
+
+func TestListEditBatchUI(t *testing.T) {
+	sess := &fakeKeySession{values: []engine.KeyValue{{
+		Type: "list", Columns: []string{"index", "value"},
+		Rows:  [][]any{{int64(0), "a"}, {int64(1), "b"}, {int64(2), "c"}},
+		Total: 3, Done: true, Fingerprint: "fp",
+	}}}
+	a, p := redisTestRoot(t, sess)
+	a.openKeyTab(p, "db0", "l")
+	tb := a.activeKeyTab()
+	tt := ui.NewTester(rootView(a), 900, 600)
+	a.keyBeginEdit(tb)
+	if tb.edit == nil {
+		t.Fatal("edit mode not entered")
+	}
+	tt.Frame()
+	a.keyToggleDelete(tb, 1)
+
+	// 插到已删除元素旁边要报错。
+	a.keyListBeginInsert(tb)
+	tb.listInsertIndex, tb.listInsertValue = "1", "bad"
+	a.keyListAddPendingInsert(tb)
+	if len(tb.edit.inserts) != 0 || tb.err != "不能插入到已标记删除的元素旁边" {
+		t.Fatalf("deleted target accepted: %+v err=%q", tb.edit.inserts, tb.err)
+	}
+
+	tb.err = ""
+	tb.listInsertIndex, tb.listInsertValue, tb.listInsertMode = "2", "x", 0
+	a.keyListAddPendingInsert(tb)
+	if len(tb.edit.inserts) != 1 {
+		t.Fatalf("pending inserts = %+v", tb.edit.inserts)
+	}
+	tt.Frame()
+	if !tt.HasText("插入元素 2 之前 → x") {
+		t.Fatalf("pending insert row missing: %v", tt.Texts())
+	}
+	tb.edit.rows[0].value = "A"
+	a.keySave(tb, false)
+	if len(sess.mutated) != 1 {
+		t.Fatalf("mutated = %+v", sess.mutated)
+	}
+	edit := sess.mutated[0]
+	if edit.Op != engine.KeyListApply {
+		t.Fatalf("op = %v", edit.Op)
+	}
+	if len(edit.Sets) != 1 || edit.Sets[0].Index != 0 || edit.Sets[0].Value != "A" {
+		t.Fatalf("sets = %+v", edit.Sets)
+	}
+	if len(edit.Deletes) != 1 || edit.Deletes[0] != 1 {
+		t.Fatalf("deletes = %+v", edit.Deletes)
+	}
+	if len(edit.Inserts) != 1 || edit.Inserts[0].Index != 2 ||
+		edit.Inserts[0].Value != "x" || edit.Inserts[0].After {
+		t.Fatalf("inserts = %+v", edit.Inserts)
+	}
+}

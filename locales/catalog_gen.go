@@ -7690,6 +7690,16 @@ func (msgs Messages) KeyListValuePlaceholder() string {
 	return Catalog.Format(msgs.locale, "keyListValuePlaceholder", nil)
 }
 
+// KeyListDeletedTarget says "Cannot insert next to an element marked for deletion"
+// in the language the app shows.
+func KeyListDeletedTarget() string { return In(i18n.Locale()).KeyListDeletedTarget() }
+
+// KeyListDeletedTarget says "Cannot insert next to an element marked for deletion"
+// in the language of msgs.
+func (msgs Messages) KeyListDeletedTarget() string {
+	return Catalog.Format(msgs.locale, "keyListDeletedTarget", nil)
+}
+
 // KeyListIndexInvalid says "Index must be a non-negative integer within the list"
 // in the language the app shows.
 func KeyListIndexInvalid() string { return In(i18n.Locale()).KeyListIndexInvalid() }

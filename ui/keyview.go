@@ -509,6 +509,9 @@ func (a *root) keyPane(c *ui.Context, t *keyTab) {
 				a.keyEditString(c, t)
 			} else {
 				a.keyEditTable(c, t)
+				if t.value.Type == "list" {
+					a.keyListTools(c, t)
+				}
 			}
 		case t.value.Unsupported:
 			ui.Text(c, locales.KeyUnsupportedType(t.value.Type)).TextColor(th.TextMuted)

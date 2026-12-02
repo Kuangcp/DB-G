@@ -15,13 +15,42 @@ import (
 	"db-g/engine"
 )
 
-// listSentinel 是按索引删除时用来标记目标元素的随机串；碰撞概率可忽略。
-func listSentinel() (string, error) {
+// listSentinel 是按索引改列表时用来标记目标元素的随机串；碰撞概率可忽略。
+func listSentinel(kind string) (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
 	}
-	return "db-g:list-del:" + hex.EncodeToString(b[:]), nil
+	return "db-g:list-" + kind + ":" + hex.EncodeToString(b[:]), nil
+}
+
+const (
+	// Redis 没有按索引删除/插入；用唯一哨兵定位目标元素，Lua 保证原子。
+	listDeleteScript = `local v = redis.call('LINDEX', KEYS[1], ARGV[1])
+if v == false then return redis.error_reply('list index out of range') end
+redis.call('LSET', KEYS[1], ARGV[1], ARGV[2])
+redis.call('LREM', KEYS[1], 1, ARGV[2])
+return 1`
+	listInsertScript = `local p = redis.call('LINDEX', KEYS[1], ARGV[1])
+if p == false then return redis.error_reply('list index out of range') end
+redis.call('LSET', KEYS[1], ARGV[1], ARGV[2])
+redis.call('LINSERT', KEYS[1], ARGV[3], ARGV[2], ARGV[4])
+if ARGV[3] == 'BEFORE' then
+  redis.call('LSET', KEYS[1], tonumber(ARGV[1]) + 1, p)
+else
+  redis.call('LSET', KEYS[1], tonumber(ARGV[1]), p)
+end
+return 1`
+)
+
+func deletedBefore(deletes []int64, index int64) int64 {
+	var n int64
+	for _, d := range deletes {
+		if d < index {
+			n++
+		}
+	}
+	return n
 }
 
 // fingerprintConn 同时适用于 *redis.Client 与 *redis.Tx（WATCH 事务内检查指纹）。
@@ -301,17 +330,11 @@ func applyKeyEdit(ctx context.Context, pipe redis.Pipeliner, typ, key string, ed
 		if len(edit.Entries) == 0 {
 			return nil
 		}
-		// Redis 没有按索引删除：替换成随机哨兵再 LREM；用 Lua 保证原子。
-		sentinel, err := listSentinel()
+		sentinel, err := listSentinel("del")
 		if err != nil {
 			return err
 		}
-		const delScript = `local v = redis.call('LINDEX', KEYS[1], ARGV[1])
-if v == false then return redis.error_reply('list index out of range') end
-redis.call('LSET', KEYS[1], ARGV[1], ARGV[2])
-redis.call('LREM', KEYS[1], 1, ARGV[2])
-return 1`
-		pipe.Eval(ctx, delScript, []string{key}, edit.Entries[0].Index, sentinel)
+		pipe.Eval(ctx, listDeleteScript, []string{key}, edit.Entries[0].Index, sentinel)
 	case engine.KeyListInsert:
 		if typ != "list" {
 			return fmt.Errorf("redis: key is %s, not list", typ)
@@ -319,16 +342,77 @@ return 1`
 		if len(edit.Entries) == 0 {
 			return nil
 		}
+		sentinel, err := listSentinel("ins")
+		if err != nil {
+			return err
+		}
 		dir := "BEFORE"
 		if edit.After {
 			dir = "AFTER"
 		}
-		const insScript = `local p = redis.call('LINDEX', KEYS[1], ARGV[1])
-if p == false then return redis.error_reply('list index out of range') end
-local n = redis.call('LINSERT', KEYS[1], ARGV[2], p, ARGV[3])
-if n == -1 then return redis.error_reply('list index out of range') end
-return n`
-		pipe.Eval(ctx, insScript, []string{key}, edit.Entries[0].Index, dir, edit.Entries[0].Value)
+		pipe.Eval(ctx, listInsertScript, []string{key}, edit.Entries[0].Index, sentinel, dir, edit.Entries[0].Value)
+	case engine.KeyListApply:
+		if typ != "list" {
+			return fmt.Errorf("redis: key is %s, not list", typ)
+		}
+		// 顺序固定：先按原始索引 LSET，再从大到小删除，最后从大到小插入。
+		for _, s := range edit.Sets {
+			pipe.LSet(ctx, key, s.Index, s.Value)
+		}
+		deletes := append([]int64(nil), edit.Deletes...)
+		if len(deletes) > 0 {
+			sentinel, err := listSentinel("del")
+			if err != nil {
+				return err
+			}
+			sort.Slice(deletes, func(i, j int) bool { return deletes[i] > deletes[j] })
+			for _, index := range deletes {
+				pipe.Eval(ctx, listDeleteScript, []string{key}, index, sentinel)
+			}
+		}
+		if len(edit.Inserts) == 0 {
+			break
+		}
+		inserts := append([]engine.ListInsertion(nil), edit.Inserts...)
+		sort.SliceStable(inserts, func(i, j int) bool {
+			if inserts[i].Index != inserts[j].Index {
+				return inserts[i].Index > inserts[j].Index
+			}
+			return inserts[i].After && !inserts[j].After
+		})
+		for i := 0; i < len(inserts); {
+			j := i
+			for j < len(inserts) && inserts[j].Index == inserts[i].Index {
+				j++
+			}
+			cur := inserts[i].Index - deletedBefore(edit.Deletes, inserts[i].Index)
+			var afters, befores []engine.ListInsertion
+			for _, in := range inserts[i:j] {
+				if in.After {
+					afters = append(afters, in)
+				} else {
+					befores = append(befores, in)
+				}
+			}
+			// 同一位置的插入要逆序执行：LINSERT 每次紧贴 pivot，正序会得到反向结果。
+			for k := len(afters) - 1; k >= 0; k-- {
+				sentinel, err := listSentinel("ins")
+				if err != nil {
+					return err
+				}
+				pipe.Eval(ctx, listInsertScript, []string{key}, cur, sentinel, "AFTER", afters[k].Value)
+			}
+			// 前插每次紧贴 pivot 插入，按用户顺序执行即可；后插要逆序。
+			for _, in := range befores {
+				sentinel, err := listSentinel("ins")
+				if err != nil {
+					return err
+				}
+				pipe.Eval(ctx, listInsertScript, []string{key}, cur, sentinel, "BEFORE", in.Value)
+				cur++ // 前插后 pivot 后移一位
+			}
+			i = j
+		}
 	case engine.KeyListPush:
 		if typ != "list" {
 			return fmt.Errorf("redis: key is %s, not list", typ)

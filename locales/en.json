@@ -876,6 +876,7 @@
   "keyListAfter": "After",
   "keyListValue": "Value",
   "keyListValuePlaceholder": "Value to insert",
+  "keyListDeletedTarget": "Cannot insert next to an element marked for deletion",
   "keyListIndexInvalid": "Index must be a non-negative integer within the list",
   "keyStreamDeleteEntry": "Delete entry",
   "keyStreamDeleteConfirm": "Delete stream entry {id}?",

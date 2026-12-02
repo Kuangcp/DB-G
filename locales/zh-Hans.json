@@ -772,6 +772,7 @@
   "keyListAfter": "之后",
   "keyListValue": "值",
   "keyListValuePlaceholder": "要插入的值",
+  "keyListDeletedTarget": "不能插入到已标记删除的元素旁边",
   "keyListIndexInvalid": "索引必须是列表范围内的非负整数",
   "keyStreamDeleteEntry": "删除条目",
   "keyStreamDeleteConfirm": "删除条目 {id}？",

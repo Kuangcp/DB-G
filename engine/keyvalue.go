@@ -62,6 +62,19 @@ type KeyEntry struct {
 	Deleted bool    // KeySetEntries 中表示删除该字段/成员
 }
 
+// ListSet 是 KeyListApply 里按原始索引替换值的一项。
+type ListSet struct {
+	Index int64
+	Value string
+}
+
+// ListInsertion 是 KeyListApply 里的一次插入；Index 是原始索引（删除发生前）。
+type ListInsertion struct {
+	Index int64
+	Value string
+	After bool // true = 插到该元素之后
+}
+
 // KeyEditOp 是键编辑操作。
 type KeyEditOp int
 
@@ -74,6 +87,7 @@ const (
 	KeyListPush                       // list：Left 决定方向
 	KeyListDelete                     // list：删除 Index 指定的单个元素
 	KeyListInsert                     // list：在 Index 指定元素前/后插入 Value
+	KeyListApply                      // list：一次提交 Sets/Deletes/Inserts（索引均为原始索引）
 	KeyStreamAdd                      // stream：按 ID（空 = *）追加一条，Entries 是字段/值
 	KeyStreamDelete                   // stream：删除 IDs 指定的条目
 )
@@ -88,7 +102,11 @@ type KeyEdit struct {
 	After   bool     // KeyListInsert：true = 插到 Index 之后
 	ID      string   // KeyStreamAdd：新条目 ID（空或 "*" = 自动生成）
 	IDs     []string // KeyStreamDelete：要删除的条目 ID
-	Expect  string   // 读取时的 Fingerprint
+	// KeyListApply：索引都相对本次读取的原始列表；Deletes 与 Inserts 可以同时出现。
+	Sets    []ListSet
+	Deletes []int64
+	Inserts []ListInsertion
+	Expect  string // 读取时的 Fingerprint
 	Force   bool
 }
 

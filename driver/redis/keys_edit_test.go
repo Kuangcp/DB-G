@@ -287,3 +287,68 @@ func TestEditListDeleteInsert(t *testing.T) {
 		t.Fatal("out-of-range delete must fail")
 	}
 }
+
+func TestEditListApplyBatch(t *testing.T) {
+	s := testSession(t)
+	ctx := context.Background()
+
+	// 重复值：必须按索引定位，而不是 LINSERT 的第一个匹配值。
+	run(t, s, "RPUSH dup a b b c")
+	kv := readKey(t, s, "dup")
+	if err := s.EditKey(ctx, "db0", "dup", engine.KeyEdit{
+		Op: engine.KeyListInsert, Entries: []engine.KeyEntry{{Index: 2, Value: "x"}},
+		Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.client().LRange(ctx, "dup", 0, -1).Val(); len(got) != 5 || got[2] != "x" || got[3] != "b" {
+		t.Fatalf("duplicate insert = %v", got)
+	}
+
+	run(t, s, "RPUSH l a b b c")
+	kv = readKey(t, s, "l")
+	if err := s.EditKey(ctx, "db0", "l", engine.KeyEdit{
+		Op:      engine.KeyListApply,
+		Sets:    []engine.ListSet{{Index: 0, Value: "A"}},
+		Deletes: []int64{2},
+		Inserts: []engine.ListInsertion{
+			{Index: 3, Value: "x"},
+			{Index: 1, Value: "y", After: true},
+		},
+		Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.client().LRange(ctx, "l", 0, -1).Val(); len(got) != 5 ||
+		got[0] != "A" || got[1] != "b" || got[2] != "y" || got[3] != "x" || got[4] != "c" {
+		t.Fatalf("batch apply = %v", got)
+	}
+
+	// 同一位置的多条插入保持用户顺序。
+	run(t, s, "RPUSH one p")
+	kv = readKey(t, s, "one")
+	if err := s.EditKey(ctx, "db0", "one", engine.KeyEdit{
+		Op: engine.KeyListApply,
+		Inserts: []engine.ListInsertion{
+			{Index: 0, Value: "b1"},
+			{Index: 0, Value: "b2"},
+			{Index: 0, Value: "a1", After: true},
+			{Index: 0, Value: "a2", After: true},
+		},
+		Expect: kv.Fingerprint,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.client().LRange(ctx, "one", 0, -1).Val(); len(got) != 5 ||
+		got[0] != "b1" || got[1] != "b2" || got[2] != "p" || got[3] != "a1" || got[4] != "a2" {
+		t.Fatalf("same-index inserts = %v", got)
+	}
+
+	kv = readKey(t, s, "one")
+	if err := s.EditKey(ctx, "db0", "one", engine.KeyEdit{
+		Op: engine.KeyListApply, Inserts: []engine.ListInsertion{{Index: 99, Value: "z"}},
+		Expect: kv.Fingerprint,
+	}); err == nil {
+		t.Fatal("out-of-range batch insert must fail")
+	}
+}

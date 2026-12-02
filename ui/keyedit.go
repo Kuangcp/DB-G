@@ -30,10 +30,17 @@ type keyEditRow struct {
 	valueBinary bool
 }
 
-type keyEditState struct {
+type keyListInsertDraft struct {
+	index int64
 	value string
-	rows  []keyEditRow
-	push  string
+	after bool
+}
+
+type keyEditState struct {
+	value   string
+	rows    []keyEditRow
+	push    string
+	inserts []keyListInsertDraft
 }
 
 func keyEditableType(typ string) bool {
@@ -92,6 +99,7 @@ func (a *root) keyBeginEdit(t *keyTab) {
 		}
 	}
 	t.edit = st
+	t.listDelOpen, t.listInsertOpen = false, false
 	t.err = ""
 	t.conflict = false
 	for i := range st.rows {
@@ -192,12 +200,27 @@ func (a *root) keyBuildEdit(t *keyTab, force bool) (engine.KeyEdit, error) {
 		edit.Op = engine.KeyReplaceValue
 		edit.Value = t.edit.value
 	case "list":
-		edit.Op = engine.KeyListSet
+		edit.Op = engine.KeyListApply
+		deleted := map[int64]bool{}
 		for _, r := range t.edit.rows {
-			if r.value == r.origValue {
+			if r.deleted {
+				deleted[r.index] = true
 				continue
 			}
-			edit.Entries = append(edit.Entries, engine.KeyEntry{Index: r.index, Value: r.value})
+			if r.value != r.origValue {
+				edit.Sets = append(edit.Sets, engine.ListSet{Index: r.index, Value: r.value})
+			}
+		}
+		for _, r := range t.edit.rows {
+			if r.deleted {
+				edit.Deletes = append(edit.Deletes, r.index)
+			}
+		}
+		for _, in := range t.edit.inserts {
+			if deleted[in.index] {
+				return edit, errors.New(locales.KeyListDeletedTarget())
+			}
+			edit.Inserts = append(edit.Inserts, engine.ListInsertion{Index: in.index, Value: in.value, After: in.after})
 		}
 	case "hash":
 		edit.Op = engine.KeySetEntries
@@ -690,7 +713,7 @@ func (a *root) keyListDelete(t *keyTab, index int64, force bool) {
 }
 
 func (a *root) keyListInsert(t *keyTab, force bool) {
-	if t.saving {
+	if t.saving || t.edit != nil {
 		return
 	}
 	index, err := strconv.ParseInt(strings.TrimSpace(t.listInsertIndex), 10, 64)
@@ -748,14 +771,18 @@ func (a *root) keyListTools(c *ui.Context, t *keyTab) {
 			ui.Text(c, locales.KeyListValue()).FontSize(12).TextColor(th.TextMuted)
 			ui.TextInput(c, &t.listInsertValue).Placeholder(locales.KeyListValuePlaceholder()).Fill()
 			if ui.Button(c, locales.KeyApply()).Clicked() {
-				a.keyListInsert(t, false)
+				if t.edit != nil {
+					a.keyListAddPendingInsert(t)
+				} else {
+					a.keyListInsert(t, false)
+				}
 			}
 			if ui.Button(c, locales.KeyCancel()).Clicked() {
 				t.listInsertOpen, t.listInsertIndex, t.listInsertValue = false, "", ""
 			}
 		})
 	}
-	if t.listDelOpen {
+	if t.listDelOpen && t.edit == nil {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, locales.KeyListDeleteConfirm(int(t.listDelIndex))).TextColor(th.Danger)
 			if ui.Button(c, locales.KeyDeleteConfirmAction()).TextColor(th.Danger).Clicked() {
@@ -766,6 +793,46 @@ func (a *root) keyListTools(c *ui.Context, t *keyTab) {
 			}
 		})
 	}
+	// 编辑模式下的插入先挂进待提交列表，和其它改动一起随保存提交。
+	if t.edit != nil {
+		for i, in := range t.edit.inserts {
+			dir := locales.KeyListBefore()
+			if in.after {
+				dir = locales.KeyListAfter()
+			}
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, locales.KeyListInsert()+" "+strconv.FormatInt(in.index, 10)+" "+dir+" → "+escapeControlChars(in.value)).
+					FontSize(11.5).TextColor(th.TextMuted).SingleLine()
+				ui.Spacer(c)
+				if iconButtonPlain(c, iconTrash, locales.CommonClose(), th.Danger).Clicked() {
+					t.edit.inserts = append(t.edit.inserts[:i], t.edit.inserts[i+1:]...)
+				}
+			})
+		}
+	}
+}
+
+// keyListAddPendingInsert 把编辑模式下的插入挂到待提交列表。
+func (a *root) keyListAddPendingInsert(t *keyTab) {
+	if t.edit == nil {
+		return
+	}
+	index, err := strconv.ParseInt(strings.TrimSpace(t.listInsertIndex), 10, 64)
+	if err != nil || index < 0 || (t.value.Total >= 0 && index >= t.value.Total) {
+		t.err = locales.KeyListIndexInvalid()
+		return
+	}
+	for _, r := range t.edit.rows {
+		if r.index == index && r.deleted {
+			t.err = locales.KeyListDeletedTarget()
+			return
+		}
+	}
+	t.edit.inserts = append(t.edit.inserts, keyListInsertDraft{
+		index: index, value: t.listInsertValue, after: t.listInsertMode == 1,
+	})
+	t.listInsertOpen, t.listInsertIndex, t.listInsertValue = false, "", ""
+	t.err = ""
 }
 
 func (a *root) keyForceConflict(t *keyTab) {
@@ -806,14 +873,14 @@ func (a *root) keyEditTable(c *ui.Context, t *keyTab) {
 	case "zset":
 		cols = []ui.TableColumn{{Title: "score", ID: "score", Width: 110}, {Title: "member", ID: "member", Width: 320}, {Title: "", ID: "del", Width: 36}}
 	case "list":
-		cols = []ui.TableColumn{{Title: "index", ID: "index", Width: 80}, {Title: "value", ID: "value", Width: 460}}
+		cols = []ui.TableColumn{{Title: "index", ID: "index", Width: 80}, {Title: "value", ID: "value", Width: 460}, {Title: "", ID: "del", Width: 36}}
 	}
 	ui.Table(c.Key("keyedit:"+t.id), &t.list, cols, len(st.rows), func(row, col int) {
 		if row < 0 || row >= len(st.rows) {
 			return
 		}
 		r := &st.rows[row]
-		last := col == len(cols)-1 && (typ == "hash" || typ == "set" || typ == "zset")
+		last := col == len(cols)-1 && (typ == "hash" || typ == "set" || typ == "zset" || typ == "list")
 		if last {
 			if iconButtonPlain(c, iconTrash, locales.KeyDelete(), th.Danger).Clicked() {
 				a.keyToggleDelete(t, row)
@@ -853,7 +920,7 @@ func (a *root) keyEditTable(c *ui.Context, t *keyTab) {
 			} else if r.valueBinary {
 				ui.Text(c, escapeControlChars(r.value)).SingleLine()
 			} else {
-				ui.TextInput(c, &r.value).Fill()
+				ui.TextInput(c, &r.value).Fill().Disabled(r.deleted)
 			}
 		}
 	}).Grow(1).FillWidth()
