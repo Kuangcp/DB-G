@@ -7320,6 +7320,16 @@ func (msgs Messages) KeyBinaryReadOnly() string {
 	return Catalog.Format(msgs.locale, "keyBinaryReadOnly", nil)
 }
 
+// ReplTabHint says "Tab:"
+// in the language the app shows.
+func ReplTabHint() string { return In(i18n.Locale()).ReplTabHint() }
+
+// ReplTabHint says "Tab:"
+// in the language of msgs.
+func (msgs Messages) ReplTabHint() string {
+	return Catalog.Format(msgs.locale, "replTabHint", nil)
+}
+
 // ReplOpen says "Redis command console"
 // in the language the app shows.
 func ReplOpen() string { return In(i18n.Locale()).ReplOpen() }

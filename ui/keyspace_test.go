@@ -72,6 +72,13 @@ func (f *fakeKeySession) ScanKeys(_ context.Context, _ string, cursor, match str
 
 func (f *fakeKeySession) KeyCount(context.Context, string) (int64, error) { return f.count, nil }
 
+func (f *fakeKeySession) Commands(context.Context) []engine.CommandSpec {
+	return []engine.CommandSpec{
+		{Name: "GET"}, {Name: "GETDEL"}, {Name: "GETEX"}, {Name: "PING"}, {Name: "SET"},
+		{Name: "CONFIG", Subcommands: []engine.CommandSpec{{Name: "GET"}, {Name: "SET"}}},
+	}
+}
+
 func (f *fakeKeySession) CreateKey(_ context.Context, _ string, key string, create engine.KeyCreate) error {
 	if f.createErr != nil {
 		return f.createErr
@@ -916,5 +923,65 @@ func TestRedisReplHistory(t *testing.T) {
 	a.replRun(tb, p)
 	if len(tb.replHistory) != 3 {
 		t.Fatalf("consecutive duplicate recorded: %+v", tb.replHistory)
+	}
+}
+
+func TestRedisReplCompletion(t *testing.T) {
+	sess := &fakeKeySession{}
+	a, p := redisTestRoot(t, sess)
+	a.openDBTab(p, "db0")
+	tb := a.activeDBTab()
+	tb.replOpen = true
+	tt := ui.NewTester(rootView(a), 900, 650)
+	tt.Frame()
+
+	tb.replInput = "ge"
+	tt.KeyDown(ui.KeyTab)
+	if tb.replInput != "GET" {
+		t.Fatalf("tab 1 = %q", tb.replInput)
+	}
+	tt.KeyDown(ui.KeyTab)
+	if tb.replInput != "GETDEL" {
+		t.Fatalf("tab cycle 2 = %q", tb.replInput)
+	}
+	tt.KeyDown(ui.KeyTab)
+	if tb.replInput != "GETEX" {
+		t.Fatalf("tab cycle 3 = %q", tb.replInput)
+	}
+	tt.KeyDown(ui.KeyTab)
+	if tb.replInput != "GET" {
+		t.Fatalf("tab cycle wrap = %q", tb.replInput)
+	}
+
+	tb.replInput = "pi"
+	tt.KeyDown(ui.KeyTab)
+	if tb.replInput != "PING " {
+		t.Fatalf("unique completion = %q", tb.replInput)
+	}
+
+	tb.replInput = "config "
+	tt.KeyDown(ui.KeyTab)
+	if tb.replInput != "CONFIG GET" {
+		t.Fatalf("subcommand 1 = %q", tb.replInput)
+	}
+	tt.KeyDown(ui.KeyTab)
+	if tb.replInput != "CONFIG SET" {
+		t.Fatalf("subcommand 2 = %q", tb.replInput)
+	}
+	tt.KeyDown(ui.KeyTab)
+	if tb.replInput != "CONFIG GET" {
+		t.Fatalf("subcommand wrap = %q", tb.replInput)
+	}
+
+	tb.replInput = "ge"
+	tt.Frame()
+	if !tt.HasText("Tab： GET  GETDEL  GETEX") {
+		t.Fatalf("completion hints missing: %v", tt.Texts())
+	}
+
+	tb.replInput = `get "x`
+	tt.KeyDown(ui.KeyTab)
+	if tb.replInput != `get "x` {
+		t.Fatalf("quoted input must not complete: %q", tb.replInput)
 	}
 }

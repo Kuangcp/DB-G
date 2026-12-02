@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +51,12 @@ type dbTab struct {
 	replHistory     []string
 	replHistPos     int
 	replDraft       string
+
+	replCompItems   []string
+	replCompIdx     int
+	replCompApplied string
+	replCompSub     bool
+	replCompCmd     string
 }
 
 type replLineKind int
@@ -84,6 +91,7 @@ func (t *dbTab) replRemember(cmd string) {
 	}
 	t.replHistPos = len(t.replHistory)
 	t.replDraft = ""
+	t.replCompItems, t.replCompApplied = nil, ""
 }
 
 // replHistoryPrev 向上翻历史；第一次翻时保存当前输入为草稿。
@@ -632,12 +640,122 @@ func (a *root) replModal(c *ui.Context) {
 				case ui.KeyDown:
 					a.replHistoryNext(t)
 					return true
+				case ui.KeyTab:
+					a.replComplete(t)
+					return true
 				}
 				return false
 			})
+			if hints := a.replCompletionHints(t); hints != "" {
+				ui.Text(c, hints).Font("monospace").FontSize(11).TextColor(th.TextMuted).SingleLine()
+			}
 			if in.Submitted() {
 				a.replRun(t, p)
 			}
 		})
 	}).Width(760).Height(520)
+}
+
+// replCommandSpecs 返回当前会话的 Redis 命令目录。
+func (a *root) replCommandSpecs(t *dbTab) []engine.CommandSpec {
+	sess := a.sessionFor(t.connID)
+	lister, ok := sess.(engine.CommandLister)
+	if !ok {
+		return nil
+	}
+	return lister.Commands(context.Background())
+}
+
+// replMatches 返回名称以 prefix 开头的命令/子命令，排序后最多 200 个。
+func replMatches(specs []engine.CommandSpec, prefix string) []string {
+	prefix = strings.ToUpper(prefix)
+	out := make([]string, 0, len(specs))
+	for _, spec := range specs {
+		if prefix != "" && !strings.HasPrefix(strings.ToUpper(spec.Name), prefix) {
+			continue
+		}
+		out = append(out, spec.Name)
+	}
+	sort.Strings(out)
+	if len(out) > 200 {
+		out = out[:200]
+	}
+	return out
+}
+
+// replCompletionCandidates 计算当前输入末尾应补全的候选。
+// 只处理第一个词（命令）与第二个词（子命令），带引号时不动。
+func (a *root) replCompletionCandidates(t *dbTab) (names []string, sub bool, cmd string) {
+	raw := t.replInput
+	if strings.ContainsAny(raw, `"'`) {
+		return nil, false, ""
+	}
+	trailing := len(raw) > 0 && (raw[len(raw)-1] == ' ' || raw[len(raw)-1] == '\t')
+	fields := strings.Fields(raw)
+	if len(fields) == 0 || len(fields) > 2 {
+		return nil, false, ""
+	}
+	specs := a.replCommandSpecs(t)
+	if len(fields) == 1 && !trailing {
+		return replMatches(specs, fields[0]), false, ""
+	}
+	cmd = strings.ToUpper(fields[0])
+	var spec *engine.CommandSpec
+	for i := range specs {
+		if strings.EqualFold(specs[i].Name, cmd) {
+			spec = &specs[i]
+			break
+		}
+	}
+	if spec == nil || len(spec.Subcommands) == 0 {
+		return nil, false, ""
+	}
+	prefix := ""
+	if len(fields) == 2 && !trailing {
+		prefix = fields[1]
+	} else if len(fields) == 2 {
+		return nil, false, ""
+	}
+	return replMatches(spec.Subcommands, prefix), true, cmd
+}
+
+// replComplete 执行 Tab 补全：首次选第一个候选，连续 Tab 在同一组候选里循环。
+func (a *root) replComplete(t *dbTab) {
+	names, sub, cmd := a.replCompletionCandidates(t)
+	cycle := t.replInput == t.replCompApplied && len(t.replCompItems) > 0 &&
+		t.replCompSub == sub && t.replCompCmd == cmd
+	if cycle {
+		names = t.replCompItems
+		t.replCompIdx = (t.replCompIdx + 1) % len(names)
+	} else {
+		if len(names) == 0 {
+			t.replCompItems, t.replCompApplied = nil, ""
+			return
+		}
+		t.replCompItems, t.replCompIdx = names, 0
+		t.replCompSub, t.replCompCmd = sub, cmd
+	}
+	chosen := names[t.replCompIdx]
+	space := ""
+	if len(names) == 1 {
+		space = " "
+	}
+	if sub {
+		t.replInput = cmd + " " + chosen + space
+	} else {
+		t.replInput = chosen + space
+	}
+	t.replCompApplied = t.replInput
+}
+
+// replCompletionHints 返回输入框下方提示的候选（最多 8 个）。
+func (a *root) replCompletionHints(t *dbTab) string {
+	names, _, _ := a.replCompletionCandidates(t)
+	if len(names) <= 1 {
+		return ""
+	}
+	if len(names) > 8 {
+		names = append(names[:8:8], "…")
+	}
+	return locales.ReplTabHint() + " " + strings.Join(names, "  ")
 }
