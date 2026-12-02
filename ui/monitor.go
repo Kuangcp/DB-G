@@ -51,6 +51,11 @@ type monitorTab struct {
 	processFilter string
 	list          ui.ListState
 
+	chartSel   []int
+	hoverOn    bool
+	hoverOwner int
+	hoverAt    time.Time
+
 	killOpen   bool
 	killTarget engine.QueryStat
 	killing    bool

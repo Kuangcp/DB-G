@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -290,6 +291,61 @@ func TestMonitorTimeAxisLabels(t *testing.T) {
 		if _, err := time.Parse("15:04", tick.Label); err != nil {
 			t.Fatalf("long-span tick %q is not HH:MM", tick.Label)
 		}
+	}
+}
+
+func TestMonitorChartHoverShowsLinkedValues(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	now := time.Date(2026, 12, 3, 0, 19, 0, 0, time.Local)
+	for i := 0; i < 3; i++ {
+		tb.samples = append(tb.samples, monitorSample{
+			At: now.Add(time.Duration(i) * 5 * time.Second), ConnTotal: 7, ConnActive: 1,
+			Values: map[string]float64{"queries": float64(100 + i*10)},
+		})
+	}
+	tb.snap = &engine.MonitorSnapshot{CapturedAt: now.Add(10 * time.Second), Connections: &engine.ConnStat{Total: 7, Active: 1}}
+	tb.session = &fakeMonitorSession{snap: tb.snap}
+	tb.interval, tb.nextAt = 0, time.Time{}
+	a.tabs.MonitorTabs[p.ID] = tb
+	a.tabs.ActiveMonitor = p.ID
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	title, ok := tt.Find("吞吐")
+	if !ok {
+		t.Fatalf("throughput chart title missing: %q", tt.Texts())
+	}
+	tt.Move(title.X+title.W/2, title.Y+80)
+	tt.Frame()
+	if !tb.hoverOn {
+		t.Fatal("hovering a chart must set the shared cursor")
+	}
+	var throughput, sessions string
+	for _, text := range tt.Texts() {
+		switch {
+		case strings.Contains(text, "QPS") && strings.Contains(text, " · "):
+			throughput = text
+		case strings.Contains(text, "连接 7") && strings.Contains(text, " · "):
+			sessions = text
+		}
+	}
+	if throughput == "" || sessions == "" {
+		t.Fatalf("hover tooltips missing: throughput=%q sessions=%q texts=%q", throughput, sessions, tt.Texts())
+	}
+	timeOf := func(s string) string {
+		if len(s) < 8 {
+			return s
+		}
+		return s[:8]
+	}
+	if timeOf(throughput) != timeOf(sessions) {
+		t.Fatalf("charts not synchronized: throughput=%q sessions=%q", throughput, sessions)
+	}
+	tt.Move(2, 2)
+	tt.Frame()
+	if tb.hoverOn {
+		t.Fatal("leaving the charts must clear the shared cursor")
 	}
 }
 
