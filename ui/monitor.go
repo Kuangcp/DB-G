@@ -64,6 +64,7 @@ type monitorTab struct {
 	detailErr    string
 	serverList   ui.ListState
 	keyspaceList ui.ListState
+	slowlogList  ui.ListState
 	infoList     ui.ListState
 	infoFilter   string
 }

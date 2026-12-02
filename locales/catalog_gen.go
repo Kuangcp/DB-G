@@ -554,6 +554,66 @@ func (msgs Messages) MonitorRedisKeyspace() string {
 	return Catalog.Format(msgs.locale, "monitorRedisKeyspace", nil)
 }
 
+// MonitorRedisSlowlog says "Slow log"
+// in the language the app shows.
+func MonitorRedisSlowlog() string { return In(i18n.Locale()).MonitorRedisSlowlog() }
+
+// MonitorRedisSlowlog says "Slow log"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSlowlog() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSlowlog", nil)
+}
+
+// MonitorRedisSlowID says "ID"
+// in the language the app shows.
+func MonitorRedisSlowID() string { return In(i18n.Locale()).MonitorRedisSlowID() }
+
+// MonitorRedisSlowID says "ID"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSlowID() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSlowID", nil)
+}
+
+// MonitorRedisSlowTime says "Time"
+// in the language the app shows.
+func MonitorRedisSlowTime() string { return In(i18n.Locale()).MonitorRedisSlowTime() }
+
+// MonitorRedisSlowTime says "Time"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSlowTime() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSlowTime", nil)
+}
+
+// MonitorRedisSlowDuration says "Duration"
+// in the language the app shows.
+func MonitorRedisSlowDuration() string { return In(i18n.Locale()).MonitorRedisSlowDuration() }
+
+// MonitorRedisSlowDuration says "Duration"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSlowDuration() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSlowDuration", nil)
+}
+
+// MonitorRedisSlowClient says "Client"
+// in the language the app shows.
+func MonitorRedisSlowClient() string { return In(i18n.Locale()).MonitorRedisSlowClient() }
+
+// MonitorRedisSlowClient says "Client"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSlowClient() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSlowClient", nil)
+}
+
+// MonitorRedisSlowCommand says "Command"
+// in the language the app shows.
+func MonitorRedisSlowCommand() string { return In(i18n.Locale()).MonitorRedisSlowCommand() }
+
+// MonitorRedisSlowCommand says "Command"
+// in the language of msgs.
+func (msgs Messages) MonitorRedisSlowCommand() string {
+	return Catalog.Format(msgs.locale, "monitorRedisSlowCommand", nil)
+}
+
 // MonitorRedisInfo says "Redis INFO"
 // in the language the app shows.
 func MonitorRedisInfo() string { return In(i18n.Locale()).MonitorRedisInfo() }

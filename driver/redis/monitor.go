@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+
 	"db-g/engine"
 )
 
@@ -27,7 +29,10 @@ func (s *session) MonitorSnapshot(ctx context.Context) (*engine.MonitorSnapshot,
 	return snap, nil
 }
 
-// MonitorDetail 返回 INFO 分节与按 DB 的键空间统计。
+// slowlogLimit 是监控页展示的最近慢日志条数。
+const slowlogLimit = 50
+
+// MonitorDetail 返回 INFO 分节、按 DB 的键空间统计与最近慢日志。
 func (s *session) MonitorDetail(ctx context.Context) (*engine.MonitorDetail, error) {
 	client, _, err := s.dbClient("")
 	if err != nil {
@@ -37,7 +42,33 @@ func (s *session) MonitorDetail(ctx context.Context) (*engine.MonitorDetail, err
 	if err != nil {
 		return nil, err
 	}
-	return redisDetailFromInfo(info), nil
+	detail := redisDetailFromInfo(info)
+	if entries, err := client.SlowLogGet(ctx, slowlogLimit).Result(); err != nil {
+		detail.Warnings = append(detail.Warnings, "slowlog: "+err.Error())
+	} else {
+		detail.Slowlog = slowlogFromEntries(entries)
+	}
+	if s.protocol == "cluster" {
+		detail.Warnings = append(detail.Warnings, "cluster mode: slowlog is collected from one node")
+	}
+	return detail, nil
+}
+
+func slowlogFromEntries(entries []redis.SlowLog) []engine.SlowlogEntry {
+	out := make([]engine.SlowlogEntry, 0, len(entries))
+	for _, e := range entries {
+		client := e.ClientAddr
+		if client == "" {
+			client = e.ClientName
+		} else if e.ClientName != "" && e.ClientName != e.ClientAddr {
+			client = e.ClientName + " (" + e.ClientAddr + ")"
+		}
+		out = append(out, engine.SlowlogEntry{
+			ID: e.ID, At: e.Time, Duration: e.Duration,
+			Args: append([]string(nil), e.Args...), Client: client,
+		})
+	}
+	return out
 }
 
 // parseRedisInfo 把 INFO 文本拆成有序分节。

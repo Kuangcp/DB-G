@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+
 	"db-g/engine"
 )
 
@@ -77,5 +79,21 @@ func TestRedisMonitorSnapshotLive(t *testing.T) {
 	}
 	if detail == nil || len(detail.Info) == 0 {
 		t.Fatalf("detail = %+v", detail)
+	}
+}
+
+func TestRedisSlowlogEntries(t *testing.T) {
+	at := time.Unix(1700000000, 0)
+	out := slowlogFromEntries([]redis.SlowLog{{
+		ID: 7, Time: at, Duration: 2 * time.Millisecond,
+		Args: []string{"GET", "user:1"}, ClientAddr: "127.0.0.1:5555", ClientName: "app",
+	}})
+	if len(out) != 1 {
+		t.Fatalf("out = %+v", out)
+	}
+	e := out[0]
+	if e.ID != 7 || !e.At.Equal(at) || e.Duration != 2*time.Millisecond ||
+		len(e.Args) != 2 || e.Client != "app (127.0.0.1:5555)" {
+		t.Fatalf("entry = %+v", e)
 	}
 }

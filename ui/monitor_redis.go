@@ -86,6 +86,9 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 	if t.detail == nil {
 		return
 	}
+	for _, warn := range t.detail.Warnings {
+		ui.Text(c, warn).FontSize(11).TextColor(th.TextMuted).SingleLine().Tooltip(warn)
+	}
 
 	// 服务信息。
 	ui.Text(c, locales.MonitorRedisServer()).FontSize(12).Bold()
@@ -144,6 +147,41 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 			}
 			ui.Text(c, text).FontSize(12).SingleLine()
 		}).Height(130)
+	}
+
+	// 慢日志。
+	ui.Text(c, locales.MonitorRedisSlowlog()).FontSize(12).Bold()
+	slow := t.detail.Slowlog
+	if len(slow) == 0 {
+		ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
+	} else {
+		cols := []ui.TableColumn{
+			{Title: locales.MonitorRedisSlowID(), Width: 70},
+			{Title: locales.MonitorRedisSlowTime(), Width: 170},
+			{Title: locales.MonitorRedisSlowDuration(), Width: 100},
+			{Title: locales.MonitorRedisSlowClient(), Width: 160},
+			{Title: locales.MonitorRedisSlowCommand()},
+		}
+		ui.Table(c, &t.slowlogList, cols, len(slow), func(row, col int) {
+			if row < 0 || row >= len(slow) {
+				return
+			}
+			e := slow[row]
+			var text string
+			switch col {
+			case 0:
+				text = strconv.FormatInt(e.ID, 10)
+			case 1:
+				text = e.At.Format("2006-01-02 15:04:05")
+			case 2:
+				text = formatMonitorDuration(e.Duration)
+			case 3:
+				text = e.Client
+			default:
+				text = escapeControlChars(strings.Join(e.Args, " "))
+			}
+			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
+		}).Height(220)
 	}
 
 	// 完整 INFO。

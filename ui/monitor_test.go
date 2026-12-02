@@ -348,6 +348,10 @@ func TestRedisMonitorPanels(t *testing.T) {
 			}},
 		},
 		Keyspaces: []engine.KeyspaceStat{{Database: "db0", Keys: 3, Expires: 1, AvgTTL: time.Second}},
+		Slowlog: []engine.SlowlogEntry{{
+			ID: 7, At: time.Unix(1700000000, 0), Duration: 2 * time.Millisecond,
+			Args: []string{"GET", "user:1"}, Client: "127.0.0.1:5555",
+		}},
 	}
 	id := monitorTabID(added.ID)
 	a.tabs.TempTabs[id] = tb
@@ -356,7 +360,7 @@ func TestRedisMonitorPanels(t *testing.T) {
 
 	tt := ui.NewTester(rootView(a), 1200, 800)
 	tt.Frame()
-	for _, want := range []string{"服务信息", "redis_version", "7.2.0", "键空间统计", "db0", "Redis INFO", "connected_clients"} {
+	for _, want := range []string{"服务信息", "redis_version", "7.2.0", "键空间统计", "db0", "慢日志", "GET user:1", "Redis INFO", "connected_clients"} {
 		if !tt.HasText(want) {
 			t.Fatalf("%q missing: %v", want, tt.Texts())
 		}

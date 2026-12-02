@@ -110,10 +110,21 @@ type KeyspaceStat struct {
 	AvgTTL   time.Duration
 }
 
-// MonitorDetail 是监控页的补充明细（Redis 的服务信息、键空间与 INFO 分节）。
+// SlowlogEntry 是一条慢日志。
+type SlowlogEntry struct {
+	ID       int64
+	At       time.Time
+	Duration time.Duration
+	Args     []string
+	Client   string
+}
+
+// MonitorDetail 是监控页的补充明细（Redis 的服务信息、键空间、慢日志与 INFO 分节）。
 type MonitorDetail struct {
 	Info      []InfoSection
 	Keyspaces []KeyspaceStat
+	Slowlog   []SlowlogEntry
+	Warnings  []string
 }
 
 // MonitorDetailer 是可选能力接口：监控标签在快照之外再取一份明细。
