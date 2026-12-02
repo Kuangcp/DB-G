@@ -56,5 +56,10 @@ func (p ConfigPaths) MetaDir() string { return filepath.Join(p.Dir, "meta") }
 // HistoryDir 返回 SQL 历史目录。
 func (p ConfigPaths) HistoryDir() string { return filepath.Join(p.Dir, "history") }
 
+// ReplHistory 返回 Redis 命令 REPL 的历史文件。
+func (p ConfigPaths) ReplHistory() string {
+	return filepath.Join(p.Dir, "history", "repl.json")
+}
+
 // LogDir 返回日志目录。
 func (p ConfigPaths) LogDir() string { return filepath.Join(p.Dir, "logs") }

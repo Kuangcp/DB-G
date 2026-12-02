@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -1026,5 +1027,35 @@ func TestRedisReplKeyCompletion(t *testing.T) {
 	tt.KeyDown(ui.KeyTab)
 	if tb.replInput != "get bad" {
 		t.Fatalf("unsafe key completed: %q", tb.replInput)
+	}
+}
+
+func TestRedisReplHistoryPersist(t *testing.T) {
+	sess := &fakeKeySession{}
+	a, p := redisTestRoot(t, sess)
+	a.replHistory = app.OpenReplHistory(filepath.Join(t.TempDir(), "repl.json"))
+	a.openDBTab(p, "db0")
+	tb := a.activeDBTab()
+	tb.replOpen = true
+	for _, cmd := range []string{"PING", "GET k"} {
+		tb.replInput = cmd
+		a.replRun(tb, p)
+	}
+	if got := a.replHistory.Load(p.ID, "db0"); len(got) != 2 || got[0] != "PING" {
+		t.Fatalf("persisted = %v", got)
+	}
+
+	a.closeDBTab(dbTabID(p.ID, "db0"))
+	a.openDBTab(p, "db0")
+	tb = a.activeDBTab()
+	if len(tb.replHistory) != 2 || tb.replHistPos != 2 {
+		t.Fatalf("reloaded history = %v pos=%d", tb.replHistory, tb.replHistPos)
+	}
+	tb.replOpen = true
+	tt := ui.NewTester(rootView(a), 900, 650)
+	tt.Frame()
+	tt.KeyDown(ui.KeyUp)
+	if tb.replInput != "GET k" {
+		t.Fatalf("history after reload = %q", tb.replInput)
 	}
 }

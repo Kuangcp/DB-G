@@ -164,6 +164,13 @@ func (a *root) openDBTab(p app.ConnProfile, db string) {
 			keys:      map[string]*keyTab{},
 			treeWidth: dbTreeWidthDefault,
 		}
+		if a.replHistory != nil {
+			t.replHistory = a.replHistory.Load(p.ID, db)
+			if len(t.replHistory) > replMaxHistory {
+				t.replHistory = t.replHistory[len(t.replHistory)-replMaxHistory:]
+			}
+			t.replHistPos = len(t.replHistory)
+		}
 		a.tabs.TempTabs[id] = t
 		a.tabs.TempOrder = append(a.tabs.TempOrder, id)
 		app.LogInfo("catalog", "redis db tab open", "conn", p.Name, "db", db)
@@ -548,6 +555,11 @@ func (a *root) replRun(t *dbTab, p app.ConnProfile) {
 	}
 	t.replInput = ""
 	t.replRemember(cmd)
+	if a.replHistory != nil {
+		if saveErr := a.replHistory.Add(t.connID, t.db, cmd); saveErr != nil {
+			app.LogWarn("console", "repl history save failed", "conn", t.connID, "db", t.db, "err", saveErr.Error())
+		}
+	}
 	t.replAppend(replLine{text: "> " + escapeControlChars(cmd), kind: replInput})
 	sess := a.sessionFor(t.connID)
 	if sess == nil {

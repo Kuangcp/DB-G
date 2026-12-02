@@ -56,6 +56,7 @@ type root struct {
 	session             sessionState
 	tabs                consoleTabsState
 	history             *app.History
+	replHistory         *app.ReplHistory
 	edit                editState
 	modal               modalState
 	exportState         exportState
@@ -243,6 +244,7 @@ func newRootWithStore(storePath string) *root {
 	}
 	r.tree.MetaCache = app.NewMetaCache(paths.MetaDir())
 	r.history = app.OpenHistory(paths.HistoryDir())
+	r.replHistory = app.OpenReplHistory(paths.ReplHistory())
 	if err := r.history.MigrateLegacy(filepath.Join(filepath.Dir(storePath), "history.jsonl")); err != nil {
 		app.LogWarn("history", "legacy migration failed", "err", err.Error())
 	}
