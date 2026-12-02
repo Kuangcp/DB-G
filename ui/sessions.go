@@ -77,9 +77,6 @@ func (a *root) activeConnID() string {
 	if t := a.activeDBTab(); t != nil {
 		return t.connID
 	}
-	if t := a.activeKeyTab(); t != nil {
-		return t.connID
-	}
 	if t := a.activeViewerTab(); t != nil {
 		return t.connID
 	}

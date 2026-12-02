@@ -20,7 +20,7 @@ type consoleTabsState struct {
 	Consoles         map[string]*app.Console // 运行态 id → 执行状态
 	ActiveConsole    string
 	MRU              []string           // 最近使用的标签（控制台 id 或 "vw:"+viewerID）
-	TempTabs         map[string]tempTab // 临时标签（表视图/键查看器，只在内存）
+	TempTabs         map[string]tempTab // 临时标签（表视图/DB/监控，只在内存；键视图挂在 DB 页签内部）
 	TempOrder        []string           // 临时标签的创建顺序
 	ActiveTemp       string             // 非空 = 当前展示的是临时标签
 	ConsoleGrid      *gridState         // 控制台自己的结果网格状态

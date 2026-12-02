@@ -235,7 +235,7 @@ func (a *root) keySave(t *keyTab, force bool) {
 		err = mut.EditKey(ctx, t.db, t.key, edit)
 	}, func() {
 		t.saving = false
-		if a.tabs.TempTabs[t.id] != t {
+		if !a.keyAlive(t) {
 			return
 		}
 		if err != nil {
@@ -294,7 +294,7 @@ func (a *root) keyPush(t *keyTab, left bool, force bool) {
 		err = mut.EditKey(ctx, t.db, t.key, edit)
 	}, func() {
 		t.saving = false
-		if a.tabs.TempTabs[t.id] != t {
+		if !a.keyAlive(t) {
 			return
 		}
 		if err != nil {
@@ -334,7 +334,7 @@ func (a *root) keyDelete(t *keyTab, force bool) {
 		err = mut.DeleteKey(ctx, t.db, t.key, t.value.Fingerprint, force)
 	}, func() {
 		t.saving = false
-		if a.tabs.TempTabs[t.id] != t {
+		if !a.keyAlive(t) {
 			return
 		}
 		if err != nil {
@@ -346,7 +346,10 @@ func (a *root) keyDelete(t *keyTab, force bool) {
 			}
 			return
 		}
-		a.closeKeyTab(t.id)
+		a.closeKeyTab(t)
+		if p, ok := a.store.Get(t.connID); ok {
+			a.reloadKeyspace(p, t.db)
+		}
 	})
 }
 
@@ -373,7 +376,7 @@ func (a *root) keyTTLApply(t *keyTab, force bool) {
 		err = mut.EditKey(ctx, t.db, t.key, edit)
 	}, func() {
 		t.saving = false
-		if a.tabs.TempTabs[t.id] != t {
+		if !a.keyAlive(t) {
 			return
 		}
 		if err != nil {
@@ -412,7 +415,7 @@ func (a *root) keyRenameApply(t *keyTab, force bool) {
 		err = mut.RenameKey(ctx, t.db, t.key, newKey, t.value.Fingerprint, force)
 	}, func() {
 		t.saving = false
-		if a.tabs.TempTabs[t.id] != t {
+		if !a.keyAlive(t) {
 			return
 		}
 		if err != nil {
@@ -424,11 +427,12 @@ func (a *root) keyRenameApply(t *keyTab, force bool) {
 			}
 			return
 		}
-		p, ok := a.store.Get(t.connID)
-		a.closeKeyTab(t.id)
-		if ok {
-			a.openKeyTab(p, t.db, newKey)
+		a.keyViewRenamed(t, newKey)
+		t.renameOpen, t.renameText = false, ""
+		if p, ok := a.store.Get(t.connID); ok {
+			a.reloadKeyspace(p, t.db)
 		}
+		a.keyReload(t)
 	})
 }
 

@@ -7090,6 +7090,16 @@ func (msgs Messages) KeyspaceEmpty() string {
 	return Catalog.Format(msgs.locale, "keyspaceEmpty", nil)
 }
 
+// DbKeyEmpty says "Select a key on the left to view it here"
+// in the language the app shows.
+func DbKeyEmpty() string { return In(i18n.Locale()).DbKeyEmpty() }
+
+// DbKeyEmpty says "Select a key on the left to view it here"
+// in the language of msgs.
+func (msgs Messages) DbKeyEmpty() string {
+	return Catalog.Format(msgs.locale, "dbKeyEmpty", nil)
+}
+
 // KeyspaceRestarted says "Cluster topology changed; key list restarted"
 // in the language the app shows.
 func KeyspaceRestarted() string { return In(i18n.Locale()).KeyspaceRestarted() }

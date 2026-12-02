@@ -808,10 +808,6 @@ func (a *root) consoleContent(c *ui.Context) {
 			a.dbTabPane(c, t)
 			return
 		}
-		if t := a.activeKeyTab(); t != nil {
-			a.keyPane(c, t)
-			return
-		}
 		if a.viewerActive() {
 			a.viewerPane(c)
 			a.resultFooter(c)

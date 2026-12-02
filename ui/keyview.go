@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -16,6 +17,9 @@ import (
 )
 
 type keyTab struct {
+	parent *dbTab // 所属 DB 页签；键不再是全局标签
+	closed bool   // 关闭后异步回调靠它判活
+
 	id     string
 	connID string
 	db     string
@@ -44,83 +48,146 @@ type keyTab struct {
 	deleteOpen bool
 }
 
-func (t *keyTab) tempID() string     { return t.id }
-func (t *keyTab) tempConnID() string { return t.connID }
-
 func keyTabID(connID, db, key string) string {
 	return "key|" + connID + "|" + db + "|" + base64.RawURLEncoding.EncodeToString([]byte(key))
 }
 
-func (a *root) keyByID(id string) *keyTab {
-	t, _ := a.tabs.TempTabs[id].(*keyTab)
-	return t
-}
-
+// activeKeyTab 返回当前激活 DB 页签里的当前键视图（没有则 nil）。
 func (a *root) activeKeyTab() *keyTab {
-	return a.keyByID(a.tabs.ActiveTemp)
+	t := a.activeDBTab()
+	if t == nil || t.activeKey == "" {
+		return nil
+	}
+	return t.keys[t.activeKey]
 }
 
+// keyAlive 报告键视图是否仍挂在它的 DB 页签上（关闭/改名后立即失效）。
+func (a *root) keyAlive(t *keyTab) bool {
+	return t != nil && !t.closed && t.parent != nil && t.parent.keys[t.key] == t
+}
+
+// openKeyTab 在键所属的 DB 页签里打开（或激活）一个键视图；DB 页签不存在时先建。
 func (a *root) openKeyTab(p app.ConnProfile, db, key string) {
-	id := keyTabID(p.ID, db, key)
-	if a.tabs.TempTabs == nil {
-		a.tabs.TempTabs = map[string]tempTab{}
+	parent := a.dbByID(dbTabID(p.ID, db))
+	if parent == nil {
+		a.openDBTab(p, db)
+		parent = a.dbByID(dbTabID(p.ID, db))
 	}
-	t := a.keyByID(id)
-	if t == nil {
-		t = &keyTab{id: id, connID: p.ID, db: db, key: key, pageSize: keyspacePageSize}
-		a.tabs.TempTabs[id] = t
-		a.tabs.TempOrder = append(a.tabs.TempOrder, id)
-		app.LogInfo("catalog", "key tab open", "conn", p.Name, "key", key)
+	if parent == nil {
+		return
 	}
-	a.activateKeyTab(id)
+	if parent.keys == nil {
+		parent.keys = map[string]*keyTab{}
+	}
+	k := parent.keys[key]
+	if k == nil {
+		k = &keyTab{
+			parent: parent, id: keyTabID(p.ID, db, key),
+			connID: p.ID, db: db, key: key, pageSize: keyspacePageSize,
+		}
+		parent.keys[key] = k
+		parent.order = append(parent.order, key)
+		app.LogInfo("catalog", "key view open", "conn", p.Name, "key", key)
+	}
+	a.tree.Selected = "key|" + p.ID + "|" + db + "|" + key
+	a.activateKeyView(parent, k)
 }
 
-func (a *root) activateKeyTab(id string) {
-	t := a.keyByID(id)
-	if t == nil {
+// activateKeyView 把 DB 页签切到某个键视图；父页签不是当前标签时先激活它。
+func (a *root) activateKeyView(t *dbTab, k *keyTab) {
+	if t == nil || k == nil {
 		return
 	}
-	if a.tabs.ActiveTemp == id {
+	t.activeKey = k.key
+	if a.tabs.ActiveTemp != t.id {
+		a.activateDBTab(t.id)
 		return
 	}
-	if a.viewerActive() {
-		a.leaveViewer()
-	}
-	a.tabs.ActiveTemp = id
-	a.stopInlineEdit()
-	a.edit.CellOpen, a.edit.PreviewOpen, a.grid.filterOpen = false, false, false
-	a.ensureKeyTab(t)
+	a.ensureKeyTab(k)
 }
 
 func (a *root) ensureKeyTab(t *keyTab) {
+	if t == nil || t.closed {
+		return
+	}
 	if t.value == nil && !t.loading && t.err == "" {
 		a.loadKeyTab(t, 0, "", "")
 	}
 }
 
-func (a *root) closeKeyTab(id string) {
-	t := a.keyByID(id)
-	if t == nil {
+// closeKeyTab 关掉一个键视图：从父页签的 map/顺序里移除，并回退到相邻键。
+func (a *root) closeKeyTab(t *keyTab) {
+	if t == nil || t.closed {
 		return
 	}
-	delete(a.tabs.TempTabs, id)
-	for i, v := range a.tabs.TempOrder {
-		if v == id {
-			a.tabs.TempOrder = append(a.tabs.TempOrder[:i], a.tabs.TempOrder[i+1:]...)
+	parent := t.parent
+	idx := -1
+	if parent != nil {
+		idx = slices.Index(parent.order, t.key)
+		if parent.keys[t.key] == t {
+			delete(parent.keys, t.key)
+		}
+		parent.order = removeOrderKey(parent.order, t.key)
+	}
+	t.closed = true
+	if a.tree.Selected == "key|"+t.connID+"|"+t.db+"|"+t.key {
+		a.tree.Selected = ""
+	}
+	if parent != nil && parent.activeKey == t.key {
+		switch {
+		case len(parent.order) == 0:
+			parent.activeKey = ""
+		case idx < 0 || idx >= len(parent.order):
+			parent.activeKey = parent.order[len(parent.order)-1]
+		default:
+			parent.activeKey = parent.order[idx]
+		}
+		if k := parent.keys[parent.activeKey]; k != nil {
+			a.ensureKeyTab(k)
+		}
+	}
+	app.LogInfo("catalog", "key view close", "key", t.key)
+}
+
+// keyViewRenamed 把键视图原地改名，避免“关旧标签再开新标签”。
+func (a *root) keyViewRenamed(t *keyTab, newKey string) {
+	parent := t.parent
+	if parent == nil || newKey == t.key {
+		return
+	}
+	old := t.key
+	if other := parent.keys[newKey]; other != nil && other != t {
+		other.closed = true
+		delete(parent.keys, newKey)
+		parent.order = removeOrderKey(parent.order, newKey)
+	}
+	if parent.keys[old] == t {
+		delete(parent.keys, old)
+	}
+	t.key = newKey
+	t.id = keyTabID(t.connID, t.db, newKey)
+	parent.keys[newKey] = t
+	for i, key := range parent.order {
+		if key == old {
+			parent.order[i] = newKey
 			break
 		}
 	}
-	if a.tabs.ActiveTemp == id {
-		a.tabs.ActiveTemp = ""
-		if a.tabs.ConsoleGrid == nil {
-			a.tabs.ConsoleGrid = newGridState()
-		}
-		a.grid = a.tabs.ConsoleGrid
+	if parent.activeKey == old {
+		parent.activeKey = newKey
 	}
-	app.LogInfo("catalog", "key tab close", "key", t.key)
+	a.tree.Selected = "key|" + t.connID + "|" + t.db + "|" + newKey
 }
 
-// closeTempTab 关闭任意临时标签（表视图/键查看器）。
+func removeOrderKey(order []string, key string) []string {
+	i := slices.Index(order, key)
+	if i < 0 {
+		return order
+	}
+	return slices.Delete(order, i, i+1)
+}
+
+// closeTempTab 关闭任意临时标签（表视图/DB/监控）。
 func (a *root) closeTempTab(id string) {
 	if a.monitorByID(id) != nil {
 		a.closeMonitorTabID(id)
@@ -128,10 +195,6 @@ func (a *root) closeTempTab(id string) {
 	}
 	if a.viewerByID(id) != nil {
 		a.closeViewerTab(id)
-		return
-	}
-	if a.keyByID(id) != nil {
-		a.closeKeyTab(id)
 		return
 	}
 	a.closeDBTab(id)
@@ -142,7 +205,7 @@ func (a *root) leaveTemp() {
 		a.leaveViewer()
 		return
 	}
-	if a.activeDBTab() != nil || a.activeKeyTab() != nil || a.activeMonitorTab() != nil {
+	if a.activeDBTab() != nil || a.activeMonitorTab() != nil {
 		a.closeActiveTemp()
 	}
 }
@@ -187,7 +250,7 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after string) {
 		defer cancel()
 		kv, err = scanner.ReadKey(ctx, t.db, t.key, cursor, after, offset, limit)
 	}, func() {
-		if a.tabs.TempTabs[t.id] != t || seq != t.seq {
+		if !a.keyAlive(t) || seq != t.seq {
 			return
 		}
 		t.loading = false
@@ -284,6 +347,9 @@ func (a *root) keyPane(c *ui.Context, t *keyTab) {
 			}
 			if iconButtonPlain(c, iconRefresh, locales.KeyspaceRefresh(), th.TextMuted).Clicked() {
 				a.keyReload(t)
+			}
+			if iconButtonPlain(c, iconClose, locales.CommonClose(), th.TextMuted).Clicked() {
+				a.closeKeyTab(t)
 			}
 		})
 		if t.value != nil && t.value.Type != "none" {
@@ -459,69 +525,141 @@ func keyColumnWidth(name string) float32 {
 	return 320
 }
 
-func (a *root) keyTabButton(c *ui.Context, t *keyTab, first bool) ui.Element {
+// keyViewTabs 渲染 DB 页签内部的键子标签条：可横向滚动，Ctrl+拖拽排序。
+func (a *root) keyViewTabs(c *ui.Context, t *dbTab) {
 	th := c.Theme()
 	size := a.tabFontSize()
 	height := a.tabContentHeight(c)
-	active := a.tabs.ActiveTemp == t.id
-	btn := ui.ButtonBase(c).Label(t.key).Gap(5).Height(height).Padding(2, 9)
-	if !first {
-		btn.BorderWidth(0, 0, 0, 1).BorderColor(th.Border)
-	}
-	if active {
-		btn.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, th.Accent, 0)
-		})
-	} else if btn.Hovered() {
-		btn.Background(th.SurfaceHover)
-	}
-	btn.Children(func() {
-		ui.Icon(c, iconHash).FontSize(size).TextColor(th.TextMuted)
-		txt := ui.Text(c, displayKey(t.key)).FontSize(size).SingleLine()
-		if active {
-			txt.Bold()
+	reveal := t.activeKey != "" && t.shownKey != t.activeKey
+	sc := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&t.tabScroll).
+		ScrollbarAxes(true, false).
+		ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6})
+	// 竖向滚轮转成横向滚动；横向滚轮/触控板交给容器。
+	sc.HandleInput(func(ev ui.InputEvent) bool {
+		if ev.Kind != ui.InputScroll || ev.DX != 0 || ev.DY == 0 {
+			return false
+		}
+		x := max(float32(0), min(t.tabScroll.MaxX, t.tabScroll.X+ev.DY))
+		if x == t.tabScroll.X {
+			return false
+		}
+		t.tabScroll.X = x
+		return true
+	})
+	sc.Children(func() {
+		for i, key := range t.order {
+			k := t.keys[key]
+			if k == nil {
+				continue
+			}
+			active := t.activeKey == key
+			btn := ui.ButtonBase(c).Label(displayKey(key)).Gap(5).Height(height).Padding(2, 9)
+			if i > 0 {
+				btn.BorderWidth(0, 0, 0, 1).BorderColor(th.Border)
+			}
+			if active {
+				btn.Draw(func(p *ui.Painter, r ui.Rect) {
+					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, th.Accent, 0)
+				})
+			} else if btn.Hovered() {
+				btn.Background(th.SurfaceHover)
+			}
+			btn.Children(func() {
+				ui.Icon(c, iconHash).FontSize(size).TextColor(th.TextMuted)
+				txt := ui.Text(c, displayKey(key)).FontSize(size).SingleLine()
+				if active {
+					txt.Bold()
+				}
+			})
+			btn.Tooltip(key)
+			if btn.Clicked() {
+				a.activateKeyView(t, k)
+			}
+			attachKeyTabDrag(c, btn, t, key)
+			a.attachKeyTabDrop(c, btn, t, key)
+			btn.ContextMenu(func(m *ui.Menu) {
+				if m.Item(locales.KeyspaceRefresh()).Chosen() {
+					a.keyReload(k)
+				}
+				if m.Item(locales.CommonClose()).Chosen() {
+					a.closeKeyTab(k)
+				}
+			})
+			if reveal && active {
+				btn.ScrollIntoView()
+			}
 		}
 	})
-	btn.Tooltip(t.key)
-	if btn.Clicked() {
-		a.activateKeyTab(t.id)
+	if reveal {
+		t.shownKey = t.activeKey
 	}
-	btn.ContextMenu(func(m *ui.Menu) {
-		if m.Item(locales.KeyspaceRefresh()).Chosen() {
-			a.keyReload(t)
-		}
-		if m.Item(locales.CommonClose()).Chosen() {
-			a.closeKeyTab(t.id)
-		}
-	})
-	return btn
 }
 
-func (a *root) tabPanelKeyRow(c *ui.Context, t *keyTab, collapsed bool) ui.Element {
-	th := c.Theme()
-	active := a.tabs.ActiveTemp == t.id
-	row := a.tabPanelRowFrame(c, displayKey(t.key), collapsed, active)
-	row.Tooltip(t.key)
-	row.Children(func() {
-		ui.Icon(c, iconHash).FontSize(15).TextColor(th.TextMuted)
-		if collapsed {
-			return
-		}
-		txt := ui.Text(c, displayKey(t.key)).FontSize(a.tabFontSize()).SingleLine()
-		if active {
-			txt.Bold()
-		}
-	})
-	if row.Clicked() {
-		a.activateKeyTab(t.id)
+// keyTabDrag 是键子标签拖拽的值；只允许在同一 DB 内重排。
+type keyTabDrag struct {
+	connID string
+	db     string
+	key    string
+}
+
+// attachKeyTabDrag 与控制台标签一致：按住 Ctrl 才开始拖，避免单击误拖。
+func attachKeyTabDrag(c *ui.Context, btn ui.Element, t *dbTab, key string) {
+	held := c.Modifiers()&ui.Ctrl != 0
+	if !held && !btn.Dragging() {
+		return
 	}
-	row.ContextMenu(func(m *ui.Menu) {
-		if m.Item(locales.KeyspaceRefresh()).Chosen() {
-			a.keyReload(t)
+	btn.Drag(keyTabDrag{connID: t.connID, db: t.db, key: key})
+	if held {
+		btn.Cursor(ui.CursorGrab).Tooltip(locales.TabDragTooltip())
+	}
+	if btn.Dragging() {
+		btn.Opacity(0.45)
+	}
+}
+
+func (a *root) attachKeyTabDrop(c *ui.Context, btn ui.Element, t *dbTab, key string) {
+	if drag, over := ui.DragOver[keyTabDrag](btn); over {
+		if spot, ok := keyTabDropSpot(btn, drag, t, key); ok {
+			styleTabDrop(btn, spot, false, c.Theme())
 		}
-		if m.Item(locales.CommonClose()).Chosen() {
-			a.closeKeyTab(t.id)
+	}
+	if drag, ok := ui.Drop[keyTabDrag](btn); ok {
+		if spot, ok := keyTabDropSpot(btn, drag, t, key); ok {
+			a.applyKeyTabDrop(drag, t, key, spot)
 		}
-	})
-	return row
+	}
+}
+
+func keyTabDropSpot(btn ui.Element, drag keyTabDrag, t *dbTab, key string) (dropSpot, bool) {
+	if drag.connID != t.connID || drag.db != t.db || drag.key == key {
+		return dropNone, false
+	}
+	x, _, ok := btn.PointerPosition()
+	if !ok {
+		return dropNone, false
+	}
+	if x < btn.Bounds().W/2 {
+		return dropBefore, true
+	}
+	return dropAfter, true
+}
+
+// applyKeyTabDrop 把拖动的键子标签移到目标前/后；首次打开顺序即显示顺序。
+func (a *root) applyKeyTabDrop(drag keyTabDrag, t *dbTab, targetKey string, spot dropSpot) {
+	if drag.connID != t.connID || drag.db != t.db || drag.key == targetKey {
+		return
+	}
+	from := slices.Index(t.order, drag.key)
+	to := slices.Index(t.order, targetKey)
+	if from < 0 || to < 0 {
+		return
+	}
+	moved := t.order[from]
+	t.order = append(t.order[:from], t.order[from+1:]...)
+	to = slices.Index(t.order, targetKey)
+	if spot == dropAfter {
+		to++
+	}
+	t.order = slices.Insert(t.order, to, moved)
+	app.LogInfo("catalog", "key tab moved", "key", drag.key, "before", targetKey)
 }

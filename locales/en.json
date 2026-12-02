@@ -812,6 +812,7 @@
   "keyspaceApprox": "About {n, number} keys",
   "@keyspaceApprox": { "placeholders": { "n": { "type": "int" } } },
   "keyspaceEmpty": "No keys",
+  "dbKeyEmpty": "Select a key on the left to view it here",
   "keyspaceRestarted": "Cluster topology changed; key list restarted",
   "keyspaceTooMany": "Too many keys loaded; narrow the MATCH pattern",
   "dbOpenTabHint": "Double-click the database to open the key browser",

@@ -65,22 +65,13 @@ func (a *root) runKeyAction(c *ui.Context, id string) {
 	if t := a.activeDBTab(); t != nil {
 		switch id {
 		case "exec":
-			if p, ok := a.store.Get(t.connID); ok {
+			if k := a.activeKeyTab(); k != nil {
+				a.keyReload(k)
+			} else if p, ok := a.store.Get(t.connID); ok {
 				a.reloadKeyspace(p, t.db)
 			}
 			return
 		case "nextConsole", "commandPalette", "cancelSelection", "toggleResults":
-		default:
-			return
-		}
-	}
-	if t := a.activeKeyTab(); t != nil {
-		switch id {
-		case "exec":
-			a.keyReload(t)
-			return
-		case "nextConsole", "commandPalette", "cancelSelection", "toggleResults":
-			// 通用动作继续往下走。
 		default:
 			return
 		}

@@ -2,6 +2,8 @@ package ui
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -183,6 +185,97 @@ func TestKeyspaceLoadMore(t *testing.T) {
 	}
 }
 
+func TestKeyViewsNestInDBTab(t *testing.T) {
+	sess := &fakeKeySession{values: []engine.KeyValue{
+		{Type: "string", Columns: []string{"value"}, Rows: [][]any{{"a"}}, Done: true},
+		{Type: "string", Columns: []string{"value"}, Rows: [][]any{{"b"}}, Done: true},
+		{Type: "string", Columns: []string{"value"}, Rows: [][]any{{"c"}}, Done: true},
+	}}
+	a, p := redisTestRoot(t, sess)
+	a.openKeyTab(p, "db0", "a")
+	a.openKeyTab(p, "db0", "b")
+	if len(a.tabs.TempOrder) != 1 || a.tabs.ActiveTemp != dbTabID(p.ID, "db0") {
+		t.Fatalf("键不应成为全局标签: order=%v active=%q", a.tabs.TempOrder, a.tabs.ActiveTemp)
+	}
+	parent := a.activeDBTab()
+	if parent == nil || len(parent.keys) != 2 || parent.activeKey != "b" {
+		t.Fatalf("db tab = %+v", parent)
+	}
+	if k := a.activeKeyTab(); k == nil || k.key != "b" {
+		t.Fatalf("active key = %+v", k)
+	}
+	tt := ui.NewTester(rootView(a), 900, 600)
+	tt.Frame()
+	if !tt.HasText("b") || !tt.HasText("string") || !tt.HasText("编辑") {
+		t.Fatalf("key detail missing: %v", tt.Texts())
+	}
+
+	// 关当前键回退到相邻键，再关到空态。
+	a.activateKeyView(parent, parent.keys["a"])
+	a.closeKeyTab(parent.keys["a"])
+	if parent.activeKey != "b" || len(parent.order) != 1 {
+		t.Fatalf("close fallback: active=%q order=%v", parent.activeKey, parent.order)
+	}
+	a.closeKeyTab(parent.keys["b"])
+	if parent.activeKey != "" || len(parent.keys) != 0 || a.activeKeyTab() != nil {
+		t.Fatalf("close all: active=%q keys=%d", parent.activeKey, len(parent.keys))
+	}
+	tt.Frame()
+	if !tt.HasText("从左侧选择一个键查看") {
+		t.Fatalf("empty state missing: %v", tt.Texts())
+	}
+
+	// 关 DB 页签级联丢弃键视图。
+	a.openKeyTab(p, "db0", "c")
+	child := a.activeKeyTab()
+	a.closeDBTab(dbTabID(p.ID, "db0"))
+	if !child.closed || a.activeKeyTab() != nil || len(a.tabs.TempTabs) != 0 {
+		t.Fatalf("db close must drop key views: child=%+v tabs=%d", child, len(a.tabs.TempTabs))
+	}
+}
+
+func TestKeyTabReorder(t *testing.T) {
+	a, p := redisTestRoot(t, &fakeKeySession{})
+	a.openKeyTab(p, "db0", "a")
+	a.openKeyTab(p, "db0", "b")
+	a.openKeyTab(p, "db0", "c")
+	parent := a.activeDBTab()
+	if parent == nil {
+		t.Fatal("db tab missing")
+	}
+	order := func() string { return strings.Join(parent.order, ",") }
+	a.applyKeyTabDrop(keyTabDrag{connID: p.ID, db: "db0", key: "c"}, parent, "a", dropBefore)
+	if got := order(); got != "c,a,b" {
+		t.Fatalf("move c before a = %s", got)
+	}
+	a.applyKeyTabDrop(keyTabDrag{connID: p.ID, db: "db0", key: "c"}, parent, "b", dropAfter)
+	if got := order(); got != "a,b,c" {
+		t.Fatalf("move c after b = %s", got)
+	}
+	if parent.activeKey != "c" {
+		t.Fatalf("reorder must keep active key: %q", parent.activeKey)
+	}
+	// 跨 DB 的拖拽不生效。
+	a.applyKeyTabDrop(keyTabDrag{connID: p.ID, db: "db1", key: "c"}, parent, "a", dropBefore)
+	if got := order(); got != "a,b,c" {
+		t.Fatalf("cross-db move must be ignored: %s", got)
+	}
+}
+
+func TestKeyTabsScrollHorizontally(t *testing.T) {
+	a, p := redisTestRoot(t, &fakeKeySession{})
+	for i := range 12 {
+		a.openKeyTab(p, "db0", fmt.Sprintf("very:long:key:name:%02d", i))
+	}
+	parent := a.activeDBTab()
+	tt := ui.NewTester(rootView(a), 900, 600)
+	tt.Frame()
+	tt.Frame()
+	if parent.tabScroll.MaxX <= 0 {
+		t.Fatalf("key tab strip should overflow: maxX=%v", parent.tabScroll.MaxX)
+	}
+}
+
 func TestKeyTabListPaging(t *testing.T) {
 	sess := &fakeKeySession{values: []engine.KeyValue{
 		{Type: "list", Columns: []string{"index", "value"}, Rows: [][]any{{int64(0), "a"}, {int64(1), "b"}}, Total: 3, Done: false},
@@ -318,6 +411,12 @@ func TestKeyTTLAndRenameUI(t *testing.T) {
 	tt.Frame()
 	if len(sess.renamed) != 1 || sess.renamed[0][1] != "k2" {
 		t.Fatalf("renamed = %+v", sess.renamed)
+	}
+	if tb.key != "k2" || tb.parent == nil || tb.parent.keys["k2"] != tb || tb.parent.activeKey != "k2" {
+		t.Fatalf("rename must rekey the nested view: %+v", tb)
+	}
+	if _, old := tb.parent.keys["k"]; old {
+		t.Fatalf("old key still registered: %v", tb.parent.order)
 	}
 }
 

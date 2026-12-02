@@ -98,12 +98,6 @@ func (a *root) consoleTabs(c *ui.Context) {
 					btn.ScrollIntoView()
 				}
 				first = false
-			case *keyTab:
-				btn := a.keyTabButton(c, t, first)
-				if reveal && key == "k:"+t.id {
-					btn.ScrollIntoView()
-				}
-				first = false
 			case *dbTab:
 				btn := a.dbTabButton(c, t, first)
 				if reveal && key == "d:"+t.id {
@@ -134,8 +128,6 @@ func (a *root) activeTabReveal() (string, bool) {
 		key = "m:" + activeTemp
 	case a.activeViewerTab() != nil:
 		key = "v:" + activeTemp
-	case a.activeKeyTab() != nil:
-		key = "k:" + activeTemp
 	case a.activeDBTab() != nil:
 		key = "d:" + activeTemp
 	case activeConsole != "":
@@ -462,16 +454,6 @@ func (a *root) tabPanelTabs(c *ui.Context, collapsed bool) {
 			}
 			row := a.tabPanelViewerRow(c, t, collapsed)
 			if reveal && key == "v:"+t.id {
-				row.ScrollIntoView()
-			}
-			shown++
-		case *keyTab:
-			label := displayKey(t.key) + " · " + a.connName(t.connID)
-			if !tabMatchesFilter(filter, label) {
-				continue
-			}
-			row := a.tabPanelKeyRow(c, t, collapsed)
-			if reveal && key == "k:"+t.id {
 				row.ScrollIntoView()
 			}
 			shown++
@@ -966,9 +948,6 @@ func (a *root) activeTabKey() string {
 	}
 	if a.viewerActive() {
 		return viewerRuntimeID(a.tabs.ActiveTemp)
-	}
-	if t := a.activeKeyTab(); t != nil {
-		return "key:" + t.id
 	}
 	if t := a.activeDBTab(); t != nil {
 		return "db:" + t.id

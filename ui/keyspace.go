@@ -97,11 +97,16 @@ func (a *root) keyspaceFor(connID, schema string) *keyspaceState {
 	return st
 }
 
-// keyspaceBody 是 Redis 键空间主体：过滤框 + 加载更多 + 虚拟文件夹。
-// 侧栏不再内联渲染，DB tab 与测试直接调用。
+// keyspaceBody 是键空间主体（固定头 + 可滚动树）；测试与单标签渲染直接调用。
+// DB 页签里头部固定、只让树滚动，所以拆成 keyspaceHeader/keyspaceTree。
 func (a *root) keyspaceBody(c *ui.Context, p app.ConnProfile, schema string, depth int) {
-	sess := a.sessionFor(p.ID)
-	if sess == nil {
+	a.keyspaceHeader(c, p, schema, depth)
+	a.keyspaceTree(c, p, schema, depth)
+}
+
+// keyspaceHeader 渲染 MATCH 过滤、键数/加载状态与错误行；固定在滚动区外。
+func (a *root) keyspaceHeader(c *ui.Context, p app.ConnProfile, schema string, depth int) {
+	if a.sessionFor(p.ID) == nil {
 		return
 	}
 	st := a.keyspaceFor(p.ID, schema)
@@ -136,6 +141,12 @@ func (a *root) keyspaceBody(c *ui.Context, p app.ConnProfile, schema string, dep
 	if st.err != "" {
 		treeInfoRow(c, st.err, depth, t.Danger)
 	}
+}
+
+// keyspaceTree 渲染空态、虚拟文件夹、键列表与加载更多；随左栏滚动。
+func (a *root) keyspaceTree(c *ui.Context, p app.ConnProfile, schema string, depth int) {
+	st := a.keyspaceFor(p.ID, schema)
+	t := c.Theme()
 	if st.loaded && len(st.keys) == 0 && st.done && st.err == "" {
 		treeInfoRow(c, locales.KeyspaceEmpty(), depth, t.TextMuted)
 	}
@@ -262,7 +273,11 @@ func (a *root) keyRow(c *ui.Context, p app.ConnProfile, schema string, k engine.
 	t := c.Theme()
 	selKey := "key|" + p.ID + "|" + schema + "|" + k.Key
 	row := treeRowBase(c, k.Key).PaddingStart(float32(4 + depth*folderIndent))
-	if a.tree.Selected == selKey {
+	active := a.tree.Selected == selKey
+	if cur := a.activeKeyTab(); cur != nil && cur.connID == p.ID && cur.db == schema && cur.key == k.Key {
+		active = true
+	}
+	if active {
 		row.Background(t.Accent.Alpha(0.12))
 	}
 	row.Children(func() {
@@ -275,9 +290,6 @@ func (a *root) keyRow(c *ui.Context, p app.ConnProfile, schema string, k engine.
 		}
 	})
 	if row.Clicked() {
-		a.tree.Selected = selKey
-	}
-	if row.DoubleClicked() {
 		a.openKeyTab(p, schema, k.Key)
 	}
 	row.ContextMenu(func(m *ui.Menu) {

@@ -7,13 +7,26 @@ import (
 	"db-g/locales"
 )
 
-// dbTab 是 Redis 的 DB 浏览标签：键前缀树与 MATCH/分页都放在标签里，
-// 侧栏只保留 DB 列表。
+// dbTab 是 Redis 的 DB 浏览标签：左侧键前缀树、右侧当前键详情，
+// 顶部是本 DB 自己的键子标签；键不再进全局标签条。
 type dbTab struct {
 	id     string
 	connID string
 	db     string
+
+	keys      map[string]*keyTab // key → 子视图状态
+	order     []string           // 子标签的打开顺序
+	activeKey string             // 右侧当前键（"" = 空态）
+	treeWidth float32            // 左侧键树的宽度（Split）
+	tabScroll ui.ScrollState     // 键子标签条的横向滚动
+	shownKey  string             // 上次已滚进可视区的活动键（避免每帧抢滚动）
 }
+
+const (
+	dbTreeWidthDefault float32 = 280
+	dbTreeWidthMin     float32 = 140
+	dbTreeWidthMax     float32 = 560
+)
 
 func (t *dbTab) tempID() string     { return t.id }
 func (t *dbTab) tempConnID() string { return t.connID }
@@ -36,7 +49,11 @@ func (a *root) openDBTab(p app.ConnProfile, db string) {
 	}
 	t := a.dbByID(id)
 	if t == nil {
-		t = &dbTab{id: id, connID: p.ID, db: db}
+		t = &dbTab{
+			id: id, connID: p.ID, db: db,
+			keys:      map[string]*keyTab{},
+			treeWidth: dbTreeWidthDefault,
+		}
 		a.tabs.TempTabs[id] = t
 		a.tabs.TempOrder = append(a.tabs.TempOrder, id)
 		app.LogInfo("catalog", "redis db tab open", "conn", p.Name, "db", db)
@@ -46,7 +63,16 @@ func (a *root) openDBTab(p app.ConnProfile, db string) {
 
 func (a *root) activateDBTab(id string) {
 	t := a.dbByID(id)
-	if t == nil || a.tabs.ActiveTemp == id {
+	if t == nil {
+		return
+	}
+	if t.keys == nil {
+		t.keys = map[string]*keyTab{}
+	}
+	if a.tabs.ActiveTemp == id {
+		if k := t.keys[t.activeKey]; k != nil {
+			a.ensureKeyTab(k)
+		}
 		return
 	}
 	if a.viewerActive() {
@@ -59,6 +85,9 @@ func (a *root) activateDBTab(id string) {
 		a.tabs.ConsoleGrid = newGridState()
 	}
 	a.grid = a.tabs.ConsoleGrid
+	if k := t.keys[t.activeKey]; k != nil {
+		a.ensureKeyTab(k)
+	}
 }
 
 func (a *root) closeDBTab(id string) {
@@ -66,6 +95,12 @@ func (a *root) closeDBTab(id string) {
 	if t == nil {
 		return
 	}
+	// 键子视图随 DB 页签一起丢弃：异步回调靠 closed 判活。
+	for _, k := range t.keys {
+		k.closed = true
+	}
+	t.keys = map[string]*keyTab{}
+	t.order, t.activeKey = nil, ""
 	delete(a.tabs.TempTabs, id)
 	for i, v := range a.tabs.TempOrder {
 		if v == id {
@@ -89,8 +124,15 @@ func (a *root) dbTabPane(c *ui.Context, t *dbTab) {
 		ui.Text(c, locales.RunConnDeleted()).TextColor(c.Theme().TextMuted)
 		return
 	}
+	if t.keys == nil {
+		t.keys = map[string]*keyTab{}
+	}
+	if t.treeWidth <= 0 {
+		t.treeWidth = dbTreeWidthDefault
+	}
+	t.treeWidth = max(dbTreeWidthMin, min(dbTreeWidthMax, t.treeWidth))
 	th := c.Theme()
-	ui.Column(c).Fill().Gap(8).Children(func() {
+	ui.Column(c).Fill().Gap(6).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconDatabase).FontSize(16).TextColor(connKindColor("redis"))
 			ui.Text(c, t.db).Bold()
@@ -100,7 +142,26 @@ func (a *root) dbTabPane(c *ui.Context, t *dbTab) {
 				a.reloadKeyspace(p, t.db)
 			}
 		})
-		a.keyspaceBody(c, p, t.db, 0)
+		if len(t.order) > 0 {
+			a.keyViewTabs(c, t)
+		}
+		split := ui.Split(c, &t.treeWidth, func() {
+			ui.Column(c).FillHeight().Children(func() {
+				a.keyspaceHeader(c, p, t.db, 0)
+				ui.Scroll(c).Grow(1).Children(func() {
+					a.keyspaceTree(c, p, t.db, 0)
+				})
+			})
+		}, func() {
+			ui.Column(c).FillHeight().Grow(1).Children(func() {
+				if k := t.keys[t.activeKey]; k != nil {
+					a.keyPane(c, k)
+					return
+				}
+				ui.Text(c, locales.DbKeyEmpty()).TextColor(th.TextMuted)
+			})
+		})
+		split.Fill()
 	})
 }
 

@@ -62,9 +62,10 @@
   `clientName`、`maxRetries`、`poolSize`、`routeByLatency`、`maxRedirects`、`masterName`
   等写在连接参数里。
 - Redis 不参与 SQL 对象树、列补全、执行计划、结果编辑与派生表分页。侧栏只列 DB（`db0…`）；
-  双击 DB 在控制台标签区打开 Redis 键浏览器标签，标签内是 `SCAN` 分页 + `MATCH` 过滤、
-  按 `:` 生成的虚拟文件夹和键列表；双击键再打开临时键查看器（string/hash/list/set/zset/stream
-  分页读取，string 大值可再加载完整内容）。
+  双击 DB 在控制台标签区打开 Redis 键浏览器标签：左侧是 `SCAN` 分页 + `MATCH` 过滤、
+  按 `:` 生成的虚拟文件夹和键列表，右侧是当前键的类型化详情；顶部是本 DB 自己的键子标签，
+  单击左侧键即可在右侧查看/编辑，键不再占用全局标签条。键子标签可横向滚动，
+  按住 Ctrl 拖拽可调整顺序。
 - 键查看器支持类型化修改：string 替换（保留 TTL）、hash/set/zset 字段或成员增删改、
   list 按索引改值与左右 push、TTL 设置/清除、重命名、删除；hash/set/zset 的字段改名
   与删除在同一事务里提交。保存前用 `DUMP` 指纹做乐观并发检查（不支持 `DUMP` 的服务端
