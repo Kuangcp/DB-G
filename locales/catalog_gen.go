@@ -7320,6 +7320,16 @@ func (msgs Messages) KeyBinaryReadOnly() string {
 	return Catalog.Format(msgs.locale, "keyBinaryReadOnly", nil)
 }
 
+// ReplTabKeys says "Keys:"
+// in the language the app shows.
+func ReplTabKeys() string { return In(i18n.Locale()).ReplTabKeys() }
+
+// ReplTabKeys says "Keys:"
+// in the language of msgs.
+func (msgs Messages) ReplTabKeys() string {
+	return Catalog.Format(msgs.locale, "replTabKeys", nil)
+}
+
 // ReplTabHint says "Tab:"
 // in the language the app shows.
 func ReplTabHint() string { return In(i18n.Locale()).ReplTabHint() }

@@ -985,3 +985,46 @@ func TestRedisReplCompletion(t *testing.T) {
 		t.Fatalf("quoted input must not complete: %q", tb.replInput)
 	}
 }
+
+func TestRedisReplKeyCompletion(t *testing.T) {
+	sess := &fakeKeySession{}
+	a, p := redisTestRoot(t, sess)
+	a.openDBTab(p, "db0")
+	tb := a.activeDBTab()
+	tb.replOpen = true
+	st := a.keyspaceFor(p.ID, "db0")
+	for _, key := range []string{"user:1", "user:2", "session:x", "bad key"} {
+		st.add(engine.KeyInfo{Key: key, Type: "string"})
+	}
+	tt := ui.NewTester(rootView(a), 900, 650)
+	tt.Frame()
+
+	tb.replInput = "get us"
+	tt.KeyDown(ui.KeyTab)
+	if tb.replInput != "get user:1" {
+		t.Fatalf("key completion = %q", tb.replInput)
+	}
+	tt.KeyDown(ui.KeyTab)
+	if tb.replInput != "get user:2" {
+		t.Fatalf("key cycle = %q", tb.replInput)
+	}
+
+	tb.replInput = "GET "
+	tt.KeyDown(ui.KeyTab)
+	if tb.replInput != "GET session:x" {
+		t.Fatalf("key completion after space = %q", tb.replInput)
+	}
+
+	tb.replInput = "get us"
+	tt.Frame()
+	if !tt.HasText("键： user:1  user:2") {
+		t.Fatalf("key hints missing: %v", tt.Texts())
+	}
+
+	// 带空白的键名不插入补全，避免改变命令行切词。
+	tb.replInput = "get bad"
+	tt.KeyDown(ui.KeyTab)
+	if tb.replInput != "get bad" {
+		t.Fatalf("unsafe key completed: %q", tb.replInput)
+	}
+}

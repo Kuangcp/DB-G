@@ -55,7 +55,8 @@ type dbTab struct {
 	replCompItems   []string
 	replCompIdx     int
 	replCompApplied string
-	replCompSub     bool
+	replCompKind    replCompKind
+	replCompBase    string
 	replCompCmd     string
 }
 
@@ -683,23 +684,39 @@ func replMatches(specs []engine.CommandSpec, prefix string) []string {
 	return out
 }
 
-// replCompletionCandidates 计算当前输入末尾应补全的候选。
-// 只处理第一个词（命令）与第二个词（子命令），带引号时不动。
-func (a *root) replCompletionCandidates(t *dbTab) (names []string, sub bool, cmd string) {
+type replCompKind int
+
+const (
+	replCompCommand replCompKind = iota
+	replCompSubcommand
+	replCompKey
+)
+
+// replCompletion 描述当前输入末尾可以补全什么。
+type replCompletion struct {
+	kind  replCompKind
+	cmd   string // 子命令所属命令
+	base  string // 键补全：命令 token（补全的是第一个参数）
+	names []string
+}
+
+// replCompletion 计算当前输入末尾的补全候选。
+// 命令 / 子命令走 CommandLister；第一个参数补全已加载的键名，不触发 SCAN。
+func (a *root) replCompletion(t *dbTab) replCompletion {
 	raw := t.replInput
 	if strings.ContainsAny(raw, `"'`) {
-		return nil, false, ""
+		return replCompletion{}
 	}
 	trailing := len(raw) > 0 && (raw[len(raw)-1] == ' ' || raw[len(raw)-1] == '\t')
 	fields := strings.Fields(raw)
-	if len(fields) == 0 || len(fields) > 2 {
-		return nil, false, ""
+	if len(fields) == 0 {
+		return replCompletion{}
 	}
 	specs := a.replCommandSpecs(t)
 	if len(fields) == 1 && !trailing {
-		return replMatches(specs, fields[0]), false, ""
+		return replCompletion{kind: replCompCommand, names: replMatches(specs, fields[0])}
 	}
-	cmd = strings.ToUpper(fields[0])
+	cmd := strings.ToUpper(fields[0])
 	var spec *engine.CommandSpec
 	for i := range specs {
 		if strings.EqualFold(specs[i].Name, cmd) {
@@ -707,42 +724,87 @@ func (a *root) replCompletionCandidates(t *dbTab) (names []string, sub bool, cmd
 			break
 		}
 	}
-	if spec == nil || len(spec.Subcommands) == 0 {
-		return nil, false, ""
+	// 命令后还有参数时不继续补全（避免把值/键混在一起猜）。
+	if trailing && len(fields) > 1 {
+		return replCompletion{}
 	}
-	prefix := ""
-	if len(fields) == 2 && !trailing {
-		prefix = fields[1]
-	} else if len(fields) == 2 {
-		return nil, false, ""
+	if len(fields) > 2 {
+		return replCompletion{}
 	}
-	return replMatches(spec.Subcommands, prefix), true, cmd
+	// 命令 + 空格：补子命令或第一个键参数。
+	if len(fields) == 1 {
+		if spec != nil && len(spec.Subcommands) > 0 {
+			return replCompletion{kind: replCompSubcommand, cmd: cmd, names: replMatches(spec.Subcommands, "")}
+		}
+		return replCompletion{kind: replCompKey, base: fields[0], names: a.replKeyMatches(t, "")}
+	}
+	// 命令 + 第二个词：有子命令补子命令，否则补键名。
+	if spec != nil && len(spec.Subcommands) > 0 {
+		return replCompletion{kind: replCompSubcommand, cmd: cmd, names: replMatches(spec.Subcommands, fields[1])}
+	}
+	return replCompletion{kind: replCompKey, base: fields[0], names: a.replKeyMatches(t, fields[1])}
+}
+
+// replKeyMatches 返回已加载、且能安全插入命令行的键名。
+func (a *root) replKeyMatches(t *dbTab, prefix string) []string {
+	st := a.keyspaceFor(t.connID, t.db)
+	if st == nil || len(st.keys) == 0 {
+		return nil
+	}
+	out := make([]string, 0, min(len(st.keys), 200))
+	for key := range st.keys {
+		if !strings.HasPrefix(key, prefix) || !replKeySafe(key) {
+			continue
+		}
+		out = append(out, key)
+	}
+	sort.Strings(out)
+	if len(out) > 200 {
+		out = out[:200]
+	}
+	return out
+}
+
+// replKeySafe 只把不带空白/引号/反斜杠的键名作为补全候选，避免插入后改变命令切词。
+func replKeySafe(key string) bool {
+	if key == "" {
+		return false
+	}
+	for _, r := range key {
+		if r <= ' ' || r == '"' || r == '\'' || r == '\\' || r == 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 // replComplete 执行 Tab 补全：首次选第一个候选，连续 Tab 在同一组候选里循环。
 func (a *root) replComplete(t *dbTab) {
-	names, sub, cmd := a.replCompletionCandidates(t)
+	c := a.replCompletion(t)
 	cycle := t.replInput == t.replCompApplied && len(t.replCompItems) > 0 &&
-		t.replCompSub == sub && t.replCompCmd == cmd
+		t.replCompKind == c.kind && t.replCompCmd == c.cmd && t.replCompBase == c.base
 	if cycle {
-		names = t.replCompItems
-		t.replCompIdx = (t.replCompIdx + 1) % len(names)
+		c.names = t.replCompItems
+		t.replCompIdx = (t.replCompIdx + 1) % len(c.names)
 	} else {
-		if len(names) == 0 {
+		if len(c.names) == 0 {
 			t.replCompItems, t.replCompApplied = nil, ""
 			return
 		}
-		t.replCompItems, t.replCompIdx = names, 0
-		t.replCompSub, t.replCompCmd = sub, cmd
+		t.replCompItems, t.replCompIdx = c.names, 0
+		t.replCompKind, t.replCompBase, t.replCompCmd = c.kind, c.base, c.cmd
 	}
-	chosen := names[t.replCompIdx]
+	chosen := c.names[t.replCompIdx]
 	space := ""
-	if len(names) == 1 {
+	if len(c.names) == 1 {
 		space = " "
 	}
-	if sub {
-		t.replInput = cmd + " " + chosen + space
-	} else {
+	switch c.kind {
+	case replCompSubcommand:
+		t.replInput = c.cmd + " " + chosen + space
+	case replCompKey:
+		t.replInput = c.base + " " + chosen + space
+	default:
 		t.replInput = chosen + space
 	}
 	t.replCompApplied = t.replInput
@@ -750,12 +812,17 @@ func (a *root) replComplete(t *dbTab) {
 
 // replCompletionHints 返回输入框下方提示的候选（最多 8 个）。
 func (a *root) replCompletionHints(t *dbTab) string {
-	names, _, _ := a.replCompletionCandidates(t)
-	if len(names) <= 1 {
+	c := a.replCompletion(t)
+	if len(c.names) <= 1 {
 		return ""
 	}
+	names := c.names
 	if len(names) > 8 {
 		names = append(names[:8:8], "…")
 	}
-	return locales.ReplTabHint() + " " + strings.Join(names, "  ")
+	label := locales.ReplTabHint()
+	if c.kind == replCompKey {
+		label = locales.ReplTabKeys()
+	}
+	return label + " " + strings.Join(names, "  ")
 }

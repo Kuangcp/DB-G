@@ -837,6 +837,7 @@
   "keyTypeNone": "none",
   "keyBinaryFieldsLocked": "Binary fields are shown escaped and cannot be edited",
   "keyBinaryReadOnly": "Binary value is shown escaped; editing is disabled",
+  "replTabKeys": "Keys:",
   "replTabHint": "Tab:",
   "replOpen": "Redis command console",
   "replTitle": "Redis Console",
