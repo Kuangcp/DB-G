@@ -614,6 +614,176 @@ func (msgs Messages) MonitorChartCollecting() string {
 	return Catalog.Format(msgs.locale, "monitorChartCollecting", nil)
 }
 
+// MonitorChartTransactions says "Transactions"
+// in the language the app shows.
+func MonitorChartTransactions() string { return In(i18n.Locale()).MonitorChartTransactions() }
+
+// MonitorChartTransactions says "Transactions"
+// in the language of msgs.
+func (msgs Messages) MonitorChartTransactions() string {
+	return Catalog.Format(msgs.locale, "monitorChartTransactions", nil)
+}
+
+// MonitorChartCommands says "Commands"
+// in the language the app shows.
+func MonitorChartCommands() string { return In(i18n.Locale()).MonitorChartCommands() }
+
+// MonitorChartCommands says "Commands"
+// in the language of msgs.
+func (msgs Messages) MonitorChartCommands() string {
+	return Catalog.Format(msgs.locale, "monitorChartCommands", nil)
+}
+
+// MonitorChartTraffic says "Traffic"
+// in the language the app shows.
+func MonitorChartTraffic() string { return In(i18n.Locale()).MonitorChartTraffic() }
+
+// MonitorChartTraffic says "Traffic"
+// in the language of msgs.
+func (msgs Messages) MonitorChartTraffic() string {
+	return Catalog.Format(msgs.locale, "monitorChartTraffic", nil)
+}
+
+// MonitorChartTuples says "Tuples"
+// in the language the app shows.
+func MonitorChartTuples() string { return In(i18n.Locale()).MonitorChartTuples() }
+
+// MonitorChartTuples says "Tuples"
+// in the language of msgs.
+func (msgs Messages) MonitorChartTuples() string {
+	return Catalog.Format(msgs.locale, "monitorChartTuples", nil)
+}
+
+// MonitorChartIO says "Block I/O"
+// in the language the app shows.
+func MonitorChartIO() string { return In(i18n.Locale()).MonitorChartIO() }
+
+// MonitorChartIO says "Block I/O"
+// in the language of msgs.
+func (msgs Messages) MonitorChartIO() string {
+	return Catalog.Format(msgs.locale, "monitorChartIO", nil)
+}
+
+// MonitorChartCPU says "CPU"
+// in the language the app shows.
+func MonitorChartCPU() string { return In(i18n.Locale()).MonitorChartCPU() }
+
+// MonitorChartCPU says "CPU"
+// in the language of msgs.
+func (msgs Messages) MonitorChartCPU() string {
+	return Catalog.Format(msgs.locale, "monitorChartCPU", nil)
+}
+
+// MonitorChartQueries says "Running queries"
+// in the language the app shows.
+func MonitorChartQueries() string { return In(i18n.Locale()).MonitorChartQueries() }
+
+// MonitorChartQueries says "Running queries"
+// in the language of msgs.
+func (msgs Messages) MonitorChartQueries() string {
+	return Catalog.Format(msgs.locale, "monitorChartQueries", nil)
+}
+
+// MonitorChartPages says "Pages"
+// in the language the app shows.
+func MonitorChartPages() string { return In(i18n.Locale()).MonitorChartPages() }
+
+// MonitorChartPages says "Pages"
+// in the language of msgs.
+func (msgs Messages) MonitorChartPages() string {
+	return Catalog.Format(msgs.locale, "monitorChartPages", nil)
+}
+
+// MonitorCommit says "Commit"
+// in the language the app shows.
+func MonitorCommit() string { return In(i18n.Locale()).MonitorCommit() }
+
+// MonitorCommit says "Commit"
+// in the language of msgs.
+func (msgs Messages) MonitorCommit() string {
+	return Catalog.Format(msgs.locale, "monitorCommit", nil)
+}
+
+// MonitorRollback says "Rollback"
+// in the language the app shows.
+func MonitorRollback() string { return In(i18n.Locale()).MonitorRollback() }
+
+// MonitorRollback says "Rollback"
+// in the language of msgs.
+func (msgs Messages) MonitorRollback() string {
+	return Catalog.Format(msgs.locale, "monitorRollback", nil)
+}
+
+// MonitorIn says "In"
+// in the language the app shows.
+func MonitorIn() string { return In(i18n.Locale()).MonitorIn() }
+
+// MonitorIn says "In"
+// in the language of msgs.
+func (msgs Messages) MonitorIn() string {
+	return Catalog.Format(msgs.locale, "monitorIn", nil)
+}
+
+// MonitorOut says "Out"
+// in the language the app shows.
+func MonitorOut() string { return In(i18n.Locale()).MonitorOut() }
+
+// MonitorOut says "Out"
+// in the language of msgs.
+func (msgs Messages) MonitorOut() string {
+	return Catalog.Format(msgs.locale, "monitorOut", nil)
+}
+
+// MonitorRead says "Read"
+// in the language the app shows.
+func MonitorRead() string { return In(i18n.Locale()).MonitorRead() }
+
+// MonitorRead says "Read"
+// in the language of msgs.
+func (msgs Messages) MonitorRead() string {
+	return Catalog.Format(msgs.locale, "monitorRead", nil)
+}
+
+// MonitorWrite says "Write"
+// in the language the app shows.
+func MonitorWrite() string { return In(i18n.Locale()).MonitorWrite() }
+
+// MonitorWrite says "Write"
+// in the language of msgs.
+func (msgs Messages) MonitorWrite() string {
+	return Catalog.Format(msgs.locale, "monitorWrite", nil)
+}
+
+// MonitorInserted says "Inserted"
+// in the language the app shows.
+func MonitorInserted() string { return In(i18n.Locale()).MonitorInserted() }
+
+// MonitorInserted says "Inserted"
+// in the language of msgs.
+func (msgs Messages) MonitorInserted() string {
+	return Catalog.Format(msgs.locale, "monitorInserted", nil)
+}
+
+// MonitorUpdated says "Updated"
+// in the language the app shows.
+func MonitorUpdated() string { return In(i18n.Locale()).MonitorUpdated() }
+
+// MonitorUpdated says "Updated"
+// in the language of msgs.
+func (msgs Messages) MonitorUpdated() string {
+	return Catalog.Format(msgs.locale, "monitorUpdated", nil)
+}
+
+// MonitorDeleted says "Deleted"
+// in the language the app shows.
+func MonitorDeleted() string { return In(i18n.Locale()).MonitorDeleted() }
+
+// MonitorDeleted says "Deleted"
+// in the language of msgs.
+func (msgs Messages) MonitorDeleted() string {
+	return Catalog.Format(msgs.locale, "monitorDeleted", nil)
+}
+
 // MonitorViewSQL says "View SQL"
 // in the language the app shows.
 func MonitorViewSQL() string { return In(i18n.Locale()).MonitorViewSQL() }

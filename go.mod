@@ -8,7 +8,7 @@ require (
 	// UNKNOWN_SETTING。固定在 v2.36.0（旧 HTTP 实现只查 version()）。
 	github.com/ClickHouse/clickhouse-go/v2 v2.36.0
 	github.com/alicebob/miniredis/v2 v2.35.0
-	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo v0.11.1
 	github.com/go-sql-driver/mysql v1.10.1
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/redis/go-redis/v9 v9.7.3

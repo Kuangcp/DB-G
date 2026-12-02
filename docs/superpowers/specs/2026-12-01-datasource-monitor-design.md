@@ -9,7 +9,7 @@
 为每个数据源提供一个**监控仪表盘标签**，放在控制台的多标签区域，与 SQL 控制台、表视图标签并列：
 
 - 连接数、运行中查询、CPU、内存、运行时长等运行状态；
-- **每秒速率与趋势**：QPS/TPS、流量、连接/运行中查询、内存等最近 60 个样本的折线图；
+- **每秒速率与趋势**：QPS/TPS、流量、连接/运行中查询、内存等最近 300 个样本的折线图；
 - **原始状态表**：把驱动拿到的状态键值折叠展示，支持搜索；
 - 运行中查询列表（用户 / 库 / 状态 / 等待 / 持续时间 / SQL），可切换「全部会话」；
 - 对可见查询执行 **Kill Query**（取消当前查询，不断开连接）；
@@ -25,7 +25,7 @@
 | 1A | PostgreSQL / MySQL 的 CPU、PostgreSQL 的内存显示「该数据源不支持」，不引入 `/proc` 或宿主机代理 |
 | 2A | Kill 只取消当前查询（PG `pg_cancel_backend`、MySQL `KILL QUERY`、CH `KILL QUERY`），保留连接；执行前二次确认 |
 | 3A | v1 完整做 PostgreSQL / MySQL / ClickHouse；rqlite / SQLite 做降级面板（无查询列表、无 kill） |
-| 4B | v1 做当前值卡片 + 最近 60 个样本的趋势图 + 查询表（原 4A「只做当前值」升级） |
+| 4B | v1 做当前值卡片 + 最近 300 个样本的趋势图 + 查询表（原 4A「只做当前值」升级） |
 
 默认交互：
 
@@ -87,7 +87,7 @@
 4. ClickHouse 完整实现：连接数、运行查询、Kill、内存、CPU（best-effort）、速率与原始指标。
 5. rqlite / SQLite 降级面板：能解析多少显示多少，明确标注「不支持」的区块。
 6. 新标签类型：打开 / 激活 / 关闭 / 最近使用切换 / 连接清理。
-7. 概览 / 进程分段；服务器身份头；卡片；最近 60 个样本的趋势图；可折叠/可搜索的原始状态表。
+7. 概览 / 进程分段；服务器身份头；卡片；最近 300 个样本的趋势图；可折叠/可搜索的原始状态表。
 8. 可配置刷新间隔（关闭 / 1 / 2 / 5 / 10s，默认 5s）、失败退避、手动刷新、错误保留上一帧。
 9. 进程表：搜索、排序、仅运行中/全部会话切换、完整 SQL 预览、本客户端弱化、Kill 二次确认。
 10. 国际化文案（en 源 + zh-Hans）、日志 tag `monitor`、无头测试。
@@ -99,7 +99,7 @@
 - 一次性打开多个同连接仪表盘（一个连接一个）；
 - 宿主机代理、扩展安装、`/proc` 读取；
 - 后台常驻轮询（标签不可见不轮询）；
-- 超过 60 个样本的长历史、跨数据源汇总；
+- 超过 300 个样本的长历史、跨数据源汇总；
 - 对未知版本做复杂的特性探测矩阵：首版用「查询失败即降级」，仅 PG `wait_event` 缺失做一次回退。
 
 ## 5. engine 契约
@@ -410,7 +410,7 @@ type monitorTab struct {
     openErr   string
 
     snap      *engine.MonitorSnapshot
-    samples   []monitorSample // 最近 60 个；速率与趋势图共用
+    samples   []monitorSample // 最近 300 个；速率与趋势图共用
     loading   bool
     err       string
     seq       uint64 // 请求轮次，旧结果作废
@@ -436,7 +436,7 @@ type monitorTab struct {
 - 失败退避：连续失败按 3s → 6s → 12s → 30s 增长；手动刷新或成功一次后重置。
   自动刷新失败不会每次 tick 都新建监控连接。
 - 每次快照 `context.WithTimeout(ctx, 5*time.Second)`；同一标签同时最多一个 in-flight 请求。
-- `samples` 最多保留 60 个；每次成功快照追加，超出丢弃最旧的。
+- `samples` 最多保留 300 个；每次成功快照追加，超出丢弃最旧的。
 - `closeMonitorTab`：`seq++`、取消在途 context、`session.Close()`，从 `MonitorTabs` / `MonitorOrder` 移除。
 - 连接删除、目标变更、同步刷新、主动断开：调用 `closeMonitorsOf(connID)`；
   与现有 `closeViewersOf` / `closeSession` 同一批清理点。
@@ -502,7 +502,8 @@ func (a *root) activeTabKey() string   // consoleID / "vw:<id>" / "mon:<connID>"
 - 内容区整体替换编辑器 + 结果分屏；`connBar` 保留但隐藏只对控制台生效的按钮。
 - 身份头：`connKindIcon` + 连接名 + `Version`（无版本时省略）；不新增品牌图。
 - 卡片使用 `Text` + `TextMuted` + `Theme.Accent`；`nil` 指标显示 `—` + Tooltip「该数据源不提供」。
-- 趋势图用 mygo `ui/chart`（无新依赖）：3–4 张折线图，数据来自 `samples`（最多 60）。
+- 趋势图用 mygo `ui/chart`（无新依赖）：最多 4 张、2×2 折线卡，数据来自 `samples`（最多 300）；
+  共享一个选中索引，悬停/方向键在同一个时间点画竖线与提示框。
   少于 2 个样本时显示「采集中…」，不画假线；图表高度固定，避免页面跳动。
 - 原始状态：折叠面板 + 搜索框；`Raw` 按名称排序，值单行，Tooltip 看全文。
 - 进程表优先用 mygo `ui.Table`（虚拟化 + 列排序）；顶部搜索框过滤所有列；
@@ -556,7 +557,7 @@ Kill 流程：
 - `seq` 在每次打开/刷新/关闭时递增；回调只在 `seq` 匹配且标签仍存在时生效。
 - 快照是不可变值：UI 只替换整块 `t.snap`，不做字段级并发写。
 - 每次成功快照追加 `monitorSample`：`At`、`Extra` 里所有数值（计数器与仪表都保留原始值）、
-  `Connections.Total/Active`；最多 60 个，超出丢最旧。
+  `Connections.Total/Active`；最多 300 个，超出丢最旧。
 - 速率只在渲染时计算，不写回快照：
   `rate = (curr[key] - prev[key]) / (curr.At - prev.At)`；`dt <= 0` 或差值 < 0（计数器重置）→ 0。
   `Metric.Counter=false` 的仪表值直接展示，不做差值。
@@ -697,7 +698,7 @@ DB_G_CK_HOST=… go test ./driver/clickhouse -run Monitor -v
    对策：页内明确错误、可重试、失败退避；关闭标签立即释放；不后台常驻。
 6. **速率误判**：计数器重置/样本时间倒退会产生负速率或尖峰。
    对策：`dt <= 0` 与负差值都归零；图表只画有效样本。
-7. **图表开销**：60 个样本 × 多序列在每帧重建可能浪费。
+7. **图表开销**：300 个样本 × 多序列在每帧重建可能浪费；必要时用 `chart.MinMax` 降采样。
    对策：只在样本变化时重建图表元素；固定高度；少于 2 个样本不画。
 
 ## 17. 验收标准
