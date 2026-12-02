@@ -62,6 +62,18 @@ type keyTab struct {
 	listInsertIndex string
 	listInsertValue string
 	listInsertMode  int // 0 = 插到索引之前，1 = 之后
+
+	// stream 消费组 / pending 的懒加载状态。
+	groupsLoaded   bool
+	groupsLoading  bool
+	groupsErr      string
+	groups         []engine.StreamGroup
+	groupsSeq      uint64
+	pendingGroup   string
+	pending        *engine.StreamPending
+	pendingLoading bool
+	pendingErr     string
+	pendingSeq     uint64
 }
 
 func keyTabID(connID, db, key string) string {
@@ -311,6 +323,11 @@ func (a *root) keyReload(t *keyTab) {
 	t.streamDelID = ""
 	t.listDelOpen = false
 	t.listInsertOpen = false
+	t.groupsLoaded, t.groupsLoading, t.groupsErr = false, false, ""
+	t.groups = nil
+	t.groupsSeq++
+	t.pendingGroup, t.pending, t.pendingErr, t.pendingLoading = "", nil, "", false
+	t.pendingSeq++
 	t.conflict, t.conflictOp, t.err = false, "", ""
 	a.loadKeyTab(t, 0, "", "", "")
 }

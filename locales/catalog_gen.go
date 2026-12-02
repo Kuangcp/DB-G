@@ -7320,6 +7320,136 @@ func (msgs Messages) KeyBinaryReadOnly() string {
 	return Catalog.Format(msgs.locale, "keyBinaryReadOnly", nil)
 }
 
+// KeyCreate says "New key"
+// in the language the app shows.
+func KeyCreate() string { return In(i18n.Locale()).KeyCreate() }
+
+// KeyCreate says "New key"
+// in the language of msgs.
+func (msgs Messages) KeyCreate() string {
+	return Catalog.Format(msgs.locale, "keyCreate", nil)
+}
+
+// KeyCreateName says "Key name"
+// in the language the app shows.
+func KeyCreateName() string { return In(i18n.Locale()).KeyCreateName() }
+
+// KeyCreateName says "Key name"
+// in the language of msgs.
+func (msgs Messages) KeyCreateName() string {
+	return Catalog.Format(msgs.locale, "keyCreateName", nil)
+}
+
+// KeyCreateType says "Type"
+// in the language the app shows.
+func KeyCreateType() string { return In(i18n.Locale()).KeyCreateType() }
+
+// KeyCreateType says "Type"
+// in the language of msgs.
+func (msgs Messages) KeyCreateType() string {
+	return Catalog.Format(msgs.locale, "keyCreateType", nil)
+}
+
+// KeyCreateField says "Field"
+// in the language the app shows.
+func KeyCreateField() string { return In(i18n.Locale()).KeyCreateField() }
+
+// KeyCreateField says "Field"
+// in the language of msgs.
+func (msgs Messages) KeyCreateField() string {
+	return Catalog.Format(msgs.locale, "keyCreateField", nil)
+}
+
+// KeyCreateMember says "Member"
+// in the language the app shows.
+func KeyCreateMember() string { return In(i18n.Locale()).KeyCreateMember() }
+
+// KeyCreateMember says "Member"
+// in the language of msgs.
+func (msgs Messages) KeyCreateMember() string {
+	return Catalog.Format(msgs.locale, "keyCreateMember", nil)
+}
+
+// KeyCreateValue says "Value"
+// in the language the app shows.
+func KeyCreateValue() string { return In(i18n.Locale()).KeyCreateValue() }
+
+// KeyCreateValue says "Value"
+// in the language of msgs.
+func (msgs Messages) KeyCreateValue() string {
+	return Catalog.Format(msgs.locale, "keyCreateValue", nil)
+}
+
+// KeyCreateScore says "Score"
+// in the language the app shows.
+func KeyCreateScore() string { return In(i18n.Locale()).KeyCreateScore() }
+
+// KeyCreateScore says "Score"
+// in the language of msgs.
+func (msgs Messages) KeyCreateScore() string {
+	return Catalog.Format(msgs.locale, "keyCreateScore", nil)
+}
+
+// KeyCreateSubmit says "Create"
+// in the language the app shows.
+func KeyCreateSubmit() string { return In(i18n.Locale()).KeyCreateSubmit() }
+
+// KeyCreateSubmit says "Create"
+// in the language of msgs.
+func (msgs Messages) KeyCreateSubmit() string {
+	return Catalog.Format(msgs.locale, "keyCreateSubmit", nil)
+}
+
+// KeyCreateNameEmpty says "Key name is required"
+// in the language the app shows.
+func KeyCreateNameEmpty() string { return In(i18n.Locale()).KeyCreateNameEmpty() }
+
+// KeyCreateNameEmpty says "Key name is required"
+// in the language of msgs.
+func (msgs Messages) KeyCreateNameEmpty() string {
+	return Catalog.Format(msgs.locale, "keyCreateNameEmpty", nil)
+}
+
+// KeyCreateFieldRequired says "Field or member is required"
+// in the language the app shows.
+func KeyCreateFieldRequired() string { return In(i18n.Locale()).KeyCreateFieldRequired() }
+
+// KeyCreateFieldRequired says "Field or member is required"
+// in the language of msgs.
+func (msgs Messages) KeyCreateFieldRequired() string {
+	return Catalog.Format(msgs.locale, "keyCreateFieldRequired", nil)
+}
+
+// KeyCreateScoreInvalid says "Score must be a number"
+// in the language the app shows.
+func KeyCreateScoreInvalid() string { return In(i18n.Locale()).KeyCreateScoreInvalid() }
+
+// KeyCreateScoreInvalid says "Score must be a number"
+// in the language of msgs.
+func (msgs Messages) KeyCreateScoreInvalid() string {
+	return Catalog.Format(msgs.locale, "keyCreateScoreInvalid", nil)
+}
+
+// KeyCreateExists says "Key already exists"
+// in the language the app shows.
+func KeyCreateExists() string { return In(i18n.Locale()).KeyCreateExists() }
+
+// KeyCreateExists says "Key already exists"
+// in the language of msgs.
+func (msgs Messages) KeyCreateExists() string {
+	return Catalog.Format(msgs.locale, "keyCreateExists", nil)
+}
+
+// KeyCreateUnsupported says "This datasource cannot create keys"
+// in the language the app shows.
+func KeyCreateUnsupported() string { return In(i18n.Locale()).KeyCreateUnsupported() }
+
+// KeyCreateUnsupported says "This datasource cannot create keys"
+// in the language of msgs.
+func (msgs Messages) KeyCreateUnsupported() string {
+	return Catalog.Format(msgs.locale, "keyCreateUnsupported", nil)
+}
+
 // KeyUnsupportedType says "Viewing {type} keys is not supported yet"
 // in the language the app shows.
 func KeyUnsupportedType(type_ string) string { return In(i18n.Locale()).KeyUnsupportedType(type_) }
@@ -7538,6 +7668,98 @@ func KeyStreamMaxDeletedID() string { return In(i18n.Locale()).KeyStreamMaxDelet
 // in the language of msgs.
 func (msgs Messages) KeyStreamMaxDeletedID() string {
 	return Catalog.Format(msgs.locale, "keyStreamMaxDeletedID", nil)
+}
+
+// KeyStreamGroupsTitle says "Consumer groups"
+// in the language the app shows.
+func KeyStreamGroupsTitle() string { return In(i18n.Locale()).KeyStreamGroupsTitle() }
+
+// KeyStreamGroupsTitle says "Consumer groups"
+// in the language of msgs.
+func (msgs Messages) KeyStreamGroupsTitle() string {
+	return Catalog.Format(msgs.locale, "keyStreamGroupsTitle", nil)
+}
+
+// KeyStreamGroupsEmpty says "No consumer groups"
+// in the language the app shows.
+func KeyStreamGroupsEmpty() string { return In(i18n.Locale()).KeyStreamGroupsEmpty() }
+
+// KeyStreamGroupsEmpty says "No consumer groups"
+// in the language of msgs.
+func (msgs Messages) KeyStreamGroupsEmpty() string {
+	return Catalog.Format(msgs.locale, "keyStreamGroupsEmpty", nil)
+}
+
+// KeyStreamGroupConsumers says "consumers"
+// in the language the app shows.
+func KeyStreamGroupConsumers() string { return In(i18n.Locale()).KeyStreamGroupConsumers() }
+
+// KeyStreamGroupConsumers says "consumers"
+// in the language of msgs.
+func (msgs Messages) KeyStreamGroupConsumers() string {
+	return Catalog.Format(msgs.locale, "keyStreamGroupConsumers", nil)
+}
+
+// KeyStreamGroupPending says "pending"
+// in the language the app shows.
+func KeyStreamGroupPending() string { return In(i18n.Locale()).KeyStreamGroupPending() }
+
+// KeyStreamGroupPending says "pending"
+// in the language of msgs.
+func (msgs Messages) KeyStreamGroupPending() string {
+	return Catalog.Format(msgs.locale, "keyStreamGroupPending", nil)
+}
+
+// KeyStreamGroupLag says "lag"
+// in the language the app shows.
+func KeyStreamGroupLag() string { return In(i18n.Locale()).KeyStreamGroupLag() }
+
+// KeyStreamGroupLag says "lag"
+// in the language of msgs.
+func (msgs Messages) KeyStreamGroupLag() string {
+	return Catalog.Format(msgs.locale, "keyStreamGroupLag", nil)
+}
+
+// KeyStreamPendingTitle says "Pending"
+// in the language the app shows.
+func KeyStreamPendingTitle() string { return In(i18n.Locale()).KeyStreamPendingTitle() }
+
+// KeyStreamPendingTitle says "Pending"
+// in the language of msgs.
+func (msgs Messages) KeyStreamPendingTitle() string {
+	return Catalog.Format(msgs.locale, "keyStreamPendingTitle", nil)
+}
+
+// KeyStreamPendingEmpty says "No pending entries"
+// in the language the app shows.
+func KeyStreamPendingEmpty() string { return In(i18n.Locale()).KeyStreamPendingEmpty() }
+
+// KeyStreamPendingEmpty says "No pending entries"
+// in the language of msgs.
+func (msgs Messages) KeyStreamPendingEmpty() string {
+	return Catalog.Format(msgs.locale, "keyStreamPendingEmpty", nil)
+}
+
+// KeyStreamPendingRange says "Pending {count, number} ({min} – {max})"
+// in the language the app shows.
+func KeyStreamPendingRange(count int, min string, max string) string {
+	return In(i18n.Locale()).KeyStreamPendingRange(count, min, max)
+}
+
+// KeyStreamPendingRange says "Pending {count, number} ({min} – {max})"
+// in the language of msgs.
+func (msgs Messages) KeyStreamPendingRange(count int, min string, max string) string {
+	return Catalog.Format(msgs.locale, "keyStreamPendingRange", map[string]any{"count": count, "min": min, "max": max})
+}
+
+// KeyStreamPendingConsumers says "By consumer"
+// in the language the app shows.
+func KeyStreamPendingConsumers() string { return In(i18n.Locale()).KeyStreamPendingConsumers() }
+
+// KeyStreamPendingConsumers says "By consumer"
+// in the language of msgs.
+func (msgs Messages) KeyStreamPendingConsumers() string {
+	return Catalog.Format(msgs.locale, "keyStreamPendingConsumers", nil)
 }
 
 // KeyStreamGroups says "Groups"

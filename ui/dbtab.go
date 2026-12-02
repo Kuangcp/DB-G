@@ -1,9 +1,16 @@
 package ui
 
 import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"time"
+
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
+	"db-g/engine"
 	"db-g/locales"
 )
 
@@ -20,6 +27,16 @@ type dbTab struct {
 	treeWidth float32            // 左侧键树的宽度（Split）
 	tabScroll ui.ScrollState     // 键子标签条的横向滚动
 	shownKey  string             // 上次已滚进可视区的活动键（避免每帧抢滚动）
+
+	// 新建键表单（内联在 DB 头部下方）。
+	newOpen   bool
+	newKey    string
+	newType   string
+	newField  string
+	newValue  string
+	newScore  string
+	newErr    string
+	newSaving bool
 }
 
 const (
@@ -138,10 +155,14 @@ func (a *root) dbTabPane(c *ui.Context, t *dbTab) {
 			ui.Text(c, t.db).Bold()
 			ui.Text(c, p.Name).FontSize(12).TextColor(th.TextMuted)
 			ui.Spacer(c)
+			if iconButtonPlain(c, iconPlus, locales.KeyCreate(), th.TextMuted).Clicked() {
+				a.keyCreateBegin(t)
+			}
 			if iconButtonPlain(c, iconRefresh, locales.KeyspaceRefresh(), th.TextMuted).Clicked() {
 				a.reloadKeyspace(p, t.db)
 			}
 		})
+		a.keyCreatePane(c, t, p)
 		if len(t.order) > 0 {
 			a.keyViewTabs(c, t)
 		}
@@ -224,4 +245,125 @@ func (a *root) tabPanelDBRow(c *ui.Context, t *dbTab, collapsed bool) ui.Element
 		}
 	})
 	return row
+}
+
+var redisKeyCreateTypes = []string{"string", "hash", "list", "set", "zset", "stream"}
+
+func (a *root) keyCreateBegin(t *dbTab) {
+	t.newOpen = true
+	t.newKey, t.newField, t.newValue, t.newErr = "", "", "", ""
+	t.newScore = "0"
+	t.newType = "string"
+}
+
+func (a *root) keyCreateSubmit(t *dbTab, p app.ConnProfile) {
+	if t.newSaving {
+		return
+	}
+	name := strings.TrimSpace(t.newKey)
+	if name == "" {
+		t.newErr = locales.KeyCreateNameEmpty()
+		return
+	}
+	create := engine.KeyCreate{Type: t.newType, Field: t.newField, Value: t.newValue}
+	switch t.newType {
+	case "hash", "stream", "zset":
+		if strings.TrimSpace(create.Field) == "" {
+			t.newErr = locales.KeyCreateFieldRequired()
+			return
+		}
+	}
+	if t.newType == "zset" {
+		score, err := strconv.ParseFloat(strings.TrimSpace(t.newScore), 64)
+		if err != nil {
+			t.newErr = locales.KeyCreateScoreInvalid()
+			return
+		}
+		create.Score = score
+	}
+	sess := a.sessionFor(t.connID)
+	creator, ok := sess.(engine.KeyCreator)
+	if !ok {
+		t.newErr = locales.KeyCreateUnsupported()
+		return
+	}
+	t.newErr = ""
+	t.newSaving = true
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		err = creator.CreateKey(ctx, t.db, name, create)
+	}, func() {
+		t.newSaving = false
+		if a.dbByID(t.id) != t {
+			return
+		}
+		if err != nil {
+			if errors.Is(err, engine.ErrKeyExists) {
+				t.newErr = locales.KeyCreateExists()
+			} else {
+				t.newErr = app.ErrorText(err)
+			}
+			return
+		}
+		t.newOpen = false
+		t.newKey, t.newField, t.newValue, t.newScore, t.newErr = "", "", "", "0", ""
+		a.reloadKeyspace(p, t.db)
+		a.openKeyTab(p, t.db, name)
+	})
+}
+
+func (a *root) keyCreatePane(c *ui.Context, t *dbTab, p app.ConnProfile) {
+	if !t.newOpen {
+		return
+	}
+	th := c.Theme()
+	ui.Column(c).Gap(4).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.TextInput(c, &t.newKey).Placeholder(locales.KeyCreateName()).Width(200)
+			sel := ui.SelectBase(c, &t.newType)
+			sel.Trigger.Gap(4).Padding(4, 8).Radius(th.Radius).Border(1, th.Border).
+				Tooltip(locales.KeyCreateType()).Children(func() {
+				ui.Text(c, keyTypeLabel(t.newType)).FontSize(12).SingleLine()
+				ui.Icon(c, iconChevronDown).FontSize(12).TextColor(th.TextMuted)
+			})
+			sel.Popup(func(panel ui.Element) {
+				panel.Padding(4).Radius(th.Radius).Background(th.Background).Border(1, th.Border).Width(160)
+				for _, typ := range redisKeyCreateTypes {
+					it := sel.Item(typ).Padding(6, 10).Radius(controlRadius(c))
+					if it.Highlighted() {
+						it.Background(th.Accent.Alpha(0.12))
+					}
+					it.Children(func() {
+						ui.Text(c, keyTypeLabel(typ)).SingleLine()
+					})
+				}
+			})
+			switch t.newType {
+			case "string", "list":
+				ui.TextInput(c, &t.newValue).Placeholder(locales.KeyCreateValue()).Fill()
+			case "set":
+				ui.TextInput(c, &t.newValue).Placeholder(locales.KeyCreateMember()).Fill()
+			case "hash", "stream":
+				ui.TextInput(c, &t.newField).Placeholder(locales.KeyCreateField()).Width(140)
+				ui.TextInput(c, &t.newValue).Placeholder(locales.KeyCreateValue()).Fill()
+			case "zset":
+				ui.TextInput(c, &t.newScore).Placeholder(locales.KeyCreateScore()).Width(80)
+				ui.TextInput(c, &t.newField).Placeholder(locales.KeyCreateMember()).Width(140)
+			}
+			if t.newSaving {
+				ui.Spinner(c)
+			}
+			if ui.PrimaryButton(c, locales.KeyCreateSubmit()).Clicked() {
+				a.keyCreateSubmit(t, p)
+			}
+			if ui.Button(c, locales.KeyCancel()).Clicked() {
+				t.newOpen, t.newErr = false, ""
+			}
+		})
+		if t.newErr != "" {
+			ui.Text(c, t.newErr).FontSize(11).TextColor(th.Danger).SingleLine().Tooltip(t.newErr)
+		}
+	})
 }

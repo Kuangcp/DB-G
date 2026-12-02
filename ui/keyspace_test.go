@@ -29,6 +29,15 @@ type fakeKeySession struct {
 	deleted []string
 	renamed [][2]string
 	editErr error
+
+	groups     []engine.StreamGroup
+	groupsErr  error
+	pending    engine.StreamPending
+	pendingErr error
+
+	createdKey string
+	created    []engine.KeyCreate
+	createErr  error
 }
 
 func (f *fakeKeySession) Open(context.Context) error { return nil }
@@ -50,6 +59,23 @@ func (f *fakeKeySession) ScanKeys(_ context.Context, _ string, cursor, match str
 }
 
 func (f *fakeKeySession) KeyCount(context.Context, string) (int64, error) { return f.count, nil }
+
+func (f *fakeKeySession) CreateKey(_ context.Context, _ string, key string, create engine.KeyCreate) error {
+	if f.createErr != nil {
+		return f.createErr
+	}
+	f.createdKey = key
+	f.created = append(f.created, create)
+	return nil
+}
+
+func (f *fakeKeySession) StreamGroups(context.Context, string, string) ([]engine.StreamGroup, error) {
+	return f.groups, f.groupsErr
+}
+
+func (f *fakeKeySession) StreamPending(context.Context, string, string, string) (engine.StreamPending, error) {
+	return f.pending, f.pendingErr
+}
 
 func (f *fakeKeySession) ReadKey(_ context.Context, _ string, key, cursor, after, before string, offset, limit int) (*engine.KeyValue, error) {
 	f.lastRead.key, f.lastRead.cursor, f.lastRead.after, f.lastRead.before = key, cursor, after, before
@@ -703,5 +729,85 @@ func TestListEditBatchUI(t *testing.T) {
 	if len(edit.Inserts) != 1 || edit.Inserts[0].Index != 2 ||
 		edit.Inserts[0].Value != "x" || edit.Inserts[0].After {
 		t.Fatalf("inserts = %+v", edit.Inserts)
+	}
+}
+
+func TestStreamGroupsPendingUI(t *testing.T) {
+	sess := &fakeKeySession{
+		values: []engine.KeyValue{{
+			Type: "stream", Columns: []string{"id", "field", "value"},
+			Rows: [][]any{{"1-1", "f", "v"}}, Total: 1, Done: true, Fingerprint: "fp",
+			StreamLastID: "1-1", StreamGroups: 1,
+		}},
+		groups: []engine.StreamGroup{{
+			Name: "g1", Consumers: 2, Pending: 2, LastDeliveredID: "1-1", Lag: 0,
+		}},
+		pending: engine.StreamPending{
+			Count: 2, MinID: "1-1", MaxID: "1-2",
+			Consumers: []engine.StreamPendingConsumer{{Name: "c1", Pending: 2}},
+		},
+	}
+	a, p := redisTestRoot(t, sess)
+	a.openKeyTab(p, "db0", "events")
+	tb := a.activeKeyTab()
+	tt := ui.NewTester(rootView(a), 1000, 700)
+	tt.Frame()
+	if !tt.HasText("g1") || !tt.HasText("消费者 2") || !tt.HasText("待处理 2") {
+		t.Fatalf("group row missing: %v", tt.Texts())
+	}
+	a.keyStreamLoadPending(tb, "g1")
+	tt.Frame()
+	if !tt.HasText("待处理 2 条（1-1 – 1-2）") || !tt.HasText("c1 · 2") {
+		t.Fatalf("pending detail missing: %v", tt.Texts())
+	}
+}
+
+func TestCreateKeyUI(t *testing.T) {
+	sess := &fakeKeySession{}
+	a, p := redisTestRoot(t, sess)
+	a.openDBTab(p, "db0")
+	tb := a.activeDBTab()
+	if tb == nil {
+		t.Fatal("db tab missing")
+	}
+	tt := ui.NewTester(rootView(a), 1000, 650)
+	a.keyCreateBegin(tb)
+	tt.Frame()
+	if !tt.HasText("创建") {
+		t.Fatalf("create form missing: %v", tt.Texts())
+	}
+
+	tb.newKey, tb.newType, tb.newField, tb.newValue = "h1", "hash", "f", "v"
+	a.keyCreateSubmit(tb, p)
+	if sess.createdKey != "h1" || len(sess.created) != 1 ||
+		sess.created[0].Type != "hash" || sess.created[0].Field != "f" || sess.created[0].Value != "v" {
+		t.Fatalf("created = %q %+v", sess.createdKey, sess.created)
+	}
+	if tb.newOpen {
+		t.Fatal("form should close after create")
+	}
+	if k := a.activeKeyTab(); k == nil || k.key != "h1" {
+		t.Fatalf("created key not opened: %+v", k)
+	}
+
+	a.keyCreateBegin(tb)
+	tb.newKey, tb.newType, tb.newField, tb.newScore = "z1", "zset", "m", "1.5"
+	a.keyCreateSubmit(tb, p)
+	if len(sess.created) != 2 || sess.created[1].Score != 1.5 {
+		t.Fatalf("zset create = %+v", sess.created)
+	}
+
+	a.keyCreateBegin(tb)
+	a.keyCreateSubmit(tb, p)
+	if tb.newErr != "键名不能为空" {
+		t.Fatalf("empty name err = %q", tb.newErr)
+	}
+
+	sess.createErr = engine.ErrKeyExists
+	a.keyCreateBegin(tb)
+	tb.newKey, tb.newType, tb.newValue = "dup", "string", "x"
+	a.keyCreateSubmit(tb, p)
+	if tb.newErr != "键已存在" {
+		t.Fatalf("exists err = %q", tb.newErr)
 	}
 }

@@ -123,3 +123,48 @@ type KeyScanner interface {
 	KeyCount(ctx context.Context, database string) (int64, error)
 	ReadKey(ctx context.Context, database, key, cursor, after, before string, offset, limit int) (*KeyValue, error)
 }
+
+// StreamGroup 是 XINFO GROUPS 的一行。
+type StreamGroup struct {
+	Name            string
+	Consumers       int64
+	Pending         int64
+	LastDeliveredID string
+	Lag             int64 // -1 表示服务端未提供
+}
+
+// StreamPendingConsumer 是 XPENDING 摘要里的一个消费者。
+type StreamPendingConsumer struct {
+	Name    string
+	Pending int64
+}
+
+// StreamPending 是 XPENDING 的摘要（不展开完整 PEL）。
+type StreamPending struct {
+	Count     int64
+	MinID     string
+	MaxID     string
+	Consumers []StreamPendingConsumer
+}
+
+// StreamInspector 是流键消费组/pending 的可选读取能力。
+type StreamInspector interface {
+	StreamGroups(ctx context.Context, database, key string) ([]StreamGroup, error)
+	StreamPending(ctx context.Context, database, key, group string) (StreamPending, error)
+}
+
+// ErrKeyExists 表示新建键时目标名称已被占用。
+var ErrKeyExists = errors.New("engine: key already exists")
+
+// KeyCreate 描述新建键的初始内容：集合类至少带一个初始元素。
+type KeyCreate struct {
+	Type  string  // string/hash/list/set/zset/stream
+	Field string  // hash field / stream field / zset member
+	Value string  // string/hash/list/set/stream 的值
+	Score float64 // zset 分数
+}
+
+// KeyCreator 是键值数据源的可选新建键能力。
+type KeyCreator interface {
+	CreateKey(ctx context.Context, database, key string, create KeyCreate) error
+}

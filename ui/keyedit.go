@@ -616,13 +616,11 @@ func (a *root) keyStreamDelete(t *keyTab, id string, force bool) {
 	})
 }
 
-// keyStreamTools 渲染追加条目表单与删除条目确认；只有 stream 且可写时才出现。
+// keyStreamTools 渲染追加/删除条目的写操作与消费组只读信息。
 func (a *root) keyStreamTools(c *ui.Context, t *keyTab) {
-	if !a.keyEditable(t) {
-		return
-	}
 	th := c.Theme()
-	if t.streamOpen {
+	mutable := a.keyEditable(t)
+	if mutable && t.streamOpen {
 		ui.Column(c).Gap(4).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, locales.KeyStreamID()).FontSize(12).TextColor(th.TextMuted)
@@ -651,7 +649,7 @@ func (a *root) keyStreamTools(c *ui.Context, t *keyTab) {
 			})
 		})
 	}
-	if t.streamDelID != "" {
+	if mutable && t.streamDelID != "" {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, locales.KeyStreamDeleteConfirm(t.streamDelID)).TextColor(th.Danger)
 			if ui.Button(c, locales.KeyDeleteConfirmAction()).TextColor(th.Danger).Clicked() {
@@ -659,6 +657,155 @@ func (a *root) keyStreamTools(c *ui.Context, t *keyTab) {
 			}
 			if ui.Button(c, locales.KeyCancel()).Clicked() {
 				t.streamDelID = ""
+			}
+		})
+	}
+	a.keyStreamGroupsSection(c, t)
+}
+
+func (a *root) keyStreamLoadGroups(t *keyTab) {
+	sess := a.sessionFor(t.connID)
+	inspector, ok := sess.(engine.StreamInspector)
+	if !ok {
+		return
+	}
+	t.groupsLoading = true
+	t.groupsSeq++
+	seq := t.groupsSeq
+	var groups []engine.StreamGroup
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		groups, err = inspector.StreamGroups(ctx, t.db, t.key)
+	}, func() {
+		if !a.keyAlive(t) || seq != t.groupsSeq {
+			return
+		}
+		t.groupsLoading = false
+		if err != nil {
+			t.groupsErr = app.ErrorText(err)
+			return
+		}
+		t.groups, t.groupsLoaded, t.groupsErr = groups, true, ""
+	})
+}
+
+func (a *root) keyStreamEnsureGroups(t *keyTab) {
+	if t.groupsLoaded || t.groupsLoading || t.groupsErr != "" {
+		return
+	}
+	a.keyStreamLoadGroups(t)
+}
+
+func (a *root) keyStreamReloadGroups(t *keyTab) {
+	t.groupsLoaded, t.groupsLoading, t.groupsErr = false, false, ""
+	t.groups = nil
+	t.pendingGroup, t.pending, t.pendingErr, t.pendingLoading = "", nil, "", false
+	t.groupsSeq++
+	t.pendingSeq++
+	a.keyStreamLoadGroups(t)
+}
+
+func (a *root) keyStreamLoadPending(t *keyTab, group string) {
+	sess := a.sessionFor(t.connID)
+	inspector, ok := sess.(engine.StreamInspector)
+	if !ok {
+		return
+	}
+	t.pendingGroup = group
+	t.pending, t.pendingErr = nil, ""
+	t.pendingLoading = true
+	t.pendingSeq++
+	seq := t.pendingSeq
+	var pending engine.StreamPending
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		pending, err = inspector.StreamPending(ctx, t.db, t.key, group)
+	}, func() {
+		if !a.keyAlive(t) || seq != t.pendingSeq || t.pendingGroup != group {
+			return
+		}
+		t.pendingLoading = false
+		if err != nil {
+			t.pendingErr = app.ErrorText(err)
+			return
+		}
+		t.pending = &pending
+	})
+}
+
+// keyStreamGroupsSection 渲染消费组列表与选中组的 pending 摘要（只读）。
+func (a *root) keyStreamGroupsSection(c *ui.Context, t *keyTab) {
+	if t.value == nil || t.value.Type != "stream" {
+		return
+	}
+	a.keyStreamEnsureGroups(t)
+	th := c.Theme()
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, locales.KeyStreamGroupsTitle()).Bold().FontSize(12)
+		if t.groupsLoading {
+			ui.Spinner(c)
+		}
+		if t.groupsLoaded {
+			ui.Text(c, strconv.Itoa(len(t.groups))).FontSize(11).TextColor(th.TextMuted)
+		}
+		if iconButtonPlain(c, iconRefresh, locales.KeyspaceRefresh(), th.TextMuted).Clicked() {
+			a.keyStreamReloadGroups(t)
+		}
+	})
+	if t.groupsErr != "" {
+		ui.Text(c, t.groupsErr).TextColor(th.Danger).FontSize(11.5).SingleLine().Tooltip(t.groupsErr)
+	} else if t.groupsLoaded && len(t.groups) == 0 {
+		ui.Text(c, locales.KeyStreamGroupsEmpty()).FontSize(11.5).TextColor(th.TextMuted)
+	}
+	for _, g := range t.groups {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, g.Name).Bold().FontSize(11.5)
+			ui.Text(c, locales.KeyStreamGroupConsumers()+" "+strconv.FormatInt(g.Consumers, 10)).FontSize(11).TextColor(th.TextMuted)
+			ui.Text(c, locales.KeyStreamGroupPending()+" "+strconv.FormatInt(g.Pending, 10)).FontSize(11).TextColor(th.TextMuted)
+			if g.LastDeliveredID != "" {
+				ui.Text(c, locales.KeyStreamLastID()+" "+g.LastDeliveredID).FontSize(11).TextColor(th.TextMuted)
+			}
+			if g.Lag >= 0 {
+				ui.Text(c, locales.KeyStreamGroupLag()+" "+strconv.FormatInt(g.Lag, 10)).FontSize(11).TextColor(th.TextMuted)
+			}
+			ui.Spacer(c)
+			if ui.Button(c, locales.KeyStreamPendingTitle()).Clicked() {
+				if t.pendingGroup == g.Name {
+					t.pendingGroup, t.pending, t.pendingErr, t.pendingLoading = "", nil, "", false
+				} else {
+					a.keyStreamLoadPending(t, g.Name)
+				}
+			}
+		})
+		if t.pendingGroup != g.Name {
+			continue
+		}
+		ui.Column(c).Gap(2).PaddingStart(12).Children(func() {
+			switch {
+			case t.pendingLoading:
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Spinner(c)
+					ui.Text(c, locales.TreeLoadingMeta()).FontSize(11).TextColor(th.TextMuted)
+				})
+			case t.pendingErr != "":
+				ui.Text(c, t.pendingErr).FontSize(11).TextColor(th.Danger).SingleLine().Tooltip(t.pendingErr)
+			case t.pending != nil:
+				if t.pending.Count == 0 {
+					ui.Text(c, locales.KeyStreamPendingEmpty()).FontSize(11).TextColor(th.TextMuted)
+					return
+				}
+				ui.Text(c, locales.KeyStreamPendingRange(int(t.pending.Count), t.pending.MinID, t.pending.MaxID)).
+					FontSize(11).TextColor(th.TextMuted)
+				if len(t.pending.Consumers) > 0 {
+					ui.Text(c, locales.KeyStreamPendingConsumers()).FontSize(11).TextColor(th.TextMuted)
+					for _, pc := range t.pending.Consumers {
+						ui.Text(c, pc.Name+" · "+strconv.FormatInt(pc.Pending, 10)).FontSize(11).TextColor(th.TextMuted)
+					}
+				}
 			}
 		})
 	}

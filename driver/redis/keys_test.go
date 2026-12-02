@@ -185,3 +185,33 @@ func TestReadStreamBackward(t *testing.T) {
 		t.Fatalf("xlen = %v", got)
 	}
 }
+
+func TestStreamGroupsAndPending(t *testing.T) {
+	s := testSession(t)
+	ctx := context.Background()
+	run(t, s, "XADD st * f v")
+	run(t, s, "XGROUP CREATE st g 0")
+	run(t, s, "XREADGROUP GROUP g c COUNT 1 STREAMS st >")
+
+	groups, err := s.StreamGroups(ctx, "db0", "st")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(groups) != 1 || groups[0].Name != "g" || groups[0].Pending != 1 || groups[0].Consumers != 1 {
+		t.Fatalf("groups = %+v", groups)
+	}
+	if groups[0].LastDeliveredID == "" {
+		t.Fatalf("last delivered id missing: %+v", groups[0])
+	}
+
+	p, err := s.StreamPending(ctx, "db0", "st", "g")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Count != 1 || p.MinID == "" || p.MaxID == "" {
+		t.Fatalf("pending = %+v", p)
+	}
+	if len(p.Consumers) != 1 || p.Consumers[0].Name != "c" || p.Consumers[0].Pending != 1 {
+		t.Fatalf("pending consumers = %+v", p.Consumers)
+	}
+}

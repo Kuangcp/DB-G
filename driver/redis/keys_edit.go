@@ -472,3 +472,44 @@ func (s *session) RenameKey(ctx context.Context, database, key, newKey, expect s
 		return tx.Rename(ctx, key, newKey).Err()
 	}, key)
 }
+
+// CreateKey 原子地新建一个键；已存在返回 engine.ErrKeyExists。
+func (s *session) CreateKey(ctx context.Context, database, key string, create engine.KeyCreate) error {
+	client, _, err := s.dbClient(database)
+	if err != nil {
+		return err
+	}
+	const guard = `if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end `
+	var script string
+	var args []any
+	switch create.Type {
+	case "string":
+		script = guard + `redis.call('SET', KEYS[1], ARGV[1]); return 1`
+		args = []any{create.Value}
+	case "hash":
+		script = guard + `redis.call('HSET', KEYS[1], ARGV[1], ARGV[2]); return 1`
+		args = []any{create.Field, create.Value}
+	case "list":
+		script = guard + `redis.call('RPUSH', KEYS[1], ARGV[1]); return 1`
+		args = []any{create.Value}
+	case "set":
+		script = guard + `redis.call('SADD', KEYS[1], ARGV[1]); return 1`
+		args = []any{create.Value}
+	case "zset":
+		script = guard + `redis.call('ZADD', KEYS[1], ARGV[1], ARGV[2]); return 1`
+		args = []any{strconv.FormatFloat(create.Score, 'g', -1, 64), create.Field}
+	case "stream":
+		script = guard + `redis.call('XADD', KEYS[1], '*', ARGV[1], ARGV[2]); return 1`
+		args = []any{create.Field, create.Value}
+	default:
+		return fmt.Errorf("redis: cannot create key of type %q", create.Type)
+	}
+	n, err := client.Eval(ctx, script, []string{key}, args...).Int()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return engine.ErrKeyExists
+	}
+	return nil
+}

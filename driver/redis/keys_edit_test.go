@@ -352,3 +352,36 @@ func TestEditListApplyBatch(t *testing.T) {
 		t.Fatal("out-of-range batch insert must fail")
 	}
 }
+
+func TestCreateKey(t *testing.T) {
+	s := testSession(t)
+	ctx := context.Background()
+	cases := []struct {
+		key    string
+		create engine.KeyCreate
+		typ    string
+	}{
+		{"s", engine.KeyCreate{Type: "string", Value: "v"}, "string"},
+		{"h", engine.KeyCreate{Type: "hash", Field: "f", Value: "v"}, "hash"},
+		{"l", engine.KeyCreate{Type: "list", Value: "v"}, "list"},
+		{"set", engine.KeyCreate{Type: "set", Value: "m"}, "set"},
+		{"z", engine.KeyCreate{Type: "zset", Field: "m", Score: 1.5}, "zset"},
+		{"st", engine.KeyCreate{Type: "stream", Field: "f", Value: "v"}, "stream"},
+	}
+	for _, tc := range cases {
+		if err := s.CreateKey(ctx, "db0", tc.key, tc.create); err != nil {
+			t.Fatalf("create %s: %v", tc.key, err)
+		}
+		kv := readKey(t, s, tc.key)
+		if kv.Type != tc.typ || len(kv.Rows) != 1 {
+			t.Fatalf("created %s = %+v", tc.key, kv)
+		}
+	}
+
+	if err := s.CreateKey(ctx, "db0", "s", engine.KeyCreate{Type: "string", Value: "x"}); !errors.Is(err, engine.ErrKeyExists) {
+		t.Fatalf("duplicate create = %v", err)
+	}
+	if got := s.client().Get(ctx, "s").Val(); got != "v" {
+		t.Fatalf("existing key overwritten: %q", got)
+	}
+}

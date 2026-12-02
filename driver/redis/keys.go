@@ -467,3 +467,48 @@ func decodeScanToken(token, fp string, nodes int) (int, uint64, bool) {
 	}
 	return idx, cur, false
 }
+
+// StreamGroups 返回流的消费组概要（XINFO GROUPS）。
+func (s *session) StreamGroups(ctx context.Context, database, key string) ([]engine.StreamGroup, error) {
+	client, _, err := s.dbClient(database)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := client.XInfoGroups(ctx, key).Result()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]engine.StreamGroup, 0, len(rows))
+	for _, g := range rows {
+		out = append(out, engine.StreamGroup{
+			Name:            g.Name,
+			Consumers:       g.Consumers,
+			Pending:         g.Pending,
+			LastDeliveredID: g.LastDeliveredID,
+			Lag:             g.Lag,
+		})
+	}
+	return out, nil
+}
+
+// StreamPending 返回消费组的 pending 摘要（XPENDING，不展开完整 PEL）。
+func (s *session) StreamPending(ctx context.Context, database, key, group string) (engine.StreamPending, error) {
+	client, _, err := s.dbClient(database)
+	if err != nil {
+		return engine.StreamPending{}, err
+	}
+	p, err := client.XPending(ctx, key, group).Result()
+	if err != nil {
+		return engine.StreamPending{}, err
+	}
+	out := engine.StreamPending{Count: p.Count, MinID: p.Lower, MaxID: p.Higher}
+	names := make([]string, 0, len(p.Consumers))
+	for name := range p.Consumers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		out.Consumers = append(out.Consumers, engine.StreamPendingConsumer{Name: name, Pending: p.Consumers[name]})
+	}
+	return out, nil
+}
