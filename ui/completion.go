@@ -57,7 +57,7 @@ func sqlLexAt(text string, offset int, kind string) (inComment, inString bool) {
 	if offset > len(text) {
 		offset = len(text)
 	}
-	hashComments := kind == "mysql"
+	hashComments := sql.NormalizeKind(kind) == "mysql"
 	for i := 0; i < offset; {
 		switch {
 		case text[i] == '-' && i+1 < len(text) && text[i+1] == '-':

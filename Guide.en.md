@@ -35,7 +35,10 @@ feature area. For the short overview see [README.en.md](README.en.md); for plans
 |---|---|---|---|---|
 | SQLite | Local file | Writable; results editable | — | `EXPLAIN QUERY PLAN` |
 | MySQL | TCP | Writable; results editable | Switch database | JSON / TREE |
+| MariaDB | TCP (MySQL driver) | Writable; results editable | Switch database | JSON |
+| TiDB | TCP (MySQL driver, default 4000) | Writable; results editable | Switch database | Row tree / TiDB row format |
 | PostgreSQL | pgx | Writable; results editable | Switch “database.schema” | JSON |
+| TimescaleDB / Neon / Supabase | pgx (hosted PostgreSQL; enable TLS as required by the provider) | Writable; results editable | Switch “database.schema” | JSON |
 | ClickHouse | native / HTTP / HTTPS | Read-only | Switch database | JSON |
 | rqlite | HTTP API | SQL writable; result editing off | — | SQLite dialect |
 
@@ -45,16 +48,19 @@ Shared capabilities:
 - Every data source supports object DDL viewing and table statistics: estimated row/column counts,
   data and index size, plus the SQL that was actually run. The exact `COUNT(*)` is provided only as a
   commented statement, never executed automatically; the SQL is collapsed by default and copyable.
-- Index lists: MySQL / PostgreSQL / SQLite / rqlite; ClickHouse returns an empty list.
-- Foreign keys: SQLite / MySQL / PostgreSQL / rqlite implement foreign-key lookup, used only for one-hop
-  expansion in AI retrieval, never on the completion or object-tree hot path; ClickHouse has none.
-- MySQL can lazily load objects and columns per database even without a default database.
-  PostgreSQL / MySQL / ClickHouse can switch schema/database from the top bar (MySQL/CK show the
-  database name, PG shows “database.schema”); completion, DDL and unqualified table queries follow the
-  current schema.
+- Index lists: MySQL family (including MariaDB / TiDB), PostgreSQL family (including TimescaleDB /
+  Neon / Supabase), SQLite and rqlite; ClickHouse returns an empty list.
+- Foreign keys: SQLite, the MySQL family, the PostgreSQL family and rqlite implement foreign-key
+  lookup, used only for one-hop expansion in AI retrieval, never on the completion or object-tree
+  hot path; ClickHouse and TiDB have none.
+- The MySQL family can lazily load objects and columns per database even without a default database.
+  The PostgreSQL family, the MySQL family and ClickHouse can switch schema/database from the top bar
+  (MySQL/CK show the database name, PG shows “database.schema”); completion, DDL and unqualified table
+  queries follow the current schema.
 - Transport encryption: every data source except local SQLite can enable SSL/TLS, specify a custom CA
   (PEM), and choose whether to skip certificate verification (self-signed debugging only). ClickHouse
-  HTTPS implies TLS.
+  HTTPS implies TLS. Hosted services such as Neon / Supabase / Timescale Cloud need the provider's
+  `sslmode` in the connection parameters (for example `sslmode=require`).
 - rqlite accepts a read-consistency level and server timeout in its connection parameters.
 
 ### 1.2 Connection management
@@ -310,10 +316,10 @@ version (read asynchronously after connecting), data-source tags, and the last r
 
 - The top-bar “Execution plan” action `EXPLAIN`s the current statement/selection and shows a unified plan
   tree; nodes are colored by cost and show estimated rows, actual time/rows/loops, and PostgreSQL BUFFERS.
-- Supports SQLite `EXPLAIN QUERY PLAN`, PostgreSQL JSON, MySQL JSON/TREE and ClickHouse JSON; parsing
-  failures fall back to the raw result.
-- ANALYZE asks every time and is limited to SELECT/WITH; only PostgreSQL / MySQL show “ANALYZE rerun”
-  (SQLite / ClickHouse / rqlite do not).
+- Supports SQLite `EXPLAIN QUERY PLAN`, PostgreSQL-family JSON, MySQL JSON/TREE, MariaDB JSON,
+  TiDB row trees and ClickHouse JSON; parsing failures fall back to the raw result.
+- ANALYZE asks every time and is limited to SELECT/WITH; the PostgreSQL family / MySQL / MariaDB / TiDB
+  show “ANALYZE rerun” (SQLite / ClickHouse / rqlite do not).
 - The plan tree can be sent to AI for diagnosis.
 
 ## 8. AI assistant

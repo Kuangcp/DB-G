@@ -23,21 +23,30 @@ import (
 const maxCellBytes = 1 << 20
 
 func init() {
-	engine.Register("postgres", engine.DriverMeta{
-		Order: 30, Label: "PostgreSQL", DefaultPort: 5432,
-		QuoteIdent: engine.QuoteIdentFunc("postgres"),
-		Monitor:    true,
-		ObjectTypes: []engine.ObjectType{
-			{Kind: engine.ObjectTable, DDL: true},
-			{Kind: engine.ObjectView, DDL: true},
-			{Kind: engine.ObjectIndex},
-			{Kind: engine.ObjectTrigger, DDL: true},
-			{Kind: engine.ObjectFunction, DDL: true},
-			{Kind: engine.ObjectProcedure, DDL: true},
-			{Kind: engine.ObjectSequence, DDL: true},
-			{Kind: engine.ObjectMaterializedView, DDL: true},
-		},
-	}, openSession)
+	engine.Register("postgres", pgDriverMeta("postgres", 30, "PostgreSQL"), openSession)
+}
+
+// pgObjectTypes 是 PostgreSQL 协议族的对象树类型；TimescaleDB / Neon / Supabase 相同。
+var pgObjectTypes = []engine.ObjectType{
+	{Kind: engine.ObjectTable, DDL: true},
+	{Kind: engine.ObjectView, DDL: true},
+	{Kind: engine.ObjectIndex},
+	{Kind: engine.ObjectTrigger, DDL: true},
+	{Kind: engine.ObjectFunction, DDL: true},
+	{Kind: engine.ObjectProcedure, DDL: true},
+	{Kind: engine.ObjectSequence, DDL: true},
+	{Kind: engine.ObjectMaterializedView, DDL: true},
+}
+
+// pgDriverMeta 构造 PostgreSQL 协议族的元数据；托管 PG 服务只是连接参数不同，
+// 会话实现完全复用，所以这里只换产品名、顺序与默认端口。
+func pgDriverMeta(kind string, order int, label string) engine.DriverMeta {
+	return engine.DriverMeta{
+		Order: order, Label: label, DefaultPort: 5432,
+		QuoteIdent:  engine.QuoteIdentFunc(kind),
+		Monitor:     true,
+		ObjectTypes: pgObjectTypes,
+	}
 }
 
 type session struct {

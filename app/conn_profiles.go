@@ -23,7 +23,7 @@ func validateProfile(p ConnProfile) error {
 		if fi.IsDir() {
 			return errors.New(locales.AppConnPathIsDir())
 		}
-	case "mysql", "postgres", "clickhouse", "rqlite", "redis":
+	case "mysql", "mariadb", "tidb", "postgres", "timescaledb", "neon", "supabase", "clickhouse", "rqlite", "redis":
 		if p.Host == "" {
 			return errors.New(locales.AppConnHostEmpty())
 		}

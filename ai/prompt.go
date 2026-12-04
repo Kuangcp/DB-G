@@ -203,8 +203,18 @@ func dialectName(kind string) string {
 	switch kind {
 	case "mysql":
 		return "MySQL"
+	case "mariadb":
+		return "MariaDB (MySQL compatible)"
+	case "tidb":
+		return "TiDB (MySQL compatible)"
 	case "postgres":
 		return "PostgreSQL"
+	case "timescaledb":
+		return "TimescaleDB (PostgreSQL compatible)"
+	case "neon":
+		return "Neon (PostgreSQL compatible)"
+	case "supabase":
+		return "Supabase (PostgreSQL compatible)"
 	case "clickhouse":
 		return "ClickHouse"
 	case "sqlite":
@@ -407,7 +417,8 @@ func ExtractSQL(markdown string) (string, bool) {
 		}
 		sql := strings.TrimSpace(body[:end])
 		switch strings.ToLower(lang) {
-		case "", "sql", "mysql", "postgres", "postgresql", "clickhouse", "sqlite":
+		case "", "sql", "mysql", "mariadb", "tidb", "postgres", "postgresql",
+			"timescaledb", "neon", "supabase", "clickhouse", "sqlite", "rqlite":
 			if sql != "" {
 				return sql, true
 			}

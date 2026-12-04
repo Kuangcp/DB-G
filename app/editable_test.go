@@ -195,4 +195,14 @@ func TestBuildOpsPostgresPlaceholders(t *testing.T) {
 	if preview[0] != `UPDATE "users" SET "name" = 'b' WHERE "id" = 1` {
 		t.Fatalf("preview: %q", preview[0])
 	}
+	for _, kind := range []string{"postgres", "timescaledb", "neon", "supabase"} {
+		if got := Placeholder(kind, 2); got != "$2" {
+			t.Errorf("Placeholder(%q) = %q, want $2", kind, got)
+		}
+	}
+	for _, kind := range []string{"mysql", "mariadb", "tidb", "sqlite", "rqlite", "clickhouse"} {
+		if got := Placeholder(kind, 2); got != "?" {
+			t.Errorf("Placeholder(%q) = %q, want ?", kind, got)
+		}
+	}
 }

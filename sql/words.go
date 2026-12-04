@@ -146,10 +146,17 @@ func Words() []Word {
 	return baseWords
 }
 
-// NormalizeKind 把同方言的数据源归一：rqlite 的 SQL 方言就是 SQLite。
+// NormalizeKind 把同方言的数据源归一：MySQL 协议上的 MariaDB / TiDB 用 MySQL 方言，
+// PostgreSQL 协议上的 TimescaleDB / Neon / Supabase 用 PostgreSQL 方言，
+// rqlite 的 SQL 方言就是 SQLite。映射与 engine.Family 保持一致。
 func NormalizeKind(kind string) string {
-	if kind == "rqlite" {
+	switch kind {
+	case "rqlite":
 		return "sqlite"
+	case "mariadb", "tidb":
+		return "mysql"
+	case "timescaledb", "neon", "supabase":
+		return "postgres"
 	}
 	return kind
 }

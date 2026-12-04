@@ -16,25 +16,25 @@ func schemaLabel(kind, database, schema string) string {
 	if schema == "" {
 		return locales.SchemaDefault()
 	}
-	if kind == "postgres" && database != "" {
+	if engine.Family(kind) == "postgres" && database != "" {
 		return database + "." + schema
 	}
 	return schema
 }
 
-// defaultSchemaFor 选默认 schema：连接里填的库优先，PG 优先 public，否则第一项。
+// defaultSchemaFor 选默认 schema：连接里填的库优先，PG 族优先 public，否则第一项。
 func defaultSchemaFor(p app.ConnProfile, schemas []string) string {
 	if len(schemas) == 0 {
 		return ""
 	}
-	if p.Kind != "postgres" && p.Database != "" {
+	if engine.Family(p.Kind) != "postgres" && p.Database != "" {
 		for _, s := range schemas {
 			if s == p.Database {
 				return s
 			}
 		}
 	}
-	if p.Kind == "postgres" {
+	if engine.Family(p.Kind) == "postgres" {
 		for _, s := range schemas {
 			if s == "public" {
 				return s

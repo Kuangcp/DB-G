@@ -256,9 +256,19 @@ func firstNonEmpty(values ...string) string {
 func dataGripKind(driverRef, raw string) string {
 	d := strings.ToLower(strings.TrimSpace(driverRef))
 	switch {
+	case strings.Contains(d, "timescale"):
+		return "timescaledb"
+	case strings.Contains(d, "supabase"):
+		return "supabase"
+	case strings.Contains(d, "neon"):
+		return "neon"
 	case strings.Contains(d, "postgres"):
 		return "postgres"
-	case strings.Contains(d, "mysql"), strings.Contains(d, "mariadb"):
+	case strings.Contains(d, "mariadb"):
+		return "mariadb"
+	case strings.Contains(d, "tidb"):
+		return "tidb"
+	case strings.Contains(d, "mysql"):
 		return "mysql"
 	case strings.Contains(d, "clickhouse"):
 		return "clickhouse"
@@ -269,8 +279,18 @@ func dataGripKind(driverRef, raw string) string {
 	switch {
 	case strings.HasPrefix(low, "jdbc:postgresql:"):
 		return "postgres"
-	case strings.HasPrefix(low, "jdbc:mysql:"), strings.HasPrefix(low, "jdbc:mariadb:"):
+	case strings.HasPrefix(low, "jdbc:mariadb:"):
+		return "mariadb"
+	case strings.HasPrefix(low, "jdbc:mysql:"):
 		return "mysql"
+	case strings.HasPrefix(low, "jdbc:tidb:"):
+		return "tidb"
+	case strings.HasPrefix(low, "jdbc:timescaledb:"), strings.HasPrefix(low, "jdbc:timescale:"):
+		return "timescaledb"
+	case strings.HasPrefix(low, "jdbc:neon:"):
+		return "neon"
+	case strings.HasPrefix(low, "jdbc:supabase:"):
+		return "supabase"
 	case strings.HasPrefix(low, "jdbc:clickhouse:"):
 		return "clickhouse"
 	case strings.HasPrefix(low, "jdbc:sqlite:"):
@@ -323,12 +343,32 @@ func parseJDBCURL(raw, kind string) (host string, port int, db, params string, e
 	return host, port, db, params, nil
 }
 
+// jdbcFamily 把产品别名归一到 JDBC 参数/端口的基类型：
+// MariaDB/TiDB 用 MySQL 的参数集，托管 PG 用 PostgreSQL 的参数集。
+func jdbcFamily(kind string) string {
+	switch kind {
+	case "mariadb", "tidb":
+		return "mysql"
+	case "timescaledb", "neon", "supabase":
+		return "postgres"
+	}
+	return kind
+}
+
 func jdbcDefaultPort(kind, protocol string) int {
 	switch kind {
+	case "tidb":
+		return 4000
+	case "mariadb":
+		return 3306
+	}
+	switch jdbcFamily(kind) {
 	case "postgres":
 		return 5432
 	case "mysql":
 		return 3306
+	}
+	switch kind {
 	case "clickhouse":
 		switch protocol {
 		case "native":
@@ -394,7 +434,7 @@ var jdbcParamWhitelist = map[string]map[string]bool{
 
 // jdbcParams 只保留驱动认识的参数，用 db-g 的 key=value 格式串起来。
 func jdbcParams(kind string, q url.Values) string {
-	allowed := jdbcParamWhitelist[kind]
+	allowed := jdbcParamWhitelist[jdbcFamily(kind)]
 	if len(allowed) == 0 || len(q) == 0 {
 		return ""
 	}

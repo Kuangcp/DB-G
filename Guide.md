@@ -34,7 +34,10 @@
 |---|---|---|---|---|
 | SQLite | 本地文件 | 可写；结果可编辑 | — | `EXPLAIN QUERY PLAN` |
 | MySQL | TCP | 可写；结果可编辑 | 切换库 | JSON / TREE |
+| MariaDB | TCP（复用 MySQL 驱动） | 可写；结果可编辑 | 切换库 | JSON |
+| TiDB | TCP（复用 MySQL 驱动，默认 4000） | 可写；结果可编辑 | 切换库 | 行式树 / TiDB 行格式 |
 | PostgreSQL | pgx | 可写；结果可编辑 | 切换「库.schema」 | JSON |
+| TimescaleDB / Neon / Supabase | pgx（托管 PostgreSQL，需按服务商开启 TLS） | 可写；结果可编辑 | 切换「库.schema」 | JSON |
 | ClickHouse | native / HTTP / HTTPS | 只读 | 切换库 | JSON |
 | rqlite | HTTP API | SQL 可写；结果编辑关闭 | — | SQLite 方言 |
 | Redis | TCP（单机 / Cluster / Sentinel） | 命令控制台可写；键编辑器下一阶段 | 切换 DB 0–15（Cluster 仅 db0） | — |
@@ -44,14 +47,15 @@
 - 连接、执行、对象树、列目录（含主键）、补全与结果导出。
 - 全部数据源支持对象 DDL 查看与表统计：估算行数/列数/数据与索引占用，附实际执行的 SQL；
   精确 `COUNT(*)` 只作为注释语句提供、不自动执行，SQL 默认折叠、可复制。
-- 索引列表：MySQL / PostgreSQL / SQLite / rqlite 可用；ClickHouse 返回空。
-- 外键：SQLite / MySQL / PostgreSQL / rqlite 实现了外键查询，只用于 AI 检索的一跳扩展，
-  不进入补全或对象树热路径；ClickHouse 无外键。
-- MySQL 不填默认库也能按库惰性加载对象与列目录；PostgreSQL / MySQL / ClickHouse
+- 索引列表：MySQL 族（含 MariaDB / TiDB）/ PostgreSQL 族（含 TimescaleDB / Neon / Supabase）/ SQLite / rqlite 可用；ClickHouse 返回空。
+- 外键：SQLite / MySQL 族 / PostgreSQL 族 / rqlite 实现了外键查询，只用于 AI 检索的一跳扩展，
+  不进入补全或对象树热路径；ClickHouse、TiDB 无外键。
+- MySQL 族不填默认库也能按库惰性加载对象与列目录；PostgreSQL 族 / MySQL 族 / ClickHouse
   顶栏可切换 schema/库（MySQL/CK 显示库名，PG 显示「库.schema」），切换后补全、DDL
   与裸表名查询跟随当前 schema。
 - 传输层加密：除本地 SQLite 外，所有数据源都可启用 SSL/TLS、指定自定义 CA（PEM）并选择
-  是否跳过证书校验（仅自签调试）；ClickHouse 的 HTTPS 协议隐含启用。
+  是否跳过证书校验（仅自签调试）；ClickHouse 的 HTTPS 协议隐含启用。Neon / Supabase /
+  Timescale Cloud 等托管服务需要在连接参数里放服务商要求的 `sslmode`（如 `sslmode=require`）。
 - rqlite 可配置读一致性 level 与服务端 timeout（连接参数）。
 - Redis 使用**命令控制台**：一行一条命令，支持引号/反斜杠转义、`#` 注释与 `\` 续行；
   工具栏历史图标打开右侧**命令历史面板**：最近 100 条按数据源隔离，可关键字过滤、插入光标或复制；
@@ -331,9 +335,9 @@
 
 - 顶栏「执行计划」按当前语句/选区跑 `EXPLAIN`，结果区展示统一计划树；节点按代价着色，
   显示估算 rows、actual time/rows/loops，PostgreSQL 额外显示 BUFFERS。
-- 支持 SQLite `EXPLAIN QUERY PLAN`、PostgreSQL JSON、MySQL JSON/TREE、ClickHouse JSON；
-  解析失败回退原始结果。
-- ANALYZE 每次确认且只允许 SELECT/WITH；只有 PostgreSQL / MySQL 显示「ANALYZE 重跑」
+- 支持 SQLite `EXPLAIN QUERY PLAN`、PostgreSQL 族 JSON、MySQL JSON/TREE、MariaDB JSON、
+  TiDB 行式树与 ClickHouse JSON；解析失败回退原始结果。
+- ANALYZE 每次确认且只允许 SELECT/WITH；PostgreSQL 族 / MySQL / MariaDB / TiDB 显示「ANALYZE 重跑」
   （SQLite / ClickHouse / rqlite 无此能力）。
 - 计划树可一键交给 AI 做诊断。
 

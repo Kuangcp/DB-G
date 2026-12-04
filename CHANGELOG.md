@@ -2,6 +2,15 @@
 
 本文件每个 `## <版本号>` 小节会被 `mygo build` 用作更新说明；发布标签必须在这里有对应小节。
 
+## Unreleased
+
+### 新增
+
+- MariaDB、TiDB 数据源（复用 MySQL 驱动），TimescaleDB、Neon、Supabase（复用 PostgreSQL 驱动）；
+  各自有品牌图标与默认端口（TiDB 4000，其余同基类型），导入 DataGrip/DBeaver 时按驱动名识别。
+- MariaDB 执行计划走 `EXPLAIN FORMAT=JSON` / `ANALYZE FORMAT=JSON`，TiDB 支持行式执行计划树；
+  MySQL 协议族的标识符引用、字符串转义、词法与补全按 `engine.Family` 统一。
+
 ## 1.0.6
 
 ### 新增

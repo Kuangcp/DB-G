@@ -15,13 +15,13 @@ A database client built with Go + [mygo](https://github.com/egoist/mygo), modele
 
 ## Why DB-G
 
-**One executable, five data sources, keyboard all the way.**
+**One executable, five protocols, eleven data sources, keyboard all the way.**
 
 DB-G is a local-first desktop database client: no runtime to install, no cloud, no data collection. Double-click and you get a complete SQL workbench — connecting, querying, editing, and exporting all happen on your machine.
 
 - **Ready out of the box**: one self-contained executable each for Windows and Linux; no Java, no Electron, no WebView runtime. The UI is drawn natively and starts instantly.
 - **Open SQL from the command line**: `db-g -o /path/to/aa.sql` (repeatable `-o`) is equivalent to dropping the file into the window. If an instance is already running, local IPC hands the file over and focuses the existing window instead of opening another; `db-g -version` prints the version.
-- **Five data sources in one window**: SQLite, MySQL, PostgreSQL, ClickHouse and rqlite (SQLite over HTTP) share the same object tree, completion, result grid and export flow, so you don't have to juggle multiple clients.
+- **Eleven data sources in one window**: SQLite, rqlite (SQLite over HTTP), MySQL, MariaDB and TiDB (MySQL protocol), PostgreSQL, TimescaleDB, Neon and Supabase (PostgreSQL protocol), ClickHouse and Redis (command console) share the same object tree, completion, result grid and export flow, so you don't have to juggle multiple clients.
 - **Connections on demand**: click the top-bar connection switch or a sidebar data source to connect/disconnect. After disconnecting the dot turns grey and loaded trees stay; click again to reconnect and expand.
 - **Designed for the keyboard**: `Ctrl+Enter` to run, `Ctrl+Tab` for the most recent console, `Ctrl+Q` or `Ctrl`+click a table name for DDL, `Ctrl+F` to find, `Ctrl+P` for the command palette (actions, consoles and SQL inside consoles). Every shortcut can be rebound.
 - **Large catalogs stay smooth**: objects load page by page with a 24-hour disk cache; even tens of thousands of objects only query the page you need.
@@ -70,13 +70,13 @@ development builds (`make run` / `make install`, without the `releaseBuild` mark
 
 | Area | Core capabilities |
 |---|---|
-| Data sources and connections | SQLite, MySQL, PostgreSQL, ClickHouse and rqlite; profiles and folders, TLS, query timeouts; paged loading and a 24-hour metadata cache for large catalogs |
+| Data sources and connections | SQLite, rqlite, MySQL, MariaDB, TiDB, PostgreSQL, TimescaleDB, Neon, Supabase, ClickHouse and Redis; profiles and folders, TLS, query timeouts; paged loading and a 24-hour metadata cache for large catalogs |
 | Consoles and workspaces | Named consoles with autosave, tabs/workspaces, restart restore; external `.sql` files bound both ways with conflict protection |
 | Editor | SQL highlighting, line numbers, find/replace, folding, multi-cursor, million-line viewport; selection/cursor-statement execution; conservative formatting |
 | Query and results | Multi-statement runs, virtualized grid, cell selection/copy/export, sorting and filtering, fetch-more paging, pinned/refreshed results, SQL history |
 | Object tree and table views | Lazily loaded object tree, DDL and table statistics, temporary table views (data/structure/DDL), index inspection |
 | Data editing | Direct insert/update/delete on single-table results with a primary key; parameterized preview, single-transaction commit, rollback on failure |
-| Completion and plans | Dialect-aware keyword/table/column completion, inline AI completion; unified execution-plan tree, ANALYZE (PostgreSQL / MySQL) |
+| Completion and plans | Dialect-aware keyword/table/column completion, inline AI completion; unified execution-plan tree, ANALYZE (PostgreSQL family / MySQL family) |
 | AI assistant | Chat-to-SQL, context budgeting and redaction, SQL rewrite/error fix, local self-check, conversation management |
 | Safety | Destructive-SQL guard, local password encryption, log redaction, Git sync key checks and credential scanning |
 | Import, export and sync | `.dbg` / DataGrip import, Git sync of connections and consoles, CSV / JSON / JSONL / SQL export |

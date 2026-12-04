@@ -921,6 +921,27 @@ func TestConnKindIcons(t *testing.T) {
 	}
 }
 
+// 新增数据源的 SVG 路径必须真的画出图形（路径写坏时 icon 仍非 nil）。
+func TestAliasKindIconsPaint(t *testing.T) {
+	labels := map[string]string{
+		"mariadb": "MariaDB", "tidb": "TiDB", "timescaledb": "TimescaleDB",
+		"neon": "Neon", "supabase": "Supabase",
+	}
+	for kind := range labels {
+		col := connKindColor(kind)
+		icon := connKindIcon(kind)
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Width(96).Height(96).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, icon).FontSize(64).TextColor(col)
+			})
+		}, 96, 96)
+		tt.Frame()
+		if !rectHasColor(tt.Image(), ui.Rect{X: 0, Y: 0, W: 96, H: 96}, col) {
+			t.Fatalf("%s icon did not paint brand color", kind)
+		}
+	}
+}
+
 // 数据源图标在行内必须等宽，否则图标后的文字在不同类型之间左右跳。
 func TestConnKindIconRowsAlign(t *testing.T) {
 	metas := connKindMetas()
@@ -1427,13 +1448,36 @@ func TestConnKindOrder(t *testing.T) {
 	for _, m := range connKindMetas() {
 		kinds = append(kinds, m.Kind)
 	}
-	want := []string{"sqlite", "rqlite", "mysql", "postgres", "clickhouse"}
+	want := []string{
+		"sqlite", "rqlite", "mysql", "mariadb", "tidb",
+		"postgres", "timescaledb", "neon", "supabase", "clickhouse",
+	}
 	if len(kinds) < len(want) {
 		t.Fatalf("kinds: %v", kinds)
 	}
 	for i, k := range want {
 		if kinds[i] != k {
 			t.Fatalf("kind order = %v, want prefix %v", kinds, want)
+		}
+	}
+}
+
+func TestParamsPlaceholderFamilies(t *testing.T) {
+	cases := map[string]string{
+		"mysql":       locales.ParamsMySQL(),
+		"mariadb":     locales.ParamsMySQL(),
+		"tidb":        locales.ParamsMySQL(),
+		"postgres":    locales.ParamsPostgres(),
+		"timescaledb": locales.ParamsPostgres(),
+		"neon":        locales.ParamsPostgres(),
+		"supabase":    locales.ParamsPostgres(),
+		"clickhouse":  locales.ParamsClickHouse(),
+		"rqlite":      locales.ParamsRqlite(),
+		"redis":       locales.ParamsRedis(),
+	}
+	for kind, want := range cases {
+		if got := paramsPlaceholder(kind); got != want {
+			t.Errorf("paramsPlaceholder(%q) = %q, want %q", kind, got, want)
 		}
 	}
 }

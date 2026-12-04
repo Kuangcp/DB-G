@@ -18,9 +18,29 @@ func TestParseConnURL(t *testing.T) {
 			want: ParsedConnURL{Kind: "mysql", Host: "db.local", Port: 3306, User: "admin", Password: "p@ss", Database: "sales", Params: "useSSL=false", Name: "sales"},
 		},
 		{
-			name: "jdbc mariadb maps to mysql",
+			name: "jdbc mariadb maps to mariadb",
 			raw:  "jdbc:mariadb://host/app",
-			want: ParsedConnURL{Kind: "mysql", Host: "host", Database: "app", Name: "app"},
+			want: ParsedConnURL{Kind: "mariadb", Host: "host", Database: "app", Name: "app"},
+		},
+		{
+			name: "tidb scheme",
+			raw:  "tidb://root@host:4000/app",
+			want: ParsedConnURL{Kind: "tidb", Host: "host", Port: 4000, User: "root", Database: "app", Name: "app"},
+		},
+		{
+			name: "timescaledb scheme",
+			raw:  "timescaledb://host/db?sslmode=require",
+			want: ParsedConnURL{Kind: "timescaledb", Host: "host", Database: "db", Params: "sslmode=require", Name: "db"},
+		},
+		{
+			name: "neon scheme",
+			raw:  "neon://host/db",
+			want: ParsedConnURL{Kind: "neon", Host: "host", Database: "db", Name: "db"},
+		},
+		{
+			name: "supabase scheme",
+			raw:  "supabase://host/db",
+			want: ParsedConnURL{Kind: "supabase", Host: "host", Database: "db", Name: "db"},
 		},
 		{
 			name: "postgres uri ipv6 and escaped password",

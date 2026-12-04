@@ -348,6 +348,12 @@ func pkcs7Unpad(b []byte, size int) ([]byte, error) {
 func dbeaverKind(provider, driver, raw string) string {
 	meta := strings.ToLower(strings.TrimSpace(provider + " " + driver))
 	switch {
+	case strings.Contains(meta, "timescale"):
+		return "timescaledb"
+	case strings.Contains(meta, "supabase"):
+		return "supabase"
+	case strings.Contains(meta, "neon"):
+		return "neon"
 	case strings.Contains(meta, "postgres"):
 		return "postgres"
 	case strings.Contains(meta, "clickhouse"):
@@ -356,7 +362,11 @@ func dbeaverKind(provider, driver, raw string) string {
 		return "rqlite" // 必须在 sqlite 之前
 	case strings.Contains(meta, "sqlite"):
 		return "sqlite"
-	case strings.Contains(meta, "mysql"), strings.Contains(meta, "mariadb"):
+	case strings.Contains(meta, "mariadb"):
+		return "mariadb"
+	case strings.Contains(meta, "tidb"):
+		return "tidb"
+	case strings.Contains(meta, "mysql"):
 		return "mysql"
 	}
 	low := strings.ToLower(strings.TrimSpace(raw))
@@ -369,8 +379,12 @@ func dbeaverKind(provider, driver, raw string) string {
 		return "rqlite"
 	case strings.HasPrefix(low, "jdbc:sqlite:"):
 		return "sqlite"
-	case strings.HasPrefix(low, "jdbc:mysql:"), strings.HasPrefix(low, "jdbc:mariadb:"):
+	case strings.HasPrefix(low, "jdbc:mariadb:"):
+		return "mariadb"
+	case strings.HasPrefix(low, "jdbc:mysql:"):
 		return "mysql"
+	case strings.HasPrefix(low, "jdbc:tidb:"):
+		return "tidb"
 	}
 	return ""
 }

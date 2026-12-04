@@ -161,6 +161,8 @@ func TestTimeTextFor(t *testing.T) {
 		{"date string", "sqlite", "DATE", "2030-11-11", "2030-11-11"},
 		{"time string", "sqlite", "TIME", "18:28:47.123", "18:28:47.123"},
 		{"mysql zero time", "mysql", "DATETIME", time.Time{}, "0000-00-00 00:00:00"},
+		{"mariadb zero time", "mariadb", "DATETIME", time.Time{}, "0000-00-00 00:00:00"},
+		{"tidb zero time", "tidb", "DATETIME", time.Time{}, "0000-00-00 00:00:00"},
 	}
 	for _, c := range cases {
 		got, ok := TimeTextFor(c.kind, c.dbType, c.in)

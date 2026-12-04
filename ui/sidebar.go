@@ -1055,7 +1055,12 @@ func (a *root) connKindOf(connID string) string {
 var connKindDefaults = []engine.DriverMeta{
 	{Kind: "sqlite", Order: 10, Label: "SQLite"},
 	{Kind: "mysql", Order: 20, Label: "MySQL", DefaultPort: 3306},
+	{Kind: "mariadb", Order: 21, Label: "MariaDB", DefaultPort: 3306},
+	{Kind: "tidb", Order: 22, Label: "TiDB", DefaultPort: 4000},
 	{Kind: "postgres", Order: 30, Label: "PostgreSQL", DefaultPort: 5432},
+	{Kind: "timescaledb", Order: 31, Label: "TimescaleDB", DefaultPort: 5432},
+	{Kind: "neon", Order: 32, Label: "Neon", DefaultPort: 5432},
+	{Kind: "supabase", Order: 33, Label: "Supabase", DefaultPort: 5432},
 	{Kind: "clickhouse", Order: 40, Label: "ClickHouse", DefaultPort: 9000,
 		DefaultProtocol: "native", Protocols: []string{"native", "http", "https"},
 		ProtocolPorts: map[string]int{"native": 9000, "http": 8123, "https": 8443},
@@ -1394,11 +1399,13 @@ func (a *root) applyConnProto() {
 
 // paramsPlaceholder 返回各数据源常用的连接参数示例。
 func paramsPlaceholder(kind string) string {
-	switch kind {
+	switch engine.Family(kind) {
 	case "mysql":
 		return locales.ParamsMySQL()
 	case "postgres":
 		return locales.ParamsPostgres()
+	}
+	switch kind {
 	case "clickhouse":
 		return locales.ParamsClickHouse()
 	case "rqlite":

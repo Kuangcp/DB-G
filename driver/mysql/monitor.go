@@ -31,7 +31,14 @@ func (s *session) MonitorSnapshot(ctx context.Context) (*engine.MonitorSnapshot,
 	var version string
 	var maxConns int
 	if err := s.db.QueryRowContext(ctx, "SELECT VERSION(), @@max_connections").Scan(&version, &maxConns); err != nil {
-		return nil, err
+		if s.kind != "tidb" {
+			return nil, err
+		}
+		// TiDB 不保证暴露 @max_connections；拿不到连接上限时只展示版本与进程列表。
+		if err := s.db.QueryRowContext(ctx, "SELECT VERSION()").Scan(&version); err != nil {
+			return nil, err
+		}
+		maxConns = 0
 	}
 	snap.Version = version
 
@@ -41,14 +48,25 @@ func (s *session) MonitorSnapshot(ctx context.Context) (*engine.MonitorSnapshot,
 	}
 	conn, uptime := parseMySQLStatus(status)
 	conn.Max = maxConns
-	snap.Connections = &conn
-	snap.Uptime = uptime
 
 	ownIDs := s.mysqlOwnIDs(ctx)
 	queries, truncated, err := s.mysqlQueries(ctx, ownID, ownIDs)
 	if err != nil {
 		return nil, err
 	}
+	// TiDB 不导出 Threads_connected/Threads_running，用进程列表兜底：
+	// 列表里的会话 + 监控自己这一条，就是当前连接总数。
+	if _, ok := status["Threads_connected"]; !ok || conn.Total <= 0 {
+		conn.Total = len(queries) + 1
+		conn.Active = 0
+		for _, q := range queries {
+			if q.Running {
+				conn.Active++
+			}
+		}
+	}
+	snap.Connections = &conn
+	snap.Uptime = uptime
 	snap.Queries, snap.QueriesTruncated = queries, truncated
 
 	s.mysqlExtras(status, snap)
@@ -102,6 +120,10 @@ WHERE ATTR_NAME = 'program_name' AND ATTR_VALUE = 'db-g'`)
 
 func (s *session) mysqlQueries(ctx context.Context, ownID int64, ownIDs map[int64]bool) ([]engine.QueryStat, bool, error) {
 	rows, err := s.db.QueryContext(ctx, "SHOW FULL PROCESSLIST")
+	if err != nil && s.kind == "tidb" {
+		// TiDB 的进程列表列结构与 MySQL 一致，但部分版本不接受 FULL。
+		rows, err = s.db.QueryContext(ctx, "SHOW PROCESSLIST")
+	}
 	if err != nil {
 		return nil, false, err
 	}
@@ -190,6 +212,11 @@ func (s *session) mysqlExtras(status map[string]string, snap *engine.MonitorSnap
 }
 
 func (s *session) mysqlMemory(ctx context.Context, snap *engine.MonitorSnapshot) {
+	// TiDB 没有 sys/performance_schema 的内存汇总表，探测只会得到两条报错；
+	// 直接跳过，让监控面板不显示内存卡片，也不刷警告。
+	if s.kind == "tidb" {
+		return
+	}
 	var used sql.NullFloat64
 	err := s.db.QueryRowContext(ctx, "SELECT total_allocated FROM sys.memory_global_total").Scan(&used)
 	if err != nil {

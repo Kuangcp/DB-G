@@ -3,6 +3,7 @@ package plan
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParsePostgres(t *testing.T) {
@@ -86,5 +87,65 @@ func TestParseClickHouse(t *testing.T) {
 	}
 	if len(nodes[0].Children) != 1 || nodes[0].Children[0].Relation != "events" {
 		t.Fatalf("children: %+v", nodes[0].Children)
+	}
+}
+
+func TestParseMariaDBJSON(t *testing.T) {
+	raw := `{"query_block":{"select_id":1,"cost":12.5,` +
+		`"table":{"table_name":"orders","access_type":"ALL","rows":9,"cost":4.0,` +
+		`"r_rows":8,"r_total_time_ms":1.5,"r_loops":1}}}`
+	nodes, err := Parse("mariadb", []string{"ANALYZE"}, [][]any{{raw}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(nodes) != 1 || nodes[0].Cost != 12.5 || len(nodes[0].Children) != 1 {
+		t.Fatalf("nodes: %+v", nodes)
+	}
+	table := nodes[0].Children[0]
+	if table.Relation != "orders" || table.Rows != 9 || table.Cost != 4 {
+		t.Fatalf("table: %+v", table)
+	}
+	if table.ActualRows != 8 || table.Loops != 1 || table.Actual != 1500*time.Microsecond {
+		t.Fatalf("MariaDB actual stats: %+v", table)
+	}
+}
+
+func TestParseTiDBTable(t *testing.T) {
+	cols := []string{"id", "task", "estRows", "actRows", "access object", "execution info", "operator info"}
+	rows := [][]any{
+		{"Projection_4", "root", "10.0", "10", "", "time:3ms, loops:1", "test.t.a"},
+		{"└─TableReader_7", "root", "10.0", "10", "", "time:2.5ms, loops:1", "data:TableFullScan_6"},
+		{"  └─TableFullScan_6", "cop[tikv]", "10000.0", "10", "table:t", "time:1.2ms, loops:1", "keep order:false"},
+	}
+	nodes, err := Parse("tidb", cols, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(nodes) != 1 || nodes[0].Op != "Projection" || len(nodes[0].Children) != 1 {
+		t.Fatalf("nodes: %+v", nodes)
+	}
+	reader := nodes[0].Children[0]
+	if reader.Op != "TableReader" || reader.Actual != 2500*time.Microsecond {
+		t.Fatalf("reader: %+v", reader)
+	}
+	if len(reader.Children) != 1 {
+		t.Fatalf("reader children: %+v", reader.Children)
+	}
+	scan := reader.Children[0]
+	if scan.Op != "TableFullScan" || scan.Rows != 10000 || scan.ActualRows != 10 || scan.Relation != "table:t" {
+		t.Fatalf("scan: %+v", scan)
+	}
+	if !strings.Contains(scan.Detail, "task: cop[tikv]") || !strings.Contains(scan.Detail, "keep order:false") {
+		t.Fatalf("detail: %q", scan.Detail)
+	}
+}
+
+func TestParseAliasKinds(t *testing.T) {
+	pg := `[{"Plan":{"Node Type":"Seq Scan","Relation Name":"t","Total Cost":1}}]`
+	for _, kind := range []string{"timescaledb", "neon", "supabase"} {
+		nodes, err := Parse(kind, []string{"QUERY PLAN"}, [][]any{{pg}})
+		if err != nil || len(nodes) != 1 || nodes[0].Op != "Seq Scan" {
+			t.Fatalf("%s: nodes=%+v err=%v", kind, nodes, err)
+		}
 	}
 }

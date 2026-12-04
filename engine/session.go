@@ -8,7 +8,7 @@ import (
 
 // Profile 描述一个数据源连接的静态配置。
 type Profile struct {
-	Kind     string // "sqlite" | "mysql" | "postgres"
+	Kind     string // 数据源 kind：sqlite/rqlite/mysql/mariadb/tidb/postgres/timescaledb/neon/supabase/clickhouse/redis
 	Name     string // 展示名
 	DSN      string // sqlite：文件路径或 ":memory:"
 	Host     string // mysql：主机

@@ -18,23 +18,40 @@ import (
 const maxCellBytes = 1 << 20
 
 func init() {
-	engine.Register("mysql", engine.DriverMeta{
-		Order: 20, Label: "MySQL", DefaultPort: 3306,
-		QuoteIdent: engine.QuoteIdentFunc("mysql"),
-		Monitor:    true,
-		ObjectTypes: []engine.ObjectType{
-			{Kind: engine.ObjectTable, DDL: true},
-			{Kind: engine.ObjectView, DDL: true},
-			{Kind: engine.ObjectIndex},
-			{Kind: engine.ObjectTrigger, DDL: true},
-			{Kind: engine.ObjectFunction, DDL: true},
-			{Kind: engine.ObjectProcedure, DDL: true},
-			{Kind: engine.ObjectEvent, DDL: true},
-		},
-	}, openSession)
+	engine.Register("mysql", mysqlDriverMeta("mysql", 20, "MySQL", 3306, mysqlObjectTypes), openSession)
+}
+
+// mysqlObjectTypes 是 MySQL 协议族的对象树类型；MariaDB 与 MySQL 一致。
+var mysqlObjectTypes = []engine.ObjectType{
+	{Kind: engine.ObjectTable, DDL: true},
+	{Kind: engine.ObjectView, DDL: true},
+	{Kind: engine.ObjectIndex},
+	{Kind: engine.ObjectTrigger, DDL: true},
+	{Kind: engine.ObjectFunction, DDL: true},
+	{Kind: engine.ObjectProcedure, DDL: true},
+	{Kind: engine.ObjectEvent, DDL: true},
+}
+
+// tidbObjectTypes 只含 TiDB 真正实现的对象：触发器/例程/事件在 TiDB 里不存在。
+var tidbObjectTypes = []engine.ObjectType{
+	{Kind: engine.ObjectTable, DDL: true},
+	{Kind: engine.ObjectView, DDL: true},
+	{Kind: engine.ObjectIndex},
+}
+
+// mysqlDriverMeta 构造 MySQL 协议族的元数据；MariaDB / TiDB 复用同一会话实现，
+// 只有产品名、展示顺序、对象类型与 EXPLAIN 方言不同。
+func mysqlDriverMeta(kind string, order int, label string, port int, types []engine.ObjectType) engine.DriverMeta {
+	return engine.DriverMeta{
+		Order: order, Label: label, DefaultPort: port,
+		QuoteIdent:  engine.QuoteIdentFunc(kind),
+		Monitor:     true,
+		ObjectTypes: types,
+	}
 }
 
 type session struct {
+	kind    string // 数据源类型：mysql / mariadb / tidb
 	cfg     *mysql.Config
 	db      *sql.DB
 	mu      sync.Mutex
@@ -90,7 +107,7 @@ func openSession(p engine.Profile) (engine.Session, error) {
 		// Config.TLS 优先于 tls=... 参数；ServerName 由驱动按地址补。
 		cfg.TLS = tlsCfg
 	}
-	return &session{cfg: cfg}, nil
+	return &session{kind: p.Kind, cfg: cfg}, nil
 }
 
 func (s *session) Open(ctx context.Context) error {
@@ -134,12 +151,29 @@ func (s *session) ServerInfo(ctx context.Context) (engine.ServerInfo, error) {
 	return engine.ServerInfo{Database: database.String, Version: version}, nil
 }
 
-// Explain 返回 MySQL 的 JSON 计划；ANALYZE 走 EXPLAIN ANALYZE（TREE 输出）。
+// Explain 返回执行计划：MySQL / MariaDB 用 JSON，TiDB 用它的行式树；
+// ANALYZE 分别走 EXPLAIN ANALYZE（MySQL、TiDB）与 ANALYZE FORMAT=JSON（MariaDB）。
 func (s *session) Explain(ctx context.Context, query string, opts engine.ExplainOptions) (*engine.QueryResult, error) {
-	if opts.Analyze {
-		return s.RunStatement(ctx, "EXPLAIN ANALYZE "+query)
+	return s.RunStatement(ctx, mysqlExplainSQL(s.kind, query, opts))
+}
+
+func mysqlExplainSQL(kind, query string, opts engine.ExplainOptions) string {
+	switch kind {
+	case "mariadb":
+		if opts.Analyze {
+			return "ANALYZE FORMAT=JSON " + query
+		}
+		return "EXPLAIN FORMAT=JSON " + query
+	case "tidb":
+		if opts.Analyze {
+			return "EXPLAIN ANALYZE " + query
+		}
+		return "EXPLAIN " + query
 	}
-	return s.RunStatement(ctx, "EXPLAIN FORMAT=JSON "+query)
+	if opts.Analyze {
+		return "EXPLAIN ANALYZE " + query
+	}
+	return "EXPLAIN FORMAT=JSON " + query
 }
 
 func (s *session) RunStatement(parent context.Context, query string) (*engine.QueryResult, error) {

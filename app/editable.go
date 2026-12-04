@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"db-g/engine"
 	"db-g/locales"
 )
 
@@ -361,9 +362,9 @@ func renderOp(op Op) string {
 	return strings.TrimSuffix(s, ";")
 }
 
-// Placeholder 返回第 n 个参数占位符（从 1 计数）：PostgreSQL 用 $n，其余用 ?。
+// Placeholder 返回第 n 个参数占位符（从 1 计数）：PostgreSQL 族用 $n，其余用 ?。
 func Placeholder(kind string, n int) string {
-	if kind == "postgres" {
+	if engine.Family(kind) == "postgres" {
 		return fmt.Sprintf("$%d", n)
 	}
 	return "?"

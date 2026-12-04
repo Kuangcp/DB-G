@@ -15,13 +15,13 @@
 
 ## 为什么选 DB-G
 
-**一个可执行文件，六类数据源，键盘上一路到底。**
+**一个可执行文件，五类协议、十一种数据源，键盘上一路到底。**
 
 DB-G 是本地优先的桌面数据库客户端：不装运行时、不连云端、不收集数据。下载后双击就是一个完整的 SQL 工作台，连接、查询、改数据、导出全部在本机完成。
 
 - **开箱即用**：Windows / Linux 各一个独立可执行文件，无 Java、无 Electron、无 WebView 运行时；界面原生绘制，冷启动即用。
 - **命令行打开 SQL**：`db-g -o /path/to/aa.sql`（可重复 `-o`），等价于把 `.sql` 文件拖入窗口；已有实例运行时会通过本机 IPC 转交给它并聚焦已有窗口，不再开新窗口；`db-g -version` 查看版本。`db-g --config-path /tmp/db-g-fresh` 可把连接、控制台、历史、日志等全部数据放到指定目录，方便调试全新数据的导入导出。
-- **一个窗口六类库**：SQLite、MySQL、PostgreSQL、ClickHouse、rqlite（HTTP 上的 SQLite）与 Redis（命令控制台）共用连接管理、标签、结果表格与导出流程，不必在几个客户端之间切换。
+- **一个窗口十一种库**：SQLite、rqlite（HTTP 上的 SQLite）、MySQL、MariaDB、TiDB（MySQL 协议）、PostgreSQL、TimescaleDB、Neon、Supabase（PostgreSQL 协议）、ClickHouse 与 Redis（命令控制台）共用连接管理、标签、结果表格与导出流程，不必在几个客户端之间切换。
 - **连接随手开关**：点击顶栏连接开关或侧栏数据源行即可连接/断开；断开后圆点变灰、已加载的对象树保留，再点一次即可重连并展开。
 - **旧连接批量清理**：侧栏「批量选择」按行、文件夹或搜索结果一次勾选，确认框列出控制台与上次使用时间，确认后连同控制台一次删除。
 - **为键盘设计**：`Ctrl+Enter` 执行、`Ctrl+Tab` 切最近控制台、`Ctrl+Q` 或 `Ctrl`+点击表名看 DDL、`Ctrl+F` 查找、`Ctrl+P` 命令面板（搜操作、控制台和控制台内 SQL），快捷键全部可改绑。
@@ -71,7 +71,7 @@ Release 页面提供安装包（GitHub / Gitee 均可）：
 
 | 分类 | 核心能力 |
 |---|---|
-| 数据源与连接 | SQLite、MySQL、PostgreSQL、ClickHouse、rqlite、Redis（单机 / Cluster / Sentinel）；连接档案与文件夹、TLS、查询超时；大库对象按页加载与 24 小时元数据缓存 |
+| 数据源与连接 | SQLite、rqlite、MySQL、MariaDB、TiDB、PostgreSQL、TimescaleDB、Neon、Supabase、ClickHouse、Redis（单机 / Cluster / Sentinel）；连接档案与文件夹、TLS、查询超时；大库对象按页加载与 24 小时元数据缓存 |
 | 控制台与工作区 | 命名控制台自动落盘、标签/工作区切换、重启恢复；外部 `.sql` 文件双向绑定与冲突保护 |
 | 编辑器 | SQL 高亮、行号、查找替换、折叠、多光标、百万行视口；选区/光标语句执行；SQL 格式化（方言词法、子查询/CTE 缩进、光标与选区保持） |
 | 查询与结果 | 多语句执行、虚拟化网格、单元格选择/复制/导出、排序筛选、分页取更多、结果钉住/刷新、SQL 历史 |
@@ -79,7 +79,7 @@ Release 页面提供安装包（GitHub / Gitee 均可）：
 | 对象树与表视图 | 懒加载对象树、DDL 与表统计、临时表视图（数据/结构/DDL）、索引/触发器/例程/序列/物化视图/事件/字典查看；Redis 双击 DB 打开键浏览器标签：左树（`SCAN` 分页 + `MATCH` 过滤 + 前缀虚拟文件夹）+ 右栏详情 + DB 内键子标签 |
 | 数据源监控 | 数据源右键打开临时监控标签：连接/会话、QPS/TPS/流量、缓存命中、CPU/内存、趋势图、原始状态；进程搜索/排序、完整 SQL 与 Kill；Redis 额外提供服务信息、按 DB 键空间统计、慢日志与可搜索 INFO 表 |
 | 数据编辑 | 单表 + 主键结果直接增删改，参数化预览、单事务提交、失败回滚；Redis 新建键（六种类型）、DB 内命令 REPL、string/hash/list/set/zset 类型化编辑（list 支持按索引删除/插入，编辑模式也支持批量提交）、二进制字段/值转义只读、stream 条目前后翻页与追加/删除、消费组与 pending 摘要、TTL/重命名/删除与指纹冲突检查 |
-| 补全与执行计划 | 方言关键字/表列补全、AI 内联补全；统一执行计划树、ANALYZE（PostgreSQL / MySQL）；Redis 命令名/子命令补全、命令历史面板 |
+| 补全与执行计划 | 方言关键字/表列补全、AI 内联补全；统一执行计划树、ANALYZE（PostgreSQL 族 / MySQL 族）；Redis 命令名/子命令补全、命令历史面板 |
 | AI 助手 | Chat-to-SQL、上下文预算与脱敏、SQL 改写/错误修复、本地自检、会话管理 |
 | 安全 | 高危 SQL 拦截、密码本机加密、日志脱敏、Git 同步密钥校验与凭据扫描 |
 | 导入导出与同步 | `.dbg` / DataGrip / DBeaver 导入、Git 同步连接与控制台、CSV / JSON / JSONL / SQL 导出 |

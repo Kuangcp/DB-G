@@ -56,7 +56,8 @@ func ParseConnURL(raw string) (ParsedConnURL, error) {
 			base = base[:i]
 		}
 		switch base {
-		case "mysql", "mariadb", "postgres", "postgresql", "clickhouse", "sqlite", "file",
+		case "mysql", "mariadb", "tidb", "postgres", "postgresql", "timescaledb", "timescale",
+			"neon", "supabase", "clickhouse", "sqlite", "file",
 			"redis", "rediss", "redis+cluster", "rediss+cluster", "redis+sentinel", "rediss+sentinel":
 		default:
 			return ParsedConnURL{}, ErrConnURLUnsupported
@@ -122,10 +123,20 @@ func parseNetworkURL(raw, kind, protocol string) (ParsedConnURL, error) {
 	base, driver, _ := strings.Cut(scheme, "+")
 	if kind == "" {
 		switch base {
-		case "mysql", "mariadb":
+		case "mysql":
 			kind = "mysql"
+		case "mariadb":
+			kind = "mariadb"
+		case "tidb":
+			kind = "tidb"
 		case "postgres", "postgresql":
 			kind = "postgres"
+		case "timescaledb", "timescale":
+			kind = "timescaledb"
+		case "neon":
+			kind = "neon"
+		case "supabase":
+			kind = "supabase"
 		case "clickhouse":
 			kind = "clickhouse"
 			switch driver {

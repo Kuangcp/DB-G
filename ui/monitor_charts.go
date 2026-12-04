@@ -142,12 +142,12 @@ func (a *root) monitorPlaceholderCharts(c *ui.Context, t *monitorTab) {
 // monitorChartPlaceholderTitles 是连接/采集阶段按数据源类型预估的图表标题。
 func monitorChartPlaceholderTitles(kind string) []string {
 	switch kind {
-	case "mysql":
+	case "mysql", "mariadb", "tidb":
 		return []string{
 			locales.MonitorChartThroughput(), locales.MonitorChartSessions(),
 			locales.MonitorChartMemory(), locales.MonitorChartCommands(),
 		}
-	case "postgres":
+	case "postgres", "timescaledb", "neon", "supabase":
 		return []string{
 			locales.MonitorChartTransactions(), locales.MonitorChartSessions(),
 			locales.MonitorChartMemory(), locales.MonitorChartTuples(),
@@ -257,7 +257,7 @@ func monitorChartSpecs(t *monitorTab) []monitorChartSpec {
 	}
 
 	switch t.profile.Kind {
-	case "mysql":
+	case "mysql", "mariadb", "tidb":
 		if monitorHasKey(samples, "com_select") {
 			add(monitorChartSpec{
 				Title: locales.MonitorChartCommands(),
@@ -279,7 +279,7 @@ func monitorChartSpecs(t *monitorTab) []monitorChartSpec {
 				Format: formatMonitorBytesRate,
 			})
 		}
-	case "postgres":
+	case "postgres", "timescaledb", "neon", "supabase":
 		if monitorHasKey(samples, "tup_inserted") {
 			add(monitorChartSpec{
 				Title: locales.MonitorChartTuples(),

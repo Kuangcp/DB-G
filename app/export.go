@@ -123,7 +123,7 @@ func TimeTextFor(kind, dbType string, v any) (string, bool) {
 		if shape == timeShapeNone {
 			shape = timeShapeDateTime
 		}
-		if kind == "mysql" && shape == timeShapeDateTime && t.IsZero() {
+		if engine.Family(kind) == "mysql" && shape == timeShapeDateTime && t.IsZero() {
 			return "0000-00-00 00:00:00", true
 		}
 		return formatTimeShape(shape, t), true

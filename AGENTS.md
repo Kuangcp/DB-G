@@ -46,7 +46,7 @@ main.go ──> ui ──> app ──> engine
 | `engine/` | **协议无关契约**：`Session` / `Capabilities` / `Profile` / `QueryResult` / `Params` | 只用标准库 |
 | `sql/` | **纯叶层**：SQL 词法/作用域/关系解析/标识符规则/示例 SQL | 只用标准库，**禁止 import mygo/ui/app/engine** |
 | `metrics/` | **纯叶层**：耗时采样器与分位数 | 只用标准库 |
-| `driver/<kind>/` | 各数据源实现（`sqlite` `mysql` `postgres` `clickhouse` `rqlite` `redis`），`init()` 里 `engine.Register` | `engine` + 驱动库，**禁止 import app/ui** |
+| `driver/<kind>/` | 各数据源实现（`sqlite` `mysql` `postgres` `clickhouse` `rqlite` `redis`），`init()` 里 `engine.Register`；同协议的产品别名（MariaDB/TiDB、TimescaleDB/Neon/Supabase）在基类型包里用 `aliases.go` 注册 | `engine` + 驱动库，**禁止 import app/ui** |
 | `ai/` | **纯叶层**：Provider 接口、go-openai SDK 封装、上下文 DTO、提示词、检索、计划解析 | 标准库 + go-openai，**禁止 import ui/app/engine** |
 | `app/` | 纯逻辑与落盘：连接库、控制台文件、历史、日志、加解密、导出、SQL 切分/格式化/编辑计划、git 同步编排 | `engine`、`ai`、`sync`、`sql`、`locales`，**禁止 import ui / mygo** |
 | `sync/` | **纯叶层**：系统 git 封装、AES-GCM/KCV、仓库路径与 DTO、工作树读写 | 只用标准库 |
@@ -68,6 +68,12 @@ main.go ──> ui ──> app ──> engine
    `engine.DriverMeta` 提供，不要另加 switch。
 5. `Readme.md` 功能概览与 `Guide.md` 数据源章节补上。
 
+**同协议产品别名**（MariaDB、TiDB、TimescaleDB、Neon、Supabase）不新建 driver 包：
+在基类型包（`driver/mysql` / `driver/postgres`）加一个 `aliases.go`，用同一 `openSession`
+和 `*DriverMeta` 构造器注册新 kind；把 kind 加进 `engine.Family` 与 `sql.NormalizeKind`，
+再补 `ui/dbicons.go` 的图标/品牌色、`ui/sidebar.go` 的 `connKindDefaults` 与
+`paramsPlaceholder`。只有方言真的不同才写分支（例：`mysqlExplainSQL` 的 MariaDB/TiDB）。
+
 ## 会话契约与能力位
 
 UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
@@ -80,7 +86,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 | `CapObjects` / `CapColumns` | 对象树 / 列目录与补全 |
 | `CapSQLCompletion` | 参与 SQL 补全 |
 | `CapExplain` | 「执行计划」/ `PlanExplainer`；解析由 `ai/plan` 负责 |
-| `CapExplainAnalyze` | 「ANALYZE 重跑」；目前 PostgreSQL / MySQL 支持，SQLite / ClickHouse / rqlite 不显示该按钮 |
+| `CapExplainAnalyze` | 「ANALYZE 重跑」；PostgreSQL 族（含 TimescaleDB/Neon/Supabase）、MySQL、MariaDB（`ANALYZE FORMAT=JSON`）与 TiDB 支持，SQLite / ClickHouse / rqlite 不显示该按钮 |
 | `CapObjectStats` | 表右键「查看统计」；各驱动都实现，`SchemaObjectStatter` 返回估算行数/列数/占用与数据源特有项，并带上实际执行的 SQL 与未执行的精确 COUNT(*) 语句 |
 | `CapForeignKeys` | 外键查询（`ForeignKeyer`）：只服务 AI 检索的一跳扩展，不进入补全/对象树热路径；SQLite / MySQL / PostgreSQL / rqlite 实现，ClickHouse 无外键 |
 | `CapIndexes` | 表视图结构页的索引列表（`SchemaIndexLister`）：MySQL / PostgreSQL / SQLite / rqlite 实现；ClickHouse 返回空 |

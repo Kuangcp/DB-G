@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // PlanNode 是一个执行计划节点。
@@ -34,9 +35,9 @@ func Parse(kind string, columns []string, rows [][]any) ([]PlanNode, error) {
 	switch strings.ToLower(kind) {
 	case "sqlite", "rqlite":
 		return parseSQLite(columns, rows)
-	case "postgres":
+	case "postgres", "timescaledb", "neon", "supabase":
 		return parsePostgres(cell(rows, 0, 0))
-	case "mysql":
+	case "mysql", "mariadb":
 		raw := cell(rows, 0, 0)
 		if strings.Contains(raw, "->") || (len(columns) == 1 && len(rows) > 1) {
 			if nodes := parseTree(raw); len(nodes) > 0 {
@@ -44,6 +45,8 @@ func Parse(kind string, columns []string, rows [][]any) ([]PlanNode, error) {
 			}
 		}
 		return parseMySQL(raw)
+	case "tidb":
+		return parseTiDB(columns, rows)
 	case "clickhouse":
 		return parseClickHouse(cell(rows, 0, 0))
 	default:
@@ -208,6 +211,9 @@ func mysqlBlock(m map[string]any) PlanNode {
 	n := PlanNode{Op: "Query Block"}
 	if ci, ok := m["cost_info"].(map[string]any); ok {
 		n.Cost = number(ci["query_cost"])
+	} else {
+		// MariaDB 的 EXPLAIN JSON 把代价直接放在 cost 字段。
+		n.Cost = number(m["cost"])
 	}
 	if t, ok := m["table"].(map[string]any); ok {
 		n.Children = append(n.Children, mysqlTable(t))
@@ -253,11 +259,23 @@ func mysqlTable(m map[string]any) PlanNode {
 	}
 	if ci, ok := m["cost_info"].(map[string]any); ok {
 		n.Cost = number(ci["read_cost"]) + number(ci["eval_cost"])
+	} else {
+		n.Cost = number(m["cost"])
 	}
 	if v, ok := m["rows_examined_per_scan"]; ok {
 		n.Rows = number(v)
 	} else {
 		n.Rows = number(m["rows"])
+	}
+	// MariaDB 的 ANALYZE FORMAT=JSON 把实际执行统计写在 r_* 字段里。
+	if v, ok := m["r_rows"]; ok {
+		n.ActualRows = number(v)
+	}
+	if v, ok := m["r_total_time_ms"]; ok {
+		n.Actual = time.Duration(number(v) * float64(time.Millisecond))
+	}
+	if v, ok := m["r_loops"]; ok {
+		n.Loops = number(v)
 	}
 	var details []string
 	for _, key := range []string{
@@ -270,6 +288,142 @@ func mysqlTable(m map[string]any) PlanNode {
 	}
 	n.Detail = strings.Join(details, "; ")
 	return n
+}
+
+// parseTiDB 解析 TiDB 的 EXPLAIN / EXPLAIN ANALYZE 行式结果：树画在 id 列里
+// （"└─TableReader_7"、"  └─TableFullScan_6"），其余列给出行数与运算符信息。
+func parseTiDB(columns []string, rows [][]any) ([]PlanNode, error) {
+	col := make(map[string]int, len(columns))
+	for i, c := range columns {
+		col[strings.ToLower(strings.TrimSpace(c))] = i
+	}
+	idCol, ok := col["id"]
+	if !ok {
+		return nil, errors.New("TiDB 计划缺少 id 列")
+	}
+	value := func(r int, name string) string {
+		if i, ok := col[name]; ok {
+			return cell(rows, r, i)
+		}
+		return ""
+	}
+	numberAt := func(r int, name string) float64 {
+		i, ok := col[name]
+		if !ok || r >= len(rows) || i >= len(rows[r]) {
+			return 0
+		}
+		return number(rows[r][i])
+	}
+	type level struct {
+		depth int
+		index int
+	}
+	var roots []PlanNode
+	var stack []level
+	for r := range rows {
+		id := cell(rows, r, idCol)
+		if strings.TrimSpace(id) == "" {
+			continue
+		}
+		depth, name := tidbID(id)
+		node := PlanNode{Op: name}
+		node.Rows = numberAt(r, "estrows")
+		node.ActualRows = numberAt(r, "actrows")
+		node.Relation = value(r, "access object")
+		var details []string
+		if task := value(r, "task"); task != "" {
+			details = append(details, "task: "+task)
+		}
+		if info := value(r, "operator info"); info != "" {
+			details = append(details, info)
+		}
+		if exec := value(r, "execution info"); exec != "" {
+			details = append(details, exec)
+			if d, ok := tidbExecTime(exec); ok {
+				node.Actual = d
+			}
+		}
+		node.Detail = strings.Join(details, "; ")
+		for len(stack) > 0 && stack[len(stack)-1].depth >= depth {
+			stack = stack[:len(stack)-1]
+		}
+		if len(stack) == 0 {
+			roots = append(roots, node)
+			stack = append(stack, level{depth: depth, index: len(roots) - 1})
+		} else {
+			parent := &roots
+			for _, l := range stack {
+				parent = &(*parent)[l.index].Children
+			}
+			*parent = append(*parent, node)
+			stack = append(stack, level{depth: depth, index: len(*parent) - 1})
+		}
+	}
+	if len(roots) == 0 {
+		return nil, errors.New("TiDB 计划为空")
+	}
+	return roots, nil
+}
+
+// tidbID 把 id 列的树前缀拆成层级与运算符名：
+// "└─TableReader_7" → (1, TableReader)，"  └─TableFullScan_6" → (2, TableFullScan)。
+// TiDB 每层缩进两个显示列（空格或 │），树标记本身也算两列。
+func tidbID(id string) (int, string) {
+	width := 0
+	i := 0
+	for _, r := range id {
+		if r != ' ' && r != '\t' && r != '│' && r != '├' && r != '└' && r != '─' {
+			break
+		}
+		width++
+		i += utf8.RuneLen(r)
+	}
+	name := strings.TrimSpace(id[i:])
+	if j := strings.LastIndexByte(name, '_'); j > 0 {
+		if _, err := strconv.Atoi(name[j+1:]); err == nil {
+			name = name[:j]
+		}
+	}
+	return width / 2, name
+}
+
+// tidbExecTime 从 "time:1.25ms, loops:2" 里取出耗时。
+func tidbExecTime(s string) (time.Duration, bool) {
+	i := strings.Index(s, "time:")
+	if i < 0 {
+		return 0, false
+	}
+	rest := s[i+len("time:"):]
+	j := 0
+	for j < len(rest) && (rest[j] >= '0' && rest[j] <= '9' || rest[j] == '.') {
+		j++
+	}
+	if j == 0 {
+		return 0, false
+	}
+	v, err := strconv.ParseFloat(rest[:j], 64)
+	if err != nil {
+		return 0, false
+	}
+	rest = rest[j:]
+	var unit time.Duration
+	switch {
+	case strings.HasPrefix(rest, "ns"):
+		unit = time.Nanosecond
+	case strings.HasPrefix(rest, "µs"), strings.HasPrefix(rest, "us"):
+		unit = time.Microsecond
+	case strings.HasPrefix(rest, "ms"):
+		unit = time.Millisecond
+	case strings.HasPrefix(rest, "s"):
+		unit = time.Second
+	case strings.HasPrefix(rest, "m"):
+		unit = time.Minute
+	case strings.HasPrefix(rest, "h"):
+		unit = time.Hour
+	default:
+		return 0, false
+	}
+	return time.Duration(v * float64(unit)), true
 }
 
 func prettyKey(key string) string {
