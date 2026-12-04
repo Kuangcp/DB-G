@@ -102,6 +102,11 @@ func (a *root) runKeyAction(c *ui.Context, id string) {
 				a.copyCurrentCell(c, a.gridRuntimeResult(t))
 			}
 			return
+		case "pasteCells":
+			if t := a.activeViewerTab(); t != nil {
+				a.pasteCells(c, a.gridRuntimeResult(t))
+			}
+			return
 		case "nextConsole", "commandPalette", "cancelSelection":
 			// 通用动作，继续往下走。
 		default:
@@ -133,6 +138,12 @@ func (a *root) runKeyAction(c *ui.Context, id string) {
 		a.openAIRewrite()
 	case "copyCell":
 		a.copyCurrentCell(c, a.currentRuntime().Result())
+	case "pasteCells":
+		if a.resultsHidden || a.edit.InlineOn || a.edit.CellOpen || a.cellView.Open ||
+			a.grid.filterOpen || a.edit.PreviewOpen || a.ai.Chat.open {
+			return
+		}
+		a.pasteCells(c, a.currentRuntime().Result())
 	case "setNull":
 		if a.resultsHidden || a.edit.InlineOn || a.edit.CellOpen || a.cellView.Open ||
 			a.grid.filterOpen || a.edit.PreviewOpen || a.ai.Chat.open {

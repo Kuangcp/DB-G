@@ -4860,6 +4860,16 @@ func (msgs Messages) KeyCopyCell() string {
 	return Catalog.Format(msgs.locale, "keyCopyCell", nil)
 }
 
+// KeyPasteCells says "Paste into Selected Cells"
+// in the language the app shows.
+func KeyPasteCells() string { return In(i18n.Locale()).KeyPasteCells() }
+
+// KeyPasteCells says "Paste into Selected Cells"
+// in the language of msgs.
+func (msgs Messages) KeyPasteCells() string {
+	return Catalog.Format(msgs.locale, "keyPasteCells", nil)
+}
+
 // KeySetNull says "Set Selected Cell to NULL"
 // in the language the app shows.
 func KeySetNull() string { return In(i18n.Locale()).KeySetNull() }
@@ -6530,6 +6540,40 @@ func EditPkReadonly() string { return In(i18n.Locale()).EditPkReadonly() }
 // in the language of msgs.
 func (msgs Messages) EditPkReadonly() string {
 	return Catalog.Format(msgs.locale, "editPkReadonly", nil)
+}
+
+// EditBatchUnavailable says "Cannot batch update: {reason}"
+// in the language the app shows.
+func EditBatchUnavailable(reason string) string {
+	return In(i18n.Locale()).EditBatchUnavailable(reason)
+}
+
+// EditBatchUnavailable says "Cannot batch update: {reason}"
+// in the language of msgs.
+func (msgs Messages) EditBatchUnavailable(reason string) string {
+	return Catalog.Format(msgs.locale, "editBatchUnavailable", map[string]any{"reason": reason})
+}
+
+// EditPasteMismatch says "Clipboard shape does not match the selection ({rows}×{cols})"
+// in the language the app shows.
+func EditPasteMismatch(rows int, cols int) string {
+	return In(i18n.Locale()).EditPasteMismatch(rows, cols)
+}
+
+// EditPasteMismatch says "Clipboard shape does not match the selection ({rows}×{cols})"
+// in the language of msgs.
+func (msgs Messages) EditPasteMismatch(rows int, cols int) string {
+	return Catalog.Format(msgs.locale, "editPasteMismatch", map[string]any{"rows": rows, "cols": cols})
+}
+
+// EditPastedCells says "Pasted into {n} cell(s)"
+// in the language the app shows.
+func EditPastedCells(n int) string { return In(i18n.Locale()).EditPastedCells(n) }
+
+// EditPastedCells says "Pasted into {n} cell(s)"
+// in the language of msgs.
+func (msgs Messages) EditPastedCells(n int) string {
+	return Catalog.Format(msgs.locale, "editPastedCells", map[string]any{"n": n})
 }
 
 // TreeLoadingMeta says "Loading metadata…"
