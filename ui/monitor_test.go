@@ -655,3 +655,57 @@ func TestMonitorRawStatusTable(t *testing.T) {
 		t.Fatalf("filter dropped matching row: %q", tt.Texts())
 	}
 }
+
+// 指标行按「Key : value」左对齐，值紧贴标签；分组最多 6 列、标题加粗放大。
+func TestMonitorMetricLayout(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	tb.snap = &engine.MonitorSnapshot{
+		CapturedAt: time.Now(),
+		Extra: []engine.Metric{
+			{Key: "k1", Label: "Key one", Value: 1, Unit: "count"},
+			{Key: "k2", Label: "Key two", Value: 2, Unit: "count"},
+			{Key: "k3", Label: "Key three", Value: 3, Unit: "count"},
+			{Key: "k4", Label: "Key four", Value: 4, Unit: "count"},
+			{Key: "k5", Label: "Key five", Value: 5, Unit: "count"},
+			{Key: "k6", Label: "Key six", Value: 6, Unit: "count"},
+			{Key: "k7", Label: "Key seven", Value: 7, Unit: "count"},
+		},
+	}
+	tb.session, tb.samples = &fakeMonitorSession{snap: tb.snap}, []monitorSample{monitorSampleFromSnapshot(tb.snap)}
+	tb.interval, tb.nextAt = 0, time.Time{}
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
+	tt := ui.NewTester(rootView(a), 1600, 900)
+	tt.Frame()
+
+	// 前 6 个指标同一行，第 7 个换行。
+	firsts := []string{"Key one", "Key two", "Key three", "Key four", "Key five", "Key six"}
+	var rowY float32
+	for i, label := range firsts {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %q: %q", label, tt.Texts())
+		}
+		if i == 0 {
+			rowY = r.Y
+		} else if r.Y != rowY {
+			t.Fatalf("%q not on the first row: y=%v want %v", label, r.Y, rowY)
+		}
+	}
+	last, ok := tt.Find("Key seven")
+	if !ok || last.Y <= rowY {
+		t.Fatalf("7th metric should wrap to a new row: %+v", last)
+	}
+
+	// 「Key one : 1」：值与标签紧挨，不是推在最右。
+	label, _ := tt.Find("Key one")
+	value, ok := tt.Find("1")
+	if !ok {
+		t.Fatalf("missing value: %q", tt.Texts())
+	}
+	if value.X-label.X > 120 {
+		t.Fatalf("value should sit next to its label: label=%+v value=%+v", label, value)
+	}
+}

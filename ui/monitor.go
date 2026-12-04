@@ -635,18 +635,18 @@ func monitorGroupTitle(group monitorGroup) string {
 	}
 }
 
-// monitorMetricSection 把一个分组画成块：标题 + 三列表格，指标名弱化、值加粗。
+// monitorMetricSection 把一个分组画成块：标题 + 最多六列的左对齐「Key : value」。
 func monitorMetricSection(c *ui.Context, title string, metrics []monitorMetric) {
 	th := c.Theme()
 	ui.Column(c).FillWidth().Padding(8).Gap(6).
 		Background(th.Surface).BorderWidth(1).BorderColor(th.Border).Radius(6).
 		Children(func() {
-			ui.Text(c, title).FontSize(11).Bold().TextColor(th.TextMuted)
-			ui.Grid(c).FillWidth().Columns(4).GapX(16).GapY(6).Children(func() {
+			ui.Text(c, title).FontSize(13).Bold()
+			ui.Grid(c).FillWidth().Columns(6).GapX(16).GapY(6).Children(func() {
 				for _, metric := range metrics {
-					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Baseline).Children(func() {
+					ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Baseline).Children(func() {
 						label := ui.Text(c, metric.label).FontSize(11).TextColor(th.TextMuted).SingleLine()
-						ui.Spacer(c)
+						ui.Text(c, ":").FontSize(11).TextColor(th.TextMuted)
 						value := ui.Text(c, metric.value).FontSize(13).Bold().SingleLine()
 						if metric.tip != "" {
 							label.Tooltip(metric.tip)
