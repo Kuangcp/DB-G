@@ -633,10 +633,10 @@ func (a *root) connRow(c *ui.Context, p app.ConnProfile, depth int, idx *connTre
 	}
 }
 
-// openConnEdit 用已有档案填好编辑弹窗，并清掉上次测试连接的状态。
-func (a *root) openConnEdit(p app.ConnProfile) {
-	a.connForm.Open, a.connForm.ID, a.connForm.Name, a.connForm.Path, a.connForm.Err = true, p.ID, p.Name, p.Path, ""
-	a.connForm.URL, a.connForm.URLErr = "", ""
+// fillConnForm 用档案覆盖弹窗的连接字段（不动 ID、文件夹、打开状态与测试状态）。
+// 编辑已有连接和「导入」分享配置都走这里。
+func (a *root) fillConnForm(p app.ConnProfile) {
+	a.connForm.Name, a.connForm.Path, a.connForm.Err = p.Name, p.Path, ""
 	a.connForm.Kind = p.Kind
 	a.connForm.Host, a.connForm.User, a.connForm.Pass, a.connForm.DB = p.Host, p.User, p.Password, p.Database
 	a.connForm.ShowPass = false
@@ -654,8 +654,15 @@ func (a *root) openConnEdit(p app.ConnProfile) {
 	a.connForm.Guard = p.GuardBlock
 	a.connForm.AIStrict = p.AIContextStrict
 	a.connProto = connProtoIndexFor(p.Kind, p.Protocol)
-	a.connForm.Folder = p.FolderID
 	a.setConnTagForm(p.Tags)
+}
+
+// openConnEdit 用已有档案填好编辑弹窗，并清掉上次测试连接的状态。
+func (a *root) openConnEdit(p app.ConnProfile) {
+	a.connForm.Open, a.connForm.ID = true, p.ID
+	a.connForm.URL, a.connForm.URLErr = "", ""
+	a.fillConnForm(p)
+	a.connForm.Folder = p.FolderID
 	a.resetConnTest()
 }
 
@@ -938,6 +945,14 @@ func (a *root) connModal(c *ui.Context) {
 					if ui.Button(c, locales.ConnFormURLParseClipboard()).Radius(radius).Clicked() {
 						a.connForm.URL = c.ReadClipboard()
 						a.applyConnURL()
+					}
+					if ui.Button(c, locales.ConnFormExport()).Radius(radius).
+						Tooltip(locales.ConnFormExportTip()).Clicked() {
+						a.exportConnForm(c)
+					}
+					if ui.Button(c, locales.ConnFormImport()).Radius(radius).
+						Tooltip(locales.ConnFormImportTip()).Clicked() {
+						a.importConnForm(c)
 					}
 					ui.Spacer(c)
 					if ui.Button(c, locales.CommonCancel()).Radius(radius).Clicked() {

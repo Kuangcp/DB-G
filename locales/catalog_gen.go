@@ -2994,6 +2994,76 @@ func (msgs Messages) ConnFormCopyTip() string {
 	return Catalog.Format(msgs.locale, "connFormCopyTip", nil)
 }
 
+// ConnFormExport says "Export"
+// in the language the app shows.
+func ConnFormExport() string { return In(i18n.Locale()).ConnFormExport() }
+
+// ConnFormExport says "Export"
+// in the language of msgs.
+func (msgs Messages) ConnFormExport() string {
+	return Catalog.Format(msgs.locale, "connFormExport", nil)
+}
+
+// ConnFormExportTip says "Copy the full connection config as JSON to the clipboard (includes the plaintext password; share only with people you…"
+// in the language the app shows.
+func ConnFormExportTip() string { return In(i18n.Locale()).ConnFormExportTip() }
+
+// ConnFormExportTip says "Copy the full connection config as JSON to the clipboard (includes the plaintext password; share only with people you…"
+// in the language of msgs.
+func (msgs Messages) ConnFormExportTip() string {
+	return Catalog.Format(msgs.locale, "connFormExportTip", nil)
+}
+
+// ConnFormImport says "Import"
+// in the language the app shows.
+func ConnFormImport() string { return In(i18n.Locale()).ConnFormImport() }
+
+// ConnFormImport says "Import"
+// in the language of msgs.
+func (msgs Messages) ConnFormImport() string {
+	return Catalog.Format(msgs.locale, "connFormImport", nil)
+}
+
+// ConnFormImportTip says "Read a DB-G connection config from the clipboard and overwrite this form"
+// in the language the app shows.
+func ConnFormImportTip() string { return In(i18n.Locale()).ConnFormImportTip() }
+
+// ConnFormImportTip says "Read a DB-G connection config from the clipboard and overwrite this form"
+// in the language of msgs.
+func (msgs Messages) ConnFormImportTip() string {
+	return Catalog.Format(msgs.locale, "connFormImportTip", nil)
+}
+
+// ConnFormExported says "Full connection config copied (includes the plaintext password)"
+// in the language the app shows.
+func ConnFormExported() string { return In(i18n.Locale()).ConnFormExported() }
+
+// ConnFormExported says "Full connection config copied (includes the plaintext password)"
+// in the language of msgs.
+func (msgs Messages) ConnFormExported() string {
+	return Catalog.Format(msgs.locale, "connFormExported", nil)
+}
+
+// ConnFormImported says "Connection config imported from the clipboard"
+// in the language the app shows.
+func ConnFormImported() string { return In(i18n.Locale()).ConnFormImported() }
+
+// ConnFormImported says "Connection config imported from the clipboard"
+// in the language of msgs.
+func (msgs Messages) ConnFormImported() string {
+	return Catalog.Format(msgs.locale, "connFormImported", nil)
+}
+
+// ConnFormImportInvalid says "Clipboard does not contain a valid DB-G connection config"
+// in the language the app shows.
+func ConnFormImportInvalid() string { return In(i18n.Locale()).ConnFormImportInvalid() }
+
+// ConnFormImportInvalid says "Clipboard does not contain a valid DB-G connection config"
+// in the language of msgs.
+func (msgs Messages) ConnFormImportInvalid() string {
+	return Catalog.Format(msgs.locale, "connFormImportInvalid", nil)
+}
+
 // ConnDeleteTitle says "Delete connection “{name}”?"
 // in the language the app shows.
 func ConnDeleteTitle(name string) string { return In(i18n.Locale()).ConnDeleteTitle(name) }
