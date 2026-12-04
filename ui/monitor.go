@@ -17,6 +17,13 @@ import (
 
 const monitorSessionLimit = 500
 
+// monitorOpenTimeout 是监控独立会话建连的看门狗：底层驱动拨号可能不理会 Open
+// 的 context，超时后先把界面从「连接中」挪到可重试的错误态。
+const monitorOpenTimeout = 12 * time.Second
+
+// monitorSnapshotTimeout 是单次采样看门狗，防止驱动忽略 context 时一直停在采集中。
+const monitorSnapshotTimeout = 12 * time.Second
+
 type monitorPage int
 
 const (
@@ -32,11 +39,13 @@ type monitorTab struct {
 
 	session engine.Session
 	opening bool
+	openAt  time.Time
 	openErr string
 
 	snap     *engine.MonitorSnapshot
 	samples  []monitorSample
 	loading  bool
+	loadAt   time.Time
 	err      string
 	seq      uint64
 	nextAt   time.Time
@@ -191,31 +200,38 @@ func (a *root) ensureMonitorSession(t *monitorTab) {
 		return
 	}
 	t.opening = true
+	t.openAt = time.Now()
 	t.openErr = ""
 	seq := t.seq
+	app.LogInfo("monitor", "session open", "conn", t.name, "kind", t.profile.Kind,
+		"host", t.profile.Host, "port", t.profile.Port, "protocol", t.profile.Protocol)
 
 	var (
 		sess engine.Session
 		err  error
 	)
 	a.runBackground(func() {
+		started := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		sess, err = engine.Open(engineProfile(t.profile))
 		if err != nil {
 			sess = nil
-			return
-		}
-		if err = sess.Open(ctx); err != nil {
+		} else if err = sess.Open(ctx); err != nil {
 			_ = sess.Close()
 			sess = nil
-			return
-		}
-		if _, ok := sess.(engine.Monitorer); !ok {
+		} else if _, ok := sess.(engine.Monitorer); !ok {
 			_ = sess.Close()
 			sess = nil
 			err = engine.ErrUnsupported
 		}
+		if err != nil {
+			app.LogWarn("monitor", "session open failed", "conn", t.name, "kind", t.profile.Kind,
+				"elapsed", time.Since(started).Round(time.Millisecond), "err", app.ErrorText(err))
+			return
+		}
+		app.LogInfo("monitor", "session opened", "conn", t.name, "kind", t.profile.Kind,
+			"elapsed", time.Since(started).Round(time.Millisecond))
 	}, func() {
 		if a.monitorByID(monitorTabID(t.connID)) != t || t.seq != seq {
 			if sess != nil {
@@ -224,6 +240,7 @@ func (a *root) ensureMonitorSession(t *monitorTab) {
 			return
 		}
 		t.opening = false
+		t.openAt = time.Time{}
 		if err != nil {
 			t.openErr = app.ErrorText(err)
 			t.failures++
@@ -263,8 +280,10 @@ func (a *root) refreshMonitor(t *monitorTab) {
 		return
 	}
 	t.loading = true
+	t.loadAt = time.Now()
 	t.seq++
 	seq := t.seq
+	first := len(t.samples) == 0
 	detailer, _ := t.session.(engine.MonitorDetailer)
 	var (
 		snap      *engine.MonitorSnapshot
@@ -273,17 +292,28 @@ func (a *root) refreshMonitor(t *monitorTab) {
 		err       error
 	)
 	a.runBackground(func() {
+		started := time.Now()
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		snap, err = mon.MonitorSnapshot(ctx)
 		if err == nil && detailer != nil {
 			detail, detailErr = detailer.MonitorDetail(ctx)
 		}
+		if err != nil {
+			app.LogWarn("monitor", "snapshot failed", "conn", t.name, "kind", t.profile.Kind,
+				"elapsed", time.Since(started).Round(time.Millisecond), "err", app.ErrorText(err))
+			return
+		}
+		if first {
+			app.LogInfo("monitor", "first snapshot", "conn", t.name, "kind", t.profile.Kind,
+				"elapsed", time.Since(started).Round(time.Millisecond))
+		}
 	}, func() {
 		if a.monitorByID(monitorTabID(t.connID)) != t || t.seq != seq {
 			return
 		}
 		t.loading = false
+		t.loadAt = time.Time{}
 		if err != nil {
 			t.err = app.ErrorText(err)
 			t.failures++
@@ -318,6 +348,28 @@ func (a *root) monitorPane(c *ui.Context) {
 	defer a.monitorKillModal(c, t)
 	defer a.monitorSQLModal(c, t)
 	now := c.Now()
+	if t.opening && !t.openAt.IsZero() && now.Sub(t.openAt) > monitorOpenTimeout {
+		// 驱动拨号可能不理会 Open 的 context：先作废这次建连并给出可重试的错误，
+		// 迟到的结果由 seq 不匹配的回调负责关掉会话。
+		t.opening, t.openAt = false, time.Time{}
+		t.seq++
+		t.openErr = locales.MonitorConnectTimeout()
+		t.failures++
+		if t.interval > 0 {
+			t.nextAt = time.Now().Add(monitorBackoff(t.failures, t.interval))
+		}
+		app.LogWarn("monitor", "session open watchdog", "conn", t.name, "kind", t.profile.Kind)
+	}
+	if t.loading && !t.loadAt.IsZero() && now.Sub(t.loadAt) > monitorSnapshotTimeout {
+		t.loading, t.loadAt = false, time.Time{}
+		t.seq++
+		t.err = locales.MonitorSnapshotTimeout()
+		t.failures++
+		if t.interval > 0 {
+			t.nextAt = time.Now().Add(monitorBackoff(t.failures, t.interval))
+		}
+		app.LogWarn("monitor", "snapshot watchdog", "conn", t.name, "kind", t.profile.Kind)
+	}
 	if t.session == nil && !t.opening && (t.openErr == "" || (!t.nextAt.IsZero() && now.After(t.nextAt))) {
 		a.ensureMonitorSession(t)
 	}
@@ -329,6 +381,7 @@ func (a *root) monitorPane(c *ui.Context) {
 				ui.Spinner(c)
 				ui.Text(c, locales.MonitorConnecting()).FontSize(12).TextColor(c.Theme().TextMuted)
 			})
+			a.monitorPlaceholderCharts(c, t)
 			return
 		}
 		if t.openErr != "" {
@@ -342,10 +395,6 @@ func (a *root) monitorPane(c *ui.Context) {
 			})
 			return
 		}
-		if t.snap == nil {
-			ui.Text(c, locales.MonitorConnecting()).FontSize(12).TextColor(c.Theme().TextMuted)
-			return
-		}
 		if t.err != "" {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, locales.MonitorSnapshotFailed()+": "+t.err).FontSize(12).TextColor(c.Theme().Danger).SingleLine()
@@ -355,6 +404,13 @@ func (a *root) monitorPane(c *ui.Context) {
 					a.startMonitorRefresh(t)
 				}
 			})
+		}
+		if t.snap == nil {
+			if t.err == "" {
+				ui.Text(c, locales.MonitorConnecting()).FontSize(12).TextColor(c.Theme().TextMuted)
+			}
+			a.monitorPlaceholderCharts(c, t)
+			return
 		}
 		if t.profile.Kind == "redis" {
 			a.monitorOverview(c, t)
@@ -376,6 +432,16 @@ func (a *root) monitorPane(c *ui.Context) {
 	}
 	if t.interval > 0 {
 		if d := time.Until(t.nextAt); d > 0 {
+			c.After(d)
+		}
+	}
+	if t.opening && !t.openAt.IsZero() {
+		if d := time.Until(t.openAt.Add(monitorOpenTimeout)); d > 0 {
+			c.After(d)
+		}
+	}
+	if t.loading && !t.loadAt.IsZero() {
+		if d := time.Until(t.loadAt.Add(monitorSnapshotTimeout)); d > 0 {
 			c.After(d)
 		}
 	}

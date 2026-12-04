@@ -82,6 +82,8 @@
   "monitorChartMemory": "内存",
   "monitorChartGeneric": "序列",
   "monitorChartCollecting": "采集中…",
+  "monitorConnectTimeout": "连接超时，后台仍在重试",
+  "monitorSnapshotTimeout": "采集超时",
   "monitorChartTransactions": "事务",
   "monitorChartCommands": "命令",
   "monitorChartTraffic": "流量",

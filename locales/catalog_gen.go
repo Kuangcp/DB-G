@@ -844,6 +844,26 @@ func (msgs Messages) MonitorChartCollecting() string {
 	return Catalog.Format(msgs.locale, "monitorChartCollecting", nil)
 }
 
+// MonitorConnectTimeout says "Connection timed out; retrying in the background"
+// in the language the app shows.
+func MonitorConnectTimeout() string { return In(i18n.Locale()).MonitorConnectTimeout() }
+
+// MonitorConnectTimeout says "Connection timed out; retrying in the background"
+// in the language of msgs.
+func (msgs Messages) MonitorConnectTimeout() string {
+	return Catalog.Format(msgs.locale, "monitorConnectTimeout", nil)
+}
+
+// MonitorSnapshotTimeout says "snapshot timed out"
+// in the language the app shows.
+func MonitorSnapshotTimeout() string { return In(i18n.Locale()).MonitorSnapshotTimeout() }
+
+// MonitorSnapshotTimeout says "snapshot timed out"
+// in the language of msgs.
+func (msgs Messages) MonitorSnapshotTimeout() string {
+	return Catalog.Format(msgs.locale, "monitorSnapshotTimeout", nil)
+}
+
 // MonitorChartTransactions says "Transactions"
 // in the language the app shows.
 func MonitorChartTransactions() string { return In(i18n.Locale()).MonitorChartTransactions() }

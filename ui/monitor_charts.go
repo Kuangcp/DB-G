@@ -25,6 +25,9 @@ type monitorChartSpec struct {
 	FixedMax float64 // 0 = 自动；百分比类固定 0–100
 }
 
+// monitorChartHeight 是绘图区高度；占位图与正式图必须一致，数据到达时才不会跳。
+const monitorChartHeight float32 = 150
+
 func monitorSeriesValues(samples []monitorSample, key string) []float64 {
 	out := make([]float64, len(samples))
 	for i, s := range samples {
@@ -73,7 +76,7 @@ func monitorAnyCPU(samples []monitorSample) bool {
 
 func (a *root) monitorCharts(c *ui.Context, t *monitorTab) {
 	if len(t.samples) < 2 {
-		ui.Text(c, locales.MonitorChartCollecting()).FontSize(11).TextColor(c.Theme().TextMuted)
+		a.monitorPlaceholderCharts(c, t)
 		return
 	}
 	specs := monitorChartSpecs(t)
@@ -110,6 +113,60 @@ func (a *root) monitorCharts(c *ui.Context, t *monitorTab) {
 	})
 }
 
+// monitorPlaceholderCharts 在还没有两个采样点时画空白图，占住正式图表的高度，
+// 避免数据到达时页面跳动。有一个采样点时用真实图表标题与数量；连接中的第一帧
+// 按数据源类型给出常见图表。
+func (a *root) monitorPlaceholderCharts(c *ui.Context, t *monitorTab) {
+	th := c.Theme()
+	titles := monitorChartPlaceholderTitles(t.profile.Kind)
+	if specs := monitorChartSpecs(t); len(specs) > 0 {
+		titles = titles[:0]
+		for _, spec := range specs {
+			titles = append(titles, spec.Title)
+		}
+	}
+	ui.Row(c).Gap(12).FillWidth().Padding(0, 14, 0, 14).Children(func() {
+		for _, title := range titles {
+			title := title
+			ui.Column(c).Grow(1).MinWidth(0).Gap(10).Children(func() {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, title).FontSize(11).TextColor(th.TextMuted).SingleLine().Grow(1)
+					ui.Text(c, locales.MonitorChartCollecting()).FontSize(10).TextColor(th.TextMuted).SingleLine()
+				})
+				ui.Box(c).FillWidth().Height(monitorChartHeight).Radius(4).Background(th.Surface)
+			})
+		}
+	})
+}
+
+// monitorChartPlaceholderTitles 是连接/采集阶段按数据源类型预估的图表标题。
+func monitorChartPlaceholderTitles(kind string) []string {
+	switch kind {
+	case "mysql":
+		return []string{
+			locales.MonitorChartThroughput(), locales.MonitorChartSessions(),
+			locales.MonitorChartMemory(), locales.MonitorChartCommands(),
+		}
+	case "postgres":
+		return []string{
+			locales.MonitorChartTransactions(), locales.MonitorChartSessions(),
+			locales.MonitorChartMemory(), locales.MonitorChartTuples(),
+		}
+	case "clickhouse":
+		return []string{locales.MonitorChartCPU(), locales.MonitorChartSessions()}
+	case "redis":
+		return []string{locales.MonitorChartSessions(), locales.MonitorChartMemory()}
+	case "sqlite":
+		return []string{locales.MonitorChartSessions(), locales.MonitorChartPages()}
+	case "rqlite":
+		return []string{
+			locales.MonitorChartSessions(), locales.MonitorChartMemory(),
+			locales.MonitorChartGeneric(),
+		}
+	}
+	return []string{locales.MonitorChartSessions()}
+}
+
 func (a *root) monitorChartHeader(c *ui.Context, spec monitorChartSpec) {
 	th := c.Theme()
 	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -133,7 +190,7 @@ func (a *root) monitorChartLegend(c *ui.Context, spec monitorChartSpec) {
 
 func monitorChartSpecs(t *monitorTab) []monitorChartSpec {
 	samples := t.samples
-	if len(samples) < 2 || t.snap == nil {
+	if len(samples) == 0 || t.snap == nil {
 		return nil
 	}
 	var specs []monitorChartSpec
@@ -394,7 +451,7 @@ func (a *root) monitorLineChart(c *ui.Context, t *monitorTab, chartIndex int, sp
 				p.StrokePath(chart.Line(r, xs, ys, chart.CurveMonotone), 2, color)
 			}
 		})
-	}).Height(150).GapX(6).GapY(6)
+	}).Height(monitorChartHeight).GapX(6).GapY(6)
 }
 
 // monitorTimeScale 用完整的时钟标签画横轴：跨度短时精确到秒，

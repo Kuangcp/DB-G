@@ -82,6 +82,8 @@
   "monitorChartMemory": "Memory",
   "monitorChartGeneric": "Series",
   "monitorChartCollecting": "Collecting samples…",
+  "monitorConnectTimeout": "Connection timed out; retrying in the background",
+  "monitorSnapshotTimeout": "snapshot timed out",
   "monitorChartTransactions": "Transactions",
   "monitorChartCommands": "Commands",
   "monitorChartTraffic": "Traffic",

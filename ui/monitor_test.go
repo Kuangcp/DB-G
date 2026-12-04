@@ -11,6 +11,7 @@ import (
 
 	"db-g/app"
 	"db-g/engine"
+	"db-g/locales"
 )
 
 func TestMonitorMenuOpensTab(t *testing.T) {
@@ -515,5 +516,96 @@ func TestRedisMonitorPanels(t *testing.T) {
 		if !tt.HasText(want) {
 			t.Fatalf("%q missing: %v", want, tt.Texts())
 		}
+	}
+}
+
+func TestMonitorOpenWatchdog(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	tb.opening = true
+	tb.openAt = time.Now().Add(-monitorOpenTimeout - time.Second)
+	tb.interval, tb.nextAt = 0, time.Time{}
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	if tb.opening {
+		t.Fatal("watchdog should clear opening")
+	}
+	if tb.openErr != locales.MonitorConnectTimeout() {
+		t.Fatalf("openErr = %q", tb.openErr)
+	}
+	if !tt.HasText(locales.MonitorConnectTimeout()) {
+		t.Fatalf("timeout not shown: %q", tt.Texts())
+	}
+}
+
+// 采集中也画出真实标题的空白图，数据到达时标题与高度不会跳变。
+func TestMonitorPlaceholderChartsWithRealTitles(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	tb.profile.Kind = "postgres"
+	tb.snap = &engine.MonitorSnapshot{
+		CapturedAt:  time.Now(),
+		Connections: &engine.ConnStat{Total: 1},
+		Extra:       []engine.Metric{{Key: "xact_commit", Value: 1}, {Key: "tup_inserted", Value: 1}},
+	}
+	tb.session = &fakeMonitorSession{snap: tb.snap}
+	tb.samples = []monitorSample{monitorSampleFromSnapshot(tb.snap)}
+	tb.interval, tb.nextAt = 0, time.Time{}
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	if !tt.HasText(locales.MonitorChartCollecting()) {
+		t.Fatalf("collecting placeholder missing: %q", tt.Texts())
+	}
+	if !tt.HasText(locales.MonitorChartSessions()) {
+		t.Fatalf("resolved chart title missing: %q", tt.Texts())
+	}
+}
+
+// 首次采样失败时不能一直显示「连接中」：必须显示错误和重试入口。
+func TestMonitorFirstSnapshotErrorShown(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	tb.session = &fakeMonitorSession{}
+	tb.err = "system.metrics: access denied"
+	tb.interval, tb.nextAt = 0, time.Time{}
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	if !tt.HasText(locales.MonitorSnapshotFailed()) {
+		t.Fatalf("snapshot error not shown: %q", tt.Texts())
+	}
+	if tt.HasText(locales.MonitorConnecting()) {
+		t.Fatalf("must not keep showing connecting: %q", tt.Texts())
+	}
+}
+
+func TestMonitorSnapshotWatchdog(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	tb.session = &fakeMonitorSession{}
+	tb.loading = true
+	tb.loadAt = time.Now().Add(-monitorSnapshotTimeout - time.Second)
+	tb.interval, tb.nextAt = 0, time.Time{}
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	if tb.loading {
+		t.Fatal("watchdog should clear loading")
+	}
+	if tb.err != locales.MonitorSnapshotTimeout() {
+		t.Fatalf("err = %q", tb.err)
+	}
+	if !tt.HasText(locales.MonitorSnapshotTimeout()) {
+		t.Fatalf("snapshot timeout not shown: %q", tt.Texts())
 	}
 }
