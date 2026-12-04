@@ -1589,7 +1589,7 @@
   "appInstallBadBuild": "version file has an invalid build: {value}",
   "@appInstallBadBuild": { "placeholders": { "value": { "type": "String" } } },
   "appInstallMissingFields": "version file is missing the build/version fields",
-  "appInstallDesktopComment": "SQLite / MySQL / PostgreSQL / ClickHouse database client",
+  "appInstallDesktopComment": "Database client for SQLite, MySQL, MariaDB, TiDB, PostgreSQL, TimescaleDB, Neon, Supabase, ClickHouse, rqlite and Redis",
   "appSyncRepoRequired": "Enter the repository URL in Settings → Sync first",
   "appGitMissing": "System git was not found; install git first",
   "appSyncPrepareFailed": "Failed to prepare the sync repository: {err}",

@@ -13314,11 +13314,11 @@ func (msgs Messages) AppInstallMissingFields() string {
 	return Catalog.Format(msgs.locale, "appInstallMissingFields", nil)
 }
 
-// AppInstallDesktopComment says "SQLite / MySQL / PostgreSQL / ClickHouse database client"
+// AppInstallDesktopComment says "Database client for SQLite, MySQL, MariaDB, TiDB, PostgreSQL, TimescaleDB, Neon, Supabase, ClickHouse, rqlite and Redis"
 // in the language the app shows.
 func AppInstallDesktopComment() string { return In(i18n.Locale()).AppInstallDesktopComment() }
 
-// AppInstallDesktopComment says "SQLite / MySQL / PostgreSQL / ClickHouse database client"
+// AppInstallDesktopComment says "Database client for SQLite, MySQL, MariaDB, TiDB, PostgreSQL, TimescaleDB, Neon, Supabase, ClickHouse, rqlite and Redis"
 // in the language of msgs.
 func (msgs Messages) AppInstallDesktopComment() string {
 	return Catalog.Format(msgs.locale, "appInstallDesktopComment", nil)

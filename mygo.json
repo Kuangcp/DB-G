@@ -17,7 +17,7 @@
   },
   "linux": {
     "webview": false,
-    "comment": "Native database client for SQLite, MySQL, PostgreSQL and ClickHouse",
+    "comment": "Native database client for SQLite, MySQL, PostgreSQL, ClickHouse, rqlite, Redis and hosted PostgreSQL/MySQL services",
     "categories": ["Development", "Database"]
   },
   "windows": {

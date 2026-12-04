@@ -1346,7 +1346,7 @@
   "appInstallVerifyFailed": "安装后校验失败",
   "appInstallBadBuild": "version 文件 build 非法: {value}",
   "appInstallMissingFields": "version 文件缺少 build/version 字段",
-  "appInstallDesktopComment": "SQLite / MySQL / PostgreSQL / ClickHouse 数据库客户端",
+  "appInstallDesktopComment": "SQLite、MySQL、MariaDB、TiDB、PostgreSQL、TimescaleDB、Neon、Supabase、ClickHouse、rqlite 与 Redis 数据库客户端",
   "appSyncRepoRequired": "请先在设置 → 同步中填写仓库地址",
   "appGitMissing": "未找到系统 git，请先安装 git",
   "appSyncPrepareFailed": "准备同步仓库失败：{err}",

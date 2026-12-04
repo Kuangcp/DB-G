@@ -40,7 +40,7 @@
 | TimescaleDB / Neon / Supabase | pgx（托管 PostgreSQL，需按服务商开启 TLS） | 可写；结果可编辑 | 切换「库.schema」 | JSON |
 | ClickHouse | native / HTTP / HTTPS | 只读 | 切换库 | JSON |
 | rqlite | HTTP API | SQL 可写；结果编辑关闭 | — | SQLite 方言 |
-| Redis | TCP（单机 / Cluster / Sentinel） | 命令控制台可写；键编辑器下一阶段 | 切换 DB 0–15（Cluster 仅 db0） | — |
+| Redis | TCP（单机 / Cluster / Sentinel） | 命令控制台与键编辑器可写 | 切换 DB 0–15（Cluster 仅 db0） | — |
 
 共同能力：
 

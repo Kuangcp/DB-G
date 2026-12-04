@@ -115,7 +115,7 @@ write_desktop() {
 Type=Application
 Version=1.0
 Name=DB-G
-Comment=SQLite / MySQL / PostgreSQL / ClickHouse database client
+Comment=Database client for SQLite, MySQL, MariaDB, TiDB, PostgreSQL, TimescaleDB, Neon, Supabase, ClickHouse, rqlite and Redis
 Exec="$bin_path"
 Icon=$icon_path
 Terminal=false

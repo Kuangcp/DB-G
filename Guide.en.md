@@ -41,6 +41,7 @@ feature area. For the short overview see [README.en.md](README.en.md); for plans
 | TimescaleDB / Neon / Supabase | pgx (hosted PostgreSQL; enable TLS as required by the provider) | Writable; results editable | Switch “database.schema” | JSON |
 | ClickHouse | native / HTTP / HTTPS | Read-only | Switch database | JSON |
 | rqlite | HTTP API | SQL writable; result editing off | — | SQLite dialect |
+| Redis | TCP (standalone / Cluster / Sentinel) | Writable through the command console and key editor | Switch DB 0–15 (Cluster: db0 only) | — |
 
 Shared capabilities:
 
@@ -62,6 +63,17 @@ Shared capabilities:
   HTTPS implies TLS. Hosted services such as Neon / Supabase / Timescale Cloud need the provider's
   `sslmode` in the connection parameters (for example `sslmode=require`).
 - rqlite accepts a read-consistency level and server timeout in its connection parameters.
+- Redis uses a **command console**: one command per line with quote/backslash escaping, `#` comments and
+  `\` continuation; the toolbar history panel lists the last 100 commands per data source and can run a
+  command directly. Commands and subcommands complete, `MULTI`/`EXEC`/`DISCARD` keep transaction semantics,
+  and destructive commands such as `FLUSHALL` / `SHUTDOWN` / `CONFIG SET` go through the same confirmation
+  as risky SQL (`KEYS` suggests `SCAN`). Standalone, Cluster (comma-separated seed hosts, DB 0 only) and
+  Sentinel are supported; `rediss://` enables TLS.
+- Redis databases open a key browser tab from the sidebar: a `SCAN`-paged key tree with `MATCH` filtering
+  and virtual folders derived from the configurable key separator on the left, typed details on the right,
+  and per-database key tabs. The key editor supports string/hash/list/set/zset/stream values, TTL, rename
+  and delete, with `DUMP` fingerprint conflict checks before saving and `\xNN` escaping for binary data.
+  Each database tab can create a key of any supported type and open an inline command REPL.
 
 ### 1.2 Connection management
 
