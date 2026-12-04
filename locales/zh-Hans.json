@@ -75,6 +75,8 @@
   "monitorRedisFilter": "过滤 INFO",
   "monitorRedisEmpty": "暂无数据",
   "monitorRawStatus": "原始状态",
+  "monitorRawName": "条目",
+  "monitorRawValue": "值",
   "monitorRawSearch": "搜索状态项",
   "monitorFilter": "筛选会话",
   "monitorChartThroughput": "吞吐",

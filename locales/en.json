@@ -75,6 +75,8 @@
   "monitorRedisFilter": "Filter INFO",
   "monitorRedisEmpty": "No data",
   "monitorRawStatus": "Raw status",
+  "monitorRawName": "Item",
+  "monitorRawValue": "Value",
   "monitorRawSearch": "Search status",
   "monitorFilter": "Filter sessions",
   "monitorChartThroughput": "Throughput",

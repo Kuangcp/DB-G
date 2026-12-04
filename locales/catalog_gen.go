@@ -774,6 +774,26 @@ func (msgs Messages) MonitorRawStatus() string {
 	return Catalog.Format(msgs.locale, "monitorRawStatus", nil)
 }
 
+// MonitorRawName says "Item"
+// in the language the app shows.
+func MonitorRawName() string { return In(i18n.Locale()).MonitorRawName() }
+
+// MonitorRawName says "Item"
+// in the language of msgs.
+func (msgs Messages) MonitorRawName() string {
+	return Catalog.Format(msgs.locale, "monitorRawName", nil)
+}
+
+// MonitorRawValue says "Value"
+// in the language the app shows.
+func MonitorRawValue() string { return In(i18n.Locale()).MonitorRawValue() }
+
+// MonitorRawValue says "Value"
+// in the language of msgs.
+func (msgs Messages) MonitorRawValue() string {
+	return Catalog.Format(msgs.locale, "monitorRawValue", nil)
+}
+
 // MonitorRawSearch says "Search status"
 // in the language the app shows.
 func MonitorRawSearch() string { return In(i18n.Locale()).MonitorRawSearch() }

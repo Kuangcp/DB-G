@@ -57,6 +57,7 @@ type monitorTab struct {
 	runningOnly   bool
 	rawOpen       bool
 	rawFilter     string
+	rawList       ui.ListState
 	processFilter string
 	list          ui.ListState
 
@@ -722,27 +723,36 @@ func (a *root) monitorRawStatus(c *ui.Context, t *monitorTab) {
 	if !t.rawOpen {
 		return
 	}
-	ui.TextInput(c, &t.rawFilter).Placeholder(locales.MonitorRawSearch()).Padding(3, 6).Radius(4).Fill()
+	ui.TextInput(c, &t.rawFilter).Placeholder(locales.MonitorRawSearch()).
+		Label(locales.MonitorRawSearch()).Padding(3, 6).Radius(4).FillWidth()
 	filter := strings.ToLower(strings.TrimSpace(t.rawFilter))
-	ui.Scroll(c).Height(180).Children(func() {
-		ui.Column(c).FillWidth().Gap(2).Children(func() {
-			shown := 0
-			for _, kv := range t.snap.Raw {
-				if filter != "" && !strings.Contains(strings.ToLower(kv.Name+" "+kv.Value), filter) {
-					continue
-				}
-				shown++
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, kv.Name).FontSize(11).TextColor(th.TextMuted).SingleLine()
-					ui.Spacer(c)
-					ui.Text(c, kv.Value).FontSize(11).SingleLine().Tooltip(kv.Value)
-				})
-			}
-			if shown == 0 {
-				ui.Text(c, locales.MonitorUnsupported()).FontSize(11).TextColor(th.TextMuted)
-			}
-		})
-	})
+	rows := make([]engine.RawValue, 0, len(t.snap.Raw))
+	for _, kv := range t.snap.Raw {
+		if filter != "" && !strings.Contains(strings.ToLower(kv.Name+" "+kv.Value), filter) {
+			continue
+		}
+		rows = append(rows, kv)
+	}
+	if len(rows) == 0 {
+		ui.Text(c, locales.MonitorUnsupported()).FontSize(11.5).TextColor(th.TextMuted)
+		return
+	}
+	// 与 Redis INFO 表一致：表格固定高度、内部滚动，避免外层滚动区被长列表撑开。
+	cols := []ui.TableColumn{
+		{Title: locales.MonitorRawName(), Width: 260},
+		{Title: locales.MonitorRawValue()},
+	}
+	ui.Table(c, &t.rawList, cols, len(rows), func(row, col int) {
+		if row < 0 || row >= len(rows) {
+			return
+		}
+		kv := rows[row]
+		text := kv.Name
+		if col == 1 {
+			text = kv.Value
+		}
+		ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
+	}).Height(420).MarginRight(redisTableRightGap)
 }
 
 func (a *root) monitorProcesses(c *ui.Context, t *monitorTab) {

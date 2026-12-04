@@ -609,3 +609,50 @@ func TestMonitorSnapshotWatchdog(t *testing.T) {
 		t.Fatalf("snapshot timeout not shown: %q", tt.Texts())
 	}
 }
+
+// 原始状态用固定高度表格（内部滚动），不再是一个自由增长的列表；
+// 搜索框保持单行高度。
+func TestMonitorRawStatusTable(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	p.Kind = "sqlite"
+	tb := a.newMonitorTab(p)
+	tb.snap = &engine.MonitorSnapshot{
+		CapturedAt: time.Now(),
+		Raw: []engine.RawValue{
+			{Name: "file_size", Value: "16384"},
+			{Name: "page_count", Value: "4"},
+			{Name: "journal_mode", Value: "delete"},
+		},
+	}
+	tb.rawOpen = true
+	tb.session = &fakeMonitorSession{snap: tb.snap}
+	tb.samples = []monitorSample{monitorSampleFromSnapshot(tb.snap)}
+	tb.interval, tb.nextAt = 0, time.Time{}
+	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
+	a.tabs.ActiveTemp = monitorTabID(p.ID)
+	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt.Frame()
+	for _, want := range []string{locales.MonitorRawName(), locales.MonitorRawValue(), "file_size", "16384", "journal_mode"} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing %q in %q", want, tt.Texts())
+		}
+	}
+	input, ok := tt.Find(locales.MonitorRawSearch())
+	if !ok {
+		t.Fatalf("search input missing: %q", tt.Texts())
+	}
+	if input.H > 40 {
+		t.Fatalf("search input too tall: %+v", input)
+	}
+
+	// 过滤后只剩匹配项。
+	tb.rawFilter = "page"
+	tt.Frame()
+	if tt.HasText("journal_mode") {
+		t.Fatalf("filter did not drop rows: %q", tt.Texts())
+	}
+	if !tt.HasText("page_count") {
+		t.Fatalf("filter dropped matching row: %q", tt.Texts())
+	}
+}
