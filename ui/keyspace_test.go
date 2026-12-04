@@ -15,12 +15,13 @@ import (
 )
 
 type fakeKeySession struct {
-	pages    []engine.KeyScan
-	count    int64
-	values   []engine.KeyValue
-	scanCall int
-	readCall int
-	lastRead struct {
+	pages     []engine.KeyScan
+	count     int64
+	values    []engine.KeyValue
+	scanCall  int
+	lastMatch string
+	readCall  int
+	lastRead  struct {
 		key    string
 		cursor string
 		after  string
@@ -63,6 +64,7 @@ func (f *fakeKeySession) RunStatement(_ context.Context, cmd string) (*engine.Qu
 }
 
 func (f *fakeKeySession) ScanKeys(_ context.Context, _ string, cursor, match string, count int) (engine.KeyScan, error) {
+	f.lastMatch = match
 	if f.scanCall >= len(f.pages) {
 		return engine.KeyScan{Done: true}, nil
 	}
@@ -1057,5 +1059,44 @@ func TestRedisReplHistoryPersist(t *testing.T) {
 	tt.KeyDown(ui.KeyUp)
 	if tb.replInput != "GET k" {
 		t.Fatalf("history after reload = %q", tb.replInput)
+	}
+}
+
+func TestKeyspaceMatchPattern(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", ""},
+		{"   ", ""},
+		{"aaa", "aaa*"},
+		{"aaa:", "aaa:*"},
+		{"aaa:*", "aaa:*"},
+		{" aaa: ", "aaa:*"},
+		{"*", "*"},
+		{"a?", "a?*"},
+	}
+	for _, c := range cases {
+		if got := keyspaceMatchPattern(c.in); got != c.want {
+			t.Fatalf("keyspaceMatchPattern(%q)=%q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// 搜索输入末尾没有 * 时，实际扫描用的 MATCH 会自动补 *；已写 * 的不变。
+func TestReloadKeyspaceAppendsWildcard(t *testing.T) {
+	sess := &fakeKeySession{}
+	a, p := redisTestRoot(t, sess)
+	st := a.keyspaceFor(p.ID, "0")
+	st.match = "aaa:"
+	a.reloadKeyspace(p, "0")
+	if st.applied != "aaa:*" {
+		t.Fatalf("applied=%q, want aaa:*", st.applied)
+	}
+	if sess.lastMatch != "aaa:*" {
+		t.Fatalf("scan match=%q, want aaa:*", sess.lastMatch)
+	}
+
+	st.match = "bbb:*"
+	a.reloadKeyspace(p, "0")
+	if st.applied != "bbb:*" || sess.lastMatch != "bbb:*" {
+		t.Fatalf("显式 * 不应再追加: applied=%q scan=%q", st.applied, sess.lastMatch)
 	}
 }

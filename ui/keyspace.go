@@ -359,9 +359,19 @@ func keyTypeLabel(typ string) string {
 	return typ
 }
 
+// keyspaceMatchPattern 把输入补成 Redis MATCH 模式：非空且末尾不是 * 时追加 *，
+// 让 aaa: 按前缀 aaa:* 搜索；用户已显式写 * 的保持原样。
+func keyspaceMatchPattern(match string) string {
+	match = strings.TrimSpace(match)
+	if match == "" || strings.HasSuffix(match, "*") {
+		return match
+	}
+	return match + "*"
+}
+
 func (a *root) reloadKeyspace(p app.ConnProfile, schema string) {
 	st := a.keyspaceFor(p.ID, schema)
-	st.applied = strings.TrimSpace(st.match)
+	st.applied = keyspaceMatchPattern(st.match)
 	st.seq++
 	st.keys = map[string]engine.KeyInfo{}
 	st.root = newKeyNode("", "")
