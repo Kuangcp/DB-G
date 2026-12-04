@@ -55,7 +55,6 @@ type monitorTab struct {
 	page          monitorPage
 	sel           int
 	runningOnly   bool
-	rawOpen       bool
 	rawFilter     string
 	rawList       ui.ListState
 	processFilter string
@@ -712,47 +711,42 @@ func monitorExtra(s *engine.MonitorSnapshot, key string) (engine.Metric, bool) {
 
 func (a *root) monitorRawStatus(c *ui.Context, t *monitorTab) {
 	th := c.Theme()
-	arrow := "▸"
-	if t.rawOpen {
-		arrow = "▾"
-	}
-	label := fmt.Sprintf("%s %s (%d)", arrow, locales.MonitorRawStatus(), len(t.snap.Raw))
-	if ui.ButtonBase(c).Label(label).Justify(ui.Start).FillWidth().Height(26).Padding(2, 6).Radius(4).Clicked() {
-		t.rawOpen = !t.rawOpen
-	}
-	if !t.rawOpen {
-		return
-	}
-	ui.TextInput(c, &t.rawFilter).Placeholder(locales.MonitorRawSearch()).
-		Label(locales.MonitorRawSearch()).Padding(3, 6).Radius(4).FillWidth()
-	filter := strings.ToLower(strings.TrimSpace(t.rawFilter))
-	rows := make([]engine.RawValue, 0, len(t.snap.Raw))
-	for _, kv := range t.snap.Raw {
-		if filter != "" && !strings.Contains(strings.ToLower(kv.Name+" "+kv.Value), filter) {
-			continue
+	ui.Column(c).Gap(4).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, locales.MonitorRawStatus()).FontSize(12).Bold()
+			ui.Text(c, fmt.Sprintf("%d", len(t.snap.Raw))).FontSize(11).TextColor(th.TextMuted)
+		})
+		ui.TextInput(c, &t.rawFilter).Placeholder(locales.MonitorRawSearch()).
+			Label(locales.MonitorRawSearch()).Padding(3, 6).Radius(4).FillWidth()
+		filter := strings.ToLower(strings.TrimSpace(t.rawFilter))
+		rows := make([]engine.RawValue, 0, len(t.snap.Raw))
+		for _, kv := range t.snap.Raw {
+			if filter != "" && !strings.Contains(strings.ToLower(kv.Name+" "+kv.Value), filter) {
+				continue
+			}
+			rows = append(rows, kv)
 		}
-		rows = append(rows, kv)
-	}
-	if len(rows) == 0 {
-		ui.Text(c, locales.MonitorUnsupported()).FontSize(11.5).TextColor(th.TextMuted)
-		return
-	}
-	// 与 Redis INFO 表一致：表格固定高度、内部滚动，避免外层滚动区被长列表撑开。
-	cols := []ui.TableColumn{
-		{Title: locales.MonitorRawName(), Width: 260},
-		{Title: locales.MonitorRawValue()},
-	}
-	ui.Table(c, &t.rawList, cols, len(rows), func(row, col int) {
-		if row < 0 || row >= len(rows) {
+		if len(rows) == 0 {
+			ui.Text(c, locales.MonitorUnsupported()).FontSize(11.5).TextColor(th.TextMuted)
 			return
 		}
-		kv := rows[row]
-		text := kv.Name
-		if col == 1 {
-			text = kv.Value
+		// 与 Redis INFO 表一致：表格固定高度、内部滚动，避免外层滚动区被长列表撑开。
+		cols := []ui.TableColumn{
+			{Title: locales.MonitorRawName(), Width: 260},
+			{Title: locales.MonitorRawValue()},
 		}
-		ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-	}).Height(420).MarginRight(redisTableRightGap)
+		ui.Table(c, &t.rawList, cols, len(rows), func(row, col int) {
+			if row < 0 || row >= len(rows) {
+				return
+			}
+			kv := rows[row]
+			text := kv.Name
+			if col == 1 {
+				text = kv.Value
+			}
+			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
+		}).Height(420).MarginRight(redisTableRightGap)
+	})
 }
 
 func (a *root) monitorProcesses(c *ui.Context, t *monitorTab) {

@@ -625,7 +625,6 @@ func TestMonitorRawStatusTable(t *testing.T) {
 			{Name: "journal_mode", Value: "delete"},
 		},
 	}
-	tb.rawOpen = true
 	tb.session = &fakeMonitorSession{snap: tb.snap}
 	tb.samples = []monitorSample{monitorSampleFromSnapshot(tb.snap)}
 	tb.interval, tb.nextAt = 0, time.Time{}
