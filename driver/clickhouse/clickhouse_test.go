@@ -114,7 +114,7 @@ func TestMonitorIntegration(t *testing.T) {
 	defer victim.Close()
 	done := make(chan error, 1)
 	go func() {
-		_, err := victim.RunStatement(t.Context(), "SELECT sleep(3) SETTINGS query_id = 'dbg-it-victim'")
+		_, err := victim.RunStatement(t.Context(), "SELECT sleep(3)")
 		done <- err
 	}()
 

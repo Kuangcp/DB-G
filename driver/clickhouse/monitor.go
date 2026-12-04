@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net"
 	"sort"
 	"strconv"
 	"time"
@@ -20,7 +21,6 @@ SELECT query_id,
        current_database,
        elapsed,
        memory_usage,
-       query_start_time,
        client_name,
        query
 FROM system.processes
@@ -39,7 +39,6 @@ SELECT query_id,
        current_database,
        elapsed,
        memory_usage,
-       query_start_time,
        client_name,
        query
 FROM system.processes
@@ -94,6 +93,20 @@ func (s *session) MonitorSnapshot(ctx context.Context) (*engine.MonitorSnapshot,
 	return snap, nil
 }
 
+// chScanAddress 兼容不同 clickhouse-go 版本：IPv6 列可能返回 net.IP、字符串或字节。
+func chScanAddress(v any) string {
+	switch a := v.(type) {
+	case nil:
+		return ""
+	case net.IP:
+		return a.String()
+	case []byte:
+		return string(a)
+	default:
+		return fmt.Sprint(a)
+	}
+}
+
 func (s *session) chMetrics(ctx context.Context, table string) (map[string]float64, error) {
 	rows, err := s.db.QueryContext(ctx, "SELECT metric, value FROM "+table)
 	if err != nil {
@@ -138,12 +151,12 @@ func (s *session) chQueries(ctx context.Context) ([]engine.QueryStat, bool, erro
 	var out []engine.QueryStat
 	for rows.Next() {
 		var (
-			id, user, address, database, clientName, queryText sql.NullString
-			elapsed                                            sql.NullFloat64
-			memoryUsage                                        sql.NullInt64
-			started                                            sql.NullTime
+			id, user, database, clientName, queryText sql.NullString
+			address                                   any
+			elapsed                                   sql.NullFloat64
+			memoryUsage                               sql.NullInt64
 		)
-		if err := rows.Scan(&id, &user, &address, &database, &elapsed, &memoryUsage, &started, &clientName, &queryText); err != nil {
+		if err := rows.Scan(&id, &user, &address, &database, &elapsed, &memoryUsage, &clientName, &queryText); err != nil {
 			return nil, false, err
 		}
 		out = append(out, engine.QueryStat{
@@ -151,9 +164,9 @@ func (s *session) chQueries(ctx context.Context) ([]engine.QueryStat, bool, erro
 			PID:       id.String,
 			User:      user.String,
 			Database:  database.String,
-			Client:    address.String,
+			Client:    chScanAddress(address),
 			SQL:       queryText.String,
-			StartedAt: started.Time,
+			StartedAt: time.Now().Add(-time.Duration(elapsed.Float64 * float64(time.Second))),
 			Elapsed:   time.Duration(elapsed.Float64 * float64(time.Second)),
 			MemBytes:  memoryUsage.Int64,
 			Running:   true,
