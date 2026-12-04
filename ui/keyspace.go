@@ -75,15 +75,33 @@ func newKeyspaceState() *keyspaceState {
 	return &keyspaceState{keys: map[string]engine.KeyInfo{}, root: newKeyNode("", "")}
 }
 
-func (st *keyspaceState) add(k engine.KeyInfo) {
+// keyspaceSep 返回 Redis 键名分隔符；空配置使用默认的冒号。
+func keyspaceSep(sep string) string {
+	if sep == "" {
+		return ":"
+	}
+	return sep
+}
+
+func (st *keyspaceState) add(k engine.KeyInfo, sep string) {
 	if _, ok := st.keys[k.Key]; ok {
 		return
 	}
 	st.keys[k.Key] = k
-	st.root.insert(k, ":")
+	st.root.insert(k, keyspaceSep(sep))
 }
 
 func keyspaceKey(connID, schema string) string { return connID + "|" + schema }
+
+// forgetKeyspace 丢弃一条连接的所有键空间缓存；改键分隔符后下次渲染重新按新规则建树。
+func (a *root) forgetKeyspace(connID string) {
+	prefix := connID + "|"
+	for key := range a.tree.Keyspace {
+		if strings.HasPrefix(key, prefix) {
+			delete(a.tree.Keyspace, key)
+		}
+	}
+}
 
 func (a *root) keyspaceFor(connID, schema string) *keyspaceState {
 	if a.tree.Keyspace == nil {
@@ -419,7 +437,7 @@ func (a *root) loadKeyspace(p app.ConnProfile, schema string, reset bool) {
 		}
 		st.err = ""
 		for _, k := range page.Keys {
-			st.add(k)
+			st.add(k, p.KeySep)
 		}
 		st.cursor, st.done = page.Cursor, page.Done
 		if page.Restarted {

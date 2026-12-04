@@ -27,6 +27,8 @@ type ConnProfile struct {
 	Database string `json:"database,omitempty"`
 	// Protocol 只有 ClickHouse 用：native（默认）/ http / https，决定 DSN 的 scheme。
 	Protocol string `json:"protocol,omitempty"`
+	// KeySep 只有 Redis 用：键名按它拆成多级树；空 = 默认 ":"。
+	KeySep string `json:"keySep,omitempty"`
 	// Params 是额外的连接参数，key=value，如 compress=0&secure=true。
 	Params string `json:"params,omitempty"`
 	// TLS 是网络数据源的传输层加密开关（SQLite 忽略）。

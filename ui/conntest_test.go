@@ -289,3 +289,42 @@ func TestConnFormQueryTimeout(t *testing.T) {
 		t.Fatalf("queryTimeoutFor: %v", got)
 	}
 }
+
+// Redis（命令式控制台）测试连接用 PING：Cluster 模式不允许 SELECT，standalone 下
+// SELECT 也会切库。
+func TestConnTestProbeUsesPingForCommands(t *testing.T) {
+	for _, kind := range []string{"redis"} {
+		if got := connTestProbe(kind); got != "PING" {
+			t.Fatalf("%s probe = %q, want PING", kind, got)
+		}
+	}
+	for _, kind := range []string{"sqlite", "mysql", "postgres", "clickhouse", "rqlite"} {
+		if got := connTestProbe(kind); got != "SELECT 1" {
+			t.Fatalf("%s probe = %q, want SELECT 1", kind, got)
+		}
+	}
+}
+
+// Redis 连接档案带上键分隔符；SQL 数据源不写这个字段。
+func TestConnFormProfileKeySep(t *testing.T) {
+	a, _ := openConnModal(t)
+	a.connForm.Kind = "redis"
+	a.connForm.Host = "127.0.0.1"
+	a.connForm.Port = "6379"
+	a.connForm.KeySep = "/"
+	p, err := a.connFormProfile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.KeySep != "/" {
+		t.Fatalf("KeySep = %q", p.KeySep)
+	}
+	a.connForm.Kind, a.connForm.KeySep = "postgres", "/"
+	p, err = a.connFormProfile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.KeySep != "" {
+		t.Fatalf("non-redis KeySep = %q", p.KeySep)
+	}
+}

@@ -645,6 +645,7 @@ func (a *root) fillConnForm(p app.ConnProfile) {
 		a.connForm.Port = strconv.Itoa(p.Port)
 	}
 	a.connForm.Params = p.Params
+	a.connForm.KeySep = p.KeySep
 	a.connForm.TLSOpen = false
 	a.connForm.TLS, a.connForm.TLSCA, a.connForm.TLSInsecure = p.TLS, p.TLSCA, p.TLSInsecure
 	a.connForm.Timeout = ""
@@ -838,6 +839,10 @@ func (a *root) connModal(c *ui.Context) {
 							}
 							ui.Spacer(c)
 						})
+					}
+					if a.connForm.Kind == "redis" {
+						ui.TextInput(c, &a.connForm.KeySep).Placeholder(locales.ConnFormKeySep()).
+							Tooltip(locales.ConnFormKeySepTip()).Radius(radius)
 					}
 					// TLS 是通用的：MySQL/PostgreSQL/rqlite/Redis 用开关；ClickHouse 的 https
 					// 协议本身就隐含 TLS，所以只保留 CA / 跳过校验。
@@ -1213,6 +1218,7 @@ func (a *root) applyConnURL() {
 	a.connForm.Host, a.connForm.User, a.connForm.Pass, a.connForm.DB = p.Host, p.User, p.Password, p.Database
 	a.connForm.Path = p.Path
 	a.connForm.Params = p.Params
+	a.connForm.KeySep = ""
 	a.connForm.TLS = p.TLS
 	a.connProto = 0
 	if meta := kindMeta(p.Kind); len(meta.Protocols) > 0 {
@@ -1280,6 +1286,9 @@ func (a *root) connFormProfile() (app.ConnProfile, error) {
 		p.Database = ""
 	}
 	p.Params = strings.TrimSpace(a.connForm.Params)
+	if a.connForm.Kind == "redis" {
+		p.KeySep = strings.TrimSpace(a.connForm.KeySep)
+	}
 	p.TLS = a.connForm.TLS
 	p.TLSCA = strings.TrimSpace(a.connForm.TLSCA)
 	p.TLSInsecure = a.connForm.TLSInsecure
@@ -1415,6 +1424,9 @@ func (a *root) saveConnForm() {
 	} else {
 		old, had := a.store.Get(a.connForm.ID)
 		err = a.store.Update(p)
+		if err == nil && had && old.KeySep != p.KeySep {
+			a.forgetKeyspace(p.ID)
+		}
 		if err == nil && had && app.MetaFingerprint(old) != app.MetaFingerprint(p) {
 			// 目标库变了：关掉旧会话，旧元数据缓存与内存树都不再适用。
 			a.closeMonitorsOf(p.ID)

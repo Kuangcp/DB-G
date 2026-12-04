@@ -279,6 +279,8 @@
   "connFormShowPassword": "显示密码",
   "connFormHidePassword": "隐藏密码",
   "connFormProtocol": "协议",
+  "connFormKeySep": "键分隔符（默认 : ）",
+  "connFormKeySepTip": "用于把键名拆成多级树；留空使用默认的「:」。",
   "connFormSSL": "启用 SSL/TLS",
   "connFormSSLSection": "TLS / SSL",
   "connFormSSLEnabled": "已启用",

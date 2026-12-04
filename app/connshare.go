@@ -29,6 +29,7 @@ type connShareProfile struct {
 	Password        string    `json:"password,omitempty"`
 	Database        string    `json:"database,omitempty"`
 	Protocol        string    `json:"protocol,omitempty"`
+	KeySep          string    `json:"keySep,omitempty"`
 	Params          string    `json:"params,omitempty"`
 	TLS             bool      `json:"tls,omitempty"`
 	TLSCA           string    `json:"tlsCA,omitempty"`
@@ -60,6 +61,7 @@ func ExportConnProfile(p ConnProfile) string {
 			Password:        p.Password,
 			Database:        p.Database,
 			Protocol:        p.Protocol,
+			KeySep:          p.KeySep,
 			Params:          p.Params,
 			TLS:             p.TLS,
 			TLSCA:           p.TLSCA,
@@ -101,6 +103,7 @@ func ParseConnProfileExport(raw string) (ConnProfile, error) {
 		Password:        s.Password,
 		Database:        s.Database,
 		Protocol:        s.Protocol,
+		KeySep:          s.KeySep,
 		Params:          s.Params,
 		TLS:             s.TLS,
 		TLSCA:           s.TLSCA,

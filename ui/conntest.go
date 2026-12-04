@@ -39,8 +39,18 @@ func (a *root) cancelConnTest() {
 	a.connForm.TestMsg, a.connForm.TestErr = locales.ConnTestCanceled(), false
 }
 
+// connTestProbe 返回「测试连接」最后那条探针语句。命令式数据源（Redis）
+// 用通用的 PING；Cluster 模式不允许 SELECT，且 SELECT 会切库。
+func connTestProbe(kind string) string {
+	if kindMeta(kind).Console == engine.SyntaxCommands {
+		return "PING"
+	}
+	return "SELECT 1"
+}
+
 // testConnForm 用表单当前内容试连一次：先按类型建会话，Open（内含 ping）再跑
-// 一条 SELECT 1，确认账号真能查。有窗口时在后台跑，结果回投到 UI 线程。
+// 一条探针语句（SQL 为 SELECT 1，Redis 等命令式数据源为 PING），确认账号真能用。
+// 有窗口时在后台跑，结果回投到 UI 线程。
 func (a *root) testConnForm() {
 	if a.connForm.TestBusy {
 		return
@@ -65,7 +75,7 @@ func (a *root) testConnForm() {
 		if err := sess.Open(ctx); err != nil {
 			return locales.ConnTestFailed(app.ErrorText(err)), true
 		}
-		if _, err := sess.RunStatement(ctx, "SELECT 1"); err != nil {
+		if _, err := sess.RunStatement(ctx, connTestProbe(p.Kind)); err != nil {
 			return locales.ConnTestFailed(app.ErrorText(err)), true
 		}
 		return locales.ConnTestOK(int(time.Since(start).Milliseconds())), false

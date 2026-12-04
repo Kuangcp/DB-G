@@ -306,6 +306,8 @@
   "connFormShowPassword": "Show password",
   "connFormHidePassword": "Hide password",
   "connFormProtocol": "Protocol",
+  "connFormKeySep": "Key separator (default : )",
+  "connFormKeySepTip": "Splits key names into the multi-level tree; leave empty for the default \":\".",
   "connFormSSL": "Enable SSL/TLS",
   "connFormSSLSection": "TLS / SSL",
   "connFormSSLEnabled": "Enabled",

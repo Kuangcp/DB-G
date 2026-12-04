@@ -2784,6 +2784,26 @@ func (msgs Messages) ConnFormProtocol() string {
 	return Catalog.Format(msgs.locale, "connFormProtocol", nil)
 }
 
+// ConnFormKeySep says "Key separator (default : )"
+// in the language the app shows.
+func ConnFormKeySep() string { return In(i18n.Locale()).ConnFormKeySep() }
+
+// ConnFormKeySep says "Key separator (default : )"
+// in the language of msgs.
+func (msgs Messages) ConnFormKeySep() string {
+	return Catalog.Format(msgs.locale, "connFormKeySep", nil)
+}
+
+// ConnFormKeySepTip says "Splits key names into the multi-level tree; leave empty for the default \":\"."
+// in the language the app shows.
+func ConnFormKeySepTip() string { return In(i18n.Locale()).ConnFormKeySepTip() }
+
+// ConnFormKeySepTip says "Splits key names into the multi-level tree; leave empty for the default \":\"."
+// in the language of msgs.
+func (msgs Messages) ConnFormKeySepTip() string {
+	return Catalog.Format(msgs.locale, "connFormKeySepTip", nil)
+}
+
 // ConnFormSSL says "Enable SSL/TLS"
 // in the language the app shows.
 func ConnFormSSL() string { return In(i18n.Locale()).ConnFormSSL() }

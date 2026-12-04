@@ -997,7 +997,7 @@ func TestRedisReplKeyCompletion(t *testing.T) {
 	tb.replOpen = true
 	st := a.keyspaceFor(p.ID, "db0")
 	for _, key := range []string{"user:1", "user:2", "session:x", "bad key"} {
-		st.add(engine.KeyInfo{Key: key, Type: "string"})
+		st.add(engine.KeyInfo{Key: key, Type: "string"}, ":")
 	}
 	tt := ui.NewTester(rootView(a), 900, 650)
 	tt.Frame()
@@ -1098,5 +1098,23 @@ func TestReloadKeyspaceAppendsWildcard(t *testing.T) {
 	a.reloadKeyspace(p, "0")
 	if st.applied != "bbb:*" || sess.lastMatch != "bbb:*" {
 		t.Fatalf("显式 * 不应再追加: applied=%q scan=%q", st.applied, sess.lastMatch)
+	}
+}
+
+// Redis 键分隔符可配置：默认 ":"，也可按自定义字符拆多级树。
+func TestKeyspaceCustomSeparator(t *testing.T) {
+	st := newKeyspaceState()
+	st.add(engine.KeyInfo{Key: "svc/users/1"}, "/")
+	st.add(engine.KeyInfo{Key: "svc/users/2"}, "/")
+	if _, ok := st.root.folders["svc"]; !ok {
+		t.Fatalf("custom separator did not split: %+v", st.root.folders)
+	}
+	if len(st.root.folders["svc"].folders) != 1 || st.root.folders["svc"].folders["users"] == nil {
+		t.Fatalf("nested folder missing: %+v", st.root.folders["svc"].folders)
+	}
+	st2 := newKeyspaceState()
+	st2.add(engine.KeyInfo{Key: "user:1"}, "")
+	if _, ok := st2.root.folders["user"]; !ok {
+		t.Fatalf("empty separator should default to ':': %+v", st2.root.folders)
 	}
 }

@@ -17,6 +17,7 @@ type connFormState struct {
 	Pass        string
 	ShowPass    bool // 密码框是否显示明文
 	DB          string
+	KeySep      string // Redis 键名分隔符；空 = 默认 ":"
 	Params      string
 	TLSOpen     bool   // TLS 配置区是否展开；新建/编辑时默认折叠
 	TLS         bool   // 启用 SSL/TLS（除 sqlite 外的数据源）
