@@ -55,7 +55,8 @@
 - rqlite 可配置读一致性 level 与服务端 timeout（连接参数）。
 - Redis 使用**命令控制台**：一行一条命令，支持引号/反斜杠转义、`#` 注释与 `\` 续行；
   工具栏历史图标打开右侧**命令历史面板**：最近 100 条按数据源隔离，可关键字过滤、插入光标或复制；
-  点击命令（或播放图标）直接执行，高危命令仍走确认弹窗；完整记录仍在 `history/<connectionID>.jsonl`；
+  点击命令（或播放图标）直接执行，高危命令仍走确认弹窗；面板开关与宽度会记忆在 `console.json`；
+  完整记录仍在 `history/<connectionID>.jsonl`；
   `MULTI`/`EXEC`/`DISCARD` 按事务语义执行，结果表格展示每条命令的回复。
   命令名/子命令有补全；`FLUSHALL`/`FLUSHDB`/`SHUTDOWN`/`CONFIG SET`/`EVAL` 等高危命令
   走与高危 SQL 相同的确认/阻断流程，`KEYS` 会提示改用 `SCAN`。

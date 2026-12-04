@@ -16,6 +16,10 @@ type ConsolePrefs struct {
 	TabPanelCollapsed bool `json:"tabPanelCollapsed"`
 	// TabPanelWidth 是左右布局时标签面板的宽度（DIP，分隔线可拖）。
 	TabPanelWidth float32 `json:"tabPanelWidth"`
+	// CmdHistoryOpen 是命令控制台右侧历史面板的开关。
+	CmdHistoryOpen bool `json:"cmdHistoryOpen"`
+	// CmdHistoryWidth 是命令历史面板的宽度（DIP，分隔线可拖）。
+	CmdHistoryWidth float32 `json:"cmdHistoryWidth"`
 }
 
 // 控制台标签的位置。
@@ -33,6 +37,10 @@ const (
 	DefaultTabPanelWidth float32 = 200
 	MinTabPanelWidth     float32 = 40
 	MaxTabPanelWidth     float32 = 600
+
+	DefaultCmdHistoryWidth float32 = 320
+	MinCmdHistoryWidth     float32 = 240
+	MaxCmdHistoryWidth     float32 = 520
 )
 
 // DefaultConsolePrefs 返回默认控制台设置：自动保存延迟 5 秒、标签在上方、面板 200 宽。
@@ -41,6 +49,7 @@ func DefaultConsolePrefs() ConsolePrefs {
 		SaveDelaySeconds: DefaultConsoleSaveDelaySeconds,
 		TabPosition:      TabPositionTop,
 		TabPanelWidth:    DefaultTabPanelWidth,
+		CmdHistoryWidth:  DefaultCmdHistoryWidth,
 	}
 }
 
@@ -69,6 +78,15 @@ func NormalizeConsolePrefs(p ConsolePrefs) ConsolePrefs {
 	}
 	if p.TabPanelWidth > MaxTabPanelWidth {
 		p.TabPanelWidth = MaxTabPanelWidth
+	}
+	if p.CmdHistoryWidth == 0 {
+		p.CmdHistoryWidth = DefaultCmdHistoryWidth
+	}
+	if p.CmdHistoryWidth < MinCmdHistoryWidth {
+		p.CmdHistoryWidth = MinCmdHistoryWidth
+	}
+	if p.CmdHistoryWidth > MaxCmdHistoryWidth {
+		p.CmdHistoryWidth = MaxCmdHistoryWidth
 	}
 	return p
 }

@@ -45,6 +45,17 @@ func TestConsolePrefsDefaultAndNormalize(t *testing.T) {
 			t.Fatalf("Normalize panel width %v = %v, want %v", in, got, want)
 		}
 	}
+	for in, want := range map[float32]float32{
+		0:                        DefaultCmdHistoryWidth,
+		-10:                      MinCmdHistoryWidth,
+		MinCmdHistoryWidth - 1:   MinCmdHistoryWidth,
+		DefaultCmdHistoryWidth:   DefaultCmdHistoryWidth,
+		MaxCmdHistoryWidth + 100: MaxCmdHistoryWidth,
+	} {
+		if got := NormalizeConsolePrefs(ConsolePrefs{CmdHistoryWidth: in}).CmdHistoryWidth; got != want {
+			t.Fatalf("Normalize history width %v = %v, want %v", in, got, want)
+		}
+	}
 }
 
 func TestConsolePrefsRoundTrip(t *testing.T) {
@@ -53,11 +64,15 @@ func TestConsolePrefsRoundTrip(t *testing.T) {
 	if warn != "" || prefs.SaveDelaySeconds != 5 || prefs.TabPosition != TabPositionTop {
 		t.Fatalf("missing file: %+v warn=%q", prefs, warn)
 	}
-	if err := SaveConsolePrefs(path, ConsolePrefs{SaveDelaySeconds: 12, TabPosition: TabPositionLeft, TabPanelCollapsed: true}); err != nil {
+	if err := SaveConsolePrefs(path, ConsolePrefs{
+		SaveDelaySeconds: 12, TabPosition: TabPositionLeft, TabPanelCollapsed: true,
+		CmdHistoryOpen: true, CmdHistoryWidth: 400,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	prefs, warn = LoadConsolePrefs(path)
-	if warn != "" || prefs.SaveDelaySeconds != 12 || prefs.TabPosition != TabPositionLeft || !prefs.TabPanelCollapsed {
+	if warn != "" || prefs.SaveDelaySeconds != 12 || prefs.TabPosition != TabPositionLeft ||
+		!prefs.TabPanelCollapsed || !prefs.CmdHistoryOpen || prefs.CmdHistoryWidth != 400 {
 		t.Fatalf("load: %+v warn=%q", prefs, warn)
 	}
 }

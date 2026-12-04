@@ -116,7 +116,7 @@ func TestRedisCommandHistoryPanel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a.cmdHistoryOpen = true
+	a.settings.ConsolePrefs.CmdHistoryOpen = true
 	tt := ui.NewTester(rootView(a), 1200, 700)
 	tt.Frame()
 	if !tt.HasText("命令历史") || !tt.HasText("GET user:1") || !tt.HasText("SET a 1") {
@@ -169,5 +169,15 @@ func TestRedisCommandHistoryPanel(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("confirmed history command not executed: %+v", cs.calls)
+	}
+
+	// 面板开关与宽度写入 console.json。
+	prefsPath := filepath.Join(t.TempDir(), "console.json")
+	a.settings.ConsolePrefsPath = prefsPath
+	a.settings.ConsolePrefs.CmdHistoryWidth = 400
+	a.saveCommandHistoryPrefs()
+	prefs, warn := app.LoadConsolePrefs(prefsPath)
+	if warn != "" || !prefs.CmdHistoryOpen || prefs.CmdHistoryWidth != 400 {
+		t.Fatalf("saved prefs = %+v warn=%q", prefs, warn)
 	}
 }

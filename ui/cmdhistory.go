@@ -41,7 +41,8 @@ func (a *root) commandHistoryPanel(c *ui.Context) {
 			ui.Text(c, fmt.Sprintf("%d", len(shown))).FontSize(11).TextColor(th.TextMuted)
 			ui.Spacer(c)
 			if iconButtonPlain(c, iconClose, locales.CommonClose(), th.TextMuted).Clicked() {
-				a.cmdHistoryOpen = false
+				a.settings.ConsolePrefs.CmdHistoryOpen = false
+				a.saveCommandHistoryPrefs()
 			}
 		})
 		ui.TextInput(c, &a.cmdHistoryFilter).Placeholder(locales.CmdHistoryFilter()).FillWidth()
@@ -92,4 +93,31 @@ func (a *root) commandHistoryRow(c *ui.Context, e app.HistoryEntry) {
 			c.WriteClipboard(e.SQL)
 		}
 	})
+}
+
+const cmdHistoryWidthSaveDelay = 400 * time.Millisecond
+
+// rememberCmdHistoryWidth 在拖动分隔线后延迟落盘，避免每帧写 console.json。
+func (a *root) rememberCmdHistoryWidth(now time.Time) {
+	a.cmdHistoryWidthDirty = true
+	a.cmdHistoryWidthSaveAt = now.Add(cmdHistoryWidthSaveDelay)
+}
+
+func (a *root) tickCmdHistoryWidth(c *ui.Context) {
+	if !a.cmdHistoryWidthDirty {
+		return
+	}
+	now := c.Now()
+	if now.Before(a.cmdHistoryWidthSaveAt) {
+		c.After(a.cmdHistoryWidthSaveAt.Sub(now))
+		return
+	}
+	a.saveCommandHistoryPrefs()
+}
+
+// saveCommandHistoryPrefs 保存开关与宽度（console.json）。
+func (a *root) saveCommandHistoryPrefs() {
+	a.cmdHistoryWidthDirty = false
+	a.cmdHistoryWidthSaveAt = time.Time{}
+	a.setConsolePrefs(a.settings.ConsolePrefs)
 }

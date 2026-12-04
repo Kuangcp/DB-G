@@ -18,41 +18,41 @@ import (
 )
 
 type root struct {
-	code               *codeEditor
-	stmtOKColor        ui.Color // 执行成功圆点（主题 Success）
-	stmtErrColor       ui.Color // 执行失败圆点（主题 Danger）
-	stmtRunColor       ui.Color // 执行中圆点（主题 Accent）
-	ai                 aiState
-	con                *app.Console
-	win                *mygo.Window
-	grid               *gridState                  // 当前展示的网格（控制台或表视图）
-	refreshing         map[*app.Console]*gridState // 正在刷新（而非执行新语句）的运行态 → 对应网格
-	resultClickMods    ui.Modifiers                // 结果表格最近一次指针按下/抬起时的修饰键
-	pointerDouble      bool                        // 最近一次指针事件是否是双击的第二次按下
-	editorPercent      float32                     // 编辑器占上下的百分比（结果区在下方）
-	resultsHidden      bool                        // Alt+D 临时隐藏结果区
-	resultsMaximized   bool                        // 结果区临时占满控制台区域（盖住编辑器）
-	resultsIntroHidden bool                        // 启动时默认隐藏结果区，首次执行后自动让位
-	sidebarHidden      bool                        // 临时隐藏左侧数据源面板（纯瞬态）
-	selConn            app.ConnProfile
-	selObj             engine.DBObject
-	hasSelObj          bool
-	sidebarWidth       float32
-	cmdHistoryOpen     bool
-	cmdHistoryWidth    float32
-	cmdHistoryFilter   string
-	cmdHistoryConn     string
-	cmdHistoryEntries  []app.HistoryEntry
-	cmdHistoryStale    bool
-	store              *app.ConnStore
-	toasts             toastState
-	connForm           connFormState // 新建/编辑连接弹窗
-	connProto          int           // ClickHouse 协议：0 native / 1 http / 2 https
-	settings           settingsState // 设置窗口与全部偏好
-	gitSync            syncState     // Git 同步：配置、密钥弹窗、发现项
-	tree               treeState
-	deferred           []func()      // 下一帧帧首执行的动作（FIFO）
-	modals             modalRegistry // 每帧按顺序询问的弹窗
+	code                  *codeEditor
+	stmtOKColor           ui.Color // 执行成功圆点（主题 Success）
+	stmtErrColor          ui.Color // 执行失败圆点（主题 Danger）
+	stmtRunColor          ui.Color // 执行中圆点（主题 Accent）
+	ai                    aiState
+	con                   *app.Console
+	win                   *mygo.Window
+	grid                  *gridState                  // 当前展示的网格（控制台或表视图）
+	refreshing            map[*app.Console]*gridState // 正在刷新（而非执行新语句）的运行态 → 对应网格
+	resultClickMods       ui.Modifiers                // 结果表格最近一次指针按下/抬起时的修饰键
+	pointerDouble         bool                        // 最近一次指针事件是否是双击的第二次按下
+	editorPercent         float32                     // 编辑器占上下的百分比（结果区在下方）
+	resultsHidden         bool                        // Alt+D 临时隐藏结果区
+	resultsMaximized      bool                        // 结果区临时占满控制台区域（盖住编辑器）
+	resultsIntroHidden    bool                        // 启动时默认隐藏结果区，首次执行后自动让位
+	sidebarHidden         bool                        // 临时隐藏左侧数据源面板（纯瞬态）
+	selConn               app.ConnProfile
+	selObj                engine.DBObject
+	hasSelObj             bool
+	sidebarWidth          float32
+	cmdHistoryWidthDirty  bool
+	cmdHistoryWidthSaveAt time.Time
+	cmdHistoryFilter      string
+	cmdHistoryConn        string
+	cmdHistoryEntries     []app.HistoryEntry
+	cmdHistoryStale       bool
+	store                 *app.ConnStore
+	toasts                toastState
+	connForm              connFormState // 新建/编辑连接弹窗
+	connProto             int           // ClickHouse 协议：0 native / 1 http / 2 https
+	settings              settingsState // 设置窗口与全部偏好
+	gitSync               syncState     // Git 同步：配置、密钥弹窗、发现项
+	tree                  treeState
+	deferred              []func()      // 下一帧帧首执行的动作（FIFO）
+	modals                modalRegistry // 每帧按顺序询问的弹窗
 
 	appIconPNG []byte       // 窗口图标；自举安装时写入图标目录
 	install    installState // 自举安装/升级（仅发布构建）
@@ -81,7 +81,6 @@ func newRoot(text string) *root {
 		con:             app.NewConsole(),
 		editorPercent:   65,
 		sidebarWidth:    280,
-		cmdHistoryWidth: 320,
 		cmdHistoryStale: true,
 		tree: treeState{
 			Expand:           map[string]bool{},
@@ -840,22 +839,24 @@ func (a *root) consoleContent(c *ui.Context) {
 				}).Grow(1).SplitReset(65)
 			}
 		}
-		if a.commandConsole() && a.cmdHistoryOpen {
-			if a.cmdHistoryWidth <= 0 {
-				a.cmdHistoryWidth = 320
-			}
-			a.cmdHistoryWidth = max(240, min(520, a.cmdHistoryWidth))
+		prefs := &a.settings.ConsolePrefs
+		if a.commandConsole() && prefs.CmdHistoryOpen {
+			prefs.CmdHistoryWidth = max(app.MinCmdHistoryWidth, min(app.MaxCmdHistoryWidth, prefs.CmdHistoryWidth))
 			// 面板在右侧：整个 Split 在「从右到左」容器里出生，第一块（历史）
 			// 落到右边，分隔线与拖动方向自然镜像。
 			box := ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth()
 			box.Children(func() {
-				split := ui.Split(c, &a.cmdHistoryWidth, func() {
+				split := ui.Split(c, &prefs.CmdHistoryWidth, func() {
 					a.commandHistoryPanel(c)
 				}, func() {
 					ui.Column(c).Direction(ui.LeftToRight).Grow(1).FillHeight().Children(work)
 				})
+				if split.Changed() {
+					a.rememberCmdHistoryWidth(c.Now())
+				}
 				split.Fill()
 			})
+			a.tickCmdHistoryWidth(c)
 		} else {
 			work()
 		}
