@@ -184,6 +184,7 @@
   "footerNotConnected": "Not connected",
   "cmdHistoryTitleConn": "Command history · {conn} (latest {n})",
   "@cmdHistoryTitleConn": { "placeholders": { "conn": { "type": "String" }, "n": { "type": "int" } } },
+  "cmdHistoryRun": "Run command",
   "cmdHistoryTitle": "Command history",
   "cmdHistoryOpen": "Command history panel",
   "cmdHistoryFilter": "Filter commands",

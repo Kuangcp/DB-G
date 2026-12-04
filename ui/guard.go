@@ -12,6 +12,7 @@ import (
 // guardModal 展示高危 SQL 风险；硬阻断连接不提供“仍然执行”。
 func (a *root) guardModal(c *ui.Context) {
 	if !a.modal.GuardOpen {
+		a.modal.GuardSQL = ""
 		return
 	}
 	t := c.Theme()
@@ -52,12 +53,19 @@ func (a *root) guardModal(c *ui.Context) {
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if ui.Button(c, locales.CommonCancel()).Clicked() {
 				a.modal.GuardOpen = false
+				a.modal.GuardSQL = ""
 			}
 			if !a.modal.GuardBlocked {
 				if ui.PrimaryButton(c, locales.GuardRunAnyway()).Clicked() {
+					sql := a.modal.GuardSQL
 					a.modal.GuardOpen = false
+					a.modal.GuardSQL = ""
 					app.LogWarn("exec", "risky sql confirmed", "rules", guardRules(a.modal.GuardRisks))
-					a.runSQLNow()
+					if sql != "" {
+						a.runExplicitCommand(sql)
+					} else {
+						a.runSQLNow()
+					}
 				}
 			}
 		})

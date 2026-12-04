@@ -11,6 +11,7 @@ import (
 
 	"db-g/app"
 	"db-g/engine"
+	"db-g/locales"
 )
 
 type fakeCommandSession struct {
@@ -126,5 +127,47 @@ func TestRedisCommandHistoryPanel(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("SET a 1") || tt.HasText("GET user:1") {
 		t.Fatalf("filter not applied: %v", tt.Texts())
+	}
+
+	// 点击命令直接执行。
+	a.cmdHistoryFilter = ""
+	tt.Frame()
+	if err := tt.Click("GET user:1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.session.Sessions) == 0 {
+		t.Fatal("session missing")
+	}
+	cs := a.session.Sessions[added.ID].(*fakeCommandSession)
+	if len(cs.calls) == 0 || cs.calls[0] != "GET user:1" {
+		t.Fatalf("history command not executed: %+v", cs.calls)
+	}
+
+	// 高危命令仍需确认；确认后执行的是历史里的这条命令。
+	if err := a.history.Add(app.HistoryEntry{ConnID: added.ID, ConnName: added.Name, SQL: "FLUSHALL", OK: true}); err != nil {
+		t.Fatal(err)
+	}
+	a.cmdHistoryStale = true
+	tt.Frame()
+	if err := tt.Click("FLUSHALL"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.modal.GuardOpen || a.modal.GuardSQL != "FLUSHALL" {
+		t.Fatalf("guard not opened: %+v", a.modal)
+	}
+	if err := tt.Click(locales.GuardRunAnyway()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	found := false
+	for _, call := range cs.calls {
+		if call == "FLUSHALL" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("confirmed history command not executed: %+v", cs.calls)
 	}
 }

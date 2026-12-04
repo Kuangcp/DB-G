@@ -296,6 +296,7 @@ func (a *root) runSQL() {
 			}
 			a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
 			a.modal.GuardCommand = false
+			a.modal.GuardSQL = ""
 			if blocked {
 				a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
 				app.LogWarn("exec", "risky sql blocked", "rule", risks[0].Rule)
@@ -309,6 +310,7 @@ func (a *root) runSQL() {
 		}
 		a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
 		a.modal.GuardCommand = true
+		a.modal.GuardSQL = ""
 		if blocked {
 			a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
 			app.LogWarn("exec", "risky command blocked", "rule", risks[0].Rule)
@@ -348,6 +350,61 @@ func (a *root) startRuns(ranges []app.SQLStatement) {
 	}
 	a.resetStmtRuns(ranges)
 	a.startStmt(a.tabs.ActiveStmt) // 跳过左侧已钉住的结果
+}
+
+// startCommandSQL 执行一条不在编辑器里的命令（命令历史点击）。
+func (a *root) startCommandSQL(sql string) {
+	a.resultsIntroHidden = false
+	a.resultsHidden = false
+	a.resetStmtRunsWithSQL([]app.SQLStatement{{}}, []string{sql})
+	a.startStmt(a.tabs.ActiveStmt)
+}
+
+// runExplicitCommand 执行一条明确的命令：沿用控制台的落盘与建连兜底，但不改编辑器正文。
+func (a *root) runExplicitCommand(sql string) {
+	a.ai.Plan.open = false
+	a.pollExternalFiles(true)
+	if a.externalBlocked() {
+		return
+	}
+	if a.tabs.ActiveConsole != "" {
+		if err := a.flushActive(); err != nil {
+			a.externalFlushFailed(err)
+			return
+		}
+		a.ensureConsoleConnAsync(func() { a.startCommandSQL(sql) })
+		return
+	}
+	a.startCommandSQL(sql)
+}
+
+// runHistoryCommand 从命令历史面板点击执行：先过一遍高危命令检查。
+func (a *root) runHistoryCommand(sql string) {
+	sql = strings.TrimSpace(sql)
+	if sql == "" || !a.commandConsole() {
+		return
+	}
+	a.ai.Plan.open = false
+	a.pollExternalFiles(true)
+	if a.externalBlocked() {
+		return
+	}
+	ranges := []app.SQLStatement{{Start: 0, End: len(sql)}}
+	if risks := a.commandRisks(ranges, sql); len(risks) > 0 {
+		blocked := false
+		if p, ok := a.store.Get(a.activeConnID()); ok {
+			blocked = p.GuardBlock
+		}
+		a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
+		a.modal.GuardCommand = true
+		a.modal.GuardSQL = sql
+		if blocked {
+			a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
+			app.LogWarn("exec", "risky command blocked", "rule", risks[0].Rule)
+		}
+		return
+	}
+	a.runExplicitCommand(sql)
 }
 
 // execRanges 算出本次要执行的语句：有选区 → 选区切分（偏移加上选区起点）；
@@ -520,6 +577,17 @@ func (a *root) cancelPageRuntimes(runtimeID string) {
 // resetStmtRuns 为本次执行准备运行时：单条语句沿用当前控制台的运行态（兼容既有行为），
 // 多条语句各建一个（id = consoleID#i）。
 func (a *root) resetStmtRuns(ranges []app.SQLStatement) {
+	text := a.code.Text()
+	sqls := make([]string, len(ranges))
+	for i, st := range ranges {
+		sqls[i] = textSlice(text, st.Start, st.End)
+	}
+	a.resetStmtRunsWithSQL(ranges, sqls)
+}
+
+// resetStmtRunsWithSQL 与 resetStmtRuns 相同，但语句正文由调用方给出：
+// 命令历史点击执行时正文不在编辑器里。
+func (a *root) resetStmtRunsWithSQL(ranges []app.SQLStatement, sqls []string) {
 	// 保留已钉住的结果在最前（左），本次新结果追加到右侧（对照 db-k）。
 	pinned := make([]stmtRun, 0, len(a.tabs.StmtRuns))
 	for _, run := range a.tabs.StmtRuns {
@@ -538,7 +606,6 @@ func (a *root) resetStmtRuns(ranges []app.SQLStatement) {
 		}
 	}
 	multi := len(ranges) > 1
-	text := a.code.Text()
 	runs := make([]stmtRun, 0, len(pinned)+len(ranges))
 	runs = append(runs, pinned...)
 	for i, st := range ranges {
@@ -546,8 +613,12 @@ func (a *root) resetStmtRuns(ranges []app.SQLStatement) {
 		if multi {
 			id = fmt.Sprintf("%s#%d", a.tabs.ActiveConsole, i)
 		}
+		sql := ""
+		if i < len(sqls) {
+			sql = sqls[i]
+		}
 		a.tabs.NextTabNo++
-		runs = append(runs, stmtRun{stmt: st, sql: textSlice(text, st.Start, st.End), runtimeID: id, tabNo: a.tabs.NextTabNo})
+		runs = append(runs, stmtRun{stmt: st, sql: sql, runtimeID: id, tabNo: a.tabs.NextTabNo})
 	}
 	a.tabs.StmtRuns = runs
 	a.tabs.ActiveStmt = len(pinned)

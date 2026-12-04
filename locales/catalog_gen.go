@@ -1750,6 +1750,16 @@ func (msgs Messages) CmdHistoryTitleConn(conn string, n int) string {
 	return Catalog.Format(msgs.locale, "cmdHistoryTitleConn", map[string]any{"conn": conn, "n": n})
 }
 
+// CmdHistoryRun says "Run command"
+// in the language the app shows.
+func CmdHistoryRun() string { return In(i18n.Locale()).CmdHistoryRun() }
+
+// CmdHistoryRun says "Run command"
+// in the language of msgs.
+func (msgs Messages) CmdHistoryRun() string {
+	return Catalog.Format(msgs.locale, "cmdHistoryRun", nil)
+}
+
 // CmdHistoryTitle says "Command history"
 // in the language the app shows.
 func CmdHistoryTitle() string { return In(i18n.Locale()).CmdHistoryTitle() }

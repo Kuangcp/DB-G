@@ -78,6 +78,12 @@ func (a *root) commandHistoryRow(c *ui.Context, e app.HistoryEntry) {
 		text := ui.Text(c, summary).Font("monospace").FontSize(11).SingleLine().Grow(1)
 		if e.SQL != "" {
 			text.Tooltip(e.SQL)
+			if text.Clicked() {
+				a.runHistoryCommand(e.SQL)
+			}
+		}
+		if iconButtonPlain(c, iconPlay, locales.CmdHistoryRun(), ui.Transparent).Clicked() {
+			a.runHistoryCommand(e.SQL)
 		}
 		if iconButtonPlain(c, iconInsert, locales.HistoryInsertAtCursor(), ui.Transparent).Clicked() {
 			a.code.Insert(e.SQL)

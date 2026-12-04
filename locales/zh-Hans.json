@@ -176,6 +176,7 @@
   "footerNotConnected": "未连接",
   "cmdHistoryTitleConn": "命令历史 · {conn}（最近 {n} 条）",
   "@cmdHistoryTitleConn": { "placeholders": { "conn": { "type": "String" }, "n": { "type": "int" } } },
+  "cmdHistoryRun": "执行命令",
   "cmdHistoryTitle": "命令历史",
   "cmdHistoryOpen": "命令历史面板",
   "cmdHistoryFilter": "过滤命令",
