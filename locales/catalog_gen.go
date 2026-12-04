@@ -2654,11 +2654,11 @@ func (msgs Messages) ConnFormName() string {
 	return Catalog.Format(msgs.locale, "connFormName", nil)
 }
 
-// ConnFormURLParseClipboard says "Parse Connection URL from Clipboard"
+// ConnFormURLParseClipboard says "Import URL"
 // in the language the app shows.
 func ConnFormURLParseClipboard() string { return In(i18n.Locale()).ConnFormURLParseClipboard() }
 
-// ConnFormURLParseClipboard says "Parse Connection URL from Clipboard"
+// ConnFormURLParseClipboard says "Import URL"
 // in the language of msgs.
 func (msgs Messages) ConnFormURLParseClipboard() string {
 	return Catalog.Format(msgs.locale, "connFormURLParseClipboard", nil)
@@ -3074,11 +3074,11 @@ func (msgs Messages) ConnFormExportTip() string {
 	return Catalog.Format(msgs.locale, "connFormExportTip", nil)
 }
 
-// ConnFormImport says "Import"
+// ConnFormImport says "Import DB-G"
 // in the language the app shows.
 func ConnFormImport() string { return In(i18n.Locale()).ConnFormImport() }
 
-// ConnFormImport says "Import"
+// ConnFormImport says "Import DB-G"
 // in the language of msgs.
 func (msgs Messages) ConnFormImport() string {
 	return Catalog.Format(msgs.locale, "connFormImport", nil)

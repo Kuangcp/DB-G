@@ -3,6 +3,8 @@ package ui
 import (
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"db-g/app"
 	"db-g/locales"
 )
@@ -72,12 +74,16 @@ func TestConnFormImportInvalidKeepsFields(t *testing.T) {
 	}
 }
 
-// 按钮顺序：「解析剪贴板连接URL」右侧依次是「导出」「导入」。
+// 按钮顺序：「复制」|「导出」「DB-G导入」「URL导入」。
 func TestConnFormExportImportButtonsRightOfURL(t *testing.T) {
 	_, tt := openConnModal(t)
+	copyRect, ok := tt.Find(locales.ConnFormCopy())
+	if !ok {
+		t.Fatalf("找不到复制按钮: %v", tt.Texts())
+	}
 	urlRect, ok := tt.Find(locales.ConnFormURLParseClipboard())
 	if !ok {
-		t.Fatalf("找不到解析按钮: %v", tt.Texts())
+		t.Fatalf("找不到 URL 导入按钮: %v", tt.Texts())
 	}
 	expRect, ok := tt.Find(locales.ConnFormExport())
 	if !ok {
@@ -87,18 +93,21 @@ func TestConnFormExportImportButtonsRightOfURL(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到导入按钮: %v", tt.Texts())
 	}
-	if dy := expRect.Y - urlRect.Y; dy < -2 || dy > 2 {
-		t.Fatalf("导出应与解析按钮同一行: url.y=%v export.y=%v", urlRect.Y, expRect.Y)
+	for _, r := range []ui.Rect{urlRect, expRect, impRect} {
+		if dy := r.Y - copyRect.Y; dy < -2 || dy > 2 {
+			t.Fatalf("按钮应同一行: copy.y=%v button.y=%v", copyRect.Y, r.Y)
+		}
 	}
-	if dy := impRect.Y - expRect.Y; dy < -2 || dy > 2 {
-		t.Fatalf("导入应与导出同一行: export.y=%v import.y=%v", expRect.Y, impRect.Y)
-	}
-	if expRect.X < urlRect.X+urlRect.W {
-		t.Fatalf("导出应在解析按钮右侧: url=[%v,%v] export.x=%v",
-			urlRect.X, urlRect.X+urlRect.W, expRect.X)
+	if expRect.X < copyRect.X+copyRect.W {
+		t.Fatalf("导出应在复制右侧: copy=[%v,%v] export.x=%v",
+			copyRect.X, copyRect.X+copyRect.W, expRect.X)
 	}
 	if impRect.X < expRect.X+expRect.W {
-		t.Fatalf("导入应在导出右侧: export=[%v,%v] import.x=%v",
+		t.Fatalf("DB-G导入应在导出右侧: export=[%v,%v] import.x=%v",
 			expRect.X, expRect.X+expRect.W, impRect.X)
+	}
+	if urlRect.X < impRect.X+impRect.W {
+		t.Fatalf("URL导入应在 DB-G导入右侧: import=[%v,%v] url.x=%v",
+			impRect.X, impRect.X+impRect.W, urlRect.X)
 	}
 }

@@ -947,10 +947,7 @@ func (a *root) connModal(c *ui.Context) {
 						Clicked() {
 						a.copyConnForm(c)
 					}
-					if ui.Button(c, locales.ConnFormURLParseClipboard()).Radius(radius).Clicked() {
-						a.connForm.URL = c.ReadClipboard()
-						a.applyConnURL()
-					}
+					ui.Box(c).Width(1).Height(18).Background(c.Theme().Border)
 					if ui.Button(c, locales.ConnFormExport()).Radius(radius).
 						Tooltip(locales.ConnFormExportTip()).Clicked() {
 						a.exportConnForm(c)
@@ -958,6 +955,10 @@ func (a *root) connModal(c *ui.Context) {
 					if ui.Button(c, locales.ConnFormImport()).Radius(radius).
 						Tooltip(locales.ConnFormImportTip()).Clicked() {
 						a.importConnForm(c)
+					}
+					if ui.Button(c, locales.ConnFormURLParseClipboard()).Radius(radius).Clicked() {
+						a.connForm.URL = c.ReadClipboard()
+						a.applyConnURL()
 					}
 					ui.Spacer(c)
 					if ui.Button(c, locales.CommonCancel()).Radius(radius).Clicked() {
