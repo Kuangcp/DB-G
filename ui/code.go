@@ -124,6 +124,11 @@ func (c *codeEditor) SetSelection(startRune, endRune int) {
 	c.state.Select(runeToByte(text, startRune), runeToByte(text, endRune))
 }
 
+// SetSelectionBytes 直接用字节偏移设置选区/光标（格式化映射结果是字节）。
+func (c *codeEditor) SetSelectionBytes(start, end int) {
+	c.state.Select(start, end)
+}
+
 // CaretRunes 返回光标/选区的 rune 偏移（有序）。
 func (c *codeEditor) CaretRunes() (start, end int) {
 	text := c.Text()

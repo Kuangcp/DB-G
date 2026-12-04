@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -266,4 +267,90 @@ var (
 func RedactDSN(s string) string {
 	out := dsnCredRE.ReplaceAllString(s, "$1$2:***@")
 	return dsnPassRE.ReplaceAllString(out, "$1***")
+}
+
+// LogEntry 是从日志文件里解析出的一行结构化记录。
+type LogEntry struct {
+	Time    time.Time
+	Level   LogLevel
+	Tag     string
+	Message string
+	Raw     string
+}
+
+// LogPath 返回当前启动的日志文件；未初始化时为空。
+func LogPath() string {
+	defaultMu.RLock()
+	l := defaultLogger
+	defaultMu.RUnlock()
+	if l == nil {
+		return ""
+	}
+	return l.Path()
+}
+
+var logLineRE = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) +([A-Z]+) +\[([^\]]*)\] (.*)$`)
+
+// RecentLogErrors 从日志文件尾部倒读，返回最近的 WARN/ERROR 行（最新在前）。
+// 最多回溯 1 MiB；文件不存在返回空。解析失败的行（第三方输出、块首半行）跳过。
+func RecentLogErrors(path string, limit int) ([]LogEntry, error) {
+	if strings.TrimSpace(path) == "" || limit <= 0 {
+		return nil, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	const maxTail = 1 << 20
+	start := fi.Size() - maxTail
+	if start < 0 {
+		start = 0
+	}
+	buf := make([]byte, fi.Size()-start)
+	if _, err := f.ReadAt(buf, start); err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	lines := strings.Split(string(buf), "\n")
+	out := make([]LogEntry, 0, limit)
+	for i := len(lines) - 1; i >= 0 && len(out) < limit; i-- {
+		entry, ok := parseLogLine(lines[i])
+		if !ok || (entry.Level != LevelWarn && entry.Level != LevelError) {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out, nil
+}
+
+func parseLogLine(line string) (LogEntry, bool) {
+	m := logLineRE.FindStringSubmatch(strings.TrimRight(line, "\r"))
+	if m == nil {
+		return LogEntry{}, false
+	}
+	t, err := time.ParseInLocation("2006-01-02 15:04:05.000", m[1], time.Local)
+	if err != nil {
+		return LogEntry{}, false
+	}
+	var level LogLevel
+	switch m[2] {
+	case "DEBUG":
+		level = LevelDebug
+	case "INFO":
+		level = LevelInfo
+	case "WARN":
+		level = LevelWarn
+	case "ERROR":
+		level = LevelError
+	default:
+		return LogEntry{}, false
+	}
+	return LogEntry{Time: t, Level: level, Tag: m[3], Message: m[4], Raw: line}, true
 }

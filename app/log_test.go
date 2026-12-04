@@ -164,3 +164,37 @@ func TestRedactDSN(t *testing.T) {
 		}
 	}
 }
+
+func TestRecentLogErrors(t *testing.T) {
+	dir := t.TempDir()
+	l, err := NewLogger(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	l.Log(LevelInfo, "exec", "ok")
+	l.Log(LevelWarn, "conn", "slow")
+	l.Log(LevelError, "exec", "boom")
+	l.Log(LevelDebug, "exec", "noise")
+	l.Log(LevelError, "sync", "failed\nmultiline")
+
+	entries, err := RecentLogErrors(l.Path(), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 3 {
+		t.Fatalf("entries = %d, want 3", len(entries))
+	}
+	if entries[0].Tag != "sync" || entries[0].Level != LevelError {
+		t.Fatalf("newest first: %+v", entries[0])
+	}
+	if entries[2].Tag != "conn" || entries[2].Level != LevelWarn {
+		t.Fatalf("oldest: %+v", entries[2])
+	}
+	if got, _ := RecentLogErrors(l.Path(), 1); len(got) != 1 || got[0].Tag != "sync" {
+		t.Fatalf("limit: %+v", got)
+	}
+	if got, err := RecentLogErrors(filepath.Join(dir, "missing.log"), 5); err != nil || got != nil {
+		t.Fatalf("missing file = %v, %v", got, err)
+	}
+}

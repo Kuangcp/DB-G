@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"math"
 
 	"github.com/egoist/mygo/ui"
@@ -161,6 +162,14 @@ func (a *root) connBar(c *ui.Context) {
 		if !a.tempActive() && a.consoleErr != "" {
 			if ui.Button(c, a.consoleErr).TextColor(t.Danger).SingleLine().Clicked() {
 				a.consoleErr = ""
+			}
+			if iconButtonPlain(c, iconCopy, locales.HealthCopyDiagnostic(), t.TextMuted).Clicked() {
+				var p app.ConnProfile
+				if a.store != nil {
+					p, _ = a.store.Get(a.activeConnID())
+				}
+				c.WriteClipboard(app.DiagnosticLine(p, errors.New(a.consoleErr)))
+				a.toastInfo(locales.HealthCopiedDiagnostic())
 			}
 		}
 		if !a.tempActive() && a.external.Msg != "" {

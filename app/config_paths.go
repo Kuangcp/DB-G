@@ -32,6 +32,9 @@ func (p ConfigPaths) Fonts() string { return filepath.Join(p.Dir, "fonts.json") 
 // Results 返回 results.json。
 func (p ConfigPaths) Results() string { return filepath.Join(p.Dir, "results.json") }
 
+// Health 返回 health.json。
+func (p ConfigPaths) Health() string { return filepath.Join(p.Dir, "health.json") }
+
 // Console 返回 console.json。
 func (p ConfigPaths) Console() string { return filepath.Join(p.Dir, "console.json") }
 

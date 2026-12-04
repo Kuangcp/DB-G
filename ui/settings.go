@@ -297,6 +297,8 @@ func (a *root) setResultPrefs(p app.ResultPrefs) {
 
 // debugSection 把日志入口与开发用的编辑器性能面板合并在「调试」分区下，各自保留标题。
 func (a *root) debugSection(c *ui.Context) {
+	a.healthGroup(c)
+	ui.Divider(c)
 	a.logGroup(c)
 	ui.Divider(c)
 	a.devSection(c)

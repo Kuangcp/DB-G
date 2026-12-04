@@ -18,7 +18,7 @@ func TestSQLSplitPerf(t *testing.T) {
 func TestSQLFormatPerf(t *testing.T) {
 	perfGate(t)
 	doc := sql.BuildSQL(100_000)
-	perfCaseUnit(t, "sql", "format", "op", len(doc), 20, func() { _, _ = app.FormatSQL(doc) })
+	perfCaseUnit(t, "sql", "format", "op", len(doc), 20, func() { _ = app.FormatSQL("", doc) })
 	perfNotes(t, "sql", "format", fmt.Sprintf("docBytes=%d", len(doc)))
 }
 

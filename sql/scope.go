@@ -48,20 +48,10 @@ func Tokenize(s string) []Token {
 	return out
 }
 
-// skipQuoted 返回闭合引号之后的位置（未闭合则到结尾）。
+// skipQuoted 返回闭合引号之后的位置（未闭合则到结尾）；引号规则与词法器共用。
 func skipQuoted(s string, i int, quote byte) int {
-	i++
-	for i < len(s) {
-		if s[i] == quote {
-			if i+1 < len(s) && s[i+1] == quote { // 双写转义
-				i += 2
-				continue
-			}
-			return i + 1
-		}
-		i++
-	}
-	return len(s)
+	end, _ := quotedEnd(s, i, quote, false)
+	return end
 }
 
 // sqlScopeWindow 是作用域扫描的窗口半宽：补全在每次按键都会跑，不能全文扫描

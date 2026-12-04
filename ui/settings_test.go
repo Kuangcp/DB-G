@@ -2,6 +2,7 @@ package ui
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -63,6 +64,8 @@ func TestSettingsPresetWritesActiveConsole(t *testing.T) {
 		t.Fatal("activate")
 	}
 	tt := openSettingsSection(t, a, "调试")
+	tt.Scroll(360, 300, 0, 600) // 健康检查占用更多高度，滚到预设区
+	tt.Frame()
 	if err := tt.Click("3k"); err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +86,8 @@ func TestSettingsPresetNeedsActiveConsole(t *testing.T) {
 	a := newConsoleRoot(t)
 	before := a.activeText()
 	tt := openSettingsSection(t, a, "调试")
+	tt.Scroll(360, 300, 0, 600)
+	tt.Frame()
 	_ = tt.Click("12k")
 	if got := a.activeText(); got != before {
 		t.Fatalf("preset must do nothing without an active console: %d runes", len([]rune(got)))
@@ -538,5 +543,79 @@ func TestSettingsNavWidth(t *testing.T) {
 		if !tt.HasText(title) {
 			t.Fatalf("工作区分区缺少标题 %q: %v", title, tt.Texts())
 		}
+	}
+}
+
+// 调试分区里有健康检查：本地项、探测、最近错误与复制报告。
+func TestSettingsHealthSection(t *testing.T) {
+	a := newConsoleRoot(t)
+	initTestLogs(t)
+	app.LogWarn("exec", "health probe warning")
+	app.LogError("conn", "dial failed")
+	tt := openSettingsSection(t, a, "调试")
+	for _, want := range []string{
+		locales.SettingsHealthTitle(),
+		locales.HealthItemConfigDir(),
+		locales.HealthItemSecretKey(),
+		locales.SettingsHealthProbeTitle(),
+		locales.SettingsHealthRecentErrors(),
+		"health probe warning",
+		"dial failed",
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("health section missing %q: %q", want, tt.Texts())
+		}
+	}
+	if err := tt.Click(locales.SettingsHealthCopyReport()); err != nil {
+		t.Fatal(err)
+	}
+	if got := tt.Clipboard(); !strings.Contains(got, app.DisplayName) || !strings.Contains(got, "[ok] "+app.HealthConfigDir) {
+		t.Fatalf("report clipboard = %q", got)
+	}
+	// 重新检查
+	if err := tt.Click(locales.SettingsHealthRecheck()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 探测按钮：headless 下同步跑完，结果写进内存并展示。
+func TestSettingsHealthProbe(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tt := openSettingsSection(t, a, "调试")
+	if !tt.HasText(locales.SettingsHealthProbeNever()) {
+		t.Fatalf("probe state missing: %q", tt.Texts())
+	}
+	if err := tt.Click(locales.SettingsHealthProbe()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(locales.SettingsHealthProbeOK("")) {
+		// 文案带延迟参数，退化为包含「可达」
+		if !strings.Contains(strings.Join(tt.Texts(), "\n"), "可达") {
+			t.Fatalf("probe result missing: %q", tt.Texts())
+		}
+	}
+	if res, ok := a.health.Probes[p.ID]; !ok || !res.OK {
+		t.Fatalf("probe result = %+v ok=%v", res, ok)
+	}
+}
+
+// 顶栏错误旁的「复制诊断」：剪贴板得到脱敏诊断行。
+func TestTitleBarCopyDiagnostic(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "本地")
+	if err := a.openConn(prof); err != nil {
+		t.Fatal(err)
+	}
+	a.consoleErr = "dial tcp 127.0.0.1:1: connection refused"
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt.Frame()
+	if err := tt.Click(locales.HealthCopyDiagnostic()); err != nil {
+		t.Fatal(err)
+	}
+	got := tt.Clipboard()
+	if !strings.Contains(got, "class=network") || !strings.Contains(got, "kind=sqlite") {
+		t.Fatalf("diagnostic clipboard = %q", got)
 	}
 }

@@ -49,6 +49,7 @@ type root struct {
 	connForm              connFormState // 新建/编辑连接弹窗
 	connProto             int           // ClickHouse 协议：0 native / 1 http / 2 https
 	settings              settingsState // 设置窗口与全部偏好
+	health                healthState   // 启动健康检查与连接探测
 	gitSync               syncState     // Git 同步：配置、密钥弹窗、发现项
 	tree                  treeState
 	deferred              []func()      // 下一帧帧首执行的动作（FIFO）
@@ -230,6 +231,9 @@ func newRootWithStore(storePath string) *root {
 		r.setSettingsNotice("locale", localeWarn, true)
 	}
 	r.settings.LocalePref = localePrefs.Locale
+	r.health.Path = paths.Health()
+	r.health.Prefs, _ = app.LoadHealthPrefs(r.health.Path)
+	r.health.Probes = map[string]app.ProbeResult{}
 	r.ai.PrefsPath = paths.AI()
 	r.gitSync.PrefsPath = paths.Sync()
 	r.gitSync.Prefs, r.gitSync.Warn = app.LoadSyncPrefs(r.gitSync.PrefsPath)
@@ -503,28 +507,43 @@ func (a *root) activateConsole(id string) bool {
 }
 
 // formatActive 格式化选区（无选区时整篇）；看不懂就保持原样。
-// 命令式控制台没有 SQL 格式化。
+// 命令式控制台没有 SQL 格式化。格式化后光标与选区按 token 对齐留在原处。
 func (a *root) formatActive() {
 	if a.commandConsole() {
 		return
 	}
 	text := a.code.Text()
-	start, end := 0, len(text)
-	if s, e, has := a.code.Selection(); has {
-		start, end = s, e
+	segStart, segEnd := 0, len(text)
+	selStart, selEnd, hadSel := a.code.Selection()
+	if hadSel {
+		segStart, segEnd = selStart, selEnd
 	}
-	if start >= end {
+	if segStart >= segEnd {
 		return
 	}
-	segment := text[start:end]
-	formatted, err := app.FormatSQL(segment)
-	if err != nil || formatted == segment || formatted == "" {
+	// 要映射的是用户的光标/选区（相对片段）；无选区时映射光标。
+	spots := []int{selStart - segStart}
+	if hadSel {
+		spots = append(spots, selEnd-segStart)
+	}
+	formatted, mapped := app.FormatSQLMapped(a.connKind(), text[segStart:segEnd], spots...)
+	if formatted == text[segStart:segEnd] || formatted == "" {
 		return
 	}
 	if a.tabs.ActiveConsole != "" {
 		a.syncActiveBuffer()
 	}
-	a.code.Replace(start, end, formatted)
+	a.code.Replace(segStart, segEnd, formatted)
+	if mapped == nil {
+		return // 映射失败：保留 Replace 后的光标（替换区末尾）
+	}
+	caret := segStart + mapped[0]
+	end := caret
+	if hadSel {
+		end = segStart + mapped[1]
+	}
+	// LastCaret 存 rune 偏移，由下一帧的 saveActiveCaret 从编辑器重新取，避免单位混用。
+	a.code.SetSelectionBytes(caret, end)
 }
 
 // hasSelection 报告当前是否有选区（「仅执行选中」的开关）。

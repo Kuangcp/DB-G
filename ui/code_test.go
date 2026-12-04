@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
+	"db-g/app"
 	"db-g/locales"
 )
 
@@ -188,7 +189,7 @@ func TestFormatActiveFormatsDocument(t *testing.T) {
 	a.setActiveText("select a,b from t where x=1")
 	a.setSelection(0, 0)
 	a.formatActive()
-	want := "SELECT a,b\nFROM t\nWHERE x=1"
+	want := "SELECT a, b\nFROM t\nWHERE x = 1"
 	if got := a.activeText(); got != want {
 		t.Fatalf("format:\n%q\nwant\n%q", got, want)
 	}
@@ -245,5 +246,108 @@ func TestGutterDotsStayLeftOfLineNumbers(t *testing.T) {
 	}
 	if got := float32(maxX) - r.X; got > 8 {
 		t.Fatalf("状态圆点压到行号：右缘 x=%v > 8", got)
+	}
+}
+
+// 格式化按控制台数据源方言词法化：MySQL 的反斜杠字符串整段保留。
+func TestFormatActiveUsesConnectionDialect(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := app.ConnProfile{Name: "mysql", Kind: "mysql", Host: "127.0.0.1", Port: 3306}
+	added, err := a.store.AddProfile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := a.consoleMgr().Create(added.ID, "查询")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate console")
+	}
+	a.setActiveText("select 'it\\'s' from t")
+	a.setSelection(0, 0)
+	a.formatActive()
+	want := "SELECT 'it\\'s'\nFROM t"
+	if got := a.activeText(); got != want {
+		t.Fatalf("format:\n%q\nwant\n%q", got, want)
+	}
+}
+
+// 格式化后光标回到原词：光标在 WHERE 里，格式化完仍在 WHERE 之后。
+func TestFormatActiveKeepsCaret(t *testing.T) {
+	a := newConsoleRoot(t)
+	text := "select a from t where x=1"
+	a.setActiveText(text)
+	caret := strings.Index(text, "where") + len("where")
+	a.setSelection(len([]rune(text[:caret])), len([]rune(text[:caret])))
+	a.formatActive()
+	got := a.activeText()
+	wantOut := "SELECT a\nFROM t\nWHERE x = 1"
+	if got != wantOut {
+		t.Fatalf("format:\n%q\nwant\n%q", got, wantOut)
+	}
+	start, end, has := a.code.Selection()
+	if has {
+		t.Fatalf("caret must stay collapsed, got selection %d..%d", start, end)
+	}
+	if want := strings.Index(got, "WHERE") + len("WHERE"); start != want {
+		t.Fatalf("caret = %d want %d (text %q)", start, want, got)
+	}
+}
+
+// 格式化保留选区：选中一列，格式化后选区仍覆盖该列。
+func TestFormatActiveKeepsSelection(t *testing.T) {
+	a := newConsoleRoot(t)
+	text := "select a,b from t"
+	a.setActiveText(text)
+	start := strings.Index(text, "a,b")
+	a.setSelection(len([]rune(text[:start])), len([]rune(text[:start+3])))
+	a.formatActive()
+	got := a.activeText()
+	s, e, has := a.code.Selection()
+	if !has || got[s:e] != "a, b" {
+		t.Fatalf("selection = %d..%d (text %q)", s, e, got)
+	}
+}
+
+// 子查询缩进后，光标仍落在同一子查询内。
+func TestFormatActiveCaretInSubquery(t *testing.T) {
+	a := newConsoleRoot(t)
+	text := "select * from (select abc from t) d"
+	a.setActiveText(text)
+	caret := strings.Index(text, "abc")
+	a.setSelection(len([]rune(text[:caret])), len([]rune(text[:caret])))
+	a.formatActive()
+	got := a.activeText()
+	s, _, has := a.code.Selection()
+	if has || s != strings.Index(got, "abc") {
+		t.Fatalf("caret = %d want %d (text %q)", s, strings.Index(got, "abc"), got)
+	}
+}
+
+// 格式化后光标持久化仍按 rune 记账：重启恢复时位置不能漂移。
+func TestFormatActiveCaretPersistsInRunes(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "本地")
+	if err := a.openConn(prof); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := a.consoleMgr().Create(prof.ID, "查询")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate console")
+	}
+	text := "select '你好' from t where x=1"
+	a.setActiveText(text)
+	caret := strings.Index(text, "where")
+	a.setSelection(len([]rune(text[:caret])), len([]rune(text[:caret])))
+	a.formatActive()
+	a.syncActiveBuffer() // 落盘光标（rune 语义）
+	got, _ := a.consoleMgr().Caret(rec.ID)
+	want := len([]rune(a.activeText()[:strings.Index(a.activeText(), "WHERE")]))
+	if got != want {
+		t.Fatalf("persisted caret = %d want %d (%q)", got, want, a.activeText())
 	}
 }

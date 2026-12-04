@@ -224,6 +224,9 @@ func (s *ConnStore) Warning() string {
 	return s.warning
 }
 
+// Path 返回连接库文件路径。
+func (s *ConnStore) Path() string { return s.path }
+
 // List 返回全部连接（副本）。
 func (s *ConnStore) List() []ConnProfile {
 	s.mu.Lock()

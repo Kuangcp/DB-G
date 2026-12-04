@@ -187,7 +187,7 @@ func TestDDLReopenScrollsToTop(t *testing.T) {
 	for range 200 {
 		b.WriteString("-- padding line\n")
 	}
-	a.setDDL("wide", b.String())
+	a.setDDL("sqlite", "wide", b.String())
 	tt := ui.NewTester(rootView(a), 1400, 800)
 	tt.Frame()
 	st := a.ddlViewState()
@@ -196,7 +196,7 @@ func TestDDLReopenScrollsToTop(t *testing.T) {
 	if st.ScrollY() == 0 {
 		t.Fatal("setup: long DDL should be scrollable")
 	}
-	a.setDDL("small", "CREATE TABLE t (id INT)")
+	a.setDDL("sqlite", "small", "CREATE TABLE t (id INT)")
 	if got := st.ScrollY(); got != 0 {
 		t.Fatalf("reopened DDL must start at top, got scrollY=%v", got)
 	}
@@ -206,7 +206,7 @@ func TestDDLReopenScrollsToTop(t *testing.T) {
 func TestDDLPanelFormatsAndSupportsPartialCopy(t *testing.T) {
 	a := newConsoleRoot(t)
 	raw := "create table users ( id integer primary key, name text )"
-	a.setDDL("users", raw)
+	a.setDDL("sqlite", "users", raw)
 	if a.modal.DDLText != raw {
 		t.Fatalf("raw ddl must be kept for copy-all: %q", a.modal.DDLText)
 	}
@@ -235,5 +235,19 @@ func TestDDLPanelFormatsAndSupportsPartialCopy(t *testing.T) {
 	}
 	if got := tt.Clipboard(); got != formatted {
 		t.Fatalf("copy all: %q", got)
+	}
+}
+
+// DDL 弹窗按连接方言格式化：PG 的 dollar-quoted 函数体逐字节保留。
+func TestDDLPanelUsesConnectionDialect(t *testing.T) {
+	a := newConsoleRoot(t)
+	raw := "create function f() returns int as $$ select 1 from t $$ language sql"
+	a.setDDL("postgres", "f", raw)
+	got := a.modal.DDLState.Buffer.String()
+	if !strings.Contains(got, "$$ select 1 from t $$") {
+		t.Fatalf("heredoc body changed: %q", got)
+	}
+	if !strings.Contains(got, " AS $$") {
+		t.Fatalf("keyword casing: %q", got)
 	}
 }

@@ -835,7 +835,7 @@ func (a *root) loadObjectDDL(p app.ConnProfile, o engine.DBObject) {
 			app.LogWarn("ddl", "load failed", "object", o.Name, "err", err.Error())
 			return
 		}
-		a.setDDL(o.Name, ddl)
+		a.setDDL(p.Kind, o.Name, ddl)
 	})
 }
 
@@ -999,12 +999,9 @@ func (a *root) ddlViewState() *myeditor.State {
 }
 
 // setDDL 把格式化后的 DDL 装进只读高亮视图并打开弹窗。
-func (a *root) setDDL(title, ddl string) {
+func (a *root) setDDL(kind, title, ddl string) {
 	a.modal.DDLTitle, a.modal.DDLText, a.modal.DDLOpen = title, ddl, true
-	text := ddl
-	if out, err := app.FormatSQL(ddl); err == nil {
-		text = out
-	}
+	text := app.FormatSQL(kind, ddl)
 	st := a.ddlViewState()
 	st.Buffer.Reset(text)
 	// 每次打开都从顶部看：编辑器状态跨弹窗复用，滚动位置不能跟着上一次的表走。

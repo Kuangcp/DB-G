@@ -5584,6 +5584,284 @@ func (msgs Messages) SettingsOpenLogFolder() string {
 	return Catalog.Format(msgs.locale, "settingsOpenLogFolder", nil)
 }
 
+// SettingsHealthTitle says "Health check"
+// in the language the app shows.
+func SettingsHealthTitle() string { return In(i18n.Locale()).SettingsHealthTitle() }
+
+// SettingsHealthTitle says "Health check"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthTitle() string {
+	return Catalog.Format(msgs.locale, "settingsHealthTitle", nil)
+}
+
+// SettingsHealthHint says "Local files and configuration. Probes only check reachability and never open a session."
+// in the language the app shows.
+func SettingsHealthHint() string { return In(i18n.Locale()).SettingsHealthHint() }
+
+// SettingsHealthHint says "Local files and configuration. Probes only check reachability and never open a session."
+// in the language of msgs.
+func (msgs Messages) SettingsHealthHint() string {
+	return Catalog.Format(msgs.locale, "settingsHealthHint", nil)
+}
+
+// SettingsHealthRecheck says "Recheck"
+// in the language the app shows.
+func SettingsHealthRecheck() string { return In(i18n.Locale()).SettingsHealthRecheck() }
+
+// SettingsHealthRecheck says "Recheck"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthRecheck() string {
+	return Catalog.Format(msgs.locale, "settingsHealthRecheck", nil)
+}
+
+// SettingsHealthCopyReport says "Copy report"
+// in the language the app shows.
+func SettingsHealthCopyReport() string { return In(i18n.Locale()).SettingsHealthCopyReport() }
+
+// SettingsHealthCopyReport says "Copy report"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthCopyReport() string {
+	return Catalog.Format(msgs.locale, "settingsHealthCopyReport", nil)
+}
+
+// SettingsHealthCopied says "Copied"
+// in the language the app shows.
+func SettingsHealthCopied() string { return In(i18n.Locale()).SettingsHealthCopied() }
+
+// SettingsHealthCopied says "Copied"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthCopied() string {
+	return Catalog.Format(msgs.locale, "settingsHealthCopied", nil)
+}
+
+// SettingsHealthProbeTitle says "Connection probe"
+// in the language the app shows.
+func SettingsHealthProbeTitle() string { return In(i18n.Locale()).SettingsHealthProbeTitle() }
+
+// SettingsHealthProbeTitle says "Connection probe"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthProbeTitle() string {
+	return Catalog.Format(msgs.locale, "settingsHealthProbeTitle", nil)
+}
+
+// SettingsHealthProbeOnStartup says "Probe recently used connections at startup"
+// in the language the app shows.
+func SettingsHealthProbeOnStartup() string { return In(i18n.Locale()).SettingsHealthProbeOnStartup() }
+
+// SettingsHealthProbeOnStartup says "Probe recently used connections at startup"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthProbeOnStartup() string {
+	return Catalog.Format(msgs.locale, "settingsHealthProbeOnStartup", nil)
+}
+
+// SettingsHealthProbeCount says "Probe count"
+// in the language the app shows.
+func SettingsHealthProbeCount() string { return In(i18n.Locale()).SettingsHealthProbeCount() }
+
+// SettingsHealthProbeCount says "Probe count"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthProbeCount() string {
+	return Catalog.Format(msgs.locale, "settingsHealthProbeCount", nil)
+}
+
+// SettingsHealthProbeAll says "Probe all"
+// in the language the app shows.
+func SettingsHealthProbeAll() string { return In(i18n.Locale()).SettingsHealthProbeAll() }
+
+// SettingsHealthProbeAll says "Probe all"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthProbeAll() string {
+	return Catalog.Format(msgs.locale, "settingsHealthProbeAll", nil)
+}
+
+// SettingsHealthProbe says "Probe"
+// in the language the app shows.
+func SettingsHealthProbe() string { return In(i18n.Locale()).SettingsHealthProbe() }
+
+// SettingsHealthProbe says "Probe"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthProbe() string {
+	return Catalog.Format(msgs.locale, "settingsHealthProbe", nil)
+}
+
+// SettingsHealthProbeNever says "Not probed"
+// in the language the app shows.
+func SettingsHealthProbeNever() string { return In(i18n.Locale()).SettingsHealthProbeNever() }
+
+// SettingsHealthProbeNever says "Not probed"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthProbeNever() string {
+	return Catalog.Format(msgs.locale, "settingsHealthProbeNever", nil)
+}
+
+// SettingsHealthProbeOK says "Reachable ({latency})"
+// in the language the app shows.
+func SettingsHealthProbeOK(latency string) string {
+	return In(i18n.Locale()).SettingsHealthProbeOK(latency)
+}
+
+// SettingsHealthProbeOK says "Reachable ({latency})"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthProbeOK(latency string) string {
+	return Catalog.Format(msgs.locale, "settingsHealthProbeOK", map[string]any{"latency": latency})
+}
+
+// SettingsHealthProbeFailed says "Unreachable: {err}"
+// in the language the app shows.
+func SettingsHealthProbeFailed(err string) string {
+	return In(i18n.Locale()).SettingsHealthProbeFailed(err)
+}
+
+// SettingsHealthProbeFailed says "Unreachable: {err}"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthProbeFailed(err string) string {
+	return Catalog.Format(msgs.locale, "settingsHealthProbeFailed", map[string]any{"err": err})
+}
+
+// SettingsHealthRecentErrors says "Recent errors"
+// in the language the app shows.
+func SettingsHealthRecentErrors() string { return In(i18n.Locale()).SettingsHealthRecentErrors() }
+
+// SettingsHealthRecentErrors says "Recent errors"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthRecentErrors() string {
+	return Catalog.Format(msgs.locale, "settingsHealthRecentErrors", nil)
+}
+
+// SettingsHealthNoErrors says "No warnings or errors in the current log"
+// in the language the app shows.
+func SettingsHealthNoErrors() string { return In(i18n.Locale()).SettingsHealthNoErrors() }
+
+// SettingsHealthNoErrors says "No warnings or errors in the current log"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthNoErrors() string {
+	return Catalog.Format(msgs.locale, "settingsHealthNoErrors", nil)
+}
+
+// SettingsHealthCopyAll says "Copy all"
+// in the language the app shows.
+func SettingsHealthCopyAll() string { return In(i18n.Locale()).SettingsHealthCopyAll() }
+
+// SettingsHealthCopyAll says "Copy all"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthCopyAll() string {
+	return Catalog.Format(msgs.locale, "settingsHealthCopyAll", nil)
+}
+
+// SettingsHealthBudget says "Result budget: {mb} MB, {rows} rows per page"
+// in the language the app shows.
+func SettingsHealthBudget(mb string, rows string) string {
+	return In(i18n.Locale()).SettingsHealthBudget(mb, rows)
+}
+
+// SettingsHealthBudget says "Result budget: {mb} MB, {rows} rows per page"
+// in the language of msgs.
+func (msgs Messages) SettingsHealthBudget(mb string, rows string) string {
+	return Catalog.Format(msgs.locale, "settingsHealthBudget", map[string]any{"mb": mb, "rows": rows})
+}
+
+// HealthItemConfigDir says "Config directory"
+// in the language the app shows.
+func HealthItemConfigDir() string { return In(i18n.Locale()).HealthItemConfigDir() }
+
+// HealthItemConfigDir says "Config directory"
+// in the language of msgs.
+func (msgs Messages) HealthItemConfigDir() string {
+	return Catalog.Format(msgs.locale, "healthItemConfigDir", nil)
+}
+
+// HealthItemLogFile says "Log file"
+// in the language the app shows.
+func HealthItemLogFile() string { return In(i18n.Locale()).HealthItemLogFile() }
+
+// HealthItemLogFile says "Log file"
+// in the language of msgs.
+func (msgs Messages) HealthItemLogFile() string {
+	return Catalog.Format(msgs.locale, "healthItemLogFile", nil)
+}
+
+// HealthItemStore says "Connection store"
+// in the language the app shows.
+func HealthItemStore() string { return In(i18n.Locale()).HealthItemStore() }
+
+// HealthItemStore says "Connection store"
+// in the language of msgs.
+func (msgs Messages) HealthItemStore() string {
+	return Catalog.Format(msgs.locale, "healthItemStore", nil)
+}
+
+// HealthItemSecretKey says "Secret key"
+// in the language the app shows.
+func HealthItemSecretKey() string { return In(i18n.Locale()).HealthItemSecretKey() }
+
+// HealthItemSecretKey says "Secret key"
+// in the language of msgs.
+func (msgs Messages) HealthItemSecretKey() string {
+	return Catalog.Format(msgs.locale, "healthItemSecretKey", nil)
+}
+
+// HealthItemExternalSQL says "External SQL files"
+// in the language the app shows.
+func HealthItemExternalSQL() string { return In(i18n.Locale()).HealthItemExternalSQL() }
+
+// HealthItemExternalSQL says "External SQL files"
+// in the language of msgs.
+func (msgs Messages) HealthItemExternalSQL() string {
+	return Catalog.Format(msgs.locale, "healthItemExternalSQL", nil)
+}
+
+// HealthItemResultPrefs says "Result preferences"
+// in the language the app shows.
+func HealthItemResultPrefs() string { return In(i18n.Locale()).HealthItemResultPrefs() }
+
+// HealthItemResultPrefs says "Result preferences"
+// in the language of msgs.
+func (msgs Messages) HealthItemResultPrefs() string {
+	return Catalog.Format(msgs.locale, "healthItemResultPrefs", nil)
+}
+
+// HealthItemResultBudget says "Result budget"
+// in the language the app shows.
+func HealthItemResultBudget() string { return In(i18n.Locale()).HealthItemResultBudget() }
+
+// HealthItemResultBudget says "Result budget"
+// in the language of msgs.
+func (msgs Messages) HealthItemResultBudget() string {
+	return Catalog.Format(msgs.locale, "healthItemResultBudget", nil)
+}
+
+// HealthCopyDiagnostic says "Copy diagnostics"
+// in the language the app shows.
+func HealthCopyDiagnostic() string { return In(i18n.Locale()).HealthCopyDiagnostic() }
+
+// HealthCopyDiagnostic says "Copy diagnostics"
+// in the language of msgs.
+func (msgs Messages) HealthCopyDiagnostic() string {
+	return Catalog.Format(msgs.locale, "healthCopyDiagnostic", nil)
+}
+
+// HealthCopiedDiagnostic says "Diagnostic line copied"
+// in the language the app shows.
+func HealthCopiedDiagnostic() string { return In(i18n.Locale()).HealthCopiedDiagnostic() }
+
+// HealthCopiedDiagnostic says "Diagnostic line copied"
+// in the language of msgs.
+func (msgs Messages) HealthCopiedDiagnostic() string {
+	return Catalog.Format(msgs.locale, "healthCopiedDiagnostic", nil)
+}
+
+// HealthProbeFailedTooltip says "Probe failed: {err}"
+// in the language the app shows.
+func HealthProbeFailedTooltip(err string) string {
+	return In(i18n.Locale()).HealthProbeFailedTooltip(err)
+}
+
+// HealthProbeFailedTooltip says "Probe failed: {err}"
+// in the language of msgs.
+func (msgs Messages) HealthProbeFailedTooltip(err string) string {
+	return Catalog.Format(msgs.locale, "healthProbeFailedTooltip", map[string]any{"err": err})
+}
+
 // SettingsDevPerf says "Developer Tools"
 // in the language the app shows.
 func SettingsDevPerf() string { return In(i18n.Locale()).SettingsDevPerf() }
