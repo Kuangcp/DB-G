@@ -486,6 +486,8 @@
   "deleteInsertedRow": "Delete Inserted Row",
   "copyColumnName": "Copy Column Name",
   "copyCell": "Copy Cell",
+  "menuCopy": "Copy",
+  "menuPaste": "Paste",
   "copyRow": "Copy Row",
   "copyRowInsert": "Copy Row → INSERT",
   "copySelection": "Copy Selection",

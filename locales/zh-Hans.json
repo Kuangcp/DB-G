@@ -432,6 +432,8 @@
   "deleteInsertedRow": "删除新增行",
   "copyColumnName": "复制字段名",
   "copyCell": "复制单元格",
+  "menuCopy": "复制",
+  "menuPaste": "粘贴",
   "copyRow": "复制本行",
   "copyRowInsert": "复制本行 → INSERT",
   "copySelection": "复制选区",

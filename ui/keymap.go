@@ -337,6 +337,14 @@ func (a *root) resetChords(id string) {
 // chordsFor 返回动作当前的键位（可能为空 = 未绑定）。
 func (a *root) chordsFor(id string) []chord { return a.settings.Chords[id] }
 
+// menuShortcut 把动作当前键位显示在菜单项右侧；未绑定或多个键位时不显示。
+func (a *root) menuShortcut(it *ui.MenuItem, id string) *ui.MenuItem {
+	if cs := a.settings.Chords[id]; len(cs) == 1 {
+		it.Shortcut(cs[0].Mods, cs[0].Key)
+	}
+	return it
+}
+
 // chordText 是设置窗口里显示的键位文本。
 func (a *root) chordText(id string) string {
 	cs := a.settings.Chords[id]

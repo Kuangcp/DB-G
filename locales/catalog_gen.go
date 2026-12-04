@@ -4308,6 +4308,26 @@ func (msgs Messages) CopyCell() string {
 	return Catalog.Format(msgs.locale, "copyCell", nil)
 }
 
+// MenuCopy says "Copy"
+// in the language the app shows.
+func MenuCopy() string { return In(i18n.Locale()).MenuCopy() }
+
+// MenuCopy says "Copy"
+// in the language of msgs.
+func (msgs Messages) MenuCopy() string {
+	return Catalog.Format(msgs.locale, "menuCopy", nil)
+}
+
+// MenuPaste says "Paste"
+// in the language the app shows.
+func MenuPaste() string { return In(i18n.Locale()).MenuPaste() }
+
+// MenuPaste says "Paste"
+// in the language of msgs.
+func (msgs Messages) MenuPaste() string {
+	return Catalog.Format(msgs.locale, "menuPaste", nil)
+}
+
 // CopyRow says "Copy Row"
 // in the language the app shows.
 func CopyRow() string { return In(i18n.Locale()).CopyRow() }

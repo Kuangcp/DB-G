@@ -132,3 +132,72 @@ func TestPasteUnavailableWithoutPrimaryKey(t *testing.T) {
 		t.Fatalf("expected batch unavailable message, got %q", a.consoleErr)
 	}
 }
+
+// 右键菜单的复制/粘贴与 Ctrl+C / Ctrl+V 行为一致。
+func TestResultMenuCopyPaste(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(),
+		"INSERT INTO users (id, name) VALUES (1, 'alice'), (2, 'bob')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
+	if err := tt.RightClick("alice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem(locales.MenuCopy()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); got != "alice" {
+		t.Fatalf("menu copy = %q", got)
+	}
+	tt.SetClipboard("alice2")
+	if err := tt.RightClick("alice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem(locales.MenuPaste()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := a.editSet().Cells[app.CellKey{Row: 0, Col: 1}]; got != "alice2" {
+		t.Fatalf("menu paste = %v (edits %+v)", got, a.editSet().Cells)
+	}
+}
+
+// 粘贴后非光标格的待提交文本要用 AccentText；否则在整块 Accent 背景上看不见。
+func TestPastedCellTextContrast(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(),
+		"INSERT INTO users (id, name) VALUES (1, 'alice'), (2, 'bob')"); err != nil {
+		t.Fatal(err)
+	}
+	a.setActiveText("SELECT id, name FROM users ORDER BY id")
+	a.setSelection(0, len([]rune("SELECT id, name FROM users ORDER BY id")))
+	var th ui.Theme
+	tt := ui.NewTester(func(c *ui.Context) { rootView(a)(c); th = *c.Theme() }, 1400, 800)
+	tt.Frame()
+	a.runSQL()
+	pollResult(t, a, tt)
+	tt.Frame()
+
+	if err := tt.Click("alice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ClickWith(ui.Shift, "bob"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.SetClipboard("alice2\nbob2")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+
+	r, ok := tt.Find("alice2")
+	if !ok {
+		t.Fatalf("pasted cell not rendered: %q", tt.Texts())
+	}
+	if !rectHasColor(tt.Image(), r, th.AccentText) {
+		t.Fatalf("pasted cell text is invisible on the accent block: rect=%+v", r)
+	}
+}

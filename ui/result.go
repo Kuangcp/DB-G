@@ -737,6 +737,13 @@ func (a *root) gridTable(c *ui.Context, r *engine.QueryResult, mode int) {
 		if row < 0 {
 			return
 		}
+		if it := a.menuShortcut(m.Item(locales.MenuCopy()), "copyCell"); it.Chosen() {
+			a.copyCurrentCell(c, r)
+		}
+		if it := a.menuShortcut(m.Item(locales.MenuPaste()), "pasteCells"); it.Chosen() {
+			a.pasteCells(c, r)
+		}
+		m.Separator()
 		if dataCol >= 0 && dataCol < len(r.Columns) {
 			if m.Item(locales.CopyCell()).Chosen() {
 				c.WriteClipboard(cellStringFor(kind, r, dataCol, r.Rows[row][dataCol]))
@@ -859,7 +866,7 @@ func (a *root) gridTable(c *ui.Context, r *engine.QueryResult, mode int) {
 			return
 		}
 		if _, dirty := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; dirty {
-			if row == a.grid.row && col-1 == a.cursorDataCol(r) {
+			if a.grid.state.CellSelected(row, col) && a.grid.state.Emphasized(c) {
 				txt.TextColor(c.Theme().AccentText).Bold()
 			} else {
 				txt.TextColor(c.Theme().Accent).Bold()
