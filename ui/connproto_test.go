@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"strings"
 	"testing"
 
 	"db-g/app"
@@ -61,10 +60,6 @@ func TestClickHouseProfileCarriesProtocolAndParams(t *testing.T) {
 	ep := engineProfile(p)
 	if ep.Protocol != "http" || ep.Params != "compress=0" {
 		t.Fatalf("engine profile: %+v", ep)
-	}
-	sum := connFormSummary(p)
-	if !strings.Contains(sum, "协议: http") || !strings.Contains(sum, "参数: compress=0") {
-		t.Fatalf("summary: %q", sum)
 	}
 }
 

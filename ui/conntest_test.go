@@ -23,34 +23,6 @@ func openConnModal(t *testing.T) (*root, *ui.Tester) {
 	return a, tt
 }
 
-func TestConnFormSummarySQLite(t *testing.T) {
-	got := connFormSummary(app.ConnProfile{Name: "本地", Kind: "sqlite", Path: "/tmp/app.db"})
-	want := "名称: 本地\n类型: SQLite\n文件: /tmp/app.db"
-	if got != want {
-		t.Fatalf("summary:\n%q\nwant:\n%q", got, want)
-	}
-}
-
-func TestConnFormSummaryIncludesPassword(t *testing.T) {
-	a, _ := openConnModal(t)
-	a.connForm.Kind = "mysql"
-	a.connForm.Name = "远程库"
-	a.connForm.Host = "10.0.0.1"
-	a.connForm.Port = "3306"
-	a.connForm.User = "root"
-	a.connForm.Pass = "secret"
-	a.connForm.DB = "app"
-	p, err := a.connFormProfile()
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := connFormSummary(p)
-	want := "名称: 远程库\n类型: MySQL\n主机: 10.0.0.1\n端口: 3306\n数据库: app\n用户: root\n密码: secret"
-	if got != want {
-		t.Fatalf("summary:\n%q\nwant:\n%q", got, want)
-	}
-}
-
 func TestConnFormTestConnectionOK(t *testing.T) {
 	a, tt := openConnModal(t)
 	a.connForm.Kind, a.connForm.Path = "sqlite", seedConnFile(t)
@@ -83,21 +55,6 @@ func TestConnFormTestConnectionFails(t *testing.T) {
 	}
 }
 
-func TestConnFormCopyToClipboard(t *testing.T) {
-	a, tt := openConnModal(t)
-	a.connForm.Kind, a.connForm.Path = "sqlite", "/tmp/app.db"
-	a.connForm.Name = "本地"
-	tt.Frame()
-	chooseConnMore(t, tt, "复制")
-	tt.Frame()
-	if got := tt.Clipboard(); !strings.Contains(got, "名称: 本地") || !strings.Contains(got, "文件: /tmp/app.db") {
-		t.Fatalf("clipboard: %q", got)
-	}
-	if a.connForm.TestErr || !strings.Contains(a.connForm.TestMsg, "已复制") {
-		t.Fatalf("copy feedback: %q", a.connForm.TestMsg)
-	}
-}
-
 // 底栏只剩「测试」与「取消/保存」，都在同一行；辅助动作收进右上角菜单。
 func TestConnFormButtonsFit(t *testing.T) {
 	_, tt := openConnModal(t)
@@ -114,26 +71,6 @@ func TestConnFormButtonsFit(t *testing.T) {
 	cancel, _ := tt.Find("取消")
 	if cancel.Y != save.Y {
 		t.Fatalf("取消 与 保存 不在同一行: %v vs %v", cancel, save)
-	}
-}
-
-func TestConnFormCopyIncludesPassword(t *testing.T) {
-	a, tt := openConnModal(t)
-	a.connForm.Kind = "mysql"
-	a.connForm.Name = "远程库"
-	a.connForm.Host = "10.0.0.1"
-	a.connForm.Port = "3306"
-	a.connForm.User = "root"
-	a.connForm.Pass = "secret"
-	a.connForm.DB = "app"
-	tt.Frame()
-	chooseConnMore(t, tt, "复制")
-	tt.Frame()
-	if got := tt.Clipboard(); !strings.Contains(got, "密码: secret") {
-		t.Fatalf("clipboard must include plaintext password: %q", got)
-	}
-	if !strings.Contains(a.connForm.TestMsg, "含明文密码") {
-		t.Fatalf("copy feedback: %q", a.connForm.TestMsg)
 	}
 }
 
@@ -248,9 +185,6 @@ func TestConnFormQueryTimeout(t *testing.T) {
 	p, err := a.connFormProfile()
 	if err != nil || p.QueryTimeout != 120 {
 		t.Fatalf("profile: %+v err=%v", p, err)
-	}
-	if !strings.Contains(connFormSummary(p), "查询超时: 120 秒") {
-		t.Fatalf("summary: %q", connFormSummary(p))
 	}
 	a.connForm.Timeout = "abc"
 	if _, err := a.connFormProfile(); err == nil {

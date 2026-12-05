@@ -80,15 +80,10 @@ func TestConnFormImportInvalidKeepsFields(t *testing.T) {
 	}
 }
 
-// 复制/导出/导入收在右上角「更多操作」菜单里，底栏不再常驻一排同权重按钮。
+// 导出/导入收在右上角「更多操作」菜单里，底栏不再常驻一排同权重按钮。
 func TestConnFormMoreMenuHoldsAuxActions(t *testing.T) {
 	_, tt := openConnModal(t)
-	aux := []string{
-		locales.ConnFormCopy(),
-		locales.ConnFormExport(),
-		locales.ConnFormImport(),
-	}
-	for _, name := range aux {
+	for _, name := range []string{locales.ConnFormExport(), locales.ConnFormImport()} {
 		if tt.HasText(name) {
 			t.Fatalf("%q 不应常驻表单: %v", name, tt.Texts())
 		}
@@ -96,7 +91,7 @@ func TestConnFormMoreMenuHoldsAuxActions(t *testing.T) {
 	if err := tt.Click(locales.ConnFormMore()); err != nil {
 		t.Fatalf("找不到「更多操作」: %v", tt.Texts())
 	}
-	want := strings.Join([]string{aux[0], aux[1], "-", aux[2]}, "|")
+	want := strings.Join([]string{locales.ConnFormExport(), "-", locales.ConnFormImport()}, "|")
 	if got := strings.Join(tt.Menu(), "|"); got != want {
 		t.Fatalf("菜单 = %q, want %q", got, want)
 	}

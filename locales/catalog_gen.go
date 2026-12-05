@@ -3044,26 +3044,6 @@ func (msgs Messages) ConnFormMore() string {
 	return Catalog.Format(msgs.locale, "connFormMore", nil)
 }
 
-// ConnFormCopy says "Copy"
-// in the language the app shows.
-func ConnFormCopy() string { return In(i18n.Locale()).ConnFormCopy() }
-
-// ConnFormCopy says "Copy"
-// in the language of msgs.
-func (msgs Messages) ConnFormCopy() string {
-	return Catalog.Format(msgs.locale, "connFormCopy", nil)
-}
-
-// ConnFormCopyTip says "Copy connection info as key: value (includes the plaintext password)"
-// in the language the app shows.
-func ConnFormCopyTip() string { return In(i18n.Locale()).ConnFormCopyTip() }
-
-// ConnFormCopyTip says "Copy connection info as key: value (includes the plaintext password)"
-// in the language of msgs.
-func (msgs Messages) ConnFormCopyTip() string {
-	return Catalog.Format(msgs.locale, "connFormCopyTip", nil)
-}
-
 // ConnFormExport says "Export"
 // in the language the app shows.
 func ConnFormExport() string { return In(i18n.Locale()).ConnFormExport() }
@@ -3084,11 +3064,11 @@ func (msgs Messages) ConnFormExportTip() string {
 	return Catalog.Format(msgs.locale, "connFormExportTip", nil)
 }
 
-// ConnFormImport says "Import DB-G"
+// ConnFormImport says "Import"
 // in the language the app shows.
 func ConnFormImport() string { return In(i18n.Locale()).ConnFormImport() }
 
-// ConnFormImport says "Import DB-G"
+// ConnFormImport says "Import"
 // in the language of msgs.
 func (msgs Messages) ConnFormImport() string {
 	return Catalog.Format(msgs.locale, "connFormImport", nil)
@@ -9154,16 +9134,6 @@ func ConnInfoParams() string { return In(i18n.Locale()).ConnInfoParams() }
 // in the language of msgs.
 func (msgs Messages) ConnInfoParams() string {
 	return Catalog.Format(msgs.locale, "connInfoParams", nil)
-}
-
-// ConnInfoCopied says "Copied connection info (including the plaintext password)"
-// in the language the app shows.
-func ConnInfoCopied() string { return In(i18n.Locale()).ConnInfoCopied() }
-
-// ConnInfoCopied says "Copied connection info (including the plaintext password)"
-// in the language of msgs.
-func (msgs Messages) ConnInfoCopied() string {
-	return Catalog.Format(msgs.locale, "connInfoCopied", nil)
 }
 
 // SidebarTreeDragTip says "Hold Ctrl and drag to reorder; drop between folders to move inside"

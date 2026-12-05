@@ -797,12 +797,9 @@ func (a *root) connModal(c *ui.Context) {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, locales.ConnFormTitle(kindLabel(a.connForm.Kind))).Bold()
 					ui.Spacer(c)
-					// 复制/导出/导入是低频辅助动作，收进右上角的下拉菜单，
+					// 导出/导入是低频辅助动作，收进右上角的下拉菜单，
 					// 底栏只留「测试」「解析URL」与「取消/保存」。
 					ui.MenuButton(c, locales.ConnFormMore(), func(menu *ui.Menu) {
-						if menu.Item(locales.ConnFormCopy()).Tooltip(locales.ConnFormCopyTip()).Chosen() {
-							a.copyConnForm(c)
-						}
 						if menu.Item(locales.ConnFormExport()).Tooltip(locales.ConnFormExportTip()).Chosen() {
 							a.exportConnForm(c)
 						}
@@ -879,7 +876,7 @@ func (a *root) connModal(c *ui.Context) {
 					full := len(a.connForm.Tags) >= app.MaxConnTags
 					ui.Text(c, locales.ConnFormTags()).FontSize(12).TextColor(c.Theme().TextMuted).
 						Tooltip(locales.ConnFormTagsMax())
-					swatch := ui.Button(c, "●").FontSize(13).TextColor(tagColor(a.connForm.TagColor)).
+					swatch := ui.Button(c, "●").FontSize(13).TextColor(tagColor(c.Theme(), a.connForm.TagColor)).
 						Radius(radius).Padding(2, 8).Disabled(full)
 					swatch.Tooltip(locales.ConnFormTagColor(tagColorLabel(a.connForm.TagColor)))
 					if swatch.Clicked() {
@@ -907,7 +904,7 @@ func (a *root) connModal(c *ui.Context) {
 								item.Background(theme.Accent.Alpha(0.12))
 							}
 							item.Children(func() {
-								ui.Text(c, "●").FontSize(8).TextColor(tagColor(tag.Color))
+								ui.Text(c, "●").FontSize(8).TextColor(tagColor(theme, tag.Color))
 								ui.Text(c, tag.Label).FontSize(12).SingleLine()
 								ui.Spacer(c)
 							})

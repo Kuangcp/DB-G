@@ -258,3 +258,28 @@ func TestTagInputEnterAddsTag(t *testing.T) {
 		t.Fatalf("chip missing: %q", tt.Texts())
 	}
 }
+
+// 标签调色板按主题分档：深色主题用更亮的一档，浅色主题用更浓的一档。
+func TestTagColorsFollowTheme(t *testing.T) {
+	dark := &ui.Theme{Dark: true}
+	light := &ui.Theme{}
+	lum := func(c ui.Color) float64 {
+		return 0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B)
+	}
+	for _, spec := range tagColorSpecs {
+		dl, dd := tagColor(light, spec.Key), tagColor(dark, spec.Key)
+		if dl != spec.Light || dd != spec.Dark {
+			t.Fatalf("%s: light=%v dark=%v", spec.Key, dl, dd)
+		}
+		if lum(dd) <= lum(dl) {
+			t.Fatalf("%s: dark variant must be brighter (light=%.0f dark=%.0f)",
+				spec.Key, lum(dl), lum(dd))
+		}
+		if lum(dl) > 150 {
+			t.Fatalf("%s: light variant too pale on white (lum=%.0f)", spec.Key, lum(dl))
+		}
+	}
+	if tagColor(nil, "blue") != tagColor(light, "blue") {
+		t.Fatal("nil theme must fall back to the light colors")
+	}
+}

@@ -3,11 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strings"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
 	"db-g/engine"
@@ -97,51 +93,4 @@ func (a *root) testConnForm() {
 	}, func() {
 		done(msg, failed)
 	})
-}
-
-// connFormSummary 把连接信息排成多行 "key: value"，供「复制」放进剪贴板。
-// 这里按用户要求带上明文密码；「导出 DB-G」用 AES 口令加密。
-func connFormSummary(p app.ConnProfile) string {
-	lines := []string{
-		locales.ConnInfoName() + ": " + p.Name,
-		locales.ConnInfoKind() + ": " + kindLabel(p.Kind),
-	}
-	if p.Kind == "sqlite" {
-		lines = append(lines, locales.ConnInfoFile()+": "+p.Path)
-		if p.QueryTimeout > 0 {
-			lines = append(lines, locales.ConnInfoTimeout(p.QueryTimeout))
-		}
-		return strings.Join(lines, "\n")
-	}
-	lines = append(lines, locales.ConnInfoHost()+": "+p.Host, locales.ConnInfoPort()+": "+fmt.Sprint(p.Port))
-	if p.Database != "" {
-		lines = append(lines, locales.ConnInfoDatabase()+": "+p.Database)
-	}
-	if p.User != "" {
-		lines = append(lines, locales.ConnInfoUser()+": "+p.User)
-	}
-	if p.Password != "" {
-		lines = append(lines, locales.ConnInfoPassword()+": "+p.Password)
-	}
-	if p.Protocol != "" {
-		lines = append(lines, locales.ConnInfoProtocol()+": "+p.Protocol)
-	}
-	if p.Params != "" {
-		lines = append(lines, locales.ConnInfoParams()+": "+p.Params)
-	}
-	if p.QueryTimeout > 0 {
-		lines = append(lines, locales.ConnInfoTimeout(p.QueryTimeout))
-	}
-	return strings.Join(lines, "\n")
-}
-
-// copyConnForm 把当前表单的连接信息写进剪贴板，并在弹窗里回一行提示。
-func (a *root) copyConnForm(c *ui.Context) {
-	p, err := a.connFormProfile()
-	if err != nil {
-		a.connForm.TestMsg, a.connForm.TestErr = err.Error(), true
-		return
-	}
-	c.WriteClipboard(connFormSummary(p))
-	a.connForm.TestMsg, a.connForm.TestErr = locales.ConnInfoCopied(), false
 }
