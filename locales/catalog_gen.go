@@ -2914,16 +2914,6 @@ func (msgs Messages) ConnFormTimeout() string {
 	return Catalog.Format(msgs.locale, "connFormTimeout", nil)
 }
 
-// ConnFormTags says "Tags"
-// in the language the app shows.
-func ConnFormTags() string { return In(i18n.Locale()).ConnFormTags() }
-
-// ConnFormTags says "Tags"
-// in the language of msgs.
-func (msgs Messages) ConnFormTags() string {
-	return Catalog.Format(msgs.locale, "connFormTags", nil)
-}
-
 // ConnFormTagsMax says "Up to 3 tags"
 // in the language the app shows.
 func ConnFormTagsMax() string { return In(i18n.Locale()).ConnFormTagsMax() }

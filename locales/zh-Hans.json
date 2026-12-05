@@ -292,7 +292,6 @@
   "connFormSqlitePath": "SQLite 文件路径",
   "connFormBrowse": "浏览…",
   "connFormTimeout": "查询超时（秒，空或 0 = 默认 30）",
-  "connFormTags": "标签",
   "connFormTagsMax": "最多 3 个标签",
   "connFormTagColor": "新标签颜色：{color}（点击切换）",
   "connFormTagPlaceholder": "输入标签后 Enter 添加，可搜索已有标签",

@@ -814,8 +814,9 @@ func (a *root) connModal(c *ui.Context) {
 						Label(locales.ConnFormName()).Radius(radius).AutoFocus()
 				}
 				if a.store != nil && len(a.store.Folders()) > 0 {
+					// 位置选择器紧挨名称、不加「位置」文字标签：内容（根目录/文件夹名）
+					// 已经说明它是什么，文字只会占地方。
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, locales.ConnFormLocation()).FontSize(12).TextColor(c.Theme().TextMuted)
 						a.folderSelect(c)
 						nameInput().Fill()
 					})
@@ -874,10 +875,10 @@ func (a *root) connModal(c *ui.Context) {
 					Placeholder(locales.ConnFormTimeout()).Radius(radius)
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					full := len(a.connForm.Tags) >= app.MaxConnTags
-					ui.Text(c, locales.ConnFormTags()).FontSize(12).TextColor(c.Theme().TextMuted).
-						Tooltip(locales.ConnFormTagsMax())
+					// 色点+输入框自解释，不再画「标签」文字。
 					swatch := ui.Button(c, "●").FontSize(13).TextColor(tagColor(c.Theme(), a.connForm.TagColor)).
 						Radius(radius).Padding(2, 8).Disabled(full)
+					swatch.Label(locales.ConnFormTagColor(tagColorLabel(a.connForm.TagColor)))
 					swatch.Tooltip(locales.ConnFormTagColor(tagColorLabel(a.connForm.TagColor)))
 					if swatch.Clicked() {
 						a.connForm.TagColor = nextTagColor(a.connForm.TagColor)
@@ -888,7 +889,8 @@ func (a *root) connModal(c *ui.Context) {
 					}
 					cb := ui.ComboboxBase(c, &a.connForm.TagInput)
 					cb.Input.Placeholder(placeholder).Radius(radius).Fill().
-						Label(locales.ConnFormAddTag()).AutoComplete(ui.AutoCompleteList).Disabled(full)
+						Label(locales.ConnFormAddTag()).Tooltip(locales.ConnFormTagsMax()).
+						AutoComplete(ui.AutoCompleteList).Disabled(full)
 					cb.Popup(func(panel ui.Element) {
 						theme := c.Theme()
 						panel.Padding(4).Radius(radius).Background(theme.Background).Border(1, theme.Border)
@@ -1680,7 +1682,8 @@ func (a *root) folderLabel(id string) string {
 func (a *root) folderSelect(c *ui.Context) {
 	t := c.Theme()
 	sel := ui.SelectBase(c, &a.connForm.Folder)
-	sel.Trigger.Gap(6).Padding(6, 10).Radius(t.Space(2)).Border(1, t.Border).
+	sel.Trigger.Label(locales.ConnFormLocation()).Gap(6).Padding(6, 10).
+		Radius(t.Space(2)).Border(1, t.Border).
 		Children(func() {
 			ui.Text(c, a.folderLabel(a.connForm.Folder)).SingleLine()
 			ui.Icon(c, iconChevronDown).FontSize(14).TextColor(t.TextMuted)

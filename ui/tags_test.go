@@ -3,11 +3,13 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
+	"db-g/locales"
 )
 
 func TestResultFooterShowsDatabaseVersionAndTags(t *testing.T) {
@@ -52,8 +54,28 @@ func TestConnFormSavesTags(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("标签") {
+	// 「标签」文字已移除：输入框改成贴左缘，色点也在它左侧的同一行里。
+	if _, ok := tt.AccessByRole(ui.RoleComboBox, locales.ConnFormAddTag()); !ok {
 		t.Fatalf("tag editor missing: %q", tt.Texts())
+	}
+	colLeft := float32(1 << 30)
+	for _, info := range tt.AccessAll() {
+		if (info.Role == ui.RoleTextField || info.Role == ui.RoleComboBox) && info.Bounds.X < colLeft {
+			colLeft = info.Bounds.X
+		}
+	}
+	var swatch *ui.AccessInfo
+	for _, info := range tt.AccessAll() {
+		if info.Role == ui.RoleButton && strings.HasPrefix(info.Name, "新标签颜色") {
+			info := info
+			swatch = &info
+		}
+	}
+	if swatch == nil {
+		t.Fatalf("找不到标签色点: %q", tt.Texts())
+	}
+	if diff := swatch.Bounds.X - colLeft; diff < -1 || diff > 1 {
+		t.Fatalf("「标签」文字应已移除，色点应贴着左缘: swatch.x=%v column.x=%v", swatch.Bounds.X, colLeft)
 	}
 	a.connForm.Name = "带标签的库"
 	a.connForm.Path = path

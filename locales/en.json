@@ -319,7 +319,6 @@
   "connFormSqlitePath": "SQLite file path",
   "connFormBrowse": "Browse…",
   "connFormTimeout": "Query timeout (seconds; empty or 0 = default 30)",
-  "connFormTags": "Tags",
   "connFormTagsMax": "Up to 3 tags",
   "connFormTagColor": "New tag color: {color} (click to change)",
   "@connFormTagColor": { "placeholders": { "color": { "type": "String" } } },

@@ -1131,7 +1131,7 @@ func TestSidebarConnFormFolderSelect(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !tt.HasText("位置") {
+	if _, ok := tt.Find(locales.ConnFormLocation()); !ok {
 		t.Fatalf("folder select missing in conn form: %q", tt.Texts())
 	}
 	a.connForm.Name = "订单库"
@@ -1619,18 +1619,30 @@ func TestConnFormLocationBesideName(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	loc, ok := tt.Find(locales.ConnFormLocation())
+	// 位置选择器只是控件（不再画「位置」文字），按无障碍标签找。
+	loc, ok := tt.AccessByRole(ui.RolePopUpButton, locales.ConnFormLocation())
 	if !ok {
-		t.Fatalf("找不到「位置」: %v", tt.Texts())
+		t.Fatalf("找不到位置选择器: %v", tt.Texts())
 	}
 	name, ok := tt.AccessByRole(ui.RoleTextField, locales.ConnFormName())
 	if !ok {
 		t.Fatalf("找不到名称输入框: %v", tt.Texts())
 	}
-	if dy := loc.Y - name.Bounds.Y; dy < -8 || dy > 8 {
-		t.Fatalf("位置应与名称同一行: loc.y=%v name.y=%v", loc.Y, name.Bounds.Y)
+	if dy := loc.Bounds.Y - name.Bounds.Y; dy < -8 || dy > 8 {
+		t.Fatalf("位置应与名称同一行: loc.y=%v name.y=%v", loc.Bounds.Y, name.Bounds.Y)
 	}
-	if loc.X+loc.W > name.Bounds.X {
-		t.Fatalf("位置应在名称左侧: loc=[%v,%v] name.x=%v", loc.X, loc.X+loc.W, name.Bounds.X)
+	if loc.Bounds.X+loc.Bounds.W > name.Bounds.X {
+		t.Fatalf("位置应在名称左侧: loc=[%v,%v] name.x=%v",
+			loc.Bounds.X, loc.Bounds.X+loc.Bounds.W, name.Bounds.X)
+	}
+	// 表单列的左缘：其他输入框的 X。选择器贴着左缘，说明前面没有「位置」文字。
+	colLeft := float32(1 << 30)
+	for _, info := range tt.AccessAll() {
+		if (info.Role == ui.RoleTextField || info.Role == ui.RoleComboBox) && info.Bounds.X < colLeft {
+			colLeft = info.Bounds.X
+		}
+	}
+	if diff := loc.Bounds.X - colLeft; diff < -1 || diff > 1 {
+		t.Fatalf("「位置」文字应已移除，选择器应贴着左缘: loc.x=%v column.x=%v", loc.Bounds.X, colLeft)
 	}
 }
