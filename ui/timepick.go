@@ -56,16 +56,15 @@ func (a *root) inlinePickButton(c *ui.Context) {
 			a.edit.PickOpen = true
 		}
 	}
-	a.timePickerPopover(c, b, tip)
+	a.timePickerPopover(c, b)
 }
 
 // timePickerPopover 是内联编辑的日期/时间选择浮层：日期给日历，时间给时分
 // 分段与秒数，日期时间两者都给。选择结果立刻写回编辑框文本；日期选完自动收起，
 // 其余靠点击别处或 Esc(此时的 Esc 取消整次内联编辑)关闭。
-func (a *root) timePickerPopover(c *ui.Context, anchor ui.Element, title string) {
+func (a *root) timePickerPopover(c *ui.Context, anchor ui.Element) {
 	t := c.Theme()
 	ui.Popover(c, anchor, &a.edit.PickOpen, func() {
-		ui.Text(c, title).FontSize(12).TextColor(t.TextMuted)
 		if a.edit.PickShape != app.TimeShapeTime {
 			ui.Calendar(c, &a.edit.PickTime)
 		}
