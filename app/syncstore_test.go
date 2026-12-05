@@ -40,6 +40,7 @@ func TestApplySyncPreservesDeviceState(t *testing.T) {
 		t.Fatal(err)
 	}
 	store.SetConsoleCaret(s1.ID, 3, 7)
+	store.SetConsoleScroll(s1.ID, 21)
 	ws, err := store.CreateWorkspace("默认")
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +89,7 @@ func TestApplySyncPreservesDeviceState(t *testing.T) {
 		t.Fatalf("c3: %+v", p)
 	}
 	rec, ok := store.GetConsole(s1.ID)
-	if !ok || rec.Name != "保留（远端）" || rec.CaretStart != 3 || rec.CaretEnd != 7 {
+	if !ok || rec.Name != "保留（远端）" || rec.CaretStart != 3 || rec.CaretEnd != 7 || rec.ScrollLine != 21 {
 		t.Fatalf("console: %+v", rec)
 	}
 	if rec.FilePath != filepath.Join(store.ConsolesDir(), c1.ID+"-"+s1.ID+".sql") {

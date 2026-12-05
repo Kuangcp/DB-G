@@ -501,7 +501,14 @@ func (a *root) activateConsole(id string) bool {
 	m.SetTextSource(rec.ID, func() string { return a.code.Text() })
 	a.tabs.LastVer[rec.ID] = a.code.Version()
 	a.tabs.LastCaret = [2]int{start, end}
-	a.code.state.ScrollTo(a.code.state.CursorPos().Line)
+	// 还原上次的视口：记住的是可视区首行，而不是光标行——否则几百行的控制台
+	// 重启后会把光标那行顶到编辑器最上面，看起来像没记住位置。
+	line := m.Scroll(rec.ID)
+	if n := a.code.state.Buffer.LineCount(); line > n-1 {
+		line = max(0, n-1)
+	}
+	a.code.state.ScrollTo(line)
+	a.tabs.LastScroll = line
 	a.runtime(rec.ID)
 	return true
 }
@@ -596,6 +603,11 @@ func (a *root) flushActive() error {
 	}
 	s, e := a.code.CaretRunes()
 	m.SetCaret(a.tabs.ActiveConsole, s, e)
+	// 退出/切标签前补记一次视口首行：滚轮之后可能还没到下一帧。
+	if line := firstVisibleLine(a.code.state); line != a.tabs.LastScroll {
+		a.tabs.LastScroll = line
+		m.SetScroll(a.tabs.ActiveConsole, line)
+	}
 	m.FlushCarets()
 	if _, st, ok := a.activeExternal(); ok && (st.conflict || st.missing) {
 		// 外部文件冲突/缺失：把编辑器正文存回内存缓存，切标签不丢内容。
@@ -634,6 +646,11 @@ func (a *root) syncActiveBuffer() {
 	if s, e := a.code.CaretRunes(); [2]int{s, e} != a.tabs.LastCaret {
 		a.tabs.LastCaret = [2]int{s, e}
 		m.SetCaret(a.tabs.ActiveConsole, s, e)
+	}
+	// 视口首行同样防抖落库：滚动时逐帧算，SetScroll 内部去重。
+	if line := firstVisibleLine(a.code.state); line != a.tabs.LastScroll {
+		a.tabs.LastScroll = line
+		m.SetScroll(a.tabs.ActiveConsole, line)
 	}
 }
 

@@ -218,6 +218,30 @@ func (c *codeEditor) gutterDots(cx *ui.Context) {
 	}
 }
 
+// firstVisibleLine 返回视口顶端那行的行号（0 起）。不用 State.VisibleLines：
+// 那是上一帧画出来的范围，切到另一个控制台的正文后会滞后一帧，落盘的视口
+// 就会串台；这里按 ScrollY 与行高现算，与帧无关。
+func firstVisibleLine(st *myeditor.State) int {
+	if st.Buffer == nil {
+		return 0
+	}
+	n := st.Buffer.LineCount()
+	if n <= 1 {
+		return 0
+	}
+	scroll := st.ScrollY()
+	lo, hi := 0, n-1
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if st.LineTop(mid) <= scroll {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	return lo
+}
+
 // runeToByte 把 rune 偏移换成字节偏移（越界夹紧）。
 func runeToByte(s string, runeIdx int) int {
 	if runeIdx <= 0 {

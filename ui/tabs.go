@@ -1044,6 +1044,7 @@ func (a *root) clearEditorConsole() {
 	a.code.Clear()
 	a.refreshStmtMarks()
 	a.tabs.LastCaret = [2]int{}
+	a.tabs.LastScroll = 0
 }
 
 // workspaceMenu 构建工作区切换菜单。

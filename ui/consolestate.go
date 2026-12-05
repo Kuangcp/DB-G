@@ -36,6 +36,7 @@ type consoleTabsState struct {
 
 	LastVer       map[string]uint64
 	LastCaret     [2]int
+	LastScroll    int                    // 当前控制台已记下的可视区首行（0 起）
 	StmtRuns      []stmtRun              // 当前控制台的结果 tab
 	NextTabNo     int                    // 结果编号分配器
 	RunsByConsole map[string]consoleRuns // consoleID → 最近一次的结果 tab

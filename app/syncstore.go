@@ -103,6 +103,7 @@ func (s *ConnStore) ApplySync(conns []ConnProfile, folders []ConnFolder, console
 		c.FilePath = filepath.Join(s.ConsolesDir(), c.ConnectionID+"-"+c.ID+".sql")
 		if old, ok := existing[c.ID]; ok && !old.External {
 			c.CaretStart, c.CaretEnd = old.CaretStart, old.CaretEnd
+			c.ScrollLine = old.ScrollLine
 		}
 		consoleSet[c.ID] = true
 		nextConsoles = append(nextConsoles, c)

@@ -106,6 +106,9 @@ type ConsoleRecord struct {
 	UpdatedAt    int64  `json:"updatedAt"`
 	CaretStart   int    `json:"caretStart"`
 	CaretEnd     int    `json:"caretEnd"`
+	// ScrollLine 是上次可视区的第一行（0 起），用来在重启后还原视口，
+	// 而不是把光标所在行顶到编辑器顶部。
+	ScrollLine int `json:"scrollLine,omitempty"`
 }
 
 // storeFile 是 connections.json 的全部内容；LoadStore 与 save 共用，避免两处漂移。

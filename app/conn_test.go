@@ -289,9 +289,10 @@ func TestConsoleCaretAndDelete(t *testing.T) {
 	p := mustAdd(t, s, "本地", filepath.Join(t.TempDir(), "a.db"))
 	rec, _ := s.CreateConsole(p.ID, "c")
 	s.SetConsoleCaret(rec.ID, 3, 7)
+	s.SetConsoleScroll(rec.ID, 42)
 	s.TouchConsole(rec.ID, 1234)
 	got, _ := LoadStore(s.path).GetConsole(rec.ID)
-	if got.CaretStart != 3 || got.CaretEnd != 7 || got.UpdatedAt != 1234 {
+	if got.CaretStart != 3 || got.CaretEnd != 7 || got.ScrollLine != 42 || got.UpdatedAt != 1234 {
 		t.Fatalf("caret/updated: %+v", got)
 	}
 	if err := s.DeleteConsole(rec.ID); err != nil {

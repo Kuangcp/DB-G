@@ -149,6 +149,24 @@ func TestCaretPersistsAcrossManagers(t *testing.T) {
 	}
 }
 
+// 视口首行与光标分开记忆：重启后按视口首行回放，不把光标行顶到顶部。
+func TestScrollPersistsAcrossManagers(t *testing.T) {
+	s, _, rec, m := newMgr(t, newFakeSink())
+	m.SetCaret(rec.ID, 4000, 4000)
+	m.SetScroll(rec.ID, 55)
+	if line := m.Scroll(rec.ID); line != 55 {
+		t.Fatalf("immediate scroll: %d", line)
+	}
+	m.FlushCarets()
+	reloaded := NewConsoleManager(LoadStore(s.path), newFakeSink())
+	if line := reloaded.Scroll(rec.ID); line != 55 {
+		t.Fatalf("persisted scroll: %d", line)
+	}
+	if start, _ := reloaded.Caret(rec.ID); start != 4000 {
+		t.Fatalf("caret must stay independent: %d", start)
+	}
+}
+
 func TestTextUnknownConsole(t *testing.T) {
 	_, _, _, m := newMgr(t, newFakeSink())
 	if text, ok := m.Text("nope"); ok || text != "" {

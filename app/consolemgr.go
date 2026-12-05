@@ -28,6 +28,8 @@ type ConsoleManager struct {
 	saveTimers        map[string]*time.Timer
 	caretDraft        map[string][2]int // consoleID → 尚未落库的光标/选区（rune 偏移）
 	caretTimer        map[string]*time.Timer
+	scrollDraft       map[string]int // consoleID → 尚未落库的可视区第一行（0 起）
+	scrollTimer       map[string]*time.Timer
 	src               map[string]func() string // consoleID → 惰性正文来源（活动控制台）
 	ver               map[string]uint64        // consoleID → 已见过的正文版本
 	paused            map[string]bool          // consoleID → 暂停写盘（外部文件冲突/缺失）
@@ -37,20 +39,22 @@ type ConsoleManager struct {
 // NewConsoleManager 创建管理器；sink 的生产实现是 ConsoleFiles。
 func NewConsoleManager(store *ConnStore, sink TextSink) *ConsoleManager {
 	return &ConsoleManager{
-		SaveDelay:  time.Duration(DefaultConsoleSaveDelaySeconds) * time.Second,
-		CaretDelay: 1500 * time.Millisecond,
-		store:      store,
-		sink:       sink,
-		cache:      map[string]string{},
-		lastSaved:  map[string]string{},
-		dirty:      map[string]bool{},
-		saveTimers: map[string]*time.Timer{},
-		caretDraft: map[string][2]int{},
-		caretTimer: map[string]*time.Timer{},
-		src:        map[string]func() string{},
-		ver:        map[string]uint64{},
-		paused:     map[string]bool{},
-		writing:    map[string]bool{},
+		SaveDelay:   time.Duration(DefaultConsoleSaveDelaySeconds) * time.Second,
+		CaretDelay:  1500 * time.Millisecond,
+		store:       store,
+		sink:        sink,
+		cache:       map[string]string{},
+		lastSaved:   map[string]string{},
+		dirty:       map[string]bool{},
+		saveTimers:  map[string]*time.Timer{},
+		caretDraft:  map[string][2]int{},
+		caretTimer:  map[string]*time.Timer{},
+		scrollDraft: map[string]int{},
+		scrollTimer: map[string]*time.Timer{},
+		src:         map[string]func() string{},
+		ver:         map[string]uint64{},
+		paused:      map[string]bool{},
+		writing:     map[string]bool{},
 	}
 }
 
@@ -342,6 +346,45 @@ func (m *ConsoleManager) Caret(id string) (int, int) {
 	return 0, 0
 }
 
+// Scroll 返回控制台上次可视区的第一行（0 起）：内存草稿优先，其次元数据。
+func (m *ConsoleManager) Scroll(id string) int {
+	m.mu.Lock()
+	if line, ok := m.scrollDraft[id]; ok {
+		m.mu.Unlock()
+		return line
+	}
+	m.mu.Unlock()
+	if rec, ok := m.store.GetConsole(id); ok {
+		return rec.ScrollLine
+	}
+	return 0
+}
+
+// SetScroll 记录可视区第一行：内存即时生效，防抖落库。
+func (m *ConsoleManager) SetScroll(id string, line int) {
+	if line < 0 {
+		line = 0
+	}
+	m.mu.Lock()
+	if cur, ok := m.scrollDraft[id]; ok && cur == line {
+		m.mu.Unlock()
+		return
+	}
+	if rec, ok := m.store.GetConsole(id); ok && rec.ScrollLine == line {
+		if _, drafted := m.scrollDraft[id]; !drafted {
+			m.mu.Unlock()
+			return
+		}
+	}
+	m.scrollDraft[id] = line
+	if t, ok := m.scrollTimer[id]; ok {
+		t.Stop()
+	}
+	delay := m.CaretDelay
+	m.scrollTimer[id] = time.AfterFunc(delay, func() { m.flushScroll(id) })
+	m.mu.Unlock()
+}
+
 // SetCaret 记录光标/选区：内存即时生效，防抖落库。
 func (m *ConsoleManager) SetCaret(id string, start, end int) {
 	m.mu.Lock()
@@ -364,17 +407,40 @@ func (m *ConsoleManager) SetCaret(id string, start, end int) {
 	m.mu.Unlock()
 }
 
-// FlushCarets 立即落库所有光标草稿。
+// FlushCarets 立即落库所有光标与视口草稿。
 func (m *ConsoleManager) FlushCarets() {
 	m.mu.Lock()
 	ids := make([]string, 0, len(m.caretDraft))
 	for id := range m.caretDraft {
 		ids = append(ids, id)
 	}
+	scrollIDs := make([]string, 0, len(m.scrollDraft))
+	for id := range m.scrollDraft {
+		scrollIDs = append(scrollIDs, id)
+	}
 	m.mu.Unlock()
 	for _, id := range ids {
 		m.flushCaret(id)
 	}
+	for _, id := range scrollIDs {
+		m.flushScroll(id)
+	}
+}
+
+func (m *ConsoleManager) flushScroll(id string) {
+	m.mu.Lock()
+	line, ok := m.scrollDraft[id]
+	if !ok {
+		m.mu.Unlock()
+		return
+	}
+	delete(m.scrollDraft, id)
+	if t, ok := m.scrollTimer[id]; ok {
+		t.Stop()
+		delete(m.scrollTimer, id)
+	}
+	m.mu.Unlock()
+	m.store.SetConsoleScroll(id, line)
 }
 
 func (m *ConsoleManager) flushCaret(id string) {
@@ -409,10 +475,15 @@ func (m *ConsoleManager) forget(id string) {
 		t.Stop()
 		delete(m.caretTimer, id)
 	}
+	if t, ok := m.scrollTimer[id]; ok {
+		t.Stop()
+		delete(m.scrollTimer, id)
+	}
 	delete(m.cache, id)
 	delete(m.lastSaved, id)
 	delete(m.dirty, id)
 	delete(m.caretDraft, id)
+	delete(m.scrollDraft, id)
 	delete(m.src, id)
 	delete(m.ver, id)
 }
@@ -652,6 +723,7 @@ func (m *ConsoleManager) CloseConsole(id string) error {
 		return err
 	}
 	m.flushCaret(id)
+	m.flushScroll(id)
 	if err := m.store.RemoveWorkspaceMember(ws.ID, id); err != nil {
 		return err
 	}
@@ -775,4 +847,5 @@ func (m *ConsoleManager) flushActiveState() {
 	}
 	_ = m.Flush(id)
 	m.flushCaret(id)
+	m.flushScroll(id)
 }

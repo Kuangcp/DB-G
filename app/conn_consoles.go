@@ -265,6 +265,24 @@ func (s *ConnStore) SetConsoleCaret(id string, start, end int) {
 	}
 }
 
+// SetConsoleScroll 记住可视区第一行（0 起）；落盘失败只记警告，不中断编辑。
+func (s *ConnStore) SetConsoleScroll(id string, line int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	idx := s.consoleIndexLocked(id)
+	if idx < 0 {
+		return
+	}
+	if s.consoles[idx].ScrollLine == line {
+		return
+	}
+	if err := s.mutateConsoleLocked(idx, func(c *ConsoleRecord) {
+		c.ScrollLine = line
+	}); err != nil {
+		s.warning = locales.AppConnSaveCursorFailed(err.Error())
+	}
+}
+
 // TouchConsole 记录控制台最近落盘时刻。
 func (s *ConnStore) TouchConsole(id string, at int64) {
 	s.mu.Lock()
