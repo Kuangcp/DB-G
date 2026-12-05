@@ -31,24 +31,30 @@ DB-G is a local-first desktop database client: no runtime to install, no cloud, 
 ## Screenshots
 
 <p align="center">
-  <a href="docs/snapshots/Snipaste_2026-11-19_00-45-07.png">
-    <img src="docs/snapshots/Snipaste_2026-11-19_00-45-07.png"
+  <a href="docs/snapshots/Snipaste_2026-12-05_10-25-58.png">
+    <img src="docs/snapshots/Snipaste_2026-12-05_10-25-58.png"
          alt="DB-G main window: data source tree on the left, SQL editor in the center, result grid and database status bar below" width="100%">
   </a>
 </p>
 
 <table>
   <tr>
-    <td width="50%" valign="top">
-      <a href="docs/snapshots/Snipaste_2026-11-19_00-45-47.png">
-        <img src="docs/snapshots/Snipaste_2026-11-19_00-45-47.png"
-             alt="DB-G settings: appearance, fonts, AI assistant and sync sections" width="100%">
+    <td width="33%" valign="top">
+      <a href="docs/snapshots/Snipaste_2026-12-05_10-26-13.png">
+        <img src="docs/snapshots/Snipaste_2026-12-05_10-26-13.png"
+             alt="DB-G data source monitor: Redis connections, QPS, memory trend, and keyspace stats" width="100%">
       </a>
     </td>
-    <td width="50%" valign="top">
-      <a href="docs/snapshots/Snipaste_2026-11-19_00-46-04.png">
-        <img src="docs/snapshots/Snipaste_2026-11-19_00-46-04.png"
-             alt="DB-G AI assistant: right-side chat panel using the current connection and SQL context" width="100%">
+    <td width="33%" valign="top">
+      <a href="docs/snapshots/Snipaste_2026-12-05_10-27-18.png">
+        <img src="docs/snapshots/Snipaste_2026-12-05_10-27-18.png"
+             alt="DB-G new connection dialog: per-driver form with TLS, connection parameters, and import/export" width="100%">
+      </a>
+    </td>
+    <td width="33%" valign="top">
+      <a href="docs/snapshots/Snipaste_2026-12-05_10-27-35.png">
+        <img src="docs/snapshots/Snipaste_2026-12-05_10-27-35.png"
+             alt="DB-G settings: Git sync section with repository, branch, SSH key, and sync secret" width="100%">
       </a>
     </td>
   </tr>

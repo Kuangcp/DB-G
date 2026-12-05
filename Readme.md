@@ -32,24 +32,30 @@ DB-G 是本地优先的桌面数据库客户端：不装运行时、不连云端
 ## 截图
 
 <p align="center">
-  <a href="docs/snapshots/Snipaste_2026-11-19_00-45-07.png">
-    <img src="docs/snapshots/Snipaste_2026-11-19_00-45-07.png"
+  <a href="docs/snapshots/Snipaste_2026-12-05_10-25-58.png">
+    <img src="docs/snapshots/Snipaste_2026-12-05_10-25-58.png"
          alt="DB-G 主界面：左侧数据源与对象树，中间 SQL 编辑器，下方结果表格与数据库状态栏" width="100%">
   </a>
 </p>
 
 <table>
   <tr>
-    <td width="50%" valign="top">
-      <a href="docs/snapshots/Snipaste_2026-11-19_00-45-47.png">
-        <img src="docs/snapshots/Snipaste_2026-11-19_00-45-47.png"
-             alt="DB-G 设置窗口：外观、字体、AI 助手与同步等分区" width="100%">
+    <td width="33%" valign="top">
+      <a href="docs/snapshots/Snipaste_2026-12-05_10-26-13.png">
+        <img src="docs/snapshots/Snipaste_2026-12-05_10-26-13.png"
+             alt="DB-G 数据源监控：Redis 连接/会话、QPS、内存趋势与键空间统计" width="100%">
       </a>
     </td>
-    <td width="50%" valign="top">
-      <a href="docs/snapshots/Snipaste_2026-11-19_00-46-04.png">
-        <img src="docs/snapshots/Snipaste_2026-11-19_00-46-04.png"
-             alt="DB-G AI 助手：右侧对话面板，结合当前连接与 SQL 上下文" width="100%">
+    <td width="33%" valign="top">
+      <a href="docs/snapshots/Snipaste_2026-12-05_10-27-18.png">
+        <img src="docs/snapshots/Snipaste_2026-12-05_10-27-18.png"
+             alt="DB-G 新建连接：按数据源类型切换表单，含 TLS、连接参数与导入导出" width="100%">
+      </a>
+    </td>
+    <td width="33%" valign="top">
+      <a href="docs/snapshots/Snipaste_2026-12-05_10-27-35.png">
+        <img src="docs/snapshots/Snipaste_2026-12-05_10-27-35.png"
+             alt="DB-G 设置窗口：Git 同步分区，仓库、分支、SSH 私钥与同步密钥" width="100%">
       </a>
     </td>
   </tr>
