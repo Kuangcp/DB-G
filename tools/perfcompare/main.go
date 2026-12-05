@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"unicode/utf8"
 
+	"db-g/app"
 	"db-g/metrics"
 )
 
@@ -23,23 +25,44 @@ const (
 	colorThreshold = 5.0
 )
 
+const usage = "usage: perfcompare [-c] [-d] A.json B.json\n  -d  只给文件名时到 <配置目录>/perf 与 perf-ui 下查找"
+
 func main() {
 	color := false
+	useReportDirs := false
 	var files []string
 	for _, arg := range os.Args[1:] {
-		switch arg {
-		case "-c", "--color":
-			color = true
-		case "-h", "--help":
-			fmt.Println("usage: perfcompare [-c] A.json B.json")
-			return
-		default:
-			files = append(files, arg)
+		// make perf-diff ARGS=-c,-d 会把逗号分隔的开关作为单个参数传进来。
+		toks := []string{arg}
+		if strings.HasPrefix(arg, "-") && strings.Contains(arg, ",") {
+			toks = strings.Split(arg, ",")
+		}
+		for _, tok := range toks {
+			switch tok {
+			case "-c", "--color":
+				color = true
+			case "-d", "--dirs":
+				useReportDirs = true
+			case "-h", "--help":
+				fmt.Println(usage)
+				return
+			default:
+				files = append(files, tok)
+			}
 		}
 	}
 	if len(files) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: perfcompare [-c] A.json B.json")
+		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
+	}
+	if useReportDirs {
+		var err error
+		for i := range files {
+			if files[i], err = resolveReport(files[i], reportDirs()); err != nil {
+				fmt.Fprintln(os.Stderr, "perfcompare:", err)
+				os.Exit(1)
+			}
+		}
 	}
 	a, err := load(files[0])
 	if err != nil {
@@ -52,6 +75,28 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Print(compare(a, b, color))
+}
+
+// reportDirs 是性能报告可能落盘的目录：headless 基准写 perf/，窗口压测写 perf-ui/。
+func reportDirs() []string {
+	base := app.AppConfigDir()
+	return []string{filepath.Join(base, "perf"), filepath.Join(base, "perf-ui")}
+}
+
+// resolveReport 把 -d 下的文件名解析成实际路径；带目录的现成路径直接使用。
+func resolveReport(name string, dirs []string) (string, error) {
+	if _, err := os.Stat(name); err == nil {
+		return name, nil
+	}
+	tried := make([]string, 0, len(dirs))
+	for _, dir := range dirs {
+		path := filepath.Join(dir, name)
+		tried = append(tried, path)
+		if _, err := os.Stat(path); err == nil {
+			return path, nil
+		}
+	}
+	return "", fmt.Errorf("找不到报告 %q；已查找 %s", name, strings.Join(tried, "、"))
 }
 
 func load(path string) (*metrics.Report, error) {

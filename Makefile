@@ -103,7 +103,8 @@ perf:
 	@command -v taskset >/dev/null 2>&1 || { echo "perf 需要 taskset（Linux）"; exit 1; }
 	CGO_ENABLED=0 DBG_PERF=1 GOMAXPROCS=$(PERF_GOMAXPROCS) taskset -c $(PERF_CPUS) $(GO) test ./ui -run 'Perf|FrameBudget' -p 1 -count $(PERF_ROUNDS) -v
 
-# 并排对比两份报告：make perf-diff A=旧.json B=新.json [ARGS=-c]
+# 并排对比两份报告：make perf-diff A=旧.json B=新.json [ARGS=-c,-d]
+# ARGS 里用逗号分隔多个开关；-d 时 A/B 只写文件名，到 <配置目录>/perf 与 perf-ui 下查找。
 perf-diff:
 	CGO_ENABLED=0 $(GO) run ./tools/perfcompare "$(A)" "$(B)" $(ARGS)
 
