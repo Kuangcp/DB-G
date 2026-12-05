@@ -293,7 +293,7 @@
   "connFormTitle": "{kind} Connection",
   "@connFormTitle": { "placeholders": { "kind": { "type": "String" } } },
   "connFormName": "Name",
-  "connFormURLParseClipboard": "Import URL",
+  "connFormURLParseClipboard": "Parse URL",
   "connFormURLInvalid": "Unrecognized connection URL",
   "connFormURLUnsupported": "Unsupported datasource type in the URL",
   "connFormLocation": "Location",

@@ -87,7 +87,6 @@ func TestConnFormMoreMenuHoldsAuxActions(t *testing.T) {
 		locales.ConnFormCopy(),
 		locales.ConnFormExport(),
 		locales.ConnFormImport(),
-		locales.ConnFormURLParseClipboard(),
 	}
 	for _, name := range aux {
 		if tt.HasText(name) {
@@ -97,8 +96,27 @@ func TestConnFormMoreMenuHoldsAuxActions(t *testing.T) {
 	if err := tt.Click(locales.ConnFormMore()); err != nil {
 		t.Fatalf("找不到「更多操作」: %v", tt.Texts())
 	}
-	want := strings.Join([]string{aux[0], aux[1], "-", aux[2], aux[3]}, "|")
+	want := strings.Join([]string{aux[0], aux[1], "-", aux[2]}, "|")
 	if got := strings.Join(tt.Menu(), "|"); got != want {
 		t.Fatalf("菜单 = %q, want %q", got, want)
+	}
+}
+
+// 「解析URL」是高频动作：常驻底栏，紧挨「测试」右侧。
+func TestConnFormParseURLBesideTest(t *testing.T) {
+	_, tt := openConnModal(t)
+	test, ok := tt.Find(locales.ConnFormTest())
+	if !ok {
+		t.Fatalf("找不到「测试」: %v", tt.Texts())
+	}
+	parse, ok := tt.Find(locales.ConnFormURLParseClipboard())
+	if !ok {
+		t.Fatalf("找不到「解析URL」: %v", tt.Texts())
+	}
+	if parse.Y != test.Y {
+		t.Fatalf("解析URL 应与 测试 同一行: test.y=%v parse.y=%v", test.Y, parse.Y)
+	}
+	if parse.X < test.X+test.W {
+		t.Fatalf("解析URL 应在 测试 右侧: test=[%v,%v] parse.x=%v", test.X, test.X+test.W, parse.X)
 	}
 }

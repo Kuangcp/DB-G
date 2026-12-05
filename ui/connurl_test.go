@@ -10,7 +10,9 @@ import (
 func TestConnFormURLImportMySQL(t *testing.T) {
 	a, tt := openConnModal(t)
 	tt.SetClipboard("jdbc:mysql://root:pw@db.local:3307/app?useSSL=false")
-	chooseConnMore(t, tt, locales.ConnFormURLParseClipboard())
+	if err := tt.Click(locales.ConnFormURLParseClipboard()); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if a.connForm.Kind != "mysql" || a.connForm.Host != "db.local" || a.connForm.Port != "3307" ||
 		a.connForm.User != "root" || a.connForm.Pass != "pw" || a.connForm.DB != "app" ||
@@ -29,7 +31,9 @@ func TestConnFormURLImportMySQL(t *testing.T) {
 func TestConnFormURLImportClickHouse(t *testing.T) {
 	a, tt := openConnModal(t)
 	tt.SetClipboard("jdbc:clickhouse:https://ch.example/analytics?compress=0")
-	chooseConnMore(t, tt, locales.ConnFormURLParseClipboard())
+	if err := tt.Click(locales.ConnFormURLParseClipboard()); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if a.connForm.Kind != "clickhouse" || a.connProto != 2 || a.connForm.Port != "8443" ||
 		a.connForm.DB != "analytics" || a.connForm.Params != "compress=0" {
@@ -41,7 +45,9 @@ func TestConnFormURLImportClickHouse(t *testing.T) {
 func TestConnFormURLImportSQLite(t *testing.T) {
 	a, tt := openConnModal(t)
 	tt.SetClipboard("jdbc:sqlite:/tmp/app.db")
-	chooseConnMore(t, tt, locales.ConnFormURLParseClipboard())
+	if err := tt.Click(locales.ConnFormURLParseClipboard()); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if a.connForm.Kind != "sqlite" || a.connForm.Path != "/tmp/app.db" ||
 		a.connForm.Host != "" || a.connForm.Port != "" {
@@ -57,7 +63,9 @@ func TestConnFormURLImportFailureKeepsFields(t *testing.T) {
 	// 直接改表单字段后先重排一帧：按钮在底栏，点击坐标取自上一帧布局。
 	tt.Frame()
 	tt.SetClipboard("jdbc:oracle:thin:@host:1521:xe")
-	chooseConnMore(t, tt, locales.ConnFormURLParseClipboard())
+	if err := tt.Click(locales.ConnFormURLParseClipboard()); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if a.connForm.Kind != "postgres" || a.connForm.Host != "keep.example" {
 		t.Fatalf("失败不应改表单: kind=%q host=%q", a.connForm.Kind, a.connForm.Host)

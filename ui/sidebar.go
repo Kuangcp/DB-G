@@ -798,7 +798,7 @@ func (a *root) connModal(c *ui.Context) {
 					ui.Text(c, locales.ConnFormTitle(kindLabel(a.connForm.Kind))).Bold()
 					ui.Spacer(c)
 					// 复制/导出/导入是低频辅助动作，收进右上角的下拉菜单，
-					// 底栏只留「测试」与「取消/保存」。
+					// 底栏只留「测试」「解析URL」与「取消/保存」。
 					ui.MenuButton(c, locales.ConnFormMore(), func(menu *ui.Menu) {
 						if menu.Item(locales.ConnFormCopy()).Tooltip(locales.ConnFormCopyTip()).Chosen() {
 							a.copyConnForm(c)
@@ -809,10 +809,6 @@ func (a *root) connModal(c *ui.Context) {
 						menu.Separator()
 						if menu.Item(locales.ConnFormImport()).Tooltip(locales.ConnFormImportTip()).Chosen() {
 							a.importConnForm(c)
-						}
-						if menu.Item(locales.ConnFormURLParseClipboard()).Chosen() {
-							a.connForm.URL = c.ReadClipboard()
-							a.applyConnURL()
 						}
 					}).FontSize(12)
 				})
@@ -963,6 +959,10 @@ func (a *root) connModal(c *ui.Context) {
 					}
 					if ui.Button(c, locales.ConnFormTest()).Radius(radius).Clicked() {
 						a.testConnForm()
+					}
+					if ui.Button(c, locales.ConnFormURLParseClipboard()).Radius(radius).Clicked() {
+						a.connForm.URL = c.ReadClipboard()
+						a.applyConnURL()
 					}
 					ui.Spacer(c)
 					if ui.Button(c, locales.CommonCancel()).Radius(radius).Clicked() {
