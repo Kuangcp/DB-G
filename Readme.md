@@ -19,7 +19,7 @@
 
 DB-G 是本地优先的桌面数据库客户端：不装运行时、不连云端、不收集数据。下载后双击就是一个完整的 SQL 工作台，连接、查询、改数据、导出全部在本机完成。
 
-- **开箱即用**：Windows / Linux 各一个独立可执行文件，无 Java、无 Electron、无 WebView 运行时；界面原生绘制，冷启动即用。
+- **开箱即用**：Windows / Linux / macOS 各一个独立可执行文件，无 Java、无 Electron、无 WebView 运行时；界面原生绘制，冷启动即用。
 - **命令行打开 SQL**：`db-g -o /path/to/aa.sql`（可重复 `-o`），等价于把 `.sql` 文件拖入窗口；已有实例运行时会通过本机 IPC 转交给它并聚焦已有窗口，不再开新窗口；`db-g -version` 查看版本。`db-g --config-path /tmp/db-g-fresh` 可把连接、控制台、历史、日志等全部数据放到指定目录，方便调试全新数据的导入导出。
 - **一个窗口十一种库**：SQLite、rqlite（HTTP 上的 SQLite）、MySQL、MariaDB、TiDB（MySQL 协议）、PostgreSQL、TimescaleDB、Neon、Supabase（PostgreSQL 协议）、ClickHouse 与 Redis（命令控制台）共用连接管理、标签、结果表格与导出流程，不必在几个客户端之间切换。
 - **连接随手开关**：点击顶栏连接开关或侧栏数据源行即可连接/断开；断开后圆点变灰、已加载的对象树保留，再点一次即可重连并展开。
@@ -69,8 +69,10 @@ Release 页面提供安装包（GitHub / Gitee 均可）：
 |---|---|---|
 | Windows x64 | `db-g-setup-<版本>-amd64.exe` | Windows 10 / 11；每用户安装，支持签名自动更新 |
 | Linux x64 | `db-g-<版本>-linux-amd64.tar.gz`（含 `install.sh`）或 `db-g_<版本>_amd64.deb` | GTK 3（Arch `gtk3`、Debian/Ubuntu `libgtk-3-0`、Fedora `gtk3`）；归档解压后运行 `sh install.sh` 安装到用户目录 |
+| macOS（通用） | `db-g-<版本>.dmg` | macOS 12 或更新，Apple silicon 与 Intel 同一个包；拖入「应用程序」即可，支持签名自动更新 |
 
-配置、日志与控制台文件默认落在 `~/.config/db-g/`（Windows 为 `%AppData%\db-g\`）；
+配置、日志与控制台文件默认落在 `~/.config/db-g/`（Windows 为 `%AppData%\db-g\`，macOS 为
+`~/Library/Application Support/db-g/`）；
 开发构建（`make run` / `make install`，没有 `releaseBuild` 标记）使用独立的 `~/.config/db-g.dev/`。
 
 ## 功能清单
@@ -91,7 +93,7 @@ Release 页面提供安装包（GitHub / Gitee 均可）：
 | 导入导出与同步 | `.dbg` / DataGrip / DBeaver 导入、Git 同步连接与控制台、CSV / JSON / JSONL / SQL 导出 |
 | 外观与国际化 | 主题/强调色/字体/密度、中英文即时切换、窗口状态记忆 |
 | 设置、快捷键与诊断 | 统一设置窗口、全部快捷键可改绑、日志与开发者工具 |
-| 安装与更新 | 单文件发布、Linux 自举安装、签名自动更新 |
+| 安装与更新 | 单文件发布、macOS 通用包（`.dmg`）、Linux 自举安装、签名自动更新 |
 
 完整功能细节、操作入口与能力边界见 [`Guide.md`](Guide.md)；未完成项与后续规划见 [`Roadmap.md`](Roadmap.md)。
 

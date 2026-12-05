@@ -28,8 +28,10 @@ CGO_ENABLED=0 go test ./ui -run 'TestEditor.*Perf' -v   # 只跑编辑器性能�
 ```
 
 **发布构建用 mygo。** 本地开发仍是 `make run` / `go build`；正式发布由 `.github/workflows/release.yml`
-在标签 `v*` 时调用 `go tool mygo build -upload`，产出 Linux/Windows 安装包与签名更新清单，
-上传到 GitHub Release。`mygo.json` 管构建元数据与更新公钥，`docs/release.md` 管密钥与发布步骤。
+在标签 `v*` 时调用 `go tool mygo build`，产出 Linux/Windows 安装包、macOS 通用 `.app`/`.dmg` 与
+签名更新清单，上传到 GitHub Release。macOS 目标（`darwin/universal`）必须跑在 `macos-latest`：
+`.app` 签名与 DMG 需要 `codesign` / `hdiutil`，Linux 上只能出未签名归档。
+`mygo.json` 管构建元数据与更新公钥，`docs/release.md` 管密钥与发布步骤。
 不要在 workflow 里另造一套打包/签名流程。
 
 ## 分层（import 方向是硬约束）

@@ -19,7 +19,7 @@ A database client built with Go + [mygo](https://github.com/egoist/mygo), modele
 
 DB-G is a local-first desktop database client: no runtime to install, no cloud, no data collection. Double-click and you get a complete SQL workbench — connecting, querying, editing, and exporting all happen on your machine.
 
-- **Ready out of the box**: one self-contained executable each for Windows and Linux; no Java, no Electron, no WebView runtime. The UI is drawn natively and starts instantly.
+- **Ready out of the box**: one self-contained executable each for Windows, Linux and macOS (universal .app); no Java, no Electron, no WebView runtime. The UI is drawn natively and starts instantly.
 - **Open SQL from the command line**: `db-g -o /path/to/aa.sql` (repeatable `-o`) is equivalent to dropping the file into the window. If an instance is already running, local IPC hands the file over and focuses the existing window instead of opening another; `db-g -version` prints the version.
 - **Eleven data sources in one window**: SQLite, rqlite (SQLite over HTTP), MySQL, MariaDB and TiDB (MySQL protocol), PostgreSQL, TimescaleDB, Neon and Supabase (PostgreSQL protocol), ClickHouse and Redis (command console) share the same object tree, completion, result grid and export flow, so you don't have to juggle multiple clients.
 - **Connections on demand**: click the top-bar connection switch or a sidebar data source to connect/disconnect. After disconnecting the dot turns grey and loaded trees stay; click again to reconnect and expand.
@@ -68,8 +68,10 @@ Releases provide installers (GitHub / Gitee):
 |---|---|---|
 | Windows x64 | `db-g-setup-<version>-amd64.exe` | Windows 10 / 11; per-user install with signed auto-updates |
 | Linux x64 | `db-g-<version>-linux-amd64.tar.gz` (with `install.sh`) or `db-g_<version>_amd64.deb` | GTK 3 (Arch `gtk3`, Debian/Ubuntu `libgtk-3-0`, Fedora `gtk3`); unpack the archive and run `sh install.sh` to install per user |
+| macOS (universal) | `db-g-<version>.dmg` | macOS 12 or later, one package for Apple silicon and Intel; drag into Applications, signed auto-updates |
 
-Configuration, logs, and consoles live in `~/.config/db-g/` (`%AppData%\db-g\` on Windows);
+Configuration, logs, and consoles live in `~/.config/db-g/` (`%AppData%\db-g\` on Windows,
+`~/Library/Application Support/db-g/` on macOS);
 development builds (`make run` / `make install`, without the `releaseBuild` marker) use `~/.config/db-g.dev/`.
 
 ## Features
@@ -88,7 +90,7 @@ development builds (`make run` / `make install`, without the `releaseBuild` mark
 | Import, export and sync | `.dbg` / DataGrip import, Git sync of connections and consoles, CSV / JSON / JSONL / SQL export |
 | Appearance and i18n | Theme/accent/fonts/density, instant Chinese–English switching, window-state memory |
 | Settings, shortcuts and diagnostics | Unified settings window, every shortcut rebindable, logging and developer tools |
-| Install and updates | Single-file releases, Linux self-install, signed auto-updates |
+| Install and updates | Single-file releases, universal macOS `.dmg`, Linux self-install, signed auto-updates |
 
 See [`Guide.en.md`](Guide.en.md) for full feature details, entry points and boundaries; see [`Roadmap.md`](Roadmap.md) for unfinished work and plans.
 

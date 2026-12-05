@@ -530,9 +530,10 @@ The command palette searches actions, consoles and SQL inside consoles.
 
 ## 15. Install, release and updates
 
-- Release builds use mygo: pushing a `v*` tag makes GitHub Actions build Linux/Windows in parallel, sign
-  the update archives and publish a Release. The app ships mygo's native update window, checks
-  automatically, downloads, verifies signatures and applies the update on next launch.
+- Release builds use mygo: pushing a `v*` tag makes GitHub Actions build Linux/Windows (`ubuntu-latest`)
+  and a universal macOS bundle (`macos-latest`) in parallel, sign the update archives and publish a
+  Release. The app ships mygo's native update window, checks automatically, downloads, verifies
+  signatures and applies the update on next launch.
 - Linux self-install/upgrade (release builds only): when `~/.config/db-g/bin/db-g` or `version` is missing,
   or the running version is newer, an install/upgrade icon appears next to Settings in the top bar.
   Confirming atomically copies the current executable to `bin/db-g`, writes `version` (`build=10000` plus
@@ -541,8 +542,13 @@ The command palette searches actions, consoles and SQL inside consoles.
   refresh is needed). Paths honor `XDG_CONFIG_HOME` / `XDG_DATA_HOME`.
 - The Windows installer supports per-user install and signed auto-updates; Linux ships tar.gz (with
   `install.sh`) and `.deb`.
-- Configuration, logs and consoles live in `~/.config/db-g/` (`%AppData%\db-g\` on Windows); development
-  builds use `~/.config/db-g.dev/`.
+- macOS ships `db-g-<version>.dmg` with a universal `DB-G.app` (Apple silicon and Intel); drag it into
+  Applications, or install the latest version with
+  `curl -fsSL https://github.com/Kuangcp/DB-G/releases/latest/download/install-macos.sh | sh`
+  (the script verifies the signature and sets no quarantine flag, so an ad-hoc signed build opens).
+  Auto-updates replace the whole `/Applications/DB-G.app`, so there is no self-install step.
+- Configuration, logs and consoles live in `~/.config/db-g/` (`%AppData%\db-g\` on Windows,
+  `~/Library/Application Support/db-g/` on macOS); development builds use `~/.config/db-g.dev/`.
 
 ## 16. Performance and known limits
 

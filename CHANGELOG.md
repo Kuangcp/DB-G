@@ -2,6 +2,15 @@
 
 本文件每个 `## <版本号>` 小节会被 `mygo build` 用作更新说明；发布标签必须在这里有对应小节。
 
+## Unreleased
+
+### 新增
+
+- macOS 发布包：GitHub Actions 在 `macos-latest` 上构建 `darwin/universal`，产出 `db-g-<版本>.dmg`
+  （Apple silicon + Intel 通用 `DB-G.app`）、`db-g-<版本>-darwin-universal.tar.gz` 与
+  `update-darwin-universal.json`，并随 Release 提供 `install-macos.sh`。
+- 自动更新在 macOS 上整包替换 `/Applications/DB-G.app`；`mygo.json` 声明 macOS 12 为最低版本。
+
 ## 1.0.7
 
 ### 新增

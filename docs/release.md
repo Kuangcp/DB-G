@@ -62,8 +62,9 @@ MYGO_UPDATER_PRIVATE_KEY="$(cat ~/.config/db-g/update-keys/mygo-update.key)" \
 
 3. `.github/workflows/release.yml` 自动执行：
    - **draft-release**：校验标签、CHANGELOG 与 `mygo.json` 更新配置，创建草稿 Release。
-   - **build**：`linux/amd64` 与 `windows/amd64` 并行，写入版本/构建标记，
-     `go tool mygo build -upload` 构建并用 secret 签名更新，上传到同一草稿。
+   - **build**：`linux/amd64`、`windows/amd64` 在 `ubuntu-latest` 上、`darwin/universal` 在
+     `macos-latest` 上并行；均写入版本/构建标记，`go tool mygo build` 构建并用 secret 签名更新。
+     macOS 的 `.app` 签名、DMG 生成需要 `codesign` / `hdiutil`，只能在该平台上跑。
    - **publish**：核对安装包、更新归档、清单与安装脚本齐全后发布 Release，并设为 latest。
 4. 失败时可在 Actions 里 “Re-run failed jobs”；发布前先看草稿资产。标签或 CHANGELOG 有误时，
    修正后删除并重打标签。
@@ -76,8 +77,21 @@ MYGO_UPDATER_PRIVATE_KEY="$(cat ~/.config/db-g/update-keys/mygo-update.key)" \
 | `db-g_<version>_amd64.deb` | Debian/Ubuntu 包；系统包管理器安装的版本不参与自更新 |
 | `db-g-setup-<version>-amd64.exe` | Windows 每用户安装包 |
 | `db-g-<version>-windows-amd64.tar.gz` | Windows 更新归档 |
-| `update-linux-amd64.json` / `update-windows-amd64.json` | 签名更新清单，应用从这里检查新版本 |
-| `install.sh` / `install.ps1` / `SHA256SUMS` / `PKGBUILD` | 安装与校验辅助文件 |
+| `db-g-<version>.dmg` | macOS 通用安装镜像（Apple silicon + Intel，`DB-G.app` 拖入「应用程序」） |
+| `db-g-<version>-darwin-universal.tar.gz` | macOS 更新归档，内含签名后的 `DB-G.app` |
+| `update-linux-amd64.json` / `update-windows-amd64.json` / `update-darwin-universal.json` | 签名更新清单，应用从这里检查新版本 |
+| `install.sh` / `install-macos.sh` / `install.ps1` / `SHA256SUMS` / `PKGBUILD` | 安装与校验辅助文件 |
+
+macOS 只有一个通用包，不按架构分两份：Intel 与 Apple silicon 装同一个 `.app`。构建时 `mygo build`
+在 Linux 上只能生成未签名（ad-hoc）的 bundle 且不生成 DMG，所以该目标固定在 `macos-latest` 上跑；
+CI 校验 `codesign --verify --deep --strict`、`lipo -archs` 含 `x86_64` 与 `arm64`、
+`CFBundleIdentifier` 等于 `com.kuangcp.dbg`。macOS 目录下 mygo 也会生成一份 `install.sh`，
+与 Linux 的重名，CI 会把它改名成 `install-macos.sh` 并替换脚本内自引用后一并发布。
+
+没有 Developer ID 时 macOS 包是 ad-hoc 签名：从浏览器下载的 DMG 会被 Gatekeeper 拦住，
+推荐用 `curl -fsSL https://github.com/Kuangcp/DB-G/releases/latest/download/install-macos.sh | sh`
+安装（curl 不写 quarantine 标记），或右键「打开」。配置 Developer ID 与公证凭据后（见下节），
+DMG 可直接拖入「应用程序」。
 
 Linux 的 `install.sh` 由 `packaging/install.sh` 在 CI 里替换 mygo 默认脚本后生成：安装到当前用户
 `~/.config/db-g/bin/db-g`（`XDG_CONFIG_HOME` 优先），desktop 写 `~/.local/share/applications/db-g.desktop`，
@@ -92,5 +106,12 @@ Linux 的 `install.sh` 由 `packaging/install.sh` 在 CI 里替换 mygo 默认�
 
 - 更新归档的签名由 `MYGO_UPDATER_PRIVATE_KEY` 完成，是自动更新的安全边界。
 - 当前没有配置 Windows 代码签名证书或 macOS Developer ID；Windows SmartScreen 可能提示
-  “未知发布者”，Linux 无此限制。需要消除系统级提示时，按 mygo 文档在 workflow 中接入
-  `WINDOWS_CERTIFICATE` / macOS 公证凭据，这不会改变更新签名的密钥。
+  “未知发布者”，macOS 的 `.app` 是 ad-hoc 签名（Gatekeeper 对浏览器下载的 DMG 会拦一次），
+  Linux 无此限制。
+- 接 macOS Developer ID：`base64 -i cert.p12 | gh secret set MACOS_CERTIFICATE`、
+  `MACOS_CERTIFICATE_PASSWORD`、`APPLE_ID`、`APPLE_TEAM_ID`、`APPLE_APP_PASSWORD`，在 macOS
+  job 里导入到临时 keychain 并 `xcrun notarytool store-credentials`，再给 `mygo.json` 的
+  `macos` 加 `signingIdentity` 与 `notarize.keychainProfile`；不做公证时 CI 的
+  `codesign --verify` 仍会验 ad-hoc 签名，能查出 bundle 被改坏。
+- Windows 同理接入 `WINDOWS_CERTIFICATE` / `WINDOWS_CERTIFICATE_PASSWORD`（`osslsigncode`）；
+  两者都不改变更新签名的密钥。

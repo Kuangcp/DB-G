@@ -22,5 +22,8 @@
   },
   "windows": {
     "displayName": "DB-G"
+  },
+  "macos": {
+    "minimumSystemVersion": "12.0"
   }
 }

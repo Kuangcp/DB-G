@@ -10,7 +10,11 @@
 #
 # Each platform builds in its own job and uploads a workflow artifact. A
 # single publish job then uploads every asset to the draft release, so the
-# two builds never race on the same asset names (install scripts, checksums).
+# builds never race on the same asset names (install scripts, checksums).
+#
+# macOS is one universal bundle built on macos-latest: the .app and the
+# disk image need macOS (codesign, hdiutil), so unlike the other targets it
+# cannot build on ubuntu-latest. Its update archive holds the signed .app.
 name: Release
 
 on:
@@ -61,7 +65,7 @@ jobs:
   build:
     name: Build (${{ matrix.target }})
     needs: draft-release
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -69,8 +73,15 @@ jobs:
         include:
           - target: linux/amd64
             dir: linux-amd64
+            os: ubuntu-latest
           - target: windows/amd64
             dir: windows-amd64
+            os: ubuntu-latest
+          # Universal bundle: one download for Apple silicon and Intel. The
+          # disk image needs macOS to build.
+          - target: darwin/universal
+            dir: darwin-universal
+            os: macos-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -113,6 +124,22 @@ jobs:
           awk -v sum="$sum" 'BEGIN{OFS="  "} $2=="install.sh" {$1=sum} {print}' \
             dist/SHA256SUMS > dist/SHA256SUMS.tmp
           mv dist/SHA256SUMS.tmp dist/SHA256SUMS
+      - name: Name the macOS install script apart from Linux's
+        if: matrix.target == 'darwin/universal'
+        shell: bash
+        run: |
+          set -eu
+          # 发布只能有一个 install.sh（Linux 版，来自 packaging/install.sh）；
+          # mygo 给 macOS 生成的同名脚本改名后一并发布：它从签名归档装最新版，
+          # 用 curl 下载不设 quarantine，ad-hoc 签名也能直接打开。
+          dir="dist/${{ matrix.dir }}"
+          mv "$dir/install.sh" "$dir/install-macos.sh"
+          perl -pi -e 's/install\.sh/install-macos.sh/g' "$dir/install-macos.sh"
+          sh -n "$dir/install-macos.sh"
+          sum=$(shasum -a 256 "$dir/install-macos.sh" | awk '{print $1}')
+          awk -v sum="$sum" 'BEGIN{OFS="  "} $2=="install.sh" {$1=sum; $2="install-macos.sh"} {print}' \
+            dist/SHA256SUMS > dist/SHA256SUMS.tmp
+          mv dist/SHA256SUMS.tmp dist/SHA256SUMS
       - name: Verify the artifacts and the signed update manifest
         shell: bash
         run: |
@@ -149,10 +176,32 @@ jobs:
             HOME="$tmp" XDG_CONFIG_HOME="$tmp/.config" XDG_DATA_HOME="$tmp/.local/share" \
               sh "$dir/install.sh" --uninstall
             test ! -e "$tmp/.config/db-g/bin"
+          elif [ "${{ matrix.target }}" = "darwin/universal" ]; then
+            # 通用包：归档里是已签名的 .app，DMG 由 macOS 生成；两项都不能缺，
+            # 否则 Intel 与 Apple silicon 只能各装一半。
+            test -f "$dir/db-g-${RELEASE_VERSION}.dmg"
+            test -f "$dir/install-macos.sh"
+            test -d "$dir/DB-G.app"
+            codesign --verify --deep --strict "$dir/DB-G.app"
+            tar -tzf "$archive" | grep -qx "DB-G.app/Contents/MacOS/DB-G"
+            archs=$(lipo -archs "$dir/DB-G.app/Contents/MacOS/DB-G")
+            echo "archs: $archs"
+            case "$archs" in *x86_64*) ;; *) echo "ERROR: no x86_64 slice"; exit 1 ;; esac
+            case "$archs" in *arm64*) ;; *) echo "ERROR: no arm64 slice"; exit 1 ;; esac
+            # 运行 .app 里的可执行文件要连 WindowServer；版本直接读 Info.plist。
+            plist="$dir/DB-G.app/Contents/Info.plist"
+            test "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" = "com.kuangcp.dbg"
+            test "$(plutil -extract CFBundleShortVersionString raw -o - "$plist")" = "$RELEASE_VERSION"
           else
             test -n "$(find "$dir" -maxdepth 1 -name 'db-g-setup-*.exe' -print -quit)"
             test -f "$dir/install.ps1"
           fi
+      - name: Keep the macOS bundle in its archive and disk image only
+        if: matrix.target == 'darwin/universal'
+        shell: bash
+        # The .app is in the tar.gz and the .dmg; uploading it unpacked would
+        # add 80 MB of files no release asset needs.
+        run: rm -rf "dist/${{ matrix.dir }}/DB-G.app"
       - name: Upload the build artifact
         uses: actions/upload-artifact@v4
         with:
@@ -167,7 +216,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Download both build artifacts
+      - name: Download the build artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
@@ -176,7 +225,7 @@ jobs:
         run: |
           set -eu
           version="${GITHUB_REF_NAME#v}"
-          for dir in linux-amd64 windows-amd64; do
+          for dir in linux-amd64 windows-amd64 darwin-universal; do
             manifest="artifacts/db-g-$dir/$dir/update-$dir.json"
             test -f "$manifest"
             jq -e --arg version "$version" --arg tag "$GITHUB_REF_NAME" \
@@ -193,8 +242,8 @@ jobs:
           files=()
           while IFS= read -r -d '' f; do
             case "$(basename "$f")" in
-              db-g|db-g.exe) ;;
-              *.tar.gz|*.deb|db-g-setup-*.exe|install.sh|install.ps1|update-*.json|PKGBUILD)
+              db-g|db-g.exe|DB-G) ;;
+              *.tar.gz|*.deb|*.dmg|db-g-setup-*.exe|install.sh|install-macos.sh|install.ps1|update-*.json|PKGBUILD)
                 files+=("$f") ;;
             esac
           done < <(find artifacts/db-g-* -type f -print0)
@@ -210,11 +259,15 @@ jobs:
           expected=(
             "db-g-${version}-linux-amd64.tar.gz"
             "db-g-${version}-windows-amd64.tar.gz"
+            "db-g-${version}-darwin-universal.tar.gz"
+            "db-g-${version}.dmg"
             "db-g_${version}_amd64.deb"
             "db-g-setup-${version}-amd64.exe"
             "update-linux-amd64.json"
             "update-windows-amd64.json"
+            "update-darwin-universal.json"
             "install.sh"
+            "install-macos.sh"
             "install.ps1"
             "SHA256SUMS"
             "PKGBUILD"

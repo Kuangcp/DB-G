@@ -533,16 +533,21 @@ CSV / JSON / JSONL / SQL INSERT、选区导出与全量流式导出见 4.2、4.6
 
 ## 15. 安装、发布与更新
 
-- 发布构建用 mygo：推送 `v*` 标签后 GitHub Actions 并行构建 Linux/Windows、签名更新归档并发布
-  Release；应用内置 mygo 原生更新窗口，自动检查、下载、校验签名并在下次启动生效。
+- 发布构建用 mygo：推送 `v*` 标签后 GitHub Actions 并行构建 Linux/Windows（`ubuntu-latest`）与
+  macOS 通用包（`macos-latest`）、签名更新归档并发布 Release；应用内置 mygo 原生更新窗口，
+  自动检查、下载、校验签名并在下次启动生效。
 - Linux 自举安装/升级（仅发布构建）：`~/.config/db-g/bin/db-g` 或 `version` 不存在、或当前运行
   版本更新时，顶栏设置图标右侧出现安装/升级图标；确认后把当前程序原子复制到 `bin/db-g`，
   写入 `version`（`build=10000` 数值 + 展示版本），并生成
   `~/.local/share/applications/db-g.desktop` 与 `~/.local/share/icons/db-g.png`
   （desktop 的 Icon 用绝对路径，不依赖图标缓存）。路径遵循 `XDG_CONFIG_HOME` / `XDG_DATA_HOME`。
 - Windows 安装包支持每用户安装与签名自动更新；Linux 提供 tar.gz（含 `install.sh`）与 `.deb`。
-- 配置、日志与控制台默认在 `~/.config/db-g/`（Windows 为 `%AppData%\db-g\`）；开发构建使用
-  `~/.config/db-g.dev/`。
+- macOS 提供 `db-g-<版本>.dmg`（Apple silicon + Intel 通用 `DB-G.app`），拖入「应用程序」即可；
+  也可 `curl -fsSL https://github.com/Kuangcp/DB-G/releases/latest/download/install-macos.sh | sh`
+  安装最新版（脚本校验签名，不写 quarantine，ad-hoc 签名也能直接打开）。
+  自动更新会整包替换 `/Applications/DB-G.app`，无需自举安装。
+- 配置、日志与控制台默认在 `~/.config/db-g/`（Windows 为 `%AppData%\db-g\`，macOS 为
+  `~/Library/Application Support/db-g/`）；开发构建使用 `~/.config/db-g.dev/`。
 
 ## 16. 性能与已知限制
 
