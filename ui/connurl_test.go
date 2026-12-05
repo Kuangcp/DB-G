@@ -10,9 +10,7 @@ import (
 func TestConnFormURLImportMySQL(t *testing.T) {
 	a, tt := openConnModal(t)
 	tt.SetClipboard("jdbc:mysql://root:pw@db.local:3307/app?useSSL=false")
-	if err := tt.Click(locales.ConnFormURLParseClipboard()); err != nil {
-		t.Fatal(err)
-	}
+	chooseConnMore(t, tt, locales.ConnFormURLParseClipboard())
 	tt.Frame()
 	if a.connForm.Kind != "mysql" || a.connForm.Host != "db.local" || a.connForm.Port != "3307" ||
 		a.connForm.User != "root" || a.connForm.Pass != "pw" || a.connForm.DB != "app" ||
@@ -31,9 +29,7 @@ func TestConnFormURLImportMySQL(t *testing.T) {
 func TestConnFormURLImportClickHouse(t *testing.T) {
 	a, tt := openConnModal(t)
 	tt.SetClipboard("jdbc:clickhouse:https://ch.example/analytics?compress=0")
-	if err := tt.Click(locales.ConnFormURLParseClipboard()); err != nil {
-		t.Fatal(err)
-	}
+	chooseConnMore(t, tt, locales.ConnFormURLParseClipboard())
 	tt.Frame()
 	if a.connForm.Kind != "clickhouse" || a.connProto != 2 || a.connForm.Port != "8443" ||
 		a.connForm.DB != "analytics" || a.connForm.Params != "compress=0" {
@@ -45,9 +41,7 @@ func TestConnFormURLImportClickHouse(t *testing.T) {
 func TestConnFormURLImportSQLite(t *testing.T) {
 	a, tt := openConnModal(t)
 	tt.SetClipboard("jdbc:sqlite:/tmp/app.db")
-	if err := tt.Click(locales.ConnFormURLParseClipboard()); err != nil {
-		t.Fatal(err)
-	}
+	chooseConnMore(t, tt, locales.ConnFormURLParseClipboard())
 	tt.Frame()
 	if a.connForm.Kind != "sqlite" || a.connForm.Path != "/tmp/app.db" ||
 		a.connForm.Host != "" || a.connForm.Port != "" {
@@ -63,34 +57,12 @@ func TestConnFormURLImportFailureKeepsFields(t *testing.T) {
 	// 直接改表单字段后先重排一帧：按钮在底栏，点击坐标取自上一帧布局。
 	tt.Frame()
 	tt.SetClipboard("jdbc:oracle:thin:@host:1521:xe")
-	if err := tt.Click(locales.ConnFormURLParseClipboard()); err != nil {
-		t.Fatal(err)
-	}
+	chooseConnMore(t, tt, locales.ConnFormURLParseClipboard())
 	tt.Frame()
 	if a.connForm.Kind != "postgres" || a.connForm.Host != "keep.example" {
 		t.Fatalf("失败不应改表单: kind=%q host=%q", a.connForm.Kind, a.connForm.Host)
 	}
 	if a.connForm.URLErr == "" {
 		t.Fatal("应显示导入错误")
-	}
-}
-
-// 解析按钮在底栏、紧挨着「复制」右侧，不再占据表单顶部的大按钮位置。
-func TestConnFormURLButtonBesideCopy(t *testing.T) {
-	_, tt := openConnModal(t)
-	copyRect, ok := tt.Find(locales.ConnFormCopy())
-	if !ok {
-		t.Fatalf("找不到「复制」按钮: %v", tt.Texts())
-	}
-	urlRect, ok := tt.Find(locales.ConnFormURLParseClipboard())
-	if !ok {
-		t.Fatalf("找不到「解析剪贴板连接URL」按钮: %v", tt.Texts())
-	}
-	if dy := urlRect.Y - copyRect.Y; dy < -2 || dy > 2 {
-		t.Fatalf("解析按钮应与「复制」同一行: copy.y=%v url.y=%v", copyRect.Y, urlRect.Y)
-	}
-	if urlRect.X < copyRect.X+copyRect.W {
-		t.Fatalf("解析按钮应在「复制」右侧: copy=[%v,%v] url.x=%v",
-			copyRect.X, copyRect.X+copyRect.W, urlRect.X)
 	}
 }

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -8,6 +9,17 @@ import (
 	"db-g/app"
 	"db-g/locales"
 )
+
+// chooseConnMore 打开右上角「更多操作」菜单并选中一项。
+func chooseConnMore(t *testing.T, tt *ui.Tester, item string) {
+	t.Helper()
+	if err := tt.Click(locales.ConnFormMore()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem(item); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // 导出完整配置 -> 改乱表单 -> 导入还原；ID 属于当前连接，导入不覆盖。
 func TestConnFormExportImportRoundTrip(t *testing.T) {
@@ -22,9 +34,7 @@ func TestConnFormExportImportRoundTrip(t *testing.T) {
 	a.connForm.Guard, a.connForm.AIStrict = true, true
 	a.connForm.Tags = []connTagDraft{{label: "prod", color: "red"}}
 	tt.Frame()
-	if err := tt.Click(locales.ConnFormExport()); err != nil {
-		t.Fatal(err)
-	}
+	chooseConnMore(t, tt, locales.ConnFormExport())
 	tt.Frame()
 	raw := tt.Clipboard()
 	if _, err := app.ParseConnProfileExport(raw); err != nil {
@@ -34,9 +44,7 @@ func TestConnFormExportImportRoundTrip(t *testing.T) {
 	a.connForm.Kind, a.connForm.Name, a.connForm.Host, a.connForm.Pass = "mysql", "改坏了", "x", "x"
 	a.connForm.Tags = nil
 	tt.Frame()
-	if err := tt.Click(locales.ConnFormImport()); err != nil {
-		t.Fatal(err)
-	}
+	chooseConnMore(t, tt, locales.ConnFormImport())
 	tt.Frame()
 	if a.connForm.Name != "分享库" || a.connForm.Kind != "postgres" || a.connForm.Host != "db.example" ||
 		a.connForm.Port != "5433" || a.connForm.User != "u" || a.connForm.Pass != "p@ss" ||
@@ -62,9 +70,7 @@ func TestConnFormImportInvalidKeepsFields(t *testing.T) {
 	a.connForm.Kind, a.connForm.Host = "postgres", "keep.example"
 	tt.Frame()
 	tt.SetClipboard("hello")
-	if err := tt.Click(locales.ConnFormImport()); err != nil {
-		t.Fatal(err)
-	}
+	chooseConnMore(t, tt, locales.ConnFormImport())
 	tt.Frame()
 	if a.connForm.Kind != "postgres" || a.connForm.Host != "keep.example" {
 		t.Fatalf("失败不应改表单: kind=%q host=%q", a.connForm.Kind, a.connForm.Host)
@@ -74,40 +80,25 @@ func TestConnFormImportInvalidKeepsFields(t *testing.T) {
 	}
 }
 
-// 按钮顺序：「复制」|「导出」「DB-G导入」「URL导入」。
-func TestConnFormExportImportButtonsRightOfURL(t *testing.T) {
+// 复制/导出/导入收在右上角「更多操作」菜单里，底栏不再常驻一排同权重按钮。
+func TestConnFormMoreMenuHoldsAuxActions(t *testing.T) {
 	_, tt := openConnModal(t)
-	copyRect, ok := tt.Find(locales.ConnFormCopy())
-	if !ok {
-		t.Fatalf("找不到复制按钮: %v", tt.Texts())
+	aux := []string{
+		locales.ConnFormCopy(),
+		locales.ConnFormExport(),
+		locales.ConnFormImport(),
+		locales.ConnFormURLParseClipboard(),
 	}
-	urlRect, ok := tt.Find(locales.ConnFormURLParseClipboard())
-	if !ok {
-		t.Fatalf("找不到 URL 导入按钮: %v", tt.Texts())
-	}
-	expRect, ok := tt.Find(locales.ConnFormExport())
-	if !ok {
-		t.Fatalf("找不到导出按钮: %v", tt.Texts())
-	}
-	impRect, ok := tt.Find(locales.ConnFormImport())
-	if !ok {
-		t.Fatalf("找不到导入按钮: %v", tt.Texts())
-	}
-	for _, r := range []ui.Rect{urlRect, expRect, impRect} {
-		if dy := r.Y - copyRect.Y; dy < -2 || dy > 2 {
-			t.Fatalf("按钮应同一行: copy.y=%v button.y=%v", copyRect.Y, r.Y)
+	for _, name := range aux {
+		if tt.HasText(name) {
+			t.Fatalf("%q 不应常驻表单: %v", name, tt.Texts())
 		}
 	}
-	if expRect.X < copyRect.X+copyRect.W {
-		t.Fatalf("导出应在复制右侧: copy=[%v,%v] export.x=%v",
-			copyRect.X, copyRect.X+copyRect.W, expRect.X)
+	if err := tt.Click(locales.ConnFormMore()); err != nil {
+		t.Fatalf("找不到「更多操作」: %v", tt.Texts())
 	}
-	if impRect.X < expRect.X+expRect.W {
-		t.Fatalf("DB-G导入应在导出右侧: export=[%v,%v] import.x=%v",
-			expRect.X, expRect.X+expRect.W, impRect.X)
-	}
-	if urlRect.X < impRect.X+impRect.W {
-		t.Fatalf("URL导入应在 DB-G导入右侧: import=[%v,%v] url.x=%v",
-			impRect.X, impRect.X+impRect.W, urlRect.X)
+	want := strings.Join([]string{aux[0], aux[1], "-", aux[2], aux[3]}, "|")
+	if got := strings.Join(tt.Menu(), "|"); got != want {
+		t.Fatalf("菜单 = %q, want %q", got, want)
 	}
 }

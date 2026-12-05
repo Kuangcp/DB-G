@@ -3034,6 +3034,16 @@ func (msgs Messages) ConnFormTest() string {
 	return Catalog.Format(msgs.locale, "connFormTest", nil)
 }
 
+// ConnFormMore says "More"
+// in the language the app shows.
+func ConnFormMore() string { return In(i18n.Locale()).ConnFormMore() }
+
+// ConnFormMore says "More"
+// in the language of msgs.
+func (msgs Messages) ConnFormMore() string {
+	return Catalog.Format(msgs.locale, "connFormMore", nil)
+}
+
 // ConnFormCopy says "Copy"
 // in the language the app shows.
 func ConnFormCopy() string { return In(i18n.Locale()).ConnFormCopy() }

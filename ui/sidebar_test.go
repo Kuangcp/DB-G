@@ -1606,3 +1606,31 @@ func TestSidebarFolderCollapsePersists(t *testing.T) {
 		t.Fatal("expand state not restored after reload")
 	}
 }
+
+// 「位置」下拉与名称输入框同一行，且在名称左侧：省下一行垂直空间。
+func TestConnFormLocationBesideName(t *testing.T) {
+	a := newSidebarRoot(t)
+	if _, err := a.store.AddFolder("生产", ""); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt.Frame()
+	if err := tt.Click("新建连接"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	loc, ok := tt.Find(locales.ConnFormLocation())
+	if !ok {
+		t.Fatalf("找不到「位置」: %v", tt.Texts())
+	}
+	name, ok := tt.AccessByRole(ui.RoleTextField, locales.ConnFormName())
+	if !ok {
+		t.Fatalf("找不到名称输入框: %v", tt.Texts())
+	}
+	if dy := loc.Y - name.Bounds.Y; dy < -8 || dy > 8 {
+		t.Fatalf("位置应与名称同一行: loc.y=%v name.y=%v", loc.Y, name.Bounds.Y)
+	}
+	if loc.X+loc.W > name.Bounds.X {
+		t.Fatalf("位置应在名称左侧: loc=[%v,%v] name.x=%v", loc.X, loc.X+loc.W, name.Bounds.X)
+	}
+}

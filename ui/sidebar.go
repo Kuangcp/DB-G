@@ -784,11 +784,6 @@ func (a *root) connModal(c *ui.Context) {
 	}
 	ui.Modal(c, &a.connForm.Open, func() {
 		radius := controlRadius(c)
-		title := locales.ConnModalNew()
-		if a.connForm.ID != "" {
-			title = locales.ConnModalEdit()
-		}
-		ui.Text(c, title).Bold()
 		// 左右布局：左侧数据源列表（无按钮外观、行间分隔线、选中高亮），右侧表单。
 		ui.Row(c).Fill().Gap(0).Children(func() {
 			ui.Column(c).Width(168).FillHeight().Children(func() {
@@ -799,14 +794,40 @@ func (a *root) connModal(c *ui.Context) {
 			})
 			ui.Box(c).Width(1).FillHeight().Background(c.Theme().Border)
 			ui.Column(c).Fill().Padding(0, 16).Gap(8).Children(func() {
-				ui.Text(c, locales.ConnFormTitle(kindLabel(a.connForm.Kind))).Bold()
-				ui.TextInput(c, &a.connForm.Name).Placeholder(locales.ConnFormName()).Radius(radius).AutoFocus()
+				ui.Row(c).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, locales.ConnFormTitle(kindLabel(a.connForm.Kind))).Bold()
+					ui.Spacer(c)
+					// 复制/导出/导入是低频辅助动作，收进右上角的下拉菜单，
+					// 底栏只留「测试」与「取消/保存」。
+					ui.MenuButton(c, locales.ConnFormMore(), func(menu *ui.Menu) {
+						if menu.Item(locales.ConnFormCopy()).Tooltip(locales.ConnFormCopyTip()).Chosen() {
+							a.copyConnForm(c)
+						}
+						if menu.Item(locales.ConnFormExport()).Tooltip(locales.ConnFormExportTip()).Chosen() {
+							a.exportConnForm(c)
+						}
+						menu.Separator()
+						if menu.Item(locales.ConnFormImport()).Tooltip(locales.ConnFormImportTip()).Chosen() {
+							a.importConnForm(c)
+						}
+						if menu.Item(locales.ConnFormURLParseClipboard()).Chosen() {
+							a.connForm.URL = c.ReadClipboard()
+							a.applyConnURL()
+						}
+					}).FontSize(12)
+				})
+				nameInput := func() ui.Element {
+					return ui.TextInput(c, &a.connForm.Name).Placeholder(locales.ConnFormName()).
+						Label(locales.ConnFormName()).Radius(radius).AutoFocus()
+				}
 				if a.store != nil && len(a.store.Folders()) > 0 {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, locales.ConnFormLocation()).FontSize(12).TextColor(c.Theme().TextMuted)
 						a.folderSelect(c)
-						ui.Spacer(c)
+						nameInput().Fill()
 					})
+				} else {
+					nameInput()
 				}
 				if a.connForm.Kind != "sqlite" {
 					meta := kindMeta(a.connForm.Kind)
@@ -942,23 +963,6 @@ func (a *root) connModal(c *ui.Context) {
 					}
 					if ui.Button(c, locales.ConnFormTest()).Radius(radius).Clicked() {
 						a.testConnForm()
-					}
-					if ui.Button(c, locales.ConnFormCopy()).Radius(radius).Tooltip(locales.ConnFormCopyTip()).
-						Clicked() {
-						a.copyConnForm(c)
-					}
-					ui.Box(c).Width(1).Height(18).Background(c.Theme().Border)
-					if ui.Button(c, locales.ConnFormExport()).Radius(radius).
-						Tooltip(locales.ConnFormExportTip()).Clicked() {
-						a.exportConnForm(c)
-					}
-					if ui.Button(c, locales.ConnFormImport()).Radius(radius).
-						Tooltip(locales.ConnFormImportTip()).Clicked() {
-						a.importConnForm(c)
-					}
-					if ui.Button(c, locales.ConnFormURLParseClipboard()).Radius(radius).Clicked() {
-						a.connForm.URL = c.ReadClipboard()
-						a.applyConnURL()
 					}
 					ui.Spacer(c)
 					if ui.Button(c, locales.CommonCancel()).Radius(radius).Clicked() {

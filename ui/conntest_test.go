@@ -88,9 +88,7 @@ func TestConnFormCopyToClipboard(t *testing.T) {
 	a.connForm.Kind, a.connForm.Path = "sqlite", "/tmp/app.db"
 	a.connForm.Name = "本地"
 	tt.Frame()
-	if err := tt.Click("复制"); err != nil {
-		t.Fatal(err)
-	}
+	chooseConnMore(t, tt, "复制")
 	tt.Frame()
 	if got := tt.Clipboard(); !strings.Contains(got, "名称: 本地") || !strings.Contains(got, "文件: /tmp/app.db") {
 		t.Fatalf("clipboard: %q", got)
@@ -100,10 +98,10 @@ func TestConnFormCopyToClipboard(t *testing.T) {
 	}
 }
 
-// 弹窗里四个按钮要能塞进右侧表单列，不挤出去。
+// 底栏只剩「测试」与「取消/保存」，都在同一行；辅助动作收进右上角菜单。
 func TestConnFormButtonsFit(t *testing.T) {
 	_, tt := openConnModal(t)
-	for _, name := range []string{"测试", "复制", "取消", "保存"} {
+	for _, name := range []string{"测试", "更多操作", "取消", "保存"} {
 		if _, ok := tt.Find(name); !ok {
 			t.Fatalf("button %q missing from the form", name)
 		}
@@ -113,12 +111,9 @@ func TestConnFormButtonsFit(t *testing.T) {
 	if test.X >= save.X {
 		t.Fatalf("测试 must sit left of 保存: test=%v save=%v", test, save)
 	}
-	// 四个按钮必须在同一行（历史 bug：外层 Row 丢了，按钮竖排）。
-	for _, name := range []string{"复制", "取消"} {
-		r, _ := tt.Find(name)
-		if r.Y != save.Y {
-			t.Fatalf("%s 与 保存 不在同一行: %v vs %v", name, r, save)
-		}
+	cancel, _ := tt.Find("取消")
+	if cancel.Y != save.Y {
+		t.Fatalf("取消 与 保存 不在同一行: %v vs %v", cancel, save)
 	}
 }
 
@@ -132,9 +127,7 @@ func TestConnFormCopyIncludesPassword(t *testing.T) {
 	a.connForm.Pass = "secret"
 	a.connForm.DB = "app"
 	tt.Frame()
-	if err := tt.Click("复制"); err != nil {
-		t.Fatal(err)
-	}
+	chooseConnMore(t, tt, "复制")
 	tt.Frame()
 	if got := tt.Clipboard(); !strings.Contains(got, "密码: secret") {
 		t.Fatalf("clipboard must include plaintext password: %q", got)

@@ -304,6 +304,7 @@
   "connFormBlockGuard": "高危 SQL 直接阻断（默认只提醒）",
   "connFormCancelTest": "取消测试",
   "connFormTest": "测试",
+  "connFormMore": "更多操作",
   "connFormCopy": "复制",
   "connFormCopyTip": "把连接信息按 key: value 复制到剪贴板（含明文密码）",
   "connFormExport": "导出",

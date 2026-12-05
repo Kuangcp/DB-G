@@ -332,6 +332,7 @@
   "connFormBlockGuard": "Block high-risk SQL directly (warn by default)",
   "connFormCancelTest": "Cancel Test",
   "connFormTest": "Test",
+  "connFormMore": "More",
   "connFormCopy": "Copy",
   "connFormCopyTip": "Copy connection info as key: value (includes the plaintext password)",
   "connFormExport": "Export",
