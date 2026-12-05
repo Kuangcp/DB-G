@@ -1004,14 +1004,20 @@ func (a *root) connTLSSection(c *ui.Context, radius float32, showTLS bool) {
 	if !a.connForm.TLSOpen {
 		return
 	}
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		if showTLS {
-			ui.Checkbox(c, &a.connForm.TLS, locales.ConnFormSSL()).Tooltip(locales.ConnFormSSLTip())
-		}
-		ui.Checkbox(c, &a.connForm.TLSInsecure, locales.ConnFormSSLInsecure()).Tooltip(locales.ConnFormSSLInsecureTip())
-		ui.Spacer(c)
+	// 展开的内容整体右缩进，与标题（箭头+文字）对齐成一组：一眼能看出这些
+	// 控件属于 TLS 设置，而不是表单的其他字段。
+	ui.Column(c).FillWidth().Gap(8).PaddingLeft(t.Space(4)).Children(func() {
+		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+			if showTLS {
+				ui.Checkbox(c, &a.connForm.TLS, locales.ConnFormSSL()).Tooltip(locales.ConnFormSSLTip())
+			}
+			ui.Checkbox(c, &a.connForm.TLSInsecure, locales.ConnFormSSLInsecure()).
+				Tooltip(locales.ConnFormSSLInsecureTip())
+			ui.Spacer(c)
+		})
+		ui.TextInput(c, &a.connForm.TLSCA).
+			Placeholder(locales.ConnFormSSLCAPlaceholder()).Radius(radius)
 	})
-	ui.TextInput(c, &a.connForm.TLSCA).Placeholder(locales.ConnFormSSLCAPlaceholder()).Radius(radius)
 }
 
 // connTLSSummary 是折叠后的简短状态，避免展开才能看出是否配置过 TLS。

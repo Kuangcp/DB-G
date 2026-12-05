@@ -1646,3 +1646,54 @@ func TestConnFormLocationBesideName(t *testing.T) {
 		t.Fatalf("「位置」文字应已移除，选择器应贴着左缘: loc.x=%v column.x=%v", loc.Bounds.X, colLeft)
 	}
 }
+
+// TLS 展开的内容要整体右缩进，和标题（箭头+文字）对齐，视觉上归属这一组。
+func TestConnFormTLSContentIndented(t *testing.T) {
+	a := newSidebarRoot(t)
+	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt.Frame()
+	if err := tt.Click("新建连接"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("PostgreSQL"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	header, ok := tt.Find(locales.ConnFormSSLSection())
+	if !ok {
+		t.Fatalf("TLS header missing: %q", tt.Texts())
+	}
+	if err := tt.Click(locales.ConnFormSSLSection()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tls, ok := tt.Find(locales.ConnFormSSL())
+	if !ok {
+		t.Fatalf("TLS checkbox missing: %q", tt.Texts())
+	}
+	caX := float32(-1)
+	for _, info := range tt.AccessAll() {
+		if info.Role == ui.RoleTextField && info.Placeholder == locales.ConnFormSSLCAPlaceholder() {
+			caX = info.Bounds.X
+		}
+	}
+	if caX < 0 {
+		t.Fatalf("CA input missing: %q", tt.Texts())
+	}
+	if tls.X <= header.X {
+		t.Fatalf("TLS 勾选框应缩进到标题右侧: header.x=%v tls.x=%v", header.X, tls.X)
+	}
+	if caX <= header.X {
+		t.Fatalf("CA 输入框应缩进到标题右侧: header.x=%v ca.x=%v", header.X, caX)
+	}
+	// 与表单最左输入框比：缩进后明显更靠右。
+	colLeft := float32(1 << 30)
+	for _, info := range tt.AccessAll() {
+		if (info.Role == ui.RoleTextField || info.Role == ui.RoleComboBox) && info.Bounds.X < colLeft {
+			colLeft = info.Bounds.X
+		}
+	}
+	if caX-colLeft < 4 {
+		t.Fatalf("TLS 内容应比表单左缘缩进: ca.x=%v column.x=%v", caX, colLeft)
+	}
+}
