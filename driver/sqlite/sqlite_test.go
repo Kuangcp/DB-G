@@ -141,7 +141,9 @@ func TestCancelRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 	started := make(chan struct{})
-	ctx, cancel := context.WithCancel(engine.WithProgress(context.Background(), func(p engine.QueryProgress) {
+	// 页大小必须远大于取消能赶上的行数：否则语句可能先读满一页（默认 500 行）
+	// 正常返回，测试就变成了和调度器赌博。
+	progressCtx := engine.WithProgress(context.Background(), func(p engine.QueryProgress) {
 		if p.Rows > 0 {
 			select {
 			case <-started:
@@ -149,7 +151,8 @@ func TestCancelRunning(t *testing.T) {
 				close(started)
 			}
 		}
-	}))
+	})
+	ctx, cancel := context.WithCancel(engine.WithPageSize(progressCtx, 1<<30))
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
@@ -170,6 +173,25 @@ func TestCancelRunning(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("statement did not stop after cancel")
+	}
+}
+
+func TestCancelWhileCutoff(t *testing.T) {
+	// 读满一页时 break 不经过 rows.Next()；modernc 的 Rows 也可能已经把结果
+	// 缓存好而不把取消写进 rows.Err()，所以取消必须在读循环里显式检查。
+	s := newMemSession(t)
+	var cancel context.CancelFunc
+	base, cancel := context.WithCancel(context.Background())
+	ctx := engine.WithProgress(base, func(p engine.QueryProgress) {
+		if p.Rows > 0 {
+			cancel()
+		}
+	})
+	ctx = engine.WithPageSize(ctx, 10)
+	_, err := s.RunStatement(ctx,
+		"WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<2000000000) SELECT i FROM c")
+	if err == nil {
+		t.Fatal("canceled statement must return an error")
 	}
 }
 

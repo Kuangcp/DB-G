@@ -116,6 +116,11 @@ func (s *Session) query(ctx context.Context, query string) (*engine.QueryResult,
 	total := 0
 	limit := engine.PageSize(ctx)
 	for rows.Next() {
+		// modernc 的 Rows 可能已经把结果缓存好，取消不一定反映到 rows.Err()；
+		// 每一行都显式看上下文，取消后立刻停。
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if len(out.Rows) >= limit {
 			out.HasMore = true
 			break
@@ -156,6 +161,11 @@ func (s *Session) query(ctx context.Context, query string) (*engine.QueryResult,
 		}
 	}
 	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// 读满一页/预算时 break 不经过 rows.Next()，取消也必须能传出去，
+	// 否则调用方会把“已取消”当成正常结果。
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	out.FetchDuration = time.Since(fetchStart)
