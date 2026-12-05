@@ -6670,6 +6670,18 @@ func (msgs Messages) EditReadonlyPrefix(reason string) string {
 	return Catalog.Format(msgs.locale, "editReadonlyPrefix", map[string]any{"reason": reason})
 }
 
+// EditInvalidValue says "Column {col} ({type}) cannot take {value}"
+// in the language the app shows.
+func EditInvalidValue(col string, type_ string, value string) string {
+	return In(i18n.Locale()).EditInvalidValue(col, type_, value)
+}
+
+// EditInvalidValue says "Column {col} ({type}) cannot take {value}"
+// in the language of msgs.
+func (msgs Messages) EditInvalidValue(col string, type_ string, value string) string {
+	return Catalog.Format(msgs.locale, "editInvalidValue", map[string]any{"col": col, "type": type_, "value": value})
+}
+
 // EditColumnNotNull says "Column {col} cannot be empty"
 // in the language the app shows.
 func EditColumnNotNull(col string) string { return In(i18n.Locale()).EditColumnNotNull(col) }
@@ -13530,6 +13542,18 @@ func AppEditNoPrimaryKeyColumn(err string, col string) string {
 // in the language of msgs.
 func (msgs Messages) AppEditNoPrimaryKeyColumn(err string, col string) string {
 	return Catalog.Format(msgs.locale, "appEditNoPrimaryKeyColumn", map[string]any{"err": err, "col": col})
+}
+
+// AppEditBadValue says "Column {col} ({type}) cannot take the value {value}"
+// in the language the app shows.
+func AppEditBadValue(col string, type_ string, value string) string {
+	return In(i18n.Locale()).AppEditBadValue(col, type_, value)
+}
+
+// AppEditBadValue says "Column {col} ({type}) cannot take the value {value}"
+// in the language of msgs.
+func (msgs Messages) AppEditBadValue(col string, type_ string, value string) string {
+	return Catalog.Format(msgs.locale, "appEditBadValue", map[string]any{"col": col, "type": type_, "value": value})
 }
 
 // AppEditInsertEmpty says "New row {n} has no values"

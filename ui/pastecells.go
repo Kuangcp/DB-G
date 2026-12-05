@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"db-g/app"
 	"db-g/engine"
 	"db-g/locales"
 )
@@ -74,11 +73,15 @@ func (a *root) pasteCells(c *ui.Context, r *engine.QueryResult) {
 				skipped++
 				continue
 			}
-			next := parseEditValue(grid[i][j])
-			if app.EqualCell(a.editCellValue(row, col), next) {
+			next := a.parseCellText(col, grid[i][j])
+			if msg := a.cellTextError(col, next); msg != "" {
+				a.gridErr(msg)
+				return
+			}
+			if a.sameCell(col, a.editCellValue(row, col), next) {
 				continue
 			}
-			if app.EqualCell(next, cellValueOf(r, row, col)) {
+			if a.sameCell(col, next, cellValueOf(r, row, col)) {
 				es.ClearCell(row, col)
 				continue
 			}

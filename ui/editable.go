@@ -490,7 +490,57 @@ func (a *root) previewModal(c *ui.Context) {
 	})
 }
 
+// parseCellText 按列类型解析编辑框文本：数字列得到数字、文本列永远得到字符串
+// （TEXT 列里输入 123 不该变成数字）、布尔列认 true/false/0/1，时间列保留原文
+// 由提交时的按列规范化处理。"NULL" 视为 NULL。
+//
+// 列类型来自表的 DDL，而不是用户输入的样子——这是写回 SQL 时类型正确的要点。
+func (a *root) parseCellText(col int, text string) any {
+	if text == "NULL" {
+		return nil
+	}
+	if a.grid.plan != nil && col >= 0 && col < len(a.grid.plan.Types) {
+		return app.InputValue(a.grid.plan.Types[col], text)
+	}
+	return parseEditValue(text)
+}
+
+// sameCell 比较两格的值是否等价：先各自按列类型规范化，再比较。
+// 否则 SQLite 的 BOOLEAN 存成整数时，原值 1 与编辑框解析出的 true 会被当成“变了”。
+func (a *root) sameCell(col int, x, y any) bool {
+	if a.grid.plan == nil || col < 0 || col >= len(a.grid.plan.Columns) {
+		return app.EqualCell(x, y)
+	}
+	dbType := ""
+	if col < len(a.grid.plan.Types) {
+		dbType = a.grid.plan.Types[col]
+	}
+	cx, errX := app.CoerceValue(a.gridKind(), dbType, x)
+	cy, errY := app.CoerceValue(a.gridKind(), dbType, y)
+	if errX != nil || errY != nil {
+		return app.EqualCell(x, y)
+	}
+	return app.EqualCell(cx, cy)
+}
+
+// cellTextError 在提交前按列类型试算一次；不合法（数字列里的 abc、NOT NULL 列
+// 的空白）就当场提示，而不是等预览/数据库报错。
+func (a *root) cellTextError(col int, v any) string {
+	if a.grid.plan == nil || col < 0 || col >= len(a.grid.plan.Columns) {
+		return ""
+	}
+	dbType := ""
+	if col < len(a.grid.plan.Types) {
+		dbType = a.grid.plan.Types[col]
+	}
+	if _, err := app.CoerceValue(a.gridKind(), dbType, v); err != nil {
+		return locales.EditInvalidValue(a.grid.plan.Columns[col], dbType, fmt.Sprint(v))
+	}
+	return ""
+}
+
 // parseEditValue 把输入的文本变成值：整串是数字才数字，否则字符串；"NULL" 视为 NULL。
+// 没有列类型信息时的兜底（例如没有编辑计划的场景）。
 // 必须用 strconv 而不是 fmt.Sscan：Sscan 会把 "2026-10-09 19:17:45" 只解析出开头的 2026。
 func parseEditValue(s string) any {
 	if s == "NULL" {
@@ -504,14 +554,6 @@ func parseEditValue(s string) any {
 		return f
 	}
 	return s
-}
-
-// parseEditedValue 把编辑框文本变成值：原本是 NULL 且文本为空时保持 NULL。
-func parseEditedValue(original any, s string) any {
-	if original == nil && s == "" {
-		return nil
-	}
-	return parseEditValue(s)
 }
 
 // editToolbar 渲染写操作按钮；只读时禁用并显示原因。
@@ -643,15 +685,27 @@ func (a *root) commitCellEdit(row, col int, text string) {
 			a.editSet().ClearInsertCell(idx, col)
 			return
 		}
-		a.setCellEdit(row, col, parseEditValue(text))
+		next := a.parseCellText(col, text)
+		if msg := a.cellTextError(col, next); msg != "" {
+			a.gridErr(msg)
+			return
+		}
+		a.setCellEdit(row, col, next)
 		return
 	}
 	cur := a.editCellValue(row, col)
-	next := parseEditedValue(cur, text)
-	if app.EqualCell(cur, next) {
+	next := a.parseCellText(col, text)
+	if cur == nil && text == "" {
+		next = nil
+	}
+	if msg := a.cellTextError(col, next); msg != "" {
+		a.gridErr(msg)
 		return
 	}
-	if app.EqualCell(next, cellValueOf(a.gridRuntime().Result(), row, col)) {
+	if a.sameCell(col, cur, next) {
+		return
+	}
+	if a.sameCell(col, next, cellValueOf(a.gridRuntime().Result(), row, col)) {
 		a.editSet().ClearCell(row, col)
 		return
 	}

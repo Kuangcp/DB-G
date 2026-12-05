@@ -129,3 +129,108 @@ func TestApplyOpsRollsBackOnConstraint(t *testing.T) {
 		t.Fatalf("rollback failed: %v", got)
 	}
 }
+
+// 结果区编辑写回时按列声明类型绑定参数：TEXT 列里的输入 "123" 必须是字符串，
+// 不能变成数字（否则 SQL/驱动会按数字比较或报类型错误）。
+func TestCommitCoercesValuesByColumnType(t *testing.T) {
+	ctx := context.Background()
+	s := openEditSession(t)
+	if _, err := s.RunStatement(ctx, `CREATE TABLE foo (id INTEGER NOT NULL PRIMARY KEY, name TEXT,
+		qty INTEGER, price REAL, active BOOLEAN, created DATETIME)`); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := app.BuildEditPlan("sqlite", "foo",
+		[]string{"id", "name", "qty", "price", "active", "created"}, tableColumns(t, s, "foo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := rowsOf(t, s, `SELECT id, name, qty, price, active, created FROM foo`)
+
+	e := app.NewEditSet()
+	ins := e.AddInsert()
+	e.Inserts[ins][0] = int64(1)
+	e.Inserts[ins][1] = "123" // TEXT：保持字符串
+	e.Inserts[ins][2] = "42"  // INTEGER：数字
+	e.Inserts[ins][3] = "1.5" // REAL：浮点
+	e.Inserts[ins][4] = "true"
+	e.Inserts[ins][5] = "2026-12-04 12:02:34"
+
+	ops, err := e.BuildOps(plan, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ops) != 1 {
+		t.Fatalf("ops = %+v", ops)
+	}
+	want := []any{int64(1), "123", int64(42), 1.5, true, "2026-12-04 12:02:34"}
+	for i, w := range want {
+		if ops[0].Args[i] != w {
+			t.Fatalf("arg %d = %#v (%T), want %#v (%T)", i, ops[0].Args[i], ops[0].Args[i], w, w)
+		}
+	}
+
+	tx, err := s.(engine.Transactional).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.ApplyOps(ctx, tx, ops); err != nil {
+		_ = tx.Rollback()
+		t.Fatalf("apply: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	got := rowsOf(t, s, `SELECT id, name, qty, price, active, created FROM foo`)
+	if len(got) != 1 {
+		t.Fatalf("rows = %+v", got)
+	}
+	row := got[0]
+	var name string
+	switch v := row[1].(type) {
+	case string:
+		name = v
+	case []byte:
+		name = string(v)
+	default:
+		t.Fatalf("name type = %T", row[1])
+	}
+	if name != "123" {
+		t.Fatalf("name = %q", name)
+	}
+	if row[2] != int64(42) {
+		t.Fatalf("qty = %#v (%T)", row[2], row[2])
+	}
+}
+
+// UPDATE 也按列类型转换；NULL 写进 NOT NULL 列在预览阶段就报错。
+func TestUpdateCoercesAndRejectsNotNull(t *testing.T) {
+	ctx := context.Background()
+	s := openEditSession(t)
+	if _, err := s.RunStatement(ctx, `CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT NOT NULL, n INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RunStatement(ctx, `INSERT INTO t VALUES (1, 'a', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := app.BuildEditPlan("sqlite", "t", []string{"id", "name", "n"}, tableColumns(t, s, "t"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := rowsOf(t, s, `SELECT id, name, n FROM t`)
+
+	e := app.NewEditSet()
+	e.SetCell(0, 2, "77")
+	ops, err := e.BuildOps(plan, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ops[0].Args[0] != int64(77) {
+		t.Fatalf("update arg = %#v (%T)", ops[0].Args[0], ops[0].Args[0])
+	}
+
+	e2 := app.NewEditSet()
+	e2.SetCell(0, 1, nil)
+	if _, err := e2.BuildOps(plan, rows); err == nil {
+		t.Fatal("NULL into NOT NULL column must be rejected up front")
+	}
+}

@@ -24,6 +24,7 @@ type EditPlan struct {
 	Kind     string
 	Table    string
 	Columns  []string // 结果列（必须都能在表列里找到）
+	Types    []string // 与 Columns 对齐的表列声明类型；写值时据此做类型转换
 	Editable []bool   // 每列是否可改（主键列不可改）
 	Nullable []bool   // 每列是否允许 NULL（设 NULL 快捷键用）
 	PKIdx    []int    // 主键列在结果里的下标
@@ -69,6 +70,7 @@ func BuildEditPlan(kind, table string, resultCols []string, tableCols []ColumnIn
 		if !ok {
 			return nil, errors.New(locales.AppEditColumnMissing(ErrColumnRange.Error(), name, table))
 		}
+		plan.Types = append(plan.Types, col.Type)
 		plan.Editable = append(plan.Editable, !col.PrimaryKey)
 		plan.Nullable = append(plan.Nullable, col.Nullable)
 	}
@@ -175,6 +177,32 @@ type TxLike interface {
 	Exec(ctx context.Context, query string, args ...any) (int64, error)
 }
 
+// columnType 返回结果列对应的表列声明类型；没有元数据时为空（不强转）。
+func (p *EditPlan) columnType(col int) string {
+	if col < 0 || col >= len(p.Types) {
+		return ""
+	}
+	return p.Types[col]
+}
+
+// coerce 按列声明类型把用户输入转成该列能接受的值。
+// 类型来自表的 DDL，而不是输入的样子：TEXT 列里输入 123 写成 '123'，
+// INTEGER 列里输入 123 写成 123。
+func (p *EditPlan) coerce(col int, v any) (any, error) {
+	out, err := CoerceColumnValue(p.Kind, p.columnType(col), p.Columns[col], v)
+	if err != nil {
+		return nil, err
+	}
+	// NOT NULL 列上的空值在预览阶段就报错，别等到数据库回一句难懂的约束错误。
+	// 只在元数据明确说“不可空”时拦：类型里写着 Nullable(...)（ClickHouse）时放行，
+	// 免得误判。
+	if out == nil && col < len(p.Nullable) && !p.Nullable[col] &&
+		!strings.HasPrefix(strings.ToUpper(strings.TrimSpace(p.columnType(col))), "NULLABLE(") {
+		return nil, errors.New(locales.EditColumnNotNull(p.Columns[col]))
+	}
+	return out, nil
+}
+
 // BuildOps 生成参数化写操作（顺序：UPDATE → INSERT → DELETE）。
 func (e *EditSet) BuildOps(plan *EditPlan, rows [][]any) ([]Op, error) {
 	if plan == nil {
@@ -211,8 +239,12 @@ func (e *EditSet) BuildOps(plan *EditPlan, rows [][]any) ([]Op, error) {
 		if err != nil {
 			return nil, err
 		}
+		value, err := plan.coerce(k.Col, e.Cells[k])
+		if err != nil {
+			return nil, err
+		}
 		set := QuoteIdent(plan.Kind, plan.Columns[k.Col]) + " = " + Placeholder(plan.Kind, 1)
-		args := []any{e.Cells[k]}
+		args := []any{value}
 		args = append(args, whereArgs...)
 		ops = append(ops, Op{
 			SQL:  fmt.Sprintf("UPDATE %s SET %s WHERE %s", QuoteIdent(plan.Kind, plan.Table), set, where),
@@ -239,9 +271,13 @@ func (e *EditSet) BuildOps(plan *EditPlan, rows [][]any) ([]Op, error) {
 		marks := make([]string, len(cols))
 		args := make([]any, len(cols))
 		for j, c := range cols {
+			value, err := plan.coerce(c, ins[c])
+			if err != nil {
+				return nil, err
+			}
 			names[j] = QuoteIdent(plan.Kind, plan.Columns[c])
 			marks[j] = Placeholder(plan.Kind, j+1)
-			args[j] = ins[c]
+			args[j] = value
 		}
 		ops = append(ops, Op{
 			SQL:  fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", QuoteIdent(plan.Kind, plan.Table), strings.Join(names, ", "), strings.Join(marks, ", ")),

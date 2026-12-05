@@ -491,11 +491,48 @@ func TestParseEditValueKeepsDatetimeStrings(t *testing.T) {
 			t.Fatalf("parseEditValue(%q) = %#v (%T), want %#v", c.in, got, got, c.want)
 		}
 	}
-	if got := parseEditedValue(nil, ""); got != nil {
-		t.Fatalf("empty editor over NULL must stay NULL, got %#v", got)
+}
+
+// 解析必须看列类型而不是输入的样子：TEXT 列里的 123 是字符串，INTEGER 列里的
+// 123 是数字；时间列保留文本，交给提交时规范化。
+func TestParseCellTextUsesColumnType(t *testing.T) {
+	a := openForSelection(t)
+	plan := &app.EditPlan{
+		Kind:     "sqlite",
+		Table:    "foo",
+		Columns:  []string{"id", "name", "score", "flag", "created"},
+		Types:    []string{"INTEGER", "TEXT", "REAL", "BOOLEAN", "DATETIME"},
+		Editable: []bool{false, true, true, true, true},
+		Nullable: []bool{false, true, true, true, true},
 	}
-	if got := parseEditedValue("x", ""); got != "" {
-		t.Fatalf("empty editor over text must become empty string, got %#v", got)
+	a.grid.plan = plan
+	cases := []struct {
+		col  int
+		in   string
+		want any
+	}{
+		{1, "123", "123"},      // TEXT 保持字符串
+		{0, "123", int64(123)}, // INTEGER 变数字
+		{2, "3.5", 3.5},        // REAL 变浮点
+		{2, "abc", "abc"},      // 非法值留给按列校验报错
+		{3, "true", true},      // BOOLEAN 认 true
+		{3, "0", false},        // 与 1 等价
+		{4, "2026-12-04 12:02:34", "2026-12-04 12:02:34"}, // 时间保留文本
+	}
+	for _, c := range cases {
+		got := a.parseCellText(c.col, c.in)
+		if got != c.want {
+			t.Fatalf("col %d %q -> %#v (%T), want %#v", c.col, c.in, got, got, c.want)
+		}
+	}
+	if got := a.parseCellText(1, "NULL"); got != nil {
+		t.Fatalf("NULL -> %#v", got)
+	}
+	if msg := a.cellTextError(2, "abc"); msg == "" {
+		t.Fatal("illegal real must be reported")
+	}
+	if msg := a.cellTextError(1, "123"); msg != "" {
+		t.Fatalf("text column accepts 123: %q", msg)
 	}
 }
 
@@ -638,5 +675,79 @@ func TestMouseDoubleClickCtrlPreviewsWhenSwapped(t *testing.T) {
 	}
 	if !a.cellView.Open || a.edit.InlineOn {
 		t.Fatalf("Ctrl+双击应变成预览: view=%v inline=%v", a.cellView.Open, a.edit.InlineOn)
+	}
+}
+
+// 端到端：TEXT 列里输入 123，生成的 INSERT 参数是字符串；预览也是 '123'。
+func TestInsertIntoTextColumnKeepsString(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(),
+		"CREATE TABLE foo (id INTEGER NOT NULL PRIMARY KEY, name TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM foo")
+	if a.grid.plan == nil {
+		t.Fatalf("table must be editable: %q", a.grid.readonly)
+	}
+	tt.Frame()
+	a.addInsertRow(a.currentRuntime().Result())
+	tt.Frame()
+	idx := len(a.editSet().Inserts) - 1
+	a.editSet().SetInsertCell(idx, 0, int64(1))
+	a.commitCellEdit(-1-idx, 1, "123")
+	tt.Frame()
+
+	ops, err := a.editSet().BuildOps(a.grid.plan, a.rowsForPlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ops) != 1 || ops[0].Args[1] != "123" {
+		t.Fatalf("insert args = %#v (want TEXT '123')", ops[0].Args)
+	}
+	preview, err := a.previewEdits()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(preview[0], "'123'") {
+		t.Fatalf("preview = %q", preview[0])
+	}
+	if err := a.applyEditsSync(); err != nil {
+		t.Fatal(err)
+	}
+	r, err := a.testSession(t).RunStatement(t.Context(), "SELECT id, name, typeof(name) FROM foo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Rows) != 1 || r.Rows[0][1] != "123" || r.Rows[0][2] != "text" {
+		t.Fatalf("stored row = %#v", r.Rows)
+	}
+}
+
+// 数字列编辑框里的 "42" 生成数字参数；非法值在提交到编辑集前就提示。
+func TestEditIntegerColumnAndRejectBadValue(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(),
+		"CREATE TABLE nums (id INTEGER PRIMARY KEY, n INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO nums VALUES (1, 5)"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, n FROM nums")
+	tt.Frame()
+	a.commitCellEdit(0, 1, "42")
+	ops, err := a.editSet().BuildOps(a.grid.plan, a.rowsForPlan())
+	if err != nil || len(ops) != 1 || ops[0].Args[0] != int64(42) {
+		t.Fatalf("ops = %+v err=%v", ops, err)
+	}
+	a.commitCellEdit(0, 1, "abc")
+	if a.consoleErr == "" {
+		t.Fatal("bad value must be reported before commit")
+	}
+	ops, err = a.editSet().BuildOps(a.grid.plan, a.rowsForPlan())
+	if err != nil || ops[0].Args[0] != int64(42) {
+		t.Fatalf("rejected edit must not replace the pending value: %+v err=%v", ops, err)
 	}
 }
