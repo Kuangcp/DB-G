@@ -751,3 +751,81 @@ func TestEditIntegerColumnAndRejectBadValue(t *testing.T) {
 		t.Fatalf("rejected edit must not replace the pending value: %+v err=%v", ops, err)
 	}
 }
+
+// 内联编辑框必须铺满单元格：绝对定位贴住单元格的边框盒，不吃表格的行内边距，
+// 否则选中时的格子比输入框大一圈，内容被裁得看不清。
+func TestInlineEditorFillsCell(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1, 'alice')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	text, ok := tt.Find("alice")
+	if !ok {
+		t.Fatalf("cell missing: %q", tt.Texts())
+	}
+	var cell ui.Rect
+	foundCell := false
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleCell && n.Bounds.Contains(text.X+1, text.Y+text.H/2) {
+			cell, foundCell = n.Bounds, true
+		}
+	}
+	if !foundCell {
+		t.Fatalf("cell box missing: %+v", tt.AccessAll())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	tt.ClickAtWith(ui.Ctrl, text.X+2, text.Y+2)
+	tt.ClickAtWith(ui.Ctrl, text.X+2, text.Y+2)
+	tt.Frame()
+	tt.Frame()
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn {
+		t.Fatalf("double click must edit inline: plan=%v readonly=%q", a.grid.plan, a.grid.readonly)
+	}
+	var field ui.Rect
+	foundField := false
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleTextField && n.Value == "alice" {
+			field, foundField = n.Bounds, true
+		}
+	}
+	if !foundField {
+		t.Fatalf("inline input missing: %+v", tt.AccessAll())
+	}
+	if field.X != cell.X || field.Y != cell.Y || field.W != cell.W || field.H != cell.H {
+		t.Fatalf("inline input %+v must fill the cell %+v", field, cell)
+	}
+}
+
+// 内联编辑框的字号跟随结果区字体设置，不再是写死的 12pt。
+func TestInlineEditorFollowsResultFont(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	a.settings.FontPrefs.Result.Size = 20
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1, 'alice')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	text, ok := tt.Find("alice")
+	if !ok {
+		t.Fatalf("cell missing: %q", tt.Texts())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	tt.ClickAtWith(ui.Ctrl, text.X+2, text.Y+2)
+	tt.ClickAtWith(ui.Ctrl, text.X+2, text.Y+2)
+	tt.Frame()
+	tt.Frame()
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn {
+		t.Fatalf("double click must edit inline: plan=%v readonly=%q", a.grid.plan, a.grid.readonly)
+	}
+	caret, ok := tt.TextCaret()
+	if !ok {
+		t.Fatal("inline input must take the text focus")
+	}
+	if caret.H < 20 {
+		t.Fatalf("inline input must use the 20pt result font, caret height = %v", caret.H)
+	}
+}

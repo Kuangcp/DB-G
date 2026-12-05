@@ -734,8 +734,14 @@ func (a *root) commitInlineEdit() {
 }
 
 // inlineCellEditor 在结果表格的单元格里渲染输入框：Enter/失焦提交，Escape 取消。
+// 输入框绝对定位铺满单元格的边框盒（Insets 相对表格单元格的 padding box），
+// 不吃单元格的行内边距，字号与字体跟随结果区设置，内容才不会被裁得看不清。
 func (a *root) inlineCellEditor(c *ui.Context) {
-	in := ui.TextInput(c, &a.edit.InlineText).FontSize(12).Fill().Padding(0, 2)
+	// 水平内边距与 table 单元格一致（减去输入框 1px 边框），文字不跳位。
+	padX := max(c.Theme().Space(2.5)-1, 0)
+	in := ui.TextInput(c, &a.edit.InlineText).
+		Absolute().Left(0).Right(0).Top(0).Bottom(0).
+		Radius(0).Padding(0, padX)
 	if !a.edit.InlineHadFocus {
 		in.AutoFocus()
 	}
