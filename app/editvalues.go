@@ -125,7 +125,7 @@ func classifyColumn(dbType string) valueClass {
 	switch {
 	case isBoolType(base):
 		return valueBool
-	case timeShapeOf(s) != timeShapeNone:
+	case TimeShapeOf(s) != TimeShapeNone:
 		return valueTime
 	case isIntType(base):
 		return valueInteger
@@ -347,7 +347,7 @@ func coerceTime(kind, dbType string, v any) (any, error) {
 			return text, nil
 		}
 		// 紧凑写法：20261205（日期）、20261205115559（日期时间）。
-		if t, ok := parseCompactTime(s, timeShapeOf(dbType)); ok {
+		if t, ok := parseCompactTime(s, TimeShapeOf(dbType)); ok {
 			if text, ok := TimeTextFor(kind, dbType, t); ok {
 				return text, nil
 			}
@@ -366,7 +366,7 @@ func coerceTime(kind, dbType string, v any) (any, error) {
 
 // parseCompactTime 解析不带分隔符的常见写法：8 位 YYYYMMDD、14 位 YYYYMMDDHHMMSS，
 // 以及 6 位 HHMMSS（仅时间列）。
-func parseCompactTime(s string, shape timeShape) (time.Time, bool) {
+func parseCompactTime(s string, shape TimeShape) (time.Time, bool) {
 	digits := true
 	for _, r := range s {
 		if r < '0' || r > '9' {
@@ -385,7 +385,7 @@ func parseCompactTime(s string, shape timeShape) (time.Time, bool) {
 	case 14:
 		return parse("20060102150405")
 	case 8:
-		if shape == timeShapeDate {
+		if shape == TimeShapeDate {
 			return parse("20060102")
 		}
 		// 日期时间列也接受 YYYYMMDD，按当天 0 点写入。
@@ -393,7 +393,7 @@ func parseCompactTime(s string, shape timeShape) (time.Time, bool) {
 			return t, true
 		}
 	case 6:
-		if shape == timeShapeTime {
+		if shape == TimeShapeTime {
 			return parse("150405")
 		}
 	}

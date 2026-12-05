@@ -6886,6 +6886,56 @@ func (msgs Messages) EditPastedCells(n int) string {
 	return Catalog.Format(msgs.locale, "editPastedCells", map[string]any{"n": n})
 }
 
+// EditPickDate says "Pick a date"
+// in the language the app shows.
+func EditPickDate() string { return In(i18n.Locale()).EditPickDate() }
+
+// EditPickDate says "Pick a date"
+// in the language of msgs.
+func (msgs Messages) EditPickDate() string {
+	return Catalog.Format(msgs.locale, "editPickDate", nil)
+}
+
+// EditPickTime says "Pick a time"
+// in the language the app shows.
+func EditPickTime() string { return In(i18n.Locale()).EditPickTime() }
+
+// EditPickTime says "Pick a time"
+// in the language of msgs.
+func (msgs Messages) EditPickTime() string {
+	return Catalog.Format(msgs.locale, "editPickTime", nil)
+}
+
+// EditPickDateTime says "Pick a date and time"
+// in the language the app shows.
+func EditPickDateTime() string { return In(i18n.Locale()).EditPickDateTime() }
+
+// EditPickDateTime says "Pick a date and time"
+// in the language of msgs.
+func (msgs Messages) EditPickDateTime() string {
+	return Catalog.Format(msgs.locale, "editPickDateTime", nil)
+}
+
+// EditTimeOfDay says "Time of day"
+// in the language the app shows.
+func EditTimeOfDay() string { return In(i18n.Locale()).EditTimeOfDay() }
+
+// EditTimeOfDay says "Time of day"
+// in the language of msgs.
+func (msgs Messages) EditTimeOfDay() string {
+	return Catalog.Format(msgs.locale, "editTimeOfDay", nil)
+}
+
+// EditSeconds says "Seconds"
+// in the language the app shows.
+func EditSeconds() string { return In(i18n.Locale()).EditSeconds() }
+
+// EditSeconds says "Seconds"
+// in the language of msgs.
+func (msgs Messages) EditSeconds() string {
+	return Catalog.Format(msgs.locale, "editSeconds", nil)
+}
+
 // TreeLoadingMeta says "Loading metadata…"
 // in the language the app shows.
 func TreeLoadingMeta() string { return In(i18n.Locale()).TreeLoadingMeta() }

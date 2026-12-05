@@ -32,22 +32,22 @@ func QuoteValueFor(kind string, v any) string {
 	return QuoteValueForType(kind, "", v)
 }
 
-// timeShape 是按列类型归类的时间形态：日期、时间、日期时间。
-type timeShape int
+// TimeShape 是按列类型归类的时间形态：日期、时间、日期时间。
+type TimeShape int
 
 const (
-	timeShapeNone timeShape = iota
-	timeShapeDate
-	timeShapeTime
-	timeShapeDateTime
+	TimeShapeNone TimeShape = iota
+	TimeShapeDate
+	TimeShapeTime
+	TimeShapeDateTime
 )
 
-// timeShapeOf 从 DatabaseTypeName 判断时间类型；兼容 MySQL、PostgreSQL、
+// TimeShapeOf 从 DatabaseTypeName 判断时间类型；兼容 MySQL、PostgreSQL、
 // ClickHouse 与 SQLite 的常见声明（DATETIME(3)、TIMESTAMPTZ、DateTime64(3) 等）。
-func timeShapeOf(dbType string) timeShape {
+func TimeShapeOf(dbType string) TimeShape {
 	s := strings.ToUpper(strings.TrimSpace(dbType))
 	if s == "" {
-		return timeShapeNone
+		return TimeShapeNone
 	}
 	// ClickHouse 可能返回 Nullable(DateTime64(3)) 这类包装。
 	for {
@@ -66,27 +66,27 @@ func timeShapeOf(dbType string) timeShape {
 	}
 	switch {
 	case strings.Contains(s, "TIMESTAMP"), strings.Contains(s, "DATETIME"):
-		return timeShapeDateTime
+		return TimeShapeDateTime
 	case s == "DATE" || s == "DATE32":
-		return timeShapeDate
+		return TimeShapeDate
 	case strings.HasPrefix(s, "TIME"):
-		return timeShapeTime
+		return TimeShapeTime
 	}
-	return timeShapeNone
+	return TimeShapeNone
 }
 
 // formatTimeShape 输出 SQL 友好的时间文本：日期 2006-01-02、时间 15:04:05[.mmm]、
 // 日期时间 2006-01-02 15:04:05[.mmm]。有毫秒才带三位小数，不带时区。
-func formatTimeShape(shape timeShape, t time.Time) string {
+func formatTimeShape(shape TimeShape, t time.Time) string {
 	millis := t.Nanosecond() / int(time.Millisecond)
 	fraction := ""
 	if millis != 0 {
 		fraction = fmt.Sprintf(".%03d", millis)
 	}
 	switch shape {
-	case timeShapeDate:
+	case TimeShapeDate:
 		return t.Format("2006-01-02")
-	case timeShapeTime:
+	case TimeShapeTime:
 		return t.Format("15:04:05") + fraction
 	default:
 		return t.Format("2006-01-02 15:04:05") + fraction
@@ -117,18 +117,18 @@ func parseTimeShape(s string) (time.Time, bool) {
 // TimeTextFor 把时间列的值渲染成可直接粘进 SQL 的文本。
 // dbType 为空但值是 time.Time 时按日期时间处理；字符串只在类型明确时解析。
 func TimeTextFor(kind, dbType string, v any) (string, bool) {
-	shape := timeShapeOf(dbType)
+	shape := TimeShapeOf(dbType)
 	switch t := v.(type) {
 	case time.Time:
-		if shape == timeShapeNone {
-			shape = timeShapeDateTime
+		if shape == TimeShapeNone {
+			shape = TimeShapeDateTime
 		}
-		if engine.Family(kind) == "mysql" && shape == timeShapeDateTime && t.IsZero() {
+		if engine.Family(kind) == "mysql" && shape == TimeShapeDateTime && t.IsZero() {
 			return "0000-00-00 00:00:00", true
 		}
 		return formatTimeShape(shape, t), true
 	case string:
-		if shape == timeShapeNone {
+		if shape == TimeShapeNone {
 			return "", false
 		}
 		parsed, ok := parseTimeShape(t)
@@ -137,7 +137,7 @@ func TimeTextFor(kind, dbType string, v any) (string, bool) {
 		}
 		return formatTimeShape(shape, parsed), true
 	case []byte:
-		if shape == timeShapeNone || !utf8.Valid(t) {
+		if shape == TimeShapeNone || !utf8.Valid(t) {
 			return "", false
 		}
 		parsed, ok := parseTimeShape(string(t))
@@ -606,4 +606,25 @@ func ExportStream(path, format, kind, table string, opt ExportOptions, stream St
 		return n, err
 	}
 	return n, w.Close()
+}
+
+// ParseTimeText 把时间列里的文本解析成 time.Time：按列类型的形态解析常见写法
+// （空格或 T 分隔、可带时区），也接受紧凑的 YYYYMMDD / YYYYMMDDHHMMSS，以及
+// TIME 列的 HH:MM:SS。它只服务界面里的时间选择器；不认识的写法返回 false，
+// 调用方应保留原文本，绝不改写用户输入。
+func ParseTimeText(dbType, text string) (time.Time, bool) {
+	shape := TimeShapeOf(dbType)
+	s := strings.TrimSpace(text)
+	if s == "" {
+		return time.Time{}, false
+	}
+	if t, ok := parseTimeShape(s); ok {
+		return t, true
+	}
+	if shape != TimeShapeNone {
+		if t, ok := parseCompactTime(s, shape); ok {
+			return t, true
+		}
+	}
+	return time.Time{}, false
 }

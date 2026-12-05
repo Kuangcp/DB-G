@@ -653,10 +653,16 @@ func (a *root) beginEditAt(r *engine.QueryResult, row, col int) {
 	a.edit.CellOpen = true
 }
 
-// startInlineEdit 进入表格内联编辑（短内容）。
+// startInlineEdit 进入表格内联编辑（短内容）。时间列的单元格另外准备一个
+// 日期/时间选择浮层，输入框照旧可以直接改文本。
 func (a *root) startInlineEdit(row, col int, text string) {
 	a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol = true, row, col
 	a.edit.InlineText, a.edit.InlineHadFocus = text, false
+	if shape := a.columnTimeShape(col); shape != app.TimeShapeNone {
+		a.startInlinePick(text, shape)
+	} else {
+		a.stopInlinePick()
+	}
 }
 
 // stopInlineEdit 退出内联编辑，不提交。
@@ -664,6 +670,7 @@ func (a *root) stopInlineEdit() {
 	a.edit.InlineOn = false
 	a.edit.InlineRow, a.edit.InlineCol = -1, -1
 	a.edit.InlineText, a.edit.InlineHadFocus = "", false
+	a.stopInlinePick()
 }
 
 // commitCellEdit 把编辑框文本写进待提交改动：
@@ -738,9 +745,14 @@ func (a *root) commitInlineEdit() {
 // 不吃单元格的行内边距，字号与字体跟随结果区设置，内容才不会被裁得看不清。
 func (a *root) inlineCellEditor(c *ui.Context) {
 	// 水平内边距与 table 单元格一致（减去输入框 1px 边框），文字不跳位。
+	// 时间列在右侧留一条给日历按钮，输入框仍然铺满其余部分。
 	padX := max(c.Theme().Space(2.5)-1, 0)
+	right := float32(0)
+	if a.edit.PickShape != app.TimeShapeNone {
+		right = inlinePickButtonW
+	}
 	in := ui.TextInput(c, &a.edit.InlineText).
-		Absolute().Left(0).Right(0).Top(0).Bottom(0).
+		Absolute().Left(0).Right(right).Top(0).Bottom(0).
 		Radius(0).Padding(0, padX)
 	if !a.edit.InlineHadFocus {
 		in.AutoFocus()
@@ -748,12 +760,16 @@ func (a *root) inlineCellEditor(c *ui.Context) {
 	if in.Focused() {
 		a.edit.InlineHadFocus = true
 	}
+	if a.edit.PickShape != app.TimeShapeNone {
+		a.inlinePickButton(c)
+	}
 	switch {
 	case in.Submitted():
 		a.commitInlineEdit()
 	case in.Shortcut(0, ui.KeyEscape):
 		a.stopInlineEdit()
-	case a.edit.InlineHadFocus && !in.Focused():
+	case a.edit.InlineHadFocus && !in.Focused() && !a.edit.PickOpen:
+		// 焦点在日期/时间浮层里时不算失焦，选完回来还能继续改文本。
 		a.commitInlineEdit()
 	}
 }

@@ -386,3 +386,43 @@ func TestExportPrefsRoundTripAndNormalize(t *testing.T) {
 		t.Fatalf("missing: %+v warn=%q", missing, warn)
 	}
 }
+
+func TestParseTimeText(t *testing.T) {
+	cases := []struct {
+		name   string
+		dbType string
+		in     string
+		want   string
+		ok     bool
+	}{
+		{"date", "DATE", "2026-01-02", "2026-01-02 00:00:00", true},
+		{"compact date", "DATE", "20260102", "2026-01-02 00:00:00", true},
+		{"datetime", "DATETIME", "2026-01-02 10:20:30.500", "2026-01-02 10:20:30.5", true},
+		{"datetime with zone", "TIMESTAMPTZ", "2026-01-02T10:20:30+08:00", "2026-01-02 10:20:30", true},
+		{"time", "TIME", "10:20:30", "0000-01-01 10:20:30", true},
+		{"blank", "DATE", "  ", "", false},
+		{"garbage", "DATETIME", "later", "", false},
+	}
+	for _, c := range cases {
+		got, ok := ParseTimeText(c.dbType, c.in)
+		if ok != c.ok {
+			t.Errorf("%s: ok = %v, want %v", c.name, ok, c.ok)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		if s := got.Format("2006-01-02 15:04:05.999999999"); s != c.want {
+			t.Errorf("%s: parsed %q, want %q", c.name, s, c.want)
+		}
+		// 选择器写回编辑框的文本必须还能被同一条路径解析回来。
+		text, ok := TimeTextFor("sqlite", c.dbType, got)
+		if !ok {
+			t.Errorf("%s: TimeTextFor refused a parsed value", c.name)
+			continue
+		}
+		if again, ok := ParseTimeText(c.dbType, text); !ok || again.Format("2006-01-02 15:04:05") != got.Format("2006-01-02 15:04:05") {
+			t.Errorf("%s: round trip %q -> %v (ok=%v), want %v", c.name, text, again, ok, got)
+		}
+	}
+}

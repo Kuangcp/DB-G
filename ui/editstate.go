@@ -2,6 +2,7 @@ package ui
 
 import (
 	"sync/atomic"
+	"time"
 
 	"db-g/app"
 )
@@ -23,6 +24,11 @@ type editState struct {
 	InlineCol      int
 	InlineText     string
 	InlineHadFocus bool
+	// 时间列内联编辑的日期/时间选择浮层（timepick.go）。
+	PickOpen  bool
+	PickShape app.TimeShape
+	PickTime  time.Time
+	PickBase  time.Time
 
 	PreviewOpen  bool
 	PreviewLines []string
