@@ -31,6 +31,9 @@ func newCodeEditor(placeholder string) *codeEditor {
 				{Mods: ui.Ctrl, Key: ui.KeyEnter, Command: myeditor.NoCommand},
 			},
 			Placeholder: placeholder,
+			// 默认允许把最后一行滚到顶部：短正文也会凭空多出一屏可滚空间。
+			// 这里停在「末行贴视口底」，再由 ViewWithDots 的下留白给一点呼吸。
+			NoScrollPastEnd: true,
 		},
 		buffers:  map[string]*myeditor.Buffer{},
 		langKind: "sqlite",
@@ -181,7 +184,11 @@ func (c *codeEditor) View(cx *ui.Context) ui.Element {
 // 它固定画在行号左缘，行号到 3 位数就会和圆点重叠。圆点画在编辑器最左侧
 // 的留白里（行号数字始终从 gutter 左侧一个字符宽处开始），按行高对齐。
 func (c *codeEditor) ViewWithDots(cx *ui.Context) ui.Element {
-	box := ui.Box(cx).Grow(1).FillWidth().Clip()
+	// 底部留一点白：末行滚到边界时不要顶着边框。留白画在编辑器外框里，
+	// 与编辑器同底色，看起来只是内容到边的距离。圆点按编辑器内容区定位，
+	// 不受这层 padding 影响。
+	box := ui.Box(cx).Grow(1).FillWidth().PaddingBottom(cx.Theme().Space(1.5)).
+		Background(cx.Theme().Background).Clip()
 	box.Children(func() {
 		c.View(cx)
 		c.gutterDots(cx)

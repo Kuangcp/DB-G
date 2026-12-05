@@ -351,3 +351,39 @@ func TestFormatActiveCaretPersistsInRunes(t *testing.T) {
 		t.Fatalf("persisted caret = %d want %d (%q)", got, want, a.activeText())
 	}
 }
+
+// 正文比视口短时不应有可滚空间；长正文滚到底时末行贴住视口底，
+// 且视口比编辑器外框矮一点，末行不顶着边框。
+func TestEditorStopsAtLastLine(t *testing.T) {
+	short, tt := focusEditor(t, strings.Join(slices.Repeat([]string{"SELECT 1;"}, 13), "\n"))
+	rect, ok := tt.Find(locales.TopEditor())
+	if !ok {
+		t.Fatalf("editor missing: %q", tt.Texts())
+	}
+	tt.Wheel(rect.X+rect.W/2, rect.Y+rect.H/2, 0, 4000)
+	tt.Frame()
+	st := short.code.state
+	if st.ScrollY() != 0 {
+		t.Fatalf("13 行不足一屏却可滚动: scrollY=%.2f viewH=%.2f", st.ScrollY(), st.ViewportHeight())
+	}
+	if gap := float64(rect.H) - st.ViewportHeight(); gap < 4 || gap > 10 {
+		t.Fatalf("视口应比外框矮一点留白: rect.H=%.2f viewH=%.2f", rect.H, st.ViewportHeight())
+	}
+
+	long, tt := focusEditor(t, strings.Join(slices.Repeat([]string{"SELECT 1;"}, 60), "\n"))
+	rect, ok = tt.Find(locales.TopEditor())
+	if !ok {
+		t.Fatalf("editor missing: %q", tt.Texts())
+	}
+	tt.Wheel(rect.X+rect.W/2, rect.Y+rect.H/2, 0, 8000)
+	tt.Frame()
+	st = long.code.state
+	lh := st.LineTop(1) - st.LineTop(0)
+	lastBottom := st.LineTop(st.Buffer.LineCount()-1) + lh - st.ScrollY()
+	if diff := lastBottom - st.ViewportHeight(); diff < -1 || diff > 1 {
+		t.Fatalf("末行应贴在视口底: lastBottom=%.2f viewH=%.2f", lastBottom, st.ViewportHeight())
+	}
+	if float64(rect.H)-st.ViewportHeight() < 4 {
+		t.Fatalf("末行会顶到外框: rect.H=%.2f viewH=%.2f", rect.H, st.ViewportHeight())
+	}
+}
