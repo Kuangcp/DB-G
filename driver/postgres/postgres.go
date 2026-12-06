@@ -714,7 +714,7 @@ WHERE n.nspname = $1 AND p.proname = $2 AND p.prokind = $3`
 		return "", engine.NewUserError(engine.ErrDDLUnsupported, "")
 	}
 	const q = `
-SELECT c.column_name, c.data_type, c.is_nullable, coalesce(c.column_default,''), coalesce(c.character_maximum_length,0),
+SELECT c.column_name, c.data_type, c.is_nullable = 'YES', coalesce(c.column_default,''), coalesce(c.character_maximum_length,0),
        EXISTS (
          SELECT 1 FROM information_schema.table_constraints tc
          JOIN information_schema.key_column_usage k

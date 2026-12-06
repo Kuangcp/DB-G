@@ -54,7 +54,7 @@ func TestPostgresIntegration(t *testing.T) {
 		t.Skipf("postgres 不可用: %v", err)
 	}
 	defer s.Close()
-	if _, err := s.RunStatement(ctx, `CREATE TABLE IF NOT EXISTS pg_smoke (id INT PRIMARY KEY, name TEXT NOT NULL)`); err != nil {
+	if _, err := s.RunStatement(ctx, `CREATE TABLE IF NOT EXISTS pg_smoke (id INT PRIMARY KEY, name TEXT)`); err != nil {
 		t.Fatalf("CreateTable: %v", err)
 	}
 	if _, err := s.RunStatement(ctx, `INSERT INTO pg_smoke (id, name) VALUES (1, 'a')`); err != nil {
@@ -72,6 +72,28 @@ func TestPostgresIntegration(t *testing.T) {
 	}
 	if !foundPK {
 		t.Fatalf("pk not detected: %+v", cols)
+	}
+
+	// information_schema.columns.is_nullable 是 'YES'/'NO' 文本，驱动不会替我们转 bool；
+	// 这里必须能取到 DDL，且 NOT NULL 不能丢也不能多。
+	ddl, err := s.(engine.SchemaObjectDDLer).ObjectDDLIn(ctx, "public", engine.DBObject{Kind: engine.ObjectTable, Name: "pg_smoke"})
+	if err != nil {
+		t.Fatalf("ObjectDDLIn: %v", err)
+	}
+	idLine, nameLine := "", ""
+	for _, line := range strings.Split(ddl, "\n") {
+		switch {
+		case strings.HasPrefix(strings.TrimSpace(line), `"id" `):
+			idLine = line
+		case strings.HasPrefix(strings.TrimSpace(line), `"name" `):
+			nameLine = line
+		}
+	}
+	if !strings.Contains(idLine, "NOT NULL") {
+		t.Fatalf("id must be NOT NULL: %q\n%s", idLine, ddl)
+	}
+	if strings.Contains(nameLine, "NOT NULL") {
+		t.Fatalf("name must stay nullable: %q\n%s", nameLine, ddl)
 	}
 }
 
