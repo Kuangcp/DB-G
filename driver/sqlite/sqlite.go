@@ -18,8 +18,9 @@ import (
 func init() {
 	engine.Register("sqlite", engine.DriverMeta{
 		Order: 10, Label: "SQLite",
-		QuoteIdent: engine.QuoteIdentFunc("sqlite"),
-		Monitor:    true,
+		QuoteIdent:       engine.QuoteIdentFunc("sqlite"),
+		IndexNamesUnique: true,
+		Monitor:          true,
 		ObjectTypes: []engine.ObjectType{
 			{Kind: engine.ObjectTable, DDL: true},
 			{Kind: engine.ObjectView, DDL: true},

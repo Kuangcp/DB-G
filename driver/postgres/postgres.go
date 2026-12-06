@@ -43,9 +43,10 @@ var pgObjectTypes = []engine.ObjectType{
 func pgDriverMeta(kind string, order int, label string) engine.DriverMeta {
 	return engine.DriverMeta{
 		Order: order, Label: label, DefaultPort: 5432,
-		QuoteIdent:  engine.QuoteIdentFunc(kind),
-		Monitor:     true,
-		ObjectTypes: pgObjectTypes,
+		QuoteIdent:       engine.QuoteIdentFunc(kind),
+		IndexNamesUnique: true,
+		Monitor:          true,
+		ObjectTypes:      pgObjectTypes,
 	}
 }
 

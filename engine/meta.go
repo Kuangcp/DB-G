@@ -27,7 +27,10 @@ type DriverMeta struct {
 	CountExpr       string         // 统计总行数用的表达式；空 = COUNT(*)
 	QuoteIdent      func(string) string
 	ObjectTypes     []ObjectType // 对象树支持的类型与 DDL 能力；空 = 内置默认（表/视图/索引）
-	Monitor         bool         // 是否有监控仪表盘入口；不需要先建连即可判断
+	// IndexNamesUnique 表示索引名在整个 schema/库里唯一。为 false 时（MySQL 族）
+	// 索引名只在表内唯一，对象树不展示同级索引组，只在表下按表展示。
+	IndexNamesUnique bool
+	Monitor          bool // 是否有监控仪表盘入口；不需要先建连即可判断
 }
 
 // Normalized 返回填好默认值的元数据副本。

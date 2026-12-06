@@ -69,6 +69,16 @@ func TestMetaSupportsRoutines(t *testing.T) {
 	}
 }
 
+func TestIndexNamesArePerTable(t *testing.T) {
+	meta, ok := engine.Meta("mysql")
+	if !ok {
+		t.Fatal("mysql meta missing")
+	}
+	if meta.IndexNamesUnique {
+		t.Fatal("MySQL index names are only unique per table; the schema-level index group must be hidden")
+	}
+}
+
 func TestIndexQueryKeepsOwnerTable(t *testing.T) {
 	q, err := mysqlObjectQuery(engine.ObjectIndex)
 	if err != nil {
