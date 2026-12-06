@@ -158,6 +158,41 @@ func TestPostgresIntegration(t *testing.T) {
 	if strings.Contains(nameLine, "NOT NULL") {
 		t.Fatalf("name must stay nullable: %q\n%s", nameLine, ddl)
 	}
+
+	// 序列与物化视图：对象枚举、DDL 重建、物化视图的列与索引。
+	if _, err := s.RunStatement(ctx, `CREATE SEQUENCE IF NOT EXISTS pg_smoke_seq START WITH 100 INCREMENT BY 5 CYCLE`); err != nil {
+		t.Fatalf("CreateSequence: %v", err)
+	}
+	seqDDL, err := s.(engine.SchemaObjectDDLer).ObjectDDLIn(ctx, "public", engine.DBObject{Kind: engine.ObjectSequence, Name: "pg_smoke_seq"})
+	if err != nil {
+		t.Fatalf("sequence DDL: %v", err)
+	}
+	for _, want := range []string{"CREATE SEQUENCE", "START WITH 100", "INCREMENT BY 5", "CYCLE"} {
+		if !strings.Contains(seqDDL, want) {
+			t.Fatalf("sequence DDL missing %q: %s", want, seqDDL)
+		}
+	}
+	if _, err := s.RunStatement(ctx, `CREATE MATERIALIZED VIEW IF NOT EXISTS pg_smoke_mv AS SELECT id, name FROM pg_smoke`); err != nil {
+		t.Fatalf("CreateMatview: %v", err)
+	}
+	mvDDL, err := s.(engine.SchemaObjectDDLer).ObjectDDLIn(ctx, "public", engine.DBObject{Kind: engine.ObjectMaterializedView, Name: "pg_smoke_mv"})
+	if err != nil {
+		t.Fatalf("matview DDL: %v", err)
+	}
+	if !strings.Contains(mvDDL, `CREATE MATERIALIZED VIEW "public"."pg_smoke_mv" AS`) || !strings.Contains(mvDDL, "FROM pg_smoke") {
+		t.Fatalf("matview DDL = %q", mvDDL)
+	}
+	mvCols, err := s.(engine.SchemaColumnLister).ColumnsIn(ctx, "public", "pg_smoke_mv")
+	if err != nil || len(mvCols) != 2 || mvCols[0].Name != "id" || mvCols[1].Name != "name" {
+		t.Fatalf("matview columns = %+v err=%v", mvCols, err)
+	}
+	if _, err := s.RunStatement(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS pg_smoke_mv_id_idx ON pg_smoke_mv (id)`); err != nil {
+		t.Fatalf("CreateMatviewIndex: %v", err)
+	}
+	mvIdx, err := s.(engine.SchemaIndexLister).IndexesIn(ctx, "public", "pg_smoke_mv")
+	if err != nil || len(mvIdx) != 1 || mvIdx[0].Name != "pg_smoke_mv_id_idx" || !mvIdx[0].Unique {
+		t.Fatalf("matview indexes = %+v err=%v", mvIdx, err)
+	}
 }
 
 func monitorPGProfile(t *testing.T) engine.Profile {

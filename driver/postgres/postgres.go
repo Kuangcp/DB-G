@@ -710,7 +710,7 @@ WHERE n.nspname = $1 AND p.proname = $2 AND p.prokind = $3`
 	if kind == engine.ObjectMaterializedView {
 		var def string
 		err := s.db.QueryRowContext(ctx,
-			`SELECT pg_get_viewdef(format('%I.%I', $1, $2)::regclass, true)`, schema, name).Scan(&def)
+			`SELECT pg_get_viewdef(format('%I.%I', $1::text, $2::text)::regclass, true)`, schema, name).Scan(&def)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return "", engine.NewUserError(engine.ErrDDLNotFound, name)
