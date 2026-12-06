@@ -84,6 +84,16 @@ func (msgs Messages) SettingsWorkspace() string {
 	return Catalog.Format(msgs.locale, "settingsWorkspace", nil)
 }
 
+// SettingsSnippets says "Snippets"
+// in the language the app shows.
+func SettingsSnippets() string { return In(i18n.Locale()).SettingsSnippets() }
+
+// SettingsSnippets says "Snippets"
+// in the language of msgs.
+func (msgs Messages) SettingsSnippets() string {
+	return Catalog.Format(msgs.locale, "settingsSnippets", nil)
+}
+
 // SettingsAI says "AI"
 // in the language the app shows.
 func SettingsAI() string { return In(i18n.Locale()).SettingsAI() }
@@ -6360,6 +6370,148 @@ func (msgs Messages) SettingsSaveResultFailed(err string) string {
 	return Catalog.Format(msgs.locale, "settingsSaveResultFailed", map[string]any{"err": err})
 }
 
+// SettingsSaveSnippetsFailed says "Failed to save snippets: {err}"
+// in the language the app shows.
+func SettingsSaveSnippetsFailed(err string) string {
+	return In(i18n.Locale()).SettingsSaveSnippetsFailed(err)
+}
+
+// SettingsSaveSnippetsFailed says "Failed to save snippets: {err}"
+// in the language of msgs.
+func (msgs Messages) SettingsSaveSnippetsFailed(err string) string {
+	return Catalog.Format(msgs.locale, "settingsSaveSnippetsFailed", map[string]any{"err": err})
+}
+
+// SnippetsTitle says "SQL Snippets"
+// in the language the app shows.
+func SnippetsTitle() string { return In(i18n.Locale()).SnippetsTitle() }
+
+// SnippetsTitle says "SQL Snippets"
+// in the language of msgs.
+func (msgs Messages) SnippetsTitle() string {
+	return Catalog.Format(msgs.locale, "snippetsTitle", nil)
+}
+
+// SnippetsHint says "Type a trigger key in the editor to insert its content. Keys use letters, digits and underscores, starting with a let…"
+// in the language the app shows.
+func SnippetsHint() string { return In(i18n.Locale()).SnippetsHint() }
+
+// SnippetsHint says "Type a trigger key in the editor to insert its content. Keys use letters, digits and underscores, starting with a let…"
+// in the language of msgs.
+func (msgs Messages) SnippetsHint() string {
+	return Catalog.Format(msgs.locale, "snippetsHint", nil)
+}
+
+// SnippetsAdd says "Add Snippet"
+// in the language the app shows.
+func SnippetsAdd() string { return In(i18n.Locale()).SnippetsAdd() }
+
+// SnippetsAdd says "Add Snippet"
+// in the language of msgs.
+func (msgs Messages) SnippetsAdd() string {
+	return Catalog.Format(msgs.locale, "snippetsAdd", nil)
+}
+
+// SnippetsEmpty says "No snippets yet. Add one to reuse your SQL in the editor."
+// in the language the app shows.
+func SnippetsEmpty() string { return In(i18n.Locale()).SnippetsEmpty() }
+
+// SnippetsEmpty says "No snippets yet. Add one to reuse your SQL in the editor."
+// in the language of msgs.
+func (msgs Messages) SnippetsEmpty() string {
+	return Catalog.Format(msgs.locale, "snippetsEmpty", nil)
+}
+
+// SnippetsNewTitle says "New Snippet"
+// in the language the app shows.
+func SnippetsNewTitle() string { return In(i18n.Locale()).SnippetsNewTitle() }
+
+// SnippetsNewTitle says "New Snippet"
+// in the language of msgs.
+func (msgs Messages) SnippetsNewTitle() string {
+	return Catalog.Format(msgs.locale, "snippetsNewTitle", nil)
+}
+
+// SnippetsEditTitle says "Edit Snippet"
+// in the language the app shows.
+func SnippetsEditTitle() string { return In(i18n.Locale()).SnippetsEditTitle() }
+
+// SnippetsEditTitle says "Edit Snippet"
+// in the language of msgs.
+func (msgs Messages) SnippetsEditTitle() string {
+	return Catalog.Format(msgs.locale, "snippetsEditTitle", nil)
+}
+
+// SnippetsEditorHint says "Content is inserted as plain text and the caret lands at the end."
+// in the language the app shows.
+func SnippetsEditorHint() string { return In(i18n.Locale()).SnippetsEditorHint() }
+
+// SnippetsEditorHint says "Content is inserted as plain text and the caret lands at the end."
+// in the language of msgs.
+func (msgs Messages) SnippetsEditorHint() string {
+	return Catalog.Format(msgs.locale, "snippetsEditorHint", nil)
+}
+
+// SnippetsKeyLabel says "Trigger key"
+// in the language the app shows.
+func SnippetsKeyLabel() string { return In(i18n.Locale()).SnippetsKeyLabel() }
+
+// SnippetsKeyLabel says "Trigger key"
+// in the language of msgs.
+func (msgs Messages) SnippetsKeyLabel() string {
+	return Catalog.Format(msgs.locale, "snippetsKeyLabel", nil)
+}
+
+// SnippetsKeyPlaceholder says "e.g. ccount"
+// in the language the app shows.
+func SnippetsKeyPlaceholder() string { return In(i18n.Locale()).SnippetsKeyPlaceholder() }
+
+// SnippetsKeyPlaceholder says "e.g. ccount"
+// in the language of msgs.
+func (msgs Messages) SnippetsKeyPlaceholder() string {
+	return Catalog.Format(msgs.locale, "snippetsKeyPlaceholder", nil)
+}
+
+// SnippetsValueLabel says "Content"
+// in the language the app shows.
+func SnippetsValueLabel() string { return In(i18n.Locale()).SnippetsValueLabel() }
+
+// SnippetsValueLabel says "Content"
+// in the language of msgs.
+func (msgs Messages) SnippetsValueLabel() string {
+	return Catalog.Format(msgs.locale, "snippetsValueLabel", nil)
+}
+
+// SnippetsValuePlaceholder says "SQL inserted when the trigger is picked"
+// in the language the app shows.
+func SnippetsValuePlaceholder() string { return In(i18n.Locale()).SnippetsValuePlaceholder() }
+
+// SnippetsValuePlaceholder says "SQL inserted when the trigger is picked"
+// in the language of msgs.
+func (msgs Messages) SnippetsValuePlaceholder() string {
+	return Catalog.Format(msgs.locale, "snippetsValuePlaceholder", nil)
+}
+
+// SnippetsDelete says "Delete"
+// in the language the app shows.
+func SnippetsDelete() string { return In(i18n.Locale()).SnippetsDelete() }
+
+// SnippetsDelete says "Delete"
+// in the language of msgs.
+func (msgs Messages) SnippetsDelete() string {
+	return Catalog.Format(msgs.locale, "snippetsDelete", nil)
+}
+
+// SnippetsDeleteConfirm says "Confirm delete"
+// in the language the app shows.
+func SnippetsDeleteConfirm() string { return In(i18n.Locale()).SnippetsDeleteConfirm() }
+
+// SnippetsDeleteConfirm says "Confirm delete"
+// in the language of msgs.
+func (msgs Messages) SnippetsDeleteConfirm() string {
+	return Catalog.Format(msgs.locale, "snippetsDeleteConfirm", nil)
+}
+
 // RootAiKeyUnavailable says "AI key unavailable: {err}"
 // in the language the app shows.
 func RootAiKeyUnavailable(err string) string { return In(i18n.Locale()).RootAiKeyUnavailable(err) }
@@ -9326,6 +9478,16 @@ func CompletionFunction() string { return In(i18n.Locale()).CompletionFunction()
 // in the language of msgs.
 func (msgs Messages) CompletionFunction() string {
 	return Catalog.Format(msgs.locale, "completionFunction", nil)
+}
+
+// CompletionSnippet says "Snippet"
+// in the language the app shows.
+func CompletionSnippet() string { return In(i18n.Locale()).CompletionSnippet() }
+
+// CompletionSnippet says "Snippet"
+// in the language of msgs.
+func (msgs Messages) CompletionSnippet() string {
+	return Catalog.Format(msgs.locale, "completionSnippet", nil)
 }
 
 // CompletionConnClosed says "Connection is not open"
@@ -13140,6 +13302,88 @@ func AppConsolePrefsCorrupt(err string) string { return In(i18n.Locale()).AppCon
 // in the language of msgs.
 func (msgs Messages) AppConsolePrefsCorrupt(err string) string {
 	return Catalog.Format(msgs.locale, "appConsolePrefsCorrupt", map[string]any{"err": err})
+}
+
+// AppSnippetPrefsReadFailed says "Failed to read snippets: {err}"
+// in the language the app shows.
+func AppSnippetPrefsReadFailed(err string) string {
+	return In(i18n.Locale()).AppSnippetPrefsReadFailed(err)
+}
+
+// AppSnippetPrefsReadFailed says "Failed to read snippets: {err}"
+// in the language of msgs.
+func (msgs Messages) AppSnippetPrefsReadFailed(err string) string {
+	return Catalog.Format(msgs.locale, "appSnippetPrefsReadFailed", map[string]any{"err": err})
+}
+
+// AppSnippetPrefsCorrupt says "Snippets are corrupt; using an empty list: {err}"
+// in the language the app shows.
+func AppSnippetPrefsCorrupt(err string) string { return In(i18n.Locale()).AppSnippetPrefsCorrupt(err) }
+
+// AppSnippetPrefsCorrupt says "Snippets are corrupt; using an empty list: {err}"
+// in the language of msgs.
+func (msgs Messages) AppSnippetPrefsCorrupt(err string) string {
+	return Catalog.Format(msgs.locale, "appSnippetPrefsCorrupt", map[string]any{"err": err})
+}
+
+// AppErrSnippetKeyEmpty says "Snippet trigger key is required"
+// in the language the app shows.
+func AppErrSnippetKeyEmpty() string { return In(i18n.Locale()).AppErrSnippetKeyEmpty() }
+
+// AppErrSnippetKeyEmpty says "Snippet trigger key is required"
+// in the language of msgs.
+func (msgs Messages) AppErrSnippetKeyEmpty() string {
+	return Catalog.Format(msgs.locale, "appErrSnippetKeyEmpty", nil)
+}
+
+// AppErrSnippetKeyInvalid says "Trigger key must start with a letter or underscore and contain only letters, digits and underscores (max 64 characters)"
+// in the language the app shows.
+func AppErrSnippetKeyInvalid() string { return In(i18n.Locale()).AppErrSnippetKeyInvalid() }
+
+// AppErrSnippetKeyInvalid says "Trigger key must start with a letter or underscore and contain only letters, digits and underscores (max 64 characters)"
+// in the language of msgs.
+func (msgs Messages) AppErrSnippetKeyInvalid() string {
+	return Catalog.Format(msgs.locale, "appErrSnippetKeyInvalid", nil)
+}
+
+// AppErrSnippetKeyDuplicate says "A snippet with this trigger key already exists"
+// in the language the app shows.
+func AppErrSnippetKeyDuplicate() string { return In(i18n.Locale()).AppErrSnippetKeyDuplicate() }
+
+// AppErrSnippetKeyDuplicate says "A snippet with this trigger key already exists"
+// in the language of msgs.
+func (msgs Messages) AppErrSnippetKeyDuplicate() string {
+	return Catalog.Format(msgs.locale, "appErrSnippetKeyDuplicate", nil)
+}
+
+// AppErrSnippetBodyEmpty says "Snippet content is required"
+// in the language the app shows.
+func AppErrSnippetBodyEmpty() string { return In(i18n.Locale()).AppErrSnippetBodyEmpty() }
+
+// AppErrSnippetBodyEmpty says "Snippet content is required"
+// in the language of msgs.
+func (msgs Messages) AppErrSnippetBodyEmpty() string {
+	return Catalog.Format(msgs.locale, "appErrSnippetBodyEmpty", nil)
+}
+
+// AppErrSnippetBodyTooLarge says "Snippet content is too large (max {n} KiB)"
+// in the language the app shows.
+func AppErrSnippetBodyTooLarge(n int) string { return In(i18n.Locale()).AppErrSnippetBodyTooLarge(n) }
+
+// AppErrSnippetBodyTooLarge says "Snippet content is too large (max {n} KiB)"
+// in the language of msgs.
+func (msgs Messages) AppErrSnippetBodyTooLarge(n int) string {
+	return Catalog.Format(msgs.locale, "appErrSnippetBodyTooLarge", map[string]any{"n": n})
+}
+
+// AppErrSnippetsFull says "Too many snippets (max {n})"
+// in the language the app shows.
+func AppErrSnippetsFull(n int) string { return In(i18n.Locale()).AppErrSnippetsFull(n) }
+
+// AppErrSnippetsFull says "Too many snippets (max {n})"
+// in the language of msgs.
+func (msgs Messages) AppErrSnippetsFull(n int) string {
+	return Catalog.Format(msgs.locale, "appErrSnippetsFull", map[string]any{"n": n})
 }
 
 // AppSyncPrefsReadFailed says "Failed to read sync settings: {err}"

@@ -25,6 +25,7 @@ func (a *root) settingsSections() []settingsSection {
 		{locales.SettingsAppearance(), a.appearanceSection},
 		{locales.SettingsFonts(), a.fontSection},
 		{locales.SettingsWorkspace(), a.workspaceSection},
+		{locales.SettingsSnippets(), a.snippetSection},
 		{locales.SettingsAI(), a.aiSection},
 		{locales.SettingsKeymap(), a.keymapSection},
 		{locales.SettingsSync(), a.syncSection},
@@ -90,6 +91,7 @@ func (a *root) settingsView(c *ui.Context) {
 	a.syncKeyModal(c)
 	a.bundlePassModal(c)
 	a.syncFindingsModal(c)
+	a.snippetEditorModal(c)
 }
 
 // settingsNumberWidth 是设置页数字输入框的固定宽度：mygo 的 NumberInput

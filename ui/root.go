@@ -211,6 +211,12 @@ func newRootWithStore(storePath string) *root {
 	if consoleWarn != "" {
 		r.setSettingsNotice("console", consoleWarn, true)
 	}
+	r.settings.SnippetsPath = paths.Snippets()
+	var snippetWarn string
+	r.settings.Snippets, snippetWarn = app.LoadSnippets(r.settings.SnippetsPath)
+	if snippetWarn != "" {
+		r.setSettingsNotice("snippet", snippetWarn, true)
+	}
 	r.settings.ExportPrefsPath = paths.Export()
 	var exportWarn string
 	r.settings.ExportPrefs, exportWarn = app.LoadExportPrefs(r.settings.ExportPrefsPath)

@@ -84,12 +84,12 @@ development builds (`make run` / `make install`, without the `releaseBuild` mark
 | Query and results | Multi-statement runs, virtualized grid, cell selection/copy/export, sorting and filtering, fetch-more paging, pinned/refreshed results, SQL history |
 | Object tree and table views | Lazily loaded object tree, DDL and table statistics, temporary table views (data/structure/DDL), index inspection |
 | Data editing | Direct insert/update/delete on single-table results with a primary key; parameterized preview, single-transaction commit, rollback on failure |
-| Completion and plans | Dialect-aware keyword/table/column completion, inline AI completion; unified execution-plan tree, ANALYZE (PostgreSQL family / MySQL family) |
+| Completion and plans | Dialect-aware keyword/table/column completion, custom SQL snippets, inline AI completion; unified execution-plan tree, ANALYZE (PostgreSQL family / MySQL family) |
 | AI assistant | Chat-to-SQL, context budgeting and redaction, SQL rewrite/error fix, local self-check, conversation management |
 | Safety | Destructive-SQL guard, local password encryption, log redaction, Git sync key checks and credential scanning |
 | Import, export and sync | `.dbg` / DataGrip import, Git sync of connections and consoles, CSV / JSON / JSONL / SQL export |
 | Appearance and i18n | Theme/accent/fonts/density, instant Chinese–English switching, window-state memory |
-| Settings, shortcuts and diagnostics | Unified settings window, every shortcut rebindable, logging and developer tools |
+| Settings, shortcuts and diagnostics | Unified settings window (including SQL snippets), every shortcut rebindable, logging and developer tools |
 | Install and updates | Single-file releases, universal macOS `.dmg`, Linux self-install, signed auto-updates |
 
 See [`Guide.en.md`](Guide.en.md) for full feature details, entry points and boundaries; see [`Roadmap.md`](Roadmap.md) for unfinished work and plans.

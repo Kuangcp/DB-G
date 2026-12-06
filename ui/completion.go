@@ -293,7 +293,7 @@ func (a *root) loadCatalog(connID string) (tables, views []string, err error) {
 // 真机上第二轮通常仍是部分结果，等后台加载完成由 retrigger 再补。
 func (a *root) completionItemsAt(offset int) []myeditor.Completion {
 	if a.computingCompletion {
-		return sqlWordItemsForKind(a.connKindOf(a.activeConsoleConnID()))
+		return a.withSnippets(sqlWordItemsForKind(a.connKindOf(a.activeConsoleConnID())))
 	}
 	a.computingCompletion = true
 	defer func() { a.computingCompletion = false }()
@@ -312,7 +312,7 @@ func (a *root) completionItemsAt(offset int) []myeditor.Completion {
 		a.retriggerPending = false
 		a.showCompletionsAtCursor()
 	}
-	return items
+	return a.withSnippets(items)
 }
 
 // requestRetrigger 在加载完成后请求重弹；若正在计算候选则作业推迟到计算结束。

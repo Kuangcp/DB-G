@@ -315,6 +315,10 @@ version (read asynchronously after connecting), data-source tags, and the last r
 - After FROM/JOIN/UPDATE/INTO, table/view names are offered first while typing a relation name.
 - Adjacent statements missing a semicolon are separated at line-leading `SELECT`/`INSERT` keywords, so the
   next statement's tables do not leak into the current completion.
+- Custom SQL snippets: Settings → Snippets maps a trigger key to content (e.g. `ccount` →
+  `select count(*) from `). Typing a prefix of the key offers it in completion; accepting replaces the
+  typed word with the plain-text content. Snippets win over same-named built-in candidates and work even
+  without an open connection.
 - The completion catalog reads at most 2000 entries (see 1.3).
 
 ### 7.2 Inline AI completion
@@ -478,10 +482,11 @@ The normal position/size of the main and settings windows is saved on exit and r
 
 ## 12. Settings window
 
-- Left/right layout: Appearance (including language) / Fonts / Workspace / AI / Shortcuts / Sync / Debug,
-  with the version in the bottom-left corner.
+- Left/right layout: Appearance (including language) / Fonts / Workspace / Snippets / AI / Shortcuts /
+  Sync / Debug, with the version in the bottom-left corner.
 - “Workspace” groups result settings, console autosave, profile export/import and DataGrip import;
-  “Debug” groups the log entry point and developer tools.
+  “Snippets” maps editor completion trigger keys to SQL content (`snippets.json`, edits apply
+  immediately); “Debug” groups the log entry point and developer tools.
 - The same frameless custom title bar as the main window (draggable, double-click maximizes); size and
   position are remembered in `window-state.json`.
 - The top-bar “Settings” button opens a singleton settings window.
