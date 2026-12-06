@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -211,6 +212,9 @@ func InitLogs(dir string) error {
 	if err != nil {
 		return err
 	}
+	if debugOn.Load() {
+		l.SetLevel(LevelDebug)
+	}
 	defaultMu.Lock()
 	old := defaultLogger
 	defaultLogger = l
@@ -252,11 +256,42 @@ func logAt(level LogLevel, tag, msg string, kv ...any) {
 	}
 }
 
+// debugOn 记录调试日志开关，LogDebug 在关闭时只做一次原子读，
+// 供每帧/每次按键都会走到的路径安全调用。
+var debugOn atomic.Bool
+
+// DebugEnabled 报告调试日志是否开启；构造昂贵日志参数前先判断它。
+func DebugEnabled() bool { return debugOn.Load() }
+
+// SetDebugLogs 立即切换调试日志：关闭后只剩 INFO 及以上，开启后包含 DEBUG。
+// 同时更新包级默认 logger；尚未初始化时留给 InitLogs 应用。
+func SetDebugLogs(on bool) {
+	debugOn.Store(on)
+	defaultMu.RLock()
+	l := defaultLogger
+	defaultMu.RUnlock()
+	if l == nil {
+		return
+	}
+	if on {
+		l.SetLevel(LevelDebug)
+	} else {
+		l.SetLevel(LevelInfo)
+	}
+}
+
 // LogInfo/LogWarn/LogError 在未初始化时安全降级为 no-op。
 func LogInfo(tag, msg string, kv ...any)  { logAt(LevelInfo, tag, msg, kv...) }
 func LogWarn(tag, msg string, kv ...any)  { logAt(LevelWarn, tag, msg, kv...) }
 func LogError(tag, msg string, kv ...any) { logAt(LevelError, tag, msg, kv...) }
-func LogDebug(tag, msg string, kv ...any) { logAt(LevelDebug, tag, msg, kv...) }
+
+// LogDebug 只在调试日志开启时写；关闭时不取锁、不格式化。
+func LogDebug(tag, msg string, kv ...any) {
+	if !debugOn.Load() {
+		return
+	}
+	logAt(LevelDebug, tag, msg, kv...)
+}
 
 var (
 	dsnCredRE = regexp.MustCompile(`(^|[^A-Za-z0-9_.-])([A-Za-z0-9_.-]+):[^@/\s]*@`)

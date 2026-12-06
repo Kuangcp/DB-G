@@ -171,6 +171,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 | SQL 历史 | `history/<connectionID>.jsonl` | 每个数据源一个文件；到 6000 条惰性裁剪到 5000 条，面板只展示最近 100 条 |
 | Redis REPL 命令历史 | `history/repl.json` | 按 connectionID → database 分桶，每桶最多 200 条；连续重复不重复记录；0600 |
 | 日志 | `logs/YYYY-MM/YYYY-MM-DD_N.log` | 纯文本（时间/级别/标签/消息/kv），一次启动一个文件，0600 |
+| 日志偏好 | `logging.json` | `app.LogPrefs`；调试日志开关（默认关），设置窗口「调试」即时切换；热路径的 DEBUG 日志必须先用 `app.DebugEnabled()` 守卫 |
 | 全局字体（编辑区/结果区/控制台标签/功能界面） | `fonts.json` | `app.FontPrefs`，改完即时生效；控制台标签字号也在这里；启动时把旧 `editor.json` 自动迁移过来 |
 | 外观设置（模式/强调色/密度/圆角/字号/GPU 渲染） | `theme.json` | `app.ThemePrefs`；系统模式无覆盖时不调 SetTheme，保留桌面偏好；关闭 GPU 时 `main` 在首帧前设 `MYGO_GPU=0`，重启生效 |
 | 界面语言 | `locale.json` | `app.LocalizationPrefs`；`""` 跟随系统、`en`、`zh-Hans`；启动时 `mygo.App.SetLocale`，切换即时生效 |

@@ -123,6 +123,14 @@ func main() {
 		log.Printf("日志初始化失败: %v", err)
 	}
 	defer app.CloseLogs()
+	logPrefs, logWarn := app.LoadLogPrefs(app.DefaultLogPrefsPath())
+	if logWarn != "" {
+		app.LogWarn("startup", "load log prefs failed", "err", logWarn)
+	}
+	app.SetDebugLogs(logPrefs.Debug)
+	if app.DebugEnabled() {
+		app.LogDebug("startup", "debug logging enabled")
+	}
 	// 界面语言：locale.json 优先（"" = 跟随系统），在开窗前交给 mygo，控件与更新弹窗都跟随。
 	localePrefs, localeWarn := app.LoadLocalePrefs(app.DefaultLocalePrefsPath())
 	if localeWarn != "" {

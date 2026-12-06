@@ -306,18 +306,44 @@ func (a *root) debugSection(c *ui.Context) {
 	a.devSection(c)
 }
 
-// logGroup 显示日志目录与打开入口。
+// logGroup 显示调试日志开关、日志目录与打开入口。
 func (a *root) logGroup(c *ui.Context) {
 	cr := controlRadius(c)
+	t := c.Theme()
 	ui.Text(c, locales.SettingsDebugTitle()).Bold()
+	if ui.Checkbox(c, &a.settings.LogPrefs.Debug, locales.SettingsDebugLogs()).
+		Radius(cr).Changed() {
+		a.setLogPrefs(a.settings.LogPrefs.Debug)
+	}
+	ui.Text(c, locales.SettingsDebugLogsHint()).FontSize(11).
+		TextColor(t.TextMuted)
+	a.settingsNoticeLine(c, "debug")
 	ui.Text(c, locales.SettingsLogHint()).FontSize(12).
-		TextColor(c.Theme().TextMuted)
+		TextColor(t.TextMuted)
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, app.LogDir()).FontSize(12).SingleLine().Grow(1)
 		if ui.Button(c, locales.SettingsOpenLogFolder()).Radius(cr).Clicked() {
 			mygo.Shell.ShowItemInFolder(app.LogDir())
 		}
 	})
+}
+
+// setLogPrefs 立即切换调试日志并写回 logging.json。
+func (a *root) setLogPrefs(debug bool) {
+	prefs := app.LogPrefs{Debug: debug}
+	a.settings.LogPrefs = prefs
+	app.SetDebugLogs(debug)
+	if debug {
+		app.LogDebug("settings", "debug logging enabled")
+	}
+	if a.settings.LogPrefsPath != "" {
+		if err := app.SaveLogPrefs(a.settings.LogPrefsPath, prefs); err != nil {
+			a.setSettingsNotice("debug", locales.SettingsSaveLogFailed(err.Error()), true)
+			return
+		}
+	}
+	a.setSettingsNotice("debug", "", false)
+	a.updateSettingsWindow()
 }
 
 // devSection 是开发用的编辑器性能面板：HUD、演示预设、补全缓存。

@@ -217,6 +217,13 @@ func newRootWithStore(storePath string) *root {
 	if snippetWarn != "" {
 		r.setSettingsNotice("snippet", snippetWarn, true)
 	}
+	r.settings.LogPrefsPath = paths.Logs()
+	var logPrefsWarn string
+	r.settings.LogPrefs, logPrefsWarn = app.LoadLogPrefs(r.settings.LogPrefsPath)
+	if logPrefsWarn != "" {
+		r.setSettingsNotice("debug", logPrefsWarn, true)
+	}
+	app.SetDebugLogs(r.settings.LogPrefs.Debug)
 	r.settings.ExportPrefsPath = paths.Export()
 	var exportWarn string
 	r.settings.ExportPrefs, exportWarn = app.LoadExportPrefs(r.settings.ExportPrefsPath)

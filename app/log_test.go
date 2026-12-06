@@ -198,3 +198,32 @@ func TestRecentLogErrors(t *testing.T) {
 		t.Fatalf("missing file = %v, %v", got, err)
 	}
 }
+
+func TestLogDebugFollowsToggle(t *testing.T) {
+	t.Setenv("DBG_LOG_STDERR", "0")
+	dir := t.TempDir()
+	SetDebugLogs(true)
+	t.Cleanup(func() {
+		SetDebugLogs(false)
+		CloseLogs()
+	})
+	if err := InitLogs(dir); err != nil {
+		t.Fatal(err)
+	}
+	LogDebug("t", "before", "k", 1)
+	SetDebugLogs(false)
+	LogDebug("t", "off")
+	SetDebugLogs(true)
+	LogDebug("t", "after")
+	data, _ := os.ReadFile(LogPath())
+	text := string(data)
+	if !strings.Contains(text, "DEBUG [t] before k=1") || !strings.Contains(text, "DEBUG [t] after") {
+		t.Fatalf("debug lines missing: %s", text)
+	}
+	if strings.Contains(text, "off") {
+		t.Fatalf("debug line written while disabled: %s", text)
+	}
+	if !DebugEnabled() {
+		t.Fatal("DebugEnabled must follow the toggle")
+	}
+}

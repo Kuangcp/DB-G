@@ -486,7 +486,7 @@ The normal position/size of the main and settings windows is saved on exit and r
   Sync / Debug, with the version in the bottom-left corner.
 - “Workspace” groups result settings, console autosave, profile export/import and DataGrip import;
   “Snippets” maps editor completion trigger keys to SQL content (`snippets.json`, edits apply
-  immediately); “Debug” groups the log entry point and developer tools.
+  immediately); “Debug” groups the debug-log switch, the log entry point and developer tools.
 - The same frameless custom title bar as the main window (draggable, double-click maximizes); size and
   position are remembered in `window-state.json`.
 - The top-bar “Settings” button opens a singleton settings window.
@@ -528,6 +528,10 @@ The command palette searches actions, consoles and SQL inside consoles.
   completion load failures / panic stacks. DSNs and password fields are redacted automatically; AI logs
   only provider/model/duration/tokens, never prompt bodies, API keys or DSNs.
 - Settings → Debug opens the log directory; a log write failure never breaks the app.
+- The “Debug logging” switch (off by default) is saved to `logging.json`. Turning it on records DEBUG
+  lines immediately: finer connection/execution/catalog and completion context, stage timings. While off,
+  hot paths cost one atomic read and skip formatting and disk writes. Turn it off after reproducing an
+  issue; debug logs grow faster.
 - Background/non-active-console errors appear as bottom toasts (4-second auto-dismiss, hover pauses,
   closable); per-data-source failure reasons appear in the sidebar red-dot tooltip.
 - Developer tools at the end of Debug: editor info (lines/bytes/version) and 3k/12k/100k demo presets

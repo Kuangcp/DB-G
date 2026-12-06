@@ -5554,6 +5554,36 @@ func (msgs Messages) SettingsDebugTitle() string {
 	return Catalog.Format(msgs.locale, "settingsDebugTitle", nil)
 }
 
+// SettingsDebugLogs says "Debug logging"
+// in the language the app shows.
+func SettingsDebugLogs() string { return In(i18n.Locale()).SettingsDebugLogs() }
+
+// SettingsDebugLogs says "Debug logging"
+// in the language of msgs.
+func (msgs Messages) SettingsDebugLogs() string {
+	return Catalog.Format(msgs.locale, "settingsDebugLogs", nil)
+}
+
+// SettingsDebugLogsHint says "Records detailed diagnostics at DEBUG level. Applies immediately and is saved to logging.json. Turn it off after repr…"
+// in the language the app shows.
+func SettingsDebugLogsHint() string { return In(i18n.Locale()).SettingsDebugLogsHint() }
+
+// SettingsDebugLogsHint says "Records detailed diagnostics at DEBUG level. Applies immediately and is saved to logging.json. Turn it off after repr…"
+// in the language of msgs.
+func (msgs Messages) SettingsDebugLogsHint() string {
+	return Catalog.Format(msgs.locale, "settingsDebugLogsHint", nil)
+}
+
+// SettingsSaveLogFailed says "Failed to save log settings: {err}"
+// in the language the app shows.
+func SettingsSaveLogFailed(err string) string { return In(i18n.Locale()).SettingsSaveLogFailed(err) }
+
+// SettingsSaveLogFailed says "Failed to save log settings: {err}"
+// in the language of msgs.
+func (msgs Messages) SettingsSaveLogFailed(err string) string {
+	return Catalog.Format(msgs.locale, "settingsSaveLogFailed", map[string]any{"err": err})
+}
+
 // SettingsLogHint says "One plain-text file per launch (time / level / tag / message)."
 // in the language the app shows.
 func SettingsLogHint() string { return In(i18n.Locale()).SettingsLogHint() }
@@ -13324,6 +13354,26 @@ func AppSnippetPrefsCorrupt(err string) string { return In(i18n.Locale()).AppSni
 // in the language of msgs.
 func (msgs Messages) AppSnippetPrefsCorrupt(err string) string {
 	return Catalog.Format(msgs.locale, "appSnippetPrefsCorrupt", map[string]any{"err": err})
+}
+
+// AppLogPrefsReadFailed says "Failed to read log settings: {err}"
+// in the language the app shows.
+func AppLogPrefsReadFailed(err string) string { return In(i18n.Locale()).AppLogPrefsReadFailed(err) }
+
+// AppLogPrefsReadFailed says "Failed to read log settings: {err}"
+// in the language of msgs.
+func (msgs Messages) AppLogPrefsReadFailed(err string) string {
+	return Catalog.Format(msgs.locale, "appLogPrefsReadFailed", map[string]any{"err": err})
+}
+
+// AppLogPrefsCorrupt says "Log settings are corrupt; using defaults: {err}"
+// in the language the app shows.
+func AppLogPrefsCorrupt(err string) string { return In(i18n.Locale()).AppLogPrefsCorrupt(err) }
+
+// AppLogPrefsCorrupt says "Log settings are corrupt; using defaults: {err}"
+// in the language of msgs.
+func (msgs Messages) AppLogPrefsCorrupt(err string) string {
+	return Catalog.Format(msgs.locale, "appLogPrefsCorrupt", map[string]any{"err": err})
 }
 
 // AppErrSnippetKeyEmpty says "Snippet trigger key is required"

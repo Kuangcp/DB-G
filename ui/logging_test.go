@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
+	"db-g/locales"
 )
 
 func initTestLogs(t *testing.T) string {
@@ -105,5 +106,39 @@ func TestGuardViewRecoversPanic(t *testing.T) {
 	logs := readLogs(t, dir)
 	if !strings.Contains(logs, "boom") || !strings.Contains(logs, "stack") {
 		t.Fatalf("panic not logged with stack: %s", logs)
+	}
+}
+
+func TestSettingsDebugLogToggle(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.settings.LogPrefsPath = filepath.Join(t.TempDir(), "logging.json")
+	t.Cleanup(func() { app.SetDebugLogs(false) })
+	tt := openSettingsSection(t, a, locales.SettingsDebugTitle())
+	tt.Scroll(360, 300, 0, 900) // 健康检查在上方，滚到日志开关
+	tt.Frame()
+	if a.settings.LogPrefs.Debug || app.DebugEnabled() {
+		t.Fatal("debug logging must default to off")
+	}
+	if err := tt.Click(locales.SettingsDebugLogs()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.settings.LogPrefs.Debug || !app.DebugEnabled() {
+		t.Fatalf("toggle did not enable debug logging: %+v enabled=%v", a.settings.LogPrefs, app.DebugEnabled())
+	}
+	prefs, warn := app.LoadLogPrefs(a.settings.LogPrefsPath)
+	if warn != "" || !prefs.Debug {
+		t.Fatalf("prefs not persisted: %+v, %q", prefs, warn)
+	}
+	if err := tt.Click(locales.SettingsDebugLogs()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.settings.LogPrefs.Debug || app.DebugEnabled() {
+		t.Fatal("second toggle must disable debug logging")
+	}
+	prefs, warn = app.LoadLogPrefs(a.settings.LogPrefsPath)
+	if warn != "" || prefs.Debug {
+		t.Fatalf("disabled pref not persisted: %+v, %q", prefs, warn)
 	}
 }

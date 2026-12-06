@@ -27,6 +27,9 @@ type settingsState struct {
 	ExportPrefs      app.ExportPrefs
 	ExportPrefsPath  string
 
+	LogPrefs     app.LogPrefs // 调试日志开关（logging.json）
+	LogPrefsPath string
+
 	ThemePrefs    app.ThemePrefs
 	ThemePath     string
 	ThemeSaveSeq  atomic.Uint64

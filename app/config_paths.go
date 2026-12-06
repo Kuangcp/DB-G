@@ -50,6 +50,9 @@ func (p ConfigPaths) Theme() string { return filepath.Join(p.Dir, "theme.json") 
 // Locale 返回 locale.json。
 func (p ConfigPaths) Locale() string { return filepath.Join(p.Dir, "locale.json") }
 
+// Logs 返回 logging.json。
+func (p ConfigPaths) Logs() string { return filepath.Join(p.Dir, "logging.json") }
+
 // AI 返回 ai.json。
 func (p ConfigPaths) AI() string { return filepath.Join(p.Dir, "ai.json") }
 
