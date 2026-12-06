@@ -162,3 +162,23 @@ func TestSnippetSettingsDeleteNeedsConfirm(t *testing.T) {
 		t.Fatalf("persisted snippets = %+v", prefs.Items)
 	}
 }
+
+func TestSnippetRowsAlignPreviewColumn(t *testing.T) {
+	a, tt := openSnippetSettings(t)
+	a.settings.Snippets = app.SnippetPrefs{Items: []app.Snippet{
+		{Key: "sel", Body: "select 1"},
+		{Key: "ccount", Body: "select 2"},
+	}}
+	tt.Frame()
+	first, ok := tt.Find("select 1")
+	if !ok {
+		t.Fatalf("short row preview missing: %q", tt.Texts())
+	}
+	second, ok := tt.Find("select 2")
+	if !ok {
+		t.Fatalf("long row preview missing: %q", tt.Texts())
+	}
+	if first.X != second.X {
+		t.Fatalf("preview columns not aligned: %v vs %v", first.X, second.X)
+	}
+}

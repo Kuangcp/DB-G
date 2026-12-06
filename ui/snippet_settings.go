@@ -39,6 +39,7 @@ func (a *root) snippetSection(c *ui.Context) {
 		ui.Text(c, locales.SnippetsEmpty()).FontSize(12).TextColor(t.TextMuted)
 		return
 	}
+	keyWidth := snippetKeyWidth(c)
 	for i := range items {
 		it := items[i]
 		row := ui.ButtonBase(c).Label(it.Key).Padding(8, 6).Gap(10).
@@ -48,7 +49,8 @@ func (a *root) snippetSection(c *ui.Context) {
 			row.Background(t.SurfaceHover)
 		}
 		row.Children(func() {
-			ui.Text(c, it.Key).Font("monospace").FontSize(14).Bold()
+			ui.Text(c, it.Key).Font("monospace").FontSize(14).Bold().
+				SingleLine().Tooltip(it.Key).Width(keyWidth)
 			ui.Text(c, snippetPreview(it.Body)).FontSize(11).TextColor(t.TextMuted).
 				SingleLine().Tooltip(it.Body).Grow(1)
 		})
@@ -56,6 +58,21 @@ func (a *root) snippetSection(c *ui.Context) {
 			a.openSnippetEditor(i)
 		}
 	}
+}
+
+// snippetKeyColumns 是片段列表里触发词列的宽度（按等宽字符数预留），
+// 让各行内容预览对齐成表格。
+const snippetKeyColumns = 12
+
+// snippetKeyWidth 按当前字体量出 12 个等宽字符的宽度。
+func snippetKeyWidth(c *ui.Context) float32 {
+	w, _ := c.MeasureText(0, ui.Span{
+		Text:   strings.Repeat("M", snippetKeyColumns),
+		Font:   "monospace",
+		Size:   14,
+		Weight: 700,
+	})
+	return w
 }
 
 // snippetEditorModal 是片段的增改删弹窗；列点行或「添加片段」打开。
