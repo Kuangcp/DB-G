@@ -574,22 +574,9 @@ func objectKindColor(c *ui.Context, k engine.ObjectKind) ui.Color {
 	return t.TextMuted
 }
 
-// objectTooltip 是对象行的悬浮提示：类型、限定名与注释，供不打开对象就能
-// 看到参考信息。
+// objectTooltip 是对象行的悬浮提示：只显示对象注释，没有注释就不提示。
 func objectTooltip(o engine.DBObject) string {
-	parts := make([]string, 0, 3)
-	if d, ok := objectKindDefOf(o.Kind); ok && d.label != nil {
-		parts = append(parts, d.label())
-	}
-	name := o.Name
-	if o.Schema != "" {
-		name = o.Schema + "." + name
-	}
-	parts = append(parts, name)
-	if o.Comment != "" {
-		parts = append(parts, o.Comment)
-	}
-	return strings.Join(parts, " · ")
+	return o.Comment
 }
 
 // objectIsRelation 报告对象是否承载数据、可以打开数据视图标签。
@@ -707,7 +694,9 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 			selKey += "|" + obj.Signature
 		}
 		leaf := treeRowBase(c, obj.Name).PaddingStart(float32(4 + depth*folderIndent))
-		leaf.Tooltip(objectTooltip(obj))
+		if tip := objectTooltip(obj); tip != "" {
+			leaf.Tooltip(tip)
+		}
 		if a.tree.Selected == selKey {
 			leaf.Background(t.Accent.Alpha(0.12))
 		}

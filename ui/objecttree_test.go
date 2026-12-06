@@ -195,11 +195,10 @@ func TestObjectKindColorsDiffer(t *testing.T) {
 
 func TestObjectTooltip(t *testing.T) {
 	got := objectTooltip(engine.DBObject{Kind: engine.ObjectTable, Schema: "public", Name: "foo", Comment: "用户表"})
-	if want := "表 · public.foo · 用户表"; got != want {
+	if want := "用户表"; got != want {
 		t.Fatalf("tooltip = %q, want %q", got, want)
 	}
-	got = objectTooltip(engine.DBObject{Kind: engine.ObjectView, Name: "v"})
-	if want := "视图 · v"; got != want {
-		t.Fatalf("tooltip without comment = %q, want %q", got, want)
+	if got := objectTooltip(engine.DBObject{Kind: engine.ObjectView, Name: "v"}); got != "" {
+		t.Fatalf("tooltip without comment = %q, want empty", got)
 	}
 }
