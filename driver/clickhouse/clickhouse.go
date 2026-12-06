@@ -456,7 +456,7 @@ func (s *session) ObjectsPage(ctx context.Context, database string, kind engine.
 	var q string
 	var args []any
 	if kind == engine.ObjectDictionary {
-		q = `SELECT name FROM system.dictionaries`
+		q = `SELECT name, comment FROM system.dictionaries`
 		if database != "" {
 			q += ` WHERE database = ?`
 			args = append(args, database)
@@ -464,7 +464,7 @@ func (s *session) ObjectsPage(ctx context.Context, database string, kind engine.
 			q += ` WHERE database = currentDatabase()`
 		}
 	} else {
-		q = `SELECT name FROM system.tables WHERE is_temporary = 0 AND ` + clause
+		q = `SELECT name, comment FROM system.tables WHERE is_temporary = 0 AND ` + clause
 		if database != "" {
 			q += ` AND database = ?`
 			args = append(args, database)
@@ -487,11 +487,11 @@ func (s *session) ObjectsPage(ctx context.Context, database string, kind engine.
 	defer rows.Close()
 	var out []engine.DBObject
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var name, comment string
+		if err := rows.Scan(&name, &comment); err != nil {
 			return nil, err
 		}
-		out = append(out, engine.DBObject{Kind: kind, Name: name, Schema: database})
+		out = append(out, engine.DBObject{Kind: kind, Name: name, Schema: database, Comment: comment})
 	}
 	return out, rows.Err()
 }

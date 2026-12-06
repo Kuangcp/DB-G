@@ -59,6 +59,7 @@ type DBObject struct {
 	Schema    string // 多 schema 数据源的非默认 schema；空 = 默认/无 schema
 	Owner     string // 所属表（触发器、索引）；没有所属关系时为空
 	Signature string // 例程参数签名（PostgreSQL 重载函数/过程）；没有重载概念时为空
+	Comment   string // 对象注释/描述；数据源不支持或没有注释时为空
 }
 
 // ObjectType 声明某种数据源支持的一种对象类型及其能力。

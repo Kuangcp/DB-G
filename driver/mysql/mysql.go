@@ -412,22 +412,24 @@ func (s *session) schemaLocked(ctx context.Context, schema string) (string, erro
 	return name.String, nil
 }
 
+// mysqlObjectQuery 统一返回 name, comment 两列；comment 取表/例程/事件的注释，
+// 索引和触发器没有注释，返回空串。
 func mysqlObjectQuery(kind engine.ObjectKind) (string, error) {
 	switch kind {
 	case engine.ObjectTable:
-		return `SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE'`, nil
+		return `SELECT TABLE_NAME, COALESCE(TABLE_COMMENT, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE'`, nil
 	case engine.ObjectView:
-		return `SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'VIEW'`, nil
+		return `SELECT TABLE_NAME, COALESCE(TABLE_COMMENT, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'VIEW'`, nil
 	case engine.ObjectIndex:
-		return `SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? GROUP BY INDEX_NAME`, nil
+		return `SELECT INDEX_NAME, '' FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? GROUP BY INDEX_NAME`, nil
 	case engine.ObjectTrigger:
-		return `SELECT TRIGGER_NAME FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?`, nil
+		return `SELECT TRIGGER_NAME, '' FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?`, nil
 	case engine.ObjectFunction:
-		return `SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'FUNCTION'`, nil
+		return `SELECT ROUTINE_NAME, COALESCE(ROUTINE_COMMENT, '') FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'FUNCTION'`, nil
 	case engine.ObjectProcedure:
-		return `SELECT ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'PROCEDURE'`, nil
+		return `SELECT ROUTINE_NAME, COALESCE(ROUTINE_COMMENT, '') FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'PROCEDURE'`, nil
 	case engine.ObjectEvent:
-		return `SELECT EVENT_NAME FROM information_schema.EVENTS WHERE EVENT_SCHEMA = ?`, nil
+		return `SELECT EVENT_NAME, COALESCE(EVENT_COMMENT, '') FROM information_schema.EVENTS WHERE EVENT_SCHEMA = ?`, nil
 	default:
 		return "", fmt.Errorf("mysql: unknown object kind %d", kind)
 	}
@@ -543,11 +545,11 @@ func (s *session) ObjectsPage(ctx context.Context, schema string, kind engine.Ob
 	defer rows.Close()
 	var out []engine.DBObject
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var name, comment string
+		if err := rows.Scan(&name, &comment); err != nil {
 			return nil, err
 		}
-		out = append(out, engine.DBObject{Kind: kind, Name: name, Schema: schema})
+		out = append(out, engine.DBObject{Kind: kind, Name: name, Schema: schema, Comment: comment})
 	}
 	return out, rows.Err()
 }

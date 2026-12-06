@@ -173,3 +173,33 @@ func TestSidebarObjectSearch(t *testing.T) {
 		}
 	}
 }
+
+func TestObjectKindColorsDiffer(t *testing.T) {
+	var colors map[engine.ObjectKind]ui.Color
+	tt := ui.NewTester(func(c *ui.Context) {
+		colors = map[engine.ObjectKind]ui.Color{}
+		for _, d := range objectKindDefs {
+			colors[d.kind] = objectKindColor(c, d.kind)
+		}
+	}, 200, 200)
+	tt.Frame()
+	seen := map[ui.Color]engine.ObjectKind{}
+	for _, d := range objectKindDefs {
+		col := colors[d.kind]
+		if prev, ok := seen[col]; ok {
+			t.Fatalf("%v and %v share the same color", prev, d.kind)
+		}
+		seen[col] = d.kind
+	}
+}
+
+func TestObjectTooltip(t *testing.T) {
+	got := objectTooltip(engine.DBObject{Kind: engine.ObjectTable, Schema: "public", Name: "foo", Comment: "用户表"})
+	if want := "表 · public.foo · 用户表"; got != want {
+		t.Fatalf("tooltip = %q, want %q", got, want)
+	}
+	got = objectTooltip(engine.DBObject{Kind: engine.ObjectView, Name: "v"})
+	if want := "视图 · v"; got != want {
+		t.Fatalf("tooltip without comment = %q, want %q", got, want)
+	}
+}

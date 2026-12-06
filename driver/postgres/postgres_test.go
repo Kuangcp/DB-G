@@ -60,6 +60,22 @@ func TestPostgresIntegration(t *testing.T) {
 	if _, err := s.RunStatement(ctx, `INSERT INTO pg_smoke (id, name) VALUES (1, 'a')`); err != nil {
 		t.Fatalf("Insert: %v", err)
 	}
+	if _, err := s.RunStatement(ctx, `COMMENT ON TABLE pg_smoke IS 'smoke table'`); err != nil {
+		t.Fatalf("Comment: %v", err)
+	}
+	objs, err := s.(engine.SchemaObjectLister).ObjectsIn(ctx, "public", engine.ObjectTable)
+	if err != nil {
+		t.Fatalf("ObjectsIn: %v", err)
+	}
+	foundComment := false
+	for _, o := range objs {
+		if o.Name == "pg_smoke" && o.Comment == "smoke table" {
+			foundComment = true
+		}
+	}
+	if !foundComment {
+		t.Fatalf("table comment not loaded: %+v", objs)
+	}
 	cols, err := s.(engine.SchemaColumnLister).ColumnsIn(ctx, "", "pg_smoke")
 	if err != nil {
 		t.Fatal(err)

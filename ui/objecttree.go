@@ -545,6 +545,53 @@ func objectKindIcon(k engine.ObjectKind) *ui.SVG {
 	return nil
 }
 
+// objectKindColor 是对象树分组的图标颜色：不同类型用不同色相，靠主题色混合
+// 得到，亮色/深色主题下都能看清。
+func objectKindColor(c *ui.Context, k engine.ObjectKind) ui.Color {
+	t := c.Theme()
+	switch k {
+	case engine.ObjectTable:
+		return t.Accent
+	case engine.ObjectView:
+		return t.Success
+	case engine.ObjectMaterializedView:
+		return t.Success.Mix(t.Accent, 0.4)
+	case engine.ObjectFunction:
+		return t.Warning
+	case engine.ObjectProcedure:
+		return t.Warning.Mix(t.Danger, 0.45)
+	case engine.ObjectSequence:
+		return t.Accent.Mix(t.Success, 0.5)
+	case engine.ObjectIndex:
+		return t.Accent.Mix(t.TextMuted, 0.55)
+	case engine.ObjectTrigger:
+		return t.Danger
+	case engine.ObjectEvent:
+		return t.Danger.Mix(t.Warning, 0.5)
+	case engine.ObjectDictionary:
+		return t.Warning.Mix(t.Accent, 0.5)
+	}
+	return t.TextMuted
+}
+
+// objectTooltip 是对象行的悬浮提示：类型、限定名与注释，供不打开对象就能
+// 看到参考信息。
+func objectTooltip(o engine.DBObject) string {
+	parts := make([]string, 0, 3)
+	if d, ok := objectKindDefOf(o.Kind); ok && d.label != nil {
+		parts = append(parts, d.label())
+	}
+	name := o.Name
+	if o.Schema != "" {
+		name = o.Schema + "." + name
+	}
+	parts = append(parts, name)
+	if o.Comment != "" {
+		parts = append(parts, o.Comment)
+	}
+	return strings.Join(parts, " · ")
+}
+
 // objectIsRelation 报告对象是否承载数据、可以打开数据视图标签。
 func objectIsRelation(k engine.ObjectKind) bool {
 	return k == engine.ObjectTable || k == engine.ObjectView || k == engine.ObjectMaterializedView
@@ -615,7 +662,7 @@ func (a *root) kindGroups(c *ui.Context, p app.ConnProfile, schema string, depth
 		}
 		open := a.groupOpen(base+"|"+kindKey(g.kind), false)
 		kind := g.kind
-		treeGroupRow(c, label, open, depth, g.icon, c.Theme().TextMuted, nil)
+		treeGroupRow(c, label, open, depth, g.icon, objectKindColor(c, g.kind), nil)
 		if !*open {
 			continue
 		}
@@ -660,6 +707,7 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 			selKey += "|" + obj.Signature
 		}
 		leaf := treeRowBase(c, obj.Name).PaddingStart(float32(4 + depth*folderIndent))
+		leaf.Tooltip(objectTooltip(obj))
 		if a.tree.Selected == selKey {
 			leaf.Background(t.Accent.Alpha(0.12))
 		}

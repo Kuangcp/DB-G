@@ -377,39 +377,54 @@ func (s *session) schemaLocked(ctx context.Context, schema string) (string, erro
 	return name.String, nil
 }
 
-// pgObjectQuery 统一返回 name, owner, signature 三列；owner 只有触发器有（所属表），
-// signature 只有例程有（identity arguments，用于区分重载）。
+// pgObjectQuery 统一返回 name, owner, signature, comment 四列；owner 只有触发器有
+// （所属表），signature 只有例程有（identity arguments，用于区分重载），comment 取
+// 对象注释（pg_description），没有注释时为空。
 func pgObjectQuery(kind engine.ObjectKind) (string, error) {
 	switch kind {
 	case engine.ObjectTable:
-		return `SELECT table_name, '', '' FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE'`, nil
+		return `SELECT table_name, '', '',
+       COALESCE(obj_description(format('%I.%I', table_schema, table_name)::regclass, 'pg_class'), '')
+FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE'`, nil
 	case engine.ObjectView:
-		return `SELECT table_name, '', '' FROM information_schema.views WHERE table_schema = $1`, nil
+		return `SELECT table_name, '', '',
+       COALESCE(obj_description(format('%I.%I', table_schema, table_name)::regclass, 'pg_class'), '')
+FROM information_schema.views WHERE table_schema = $1`, nil
 	case engine.ObjectIndex:
-		return `SELECT indexname, '', '' FROM pg_indexes WHERE schemaname = $1`, nil
+		return `SELECT c.relname, '', '',
+       COALESCE(obj_description(c.oid, 'pg_class'), '')
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = $1 AND c.relkind = 'i'`, nil
 	case engine.ObjectTrigger:
-		return `SELECT t.tgname, c.relname, ''
+		return `SELECT t.tgname, c.relname, '',
+       COALESCE(obj_description(t.oid, 'pg_trigger'), '')
 FROM pg_trigger t
 JOIN pg_class c ON c.oid = t.tgrelid
 JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = $1 AND NOT t.tgisinternal`, nil
 	case engine.ObjectFunction:
-		return `SELECT p.proname, '', pg_get_function_identity_arguments(p.oid)
+		return `SELECT p.proname, '', pg_get_function_identity_arguments(p.oid),
+       COALESCE(obj_description(p.oid, 'pg_proc'), '')
 FROM pg_proc p
 JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = $1 AND p.prokind = 'f'`, nil
 	case engine.ObjectProcedure:
-		return `SELECT p.proname, '', pg_get_function_identity_arguments(p.oid)
+		return `SELECT p.proname, '', pg_get_function_identity_arguments(p.oid),
+       COALESCE(obj_description(p.oid, 'pg_proc'), '')
 FROM pg_proc p
 JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = $1 AND p.prokind = 'p'`, nil
 	case engine.ObjectSequence:
-		return `SELECT c.relname, '', ''
+		return `SELECT c.relname, '', '',
+       COALESCE(obj_description(c.oid, 'pg_class'), '')
 FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = $1 AND c.relkind = 'S'`, nil
 	case engine.ObjectMaterializedView:
-		return `SELECT matviewname, '', '' FROM pg_matviews WHERE schemaname = $1`, nil
+		return `SELECT matviewname, '', '',
+       COALESCE(obj_description(format('%I.%I', schemaname, matviewname)::regclass, 'pg_class'), '')
+FROM pg_matviews WHERE schemaname = $1`, nil
 	default:
 		return "", fmt.Errorf("postgres: unknown object kind %d", kind)
 	}
@@ -524,11 +539,11 @@ func (s *session) ObjectsPage(ctx context.Context, schema string, kind engine.Ob
 	defer rows.Close()
 	var out []engine.DBObject
 	for rows.Next() {
-		var name, owner, signature string
-		if err := rows.Scan(&name, &owner, &signature); err != nil {
+		var name, owner, signature, comment string
+		if err := rows.Scan(&name, &owner, &signature, &comment); err != nil {
 			return nil, err
 		}
-		out = append(out, engine.DBObject{Kind: kind, Name: name, Schema: schema, Owner: owner, Signature: signature})
+		out = append(out, engine.DBObject{Kind: kind, Name: name, Schema: schema, Owner: owner, Signature: signature, Comment: comment})
 	}
 	return out, rows.Err()
 }

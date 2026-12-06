@@ -26,7 +26,7 @@ func TestMetaSupportsTriggers(t *testing.T) {
 		t.Fatalf("trigger query = %q err=%v", q, err)
 	}
 	tableQ, err := pgObjectQuery(engine.ObjectTable)
-	if err != nil || !strings.Contains(tableQ, "SELECT table_name, '', ''") {
+	if err != nil || !strings.Contains(tableQ, "SELECT table_name, '', '',") {
 		t.Fatalf("table query must return name, owner, signature: %q err=%v", tableQ, err)
 	}
 }
