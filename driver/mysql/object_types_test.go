@@ -68,3 +68,21 @@ func TestMetaSupportsRoutines(t *testing.T) {
 		t.Fatalf("procedure query = %q err=%v", proc, err)
 	}
 }
+
+func TestIndexQueryKeepsOwnerTable(t *testing.T) {
+	q, err := mysqlObjectQuery(engine.ObjectIndex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(q, "TABLE_NAME") || !strings.Contains(q, "GROUP BY TABLE_NAME, INDEX_NAME") {
+		t.Fatalf("index query must keep the owner table: %q", q)
+	}
+	// 索引名只在表内唯一：没有所属表时宁可不给 DDL，也不能拼出别的表的索引。
+	err = func() error {
+		_, err := (&session{}).indexDDLLocked(t.Context(), "report", "PRIMARY", "")
+		return err
+	}()
+	if ue, ok := engine.AsUserError(err); !ok || ue.Code != engine.ErrDDLUnsupported {
+		t.Fatalf("empty owner must be unsupported, got %v", err)
+	}
+}

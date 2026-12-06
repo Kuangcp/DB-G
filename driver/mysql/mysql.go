@@ -421,7 +421,7 @@ func mysqlObjectQuery(kind engine.ObjectKind) (string, error) {
 	case engine.ObjectView:
 		return `SELECT TABLE_NAME, '', COALESCE(TABLE_COMMENT, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'VIEW'`, nil
 	case engine.ObjectIndex:
-		return `SELECT INDEX_NAME, MIN(TABLE_NAME), '' FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? GROUP BY INDEX_NAME`, nil
+		return `SELECT INDEX_NAME, TABLE_NAME, '' FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? GROUP BY TABLE_NAME, INDEX_NAME`, nil
 	case engine.ObjectTrigger:
 		return `SELECT TRIGGER_NAME, EVENT_OBJECT_TABLE, '' FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?`, nil
 	case engine.ObjectFunction:
@@ -473,7 +473,7 @@ func (s *session) ObjectCounts(ctx context.Context, schema string) (map[engine.O
 	rows.Close()
 	var indexes int
 	if err := s.db.QueryRowContext(ctx,
-		`SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ?`, schema).Scan(&indexes); err != nil {
+		`SELECT COUNT(DISTINCT TABLE_NAME, INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ?`, schema).Scan(&indexes); err != nil {
 		return nil, err
 	}
 	out[engine.ObjectIndex] = indexes
@@ -795,14 +795,14 @@ func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine
 // indexDDLLocked 从 information_schema.STATISTICS 重建 CREATE INDEX；
 // 索引名在同一库里可能重名，owner（表名）能定位到具体表。
 func (s *session) indexDDLLocked(ctx context.Context, schema, name, owner string) (string, error) {
+	if owner == "" {
+		// 索引名只在表内唯一；没有所属表就无法确定要展示哪张表的索引。
+		return "", engine.NewUserError(engine.ErrDDLUnsupported, "")
+	}
 	q := `SELECT TABLE_NAME, NON_UNIQUE, INDEX_TYPE, COLUMN_NAME, SUB_PART
 	      FROM information_schema.STATISTICS
-	      WHERE TABLE_SCHEMA = ? AND INDEX_NAME = ?`
-	args := []any{schema, name}
-	if owner != "" {
-		q += ` AND TABLE_NAME = ?`
-		args = append(args, owner)
-	}
+	      WHERE TABLE_SCHEMA = ? AND INDEX_NAME = ? AND TABLE_NAME = ?`
+	args := []any{schema, name, owner}
 	q += ` ORDER BY TABLE_NAME, SEQ_IN_INDEX`
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {

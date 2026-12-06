@@ -28,7 +28,11 @@ type MetaCachePayload struct {
 // MetaFingerprint 是连接档案的缓存身份：指向同一个库的档案才共享缓存。
 // 不含密码、名称与展示顺序。
 func MetaFingerprint(p ConnProfile) string {
+	// 缓存结构版本：对象枚举的字段增删（如索引的所属表）会让旧快照失真，
+	// 改这个值即可让所有连接下次启动重新拉取。
+	const cacheVersion = "v2"
 	return strings.Join([]string{
+		cacheVersion,
 		p.Kind, p.Path, p.Host, strconv.Itoa(p.Port), p.User,
 		p.Database, p.Protocol, p.Params,
 	}, "\x00")
