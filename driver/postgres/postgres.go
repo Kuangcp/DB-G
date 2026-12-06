@@ -30,7 +30,7 @@ func init() {
 var pgObjectTypes = []engine.ObjectType{
 	{Kind: engine.ObjectTable, DDL: true},
 	{Kind: engine.ObjectView, DDL: true},
-	{Kind: engine.ObjectIndex},
+	{Kind: engine.ObjectIndex, DDL: true},
 	{Kind: engine.ObjectTrigger, DDL: true},
 	{Kind: engine.ObjectFunction, DDL: true},
 	{Kind: engine.ObjectProcedure, DDL: true},
@@ -391,10 +391,12 @@ FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TA
        COALESCE(obj_description(format('%I.%I', table_schema, table_name)::regclass, 'pg_class'), '')
 FROM information_schema.views WHERE table_schema = $1`, nil
 	case engine.ObjectIndex:
-		return `SELECT c.relname, '', '',
+		return `SELECT c.relname, t.relname, '',
        COALESCE(obj_description(c.oid, 'pg_class'), '')
 FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_index i ON i.indexrelid = c.oid
+JOIN pg_class t ON t.oid = i.indrelid
 WHERE n.nspname = $1 AND c.relkind = 'i'`, nil
 	case engine.ObjectTrigger:
 		return `SELECT t.tgname, c.relname, '',
@@ -619,6 +621,18 @@ func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine
 		return "", err
 	}
 	kind, name := obj.Kind, obj.Name
+	if kind == engine.ObjectIndex {
+		var def string
+		if err := s.db.QueryRowContext(ctx,
+			`SELECT indexdef FROM pg_indexes WHERE schemaname = $1 AND indexname = $2`,
+			schema, name).Scan(&def); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return "", engine.NewUserError(engine.ErrDDLNotFound, name)
+			}
+			return "", err
+		}
+		return strings.TrimRight(def, "; \t\n") + ";", nil
+	}
 	if kind == engine.ObjectTrigger {
 		args := []any{schema, name}
 		q := `SELECT pg_get_triggerdef(t.oid)

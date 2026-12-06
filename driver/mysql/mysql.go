@@ -25,7 +25,7 @@ func init() {
 var mysqlObjectTypes = []engine.ObjectType{
 	{Kind: engine.ObjectTable, DDL: true},
 	{Kind: engine.ObjectView, DDL: true},
-	{Kind: engine.ObjectIndex},
+	{Kind: engine.ObjectIndex, DDL: true},
 	{Kind: engine.ObjectTrigger, DDL: true},
 	{Kind: engine.ObjectFunction, DDL: true},
 	{Kind: engine.ObjectProcedure, DDL: true},
@@ -36,7 +36,7 @@ var mysqlObjectTypes = []engine.ObjectType{
 var tidbObjectTypes = []engine.ObjectType{
 	{Kind: engine.ObjectTable, DDL: true},
 	{Kind: engine.ObjectView, DDL: true},
-	{Kind: engine.ObjectIndex},
+	{Kind: engine.ObjectIndex, DDL: true},
 }
 
 // mysqlDriverMeta 构造 MySQL 协议族的元数据；MariaDB / TiDB 复用同一会话实现，
@@ -412,24 +412,24 @@ func (s *session) schemaLocked(ctx context.Context, schema string) (string, erro
 	return name.String, nil
 }
 
-// mysqlObjectQuery 统一返回 name, comment 两列；comment 取表/例程/事件的注释，
-// 索引和触发器没有注释，返回空串。
+// mysqlObjectQuery 统一返回 name, owner, comment 三列；owner 只有索引/触发器有
+// （所属表），comment 取表/例程/事件的注释，没有注释时为空。
 func mysqlObjectQuery(kind engine.ObjectKind) (string, error) {
 	switch kind {
 	case engine.ObjectTable:
-		return `SELECT TABLE_NAME, COALESCE(TABLE_COMMENT, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE'`, nil
+		return `SELECT TABLE_NAME, '', COALESCE(TABLE_COMMENT, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE'`, nil
 	case engine.ObjectView:
-		return `SELECT TABLE_NAME, COALESCE(TABLE_COMMENT, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'VIEW'`, nil
+		return `SELECT TABLE_NAME, '', COALESCE(TABLE_COMMENT, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'VIEW'`, nil
 	case engine.ObjectIndex:
-		return `SELECT INDEX_NAME, '' FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? GROUP BY INDEX_NAME`, nil
+		return `SELECT INDEX_NAME, MIN(TABLE_NAME), '' FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? GROUP BY INDEX_NAME`, nil
 	case engine.ObjectTrigger:
-		return `SELECT TRIGGER_NAME, '' FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?`, nil
+		return `SELECT TRIGGER_NAME, EVENT_OBJECT_TABLE, '' FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ?`, nil
 	case engine.ObjectFunction:
-		return `SELECT ROUTINE_NAME, COALESCE(ROUTINE_COMMENT, '') FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'FUNCTION'`, nil
+		return `SELECT ROUTINE_NAME, '', COALESCE(ROUTINE_COMMENT, '') FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'FUNCTION'`, nil
 	case engine.ObjectProcedure:
-		return `SELECT ROUTINE_NAME, COALESCE(ROUTINE_COMMENT, '') FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'PROCEDURE'`, nil
+		return `SELECT ROUTINE_NAME, '', COALESCE(ROUTINE_COMMENT, '') FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ? AND ROUTINE_TYPE = 'PROCEDURE'`, nil
 	case engine.ObjectEvent:
-		return `SELECT EVENT_NAME, COALESCE(EVENT_COMMENT, '') FROM information_schema.EVENTS WHERE EVENT_SCHEMA = ?`, nil
+		return `SELECT EVENT_NAME, '', COALESCE(EVENT_COMMENT, '') FROM information_schema.EVENTS WHERE EVENT_SCHEMA = ?`, nil
 	default:
 		return "", fmt.Errorf("mysql: unknown object kind %d", kind)
 	}
@@ -545,11 +545,11 @@ func (s *session) ObjectsPage(ctx context.Context, schema string, kind engine.Ob
 	defer rows.Close()
 	var out []engine.DBObject
 	for rows.Next() {
-		var name, comment string
-		if err := rows.Scan(&name, &comment); err != nil {
+		var name, owner, comment string
+		if err := rows.Scan(&name, &owner, &comment); err != nil {
 			return nil, err
 		}
-		out = append(out, engine.DBObject{Kind: kind, Name: name, Schema: schema, Comment: comment})
+		out = append(out, engine.DBObject{Kind: kind, Name: name, Schema: schema, Owner: owner, Comment: comment})
 	}
 	return out, rows.Err()
 }
@@ -728,6 +728,9 @@ func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine
 		return "", err
 	}
 	name := obj.Name
+	if obj.Kind == engine.ObjectIndex {
+		return s.indexDDLLocked(ctx, schema, name, obj.Owner)
+	}
 	quoted := quoteIdent(schema) + "." + quoteIdent(name)
 	var q string
 	switch obj.Kind {
@@ -787,6 +790,74 @@ func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine
 		return string(t), nil
 	}
 	return "", engine.NewUserError(engine.ErrDDLNotFound, name)
+}
+
+// indexDDLLocked 从 information_schema.STATISTICS 重建 CREATE INDEX；
+// 索引名在同一库里可能重名，owner（表名）能定位到具体表。
+func (s *session) indexDDLLocked(ctx context.Context, schema, name, owner string) (string, error) {
+	q := `SELECT TABLE_NAME, NON_UNIQUE, INDEX_TYPE, COLUMN_NAME, SUB_PART
+	      FROM information_schema.STATISTICS
+	      WHERE TABLE_SCHEMA = ? AND INDEX_NAME = ?`
+	args := []any{schema, name}
+	if owner != "" {
+		q += ` AND TABLE_NAME = ?`
+		args = append(args, owner)
+	}
+	q += ` ORDER BY TABLE_NAME, SEQ_IN_INDEX`
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var (
+		table  string
+		unique bool
+		typ    string
+		cols   []string
+	)
+	for rows.Next() {
+		var (
+			col    string
+			nonUni int
+			idxTyp string
+			sub    sql.NullInt64
+		)
+		if err := rows.Scan(&table, &nonUni, &idxTyp, &col, &sub); err != nil {
+			return "", err
+		}
+		unique = nonUni == 0
+		typ = idxTyp
+		if sub.Valid {
+			col += fmt.Sprintf("(%d)", sub.Int64)
+		}
+		cols = append(cols, quoteIdent(col))
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	if table == "" {
+		return "", engine.NewUserError(engine.ErrDDLNotFound, name)
+	}
+	qualified := quoteIdent(schema) + "." + quoteIdent(table)
+	if strings.EqualFold(name, "PRIMARY") {
+		return fmt.Sprintf("ALTER TABLE %s ADD PRIMARY KEY (%s);", qualified, strings.Join(cols, ", ")), nil
+	}
+	var b strings.Builder
+	b.WriteString("CREATE ")
+	switch {
+	case strings.EqualFold(typ, "FULLTEXT"):
+		b.WriteString("FULLTEXT ")
+	case strings.EqualFold(typ, "SPATIAL"):
+		b.WriteString("SPATIAL ")
+	case unique:
+		b.WriteString("UNIQUE ")
+	}
+	fmt.Fprintf(&b, "INDEX %s ON %s (%s)", quoteIdent(name), qualified, strings.Join(cols, ", "))
+	if strings.EqualFold(typ, "BTREE") || strings.EqualFold(typ, "HASH") {
+		b.WriteString(" USING " + strings.ToUpper(typ))
+	}
+	b.WriteString(";")
+	return b.String(), nil
 }
 
 // txWrap 把 database/sql 事务包成 engine.Tx。

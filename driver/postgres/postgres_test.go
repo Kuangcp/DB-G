@@ -76,6 +76,53 @@ func TestPostgresIntegration(t *testing.T) {
 	if !foundComment {
 		t.Fatalf("table comment not loaded: %+v", objs)
 	}
+	if _, err := s.RunStatement(ctx, `CREATE INDEX IF NOT EXISTS pg_smoke_name_idx ON pg_smoke (name)`); err != nil {
+		t.Fatalf("CreateIndex: %v", err)
+	}
+	indexes, err := s.(engine.SchemaObjectLister).ObjectsIn(ctx, "public", engine.ObjectIndex)
+	if err != nil {
+		t.Fatalf("indexes: %v", err)
+	}
+	foundIndex := false
+	for _, o := range indexes {
+		if o.Name == "pg_smoke_name_idx" {
+			foundIndex = o.Owner == "pg_smoke"
+		}
+	}
+	if !foundIndex {
+		t.Fatalf("index owner not loaded: %+v", indexes)
+	}
+	indexDDL, err := s.(engine.SchemaObjectDDLer).ObjectDDLIn(ctx, "public", engine.DBObject{Kind: engine.ObjectIndex, Name: "pg_smoke_name_idx"})
+	if err != nil {
+		t.Fatalf("index DDL: %v", err)
+	}
+	if !strings.Contains(indexDDL, "CREATE INDEX") || !strings.Contains(indexDDL, "pg_smoke_name_idx") {
+		t.Fatalf("index DDL = %q", indexDDL)
+	}
+	// 视图上的 INSTEAD OF 触发器：对象树按视图展开时靠 Owner 关联。
+	for _, q := range []string{
+		`CREATE OR REPLACE VIEW pg_smoke_view AS SELECT id, name FROM pg_smoke`,
+		`CREATE OR REPLACE FUNCTION pg_smoke_view_trg() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$`,
+		`DROP TRIGGER IF EXISTS pg_smoke_view_ins ON pg_smoke_view`,
+		`CREATE TRIGGER pg_smoke_view_ins INSTEAD OF INSERT ON pg_smoke_view FOR EACH ROW EXECUTE FUNCTION pg_smoke_view_trg()`,
+	} {
+		if _, err := s.RunStatement(ctx, q); err != nil {
+			t.Fatalf("view trigger setup: %v", err)
+		}
+	}
+	triggers, err := s.(engine.SchemaObjectLister).ObjectsIn(ctx, "public", engine.ObjectTrigger)
+	if err != nil {
+		t.Fatalf("triggers: %v", err)
+	}
+	foundViewTrigger := false
+	for _, o := range triggers {
+		if o.Name == "pg_smoke_view_ins" && o.Owner == "pg_smoke_view" {
+			foundViewTrigger = true
+		}
+	}
+	if !foundViewTrigger {
+		t.Fatalf("view trigger owner not loaded: %+v", triggers)
+	}
 	cols, err := s.(engine.SchemaColumnLister).ColumnsIn(ctx, "", "pg_smoke")
 	if err != nil {
 		t.Fatal(err)

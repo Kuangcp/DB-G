@@ -7784,6 +7784,26 @@ func (msgs Messages) ViewerIndexPredicate() string {
 	return Catalog.Format(msgs.locale, "viewerIndexPredicate", nil)
 }
 
+// ViewerForeignKeysTitle says "Foreign Keys"
+// in the language the app shows.
+func ViewerForeignKeysTitle() string { return In(i18n.Locale()).ViewerForeignKeysTitle() }
+
+// ViewerForeignKeysTitle says "Foreign Keys"
+// in the language of msgs.
+func (msgs Messages) ViewerForeignKeysTitle() string {
+	return Catalog.Format(msgs.locale, "viewerForeignKeysTitle", nil)
+}
+
+// ViewerTriggersTitle says "Triggers"
+// in the language the app shows.
+func ViewerTriggersTitle() string { return In(i18n.Locale()).ViewerTriggersTitle() }
+
+// ViewerTriggersTitle says "Triggers"
+// in the language of msgs.
+func (msgs Messages) ViewerTriggersTitle() string {
+	return Catalog.Format(msgs.locale, "viewerTriggersTitle", nil)
+}
+
 // TreeShownFirst says "Showing the first {shown, number, ::group-off} of {total, number, ::group-off}"
 // in the language the app shows.
 func TreeShownFirst(shown int, total int) string {

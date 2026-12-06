@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -200,5 +201,128 @@ func TestObjectTooltip(t *testing.T) {
 	}
 	if got := objectTooltip(engine.DBObject{Kind: engine.ObjectView, Name: "v"}); got != "" {
 		t.Fatalf("tooltip without comment = %q, want empty", got)
+	}
+}
+
+// tableDetailFakeSession 提供表展开所需的字段/索引/外键/触发器元数据。
+type tableDetailFakeSession struct {
+	view bool
+}
+
+func (f tableDetailFakeSession) Open(context.Context) error { return nil }
+func (f tableDetailFakeSession) Close() error               { return nil }
+func (f tableDetailFakeSession) Cancel() bool               { return false }
+func (f tableDetailFakeSession) Caps() engine.Capabilities {
+	return engine.CapObjects | engine.CapColumns | engine.CapIndexes | engine.CapForeignKeys | engine.CapObjectDDL
+}
+func (f tableDetailFakeSession) RunStatement(context.Context, string) (*engine.QueryResult, error) {
+	return &engine.QueryResult{}, nil
+}
+func (f tableDetailFakeSession) ObjectsIn(_ context.Context, _ string, kind engine.ObjectKind) ([]engine.DBObject, error) {
+	owner := "users"
+	if f.view {
+		owner = "v_users"
+	}
+	switch kind {
+	case engine.ObjectTable:
+		return []engine.DBObject{{Kind: engine.ObjectTable, Name: "users"}}, nil
+	case engine.ObjectView:
+		return []engine.DBObject{{Kind: engine.ObjectView, Name: "v_users"}}, nil
+	case engine.ObjectTrigger:
+		return []engine.DBObject{{Kind: engine.ObjectTrigger, Name: "trg_" + owner, Owner: owner}}, nil
+	}
+	return nil, nil
+}
+func (f tableDetailFakeSession) ColumnsIn(context.Context, string, string) ([]engine.Column, error) {
+	return []engine.Column{
+		{Name: "id", Type: "integer", PrimaryKey: true},
+		{Name: "name", Type: "text", Nullable: true, Comment: "用户名"},
+	}, nil
+}
+func (f tableDetailFakeSession) IndexesIn(context.Context, string, string) ([]engine.Index, error) {
+	return []engine.Index{{Name: "idx_users_name", Columns: []string{"name"}, Unique: true, Type: "btree"}}, nil
+}
+func (f tableDetailFakeSession) ForeignKeys(context.Context, string, string) ([]engine.ForeignKey, error) {
+	return []engine.ForeignKey{{Column: "group_id", RefSchema: "public", RefTable: "groups", RefColumn: "id"}}, nil
+}
+func (f tableDetailFakeSession) ObjectDDLIn(_ context.Context, _ string, o engine.DBObject) (string, error) {
+	return "CREATE INDEX " + o.Name + " ON users (name);", nil
+}
+
+func TestObjectTableExpandsDetails(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "lib", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	a.testSetSession(stored.ID, tableDetailFakeSession{})
+	a.tree.Expand[stored.ID] = true
+	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTable), true)
+	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt.Frame()
+	if !tt.HasText("users") {
+		t.Fatalf("table row missing: %q", tt.Texts())
+	}
+	if err := tt.Click("展开 users"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	for _, label := range []string{"字段 (2)", "索引 (1)", "外键 (1)", "触发器 (1)"} {
+		if !tt.HasText(label) {
+			t.Fatalf("table group %q missing: %q", label, tt.Texts())
+		}
+	}
+	if err := tt.Click("展开 字段 (2)"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("id") || !tt.HasText("name") || !tt.HasText("integer") {
+		t.Fatalf("column rows missing: %q", tt.Texts())
+	}
+	if err := tt.Click("展开 索引 (1)"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("idx_users_name") || !tt.HasText("UNIQUE") {
+		t.Fatalf("index row missing: %q", tt.Texts())
+	}
+	if err := tt.RightClick("idx_users_name"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.ChooseMenuItem("查看 DDL"); err != nil {
+		t.Fatalf("index DDL menu: %v (%v)", err, tt.Menu())
+	}
+	tt.Frame()
+	if !a.modal.DDLOpen || !strings.Contains(a.modal.DDLText, "CREATE INDEX idx_users_name") {
+		t.Fatalf("index DDL not opened: open=%v text=%q", a.modal.DDLOpen, a.modal.DDLText)
+	}
+}
+
+func TestObjectViewExpandsColumnsAndTriggers(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "lib", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	a.testSetSession(stored.ID, tableDetailFakeSession{view: true})
+	a.tree.Expand[stored.ID] = true
+	a.tree.Data[stored.ID] = map[engine.ObjectKind][]engine.DBObject{
+		engine.ObjectView: {{Kind: engine.ObjectView, Name: "v_users"}},
+	}
+	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectView), true)
+	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt.Frame()
+	if err := tt.Click("展开 v_users"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("字段 (2)") || !tt.HasText("触发器 (1)") {
+		t.Fatalf("view groups missing: %q", tt.Texts())
+	}
+	if tt.HasText("索引 (0)") || tt.HasText("外键 (0)") {
+		t.Fatalf("view must not show index/foreign-key groups: %q", tt.Texts())
 	}
 }

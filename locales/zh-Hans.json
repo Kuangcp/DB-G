@@ -777,6 +777,8 @@
   "viewerIndexPrimary": "主键",
   "viewerIndexType": "类型",
   "viewerIndexPredicate": "条件",
+  "viewerForeignKeysTitle": "外键",
+  "viewerTriggersTitle": "触发器",
   "treeShownFirst": "已显示前 {shown, number, ::group-off} 个，共 {total, number, ::group-off} 个",
   "treeLoadMore": "继续加载（已 {loaded, number, ::group-off} / 共 {total, number, ::group-off}）",
   "treePreviewConsole": "预览 {name}",

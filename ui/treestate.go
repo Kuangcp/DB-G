@@ -10,6 +10,7 @@ type treeState struct {
 	Expand           map[string]bool
 	Open             map[string]*bool
 	Data             map[string]map[engine.ObjectKind][]engine.DBObject
+	TableDetails     map[string]*tableDetail // 表/视图展开后的字段/索引/外键/触发器
 	Counts           map[string]map[engine.ObjectKind]int
 	Loading          map[string]bool
 	PageStarted      map[string]bool

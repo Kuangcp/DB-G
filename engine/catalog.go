@@ -32,6 +32,14 @@ func IndexesOf(ctx context.Context, sess Session, schema, table string) ([]Index
 	return nil, ErrUnsupported
 }
 
+// ForeignKeysOf 列出表的外键：优先 schema 感知实现。
+func ForeignKeysOf(ctx context.Context, sess Session, schema, table string) ([]ForeignKey, error) {
+	if f, ok := sess.(ForeignKeyer); ok {
+		return f.ForeignKeys(ctx, schema, table)
+	}
+	return nil, ErrUnsupported
+}
+
 // ObjectDDLOf 取对象 DDL：优先 schema 感知实现。
 func ObjectDDLOf(ctx context.Context, sess Session, schema string, obj DBObject) (string, error) {
 	if l, ok := sess.(SchemaObjectDDLer); ok {

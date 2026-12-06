@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -131,6 +132,7 @@ func (a *root) reloadTree() {
 	a.ai.DDL = nil
 	a.ai.Relations = nil
 	a.tree.Data = nil
+	a.tree.TableDetails = nil
 	a.tree.Counts = nil
 	a.tree.Loading = nil
 	a.tree.PageStarted = nil
@@ -579,6 +581,292 @@ func objectTooltip(o engine.DBObject) string {
 	return o.Comment
 }
 
+// tableDetailGroup 是表/视图展开后的四个子分组。
+type tableDetailGroup uint8
+
+const (
+	tableGroupColumns tableDetailGroup = iota
+	tableGroupIndexes
+	tableGroupForeignKeys
+	tableGroupTriggers
+)
+
+// tableDetail 是表/视图展开后的元数据缓存；四个分组一次取回。
+type tableDetail struct {
+	loading bool
+	errs    map[tableDetailGroup]string
+	cols    []engine.Column
+	idx     []engine.Index
+	fks     []engine.ForeignKey
+	trigs   []engine.DBObject
+}
+
+func tableDetailKey(base string, o engine.DBObject) string {
+	return base + "|table|" + kindKey(o.Kind) + "|" + o.Name
+}
+
+// tableTriggersSupported 报告数据源是否声明了触发器对象类型。
+func tableTriggersSupported(kind string) bool {
+	meta, ok := engine.Meta(kind)
+	if !ok {
+		return false
+	}
+	for _, ot := range meta.ObjectTypes {
+		if ot.Kind == engine.ObjectTrigger {
+			return true
+		}
+	}
+	return false
+}
+
+// tableGroupSpec 描述表下的一个子分组：标题、图标与颜色。
+type tableGroupSpec struct {
+	group tableDetailGroup
+	label func() string
+	icon  *ui.SVG
+	color ui.Color
+}
+
+func (a *root) tableGroupSpecs(c *ui.Context, p app.ConnProfile, o engine.DBObject, caps engine.Capabilities) []tableGroupSpec {
+	t := c.Theme()
+	out := make([]tableGroupSpec, 0, 4)
+	if caps.Has(engine.CapColumns) {
+		out = append(out, tableGroupSpec{tableGroupColumns, locales.ViewerFieldsTitle, iconHash, t.Accent})
+	}
+	if o.Kind != engine.ObjectView {
+		if caps.Has(engine.CapIndexes) {
+			out = append(out, tableGroupSpec{tableGroupIndexes, locales.ViewerIndexesTitle, iconIndex, objectKindColor(c, engine.ObjectIndex)})
+		}
+		if o.Kind == engine.ObjectTable && caps.Has(engine.CapForeignKeys) {
+			out = append(out, tableGroupSpec{tableGroupForeignKeys, locales.ViewerForeignKeysTitle, iconPlan, t.Warning})
+		}
+	}
+	if (o.Kind == engine.ObjectTable || o.Kind == engine.ObjectView) && tableTriggersSupported(p.Kind) {
+		out = append(out, tableGroupSpec{tableGroupTriggers, locales.ViewerTriggersTitle, iconTrigger, t.Danger})
+	}
+	return out
+}
+
+func tableGroupCount(d *tableDetail, group tableDetailGroup) int {
+	switch group {
+	case tableGroupColumns:
+		return len(d.cols)
+	case tableGroupIndexes:
+		return len(d.idx)
+	case tableGroupForeignKeys:
+		return len(d.fks)
+	case tableGroupTriggers:
+		return len(d.trigs)
+	}
+	return 0
+}
+
+// ensureTableDetail 在表/视图第一次展开时取回字段/索引/外键/触发器；之后走缓存。
+func (a *root) ensureTableDetail(p app.ConnProfile, schema string, o engine.DBObject) *tableDetail {
+	base := objectTreeKey(p.ID, schema)
+	key := tableDetailKey(base, o)
+	if d, ok := a.tree.TableDetails[key]; ok {
+		return d
+	}
+	sess := a.sessionFor(p.ID)
+	if sess == nil {
+		return nil
+	}
+	if a.tree.TableDetails == nil {
+		a.tree.TableDetails = map[string]*tableDetail{}
+	}
+	d := &tableDetail{loading: true, errs: map[tableDetailGroup]string{}}
+	a.tree.TableDetails[key] = d
+	gen := a.tree.Gen
+	caps := sess.Caps()
+	triggers := (o.Kind == engine.ObjectTable || o.Kind == engine.ObjectView) && tableTriggersSupported(p.Kind)
+	var (
+		cols  []engine.Column
+		idx   []engine.Index
+		fks   []engine.ForeignKey
+		trigs []engine.DBObject
+		errs  = map[tableDetailGroup]string{}
+	)
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if caps.Has(engine.CapColumns) {
+			got, err := engine.ColumnsOf(ctx, sess, schema, o.Name)
+			if err != nil && !errors.Is(err, engine.ErrUnsupported) {
+				errs[tableGroupColumns] = app.ErrorText(err)
+			}
+			cols = got
+		}
+		if o.Kind != engine.ObjectView && caps.Has(engine.CapIndexes) {
+			got, err := engine.IndexesOf(ctx, sess, schema, o.Name)
+			if err != nil && !errors.Is(err, engine.ErrUnsupported) {
+				errs[tableGroupIndexes] = app.ErrorText(err)
+			}
+			idx = got
+		}
+		if o.Kind == engine.ObjectTable && caps.Has(engine.CapForeignKeys) {
+			got, err := engine.ForeignKeysOf(ctx, sess, schema, o.Name)
+			if err != nil && !errors.Is(err, engine.ErrUnsupported) {
+				errs[tableGroupForeignKeys] = app.ErrorText(err)
+			}
+			fks = got
+		}
+		if triggers {
+			all, err := engine.ObjectsOf(ctx, sess, schema, engine.ObjectTrigger)
+			if err != nil && !errors.Is(err, engine.ErrUnsupported) {
+				errs[tableGroupTriggers] = app.ErrorText(err)
+			}
+			for _, tr := range all {
+				if tr.Owner == o.Name {
+					trigs = append(trigs, tr)
+				}
+			}
+		}
+	}, func() {
+		if gen != a.tree.Gen {
+			return
+		}
+		d.loading, d.errs = false, errs
+		d.cols, d.idx, d.fks, d.trigs = cols, idx, fks, trigs
+	})
+	return d
+}
+
+// tableGroups 渲染表/视图下的字段/索引/外键/触发器四个子分组。
+func (a *root) tableGroups(c *ui.Context, p app.ConnProfile, schema, base string, o engine.DBObject, depth int) {
+	sess := a.sessionFor(p.ID)
+	if sess == nil {
+		return
+	}
+	d := a.ensureTableDetail(p, schema, o)
+	if d == nil {
+		return
+	}
+	for _, g := range a.tableGroupSpecs(c, p, o, sess.Caps()) {
+		key := tableDetailKey(base, o) + "|" + strconv.Itoa(int(g.group))
+		open := a.groupOpenPtr(key, false)
+		label := g.label()
+		if d.loading {
+			label += " (…)"
+		} else {
+			label += fmt.Sprintf(" (%d)", tableGroupCount(d, g.group))
+		}
+		treeGroupRow(c, label, open, depth, g.icon, g.color, nil)
+		if !*open {
+			continue
+		}
+		switch {
+		case d.loading:
+			treeInfoRow(c, locales.ViewerLoading(), depth+1, c.Theme().TextMuted)
+		case d.errs[g.group] != "":
+			treeInfoRow(c, d.errs[g.group], depth+1, c.Theme().Danger)
+		default:
+			a.tableGroupLeaves(c, p, schema, o, g.group, d, depth+1)
+		}
+	}
+}
+
+// tableGroupLeaves 渲染子分组正文；索引/触发器双击或 Ctrl+点击打开 DDL。
+func (a *root) tableGroupLeaves(c *ui.Context, p app.ConnProfile, schema string, o engine.DBObject, group tableDetailGroup, d *tableDetail, depth int) {
+	t := c.Theme()
+	pad := float32(4 + depth*folderIndent)
+	ddlRow := func(row ui.Element, obj engine.DBObject, ddl bool) {
+		if !ddl {
+			return
+		}
+		if row.Clicked() && row.ClickModifiers()&ui.Ctrl != 0 && !row.DoubleClicked() {
+			a.showDDL(p, obj)
+		}
+		if row.DoubleClicked() {
+			a.showDDL(p, obj)
+		}
+		row.ContextMenu(func(m *ui.Menu) {
+			if m.Item(locales.TreeViewDDL()).Chosen() {
+				a.showDDL(p, obj)
+			}
+			if m.Item(locales.TreeInsertName()).Chosen() {
+				a.code.Insert(obj.Name)
+			}
+		})
+	}
+	switch group {
+	case tableGroupColumns:
+		for _, col := range d.cols {
+			row := treeRowBase(c, col.Name).PaddingStart(pad)
+			row.Children(func() {
+				ui.Icon(c, iconHash).FontSize(13).TextColor(t.Accent)
+				ui.Text(c, col.Name).SingleLine()
+				ui.Spacer(c)
+				if col.Type != "" {
+					ui.Text(c, col.Type).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				}
+				if col.PrimaryKey {
+					ui.Text(c, "PK").FontSize(10.5).TextColor(t.Warning)
+				}
+				if !col.Nullable {
+					ui.Text(c, "NOT NULL").FontSize(10.5).TextColor(t.TextMuted)
+				}
+			})
+			if col.Comment != "" {
+				row.Tooltip(col.Comment)
+			}
+		}
+	case tableGroupIndexes:
+		ddl := objectKindSupportsDDL(p.Kind, engine.ObjectIndex)
+		for _, ix := range d.idx {
+			ix := ix
+			row := treeRowBase(c, ix.Name).PaddingStart(pad)
+			row.Children(func() {
+				ui.Icon(c, iconIndex).FontSize(13).TextColor(objectKindColor(c, engine.ObjectIndex))
+				ui.Text(c, ix.Name).SingleLine()
+				ui.Spacer(c)
+				if cols := strings.Join(ix.Columns, ", "); cols != "" {
+					ui.Text(c, cols).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				}
+				if ix.Unique {
+					ui.Text(c, "UNIQUE").FontSize(10.5).TextColor(t.Success)
+				}
+				if ix.Primary {
+					ui.Text(c, "PK").FontSize(10.5).TextColor(t.Warning)
+				}
+				if ix.Type != "" {
+					ui.Text(c, ix.Type).FontSize(10.5).TextColor(t.TextMuted)
+				}
+			})
+			if ix.Predicate != "" {
+				row.Tooltip(ix.Predicate)
+			}
+			ddlRow(row, engine.DBObject{Kind: engine.ObjectIndex, Name: ix.Name, Schema: schema, Owner: o.Name}, ddl)
+		}
+	case tableGroupForeignKeys:
+		for _, fk := range d.fks {
+			ref := fk.RefTable + "." + fk.RefColumn
+			if fk.RefSchema != "" {
+				ref = fk.RefSchema + "." + ref
+			}
+			row := treeRowBase(c, fk.Column).PaddingStart(pad)
+			row.Children(func() {
+				ui.Icon(c, iconPlan).FontSize(13).TextColor(t.Warning)
+				ui.Text(c, fk.Column).SingleLine()
+				ui.Spacer(c)
+				ui.Text(c, "→ "+ref).FontSize(11).TextColor(t.TextMuted).SingleLine()
+			})
+		}
+	case tableGroupTriggers:
+		ddl := objectKindSupportsDDL(p.Kind, engine.ObjectTrigger)
+		for _, tr := range d.trigs {
+			tr := tr
+			row := treeRowBase(c, tr.Name).PaddingStart(pad)
+			row.Children(func() {
+				ui.Icon(c, iconTrigger).FontSize(13).TextColor(objectKindColor(c, engine.ObjectTrigger))
+				ui.Text(c, tr.Name).SingleLine()
+				ui.Spacer(c)
+			})
+			ddlRow(row, engine.DBObject{Kind: engine.ObjectTrigger, Name: tr.Name, Schema: schema, Owner: o.Name}, ddl)
+		}
+	}
+}
+
 // objectIsRelation 报告对象是否承载数据、可以打开数据视图标签。
 func objectIsRelation(k engine.ObjectKind) bool {
 	return k == engine.ObjectTable || k == engine.ObjectView || k == engine.ObjectMaterializedView
@@ -693,6 +981,11 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 		if obj.Signature != "" {
 			selKey += "|" + obj.Signature
 		}
+		relation := objectIsRelation(obj.Kind)
+		var open *bool
+		if relation {
+			open = a.groupOpenPtr(tableDetailKey(base, obj), false)
+		}
 		leaf := treeRowBase(c, obj.Name).PaddingStart(float32(4 + depth*folderIndent))
 		if tip := objectTooltip(obj); tip != "" {
 			leaf.Tooltip(tip)
@@ -701,6 +994,15 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 			leaf.Background(t.Accent.Alpha(0.12))
 		}
 		leaf.Children(func() {
+			if open != nil {
+				arrow := locales.FolderExpand(obj.Name)
+				if *open {
+					arrow = locales.FolderCollapse(obj.Name)
+				}
+				if treeArrow(c, arrow, *open).Clicked() {
+					*open = !*open
+				}
+			}
 			if icon := objectKindIcon(obj.Kind); icon != nil {
 				ui.Icon(c, icon).FontSize(15).TextColor(objectKindColor(c, obj.Kind))
 			}
@@ -755,6 +1057,9 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 				a.code.Insert(obj.Name)
 			}
 		})
+		if open != nil && *open {
+			a.tableGroups(c, p, schema, base, obj, depth+1)
+		}
 	}
 	if searching {
 		return

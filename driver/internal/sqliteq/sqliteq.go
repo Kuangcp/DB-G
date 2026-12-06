@@ -252,7 +252,9 @@ func (s *Session) ObjectsPage(ctx context.Context, _ string, kind engine.ObjectK
 	if s.DB == nil {
 		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
 	}
-	q := `SELECT name FROM sqlite_master WHERE type = ? AND name NOT LIKE 'sqlite_%' ORDER BY name`
+	// 索引/触发器带上所属表（tbl_name），对象树用它把触发器挂到具体表下。
+	q := `SELECT name, CASE WHEN type IN ('index', 'trigger') THEN tbl_name ELSE '' END
+	      FROM sqlite_master WHERE type = ? AND name NOT LIKE 'sqlite_%' ORDER BY name`
 	args := []any{t}
 	if limit > 0 {
 		if offset < 0 {
@@ -268,11 +270,11 @@ func (s *Session) ObjectsPage(ctx context.Context, _ string, kind engine.ObjectK
 	defer rows.Close()
 	var out []engine.DBObject
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var name, owner string
+		if err := rows.Scan(&name, &owner); err != nil {
 			return nil, err
 		}
-		out = append(out, engine.DBObject{Kind: kind, Name: name})
+		out = append(out, engine.DBObject{Kind: kind, Name: name, Owner: owner})
 	}
 	return out, rows.Err()
 }
