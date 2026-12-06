@@ -133,6 +133,8 @@ func (a *root) reloadTree() {
 	a.ai.Relations = nil
 	a.tree.Data = nil
 	a.tree.TableDetails = nil
+	a.tree.IndexMeta = nil
+	a.tree.IndexLoading = nil
 	a.tree.Counts = nil
 	a.tree.Loading = nil
 	a.tree.PageStarted = nil
@@ -605,6 +607,86 @@ func tableDetailKey(base string, o engine.DBObject) string {
 	return base + "|table|" + kindKey(o.Kind) + "|" + o.Name
 }
 
+// indexMetaKey 是同级索引组里一条索引的元数据缓存键（索引名只在表内唯一）。
+func indexMetaKey(base, owner, name string) string {
+	return base + "|index|" + owner + "|" + name
+}
+
+// ensureIndexMeta 取索引所在的表并缓存该表的索引清单；返回 false 表示还在加载。
+// 同级索引组只枚举了名字，展示字段/唯一性/类型需要回表查一次。
+func (a *root) ensureIndexMeta(p app.ConnProfile, schema string, o engine.DBObject) (engine.Index, bool) {
+	if o.Owner == "" {
+		return engine.Index{}, false
+	}
+	key := indexMetaKey(objectTreeKey(p.ID, schema), o.Owner, o.Name)
+	if ix, ok := a.tree.IndexMeta[key]; ok {
+		return ix, true
+	}
+	if a.tree.IndexLoading[key] {
+		return engine.Index{}, false
+	}
+	sess := a.sessionFor(p.ID)
+	if sess == nil || !sess.Caps().Has(engine.CapIndexes) {
+		return engine.Index{}, false
+	}
+	if a.tree.IndexMeta == nil {
+		a.tree.IndexMeta = map[string]engine.Index{}
+	}
+	if a.tree.IndexLoading == nil {
+		a.tree.IndexLoading = map[string]bool{}
+	}
+	a.tree.IndexLoading[key] = true
+	gen := a.tree.Gen
+	var (
+		idx engine.Index
+		ok  bool
+	)
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		list, err := engine.IndexesOf(ctx, sess, schema, o.Owner)
+		if err != nil {
+			return
+		}
+		for _, item := range list {
+			if item.Name == o.Name {
+				idx, ok = item, true
+				return
+			}
+		}
+	}, func() {
+		delete(a.tree.IndexLoading, key)
+		if gen != a.tree.Gen || !ok {
+			return
+		}
+		a.tree.IndexMeta[key] = idx
+	})
+	return engine.Index{}, false
+}
+
+// indexRowChildren 渲染一条索引的详细信息：名称 + 字段 + 唯一/主键 + 类型。
+func indexRowChildren(c *ui.Context, name string, ix engine.Index, loaded bool) {
+	t := c.Theme()
+	ui.Icon(c, iconIndex).FontSize(13).TextColor(objectKindColor(c, engine.ObjectIndex))
+	ui.Text(c, name).SingleLine()
+	ui.Spacer(c)
+	if !loaded {
+		return
+	}
+	if cols := strings.Join(ix.Columns, ", "); cols != "" {
+		ui.Text(c, cols).FontSize(11).TextColor(t.TextMuted).SingleLine()
+	}
+	if ix.Unique {
+		ui.Text(c, "UNIQUE").FontSize(10.5).TextColor(t.Success)
+	}
+	if ix.Primary {
+		ui.Text(c, "PK").FontSize(10.5).TextColor(t.Warning)
+	}
+	if ix.Type != "" {
+		ui.Text(c, ix.Type).FontSize(10.5).TextColor(t.TextMuted)
+	}
+}
+
 // tableTriggersSupported 报告数据源是否声明了触发器对象类型。
 func tableTriggersSupported(kind string) bool {
 	meta, ok := engine.Meta(kind)
@@ -986,9 +1068,18 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 		if relation {
 			open = a.groupOpenPtr(tableDetailKey(base, obj), false)
 		}
+		var (
+			ix       engine.Index
+			ixLoaded bool
+		)
+		if obj.Kind == engine.ObjectIndex {
+			ix, ixLoaded = a.ensureIndexMeta(p, schema, obj)
+		}
 		leaf := treeRowBase(c, obj.Name).PaddingStart(float32(4 + depth*folderIndent))
 		if tip := objectTooltip(obj); tip != "" {
 			leaf.Tooltip(tip)
+		} else if ixLoaded && ix.Predicate != "" {
+			leaf.Tooltip(ix.Predicate)
 		}
 		if a.tree.Selected == selKey {
 			leaf.Background(t.Accent.Alpha(0.12))
@@ -1002,6 +1093,10 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 				if treeArrow(c, arrow, *open).Clicked() {
 					*open = !*open
 				}
+			}
+			if obj.Kind == engine.ObjectIndex {
+				indexRowChildren(c, obj.Name, ix, ixLoaded)
+				return
 			}
 			if icon := objectKindIcon(obj.Kind); icon != nil {
 				ui.Icon(c, icon).FontSize(15).TextColor(objectKindColor(c, obj.Kind))

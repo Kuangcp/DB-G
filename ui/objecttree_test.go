@@ -228,6 +228,8 @@ func (f tableDetailFakeSession) ObjectsIn(_ context.Context, _ string, kind engi
 		return []engine.DBObject{{Kind: engine.ObjectTable, Name: "users"}}, nil
 	case engine.ObjectView:
 		return []engine.DBObject{{Kind: engine.ObjectView, Name: "v_users"}}, nil
+	case engine.ObjectIndex:
+		return []engine.DBObject{{Kind: engine.ObjectIndex, Name: "idx_users_name", Owner: "users"}}, nil
 	case engine.ObjectTrigger:
 		return []engine.DBObject{{Kind: engine.ObjectTrigger, Name: "trg_" + owner, Owner: owner}}, nil
 	}
@@ -324,5 +326,33 @@ func TestObjectViewExpandsColumnsAndTriggers(t *testing.T) {
 	}
 	if tt.HasText("索引 (0)") || tt.HasText("外键 (0)") {
 		t.Fatalf("view must not show index/foreign-key groups: %q", tt.Texts())
+	}
+}
+
+func TestObjectTreeIndexGroupShowsMetadata(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "lib", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	a.testSetSession(stored.ID, tableDetailFakeSession{})
+	a.tree.Expand[stored.ID] = true
+	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectIndex), true)
+	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt.Frame()
+	if !tt.HasText("idx_users_name") || !tt.HasText("UNIQUE") || !tt.HasText("btree") {
+		t.Fatalf("index metadata missing: %q", tt.Texts())
+	}
+	if err := tt.RightClick("idx_users_name"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.ChooseMenuItem("查看 DDL"); err != nil {
+		t.Fatalf("index DDL menu: %v (%v)", err, tt.Menu())
+	}
+	tt.Frame()
+	if !a.modal.DDLOpen || !strings.Contains(a.modal.DDLText, "CREATE INDEX idx_users_name") {
+		t.Fatalf("index DDL not opened: open=%v text=%q", a.modal.DDLOpen, a.modal.DDLText)
 	}
 }

@@ -11,6 +11,8 @@ type treeState struct {
 	Open             map[string]*bool
 	Data             map[string]map[engine.ObjectKind][]engine.DBObject
 	TableDetails     map[string]*tableDetail // 表/视图展开后的字段/索引/外键/触发器
+	IndexMeta        map[string]engine.Index // schema|表|索引名 → 索引元数据（同级索引组用）
+	IndexLoading     map[string]bool
 	Counts           map[string]map[engine.ObjectKind]int
 	Loading          map[string]bool
 	PageStarted      map[string]bool
