@@ -783,7 +783,16 @@ func (a *root) connModal(c *ui.Context) {
 		a.deleteModal(c)
 		return
 	}
-	ui.Modal(c, &a.connForm.Open, func() {
+	// DialogBase 而不是 Modal：面板内边距要从默认 20 收到 10，
+	// 且点弹窗外/按 Escape 不能关掉——填了一半的表单不能白丢。
+	dialog := ui.DialogBase(c, &a.connForm.Open, func(backdrop, panel ui.Element) {
+		t := c.Theme()
+		winW, winH := c.Size()
+		backdrop.Background(ui.RGBA(0, 0, 0, 0.4))
+		panel.Padding(t.Space(2.5)).Gap(t.Space(3)).Radius(t.Space(2.5)).
+			Background(t.Background).MaxWidth(winW-t.Space(10)).MaxHeight(winH-t.Space(10)).
+			Shadow(0, 10, 30, 0, ui.RGBA(0, 0, 0, 0.3)).
+			Width(connFormWidth).Height(connFormHeight)
 		radius := controlRadius(c)
 		// 左右布局：左侧数据源列表（无按钮外观、行间分隔线、选中高亮），右侧表单。
 		ui.Row(c).Fill().Gap(0).Children(func() {
@@ -794,21 +803,9 @@ func (a *root) connModal(c *ui.Context) {
 				ui.Spacer(c)
 			})
 			ui.Box(c).Width(1).FillHeight().Background(c.Theme().Border)
-			ui.Column(c).Fill().Padding(0, 16).Gap(8).Children(func() {
+			ui.Column(c).Fill().PaddingLeft(8).PaddingRight(6).Gap(8).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, locales.ConnFormTitle(kindLabel(a.connForm.Kind))).Bold()
-					ui.Spacer(c)
-					// 导出/导入是低频辅助动作，收进右上角的下拉菜单，
-					// 底栏只留「测试」「解析URL」与「取消/保存」。
-					ui.MenuButton(c, locales.ConnFormMore(), func(menu *ui.Menu) {
-						if menu.Item(locales.ConnFormExport()).Tooltip(locales.ConnFormExportTip()).Chosen() {
-							a.exportConnForm(c)
-						}
-						menu.Separator()
-						if menu.Item(locales.ConnFormImport()).Tooltip(locales.ConnFormImportTip()).Chosen() {
-							a.importConnForm(c)
-						}
-					}).FontSize(12)
 				})
 				nameInput := func() ui.Element {
 					return ui.TextInput(c, &a.connForm.Name).Placeholder(locales.ConnFormName()).
@@ -949,24 +946,29 @@ func (a *root) connModal(c *ui.Context) {
 					ui.Text(c, a.connForm.URLErr).FontSize(11).TextColor(c.Theme().Danger).
 						SingleLine().Tooltip(a.connForm.URLErr)
 				}
+				// 底栏左侧「解析URL」+「更多操作」，右侧紧挨的「测试/保存」；关闭是面板右上角的 X。
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if a.connForm.TestBusy {
-						if ui.Button(c, locales.ConnFormCancelTest()).Radius(radius).Clicked() {
-							a.cancelConnTest()
-						}
-						ui.Spacer(c)
-						return
-					}
-					if ui.Button(c, locales.ConnFormTest()).Radius(radius).Clicked() {
-						a.testConnForm()
-					}
 					if ui.Button(c, locales.ConnFormURLParseClipboard()).Radius(radius).Clicked() {
 						a.connForm.URL = c.ReadClipboard()
 						a.applyConnURL()
 					}
+					// 导出/导入是低频辅助动作，收进「更多操作」下拉菜单。
+					ui.MenuButton(c, locales.ConnFormMore(), func(menu *ui.Menu) {
+						if menu.Item(locales.ConnFormExport()).Tooltip(locales.ConnFormExportTip()).Chosen() {
+							a.exportConnForm(c)
+						}
+						menu.Separator()
+						if menu.Item(locales.ConnFormImport()).Tooltip(locales.ConnFormImportTip()).Chosen() {
+							a.importConnForm(c)
+						}
+					}).FontSize(12)
 					ui.Spacer(c)
-					if ui.Button(c, locales.CommonCancel()).Radius(radius).Clicked() {
-						a.connForm.Open = false
+					if a.connForm.TestBusy {
+						if ui.Button(c, locales.ConnFormCancelTest()).Radius(radius).Clicked() {
+							a.cancelConnTest()
+						}
+					} else if ui.Button(c, locales.ConnFormTest()).Radius(radius).Clicked() {
+						a.testConnForm()
 					}
 					if ui.PrimaryButton(c, locales.CommonSave()).Radius(radius).Clicked() {
 						a.saveConnForm()
@@ -974,7 +976,16 @@ func (a *root) connModal(c *ui.Context) {
 				})
 			})
 		})
-	}).Width(connFormWidth).Height(connFormHeight)
+		// 关闭 × 脱离表单列的 flex 流，绝对定位在面板右上角（画在内容之后，盖在标题行留白上）。
+		if iconButtonPlain(c, iconClose, locales.CommonClose(), t.TextMuted).
+			Absolute().Top(t.Space(2)).Right(t.Space(2)).Clicked() {
+			a.connForm.Open = false
+		}
+	})
+	if dialog.Dismissed() {
+		// 点弹窗外/按 Escape 只算误触：保持打开，表单原样留着。
+		a.connForm.Open = true
+	}
 }
 
 // connTLSSection 是默认折叠的 TLS 配置区：折叠时只占一行，展开后才显示开关与 CA。

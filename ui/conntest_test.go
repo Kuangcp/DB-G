@@ -55,22 +55,64 @@ func TestConnFormTestConnectionFails(t *testing.T) {
 	}
 }
 
-// 底栏只剩「测试」与「取消/保存」，都在同一行；辅助动作收进右上角菜单。
+// 底栏只剩「解析URL」与紧挨的「测试/保存」；关闭是标题栏右上角的 X。
 func TestConnFormButtonsFit(t *testing.T) {
 	_, tt := openConnModal(t)
-	for _, name := range []string{"测试", "更多操作", "取消", "保存"} {
+	for _, name := range []string{"测试", "更多操作", "关闭", "保存"} {
 		if _, ok := tt.Find(name); !ok {
 			t.Fatalf("button %q missing from the form", name)
 		}
 	}
 	save, _ := tt.Find("保存")
 	test, _ := tt.Find("测试")
+	if test.Y != save.Y {
+		t.Fatalf("测试 与 保存 不在同一行: %v vs %v", test, save)
+	}
 	if test.X >= save.X {
 		t.Fatalf("测试 must sit left of 保存: test=%v save=%v", test, save)
 	}
-	cancel, _ := tt.Find("取消")
-	if cancel.Y != save.Y {
-		t.Fatalf("取消 与 保存 不在同一行: %v vs %v", cancel, save)
+	close, _ := tt.Find("关闭")
+	if close.Y >= save.Y {
+		t.Fatalf("关闭 应在标题栏（保存上方）: close=%v save=%v", close, save)
+	}
+	if close.X+close.W < save.X+save.W {
+		t.Fatalf("关闭 应贴面板右缘: close=%v save=%v", close, save)
+	}
+	// 「更多操作」回到「解析URL」右边，仍在底栏。
+	more, _ := tt.Find("更多操作")
+	parse, _ := tt.Find("解析URL")
+	if more.Y+more.H/2 != save.Y+save.H/2 {
+		t.Fatalf("更多操作 应在底栏同一行: more=%v save=%v", more, save)
+	}
+	if more.X < parse.X+parse.W {
+		t.Fatalf("更多操作 应在「解析URL」右侧: more=%v parse=%v", more, parse)
+	}
+}
+
+// 点弹窗外、按 Escape 都不能关掉连接弹窗，只有 X 或保存能关。
+func TestConnFormIgnoresBackdropAndEscape(t *testing.T) {
+	a, tt := openConnModal(t)
+	a.connForm.Name = "保留"
+	tt.Frame()
+	tt.ClickAt(5, 5)
+	tt.Frame()
+	if !a.connForm.Open {
+		t.Fatal("点弹窗外关掉了连接弹窗")
+	}
+	if a.connForm.Name != "保留" {
+		t.Fatalf("关弹窗外后表单被清空: %q", a.connForm.Name)
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if !a.connForm.Open {
+		t.Fatal("Escape 关掉了连接弹窗")
+	}
+	if err := tt.Click("关闭"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.connForm.Open {
+		t.Fatal("X 应关闭连接弹窗")
 	}
 }
 

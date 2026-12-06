@@ -97,7 +97,7 @@ func TestConnFormMoreMenuHoldsAuxActions(t *testing.T) {
 	}
 }
 
-// 「解析URL」是高频动作：常驻底栏，紧挨「测试」右侧。
+// 「解析URL」是高频动作：常驻底栏左侧，「测试/保存」成组贴在右侧。
 func TestConnFormParseURLBesideTest(t *testing.T) {
 	_, tt := openConnModal(t)
 	test, ok := tt.Find(locales.ConnFormTest())
@@ -111,7 +111,7 @@ func TestConnFormParseURLBesideTest(t *testing.T) {
 	if parse.Y != test.Y {
 		t.Fatalf("解析URL 应与 测试 同一行: test.y=%v parse.y=%v", test.Y, parse.Y)
 	}
-	if parse.X < test.X+test.W {
-		t.Fatalf("解析URL 应在 测试 右侧: test=[%v,%v] parse.x=%v", test.X, test.X+test.W, parse.X)
+	if parse.X+parse.W > test.X {
+		t.Fatalf("解析URL 应在 测试 左侧: parse=[%v,%v] test.x=%v", parse.X, parse.X+parse.W, test.X)
 	}
 }
