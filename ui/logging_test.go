@@ -256,3 +256,28 @@ func TestDebugLogsAIContextBudget(t *testing.T) {
 		}
 	}
 }
+
+func TestDebugFrameBuildStats(t *testing.T) {
+	dir := initTestLogs(t)
+	app.SetDebugLogs(true)
+	t.Cleanup(func() { app.SetDebugLogs(false) })
+	oldWindow := frameStatsWindow
+	frameStatsWindow = 0
+	t.Cleanup(func() { frameStatsWindow = oldWindow })
+	a := newConsoleRoot(t)
+	tt := ui.NewTester(rootView(a), 800, 600)
+	tt.Frame()
+	tt.Frame()
+	logs := readLogs(t, dir)
+	for _, want := range []string{
+		"DEBUG [ui] frame build stats",
+		"frames=",
+		"p50_us=",
+		"p95_us=",
+		"over_16ms=",
+	} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("missing %q in frame stats:\n%s", want, logs)
+		}
+	}
+}

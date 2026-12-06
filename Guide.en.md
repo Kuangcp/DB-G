@@ -530,9 +530,11 @@ The command palette searches actions, consoles and SQL inside consoles.
   records context section sizes/counts, the budget limit and trimming statistics.
 - Settings → Debug opens the log directory; a log write failure never breaks the app.
 - The “Debug logging” switch (off by default) is saved to `logging.json`. Turning it on records DEBUG
-  lines immediately: finer connection/execution/catalog and completion context, stage timings. While off,
-  hot paths cost one atomic read and skip formatting and disk writes. Turn it off after reproducing an
-  issue; debug logs grow faster.
+  lines immediately: finer connection/execution/catalog and completion context, AI context and budget,
+  stage timings, plus view-build time percentiles (p50/p95/max/over 16 ms) every 5 seconds. While off,
+  hot paths cost one atomic read and skip formatting and disk writes.
+- DEBUG output stops after 64 MiB per launch and writes one WARN; INFO/WARN/ERROR are unaffected. Turn it
+  off after reproducing an issue; debug logs grow faster.
 - Background/non-active-console errors appear as bottom toasts (4-second auto-dismiss, hover pauses,
   closable); per-data-source failure reasons appear in the sidebar red-dot tooltip.
 - Developer tools at the end of Debug: editor info (lines/bytes/version) and 3k/12k/100k demo presets

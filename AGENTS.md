@@ -342,9 +342,11 @@ tt.Texts() / tt.Clipboard() / tt.Image()      // 文案表 / 剪贴板 / 像素
 ## 日志与脱敏
 
 - 用 `app.LogInfo/LogWarn/LogError(tag, msg, "k", v, …)`，tag 已有：`startup` `conn` `exec`
-  `console` `catalog` `export` `import` `write` `ddl` `install` `external` `ai` `sync` `panic`；新增行为先想"出事怎么查"。
+  `console` `catalog` `export` `import` `write` `ddl` `install` `external` `ai` `sync` `panic`
+  `ui` `log`；新增行为先想"出事怎么查"。
   `ai` 只记 provider/model/耗时/token，**不记 prompt 正文、API Key、DSN**；调试日志另记
   上下文分段数量/字节、预算上限与裁剪统计。
+- 调试日志：单次启动 DEBUG 行累计到 64 MiB 后停写并补一条 WARN；每 5 秒输出一次视图构建耗时分位数。
 - **密码与 DSN 必须脱敏**：`app.RedactDSN()`；日志里永远不出现 `Password`。
 - 日志写入失败不能影响调用方（日志不能把应用搞崩）。
 

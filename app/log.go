@@ -38,6 +38,10 @@ func (l LogLevel) String() string {
 	return "unknown"
 }
 
+// DefaultMaxDebugLogBytes 是单次启动允许写入的 DEBUG 日志字节上限；超过后
+// 停写 DEBUG 并补一条 WARN，INFO/WARN/ERROR 照常记录。
+const DefaultMaxDebugLogBytes int64 = 64 << 20
+
 // Logger 是纯文本日志：一次启动一个文件，文件名按启动时刻的日期 + 当天下一个序号。
 // 写入失败不影响调用方（日志不能把应用搞崩）。
 type Logger struct {
@@ -46,6 +50,10 @@ type Logger struct {
 	now        func() time.Time
 	level      LogLevel
 	alsoStderr bool
+
+	debugCap       int64 // DEBUG 行累计上限
+	debugBytes     int64 // 本次启动已写 DEBUG 字节
+	debugCapWarned bool
 
 	f    *os.File
 	path string
@@ -60,9 +68,10 @@ func DefaultLogDir() string {
 // <dir>/<YYYY-MM>/<YYYY-MM-DD>_<N>.log。同一天再次启动时 N 递增，旧文件不覆盖。
 func NewLogger(dir string) (*Logger, error) {
 	l := &Logger{
-		dir:   dir,
-		now:   time.Now,
-		level: LevelInfo,
+		dir:      dir,
+		now:      time.Now,
+		level:    LevelInfo,
+		debugCap: DefaultMaxDebugLogBytes,
 		// stderr 同步便于 go run 排查；测试里用 DBG_LOG_STDERR=0 关掉噪音。
 		alsoStderr: os.Getenv("DBG_LOG_STDERR") != "0",
 	}
@@ -92,10 +101,23 @@ func (l *Logger) Path() string {
 }
 
 // Log 写一行日志；kv 为交替的 key/value（奇数长度时忽略最后一个 key）。
+// DEBUG 行累计超过 debugCap 后停写，并补一条 WARN 说明。
 func (l *Logger) Log(level LogLevel, tag, msg string, kv ...any) {
 	l.mu.Lock()
 	enabled := level >= l.level
+	capped := enabled && level == LevelDebug && l.debugBytes >= l.debugCap
+	warnCap := capped && !l.debugCapWarned
+	bytes, capBytes := l.debugBytes, l.debugCap
+	if warnCap {
+		l.debugCapWarned = true
+	}
 	l.mu.Unlock()
+	if capped {
+		if warnCap {
+			l.Log(LevelWarn, "log", "debug log cap reached", "bytes", bytes, "cap", capBytes)
+		}
+		return
+	}
 	if !enabled {
 		return
 	}
@@ -105,6 +127,12 @@ func (l *Logger) Log(level LogLevel, tag, msg string, kv ...any) {
 	defer l.mu.Unlock()
 	if l.f == nil {
 		return
+	}
+	if level == LevelDebug {
+		if l.debugBytes >= l.debugCap {
+			return
+		}
+		l.debugBytes += int64(len(line))
 	}
 	if _, err := l.f.WriteString(line); err != nil {
 		// 写失败：放弃本行，不打扰调用方。

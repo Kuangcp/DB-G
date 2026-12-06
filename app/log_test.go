@@ -227,3 +227,32 @@ func TestLogDebugFollowsToggle(t *testing.T) {
 		t.Fatal("DebugEnabled must follow the toggle")
 	}
 }
+
+func TestDebugLogByteCap(t *testing.T) {
+	t.Setenv("DBG_LOG_STDERR", "0")
+	l, err := NewLogger(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	l.SetLevel(LevelDebug)
+	l.debugCap = 40
+	l.Log(LevelDebug, "t", "first")
+	l.Log(LevelDebug, "t", "second")
+	l.Log(LevelDebug, "t", "third")
+	l.Log(LevelInfo, "t", "info still written")
+	data, _ := os.ReadFile(l.Path())
+	text := string(data)
+	if !strings.Contains(text, "first") {
+		t.Fatalf("first debug line missing: %s", text)
+	}
+	if strings.Contains(text, "second") || strings.Contains(text, "third") {
+		t.Fatalf("debug lines written past the cap: %s", text)
+	}
+	if strings.Count(text, "debug log cap reached") != 1 {
+		t.Fatalf("cap warning must appear once: %s", text)
+	}
+	if !strings.Contains(text, "info still written") {
+		t.Fatalf("INFO must survive the debug cap: %s", text)
+	}
+}

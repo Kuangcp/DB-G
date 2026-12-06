@@ -46,11 +46,12 @@ type root struct {
 	cmdHistoryStale       bool
 	store                 *app.ConnStore
 	toasts                toastState
-	connForm              connFormState // 新建/编辑连接弹窗
-	connProto             int           // ClickHouse 协议：0 native / 1 http / 2 https
-	settings              settingsState // 设置窗口与全部偏好
-	health                healthState   // 启动健康检查与连接探测
-	gitSync               syncState     // Git 同步：配置、密钥弹窗、发现项
+	connForm              connFormState    // 新建/编辑连接弹窗
+	connProto             int              // ClickHouse 协议：0 native / 1 http / 2 https
+	settings              settingsState    // 设置窗口与全部偏好
+	health                healthState      // 启动健康检查与连接探测
+	frameStats            frameTimingState // 调试日志的帧构建耗时聚合
+	gitSync               syncState        // Git 同步：配置、密钥弹窗、发现项
 	tree                  treeState
 	deferred              []func()      // 下一帧帧首执行的动作（FIFO）
 	modals                modalRegistry // 每帧按顺序询问的弹窗
@@ -751,7 +752,13 @@ func (a *root) safeUpdateFunc(update func(func()), fn func()) {
 
 func rootView(a *root) func(c *ui.Context) {
 	return func(c *ui.Context) {
+		if !app.DebugEnabled() {
+			a.guardView(func() { a.view(c) })
+			return
+		}
+		start := time.Now()
 		a.guardView(func() { a.view(c) })
+		a.recordFrameBuild(time.Since(start))
 	}
 }
 
