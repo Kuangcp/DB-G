@@ -122,17 +122,37 @@ type connProbe struct {
 // dialSession 建立连接并探测 schema。它不碰 root 状态，可以放心跑在后台协程；
 // 结果交给 installSession / applyProbe 在 UI 线程落地。
 func dialSession(p app.ConnProfile, curSchema string) (engine.Session, connProbe, error) {
+	debug := app.DebugEnabled()
+	var buildStart, connectStart, probeStart time.Time
+	if debug {
+		buildStart = time.Now()
+	}
 	sess, err := engine.Open(engineProfile(p))
 	if err != nil {
 		return nil, connProbe{}, err
 	}
+	buildDur := time.Since(buildStart)
 	ctx, cancel := context.WithTimeout(context.Background(), openTimeout)
 	defer cancel()
+	if debug {
+		connectStart = time.Now()
+	}
 	if err := sess.Open(ctx); err != nil {
 		_ = sess.Close()
 		return nil, connProbe{}, err
 	}
-	return sess, probeConn(p, sess, curSchema), nil
+	connectDur := time.Since(connectStart)
+	if debug {
+		probeStart = time.Now()
+	}
+	probe := probeConn(p, sess, curSchema)
+	if debug {
+		app.LogDebug("conn", "dial stages", "id", p.ID, "kind", p.Kind,
+			"build_ms", buildDur.Milliseconds(), "handshake_ms", connectDur.Milliseconds(),
+			"probe_ms", time.Since(probeStart).Milliseconds(),
+			"schemas", len(probe.schemas), "active", probe.active, "switched", probe.switched)
+	}
+	return sess, probe, nil
 }
 
 // probeConn 读取会话的当前 schema 与 schema 列表；连接里没指定库时自动选第一项，
@@ -179,6 +199,9 @@ func (a *root) installSession(p app.ConnProfile, sess engine.Session) {
 	a.session.Sessions[p.ID] = sess
 	a.touchSession(p.ID)
 	delete(a.session.Err, p.ID)
+	if app.DebugEnabled() {
+		app.LogDebug("conn", "session installed", "id", p.ID, "kind", p.Kind, "caps", uint32(sess.Caps()))
+	}
 	a.loadServerInfo(p.ID, sess)
 	if a.session.Catalog != nil {
 		a.session.Catalog.invalidate(p.ID) // 重连后目录可能变了
@@ -269,9 +292,14 @@ func (a *root) connectAsync(p app.ConnProfile, done func(error)) {
 		probe connProbe
 		err   error
 	)
+	started := time.Now()
 	a.runBackground(func() {
 		sess, probe, err = dialSession(p, cur)
 	}, func() {
+		if app.DebugEnabled() {
+			app.LogDebug("conn", "open async done", "id", p.ID, "kind", p.Kind,
+				"dur_ms", time.Since(started).Milliseconds(), "ok", err == nil)
+		}
 		a.finishConnect(p, sess, probe, err)
 	})
 }
@@ -373,6 +401,9 @@ func (a *root) loadServerInfo(connID string, sess engine.Session) {
 		}
 		a.session.ServerInfo[connID] = info
 		delete(a.session.ServerInfoErr, connID)
+		if app.DebugEnabled() {
+			app.LogDebug("conn", "server info", "conn", connID, "db", info.Database, "version", info.Version)
+		}
 	}
 	run := func() (engine.ServerInfo, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), openTimeout)
@@ -424,6 +455,10 @@ func (a *root) closeSession(connID, reason string) {
 	delete(a.session.Use, connID)
 	a.clearServerInfo(connID)
 	app.LogInfo("conn", "close", "id", connID, "reason", reason)
+	if app.DebugEnabled() {
+		app.LogDebug("conn", "session closed", "id", connID, "reason", reason,
+			"open_after", len(a.session.Sessions))
+	}
 	if sess != nil {
 		if err := sess.Close(); err != nil {
 			app.LogWarn("conn", "close failed", "id", connID, "err", err.Error())

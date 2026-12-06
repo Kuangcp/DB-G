@@ -35,8 +35,24 @@ func (a *root) onCompletion(r myeditor.CompletionRequest) {
 	}
 	a.completionWanted = true
 	a.completionWordStart = r.Offset - len(r.Prefix)
+	started := time.Now()
 	items := a.completionItemsAt(r.Offset)
 	a.code.state.ShowCompletions(r.Offset-len(r.Prefix), items)
+	event := "typing"
+	if r.Explicit {
+		event = "explicit"
+	}
+	a.debugCompletion(event, a.activeConsoleConnID(), r.Prefix, items, time.Since(started))
+}
+
+// debugCompletion 记一次补全请求的上下文与候选规模；关闭调试日志时直接返回。
+func (a *root) debugCompletion(event, connID, prefix string, items []myeditor.Completion, dur time.Duration) {
+	if !app.DebugEnabled() {
+		return
+	}
+	scope, _ := a.completionScope(connID)
+	app.LogDebug("catalog", "completion", "event", event, "conn", connID, "scope", scope,
+		"prefix", prefix, "items", len(items), "dur_us", dur.Microseconds())
 }
 
 // sqlInComment 报告 offset 是否落在 SQL 注释（--、#、/* */）里。
@@ -149,6 +165,9 @@ func (a *root) ensureCatalog(connID string) {
 	if !a.session.Catalog.begin(key) {
 		return
 	}
+	if app.DebugEnabled() {
+		app.LogDebug("catalog", "tables load start", "conn", connID, "scope", key, "schema", schema)
+	}
 	// 在主线程捕获会话，后台协程只用捕获到的接口值（不读会话表，避免数据竞争）。
 	sess := a.sessionFor(connID)
 	if sess == nil {
@@ -189,6 +208,9 @@ func (a *root) ensureColumnsKey(key, connID, schema, table string) {
 	kind := a.connKindOf(connID)
 	if table == "" || !a.session.Catalog.beginColumns(key, table) {
 		return
+	}
+	if app.DebugEnabled() {
+		app.LogDebug("catalog", "columns load start", "conn", connID, "scope", key, "table", table)
 	}
 	sess := a.sessionFor(connID)
 	if sess == nil || !sess.Caps().Has(engine.CapColumns) {
@@ -470,11 +492,19 @@ func (a *root) showCompletionsAtCursor() {
 		return
 	}
 	kind := a.connKindOf(a.activeConsoleConnID())
-	if sqlInComment(a.code.Text(), a.code.state.Cursor(), kind) {
+	text := a.code.Text()
+	off := min(a.code.state.Cursor(), len(text))
+	if sqlInComment(text, off, kind) {
 		a.code.state.ShowCompletions(-1, nil)
 		return
 	}
-	a.code.state.ShowCompletions(-1, a.completionItemsAt(a.code.state.Cursor()))
+	started := time.Now()
+	items := a.completionItemsAt(off)
+	if app.DebugEnabled() {
+		start := completionWordStart(text, off)
+		a.debugCompletion("refresh", a.activeConsoleConnID(), text[start:off], items, time.Since(started))
+	}
+	a.code.state.ShowCompletions(-1, items)
 }
 
 // refreshCompletions 失效当前连接的缓存并重新加载（设置窗口按钮）。
@@ -484,6 +514,9 @@ func (a *root) refreshCompletions() {
 		return
 	}
 	a.session.Catalog.invalidate(connID)
+	if app.DebugEnabled() {
+		app.LogDebug("catalog", "completion cache invalidated", "conn", connID)
+	}
 	a.ensureCatalog(connID)
 	a.updateSettingsWindow()
 }

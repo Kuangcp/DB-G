@@ -142,3 +142,77 @@ func TestSettingsDebugLogToggle(t *testing.T) {
 		t.Fatalf("disabled pref not persisted: %+v, %q", prefs, warn)
 	}
 }
+
+func TestDebugLogsConnectionStages(t *testing.T) {
+	dir := initTestLogs(t)
+	app.SetDebugLogs(true)
+	t.Cleanup(func() { app.SetDebugLogs(false) })
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "本地")
+	if err := a.openConn(prof); err != nil {
+		t.Fatal(err)
+	}
+	a.closeAllSessions()
+	logs := readLogs(t, dir)
+	for _, want := range []string{
+		"DEBUG [conn] dial stages",
+		"DEBUG [conn] session installed",
+		"DEBUG [conn] session closed",
+	} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("missing %q in debug logs:\n%s", want, logs)
+		}
+	}
+}
+
+func TestDebugLogsExecutionDetails(t *testing.T) {
+	dir := initTestLogs(t)
+	app.SetDebugLogs(true)
+	t.Cleanup(func() { app.SetDebugLogs(false) })
+	a := openForSelection(t)
+	a.setActiveText("SELECT 1 AS x")
+	a.setSelection(0, len([]rune("SELECT 1 AS x")))
+	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt.Frame()
+	a.runSQL()
+	pollResult(t, a, tt)
+	logs := readLogs(t, dir)
+	for _, want := range []string{
+		"DEBUG [exec] statement start",
+		"DEBUG [exec] statement done",
+		"rows=1",
+		"query=true",
+	} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("missing %q in debug logs:\n%s", want, logs)
+		}
+	}
+}
+
+func TestDebugLogsCompletionContext(t *testing.T) {
+	dir := initTestLogs(t)
+	app.SetDebugLogs(true)
+	t.Cleanup(func() { app.SetDebugLogs(false) })
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "本地")
+	if err := a.openConn(prof); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := a.consoleMgr().Create(prof.ID, "调试补全")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate")
+	}
+	menuAt(t, a, "select * from |", "u")
+	logs := readLogs(t, dir)
+	for _, want := range []string{
+		"DEBUG [catalog] tables load start",
+		"DEBUG [catalog] completion",
+	} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("missing %q in debug logs:\n%s", want, logs)
+		}
+	}
+}

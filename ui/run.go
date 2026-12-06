@@ -642,6 +642,12 @@ func (a *root) startStmt(i int) {
 		sess = a.activeSession() // 临时缓冲执行（无控制台）
 	}
 	app.LogInfo("exec", "start", "conn", a.connName(connID), "console", a.tabs.ActiveConsole, "sql", truncateLogSQL(sql))
+	if app.DebugEnabled() {
+		app.LogDebug("exec", "statement start", "index", i, "runtime", run.runtimeID,
+			"conn", connID, "bytes", len(sql),
+			"timeout_ms", a.queryTimeoutForConn(connID).Milliseconds(),
+			"page", a.settings.ResultPrefs.PageSize)
+	}
 	a.tabs.LastExecSQL = sql
 	rt := a.runtimeFor(run.runtimeID)
 	rt.SetPageSize(a.settings.ResultPrefs.PageSize)
@@ -695,6 +701,18 @@ func (a *root) stmtDoneFor(rtID, sql, connID string) func(*engine.QueryResult, s
 	logDone := a.execDoneLogger(rtID)
 	connName := a.connName(connID)
 	return func(res *engine.QueryResult, errMsg string, dur time.Duration) {
+		if app.DebugEnabled() {
+			kv := []any{"runtime", rtID, "conn", connID, "dur_ms", dur.Milliseconds(), "ok", errMsg == ""}
+			if res != nil {
+				kv = append(kv, "query", res.IsQuery, "cols", len(res.Columns), "rows", len(res.Rows),
+					"affected", res.Affected, "truncated", res.Truncated, "has_more", res.HasMore,
+					"exec_ms", res.ExecDuration.Milliseconds(), "fetch_ms", res.FetchDuration.Milliseconds())
+			}
+			if errMsg != "" {
+				kv = append(kv, "err", errMsg)
+			}
+			app.LogDebug("exec", "statement done", kv...)
+		}
 		logDone(res, errMsg, dur)
 		if a.history != nil {
 			e := app.HistoryEntry{ConnID: connID, ConnName: connName, SQL: sql, DurMS: dur.Milliseconds(), OK: errMsg == "", Err: errMsg}
