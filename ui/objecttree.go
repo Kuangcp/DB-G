@@ -712,6 +712,9 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 			leaf.Background(t.Accent.Alpha(0.12))
 		}
 		leaf.Children(func() {
+			if icon := objectKindIcon(obj.Kind); icon != nil {
+				ui.Icon(c, icon).FontSize(15).TextColor(objectKindColor(c, obj.Kind))
+			}
 			ui.Text(c, obj.Name).SingleLine()
 			ui.Spacer(c)
 			if detail := objectDetail(obj); detail != "" {

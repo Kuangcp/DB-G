@@ -19,7 +19,7 @@ func (a *root) sidebar(c *ui.Context) {
 	if a.tree.Selecting {
 		a.pruneSelection()
 	}
-	ui.Column(c).Fill().Padding(4, 8, 8, 8).Gap(6).Children(func() {
+	ui.Column(c).Fill().Gap(6).Children(func() {
 		ui.Toolbar(c, func() {
 			if a.tree.Selecting {
 				a.selectionToolbar(c)
@@ -50,7 +50,8 @@ func (a *root) sidebar(c *ui.Context) {
 			a.folderModal(c)
 			return
 		}
-		ui.Row(c).Height(a.tabRowHeight(c)).Gap(4).AlignItems(ui.Center).Children(func() {
+		// 侧栏整体不再留内边距；搜索行单独保留 4px 顶距，和控制台标签行垂直居中。
+		ui.Row(c).Height(a.tabRowHeight(c)).Gap(4).AlignItems(ui.Center).MarginTop(4).Children(func() {
 			ui.TextInput(c, &a.tree.ObjSearch).Placeholder(locales.SidebarSearchPlaceholder()).Label(locales.SidebarSearchObjects()).Padding(c.Theme().Space(1), c.Theme().Space(2.5)).Fill()
 			if a.tree.ObjSearch != "" {
 				if iconButtonPlain(c, iconClose, locales.SidebarClearSearch(), ui.Transparent).Clicked() {
