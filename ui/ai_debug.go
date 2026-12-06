@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"db-g/ai"
+	"db-g/app"
 	"db-g/locales"
 )
 
@@ -35,15 +36,30 @@ type aiDebugState struct {
 	body           string
 }
 
-// recordAIRequest 记录一次请求，供「查看上下文」剖析实际发送的内容。
-// 只看内存，不写日志也不落盘：提示词里可能含用户字面量与表结构。
-func (a *root) recordAIRequest(kind, model, note string, msgs []ai.Message) {
+// recordAIRequest 记一条最近请求，并在调试日志开启时输出上下文预算报告。
+// 提示词正文只留在内存查看器，不写日志：可能含用户字面量与表结构。
+// task 是稳定的任务标识（chat/fix/...），kind 是界面语言下的显示名。
+func (a *root) recordAIRequest(task, kind, model string, rep ai.PromptReport, note string, msgs []ai.Message) {
 	if len(msgs) == 0 {
 		return
 	}
 	total := 0
 	for _, m := range msgs {
 		total += ai.EstimateTokens(m.Content)
+	}
+	if app.DebugEnabled() {
+		app.LogDebug("ai", "context budget", "task", task, "model", model,
+			"msgs", len(msgs), "tokens", total, "limit", rep.Limit,
+			"tables", rep.Tables, "columns", rep.Columns, "dialogue", rep.Dialogue,
+			"ddl", rep.DDL, "result_rows", rep.ResultRows, "result_cols", rep.ResultColumns,
+			"plan", rep.HasPlan,
+			"dropped_tables", rep.DroppedTables, "dropped_columns", rep.DroppedColumns,
+			"dropped_dialogue", rep.DroppedDialogue, "dropped_ddl", rep.DroppedDDL,
+			"dropped_history", rep.DroppedHistory, "dropped_errors", rep.DroppedErrors,
+			"dropped_samples", rep.DroppedSamples,
+			"truncated_sql", rep.TruncatedSQL, "truncated_selection", rep.TruncatedSelection,
+			"truncated_extra", rep.TruncatedExtra, "truncated_plan", rep.TruncatedPlan,
+			"truncated_text", rep.TruncatedText)
 	}
 	st := &a.ai.Debug
 	st.draft = nil

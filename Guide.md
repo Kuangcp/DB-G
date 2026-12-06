@@ -538,7 +538,8 @@ CSV / JSON / JSONL / SQL INSERT、选区导出与全量流式导出见 4.2、4.6
 - 日志位于 `~/.config/db-g/logs/YYYY-MM/YYYY-MM-DD_N.log`：纯文本（时间、级别、标签、消息、
   key=value），一次启动一个文件，权限 0600。
 - 记录启动/连接/执行（SQL 截断到 200 字符，不记录结果）/控制台/补全加载失败/panic 堆栈；
-  DSN 与密码字段自动脱敏；AI 只记 provider/model/耗时/token，不记 prompt 正文、API Key、DSN。
+  DSN 与密码字段自动脱敏；AI 只记 provider/model/耗时/token，不记 prompt 正文、API Key、DSN；
+  调试日志另记上下文分段数量/字节、预算上限与裁剪统计。
 - 设置窗口「调试」可打开日志目录；日志写入失败不影响应用运行。
 - 「调试日志」开关（默认关闭）保存到 `logging.json`，开启后立即记录 DEBUG 级别：更细的连接/执行/
   目录与补全上下文、阶段耗时；关闭时热路径只做一次原子读，不产生格式化与写盘成本。

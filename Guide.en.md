@@ -526,7 +526,8 @@ The command palette searches actions, consoles and SQL inside consoles.
   key=value), one file per launch, mode 0600.
 - Records startup / connect / execute (SQL truncated to 200 characters, results never logged) / console /
   completion load failures / panic stacks. DSNs and password fields are redacted automatically; AI logs
-  only provider/model/duration/tokens, never prompt bodies, API keys or DSNs.
+  only provider/model/duration/tokens, never prompt bodies, API keys or DSNs. Debug logging additionally
+  records context section sizes/counts, the budget limit and trimming statistics.
 - Settings → Debug opens the log directory; a log write failure never breaks the app.
 - The “Debug logging” switch (off by default) is saved to `logging.json`. Turning it on records DEBUG
   lines immediately: finer connection/execution/catalog and completion context, stage timings. While off,

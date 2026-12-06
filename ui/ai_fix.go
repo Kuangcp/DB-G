@@ -52,7 +52,7 @@ func (a *root) fixErrorSQL() {
 	}
 	snap := a.aiSnapshot()
 	msgs, rep := ai.BuildFix(snap, sql, errText, a.aiBudget("fix", a.aiTaskMaxTokens("fix")))
-	a.recordAIRequest(locales.AiKindFix(), a.aiTaskModel("fix"),
+	a.recordAIRequest("fix", locales.AiKindFix(), a.aiTaskModel("fix"), rep,
 		aiContextNote(rep, locales.AiFailureStats(len(sql), len(errText))), msgs)
 	a.ai.Fix = aiFixState{open: true, loading: true, original: sql}
 	ctx, cancel := context.WithCancel(context.Background())

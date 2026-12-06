@@ -65,7 +65,7 @@ func (a *root) startAIRewrite() {
 	}
 	snap := a.aiSnapshot()
 	msgs, rep := ai.BuildRewrite(snap, st.target, instruction, a.aiBudget("rewrite", a.aiTaskMaxTokens("rewrite")))
-	a.recordAIRequest(locales.AiKindRewrite(), a.aiTaskModel("fix"),
+	a.recordAIRequest("rewrite", locales.AiKindRewrite(), a.aiTaskModel("fix"), rep,
 		aiContextNote(rep, locales.AiRewriteStats(len(st.target), len(instruction))), msgs)
 	st.loading, st.err, st.result, st.lint, st.diff = true, "", "", aiSQLReport{}, nil
 	ctx, cancel := context.WithCancel(context.Background())

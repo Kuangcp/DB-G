@@ -158,6 +158,21 @@ func (a *root) aiSnapshotWith(opts aiEgressPolicy) ai.ContextSnapshot {
 	if opts.errors && a.consoleErr != "" {
 		snap.Errors = append(snap.Errors, ai.ErrorItem{SQL: ai.Redact(snap.ActiveSQL), Err: ai.Redact(a.consoleErr)})
 	}
+	if app.DebugEnabled() {
+		cols, ddl := 0, 0
+		for _, t := range snap.Tables {
+			cols += len(t.Columns)
+			if t.DDL != "" {
+				ddl++
+			}
+		}
+		app.LogDebug("ai", "context snapshot", "source", "base", "conn", connID,
+			"tables", len(snap.Tables), "columns", cols, "ddl", ddl,
+			"history", len(snap.History), "errors", len(snap.Errors),
+			"active_sql_bytes", len(snap.ActiveSQL), "selection_bytes", len(snap.Selection),
+			"ddl_allowed", opts.ddl, "samples_allowed", opts.samples,
+			"history_allowed", opts.history, "errors_allowed", opts.errors)
+	}
 	return snap
 }
 
@@ -222,6 +237,23 @@ func (a *root) chatSnapshotWith(opts aiEgressPolicy) ai.ContextSnapshot {
 			a.attachAIDDL(&snap, connID, reqs)
 		}
 	}
+	if app.DebugEnabled() {
+		ddl, planBytes, resultRows := 0, 0, 0
+		for _, t := range snap.Tables {
+			if t.DDL != "" {
+				ddl++
+			}
+		}
+		if snap.Plan != nil {
+			planBytes = len(snap.Plan.Text)
+		}
+		if snap.Result != nil {
+			resultRows = snap.Result.RowCount
+		}
+		app.LogDebug("ai", "context snapshot", "source", "chat",
+			"dialogue", len(snap.Dialogue), "summary_bytes", len(snap.DialogueSummary),
+			"plan_bytes", planBytes, "ddl", ddl, "result_rows", resultRows)
+	}
 	return snap
 }
 
@@ -241,7 +273,7 @@ func (a *root) sendAIChat(q string, snap ai.ContextSnapshot) {
 	msgs, rep := ai.BuildChat(snap, q, a.aiBudget("chat", a.aiTaskMaxTokens("chat")))
 	a.ai.Chat.lastCtx = aiContextNote(rep, "")
 	a.ai.Chat.lint = aiSQLReport{}
-	if err := a.startAIRequest(locales.AiKindChat(), aiContextNote(rep, ""), q, msgs); err != nil {
+	if err := a.startAIRequest("chat", locales.AiKindChat(), rep, aiContextNote(rep, ""), q, msgs); err != nil {
 		a.ai.Chat.err = err.Error()
 		return
 	}
@@ -249,7 +281,7 @@ func (a *root) sendAIChat(q string, snap ai.ContextSnapshot) {
 }
 
 // startAIRequest 追加一轮消息并发起流式请求；kind 只用于「最近 AI 请求」查看器。
-func (a *root) startAIRequest(kind, note, display string, msgs []ai.Message) error {
+func (a *root) startAIRequest(task, kind string, rep ai.PromptReport, note, display string, msgs []ai.Message) error {
 	if a.ai.Chat.streaming {
 		return errors.New(locales.AiAlreadyStreaming())
 	}
@@ -261,7 +293,7 @@ func (a *root) startAIRequest(kind, note, display string, msgs []ai.Message) err
 		return err
 	}
 	model := a.aiTaskModel("chat")
-	a.recordAIRequest(kind, model, note, msgs)
+	a.recordAIRequest(task, kind, model, rep, note, msgs)
 	a.ai.Chat.err = ""
 	a.ai.Chat.usage = ai.Usage{}
 	a.ai.Chat.usageCounted = false

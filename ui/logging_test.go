@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"db-g/ai"
 	"db-g/app"
 	"db-g/locales"
 )
@@ -213,6 +214,45 @@ func TestDebugLogsCompletionContext(t *testing.T) {
 	} {
 		if !strings.Contains(logs, want) {
 			t.Fatalf("missing %q in debug logs:\n%s", want, logs)
+		}
+	}
+}
+
+func TestDebugLogsAIContextBudget(t *testing.T) {
+	dir := initTestLogs(t)
+	app.SetDebugLogs(true)
+	t.Cleanup(func() { app.SetDebugLogs(false) })
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "本地")
+	rec, err := a.consoleMgr().Create(prof.ID, "AI 调试")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate")
+	}
+	a.session.Catalog.finish(prof.ID, []string{"users"}, nil, "")
+	a.ai.TestProvider = &fakeAIProvider{events: []ai.Event{
+		{Kind: ai.EventText, Text: "FROM users"},
+		{Kind: ai.EventDone},
+	}}
+	a.ai.Prefs.Model = "fake"
+	text := "select * from us"
+	a.setActiveText(text)
+	a.setSelection(len(text), len(text))
+	a.requestAICompletion()
+	logs := readLogs(t, dir)
+	for _, want := range []string{
+		"DEBUG [ai] context snapshot",
+		"source=base",
+		"DEBUG [ai] context budget",
+		"task=completion",
+		"tokens=",
+		"limit=",
+		"dropped_tables=0",
+	} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("missing %q in AI debug logs:\n%s", want, logs)
 		}
 	}
 }

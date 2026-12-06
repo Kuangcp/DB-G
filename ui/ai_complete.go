@@ -54,7 +54,7 @@ func (a *root) requestAICompletion() {
 	st.suggestion = ""
 	st.loading = true
 	msgs, rep := ai.BuildCompletion(snap, text[:offset], text[offset:], a.aiBudget("completion", a.aiTaskMaxTokens("completion")))
-	a.recordAIRequest(locales.AiKindComplete(), a.aiTaskModel("completion"),
+	a.recordAIRequest("completion", locales.AiKindComplete(), a.aiTaskModel("completion"), rep,
 		aiContextNote(rep, locales.AiCursorStats(offset, len(text)-offset)), msgs)
 	ctx, cancel := context.WithCancel(context.Background())
 	st.cancel = cancel
