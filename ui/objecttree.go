@@ -1001,9 +1001,8 @@ func (a *root) kindGroups(c *ui.Context, p app.ConnProfile, schema string, depth
 		if !ok {
 			continue
 		}
-		// MySQL 族的索引名只在表内唯一，同级索引组会把每张表的同名索引各列一份；
-		// 索引统一在表下按表展示。
-		if ot.Kind == engine.ObjectIndex && !meta.IndexNamesUnique {
+		// 索引统一在表下按表展示；同级索引组会和表下的索引重复。
+		if ot.Kind == engine.ObjectIndex {
 			continue
 		}
 		g.ddl = ot.DDL
