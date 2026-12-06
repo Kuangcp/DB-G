@@ -48,7 +48,7 @@ func (a *root) snippetSection(c *ui.Context) {
 			row.Background(t.SurfaceHover)
 		}
 		row.Children(func() {
-			ui.Text(c, it.Key).Font("monospace").FontSize(12)
+			ui.Text(c, it.Key).Font("monospace").FontSize(14).Bold()
 			ui.Text(c, snippetPreview(it.Body)).FontSize(11).TextColor(t.TextMuted).
 				SingleLine().Tooltip(it.Body).Grow(1)
 		})
