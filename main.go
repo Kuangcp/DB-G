@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	updaterNative "github.com/egoist/mygo/plugins/updater/native"
+	"github.com/egoist/mygo/plugins/updater"
 	mygoUI "github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -138,7 +138,7 @@ func main() {
 	}
 	mygo.App.SetLocale(localePrefs.Locale)
 	// 原生更新窗口，不依赖 WebView；开发构建会自动报告更新不可用。
-	mygo.Use(updaterNative.Plugin)
+	mygo.Use(updater.Plugin)
 	// 主窗口的位置/大小记在配置目录；和连接库一样区分发布/开发构建。
 	mygo.App.SetWindowStateStore(windowStateStore{path: filepath.Join(app.AppConfigDir(), "window-state.json")})
 	app.LogInfo("startup", "db-g start", "config", app.DefaultStorePath(), "log_dir", app.DefaultLogDir())
