@@ -49,7 +49,8 @@ func (a *root) aiPanel(c *ui.Context) {
 			st.scroll.Y = math.MaxFloat32
 		}
 		ui.Scroll(c).TrackScroll(&st.scroll).Grow(1).Children(func() {
-			ui.Column(c).FillWidth().Gap(10).Children(func() {
+			// 右侧留出滚动条宽度（6px 拇指 + 6px 轨道内边距），避免遮住回答文字。
+			ui.Column(c).FillWidth().Gap(10).PaddingRight(12).Children(func() {
 				if len(st.messages) == 0 {
 					ui.Text(c, locales.AiEmptyHint()).FontSize(12).
 						TextColor(t.TextMuted)
@@ -225,7 +226,7 @@ func (a *root) aiHistoryList(c *ui.Context) {
 			st.historyScroll.Y = 0
 		}
 		ui.Scroll(c).TrackScroll(&st.historyScroll).FillWidth().Height(180).Children(func() {
-			ui.Column(c).FillWidth().Gap(1).Children(func() {
+			ui.Column(c).FillWidth().Gap(1).PaddingRight(12).Children(func() {
 				if len(convs) == 0 {
 					ui.Text(c, locales.AiNoMatches()).FontSize(11).TextColor(t.TextMuted)
 					return

@@ -773,3 +773,25 @@ func TestAIContextPrefetchesForeignKeys(t *testing.T) {
 		t.Fatalf("foreign keys must be cached: calls %d -> %d", before, fk.calls)
 	}
 }
+
+func TestAIPanelContentLeavesRoomForScrollbar(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.ai.Chat.open = true
+	para := strings.Repeat("执行计划需要按时间范围过滤并收窄索引宽度，避免滚动条遮挡回答内容。", 3)
+	a.ai.Chat.messages = []aiChatMessage{{role: "assistant", text: para, done: true}}
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt.Frame()
+	panel, ok := tt.Find("AI 面板")
+	if !ok {
+		t.Fatalf("AI panel missing: %q", tt.Texts())
+	}
+	text, ok := tt.Find(para)
+	if !ok {
+		t.Fatalf("answer paragraph missing: %q", tt.Texts())
+	}
+	// 面板内边距 8，内容列再留 12 给滚动条轨道。
+	want := panel.X + panel.W - 8 - 12
+	if text.X+text.W > want+1 {
+		t.Fatalf("answer right edge %.1f overlaps scrollbar area (limit %.1f)", text.X+text.W, want)
+	}
+}
