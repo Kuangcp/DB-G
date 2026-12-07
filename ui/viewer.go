@@ -1003,15 +1003,17 @@ func (a *root) viewerDDLPage(t *viewerTab) {
 	c := ui.Current()
 	a.viewerLoadDDL(t)
 	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if legacyClicked(iconButtonPlain(iconCopy, locales.TreeCopyAll(), style.Transparent)) && t.ddl != "" {
-			c.WriteClipboard(t.ddl)
-			a.toastInfo(locales.ViewerCopied())
-		}
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if legacyClicked(iconButtonPlain(iconTerminal, locales.ViewerOpenInConsole(), style.Transparent)) && t.ddl != "" {
-			a.openSQLInConsole(t.connID, t.ddl+"\n")
-		}
+		iconButtonPlain(iconCopy, locales.TreeCopyAll(), style.Transparent).OnClick(func() {
+			if t.ddl != "" {
+				c.WriteClipboard(t.ddl)
+				a.toastInfo(locales.ViewerCopied())
+			}
+		})
+		iconButtonPlain(iconTerminal, locales.ViewerOpenInConsole(), style.Transparent).OnClick(func() {
+			if t.ddl != "" {
+				a.openSQLInConsole(t.connID, t.ddl+"\n")
+			}
+		})
 		ui.Spacer()
 	})
 	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
