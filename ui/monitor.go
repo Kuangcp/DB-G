@@ -132,6 +132,7 @@ func (a *root) openMonitorTab(p app.ConnProfile) {
 
 // activateMonitor 切到监控标签；监控标签不拥有编辑器/结果网格。
 func (a *root) activateMonitor(connID string) {
+	defer a.bumpResult()
 	id := monitorTabID(connID)
 	if a.monitorByID(id) == nil {
 		return

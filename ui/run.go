@@ -147,6 +147,7 @@ func (a *root) rekeyRuntime(oldID, newID string) {
 // 新执行时 pinned 结果保留在最前，新结果追加到右侧。交互与 db-k 的 togglePin 一致。
 func (a *root) togglePin() {
 	defer a.bumpTabs()
+	defer a.bumpResult()
 	if len(a.tabs.StmtRuns) == 0 || a.tabs.ActiveStmt < 0 || a.tabs.ActiveStmt >= len(a.tabs.StmtRuns) {
 		return
 	}
@@ -348,6 +349,7 @@ func (a *root) startRuns(ranges []app.SQLStatement) {
 	if a.resultsIntroHidden {
 		a.resultsIntroHidden = false
 		a.resultsHidden = false
+		a.bumpLayout()
 	}
 	a.resetStmtRuns(ranges)
 	a.startStmt(a.tabs.ActiveStmt) // 跳过左侧已钉住的结果
@@ -357,6 +359,7 @@ func (a *root) startRuns(ranges []app.SQLStatement) {
 func (a *root) startCommandSQL(sql string) {
 	a.resultsIntroHidden = false
 	a.resultsHidden = false
+	a.bumpLayout()
 	a.resetStmtRunsWithSQL([]app.SQLStatement{{}}, []string{sql})
 	a.startStmt(a.tabs.ActiveStmt)
 }

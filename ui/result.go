@@ -78,14 +78,34 @@ func (a *root) resultSelection(r *engine.QueryResult) (rows, cols []int, multi b
 			rows = append(rows, ri)
 		}
 	}
-	for _, id := range a.grid.state.SelectedColumns() {
-		if id == "#" {
-			continue
+	a.grid.ensure()
+	rng := a.grid.cells.Peek()
+	if rng.All {
+		for j := range r.Columns {
+			cols = append(cols, j)
 		}
+	} else {
+		anchor, cursor := -1, -1
 		for j, name := range r.Columns {
-			if name == id {
+			if name == rng.Anchor {
+				anchor = j
+			}
+			if name == rng.Cursor {
+				cursor = j
+			}
+		}
+		if anchor >= 0 || cursor >= 0 {
+			if anchor < 0 {
+				anchor = cursor
+			}
+			if cursor < 0 {
+				cursor = anchor
+			}
+			if anchor > cursor {
+				anchor, cursor = cursor, anchor
+			}
+			for j := anchor; j <= cursor; j++ {
 				cols = append(cols, j)
-				break
 			}
 		}
 	}
@@ -115,6 +135,13 @@ func blockCSV(kind string, r *engine.QueryResult, rows, cols []int, header bool)
 }
 
 func (a *root) resultPane() {
+	ui.Dynamic(func() {
+		a.resultVersion.Get()
+		a.resultPaneNow()
+	})
+}
+
+func (a *root) resultPaneNow() {
 	if a.ai.Plan.open {
 		a.planPane()
 		return
@@ -151,8 +178,8 @@ func (a *root) resultPane() {
 						ui.Text(detail).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 					}
 					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-					if !rt.Canceling() && legacyClicked(ui.Button(locales.ResultStop())) {
-						a.stopActiveRuns()
+					if !rt.Canceling() {
+						ui.Button(locales.ResultStop()).OnClick(func() { a.stopActiveRuns() })
 					}
 				})
 			case a.currentRuntime().Err() != "":
@@ -206,6 +233,8 @@ func (a *root) resultRestoreButton() {
 			a.resultsHidden = false
 			a.resultsMaximized = false
 			a.resultsIntroHidden = false
+			a.bumpLayout()
+			a.bumpResult()
 		})
 	})
 }
@@ -220,12 +249,16 @@ func (a *root) resultDockButtons() {
 	// TODO(mygo 1.0): this handler changes a.resultsMaximized, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	iconButtonPlain(icon, label, style.Transparent).OnClick(func() {
 		a.resultsMaximized = !a.resultsMaximized
+		a.bumpLayout()
+		a.bumpResult()
 	})
 	// TODO(mygo 1.0): this handler changes a.resultsHidden, a.resultsIntroHidden, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	iconButtonPlain(iconPanelClose, locales.ResultHide(), style.Transparent).OnClick(func() {
 		a.resultsHidden = true
 		a.resultsMaximized = false
 		a.resultsIntroHidden = false
+		a.bumpLayout()
+		a.bumpResult()
 	})
 }
 
@@ -274,6 +307,10 @@ func (a *root) stmtTabs() {
 					if run.pinned {
 						ui.Icon(iconPin).Style(style.FontSize(12), style.TextColor(style.Palette.Accent))
 					}
+					if state == locales.ResultStateNotRun() || state == locales.ResultStateRunning() {
+						ui.Text(label+" · "+state).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+						return
+					}
 					txt := ui.Text(label).Style(style.FontSize(12))
 					switch {
 					case active:
@@ -287,10 +324,8 @@ func (a *root) stmtTabs() {
 						// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
 						txt.Style(style.TextColor(style.Palette.TextMuted))
 					}
-					// 结束时用状态点代替文案：绿=成功，红=失败；未执行/执行中仍显示文字。
+					// 结束时用状态点代替文案：绿=成功，红=失败。
 					switch state {
-					case locales.ResultStateNotRun(), locales.ResultStateRunning():
-						ui.Text("· "+state).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 					case locales.ResultStateFailed():
 						dot := ui.Text("●").Style(style.FontSize(10), style.TextColor(style.Palette.Danger))
 						if err := rt.Err(); err != "" {
@@ -383,6 +418,7 @@ func (a *root) openCellViewer(r *engine.QueryResult, row, col int) {
 		}
 	}
 	a.cellView.Open = true
+	a.bumpResult()
 }
 
 // humanBytes 把字节数缩成 KB/MB，结果区的进度提示用。
@@ -490,14 +526,26 @@ func (a *root) cellModalGrip() {
 		path.MoveTo(r.X+r.W-4, r.Y+r.H-6).LineTo(r.X+r.W-6, r.Y+r.H-4)
 		p.StrokePath(&path, 1.5, col)
 	})
-	// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
-	if dx, dy, held := legacyDragged(grip); held {
-		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		sz := ui.Untrack(func() ui.Size { return c.Size().Get() })
-		w, h := sz.Width, sz.Height
-		a.cellView.ModalW = min(max(a.cellView.ModalW+2*dx, cellModalMinW), w-40)
-		a.cellView.ModalH = min(max(a.cellView.ModalH+2*dy, cellModalMinH), h-40)
-	}
+	var dragging bool
+	var lastX, lastY float32
+	grip.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			dragging, lastX, lastY = true, ev.X, ev.Y
+		case ui.PointerMove:
+			if !dragging {
+				return
+			}
+			dx, dy := ev.X-lastX, ev.Y-lastY
+			lastX, lastY = ev.X, ev.Y
+			sz := ui.Untrack(func() ui.Size { return c.Size().Get() })
+			a.cellView.ModalW = min(max(a.cellView.ModalW+2*dx, cellModalMinW), sz.Width-40)
+			a.cellView.ModalH = min(max(a.cellView.ModalH+2*dy, cellModalMinH), sz.Height-40)
+			a.bumpResult()
+		case ui.PointerRelease:
+			dragging = false
+		}
+	})
 }
 
 // viewerToolbar 是单元格查看器的标题栏：标题在左，JSON 折叠控制与复制/关闭在右。
@@ -569,7 +617,14 @@ func (a *root) cellViewer() {
 	// TODO(mygo 1.0): .Width(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	m := legacyModal(&a.cellView.Open, func() {
+	legacyModal(&a.cellView.Open, func() {
+		ui.Shortcut(ui.Ctrl, ui.KeyF, func() {
+			if a.cellView.JSONOK {
+				a.cellView.FindOpen = true
+				a.refreshCellFind()
+				a.bumpResult()
+			}
+		})
 		a.viewerToolbar()
 		if a.cellView.JSONOK && a.cellView.FindOpen {
 			a.cellViewFindBar()
@@ -594,10 +649,7 @@ func (a *root) cellViewer() {
 		a.cellModalGrip()
 	}).Style(style.Width(w), style.Height(h))
 	// TODO(mygo 1.0): an element's shortcuts are .OnShortcut(mods, key, fn) in 1.0, or .OnKey(func(ev ui.KeyEvent) bool { … }) returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
-	if a.cellView.JSONOK && m.Shortcut(ui.Ctrl, ui.KeyF) {
-		a.cellView.FindOpen = true
-		a.refreshCellFind()
-	}
+
 }
 
 const (
@@ -679,10 +731,18 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 				status := ui.Text(a.exportState.Status).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				if a.exportState.Path != "" {
 					status.Tooltip(locales.ExportOpenFolderTip())
-					// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-					if legacyDoubleClicked(status) {
-						a.openExportFolder()
-					}
+					status.OnPointer(func(ev ui.PointerEvent) {
+						if ev.Kind != ui.PointerPress {
+							return
+						}
+						now := c.Now()
+						if !a.exportState.LastClick.IsZero() && now.Sub(a.exportState.LastClick) < 500*time.Millisecond {
+							a.exportState.LastClick = time.Time{}
+							a.openExportFolder()
+							return
+						}
+						a.exportState.LastClick = now
+					})
 				}
 				// TODO(mygo 1.0): this handler changes a.exportState.Status, a.exportState.Path, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				iconButtonPlain(iconClose, locales.ExportClearTip(), style.Transparent).OnClick(func() {
@@ -711,8 +771,8 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 			}
 			idx := col - 1
 			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if idx < len(r.Columns) && legacyChosen(m.Item(locales.CopyColumnName())) {
-				c.WriteClipboard(r.Columns[idx])
+			if idx < len(r.Columns) {
+				m.Item(locales.CopyColumnName()).OnClick(func() { c.WriteClipboard(r.Columns[idx]) })
 			}
 			m.Item(locales.SortAsc()).OnClick(func() {
 				a.grid.view.sortBy(r, idx, false)
@@ -744,8 +804,10 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		a.stopInlineEdit()
 		// 列光标默认落在第一列数据（不是行号列），未点击时的复制/查看也有目标。
 		a.grid.state.Cells = ui.ColumnRange{}
+		a.grid.cells = ui.NewSignal(ui.ColumnRange{})
 		if len(r.Columns) > 0 {
 			a.grid.state.Cells = ui.ColumnRange{Cursor: r.Columns[0], Anchor: r.Columns[0]}
+			a.grid.cells = ui.NewSignal(a.grid.state.Cells)
 		}
 	}
 	a.grid.state.Selection = &a.grid.sel
@@ -771,12 +833,12 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 					a.beginEditAt(r, -1-insIdx, dataCol)
 				})
 				// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-				if a.grid.plan.Nullable[dataCol] && legacyChosen(m.Item(locales.SetNull())) {
-					a.setCellEdit(-1-insIdx, dataCol, nil)
+				if a.grid.plan.Nullable[dataCol] {
+					m.Item(locales.SetNull()).OnClick(func() { a.setCellEdit(-1-insIdx, dataCol, nil) })
 				}
 				// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-				if _, ok := a.editSet().Inserts[insIdx][dataCol]; ok && legacyChosen(m.Item(locales.RestoreCell())) {
-					a.editSet().ClearInsertCell(insIdx, dataCol)
+				if _, ok := a.editSet().Inserts[insIdx][dataCol]; ok {
+					m.Item(locales.RestoreCell()).OnClick(func() { a.editSet().ClearInsertCell(insIdx, dataCol) })
 				}
 			}
 			m.Item(locales.DeleteInsertedRow()).OnClick(func() {
@@ -788,12 +850,8 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		if row < 0 {
 			return
 		}
-		if it := a.menuShortcut(m.Item(locales.MenuCopy()), "copyCell"); legacyChosen(it) {
-			a.copyCurrentCell(r)
-		}
-		if it := a.menuShortcut(m.Item(locales.MenuPaste()), "pasteCells"); legacyChosen(it) {
-			a.pasteCells(r)
-		}
+		a.menuShortcut(m.Item(locales.MenuCopy()), "copyCell").OnClick(func() { a.copyCurrentCell(r) })
+		a.menuShortcut(m.Item(locales.MenuPaste()), "pasteCells").OnClick(func() { a.pasteCells(r) })
 		m.Separator()
 		if dataCol >= 0 && dataCol < len(r.Columns) {
 			m.Item(locales.CopyCell()).OnClick(func() {
@@ -803,13 +861,11 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		m.Item(locales.CopyRow()).OnClick(func() {
 			c.WriteClipboard(rowsTSVFor(kind, r, []int{row}, dataCols(r), false))
 		})
-		if it := m.Item(locales.CopyRowInsert()); legacyChosen(it) {
+		m.Item(locales.CopyRowInsert()).OnClick(func() {
 			if table, ok := a.rowTable(); ok {
 				c.WriteClipboard(insertSQLFor(kind, table, r.Columns, r.ColumnTypes, r.Rows[row]))
 			}
-		} else if table, ok := a.rowTable(); !ok {
-			_ = table
-		}
+		})
 		if rows, cols, multi := a.resultSelection(r); multi {
 			m.Submenu(locales.CopySelection(), func(sm *ui.Menu) {
 				sm.Item(locales.CopySelectionTSV()).OnClick(func() {
@@ -823,23 +879,23 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 				})
 			})
 			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if mode == gridConsole && legacyChosen(m.Item(locales.ExportSelection())) {
-				a.openExportSelectionDialog(rows, cols)
+			if mode == gridConsole {
+				m.Item(locales.ExportSelection()).OnClick(func() { a.openExportSelectionDialog(rows, cols) })
 			}
 		}
 		// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-		if dataCol >= 0 && legacyChosen(m.Item(locales.ViewFullContent())) {
-			a.openCellViewer(r, row, dataCol)
+		if dataCol >= 0 {
+			m.Item(locales.ViewFullContent()).OnClick(func() { a.openCellViewer(r, row, dataCol) })
 		}
 		if a.grid.plan != nil && dataCol >= 0 {
-			if it := m.Item(locales.EditCellMenu()); legacyChosen(it.Disabled(!a.grid.plan.Editable[dataCol])) {
+			m.Item(locales.EditCellMenu()).Disabled(!a.grid.plan.Editable[dataCol]).OnClick(func() {
 				a.edit.CellRow, a.edit.CellCol = row, dataCol
 				a.edit.CellText = editTextFor(kind, r, dataCol, a.editCellValue(row, dataCol))
 				a.edit.CellOpen = true
-			}
+			})
 			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if a.grid.plan.Editable[dataCol] && legacyChosen(m.Item(locales.SetNull())) {
-				a.setCellEdit(row, dataCol, nil)
+			if a.grid.plan.Editable[dataCol] {
+				m.Item(locales.SetNull()).OnClick(func() { a.setCellEdit(row, dataCol, nil) })
 			}
 			if _, has := a.editSet().Cells[app.CellKey{Row: row, Col: dataCol}]; has {
 				m.Item(locales.RestoreCell()).OnClick(func() {
@@ -853,15 +909,20 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 				m.Item(locales.RestoreRow()).OnClick(func() {
 					a.clearRowEdit(row)
 				})
-			} else if legacyChosen(m.Item(locales.DeleteRow())) {
-				a.deleteRow(row)
+			} else {
+				m.Item(locales.DeleteRow()).OnClick(func() { a.deleteRow(row) })
 			}
 		}
 	}
 
 	handledDouble := false
-	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-	tbl := a.withResultFont(legacyTable(&a.grid.state, cols, totalRows, func(row, col int) {
+	a.grid.ensure()
+	savedX := a.grid.hscroll.X()
+	items := make([]int, totalRows)
+	for i := range items {
+		items[i] = i
+	}
+	tbl := ui.Table(items, func(row int) int { return row }, cols, func(row, col int) {
 		if row < 0 {
 			return
 		}
@@ -919,7 +980,7 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		if pending, ok := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; ok {
 			v = pending
 		}
-		txt := ui.Text(cellTextFor(kind, r, col-1, v)).Style(style.SingleLine(true))
+		txt := a.withResultFont(ui.Text(cellTextFor(kind, r, col-1, v)).Style(style.SingleLine(true)))
 		if editSet.Deletes[ri] {
 			// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
 			txt.Style(style.TextColor(style.Palette.TextMuted))
@@ -947,7 +1008,34 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 				a.openCellViewer(r, ri, col-1)
 			}
 		}
-	}).Key("resultGrid")).Style(style.Grow(1)).IgnoreInput(locked)
+	})
+	tbl.SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout)
+	if a.grid.state.HeaderMenu != nil {
+		header := a.grid.state.HeaderMenu
+		tbl.HeaderMenu(func(m *ui.Menu, col int) { header(m, col) })
+	}
+	if a.grid.state.CellMenu != nil {
+		menu := a.grid.state.CellMenu
+		tbl.CellMenu(func(m *ui.Menu, row, col int) { menu(m, row, col) })
+	}
+	tbl.Element.TrackScroll(a.grid.hscroll)
+	if savedX > 0 {
+		a.grid.hscroll.ScrollTo(savedX, 0)
+	}
+	a.grid.table = tbl
+	a.grid.state.scrollTo = func(row int, align style.Alignment) { tbl.Rows.ScrollTo(row, align) }
+	ui.Effect(func() {
+		keys := a.grid.chosen.Keys()
+		a.grid.sel.keys = map[int]bool{}
+		for _, k := range keys {
+			a.grid.sel.keys[k] = true
+		}
+		if len(keys) == 1 {
+			a.grid.row = keys[0]
+		}
+	})
+	ui.Effect(func() { a.grid.state.Cells = a.grid.cells.Get() })
+	a.withResultFont(tbl.Element).Style(style.Grow(1)).IgnoreInput(locked)
 	// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 	if legacySubmitted(tbl) && !handledDouble {
 		row := a.displayToResult(r, a.grid.row)

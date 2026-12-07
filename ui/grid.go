@@ -1,6 +1,8 @@
 package ui
 
 import (
+	my "github.com/egoist/mygo/ui"
+
 	"db-g/app"
 	"db-g/engine"
 )
@@ -13,6 +15,11 @@ type gridState struct {
 	state      legacyListState
 	sel        legacySelection[int]
 	row        int
+	chosen     *my.Set[int]
+	cells      *my.Signal[my.ColumnRange]
+	table      *my.TableElement[int, int]
+	layout     *my.Signal[my.TableLayout]
+	hscroll    *my.ScrollState
 	view       *resultView
 	last       *engine.QueryResult
 	widthsFor  *engine.QueryResult
@@ -30,7 +37,30 @@ type gridState struct {
 
 // newGridState 返回一块空网格的状态。
 func newGridState() *gridState {
-	return &gridState{view: newResultView()}
+	g := &gridState{view: newResultView()}
+	g.ensure()
+	return g
+}
+
+func (g *gridState) ensure() {
+	if g.chosen == nil {
+		g.chosen = my.NewSet[int]()
+	}
+	if g.cells == nil {
+		g.cells = my.NewSignal(my.ColumnRange{})
+	}
+	if g.layout == nil {
+		g.layout = my.NewSignalFunc(my.TableLayout{}, my.TableLayout.Equal)
+	}
+	if g.hscroll == nil {
+		g.hscroll = my.NewScrollState()
+	}
+}
+
+func (g *gridState) scrollToRow(row int) {
+	if g.table != nil {
+		g.table.Rows.ScrollTo(row, 0)
+	}
 }
 
 // viewerActive 报告当前展示的是否是表视图标签。

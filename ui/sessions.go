@@ -235,6 +235,8 @@ func (a *root) applyProbe(p app.ConnProfile, probe connProbe) {
 // connect 同步打开一个数据源的会话并装进会话表；已经连着就只刷新 LRU。
 // 打开失败会记进 sessionErr（侧栏圆点变红）。UI 路径请用 connectAsync，别在事件回调里直连。
 func (a *root) connect(p app.ConnProfile) error {
+	defer a.bumpResult()
+	defer a.bumpTabs()
 	if a.session.Sessions == nil {
 		a.session.Sessions = map[string]engine.Session{}
 	}

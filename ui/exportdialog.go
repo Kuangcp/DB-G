@@ -34,6 +34,7 @@ var (
 // openExportDialog 打开整份结果的导出弹窗。
 func (a *root) openExportDialog() {
 	a.resetExportDialog(false, nil, nil)
+	a.bumpResult()
 }
 
 // openExportSelectionDialog 打开选区导出弹窗；rows/cols 是结果下标。
@@ -42,6 +43,7 @@ func (a *root) openExportSelectionDialog(rows, cols []int) {
 		return
 	}
 	a.resetExportDialog(true, rows, cols)
+	a.bumpResult()
 }
 
 // resetExportDialog 用上次保存的设置填入弹窗，保留进度/状态字段。

@@ -52,6 +52,13 @@ func formatDuration(d time.Duration) string {
 // resultFooter 是主窗口底栏：当前数据库、版本、数据源标签与最近一次执行耗时。
 // 内容只读，常驻在主区域最底部。
 func (a *root) resultFooter() {
+	ui.Dynamic(func() {
+		a.resultVersion.Get()
+		a.resultFooterNow()
+	})
+}
+
+func (a *root) resultFooterNow() {
 	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(s.Palette.Border))
 	ui.Row().Style(s.Width(s.Fill), s.Height(resultFooterHeight-1), s.Align(s.Center), s.Gap(10), s.Padding(2, 0)).Children(func() {
 		connID := a.activeConnID()

@@ -13,6 +13,7 @@ import (
 // legacyListState stands in for the pre-1.0 list state until the result
 // grid and viewer tables move to ui.Table.
 type legacyListState struct {
+	scrollTo   func(int, s.Alignment)
 	Cells      my.ColumnRange
 	HeaderMenu func(*my.Menu, int)
 	CellMenu   func(*my.Menu, int, int)
@@ -23,7 +24,11 @@ type legacyListState struct {
 	Sort       *my.SortOrder
 }
 
-func (*legacyListState) ScrollTo(int, s.Alignment)  {}
+func (l *legacyListState) ScrollTo(row int, align s.Alignment) {
+	if l.scrollTo != nil {
+		l.scrollTo(row, align)
+	}
+}
 func (*legacyListState) SelectedColumns() []string  { return nil }
 func (*legacyListState) CellSelected(int, int) bool { return false }
 func (*legacyListState) Emphasized() bool           { return false }

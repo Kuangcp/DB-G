@@ -414,6 +414,8 @@ func (a *root) computeCompletion(offset int) (items []myeditor.Completion, more 
 			a.ensureCatalog(connID)
 			return sqlWordItemsForKind(kind), true
 		}
+		// 未知关系：保持关键字补全，别把整张目录塞进点号后面。
+		return sqlWordItemsForKind(kind), false
 	}
 
 	// 2) 关系名位置（FROM/JOIN 列表、UPDATE 目标、INSERT INTO）：优先给表/视图。
@@ -504,7 +506,7 @@ func (a *root) showCompletionsAtCursor() {
 		start := completionWordStart(text, off)
 		a.debugCompletion("refresh", a.activeConsoleConnID(), text[start:off], items, time.Since(started))
 	}
-	a.code.state.ShowCompletions(-1, items)
+	a.code.state.ShowCompletions(completionWordStart(text, off), items)
 }
 
 // refreshCompletions 失效当前连接的缓存并重新加载（设置窗口按钮）。

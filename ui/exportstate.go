@@ -1,6 +1,9 @@
 package ui
 
-import "sync/atomic"
+import (
+	"sync/atomic"
+	"time"
+)
 
 // exportState 是结果导出的弹窗参数、进度与最近一次成功路径。
 type exportState struct {
@@ -21,4 +24,5 @@ type exportState struct {
 	Busy         bool
 	Rows         atomic.Int64
 	CloseConfirm bool
+	LastClick    time.Time
 }

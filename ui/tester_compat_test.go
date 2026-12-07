@@ -34,10 +34,13 @@ func (t *legacyTester) sync() {
 	if t.root == nil {
 		return
 	}
+	t.root.syncActiveBuffer()
 	fp := tabsFingerprint(t.root)
 	if fp != t.last {
 		t.last = fp
 		t.root.bumpTabs()
+		t.root.bumpResult()
+		t.root.bumpEditor()
 	}
 }
 
@@ -64,6 +67,7 @@ func tabsFingerprint(a *root) string {
 	}
 	b.WriteString(a.tabs.PanelFilter)
 	b.WriteByte('/')
+	b.WriteString(fmt.Sprint(a.settings.FontPrefs.Result.Size, a.settings.FontPrefs.Result.Family))
 	b.WriteString(a.settings.ConsolePrefs.TabPosition)
 	b.WriteByte('/')
 	b.WriteString(fmt.Sprint(a.settings.ConsolePrefs.TabPanelCollapsed))
@@ -71,6 +75,19 @@ func tabsFingerprint(a *root) string {
 	b.WriteString(a.modal.Kind)
 	b.WriteString(a.modal.Target)
 	b.WriteString(fmt.Sprint(a.modal.ReloadConfirmOpen, a.modal.ReloadConsoleID))
+	b.WriteString(fmt.Sprint(a.exportState.Open, a.exportState.Busy, a.exportState.CloseConfirm, a.exportState.Rows.Load(), a.exportState.Status, a.exportState.Path))
+	b.WriteString(fmt.Sprint(a.cellView.Open, a.cellView.Wrap, a.cellView.FindOpen, a.cellView.Text, a.cellView.JSONOK,
+		a.cellView.ModalW, a.cellView.ModalH, a.cellView.FindQuery, len(a.cellView.FindHits), len(a.cellView.JSONRows), a.cellView.FindCur))
+	rt := a.currentRuntime()
+	if rt != nil {
+		b.WriteString(fmt.Sprint(rt.Running(), rt.Err(), rt.Canceling(), rt.LastResult()))
+		if r := rt.Result(); r != nil {
+			b.WriteString(fmt.Sprint(len(r.Rows), r.Affected, r.Truncated))
+		}
+		if ps := a.tabs.PageStates[a.currentRuntimeID()]; ps != nil {
+			b.WriteString(fmt.Sprint(ps.Page, ps.Total, ps.TotalKnown, ps.HasMore, ps.Loading, ps.CountLoading))
+		}
+	}
 	return b.String()
 }
 

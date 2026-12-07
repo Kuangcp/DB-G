@@ -21,6 +21,8 @@ import (
 type root struct {
 	tabsVersion   *ui.Signal[int] // 标签/工作区模型变化时 bump，驱动标签子树重建
 	layoutVersion *ui.Signal[int] // 标签位置/折叠变化时 bump，驱动外壳重排
+	resultVersion *ui.Signal[int] // 结果/网格变化时 bump，驱动结果区重建
+	editorVersion *ui.Signal[int] // 编辑器标记/语法变化时 bump
 
 	code                  *codeEditor
 	stmtOKColor           style.Color // 执行成功圆点（主题 Success）
@@ -133,6 +135,8 @@ func newRoot(text string) *root {
 		},
 		tabsVersion:   ui.NewSignal(0),
 		layoutVersion: ui.NewSignal(0),
+		resultVersion: ui.NewSignal(0),
+		editorVersion: ui.NewSignal(0),
 		tabs: consoleTabsState{
 			TabScroll:  ui.NewScrollState(),
 			Consoles:   map[string]*app.Console{},
@@ -150,6 +154,7 @@ func newRoot(text string) *root {
 	a.code.SetActive("", text)
 	a.session.Catalog = newCatalogCache()
 	a.code.state.OnCompletion = a.onCompletion
+	a.code.state.OnInput = a.afterEditorInput
 	// 编辑器里 Ctrl+点击 / F12 标识符 = Ctrl+Q：打开该表/视图的 DDL。
 	a.code.state.OnDefinition = a.onEditorDefinition
 	// 右键菜单末尾追加「运行」；编辑器自带的编辑项由 mygo 放在前面。
@@ -339,6 +344,32 @@ func (a *root) bumpTabs() {
 	}
 }
 
+// afterEditorInput syncs the edited buffer and marks after each input.
+func (a *root) afterEditorInput(myeditor.InputEvent) bool {
+	a.deferUI(func() {
+		a.syncActiveBuffer()
+		a.bumpEditor()
+	})
+	return false
+}
+
+// bumpResult marks the result/grid model as changed.
+func (a *root) bumpResult() {
+	if a.resultVersion != nil {
+		a.resultVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// bumpEditor marks the editor's markers/language as changed.
+func (a *root) bumpEditor() {
+	if a.editorVersion != nil {
+		a.editorVersion.Update(func(n int) int { return n + 1 })
+	}
+	if a.code != nil && a.code.dotsVersion != nil {
+		a.code.dotsVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
 // bumpLayout marks the tab layout (position, collapsed panel) as changed.
 func (a *root) bumpLayout() {
 	if a.layoutVersion != nil {
@@ -500,6 +531,7 @@ func (a *root) refreshStmtMarks() {
 // activateConsole 把编辑器切成该控制台的正文，并安排光标回位。
 func (a *root) activateConsole(id string) bool {
 	defer a.bumpTabs()
+	defer a.bumpResult()
 	m := a.consoleMgr()
 	if m == nil {
 		return false
@@ -791,6 +823,8 @@ func (a *root) safeUpdateFunc(update func(func()), fn func()) {
 	}
 	update(func() {
 		defer a.recoverPanic("async update")
+		defer a.bumpResult()
+		defer a.bumpEditor()
 		fn()
 	})
 }
@@ -835,6 +869,7 @@ func (a *root) view() {
 func (a *root) drawOverlays() {
 	ui.Dynamic(func() {
 		a.tabsVersion.Get()
+		a.resultVersion.Get()
 		a.modals.draw()
 		a.replModal()
 	})
@@ -987,7 +1022,7 @@ func (a *root) consoleWorkArea() {
 func (a *root) editorResultsArea() {
 	editor := func() {
 		a.externalBanner()
-		a.code.ViewWithDots().Label(locales.TopEditor())
+		a.code.ViewWithDots()
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.resultsHidden {

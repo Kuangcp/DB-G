@@ -19,9 +19,12 @@ func (a *root) dispatchKeys() {
 	editorFocused := a.code != nil && a.code.state.Focused()
 	aiInputFocused := a.ai.Chat.open && a.ai.Chat.inputRef.Focused()
 	for _, act := range keyActions {
-		if act.Cmd != myeditor.NoCommand || !act.applies(editorFocused) {
+		if act.Cmd != myeditor.NoCommand {
 			continue
 		}
+		// 1.0 的快捷键注册发生在视图构建时，此时还不知道焦点会落在哪里；
+		// 编辑器的文本客户端会先吃掉它处理的键，窗口快捷键只收到剩下的。
+		_ = editorFocused
 		if !a.keyActionEnabled(act.ID) {
 			continue
 		}

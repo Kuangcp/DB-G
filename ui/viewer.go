@@ -107,6 +107,7 @@ func (a *root) openViewerTab(p app.ConnProfile, o engine.DBObject) {
 
 // activateViewer 切到表视图标签：只把当前网格指针切到该标签自己的状态。
 func (a *root) activateViewer(id string) {
+	defer a.bumpResult()
 	t := a.viewerByID(id)
 	if t == nil {
 		return
