@@ -801,87 +801,109 @@ func (a *root) frameStart(c *ui.Context) {
 func (a *root) view(c *ui.Context) {
 	defer func() { a.pointerDouble = false }()
 	a.frameStart(c)
-	{
-		a.modals.draw(c)
-		a.replModal(c)
+	a.drawOverlays(c)
+	a.drawShell(c)
+	// 最后画：浮窗提示盖在内容与弹窗之上。
+	a.toastViewport(c)
+}
 
-		pane := func() {
-			main := func() {
-				ui.Column(c).Fill().Children(func() {
-					// 标题栏（命令面板入口）；标签位置决定后面怎么排。
-					a.topBar(c)
-					pos := a.tabPosition()
-					if pos == app.TabPositionTop {
-						a.tabsRow(c)
-						a.connBar(c)
-						a.consoleContent(c)
-						return
-					}
-					left := pos == app.TabPositionLeft
-					panel := func() { a.tabsPanel(c, left) }
-					content := func() {
-						ui.Column(c).Direction(ui.LeftToRight).Grow(1).FillHeight().Children(func() {
-							a.connBar(c)
-							a.consoleContent(c)
-						})
-					}
-					// 折叠时是固定宽度的图标条，不需要分隔线。
-					if a.tabPanelCollapsed() {
-						ui.Row(c).Grow(1).FillWidth().Children(func() {
-							if left {
-								panel()
-							}
-							content()
-							if !left {
-								panel()
-							}
-						})
-						return
-					}
-					a.clampTabPanelWidth()
-					buildSplit := func() {
-						split := ui.Split(c, &a.settings.ConsolePrefs.TabPanelWidth, panel, content)
-						split.Fill()
-						if split.Changed() {
-							a.rememberTabPanelWidth(c.Now())
-						}
-						a.tickTabPanelWidth(c)
-					}
-					if left {
-						buildSplit()
-						return
-					}
-					// 右侧面板：整块在「从右到左」的容器里出生，第一块（面板）落到
-					// 右边；分隔线与拖动方向自然镜像，鼠标左移分隔线也左移。
-					// 必须先给容器 Direction 再建 Split，否则分隔线自身还是从左到右，
-					// 拖动方向会和布局相反。两个 pane 内部再强制回从左到右。
-					box := ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth()
-					box.Children(buildSplit)
-				})
-			}
-			if a.ai.Chat.open {
-				if a.ai.Chat.split <= 0 || a.ai.Chat.split >= 100 {
-					a.ai.Chat.split = 68
-				}
-				ui.SplitPercent(c, &a.ai.Chat.split, main, func() {
-					a.aiPanel(c)
-				}).Fill().SplitReset(68)
-				return
-			}
-			main()
+// drawOverlays 画弹窗层：连接/单元格/设置等模态框与 REPL。
+func (a *root) drawOverlays(c *ui.Context) {
+	a.modals.draw(c)
+	a.replModal(c)
+}
+
+// drawShell 画窗口外壳：侧栏与主区域；隐藏侧栏时主区域独占。
+func (a *root) drawShell(c *ui.Context) {
+	ui.Box(c).Fill().ObserveInput(a.observeInputMods).Children(func() {
+		if a.sidebarHidden {
+			a.mainPane(c)
+			return
 		}
-		ui.Box(c).Fill().ObserveInput(a.observeInputMods).Children(func() {
-			if a.sidebarHidden {
-				pane()
-				return
-			}
-			ui.Split(c, &a.sidebarWidth, func() {
-				a.sidebar(c)
-			}, pane).Fill()
-		})
-		// 最后画：浮窗提示盖在内容与弹窗之上。
-		a.toastViewport(c)
+		ui.Split(c, &a.sidebarWidth, func() {
+			a.sidebar(c)
+		}, func() {
+			a.mainPane(c)
+		}).Fill()
+	})
+}
+
+// mainPane 画侧栏右侧的主区域；AI 面板打开时与它左右分屏。
+func (a *root) mainPane(c *ui.Context) {
+	if a.ai.Chat.open {
+		if a.ai.Chat.split <= 0 || a.ai.Chat.split >= 100 {
+			a.ai.Chat.split = 68
+		}
+		ui.SplitPercent(c, &a.ai.Chat.split, func() {
+			a.consoleShell(c)
+		}, func() {
+			a.aiPanel(c)
+		}).Fill().SplitReset(68)
+		return
 	}
+	a.consoleShell(c)
+}
+
+// consoleShell 画标题栏、标签行/标签面板与编辑器结果区。
+func (a *root) consoleShell(c *ui.Context) {
+	ui.Column(c).Fill().Children(func() {
+		// 标题栏（命令面板入口）；标签位置决定后面怎么排。
+		a.topBar(c)
+		if a.tabPosition() == app.TabPositionTop {
+			a.tabsRow(c)
+			a.connBar(c)
+			a.consoleContent(c)
+			return
+		}
+		a.tabPanelLayout(c)
+	})
+}
+
+// tabPanelLayout 画标签在左/右时的面板与内容分屏。
+func (a *root) tabPanelLayout(c *ui.Context) {
+	left := a.tabPosition() == app.TabPositionLeft
+	panel := func() { a.tabsPanel(c, left) }
+	content := func() {
+		ui.Column(c).Direction(ui.LeftToRight).Grow(1).FillHeight().Children(func() {
+			a.connBar(c)
+			a.consoleContent(c)
+		})
+	}
+	// 折叠时是固定宽度的图标条，不需要分隔线。
+	if a.tabPanelCollapsed() {
+		ui.Row(c).Grow(1).FillWidth().Children(func() {
+			if left {
+				panel()
+			}
+			content()
+			if !left {
+				panel()
+			}
+		})
+		return
+	}
+	a.clampTabPanelWidth()
+	buildSplit := func() { a.tabPanelSplit(c, panel, content) }
+	if left {
+		buildSplit()
+		return
+	}
+	// 右侧面板：整块在「从右到左」的容器里出生，第一块（面板）落到
+	// 右边；分隔线与拖动方向自然镜像，鼠标左移分隔线也左移。
+	// 必须先给容器 Direction 再建 Split，否则分隔线自身还是从左到右，
+	// 拖动方向会和布局相反。两个 pane 内部再强制回从左到右。
+	box := ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth()
+	box.Children(buildSplit)
+}
+
+// tabPanelSplit 画可拖动的标签面板分隔线，并在松手时记住宽度。
+func (a *root) tabPanelSplit(c *ui.Context, panel, content func()) {
+	split := ui.Split(c, &a.settings.ConsolePrefs.TabPanelWidth, panel, content)
+	split.Fill()
+	if split.Changed() {
+		a.rememberTabPanelWidth(c.Now())
+	}
+	a.tickTabPanelWidth(c)
 }
 
 // consoleContent 是数据源栏下面的编辑器/结果区（含状态栏）。
@@ -900,49 +922,64 @@ func (a *root) consoleContent(c *ui.Context) {
 			a.resultFooter(c)
 			return
 		}
-		// 编辑器 / 结果 分屏：按窗口高度取比例，结果区可 Alt+D 隐藏。
-		editor := func() {
-			a.externalBanner(c)
-			a.code.ViewWithDots(c).Label(locales.TopEditor())
-		}
-		work := func() {
-			if a.resultsHidden {
-				ui.Column(c).Grow(1).Children(editor)
-			} else if a.resultsMaximized {
-				a.resultPane(c)
-			} else {
-				ui.SplitVerticalPercent(c, &a.editorPercent, editor, func() {
-					a.resultPane(c)
-				}).Grow(1).SplitReset(65)
-			}
-		}
-		prefs := &a.settings.ConsolePrefs
-		if a.commandConsole() && prefs.CmdHistoryOpen {
-			prefs.CmdHistoryWidth = max(app.MinCmdHistoryWidth, min(app.MaxCmdHistoryWidth, prefs.CmdHistoryWidth))
-			// 面板在右侧：整个 Split 在「从右到左」容器里出生，第一块（历史）
-			// 落到右边，分隔线与拖动方向自然镜像。
-			box := ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth()
-			box.Children(func() {
-				split := ui.Split(c, &prefs.CmdHistoryWidth, func() {
-					a.commandHistoryPanel(c)
-				}, func() {
-					ui.Column(c).Direction(ui.LeftToRight).Grow(1).FillHeight().Children(work)
-				})
-				if split.Changed() {
-					a.rememberCmdHistoryWidth(c.Now())
-				}
-				split.Fill()
-			})
-			a.tickCmdHistoryWidth(c)
-		} else {
-			work()
-		}
+		a.consoleWorkArea(c)
 		// 状态栏贴在主窗口底部：结果区隐藏、执行计划或结果很高时都不会被挤掉。
 		a.resultFooter(c)
 		if a.resultsHidden {
 			a.resultRestoreButton(c)
 		}
 	})
+}
+
+// consoleWorkArea 画编辑器/结果分屏；命令式控制台可再挂命令历史面板。
+func (a *root) consoleWorkArea(c *ui.Context) {
+	work := func() { a.editorResultsArea(c) }
+	prefs := &a.settings.ConsolePrefs
+	if a.commandConsole() && prefs.CmdHistoryOpen {
+		a.commandHistorySplit(c, prefs, work)
+		return
+	}
+	work()
+}
+
+// editorResultsArea 画编辑器与结果区的上下分屏（或隐藏/最大化）。
+func (a *root) editorResultsArea(c *ui.Context) {
+	editor := func() {
+		a.externalBanner(c)
+		a.code.ViewWithDots(c).Label(locales.TopEditor())
+	}
+	if a.resultsHidden {
+		ui.Column(c).Grow(1).Children(editor)
+		return
+	}
+	if a.resultsMaximized {
+		a.resultPane(c)
+		return
+	}
+	// 编辑器 / 结果 分屏：按窗口高度取比例。
+	ui.SplitVerticalPercent(c, &a.editorPercent, editor, func() {
+		a.resultPane(c)
+	}).Grow(1).SplitReset(65)
+}
+
+// commandHistorySplit 在命令式控制台右侧挂命令历史面板。
+func (a *root) commandHistorySplit(c *ui.Context, prefs *app.ConsolePrefs, work func()) {
+	prefs.CmdHistoryWidth = max(app.MinCmdHistoryWidth, min(app.MaxCmdHistoryWidth, prefs.CmdHistoryWidth))
+	// 面板在右侧：整个 Split 在「从右到左」容器里出生，第一块（历史）
+	// 落到右边，分隔线与拖动方向自然镜像。
+	box := ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth()
+	box.Children(func() {
+		split := ui.Split(c, &prefs.CmdHistoryWidth, func() {
+			a.commandHistoryPanel(c)
+		}, func() {
+			ui.Column(c).Direction(ui.LeftToRight).Grow(1).FillHeight().Children(work)
+		})
+		if split.Changed() {
+			a.rememberCmdHistoryWidth(c.Now())
+		}
+		split.Fill()
+	})
+	a.tickCmdHistoryWidth(c)
 }
 
 // observeInputMods 记录指针按下/抬起时的修饰键和双击状态，供结果表格
