@@ -57,6 +57,26 @@ func (g *gridState) ensure() {
 	}
 }
 
+func (g *gridState) cellSelected(row, col int, id string) bool {
+	if g.chosen == nil || !g.chosen.PeekHas(row) {
+		return false
+	}
+	rng := g.cells.Peek()
+	if rng == (my.ColumnRange{}) {
+		rng = g.state.Cells
+	}
+	if rng.All {
+		return true
+	}
+	if id == "" {
+		return true
+	}
+	ids := []string{rng.Anchor, rng.Cursor}
+	return ids[0] == id || ids[1] == id
+}
+
+func (g *gridState) emphasized() bool { return g.chosen != nil && g.chosen.PeekLen() > 0 }
+
 func (g *gridState) scrollToRow(row int) {
 	if g.table != nil {
 		g.table.Rows.ScrollTo(row, 0)

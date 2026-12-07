@@ -175,8 +175,8 @@ func TestPastedCellTextContrast(t *testing.T) {
 	}
 	a.setActiveText("SELECT id, name FROM users ORDER BY id")
 	a.setSelection(0, len([]rune("SELECT id, name FROM users ORDER BY id")))
-	var th ui.Theme
-	tt := newTester(func() { c := ui.Current(); rootView(a)(); th = *c.Theme() }, 1400, 800)
+	tt, thp := newRootTesterTheme(a, 1400, 800)
+	th := *thp
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -193,6 +193,10 @@ func TestPastedCellTextContrast(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyV)
 	tt.Frame()
 
+	if err := tt.Click("alice2"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	r, ok := tt.Find("alice2")
 	if !ok {
 		t.Fatalf("pasted cell not rendered: %q", tt.Texts())

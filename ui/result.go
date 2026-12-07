@@ -840,6 +840,8 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		Row:      style.Palette.Accent.Alpha(0.12),
 		Stripe:   style.Palette.Text.Alpha(0.035),
 	}
+	accentText := c.Theme().AccentText
+	accent := c.Theme().Accent
 	kind := a.gridKind()
 	a.grid.state.CellMenu = func(m *ui.Menu, row, col int) {
 		// resultRow 与 Table 一致，存「显示顺序」；取数据时再映射到结果行。
@@ -1001,14 +1003,14 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 			return
 		}
 		if _, dirty := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; dirty {
-			if a.grid.state.CellSelected(row, col) && a.grid.state.Emphasized() {
+			if a.grid.cellSelected(row, col, cols[col].ID) && a.grid.emphasized() {
 				// TODO(mygo 1.0): .Bold is an attribute now: put style.FontWeight(style.Bold) in the element's Style, given a signal or a function of the state
 				// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
-				txt.Style(style.TextColor(style.Palette.AccentText)).Style(style.FontWeight(style.Bold))
+				txt.Style(style.TextColor(accentText)).Style(style.FontWeight(style.Bold))
 			} else {
 				// TODO(mygo 1.0): .Bold is an attribute now: put style.FontWeight(style.Bold) in the element's Style, given a signal or a function of the state
 				// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
-				txt.Style(style.TextColor(style.Palette.Accent)).Style(style.FontWeight(style.Bold))
+				txt.Style(style.TextColor(accent)).Style(style.FontWeight(style.Bold))
 			}
 		}
 		if legacyRowDoubleClicked(txt) {
@@ -1023,7 +1025,8 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 			}
 		}
 	})
-	tbl.SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout).
+	tbl.CellsStyle(a.grid.state.CellsStyle).
+		SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout).
 		OnActivate(func(row int) {
 			col := -1
 			if id := a.grid.cells.Peek().Cursor; id != "" && id != "#" {
@@ -1047,6 +1050,10 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 			}
 			if col < 0 {
 				col = 0
+			}
+			if a.mouseActionFor(a.resultClickMods) == mouseCellPreview {
+				a.openCellViewer(r, row, col)
+				return
 			}
 			a.beginEditAt(r, row, col)
 		})

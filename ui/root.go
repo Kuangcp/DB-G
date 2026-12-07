@@ -1071,7 +1071,12 @@ func (a *root) commandHistorySplit(prefs *app.ConsolePrefs, work func()) {
 func (a *root) observeInputMods(ev ui.InputEvent) {
 	switch ev.Kind {
 	case ui.InputPointerDown, ui.InputPointerUp:
-		a.resultClickMods = ev.Mods
+		// Keep the modifiers of the gesture's first click: the platform's
+		// double-click event may carry none, and the action is chosen by
+		// the modifiers the user held when they started.
+		if ev.Clicks <= 1 {
+			a.resultClickMods = ev.Mods
+		}
 		a.pointerDouble = ev.Clicks >= 2
 		a.pointerDown = ev.Kind == ui.InputPointerDown
 	}

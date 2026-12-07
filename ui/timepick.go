@@ -89,14 +89,15 @@ func (a *root) timePickerPopover(anchor ui.Element) {
 				// TODO(mygo 1.0): ui.TimeInput takes a signal in 1.0, not a pointer: keep a.edit.PickTime in a *ui.Signal and pass it
 				ui.TimeInput(pick).Label(locales.EditTimeOfDay())
 				secs := float64(a.edit.PickTime.Second())
-				// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep secs in a *ui.Signal and pass it
-				ui.NumberInput(ptrSignal(&secs), 0, 59, 1).Label(locales.EditSeconds())
+				secsSig := ptrSignal(&secs)
+				ui.NumberInput(secsSig, 0, 59, 1).Label(locales.EditSeconds())
 				ui.Text(locales.EditSeconds()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-				if s := int(secs); s != a.edit.PickTime.Second() {
+				ui.Watch(func() float64 { return secsSig.Get() }, func(v, _ float64) {
 					y, mo, d := a.edit.PickTime.Date()
-					a.edit.PickTime = time.Date(y, mo, d, a.edit.PickTime.Hour(), a.edit.PickTime.Minute(),
-						s, a.edit.PickTime.Nanosecond(), a.edit.PickTime.Location())
-				}
+					t := time.Date(y, mo, d, a.edit.PickTime.Hour(), a.edit.PickTime.Minute(),
+						int(v), a.edit.PickTime.Nanosecond(), a.edit.PickTime.Location())
+					a.applyInlinePickTime(t)
+				})
 			})
 		}
 	})
@@ -110,8 +111,7 @@ func (a *root) applyInlinePickTime(t time.Time) {
 	}
 	if a.edit.PickShape == app.TimeShapeDate {
 		a.commitCellEdit(a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineText)
-		a.edit.PickOpen = false
-		a.bumpResult()
+		a.stopInlineEdit()
 	}
 }
 

@@ -401,6 +401,7 @@ func TestCtrlShiftNSetsSelectedCellsNull(t *testing.T) {
 	tt := runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
 	a.grid.row = 0
 	a.grid.state.Cells = ui.ColumnRange{Cursor: "name", Anchor: "name"}
+	a.grid.cells.Set(ui.ColumnRange{Cursor: "name", Anchor: "name"})
 	a.grid.chosen.Clear()
 	a.grid.chosen.Add(0)
 	a.grid.chosen.Add(1)
@@ -438,6 +439,7 @@ func TestCtrlShiftNSkipsNotNullColumn(t *testing.T) {
 	tt := runEditQuery(t, a, "SELECT id, code FROM strict")
 	a.grid.row = 0
 	a.grid.state.Cells = ui.ColumnRange{Cursor: "code", Anchor: "code"}
+	a.grid.cells.Set(ui.ColumnRange{Cursor: "code", Anchor: "code"})
 	a.grid.chosen.Clear()
 	a.grid.chosen.Add(0)
 	tt.Frame()

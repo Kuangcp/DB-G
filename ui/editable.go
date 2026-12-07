@@ -776,8 +776,8 @@ func (a *root) inlineCellEditor() {
 	}
 	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.edit.InlineText in a *ui.Signal and pass it
 	// TODO(mygo 1.0): .Padding(padX) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	in := ui.TextInput(ptrSignal(&a.edit.InlineText)).
-		Style(style.Position(style.Absolute), style.Left(0), style.Right(right), style.Top(0), style.Bottom(0), style.Radius(0), style.Padding(0, padX))
+	in := ui.TextInput(ptrSignal(&a.edit.InlineText))
+	in.Style(style.Position(style.Absolute), style.Left(0), style.Right(right), style.Top(0), style.Bottom(0), style.Radius(0), style.Padding(0, padX))
 	if !a.edit.InlineHadFocus {
 		in.AutoFocus()
 	}
@@ -787,17 +787,19 @@ func (a *root) inlineCellEditor() {
 	if a.edit.PickShape != app.TimeShapeNone {
 		a.inlinePickButton()
 	}
-	// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
-	// TODO(mygo 1.0): an element's shortcuts are .OnShortcut(mods, key, fn) in 1.0, or .OnKey(func(ev ui.KeyEvent) bool { … }) returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
-	switch {
-	case legacySubmitted(in):
-		a.commitInlineEdit()
-	case legacyShortcut(in, 0, ui.KeyEscape):
-		a.stopInlineEdit()
-	case a.edit.InlineHadFocus && !in.Focused() && !a.edit.PickOpen:
-		// 焦点在日期/时间浮层里时不算失焦，选完回来还能继续改文本。
-		a.commitInlineEdit()
-	}
+	in.OnSubmit(func() { a.commitInlineEdit() })
+	in.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Key == ui.KeyEscape {
+			a.stopInlineEdit()
+			return true
+		}
+		return false
+	})
+	in.OnFocusLeave(func() {
+		if !a.edit.PickOpen {
+			a.commitInlineEdit()
+		}
+	})
 }
 
 // beginEditCurrent 打开「编辑格」（当前选中单元格），按内容长度选择行内/弹窗。

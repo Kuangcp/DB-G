@@ -28,6 +28,15 @@ func newTester(view func(), w, h float32) *legacyTester {
 
 // newRootTester mounts a root view and lets tests see changes made directly
 // on the console manager between frames.
+func newRootTesterTheme(a *root, w, h float32) (*legacyTester, *my.Theme) {
+	var th *my.Theme
+	tt := &legacyTester{Tester: my.NewTester(func() {
+		th = my.Current().Theme()
+		rootView(a)()
+	}, w, h), root: a}
+	return tt, th
+}
+
 func newRootTester(a *root, w, h float32) *legacyTester {
 	return &legacyTester{Tester: my.NewTester(rootView(a), w, h), root: a}
 }
@@ -107,22 +116,27 @@ func newTesterWith(view func(), w, h float32, o my.TesterOptions) *legacyTester 
 	return &legacyTester{Tester: my.NewTesterWith(view, w, h, o)}
 }
 
-func (t *legacyTester) ClickAt(x, y float32) { t.Tester.ClickAt(my.Point{X: x, Y: y}) }
+func (t *legacyTester) ClickAt(x, y float32) {
+	t.clickAt(0, x, y)
+}
 
-func (t *legacyTester) ClickAtWith(mods my.Modifiers, x, y float32) {
+func (t *legacyTester) clickAt(mods my.Modifiers, x, y float32) {
 	p := my.Point{X: x, Y: y}
 	now := time.Now()
 	if !t.lastClickAt.IsZero() && now.Sub(t.lastClickAt) < 500*time.Millisecond &&
 		abs32(t.lastClick.X-x) < 2 && abs32(t.lastClick.Y-y) < 2 {
 		t.lastClickAt = time.Time{}
-		t.Tester.HoldModifiers(mods)
+		t.Tester.Press(p, mods)
 		t.Tester.ClickCount(p, 2)
-		t.Tester.HoldModifiers(0)
 		return
 	}
 	t.lastClickAt, t.lastClick = now, p
 	t.Tester.Press(p, mods)
 	t.Tester.Release(p)
+}
+
+func (t *legacyTester) ClickAtWith(mods my.Modifiers, x, y float32) {
+	t.clickAt(mods, x, y)
 }
 
 func abs32(v float32) float32 {
