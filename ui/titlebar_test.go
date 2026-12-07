@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/png"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -65,4 +66,73 @@ func TestWindowButtonsMaximizeAndRestore(t *testing.T) {
 			t.Fatalf("window button %q missing: %v", want, tt.Texts())
 		}
 	}
+}
+
+// 窗口控制是三颗彩色圆点：关掉悬停时只看到颜色，指针落下后圆点中央浮出图标。
+func TestWindowButtonsTrafficLights(t *testing.T) {
+	a := newTestRoot()
+	w := &fakeTitleWindow{}
+	tt := ui.NewTester(func(c *ui.Context) {
+		a.applyTheme(c)
+		windowButtons(c, w)
+	}, 300, 80)
+	tt.Frame()
+	buttons := map[string]ui.Color{
+		"最小化":  windowDotMinimize,
+		"最大化":  windowDotMaximize,
+		"关闭窗口": windowDotClose,
+	}
+	for label, dot := range buttons {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("window button %q missing: %v", label, tt.Texts())
+		}
+		if r.W < windowDotSize || r.H < windowDotSize {
+			t.Fatalf("%s hit area %v smaller than its dot %v", label, r, windowDotSize)
+		}
+		if !rectHasColor(tt.Image(), r, dot) {
+			t.Fatalf("%s should be the traffic light %v", label, dot)
+		}
+	}
+	// 悬停哪一颗，哪一颗才放大并浮出图标；另外两颗保持原样。
+	minimize, _ := tt.Find("最小化")
+	idle := colorWidth(tt.Image(), minimize, windowDotMinimize)
+	tt.Move(minimize.X+minimize.W/2, minimize.Y+minimize.H/2)
+	tt.Advance(300 * time.Millisecond)
+	img := tt.Image()
+	if !rectHasColor(img, minimize, windowInkMinimize) {
+		t.Fatal("hovered dot should show its glyph")
+	}
+	if w := colorWidth(img, minimize, windowDotMinimize); w <= idle {
+		t.Fatalf("hovered dot should grow: %d -> %d", idle, w)
+	}
+	for label, ink := range map[string]ui.Color{
+		"最大化":  windowInkMaximize,
+		"关闭窗口": windowInkClose,
+	} {
+		r, _ := tt.Find(label)
+		if rectHasColor(img, r, ink) {
+			t.Fatalf("%s should keep its glyph hidden", label)
+		}
+	}
+}
+
+// colorWidth 返回矩形里指定颜色的横向跨度，用来量圆点直径。
+func colorWidth(img *image.RGBA, r ui.Rect, want ui.Color) int {
+	minX, maxX := -1, -1
+	for y := int(r.Y); y < int(r.Y+r.H) && y < img.Bounds().Dy(); y++ {
+		for x := int(r.X); x < int(r.X+r.W) && x < img.Bounds().Dx(); x++ {
+			c := img.RGBAAt(x, y)
+			if c.R != want.R || c.G != want.G || c.B != want.B {
+				continue
+			}
+			if minX < 0 || x < minX {
+				minX = x
+			}
+			if x > maxX {
+				maxX = x
+			}
+		}
+	}
+	return maxX - minX + 1
 }

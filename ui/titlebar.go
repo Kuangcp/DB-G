@@ -3,6 +3,8 @@ package ui
 import (
 	"errors"
 	"math"
+	"sync"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -22,31 +24,155 @@ type titleWindow interface {
 	Close()
 }
 
-// 窗口控制图标沿用 git-k：正方形表示最大化，两个叠放方框表示还原，比折叠箭头直观。
+// 窗口控制画成三颗彩色圆点（黄=最小化、绿=最大化/还原、红=关闭），
+// 悬停时圆点中央浮出图标；颜色与图标对比度按 macOS 红绿灯取值，亮暗主题都清楚。
 var (
-	windowMaximizeIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>`))
-	windowRestoreIcon  = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="8" width="11" height="11" rx="1"/><path d="M9 8V5h10v10h-3"/></svg>`))
+	windowDotMinimize = ui.Hex("#febc2e")
+	windowDotMaximize = ui.Hex("#28c840")
+	windowDotClose    = ui.Hex("#ff5f57")
+	windowInkMinimize = ui.Hex("#995700")
+	windowInkMaximize = ui.Hex("#006500")
+	windowInkClose    = ui.Hex("#4d0000")
 )
 
-// windowButtons 画最小化/最大化/关闭；调用方负责在它前面留空隙。
+// windowDotSize 是圆点直径；按钮比它大一圈，留出点按的命中区域。
+const windowDotSize float32 = 12
+
+// windowGlyph 是圆点悬停时浮出的符号。
+type windowGlyph int
+
+const (
+	windowGlyphMinimize windowGlyph = iota
+	windowGlyphMaximize
+	windowGlyphRestore
+	windowGlyphClose
+)
+
+// windowButtons 画最小化/最大化/关闭三颗圆点；调用方负责在它前面留空隙。
 func windowButtons(c *ui.Context, win titleWindow) {
 	if win == nil {
 		return
 	}
-	t := c.Theme()
-	if iconButtonPlain(c, iconMinus, locales.WindowMinimize(), t.TextMuted).Clicked() {
-		win.Minimize()
-	}
 	maximized := win.IsMaximized()
-	icon, label := windowMaximizeIcon, locales.WindowMaximize()
+	actions := []struct {
+		dot, ink ui.Color
+		glyph    windowGlyph
+		label    string
+		run      func()
+	}{
+		{windowDotMinimize, windowInkMinimize, windowGlyphMinimize, locales.WindowMinimize(), win.Minimize},
+		{windowDotMaximize, windowInkMaximize, windowGlyphMaximize, locales.WindowMaximize(), win.ToggleMaximize},
+		{windowDotClose, windowInkClose, windowGlyphClose, locales.WindowClose(), win.Close},
+	}
 	if maximized {
-		icon, label = windowRestoreIcon, locales.WindowRestore()
+		actions[1].glyph, actions[1].label = windowGlyphRestore, locales.WindowRestore()
 	}
-	if iconButtonPlain(c, icon, label, t.TextMuted).Clicked() {
-		win.ToggleMaximize()
+	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		buttons := make([]ui.Element, len(actions))
+		for i, act := range actions {
+			buttons[i] = windowDotButton(c, act.label, act.run)
+		}
+		for i := range buttons {
+			dot, ink, glyph := actions[i].dot, actions[i].ink, actions[i].glyph
+			key := windowDotKey{win: win, slot: i}
+			buttons[i].DrawOver(func(p *ui.Painter, r ui.Rect) {
+				now := p.Now()
+				h := buttons[i].Hovered()
+				target := float32(0)
+				if h {
+					target = 1
+				}
+				// 状态放在元素外：db-g 每帧重建视图，闭包里的变量会被重置，
+				// 动画就会反复从头开始（看起来一弹一弹）。
+				st := windowDotAnimFor(key)
+				if h != st.hovered {
+					st.hovered, st.from, st.since = h, st.cur, now
+					if h {
+						// 首帧就给出可见的放大，别等下一帧才开始动。
+						st.since = now.Add(-windowHoverDuration / 6)
+					}
+				}
+				if p.Preferences().ReduceMotion || now.Sub(st.since) >= windowHoverDuration {
+					st.cur = target
+				} else {
+					k := float32(now.Sub(st.since)) / float32(windowHoverDuration)
+					k = 1 - (1-k)*(1-k)*(1-k)*(1-k)*(1-k) // ease out quint：起步快、收尾稳
+					st.cur = st.from + (target-st.from)*k
+					p.AnimationFrame()
+				}
+				cx, cy := r.X+r.W/2, r.Y+r.H/2
+				size := windowDotSize * (1 + windowHoverGrow*st.cur)
+				p.Fill(ui.Rect{X: cx - size/2, Y: cy - size/2, W: size, H: size}, dot, size/2)
+				if st.cur > 0 {
+					paintWindowGlyph(p, glyph, cx, cy, ink.Alpha(st.cur))
+				}
+				if !h && st.cur == 0 {
+					windowDotAnims.Delete(key)
+				}
+			})
+		}
+	})
+}
+
+// windowHoverDuration 是圆点悬停放大与图标淡入的时长。
+const windowHoverDuration = 100 * time.Millisecond
+
+// windowHoverGrow 是悬停时圆点放大的比例。
+const windowHoverGrow float32 = 0.3
+
+// windowDotKey 把一颗圆点的动画状态绑到窗口与按钮槽位（0 最小化、1 最大化/还原、2 关闭）：
+// 最大化与还原共用槽位，切换时圆点不会被当成新按钮而重新缩放。
+type windowDotKey struct {
+	win  titleWindow
+	slot int
+}
+
+// windowDotState 是一颗圆点的悬停补间进度，跨帧保存在元素之外。
+type windowDotState struct {
+	hovered   bool
+	from, cur float32
+	since     time.Time
+}
+
+var windowDotAnims sync.Map // map[windowDotKey]*windowDotState
+
+func windowDotAnimFor(key windowDotKey) *windowDotState {
+	if v, ok := windowDotAnims.Load(key); ok {
+		return v.(*windowDotState)
 	}
-	if iconButtonPlain(c, iconClose, locales.WindowClose(), t.TextMuted).Clicked() {
-		win.Close()
+	st := &windowDotState{}
+	windowDotAnims.Store(key, st)
+	return st
+}
+
+// windowDotButton 是一颗圆点的可点区域：悬停浮图标由 windowButtons 统一画。
+func windowDotButton(c *ui.Context, label string, run func()) ui.Element {
+	b := ui.ButtonBase(c).Label(label).Width(20).Height(20).
+		Justify(ui.Center).AlignItems(ui.Center)
+	if b.Clicked() {
+		run()
+	}
+	return b
+}
+
+// paintWindowGlyph 在圆点中央画符号，尺寸控制在 6 DIP，小圆点上也认得出。
+func paintWindowGlyph(p *ui.Painter, glyph windowGlyph, cx, cy float32, ink ui.Color) {
+	const size, stroke = 6.0, 1.2
+	switch glyph {
+	case windowGlyphMinimize:
+		p.Line(cx-size/2, cy, cx+size/2, cy, stroke, ink)
+	case windowGlyphMaximize:
+		p.Stroke(ui.Rect{X: cx - size/2, Y: cy - size/2, W: size, H: size}, ink, 1, stroke)
+	case windowGlyphRestore:
+		// 前方窗口 + 后方窗口露出的上边与右边。
+		p.Stroke(ui.Rect{X: cx - size/2, Y: cy - size/2 + 1.5, W: size - 1.5, H: size - 1.5}, ink, 0.5, stroke)
+		p.Line(cx-size/2+1.5, cy-size/2, cx+size/2, cy-size/2, stroke, ink)
+		p.Line(cx+size/2, cy-size/2, cx+size/2, cy+size/2-1.5, stroke, ink)
+	case windowGlyphClose:
+		var cross ui.Path
+		cross.MoveTo(cx-size/2, cy-size/2).LineTo(cx+size/2, cy+size/2).
+			MoveTo(cx+size/2, cy-size/2).LineTo(cx-size/2, cy+size/2)
+		p.StrokePath(&cross, stroke, ink)
 	}
 }
 
