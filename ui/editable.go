@@ -779,7 +779,7 @@ func (a *root) inlineCellEditor() {
 	in := ui.TextInput(ptrSignal(&a.edit.InlineText))
 	in.Style(style.Position(style.Absolute), style.Left(0), style.Right(right), style.Top(0), style.Bottom(0), style.Radius(0), style.Padding(0, padX))
 	if !a.edit.InlineHadFocus {
-		in.AutoFocus()
+		in.Focus()
 	}
 	if in.Focused() {
 		a.edit.InlineHadFocus = true

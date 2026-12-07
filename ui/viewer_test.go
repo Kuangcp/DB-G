@@ -204,10 +204,7 @@ func TestViewerOpenInConsole(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openSQLInConsole(p.ID, sql+"\n")
-	if len(a.deferred) != 1 {
-		t.Fatalf("应排队在控制台追加，deferred=%d", len(a.deferred))
-	}
-	a.drainDeferred()
+	// 1.0 里 deferUI 用 c.Post 回投 UI 线程；视图外调用（测试）立即执行。
 	if a.tabs.ActiveConsole == "" || !strings.Contains(a.activeText(), sql) {
 		t.Fatalf("应在控制台追加: active=%q text=%q", a.tabs.ActiveConsole, a.activeText())
 	}
@@ -266,6 +263,7 @@ func TestViewerStructureAndDDL(t *testing.T) {
 	tt := newRootTester(a, 1400, 800)
 
 	tb.page = viewerStructure
+	tb.pageSig.Set(int(viewerStructure))
 	a.ensureViewerPage(tb)
 	tt.Frame()
 	for _, want := range []string{
@@ -281,6 +279,7 @@ func TestViewerStructureAndDDL(t *testing.T) {
 	}
 
 	tb.page = viewerDDL
+	tb.pageSig.Set(int(viewerDDL))
 	a.ensureViewerPage(tb)
 	tt.Frame()
 	if tb.ddl == "" || !strings.Contains(tb.ddl, "CREATE TABLE") {

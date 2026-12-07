@@ -1126,25 +1126,24 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 				ui.Text(detail).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			}
 		})
-		// TODO(mygo 1.0): this handler changes a.tree.Selected, a.selConn, a.selObj, a.hasSelObj, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		leaf.OnClick(func() {
 			a.tree.Selected = selKey
 			a.selConn, a.selObj, a.hasSelObj = p, obj, true
 			// Ctrl+点击直接打开 DDL；双击的第二下跳过，避免一次双击发出两次请求。
-			// TODO(mygo 1.0): ClickModifiers is gone: in the element's .OnClick, ui.Current().Modifiers() returns the keys its click was made with
-			// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-			if legacyClickModifiers(leaf)&ui.Ctrl != 0 && !legacyDoubleClicked(leaf) && ddl {
+			if ui.Current().Modifiers()&ui.Ctrl != 0 && !a.pointerDouble && ddl {
 				a.showDDL(p, obj)
 			}
 		})
-		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-		if legacyDoubleClicked(leaf) {
+		leaf.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind != ui.PointerPress || ev.Clicks < 2 {
+				return
+			}
 			if objectIsRelation(obj.Kind) {
 				a.openViewerTab(p, obj)
 			} else if ddl {
 				a.showDDL(p, obj)
 			}
-		}
+		})
 		leaf.ContextMenu(func(m *ui.Menu) {
 			if objectIsRelation(obj.Kind) {
 				m.Item(locales.TreePreviewData()).OnClick(func() {

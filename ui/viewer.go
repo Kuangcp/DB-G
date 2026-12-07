@@ -31,13 +31,14 @@ func viewerRuntimeID(id string) string { return "vw:" + id }
 
 // viewerQuery 是数据页的查询状态。
 type viewerQuery struct {
-	whereIn string         // 输入中的条件
-	where   string         // 已应用的条件
-	sortBy  []ui.SortOrder // 服务端 ORDER BY（列名）
-	offset  int            // 分页偏移
-	loading bool
-	err     string
-	sql     string // 当前结果对应的 SQL（编辑计划用）
+	whereIn  string // 输入中的条件
+	whereSig *ui.Signal[string]
+	where    string         // 已应用的条件
+	sortBy   []ui.SortOrder // 服务端 ORDER BY（列名）
+	offset   int            // 分页偏移
+	loading  bool
+	err      string
+	sql      string // 当前结果对应的 SQL（编辑计划用）
 }
 
 // TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
@@ -49,9 +50,11 @@ type viewerTab struct {
 	schema string
 	obj    engine.DBObject
 
-	page viewerPage
-	rt   *app.Console // 数据页的独立运行态（进度/停止/结果都复用它）
-	grid *gridState
+	page     viewerPage
+	pageSig  *ui.Signal[int]
+	whereSig *ui.Signal[string]
+	rt       *app.Console // 数据页的独立运行态（进度/停止/结果都复用它）
+	grid     *gridState
 
 	query viewerQuery
 	seq   uint64 // 请求轮次：刷新/翻页后旧结果作废
@@ -95,7 +98,7 @@ func (a *root) openViewerTab(p app.ConnProfile, o engine.DBObject) {
 	if t == nil {
 		t = &viewerTab{
 			id: id, connID: p.ID, schema: o.Schema, obj: o,
-			page: viewerData,
+			page: viewerData, pageSig: ui.NewSignal(int(viewerData)),
 			grid: newGridState(),
 		}
 		a.tabs.TempTabs[id] = t
@@ -506,13 +509,16 @@ func (a *root) viewerPane() {
 	if t == nil {
 		return
 	}
+	if t.pageSig == nil {
+		t.pageSig = ui.NewSignal(int(t.page))
+	}
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6)).Children(func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if legacyChanged(ui.Segmented(ptrSignal((*int)(&t.page)), locales.ViewerData(), locales.ViewerStructure(), locales.ViewerDDL())) {
-				a.ensureViewerPage(t)
-			}
+			ui.Segmented(t.pageSig, locales.ViewerData(), locales.ViewerStructure(), locales.ViewerDDL()).
+				OnChange(func() {
+					t.page = viewerPage(t.pageSig.Get())
+					a.ensureViewerPage(t)
+				})
 			ui.Spacer()
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if icon := objectKindIcon(t.obj.Kind); icon != nil {
@@ -525,14 +531,18 @@ func (a *root) viewerPane() {
 			ui.Text(label).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).
 				Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), label))
 		})
-		switch t.page {
-		case viewerData:
-			a.viewerDataPage(t)
-		case viewerStructure:
-			a.viewerStructurePage(t)
-		case viewerDDL:
-			a.viewerDDLPage(t)
-		}
+		ui.Dynamic(func() {
+			a.resultVersion.Get()
+			t.page = viewerPage(t.pageSig.Get())
+			switch t.page {
+			case viewerData:
+				a.viewerDataPage(t)
+			case viewerStructure:
+				a.viewerStructurePage(t)
+			case viewerDDL:
+				a.viewerDDLPage(t)
+			}
+		})
 	})
 }
 
@@ -731,52 +741,71 @@ func (a *root) viewerDataToolbar(t *viewerTab, r *engine.QueryResult) {
 func (a *root) viewerWhereField(t *viewerTab, r *engine.QueryResult) {
 	c := ui.Current()
 	kind := a.viewerKind(t)
-	// TODO(mygo 1.0): ui.ComboboxBase takes a signal in 1.0, not a pointer: keep t.query.whereIn in a *ui.Signal and pass it
-	cb := ui.ComboboxBase(ptrSignal(&t.query.whereIn))
-	// TODO(mygo 1.0): .Padding is an attribute now: put style.Padding(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Fill is an attribute now: put style.Width(style.Fill), style.Height(style.Fill) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .FontSize is an attribute now: put style.FontSize(…) in the element's Style, given a signal or a function of the state
+	if t.whereSig == nil {
+		t.whereSig = ui.NewSignal(t.query.whereIn)
+	}
+	cb := ui.ComboboxBase(t.whereSig)
 	in := cb.Input
 	in.AutoComplete(ui.AutoCompleteList)
 	in.Placeholder(locales.ViewerWherePlaceholder())
 	in.Label(locales.ViewerWhereLabel())
 	in.Style(style.FontSize(12), style.Width(style.Fill), style.Height(style.Fill), style.Padding(2, 0))
-
-	_, caret := in.TextSelection()
-	start, end, prefix := viewerFilterWordAt(t.query.whereIn, caret)
-	columns := viewerFilterColumns(r.Columns, prefix, cb.Filtering())
-	if sqlInComment(t.query.whereIn, caret, kind) || sqlInString(t.query.whereIn, caret, kind) {
-		columns = nil
-	}
-	cb.Popup(func(panel ui.Element) {
-		th := c.Theme()
-		// TODO(mygo 1.0): .Border is an attribute now: put style.BorderWidth(…), style.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Radius is an attribute now: put style.Radius(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Padding is an attribute now: put style.Padding(…) in the element's Style, given a signal or a function of the state
-		panel.Style(style.Padding(4)).Style(style.Radius(th.Radius)).Style(style.Background(style.Palette.Background)).Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border))
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		for _, name := range columns {
-			// TODO(mygo 1.0): .Radius is an attribute now: put style.Radius(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Padding is an attribute now: put style.Padding(…) in the element's Style, given a signal or a function of the state
-			item := cb.Item(name).Style(style.Padding(3, 8)).Style(style.Radius(th.Radius))
-			if legacyHighlighted(item) {
-				item.Style(style.Background(style.Palette.Accent.Alpha(0.12)))
+	in.OnSubmit(func() {
+		full := t.whereSig.Peek()
+		_, caret := in.TextSelection()
+		start, end, prefix := viewerFilterWordAt(full, caret)
+		if prefix != "" {
+			if cands := viewerFilterColumns(r.Columns, prefix, true); len(cands) > 0 {
+				next := string([]rune(full)[:start]) + viewerFilterInsert(kind, cands[0]) + string([]rune(full)[end:])
+				in.ReplaceText(start, end, viewerFilterInsert(kind, cands[0]))
+				t.whereSig.Set(next)
+				t.query.whereIn = next
+				return // 先补全；下一次 Enter 才应用条件
 			}
-			item.Children(func() {
-				ui.Text(name).Style(style.FontSize(12), style.SingleLine(true))
-			})
 		}
-	})
-	// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-	if chosen, ok := legacyChosenText(cb); ok {
-		in.ReplaceText(start, end, viewerFilterInsert(kind, chosen))
-	}
-	if legacySubmitted(in) {
+		t.query.whereIn = full
 		t.query.where = strings.TrimSpace(t.query.whereIn)
 		t.query.offset = 0
 		a.viewerReload(t, nil)
-	}
+	})
+
+	cb.Popup(func(panel ui.Element) {
+		th := c.Theme()
+		panel.Style(style.Padding(4), style.Radius(th.Radius), style.Background(style.Palette.Background),
+			style.BorderWidth(1), style.BorderColor(style.Palette.Border))
+		ui.Dynamic(func() {
+			full := t.whereSig.Get()
+			_, caret := in.TextSelection()
+			start, end, prefix := viewerFilterWordAt(full, caret)
+			columns := viewerFilterColumns(r.Columns, prefix, cb.Filtering())
+			if sqlInComment(full, caret, kind) || sqlInString(full, caret, kind) {
+				columns = nil
+			}
+			for _, name := range columns {
+				item := cb.Item(name).Style(style.Padding(3, 8), style.Radius(th.Radius))
+				item.OnHover(func(in bool) {
+					if in {
+						item.Style(style.Background(style.Palette.Accent.Alpha(0.12)))
+					}
+				})
+				item.Children(func() {
+					ui.Text(name).Style(style.FontSize(12), style.SingleLine(true))
+				})
+				item.OnClick(func() {
+					// Item 的 choose 已把输入改成 name；恢复整段条件再只替换当前词。
+					next := string([]rune(full)[:start]) + viewerFilterInsert(kind, name) + string([]rune(full)[end:])
+					in.ReplaceText(0, len([]rune(name)), next)
+					t.whereSig.Set(next)
+					t.query.whereIn = next
+					caret := start + len([]rune(viewerFilterInsert(kind, name)))
+					in.SetTextSelection(caret, caret)
+				})
+			}
+			if len(columns) == 0 {
+				ui.Text(locales.CellViewerFindNoMatch()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+			}
+		})
+	})
 }
 
 // viewerFilterWordAt 返回光标所在标识符的起止（rune 偏移）与光标前的词前缀。
@@ -884,8 +913,11 @@ func (a *root) viewerStructurePage(t *viewerTab) {
 				{Title: locales.ViewerColPrimaryKey(), ID: "pk", Width: 90, Fixed: true},
 				{Title: locales.ViewerColComment(), ID: "comment", MinWidth: 160},
 			}
-			// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-			legacyTable(&t.colsState, cols, len(t.cols), func(row, col int) {
+			rows := make([]int, len(t.cols))
+			for i := range rows {
+				rows[i] = i
+			}
+			ui.Table(rows, func(i int) int { return i }, cols, func(row, col int) {
 				if row < 0 || row >= len(t.cols) {
 					return
 				}
@@ -933,8 +965,11 @@ func (a *root) viewerStructurePage(t *viewerTab) {
 				{Title: locales.ViewerIndexType(), ID: "type", Width: 110},
 				{Title: locales.ViewerIndexPredicate(), ID: "predicate", MinWidth: 160},
 			}
-			// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-			legacyTable(&t.idxState, idxCols, len(t.idx), func(row, col int) {
+			idxRows := make([]int, len(t.idx))
+			for i := range idxRows {
+				idxRows[i] = i
+			}
+			ui.Table(idxRows, func(i int) int { return i }, idxCols, func(row, col int) {
 				if row < 0 || row >= len(t.idx) {
 					return
 				}
