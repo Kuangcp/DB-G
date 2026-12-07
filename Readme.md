@@ -27,6 +27,7 @@ DB-G 是本地优先的桌面数据库客户端：不装运行时、不连云端
 - **为键盘设计**：`Ctrl+Enter` 执行、`Ctrl+Tab` 切最近控制台、`Ctrl+Q` 或 `Ctrl`+点击表名看 DDL、`Ctrl+F` 查找、`Ctrl+P` 命令面板（搜操作、控制台和控制台内 SQL），快捷键全部可改绑。
 - **大库不卡**：对象按页加载 + 24 小时磁盘缓存，几万个对象也只查当前需要的那一页。
 - **结果能干活**：结果钉住对比、单元格编辑单事务提交、JSON 树查看、CSV / JSON / JSONL / SQL INSERT 导出。
+- **整库搬走**：数据源右键把整库导出为 DDL + INSERT（仅结构 / 仅数据 / 结构+数据，按 schema 多选，可选口令加密），也能把导出的 SQL 文件流式导回；SQLite、rqlite、MySQL 族、PostgreSQL 族可用。
 - **数据留在本机**：连接密码 AES-256-GCM 本机加密，日志自动脱敏，无遥测、无账号。
 
 ## 截图
@@ -90,7 +91,7 @@ Release 页面提供安装包（GitHub / Gitee 均可）：
 | 补全与执行计划 | 方言关键字/表列补全、自定义 SQL 片段补全、AI 内联补全；统一执行计划树、ANALYZE（PostgreSQL 族 / MySQL 族）；Redis 命令名/子命令补全、命令历史面板 |
 | AI 助手 | Chat-to-SQL、上下文预算与脱敏、SQL 改写/错误修复、本地自检、会话管理 |
 | 安全 | 高危 SQL 拦截、密码本机加密、日志脱敏、Git 同步密钥校验与凭据扫描 |
-| 导入导出与同步 | `.dbg` / DataGrip / DBeaver 导入、Git 同步连接与控制台、CSV / JSON / JSONL / SQL 导出 |
+| 导入导出与同步 | `.dbg` / DataGrip / DBeaver 导入、Git 同步连接与控制台、CSV / JSON / JSONL / SQL 导出、整库 SQL 导出/导入（DDL+INSERT，可选 AES 口令加密） |
 | 外观与国际化 | 主题/强调色/字体/密度、中英文即时切换、窗口状态记忆 |
 | 设置、快捷键与诊断 | 统一设置窗口（含 SQL 片段配置）、全部快捷键可改绑、日志与开发者工具 |
 | 安装与更新 | 单文件发布、macOS 通用包（`.dmg`）、Linux 自举安装、签名自动更新 |

@@ -45,6 +45,7 @@ func pgDriverMeta(kind string, order int, label string) engine.DriverMeta {
 		Order: order, Label: label, DefaultPort: 5432,
 		QuoteIdent:  engine.QuoteIdentFunc(kind),
 		Monitor:     true,
+		Dump:        true,
 		ObjectTypes: pgObjectTypes,
 	}
 }
@@ -59,6 +60,10 @@ type session struct {
 
 	// monitorLegacyWait 记录监控会话是否已回退到 PG<9.6 的 waiting 列。
 	monitorLegacyWait atomic.Bool
+
+	// generationOnce 缓存是否支持 PG 12+ 的生成列目录字段（is_generated/attgenerated）。
+	generationOnce sync.Once
+	generationOK   bool
 }
 
 func openSession(p engine.Profile) (engine.Session, error) {
@@ -605,6 +610,36 @@ func materializedViewDDL(schema, name, query string) string {
 		quoteIdent(schema), quoteIdent(name), strings.TrimRight(query, "; \t\n"))
 }
 
+// SequenceValues 返回 schema 下已经有值的序列；重建数据后用它推进序列。
+func (s *session) SequenceValues(ctx context.Context, schema string) ([]engine.SequenceValue, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
+	}
+	schema, err := s.schemaLocked(ctx, schema)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT sequencename, last_value FROM pg_sequences
+		 WHERE schemaname = $1 AND last_value IS NOT NULL ORDER BY sequencename`, schema)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []engine.SequenceValue
+	for rows.Next() {
+		var name string
+		var last int64
+		if err := rows.Scan(&name, &last); err != nil {
+			return nil, err
+		}
+		out = append(out, engine.SequenceValue{Schema: schema, Name: name, Last: last, Called: true})
+	}
+	return out, rows.Err()
+}
+
 // ObjectDDLIn 按 schema 取 DDL：对象树跨 schema 时不会拿当前 schema 去查。
 func (s *session) ObjectDDLIn(ctx context.Context, schema string, obj engine.DBObject) (string, error) {
 	s.mu.Lock()
@@ -823,8 +858,12 @@ func (s *session) columnsLocked(ctx context.Context, schema, table string) ([]en
 	if err != nil {
 		return nil, err
 	}
-	const q = `
-SELECT c.column_name, c.data_type, c.is_nullable,
+	generatedExpr := "false"
+	if s.generationSupported(ctx) {
+		generatedExpr = "c.is_generated = 'ALWAYS'"
+	}
+	q := fmt.Sprintf(`
+SELECT c.column_name, c.data_type, c.is_nullable, %s,
        EXISTS (
          SELECT 1 FROM information_schema.table_constraints tc
          JOIN information_schema.key_column_usage k
@@ -843,7 +882,7 @@ LEFT JOIN pg_catalog.pg_class cl ON cl.relnamespace = n.oid AND cl.relname = c.t
 LEFT JOIN pg_catalog.pg_description d
        ON d.objoid = cl.oid AND d.objsubid = c.ordinal_position
 WHERE c.table_schema = $1 AND c.table_name = $2
-ORDER BY c.ordinal_position`
+ORDER BY c.ordinal_position`, generatedExpr)
 	rows, err := s.db.QueryContext(ctx, q, schema, table)
 	if err != nil {
 		return nil, err
@@ -851,12 +890,12 @@ ORDER BY c.ordinal_position`
 	var out []engine.Column
 	for rows.Next() {
 		var name, typ, nullable, comment string
-		var pk bool
-		if err := rows.Scan(&name, &typ, &nullable, &pk, &comment); err != nil {
+		var pk, generated bool
+		if err := rows.Scan(&name, &typ, &nullable, &generated, &pk, &comment); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		out = append(out, engine.Column{Name: name, Type: typ, Nullable: nullable == "YES", PrimaryKey: pk, Comment: comment})
+		out = append(out, engine.Column{Name: name, Type: typ, Nullable: nullable == "YES", PrimaryKey: pk, Generated: generated, Comment: comment})
 	}
 	err = rows.Err()
 	rows.Close()
@@ -867,15 +906,19 @@ ORDER BY c.ordinal_position`
 		return out, nil
 	}
 	// information_schema.columns 不包含物化视图；退回 pg_attribute 取列。
-	const fallback = `
-SELECT a.attname, format_type(a.atttypid, a.atttypmod), NOT a.attnotnull,
+	generatedFallback := "false"
+	if s.generationSupported(ctx) {
+		generatedFallback = "a.attgenerated <> ''"
+	}
+	fallback := fmt.Sprintf(`
+SELECT a.attname, format_type(a.atttypid, a.atttypmod), NOT a.attnotnull, %s,
        COALESCE(d.description, '')
 FROM pg_catalog.pg_attribute a
 JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
 JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
 LEFT JOIN pg_catalog.pg_description d ON d.objoid = c.oid AND d.objsubid = a.attnum
 WHERE n.nspname = $1 AND c.relname = $2 AND a.attnum > 0 AND NOT a.attisdropped
-ORDER BY a.attnum`
+ORDER BY a.attnum`, generatedFallback)
 	rows, err = s.db.QueryContext(ctx, fallback, schema, table)
 	if err != nil {
 		return nil, err
@@ -883,13 +926,26 @@ ORDER BY a.attnum`
 	defer rows.Close()
 	for rows.Next() {
 		var name, typ, comment string
-		var notNull bool
-		if err := rows.Scan(&name, &typ, &notNull, &comment); err != nil {
+		var notNull, generated bool
+		if err := rows.Scan(&name, &typ, &notNull, &generated, &comment); err != nil {
 			return nil, err
 		}
-		out = append(out, engine.Column{Name: name, Type: typ, Nullable: !notNull, Comment: comment})
+		out = append(out, engine.Column{Name: name, Type: typ, Nullable: !notNull, Generated: generated, Comment: comment})
 	}
 	return out, rows.Err()
+}
+
+// generationSupported 报告服务端是否支持生成列目录字段（PG 12+）。
+func (s *session) generationSupported(ctx context.Context) bool {
+	s.generationOnce.Do(func() {
+		var v int
+		if err := s.db.QueryRowContext(ctx,
+			`SELECT current_setting('server_version_num')::int`).Scan(&v); err != nil {
+			return
+		}
+		s.generationOK = v >= 120000
+	})
+	return s.generationOK
 }
 
 // Indexes 列出一个表的索引。

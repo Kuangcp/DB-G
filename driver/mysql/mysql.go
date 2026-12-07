@@ -44,9 +44,11 @@ var tidbObjectTypes = []engine.ObjectType{
 func mysqlDriverMeta(kind string, order int, label string, port int, types []engine.ObjectType) engine.DriverMeta {
 	return engine.DriverMeta{
 		Order: order, Label: label, DefaultPort: port,
-		QuoteIdent:  engine.QuoteIdentFunc(kind),
-		Monitor:     true,
-		ObjectTypes: types,
+		QuoteIdent:              engine.QuoteIdentFunc(kind),
+		Monitor:                 true,
+		ObjectTypes:             types,
+		Dump:                    true,
+		TableDDLIncludesIndexes: true,
 	}
 }
 
@@ -576,7 +578,7 @@ func (s *session) columnsLocked(ctx context.Context, schema, table string) ([]en
 	if err != nil {
 		return nil, err
 	}
-	const q = `SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_KEY, COLUMN_COMMENT FROM information_schema.COLUMNS
+	const q = `SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_KEY, EXTRA, COLUMN_COMMENT FROM information_schema.COLUMNS
 		WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION`
 	rows, err := s.db.QueryContext(ctx, q, schema, table)
 	if err != nil {
@@ -586,17 +588,20 @@ func (s *session) columnsLocked(ctx context.Context, schema, table string) ([]en
 	var out []engine.Column
 	for rows.Next() {
 		var (
-			name, typ, nullable, key, comment string
+			name, typ, nullable, key, extra, comment string
 		)
-		if err := rows.Scan(&name, &typ, &nullable, &key, &comment); err != nil {
+		if err := rows.Scan(&name, &typ, &nullable, &key, &extra, &comment); err != nil {
 			return nil, err
 		}
+		up := strings.ToUpper(extra)
 		out = append(out, engine.Column{
 			Name:       name,
 			Type:       typ,
 			Nullable:   nullable == "YES",
 			PrimaryKey: key == "PRI",
-			Comment:    comment,
+			Generated: strings.Contains(up, "VIRTUAL GENERATED") || strings.Contains(up, "STORED GENERATED") ||
+				up == "VIRTUAL" || up == "PERSISTENT",
+			Comment: comment,
 		})
 	}
 	if err := rows.Err(); err != nil {

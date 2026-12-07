@@ -470,6 +470,25 @@
 
 CSV / JSON / JSONL / SQL INSERT、选区导出与全量流式导出见 4.2、4.6。
 
+### 10.6 整库 SQL 导出/导入
+
+- 数据源右键「导出整库 SQL…」：先按 schema/库多选范围（支持全选 / 全不选），再选
+  **仅结构 DDL** / **仅数据 INSERT** / **结构 + 数据**；默认文件名带连接名与时间戳。
+- 导出是流式写出，内存只保留当前行与一小批 INSERT；失败/取消不会留下半截文件。
+- 可勾选 **使用 AES 加密** 并输入口令；口令经 PBKDF2 派生 AES-256 密钥，以分块
+  AES-GCM 写入，文件头带 KCV，口令错误会在读取时立即失败。口令不落盘、不写日志。
+- 先导出序列/表/例程/视图，再写数据，最后建物化视图、索引与触发器；数据表按外键
+  依赖排序。MySQL 的触发器/例程用 `DELIMITER` 包裹，避免体内分号被切开。
+- 数据只读可写列：生成列 / 物化列、SQLite 虚拟表隐藏列会被排除；二进制列按方言写成
+  `X'…'` 或 `'\x…'::bytea`，不会被静默写成 NULL。
+- 数据源右键「导入 SQL 文件…」：自动识别明文或 `DBGDUMP` 加密文件；加密文件要求同一口令。
+  选择目标 schema/库（SQLite 无），默认遇错停止并回滚当前事务；可勾选「忽略错误继续」。
+- 导入按方言流式切分语句，支持 PostgreSQL dollar quote、MySQL `DELIMITER`、SQLite
+  触发器 `BEGIN…END`；导入成功后刷新对象树与元数据缓存，并关闭该连接下可能失效的表视图标签。
+- **限 MySQL 族 / PostgreSQL 族 / SQLite / rqlite**；ClickHouse 与 Redis 不显示入口。
+  v1 不生成 `DROP`，请导入到空库/空 schema；rqlite 不支持事务，导入会跳过
+  `BEGIN/COMMIT/ROLLBACK` 与连接级 `PRAGMA foreign_keys`。逐表读取不是一致性快照。
+
 ## 11. 外观、字体、语言与窗口
 
 ### 11.1 外观

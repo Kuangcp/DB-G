@@ -3936,6 +3936,566 @@ func (msgs Messages) ResultShow() string {
 	return Catalog.Format(msgs.locale, "resultShow", nil)
 }
 
+// ConnMenuDump says "Dump SQL…"
+// in the language the app shows.
+func ConnMenuDump() string { return In(i18n.Locale()).ConnMenuDump() }
+
+// ConnMenuDump says "Dump SQL…"
+// in the language of msgs.
+func (msgs Messages) ConnMenuDump() string {
+	return Catalog.Format(msgs.locale, "connMenuDump", nil)
+}
+
+// ConnMenuImport says "Import SQL…"
+// in the language the app shows.
+func ConnMenuImport() string { return In(i18n.Locale()).ConnMenuImport() }
+
+// ConnMenuImport says "Import SQL…"
+// in the language of msgs.
+func (msgs Messages) ConnMenuImport() string {
+	return Catalog.Format(msgs.locale, "connMenuImport", nil)
+}
+
+// DumpTitle says "Dump SQL — {name}"
+// in the language the app shows.
+func DumpTitle(name string) string { return In(i18n.Locale()).DumpTitle(name) }
+
+// DumpTitle says "Dump SQL — {name}"
+// in the language of msgs.
+func (msgs Messages) DumpTitle(name string) string {
+	return Catalog.Format(msgs.locale, "dumpTitle", map[string]any{"name": name})
+}
+
+// DumpScope says "Schemas"
+// in the language the app shows.
+func DumpScope() string { return In(i18n.Locale()).DumpScope() }
+
+// DumpScope says "Schemas"
+// in the language of msgs.
+func (msgs Messages) DumpScope() string {
+	return Catalog.Format(msgs.locale, "dumpScope", nil)
+}
+
+// DumpScopeAll says "Select All"
+// in the language the app shows.
+func DumpScopeAll() string { return In(i18n.Locale()).DumpScopeAll() }
+
+// DumpScopeAll says "Select All"
+// in the language of msgs.
+func (msgs Messages) DumpScopeAll() string {
+	return Catalog.Format(msgs.locale, "dumpScopeAll", nil)
+}
+
+// DumpScopeNone says "Select None"
+// in the language the app shows.
+func DumpScopeNone() string { return In(i18n.Locale()).DumpScopeNone() }
+
+// DumpScopeNone says "Select None"
+// in the language of msgs.
+func (msgs Messages) DumpScopeNone() string {
+	return Catalog.Format(msgs.locale, "dumpScopeNone", nil)
+}
+
+// DumpContent says "Content"
+// in the language the app shows.
+func DumpContent() string { return In(i18n.Locale()).DumpContent() }
+
+// DumpContent says "Content"
+// in the language of msgs.
+func (msgs Messages) DumpContent() string {
+	return Catalog.Format(msgs.locale, "dumpContent", nil)
+}
+
+// DumpModeStructure says "Structure"
+// in the language the app shows.
+func DumpModeStructure() string { return In(i18n.Locale()).DumpModeStructure() }
+
+// DumpModeStructure says "Structure"
+// in the language of msgs.
+func (msgs Messages) DumpModeStructure() string {
+	return Catalog.Format(msgs.locale, "dumpModeStructure", nil)
+}
+
+// DumpModeData says "Data"
+// in the language the app shows.
+func DumpModeData() string { return In(i18n.Locale()).DumpModeData() }
+
+// DumpModeData says "Data"
+// in the language of msgs.
+func (msgs Messages) DumpModeData() string {
+	return Catalog.Format(msgs.locale, "dumpModeData", nil)
+}
+
+// DumpModeBoth says "Structure + Data"
+// in the language the app shows.
+func DumpModeBoth() string { return In(i18n.Locale()).DumpModeBoth() }
+
+// DumpModeBoth says "Structure + Data"
+// in the language of msgs.
+func (msgs Messages) DumpModeBoth() string {
+	return Catalog.Format(msgs.locale, "dumpModeBoth", nil)
+}
+
+// DumpFile says "File"
+// in the language the app shows.
+func DumpFile() string { return In(i18n.Locale()).DumpFile() }
+
+// DumpFile says "File"
+// in the language of msgs.
+func (msgs Messages) DumpFile() string {
+	return Catalog.Format(msgs.locale, "dumpFile", nil)
+}
+
+// DumpBrowse says "Browse…"
+// in the language the app shows.
+func DumpBrowse() string { return In(i18n.Locale()).DumpBrowse() }
+
+// DumpBrowse says "Browse…"
+// in the language of msgs.
+func (msgs Messages) DumpBrowse() string {
+	return Catalog.Format(msgs.locale, "dumpBrowse", nil)
+}
+
+// DumpEncrypt says "Encrypt with AES"
+// in the language the app shows.
+func DumpEncrypt() string { return In(i18n.Locale()).DumpEncrypt() }
+
+// DumpEncrypt says "Encrypt with AES"
+// in the language of msgs.
+func (msgs Messages) DumpEncrypt() string {
+	return Catalog.Format(msgs.locale, "dumpEncrypt", nil)
+}
+
+// DumpPassphrase says "Passphrase"
+// in the language the app shows.
+func DumpPassphrase() string { return In(i18n.Locale()).DumpPassphrase() }
+
+// DumpPassphrase says "Passphrase"
+// in the language of msgs.
+func (msgs Messages) DumpPassphrase() string {
+	return Catalog.Format(msgs.locale, "dumpPassphrase", nil)
+}
+
+// DumpPassphraseHint says "The passphrase derives an AES-256 key; keep it safe."
+// in the language the app shows.
+func DumpPassphraseHint() string { return In(i18n.Locale()).DumpPassphraseHint() }
+
+// DumpPassphraseHint says "The passphrase derives an AES-256 key; keep it safe."
+// in the language of msgs.
+func (msgs Messages) DumpPassphraseHint() string {
+	return Catalog.Format(msgs.locale, "dumpPassphraseHint", nil)
+}
+
+// DumpShowKey says "Show"
+// in the language the app shows.
+func DumpShowKey() string { return In(i18n.Locale()).DumpShowKey() }
+
+// DumpShowKey says "Show"
+// in the language of msgs.
+func (msgs Messages) DumpShowKey() string {
+	return Catalog.Format(msgs.locale, "dumpShowKey", nil)
+}
+
+// DumpHideKey says "Hide"
+// in the language the app shows.
+func DumpHideKey() string { return In(i18n.Locale()).DumpHideKey() }
+
+// DumpHideKey says "Hide"
+// in the language of msgs.
+func (msgs Messages) DumpHideKey() string {
+	return Catalog.Format(msgs.locale, "dumpHideKey", nil)
+}
+
+// DumpStart says "Dump"
+// in the language the app shows.
+func DumpStart() string { return In(i18n.Locale()).DumpStart() }
+
+// DumpStart says "Dump"
+// in the language of msgs.
+func (msgs Messages) DumpStart() string {
+	return Catalog.Format(msgs.locale, "dumpStart", nil)
+}
+
+// DumpPlanning says "Preparing objects…"
+// in the language the app shows.
+func DumpPlanning() string { return In(i18n.Locale()).DumpPlanning() }
+
+// DumpPlanning says "Preparing objects…"
+// in the language of msgs.
+func (msgs Messages) DumpPlanning() string {
+	return Catalog.Format(msgs.locale, "dumpPlanning", nil)
+}
+
+// DumpProgress says "Dumping {index}/{total} · {object} · {rows} rows"
+// in the language the app shows.
+func DumpProgress(index int, total int, object string, rows int) string {
+	return In(i18n.Locale()).DumpProgress(index, total, object, rows)
+}
+
+// DumpProgress says "Dumping {index}/{total} · {object} · {rows} rows"
+// in the language of msgs.
+func (msgs Messages) DumpProgress(index int, total int, object string, rows int) string {
+	return Catalog.Format(msgs.locale, "dumpProgress", map[string]any{"index": index, "total": total, "object": object, "rows": rows})
+}
+
+// DumpDone says "Dumped {tables} tables, {rows} rows → {path}"
+// in the language the app shows.
+func DumpDone(tables int, rows int, path string) string {
+	return In(i18n.Locale()).DumpDone(tables, rows, path)
+}
+
+// DumpDone says "Dumped {tables} tables, {rows} rows → {path}"
+// in the language of msgs.
+func (msgs Messages) DumpDone(tables int, rows int, path string) string {
+	return Catalog.Format(msgs.locale, "dumpDone", map[string]any{"tables": tables, "rows": rows, "path": path})
+}
+
+// DumpFailed says "Dump failed: {err}"
+// in the language the app shows.
+func DumpFailed(err string) string { return In(i18n.Locale()).DumpFailed(err) }
+
+// DumpFailed says "Dump failed: {err}"
+// in the language of msgs.
+func (msgs Messages) DumpFailed(err string) string {
+	return Catalog.Format(msgs.locale, "dumpFailed", map[string]any{"err": err})
+}
+
+// DumpNeedPassphrase says "Enter a passphrase"
+// in the language the app shows.
+func DumpNeedPassphrase() string { return In(i18n.Locale()).DumpNeedPassphrase() }
+
+// DumpNeedPassphrase says "Enter a passphrase"
+// in the language of msgs.
+func (msgs Messages) DumpNeedPassphrase() string {
+	return Catalog.Format(msgs.locale, "dumpNeedPassphrase", nil)
+}
+
+// DumpNeedPath says "Choose a file"
+// in the language the app shows.
+func DumpNeedPath() string { return In(i18n.Locale()).DumpNeedPath() }
+
+// DumpNeedPath says "Choose a file"
+// in the language of msgs.
+func (msgs Messages) DumpNeedPath() string {
+	return Catalog.Format(msgs.locale, "dumpNeedPath", nil)
+}
+
+// DumpNoSchemas says "Select at least one schema"
+// in the language the app shows.
+func DumpNoSchemas() string { return In(i18n.Locale()).DumpNoSchemas() }
+
+// DumpNoSchemas says "Select at least one schema"
+// in the language of msgs.
+func (msgs Messages) DumpNoSchemas() string {
+	return Catalog.Format(msgs.locale, "dumpNoSchemas", nil)
+}
+
+// DumpUnsupported says "This datasource does not support SQL dumps"
+// in the language the app shows.
+func DumpUnsupported() string { return In(i18n.Locale()).DumpUnsupported() }
+
+// DumpUnsupported says "This datasource does not support SQL dumps"
+// in the language of msgs.
+func (msgs Messages) DumpUnsupported() string {
+	return Catalog.Format(msgs.locale, "dumpUnsupported", nil)
+}
+
+// DumpCloseConfirm says "A dump is running; quit anyway?"
+// in the language the app shows.
+func DumpCloseConfirm() string { return In(i18n.Locale()).DumpCloseConfirm() }
+
+// DumpCloseConfirm says "A dump is running; quit anyway?"
+// in the language of msgs.
+func (msgs Messages) DumpCloseConfirm() string {
+	return Catalog.Format(msgs.locale, "dumpCloseConfirm", nil)
+}
+
+// DumpContinue says "Keep Dumping"
+// in the language the app shows.
+func DumpContinue() string { return In(i18n.Locale()).DumpContinue() }
+
+// DumpContinue says "Keep Dumping"
+// in the language of msgs.
+func (msgs Messages) DumpContinue() string {
+	return Catalog.Format(msgs.locale, "dumpContinue", nil)
+}
+
+// DumpExitAnyway says "Quit Anyway"
+// in the language the app shows.
+func DumpExitAnyway() string { return In(i18n.Locale()).DumpExitAnyway() }
+
+// DumpExitAnyway says "Quit Anyway"
+// in the language of msgs.
+func (msgs Messages) DumpExitAnyway() string {
+	return Catalog.Format(msgs.locale, "dumpExitAnyway", nil)
+}
+
+// DumpOpenFolder says "Open Containing Folder"
+// in the language the app shows.
+func DumpOpenFolder() string { return In(i18n.Locale()).DumpOpenFolder() }
+
+// DumpOpenFolder says "Open Containing Folder"
+// in the language of msgs.
+func (msgs Messages) DumpOpenFolder() string {
+	return Catalog.Format(msgs.locale, "dumpOpenFolder", nil)
+}
+
+// DumpSQLiteDatabase says "SQLite database"
+// in the language the app shows.
+func DumpSQLiteDatabase() string { return In(i18n.Locale()).DumpSQLiteDatabase() }
+
+// DumpSQLiteDatabase says "SQLite database"
+// in the language of msgs.
+func (msgs Messages) DumpSQLiteDatabase() string {
+	return Catalog.Format(msgs.locale, "dumpSQLiteDatabase", nil)
+}
+
+// DumpSchemaLoading says "Loading schemas…"
+// in the language the app shows.
+func DumpSchemaLoading() string { return In(i18n.Locale()).DumpSchemaLoading() }
+
+// DumpSchemaLoading says "Loading schemas…"
+// in the language of msgs.
+func (msgs Messages) DumpSchemaLoading() string {
+	return Catalog.Format(msgs.locale, "dumpSchemaLoading", nil)
+}
+
+// DumpSchemaLoadFailed says "Could not load schemas: {err}"
+// in the language the app shows.
+func DumpSchemaLoadFailed(err string) string { return In(i18n.Locale()).DumpSchemaLoadFailed(err) }
+
+// DumpSchemaLoadFailed says "Could not load schemas: {err}"
+// in the language of msgs.
+func (msgs Messages) DumpSchemaLoadFailed(err string) string {
+	return Catalog.Format(msgs.locale, "dumpSchemaLoadFailed", map[string]any{"err": err})
+}
+
+// ImportTitle says "Import SQL — {name}"
+// in the language the app shows.
+func ImportTitle(name string) string { return In(i18n.Locale()).ImportTitle(name) }
+
+// ImportTitle says "Import SQL — {name}"
+// in the language of msgs.
+func (msgs Messages) ImportTitle(name string) string {
+	return Catalog.Format(msgs.locale, "importTitle", map[string]any{"name": name})
+}
+
+// ImportKindEncrypted says "Encrypted dump (DBGDUMP v1)"
+// in the language the app shows.
+func ImportKindEncrypted() string { return In(i18n.Locale()).ImportKindEncrypted() }
+
+// ImportKindEncrypted says "Encrypted dump (DBGDUMP v1)"
+// in the language of msgs.
+func (msgs Messages) ImportKindEncrypted() string {
+	return Catalog.Format(msgs.locale, "importKindEncrypted", nil)
+}
+
+// ImportKindPlain says "Plain SQL"
+// in the language the app shows.
+func ImportKindPlain() string { return In(i18n.Locale()).ImportKindPlain() }
+
+// ImportKindPlain says "Plain SQL"
+// in the language of msgs.
+func (msgs Messages) ImportKindPlain() string {
+	return Catalog.Format(msgs.locale, "importKindPlain", nil)
+}
+
+// ImportTarget says "Target"
+// in the language the app shows.
+func ImportTarget() string { return In(i18n.Locale()).ImportTarget() }
+
+// ImportTarget says "Target"
+// in the language of msgs.
+func (msgs Messages) ImportTarget() string {
+	return Catalog.Format(msgs.locale, "importTarget", nil)
+}
+
+// ImportContinueOnError says "Continue on error (may leave partial data)"
+// in the language the app shows.
+func ImportContinueOnError() string { return In(i18n.Locale()).ImportContinueOnError() }
+
+// ImportContinueOnError says "Continue on error (may leave partial data)"
+// in the language of msgs.
+func (msgs Messages) ImportContinueOnError() string {
+	return Catalog.Format(msgs.locale, "importContinueOnError", nil)
+}
+
+// ImportWarning says "This executes SQL from the file. It may create, modify or delete objects and data. Only import files you trust; v1 do…"
+// in the language the app shows.
+func ImportWarning() string { return In(i18n.Locale()).ImportWarning() }
+
+// ImportWarning says "This executes SQL from the file. It may create, modify or delete objects and data. Only import files you trust; v1 do…"
+// in the language of msgs.
+func (msgs Messages) ImportWarning() string {
+	return Catalog.Format(msgs.locale, "importWarning", nil)
+}
+
+// ImportStart says "Import"
+// in the language the app shows.
+func ImportStart() string { return In(i18n.Locale()).ImportStart() }
+
+// ImportStart says "Import"
+// in the language of msgs.
+func (msgs Messages) ImportStart() string {
+	return Catalog.Format(msgs.locale, "importStart", nil)
+}
+
+// ImportProgress says "Executed {statements} statements · {bytes} / {total} · line {line}"
+// in the language the app shows.
+func ImportProgress(statements int, bytes int, total int, line int) string {
+	return In(i18n.Locale()).ImportProgress(statements, bytes, total, line)
+}
+
+// ImportProgress says "Executed {statements} statements · {bytes} / {total} · line {line}"
+// in the language of msgs.
+func (msgs Messages) ImportProgress(statements int, bytes int, total int, line int) string {
+	return Catalog.Format(msgs.locale, "importProgress", map[string]any{"statements": statements, "bytes": bytes, "total": total, "line": line})
+}
+
+// ImportDone says "Executed {statements} statements ({tables} tables)"
+// in the language the app shows.
+func ImportDone(statements int, tables int) string {
+	return In(i18n.Locale()).ImportDone(statements, tables)
+}
+
+// ImportDone says "Executed {statements} statements ({tables} tables)"
+// in the language of msgs.
+func (msgs Messages) ImportDone(statements int, tables int) string {
+	return Catalog.Format(msgs.locale, "importDone", map[string]any{"statements": statements, "tables": tables})
+}
+
+// ImportFailed says "Statement {index} (line {line}) failed: {err}"
+// in the language the app shows.
+func ImportFailed(index int, line int, err string) string {
+	return In(i18n.Locale()).ImportFailed(index, line, err)
+}
+
+// ImportFailed says "Statement {index} (line {line}) failed: {err}"
+// in the language of msgs.
+func (msgs Messages) ImportFailed(index int, line int, err string) string {
+	return Catalog.Format(msgs.locale, "importFailed", map[string]any{"index": index, "line": line, "err": err})
+}
+
+// ImportOpenTransaction says "The file ended with an open transaction; it was rolled back"
+// in the language the app shows.
+func ImportOpenTransaction() string { return In(i18n.Locale()).ImportOpenTransaction() }
+
+// ImportOpenTransaction says "The file ended with an open transaction; it was rolled back"
+// in the language of msgs.
+func (msgs Messages) ImportOpenTransaction() string {
+	return Catalog.Format(msgs.locale, "importOpenTransaction", nil)
+}
+
+// ImportWrongPassphrase says "Wrong passphrase or damaged file"
+// in the language the app shows.
+func ImportWrongPassphrase() string { return In(i18n.Locale()).ImportWrongPassphrase() }
+
+// ImportWrongPassphrase says "Wrong passphrase or damaged file"
+// in the language of msgs.
+func (msgs Messages) ImportWrongPassphrase() string {
+	return Catalog.Format(msgs.locale, "importWrongPassphrase", nil)
+}
+
+// ImportCorruptFile says "The dump file is corrupt or truncated"
+// in the language the app shows.
+func ImportCorruptFile() string { return In(i18n.Locale()).ImportCorruptFile() }
+
+// ImportCorruptFile says "The dump file is corrupt or truncated"
+// in the language of msgs.
+func (msgs Messages) ImportCorruptFile() string {
+	return Catalog.Format(msgs.locale, "importCorruptFile", nil)
+}
+
+// ImportNeedPassphrase says "Enter the passphrase"
+// in the language the app shows.
+func ImportNeedPassphrase() string { return In(i18n.Locale()).ImportNeedPassphrase() }
+
+// ImportNeedPassphrase says "Enter the passphrase"
+// in the language of msgs.
+func (msgs Messages) ImportNeedPassphrase() string {
+	return Catalog.Format(msgs.locale, "importNeedPassphrase", nil)
+}
+
+// ImportNeedFile says "Choose a SQL file"
+// in the language the app shows.
+func ImportNeedFile() string { return In(i18n.Locale()).ImportNeedFile() }
+
+// ImportNeedFile says "Choose a SQL file"
+// in the language of msgs.
+func (msgs Messages) ImportNeedFile() string {
+	return Catalog.Format(msgs.locale, "importNeedFile", nil)
+}
+
+// ImportCloseConfirm says "An import is running; quit anyway?"
+// in the language the app shows.
+func ImportCloseConfirm() string { return In(i18n.Locale()).ImportCloseConfirm() }
+
+// ImportCloseConfirm says "An import is running; quit anyway?"
+// in the language of msgs.
+func (msgs Messages) ImportCloseConfirm() string {
+	return Catalog.Format(msgs.locale, "importCloseConfirm", nil)
+}
+
+// ImportContinue says "Keep Importing"
+// in the language the app shows.
+func ImportContinue() string { return In(i18n.Locale()).ImportContinue() }
+
+// ImportContinue says "Keep Importing"
+// in the language of msgs.
+func (msgs Messages) ImportContinue() string {
+	return Catalog.Format(msgs.locale, "importContinue", nil)
+}
+
+// ImportExitAnyway says "Quit Anyway"
+// in the language the app shows.
+func ImportExitAnyway() string { return In(i18n.Locale()).ImportExitAnyway() }
+
+// ImportExitAnyway says "Quit Anyway"
+// in the language of msgs.
+func (msgs Messages) ImportExitAnyway() string {
+	return Catalog.Format(msgs.locale, "importExitAnyway", nil)
+}
+
+// ImportDetectFailed says "Could not read the file: {err}"
+// in the language the app shows.
+func ImportDetectFailed(err string) string { return In(i18n.Locale()).ImportDetectFailed(err) }
+
+// ImportDetectFailed says "Could not read the file: {err}"
+// in the language of msgs.
+func (msgs Messages) ImportDetectFailed(err string) string {
+	return Catalog.Format(msgs.locale, "importDetectFailed", map[string]any{"err": err})
+}
+
+// ImportNoStatements says "The file contains no SQL statements"
+// in the language the app shows.
+func ImportNoStatements() string { return In(i18n.Locale()).ImportNoStatements() }
+
+// ImportNoStatements says "The file contains no SQL statements"
+// in the language of msgs.
+func (msgs Messages) ImportNoStatements() string {
+	return Catalog.Format(msgs.locale, "importNoStatements", nil)
+}
+
+// ImportWarnings says "{n} statements were skipped or failed"
+// in the language the app shows.
+func ImportWarnings(n int) string { return In(i18n.Locale()).ImportWarnings(n) }
+
+// ImportWarnings says "{n} statements were skipped or failed"
+// in the language of msgs.
+func (msgs Messages) ImportWarnings(n int) string {
+	return Catalog.Format(msgs.locale, "importWarnings", map[string]any{"n": n})
+}
+
+// ImportOpenFolder says "Open Containing Folder"
+// in the language the app shows.
+func ImportOpenFolder() string { return In(i18n.Locale()).ImportOpenFolder() }
+
+// ImportOpenFolder says "Open Containing Folder"
+// in the language of msgs.
+func (msgs Messages) ImportOpenFolder() string {
+	return Catalog.Format(msgs.locale, "importOpenFolder", nil)
+}
+
 // ExportMenu says "Export…"
 // in the language the app shows.
 func ExportMenu() string { return In(i18n.Locale()).ExportMenu() }

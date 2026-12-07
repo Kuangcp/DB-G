@@ -68,6 +68,8 @@ type root struct {
 	edit                editState
 	modal               modalState
 	exportState         exportState
+	sqlDump             sqlDumpState
+	sqlImport           sqlImportState
 	revealPath          func(string) error // 测试注入；nil = app.RevealPath
 	cellView            cellViewState
 	consoleErr          string
@@ -157,6 +159,10 @@ func newRoot(text string) *root {
 		a.filterModal,
 		a.exportModal,
 		a.exportCloseModal,
+		a.sqlDumpModal,
+		a.sqlDumpCloseModal,
+		a.sqlImportModal,
+		a.sqlImportCloseModal,
 		a.historyPanel,
 		a.palette,
 		a.ddlPanel,
@@ -674,6 +680,21 @@ func (a *root) Attach(win *mygo.Window) {
 	win.OnFileDrop(func(e *mygo.FileDropEvent) { a.handleDroppedFiles(e.Paths) })
 	win.OnFocus(func() { a.pollExternalFiles(true) })
 	win.OnClose(func(e *mygo.CloseEvent) {
+		// 整库导出/导入尚未完成时先确认，避免用户顺手关窗把文件/事务中断。
+		if a.sqlDump.Busy {
+			e.PreventDefault()
+			if !a.sqlDump.CloseConfirm {
+				a.safeUpdate(win, func() { a.sqlDump.CloseConfirm = true })
+			}
+			return
+		}
+		if a.sqlImport.Busy {
+			e.PreventDefault()
+			if !a.sqlImport.CloseConfirm {
+				a.safeUpdate(win, func() { a.sqlImport.CloseConfirm = true })
+			}
+			return
+		}
 		// 导出尚未完成时先确认，避免用户顺手关窗把导出中断成半截文件。
 		if a.exportState.Busy {
 			e.PreventDefault()

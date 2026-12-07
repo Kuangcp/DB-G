@@ -286,17 +286,23 @@ func (s *Session) ObjectsIn(ctx context.Context, _ string, kind engine.ObjectKin
 // quoteIdent 把 SQL 标识符包成双引号并转义内部双引号（PRAGMA 不吃占位符）。
 func quoteIdent(name string) string { return engine.QuoteIdent("sqlite", name) }
 
-// ColumnsIn 列出一个表的列（PRAGMA table_info）；表不存在时返回空列表。
-// SQLite 没有 schema 概念，忽略 schema。
+// ColumnsIn 列出一个表的列（PRAGMA table_xinfo）；表不存在时返回空列表。
+// SQLite 没有 schema 概念，忽略 schema。hidden 非 0 表示生成列/虚拟表隐藏列，
+// 整库导出不能把它们写回。
 func (s *Session) ColumnsIn(ctx context.Context, _ string, table string) ([]engine.Column, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.DB == nil {
 		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
 	}
-	rows, err := s.DB.QueryContext(ctx, "PRAGMA table_info("+quoteIdent(table)+")")
+	rows, err := s.DB.QueryContext(ctx, "PRAGMA table_xinfo("+quoteIdent(table)+")")
+	withHidden := err == nil
 	if err != nil {
-		return nil, err
+		// 很旧的 SQLite 没有 table_xinfo；退回 table_info，生成列信息留空。
+		rows, err = s.DB.QueryContext(ctx, "PRAGMA table_info("+quoteIdent(table)+")")
+		if err != nil {
+			return nil, err
+		}
 	}
 	defer rows.Close()
 	var out []engine.Column
@@ -308,11 +314,20 @@ func (s *Session) ColumnsIn(ctx context.Context, _ string, table string) ([]engi
 			notNull int
 			dflt    sql.NullString
 			pk      int
+			hidden  int
 		)
-		if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk); err != nil {
+		if withHidden {
+			err = rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk, &hidden)
+		} else {
+			err = rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk)
+		}
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, engine.Column{Name: name, Type: typ, Nullable: notNull == 0, PrimaryKey: pk > 0})
+		out = append(out, engine.Column{
+			Name: name, Type: typ, Nullable: notNull == 0,
+			PrimaryKey: pk > 0, Generated: hidden != 0,
+		})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

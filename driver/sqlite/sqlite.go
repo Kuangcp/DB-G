@@ -20,6 +20,7 @@ func init() {
 		Order: 10, Label: "SQLite",
 		QuoteIdent: engine.QuoteIdentFunc("sqlite"),
 		Monitor:    true,
+		Dump:       true,
 		ObjectTypes: []engine.ObjectType{
 			{Kind: engine.ObjectTable, DDL: true},
 			{Kind: engine.ObjectView, DDL: true},

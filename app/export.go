@@ -3,12 +3,15 @@ package app
 import (
 	"bufio"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -251,24 +254,31 @@ func TimeZoneHint(kind, dbType string, v any) (string, bool) {
 }
 
 // QuoteValueForType 在 QuoteValueFor 基础上带列类型：时间列用 SQL 友好字面量，
-// 其余情况保持原行为。
+// 二进制列用可重放的十六进制字面量。
 func QuoteValueForType(kind, dbType string, v any) string {
-	if t, ok := v.(time.Time); ok {
-		if s, ok := TimeTextFor(kind, dbType, t); ok {
-			return quoteSQLString(kind, s)
-		}
-	}
+	return QuoteDumpValue(kind, dbType, v)
+}
+
+// QuoteDumpValue 按列类型和方言生成可重放的 SQL 字面量，供整库导出使用。
+// 与 QuoteValueFor 的区别是二进制 []byte 不再变成 NULL，而是按方言写十六进制。
+func QuoteDumpValue(kind, dbType string, v any) string {
 	switch t := v.(type) {
 	case nil:
 		return "NULL"
 	case string:
 		return quoteSQLString(kind, t)
 	case []byte:
-		if utf8.Valid(t) && !hasControl(t) {
-			return QuoteValueForType(kind, dbType, string(t))
+		if !isBinaryColumn(dbType) && utf8.Valid(t) && !hasControl(t) {
+			return quoteSQLString(kind, string(t))
 		}
-		return "NULL"
+		return binaryLiteral(kind, t)
 	case bool:
+		if engine.Family(kind) == "postgres" {
+			if t {
+				return "TRUE"
+			}
+			return "FALSE"
+		}
 		if t {
 			return "1"
 		}
@@ -276,14 +286,76 @@ func QuoteValueForType(kind, dbType string, v any) string {
 	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
 		return fmt.Sprint(t)
 	case float32:
-		return fmt.Sprintf("%v", t)
+		return dumpFloat(kind, 32, float64(t))
 	case float64:
-		return fmt.Sprintf("%v", t)
+		return dumpFloat(kind, 64, t)
 	case time.Time:
-		return quoteSQLString(kind, t.Format(time.RFC3339Nano))
+		if s, ok := dumpTimeText(kind, dbType, t); ok {
+			return quoteSQLString(kind, s)
+		}
+		return quoteSQLString(kind, t.Format("2006-01-02 15:04:05.999999"))
 	default:
 		return quoteSQLString(kind, fmt.Sprint(t))
 	}
+}
+
+// isBinaryColumn 报告声明类型是否二进制列（BLOB/BYTEA/VARBINARY/...）。
+func isBinaryColumn(dbType string) bool {
+	up := strings.ToUpper(strings.TrimSpace(dbType))
+	for _, p := range []string{"BLOB", "BYTEA", "BINARY", "VARBINARY", "RAW", "BYTES"} {
+		if strings.Contains(up, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// binaryLiteral 把字节串写成各方言可重放的十六进制字面量。
+func binaryLiteral(kind string, b []byte) string {
+	hexText := hex.EncodeToString(b)
+	switch engine.Family(kind) {
+	case "postgres":
+		return `'\x` + hexText + `'::bytea`
+	case "sqlite", "mysql":
+		return "X'" + hexText + "'"
+	default:
+		return "X'" + hexText + "'"
+	}
+}
+
+// dumpFloat 保留有限浮点的精确表示；NaN/Inf 在 PostgreSQL 用带类型字面量，
+// 其他方言保持原样让数据库报错，而不是静默写成 NULL。
+func dumpFloat(kind string, bits int, v float64) string {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		text := "NaN"
+		switch {
+		case math.IsInf(v, 1):
+			text = "Infinity"
+		case math.IsInf(v, -1):
+			text = "-Infinity"
+		}
+		if engine.Family(kind) == "postgres" {
+			typ := "float8"
+			if bits == 32 {
+				typ = "float4"
+			}
+			return quoteSQLString(kind, text) + "::" + typ
+		}
+		return text
+	}
+	return strconv.FormatFloat(v, 'g', -1, bits)
+}
+
+// dumpTimeText 输出 SQL 友好的时间文本；timestamptz 保留偏移，避免重放改变时刻。
+func dumpTimeText(kind, dbType string, t time.Time) (string, bool) {
+	up := strings.ToUpper(dbType)
+	if strings.Contains(up, "TIMESTAMPTZ") || strings.Contains(up, "WITH TIME ZONE") {
+		return t.Format("2006-01-02 15:04:05.999999-07:00"), true
+	}
+	if s, ok := TimeTextFor(kind, dbType, t); ok {
+		return s, true
+	}
+	return "", false
 }
 
 // quoteSQLString 生成字符串字面量。MySQL/ClickHouse 先转义反斜杠与控制字符，

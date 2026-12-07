@@ -599,6 +599,16 @@ func (a *root) connRow(c *ui.Context, p app.ConnProfile, depth int, idx *connTre
 			}
 			menu.Separator()
 		}
+		if meta, ok := engine.Meta(p.Kind); ok && meta.Dump {
+			busy := a.sqlDump.Busy || a.sqlImport.Busy
+			if menu.Item(locales.ConnMenuDump()).Disabled(busy).Chosen() {
+				a.openSQLDump(p)
+			}
+			if menu.Item(locales.ConnMenuImport()).Disabled(busy).Chosen() {
+				a.openSQLImport(p)
+			}
+			menu.Separator()
+		}
 		if menu.Item(locales.ConnRefreshMeta()).Chosen() {
 			a.refreshConnMeta(p.ID)
 		}

@@ -55,6 +55,7 @@ type Column struct {
 	Type       string
 	Nullable   bool
 	PrimaryKey bool
+	Generated  bool   // 生成列/物化列：整库导出时不能写入
 	Comment    string // 数据库里的列备注；没有则为空
 }
 
@@ -110,6 +111,20 @@ type Tx interface {
 // Transactional 是可选能力接口：会话能否开显式事务（写操作提交用）。
 type Transactional interface {
 	Begin(ctx context.Context) (Tx, error)
+}
+
+// SequenceValue 是 PostgreSQL 序列导出时的当前值。
+type SequenceValue struct {
+	Schema string
+	Name   string
+	Last   int64
+	Called bool
+}
+
+// SequenceValuer 是可选能力接口：整库导出数据后把序列推进到当前值，
+// 避免重放后自增主键从初始值开始。只有 PostgreSQL 族实现。
+type SequenceValuer interface {
+	SequenceValues(ctx context.Context, schema string) ([]SequenceValue, error)
 }
 
 // SchemaObjectDDLer 是可选能力接口：按对象所在 schema/库取 DDL。

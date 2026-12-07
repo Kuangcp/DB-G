@@ -28,6 +28,12 @@ type DriverMeta struct {
 	QuoteIdent      func(string) string
 	ObjectTypes     []ObjectType // 对象树支持的类型与 DDL 能力；空 = 内置默认（表/视图/索引）
 	Monitor         bool         // 是否有监控仪表盘入口；不需要先建连即可判断
+	// Dump 表示支持整库 SQL 导出/导入。关系型驱动在 init 里打开；
+	// 命令式数据源（Redis）与暂不支持的驱动保持 false。
+	Dump bool
+	// TableDDLIncludesIndexes 表示表的 CREATE 语句已经包含索引（MySQL 的
+	// SHOW CREATE TABLE）；整库导出时不能再单独输出索引对象。
+	TableDDLIncludesIndexes bool
 }
 
 // Normalized 返回填好默认值的元数据副本。
