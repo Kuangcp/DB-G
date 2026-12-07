@@ -60,6 +60,7 @@ func (a *root) guardModal() {
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.modal.GuardOpen = false
 				a.modal.GuardSQL = ""
+				a.bumpTabs()
 			})
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !a.modal.GuardBlocked {
@@ -67,6 +68,7 @@ func (a *root) guardModal() {
 					sql := a.modal.GuardSQL
 					a.modal.GuardOpen = false
 					a.modal.GuardSQL = ""
+					a.bumpTabs()
 					app.LogWarn("exec", "risky sql confirmed", "rules", guardRules(a.modal.GuardRisks))
 					if sql != "" {
 						a.runExplicitCommand(sql)

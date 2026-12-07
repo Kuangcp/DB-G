@@ -298,6 +298,7 @@ func (a *root) runSQL() {
 			}
 			a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
 			a.modal.GuardCommand = false
+			a.bumpTabs()
 			a.modal.GuardSQL = ""
 			if blocked {
 				a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
@@ -313,6 +314,7 @@ func (a *root) runSQL() {
 		a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
 		a.modal.GuardCommand = true
 		a.modal.GuardSQL = ""
+		a.bumpTabs()
 		if blocked {
 			a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
 			app.LogWarn("exec", "risky command blocked", "rule", risks[0].Rule)
@@ -402,6 +404,7 @@ func (a *root) runHistoryCommand(sql string) {
 		a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
 		a.modal.GuardCommand = true
 		a.modal.GuardSQL = sql
+		a.bumpTabs()
 		if blocked {
 			a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
 			app.LogWarn("exec", "risky command blocked", "rule", risks[0].Rule)
@@ -556,6 +559,9 @@ func (a *root) rerunDone(rtID, sql string) func(*engine.QueryResult, string, tim
 			a.cmdHistoryStale = true
 		}
 		rec := func() {
+			if a.hasWindow() {
+				a.bumpTabs()
+			}
 			a.endRefreshing(a.runtimeFor(rtID), res != nil && res.IsQuery)
 			a.recordPageState(rtID, sql, res)
 			a.refreshStmtMarks()
@@ -726,7 +732,12 @@ func (a *root) stmtDoneFor(rtID, sql, connID string) func(*engine.QueryResult, s
 			_ = a.history.Add(e)
 			a.cmdHistoryStale = true
 		}
-		rec := func() { a.recordPageState(rtID, sql, res) }
+		rec := func() {
+			if a.hasWindow() {
+				a.bumpTabs()
+			}
+			a.recordPageState(rtID, sql, res)
+		}
 		if a.hasWindow() {
 			win := a.win
 			a.safeUpdate(win, rec)

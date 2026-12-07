@@ -14,6 +14,14 @@ import (
 // commandHistoryPanel 是命令控制台右侧的历史面板：当前数据源最近 100 条命令，
 // 点击图标插入光标或复制。完整记录仍在 history/<connectionID>.jsonl。
 func (a *root) commandHistoryPanel() {
+	ui.Dynamic(func() {
+		a.cmdHistoryFilterSig.Get()
+		a.tabsVersion.Get()
+		a.commandHistoryPanelNow()
+	})
+}
+
+func (a *root) commandHistoryPanelNow() {
 	connID := a.activeConnID()
 	if a.cmdHistoryStale || a.cmdHistoryConn != connID {
 		a.cmdHistoryConn = connID
@@ -24,7 +32,7 @@ func (a *root) commandHistoryPanel() {
 		a.cmdHistoryStale = false
 	}
 	entries := a.cmdHistoryEntries
-	filter := strings.ToLower(strings.TrimSpace(a.cmdHistoryFilter))
+	filter := strings.ToLower(strings.TrimSpace(a.cmdHistoryFilterSig.Peek()))
 	shown := make([]app.HistoryEntry, 0, len(entries))
 	for _, e := range entries {
 		if filter != "" && !strings.Contains(strings.ToLower(e.SQL), filter) {
@@ -45,8 +53,7 @@ func (a *root) commandHistoryPanel() {
 				a.saveCommandHistoryPrefs()
 			})
 		})
-		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.cmdHistoryFilter in a *ui.Signal and pass it
-		ui.TextInput(ptrSignal(&a.cmdHistoryFilter)).Placeholder(locales.CmdHistoryFilter()).Style(s.Width(s.Fill))
+		ui.TextInput(a.cmdHistoryFilterSig).Placeholder(locales.CmdHistoryFilter()).Style(s.Width(s.Fill))
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if connID == "" {
 			ui.Text(locales.HistoryNoDatasource()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))

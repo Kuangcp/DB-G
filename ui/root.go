@@ -47,7 +47,7 @@ type root struct {
 	sidebarWidth          float32
 	cmdHistoryWidthDirty  bool
 	cmdHistoryWidthSaveAt time.Time
-	cmdHistoryFilter      string
+	cmdHistoryFilterSig   *ui.Signal[string]
 	cmdHistoryConn        string
 	cmdHistoryEntries     []app.HistoryEntry
 	cmdHistoryStale       bool
@@ -152,6 +152,7 @@ func newRoot(text string) *root {
 	a.grid = newGridState()
 	a.tabs.ConsoleGrid = a.grid
 	a.ai.Chat.scroll = ui.NewScrollState()
+	a.cmdHistoryFilterSig = ui.NewSignal("")
 	a.code.SetActive("", text)
 	a.session.Catalog = newCatalogCache()
 	a.code.state.OnCompletion = a.onCompletion

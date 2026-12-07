@@ -46,6 +46,7 @@ type dbTab struct {
 	// 命令 REPL（弹窗）。
 	replOpen        bool
 	replInput       string
+	replSig         *ui.Signal[string]
 	replLines       []replLine
 	replBusy        bool
 	replScroll      *ui.ScrollState
@@ -109,7 +110,7 @@ func (a *root) replHistoryPrev(t *dbTab) {
 	if t.replHistPos > 0 {
 		t.replHistPos--
 	}
-	t.replInput = t.replHistory[t.replHistPos]
+	a.setReplInput(t, t.replHistory[t.replHistPos])
 }
 
 // replHistoryNext 向下翻历史；越过最后一条回到草稿。
@@ -120,10 +121,18 @@ func (a *root) replHistoryNext(t *dbTab) {
 	t.replHistPos++
 	if t.replHistPos >= len(t.replHistory) {
 		t.replHistPos = len(t.replHistory)
-		t.replInput = t.replDraft
+		a.setReplInput(t, t.replDraft)
 		return
 	}
-	t.replInput = t.replHistory[t.replHistPos]
+	a.setReplInput(t, t.replHistory[t.replHistPos])
+}
+
+// setReplInput 同步 REPL 输入框信号与字段（历史/补全/执行都经过这里）。
+func (a *root) setReplInput(t *dbTab, v string) {
+	t.replInput = v
+	if t.replSig != nil {
+		t.replSig.Set(v)
+	}
 }
 
 func (t *dbTab) replAppend(lines ...replLine) {
@@ -265,6 +274,7 @@ func (a *root) dbTabPane(t *dbTab) {
 			// TODO(mygo 1.0): this handler changes t.replOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			iconButtonPlain(iconTerminal, locales.ReplOpen(), s.Palette.TextMuted).OnClick(func() {
 				t.replOpen = true
+				a.bumpTabs()
 			})
 			iconButtonPlain(iconPlus, locales.KeyCreate(), s.Palette.TextMuted).OnClick(func() {
 				a.keyCreateBegin(t)
@@ -596,7 +606,7 @@ func (a *root) replRun(t *dbTab, p app.ConnProfile) {
 	if cmd == "" || t.replBusy {
 		return
 	}
-	t.replInput = ""
+	a.setReplInput(t, "")
 	t.replRemember(cmd)
 	if a.replHistory != nil {
 		if saveErr := a.replHistory.Add(t.connID, t.db, cmd); saveErr != nil {
@@ -604,6 +614,7 @@ func (a *root) replRun(t *dbTab, p app.ConnProfile) {
 		}
 	}
 	t.replAppend(replLine{text: "> " + escapeControlChars(cmd), kind: replInput})
+	a.bumpTabs()
 	sess := a.sessionFor(t.connID)
 	if sess == nil {
 		t.replAppend(replLine{text: locales.ReplNotConnected(), kind: replError})
@@ -630,9 +641,11 @@ func (a *root) replRun(t *dbTab, p app.ConnProfile) {
 		}
 		if err != nil {
 			t.replAppend(replLine{text: "(error) " + app.ErrorText(err), kind: replError})
+			a.bumpTabs()
 			return
 		}
 		t.replAppend(replFormatResult(res)...)
+		a.bumpTabs()
 	})
 }
 
@@ -665,6 +678,7 @@ func (a *root) replModal() {
 				iconButtonPlain(iconTrash, locales.ReplClear(), s.Palette.TextMuted).OnClick(func() {
 					t.replLines = nil
 					t.replScrollToEnd = true
+					a.bumpTabs()
 				})
 			})
 			ui.ScrollView().Style(s.Grow(1)).TrackScroll(t.replScroll).Children(func() {
@@ -687,17 +701,37 @@ func (a *root) replModal() {
 					})
 				}
 			})
-			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.replInput in a *ui.Signal and pass it
-			in := ui.TextInput(ptrSignal(&t.replInput))
+			if t.replSig == nil {
+				t.replSig = ui.NewSignal(t.replInput)
+			}
+			in := ui.TextInput(t.replSig)
 			in.Placeholder(locales.ReplPlaceholder()).Style(s.Font("monospace")).AutoFocus()
 			// TODO(mygo 1.0): .Fill is an attribute now: put s.Width(s.Fill), s.Height(s.Fill) in the element's Style, given a signal or a function of the state
 			in.Style(s.Width(s.Fill), s.Height(s.Fill))
 			// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if hints := a.replCompletionHints(t); hints != "" {
-				ui.Text(hints).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-			}
+			ui.Dynamic(func() {
+				t.replSig.Get()
+				if hints := a.replCompletionHints(t); hints != "" {
+					ui.Text(hints).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				}
+			})
+			in.OnKey(func(ev ui.KeyEvent) bool {
+				switch ev.Key {
+				case ui.KeyUp:
+					a.replHistoryPrev(t)
+					return true
+				case ui.KeyDown:
+					a.replHistoryNext(t)
+					return true
+				case ui.KeyTab:
+					a.replComplete(t)
+					return true
+				}
+				return false
+			})
 			in.OnSubmit(func() {
+				a.setReplInput(t, t.replSig.Peek())
 				a.replRun(t, p)
 			})
 		})
@@ -855,6 +889,9 @@ func (a *root) replComplete(t *dbTab) {
 		t.replInput = chosen + space
 	}
 	t.replCompApplied = t.replInput
+	if t.replSig != nil {
+		t.replSig.Set(t.replInput)
+	}
 }
 
 // replCompletionHints 返回输入框下方提示的候选（最多 8 个）。

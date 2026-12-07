@@ -976,7 +976,7 @@ func TestRedisReplCompletion(t *testing.T) {
 		t.Fatalf("subcommand wrap = %q", tb.replInput)
 	}
 
-	tb.replInput = "ge"
+	a.setReplInput(tb, "ge")
 	tt.Frame()
 	if !tt.HasText("Tab： GET  GETDEL  GETEX") {
 		t.Fatalf("completion hints missing: %v", tt.Texts())
@@ -1018,7 +1018,7 @@ func TestRedisReplKeyCompletion(t *testing.T) {
 		t.Fatalf("key completion after space = %q", tb.replInput)
 	}
 
-	tb.replInput = "get us"
+	a.setReplInput(tb, "get us")
 	tt.Frame()
 	if !tt.HasText("键： user:1  user:2") {
 		t.Fatalf("key hints missing: %v", tt.Texts())
