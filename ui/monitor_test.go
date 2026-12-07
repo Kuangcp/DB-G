@@ -644,7 +644,7 @@ func TestMonitorRawStatusTable(t *testing.T) {
 	}
 
 	// 过滤后只剩匹配项。
-	tb.rawFilter = "page"
+	tb.rawSig.Set("page")
 	tt.Frame()
 	if tt.HasText("journal_mode") {
 		t.Fatalf("filter did not drop rows: %q", tt.Texts())

@@ -58,14 +58,17 @@ type monitorTab struct {
 	sel           int
 	runningOnly   bool
 	rawFilter     string
+	rawSig        *ui.Signal[string]
 	rawList       legacyListState
 	processFilter string
 	list          legacyListState
 
 	chartSel   []int
+	chartSigs  []*ui.Signal[int]
 	hoverOn    bool
 	hoverOwner int
 	hoverAt    time.Time
+	hoverVer   *ui.Signal[int]
 
 	killOpen   bool
 	killTarget engine.QueryStat
@@ -355,7 +358,7 @@ func (a *root) monitorPane() {
 	}
 	defer a.monitorKillModal(t)
 	defer a.monitorSQLModal(t)
-	now := c.Now()
+	now := time.Now()
 	if t.opening && !t.openAt.IsZero() && now.Sub(t.openAt) > monitorOpenTimeout {
 		// 驱动拨号可能不理会 Open 的 context：先作废这次建连并给出可重试的错误，
 		// 迟到的结果由 seq 不匹配的回调负责关掉会话。
@@ -738,39 +741,45 @@ func (a *root) monitorRawStatus(t *monitorTab) {
 			ui.Text(locales.MonitorRawStatus()).Style(style.FontSize(12), style.FontWeight(style.Bold))
 			ui.Textf("%d", len(t.snap.Raw)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
-		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.rawFilter in a *ui.Signal and pass it
-		ui.TextInput(ptrSignal(&t.rawFilter)).Placeholder(locales.MonitorRawSearch()).
+		if t.rawSig == nil {
+			t.rawSig = ui.NewSignal(t.rawFilter)
+		}
+		ui.TextInput(t.rawSig).Placeholder(locales.MonitorRawSearch()).
 			Label(locales.MonitorRawSearch()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill))
-		filter := strings.ToLower(strings.TrimSpace(t.rawFilter))
-		rows := make([]engine.RawValue, 0, len(t.snap.Raw))
-		for _, kv := range t.snap.Raw {
-			if filter != "" && !strings.Contains(strings.ToLower(kv.Name+" "+kv.Value), filter) {
-				continue
+		ui.Dynamic(func() {
+			filter := strings.ToLower(strings.TrimSpace(t.rawSig.Get()))
+			rows := make([]engine.RawValue, 0, len(t.snap.Raw))
+			for _, kv := range t.snap.Raw {
+				if filter != "" && !strings.Contains(strings.ToLower(kv.Name+" "+kv.Value), filter) {
+					continue
+				}
+				rows = append(rows, kv)
 			}
-			rows = append(rows, kv)
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if len(rows) == 0 {
-			ui.Text(locales.MonitorUnsupported()).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
-			return
-		}
-		// 与 Redis INFO 表一致：表格固定高度、内部滚动，避免外层滚动区被长列表撑开。
-		cols := []ui.TableColumn{
-			{Title: locales.MonitorRawName(), Width: 260},
-			{Title: locales.MonitorRawValue()},
-		}
-		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-		legacyTable(&t.rawList, cols, len(rows), func(row, col int) {
-			if row < 0 || row >= len(rows) {
+			if len(rows) == 0 {
+				ui.Text(locales.MonitorUnsupported()).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
 				return
 			}
-			kv := rows[row]
-			text := kv.Name
-			if col == 1 {
-				text = kv.Value
+			// 与 Redis INFO 表一致：表格固定高度、内部滚动，避免外层滚动区被长列表撑开。
+			cols := []ui.TableColumn{
+				{Title: locales.MonitorRawName(), Width: 260},
+				{Title: locales.MonitorRawValue()},
 			}
-			ui.Text(text).Style(style.FontSize(12), style.SingleLine(true)).Tooltip(text)
-		}).Style(style.Height(420), style.Margin(0, redisTableRightGap, 0, 0))
+			rawRows := make([]int, len(rows))
+			for i := range rawRows {
+				rawRows[i] = i
+			}
+			ui.Table(rawRows, func(i int) int { return i }, cols, func(row, col int) {
+				if row < 0 || row >= len(rows) {
+					return
+				}
+				kv := rows[row]
+				text := kv.Name
+				if col == 1 {
+					text = kv.Value
+				}
+				ui.Text(text).Style(style.FontSize(12), style.SingleLine(true)).Tooltip(text)
+			}).Style(style.Height(redisMonitorTableHeight(len(rows), 120, 320)), style.Margin(0, redisTableRightGap, 0, 0))
+		})
 	})
 }
 

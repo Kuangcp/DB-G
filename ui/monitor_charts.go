@@ -97,6 +97,15 @@ func (a *root) monitorCharts(t *monitorTab) {
 		}
 		t.hoverOn = false
 	}
+	if len(t.chartSigs) != len(specs) {
+		t.chartSigs = make([]*ui.Signal[int], len(specs))
+		for i := range t.chartSigs {
+			t.chartSigs[i] = ui.NewSignal(t.chartSel[i])
+		}
+	}
+	if t.hoverVer == nil {
+		t.hoverVer = ui.NewSignal(0)
+	}
 
 	ui.Row().Style(style.Gap(12), style.Width(style.Fill), style.Padding(0, 14, 0, 14)).Children(func() {
 		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -403,18 +412,23 @@ func (a *root) monitorLineChart(t *monitorTab, chartIndex int, spec monitorChart
 		}
 	}
 	chart.Plot(chart.Axes{Left: y.Ticks(3), Bottom: visible, Label: label}, func(area ui.Element) {
-		chart.Select(area, chart.Selection{Index: ptrSignal(&t.chartSel[chartIndex]), Xs: func() []float32 { return xs }, Describe: describe})
-		{
-			if t.chartSel[chartIndex] >= 0 {
-				t.hoverOn = true
-				t.hoverOwner = chartIndex
-				t.hoverAt = samples[t.chartSel[chartIndex]].At
+		sig := t.chartSigs[chartIndex]
+		chart.Select(area, chart.Selection{Index: sig, Xs: func() []float32 { return xs }, Describe: describe})
+		ui.Watch(func() int { return sig.Get() }, func(i, _ int) {
+			if i >= 0 && i < len(samples) {
+				t.hoverOn, t.hoverOwner, t.hoverAt = true, chartIndex, samples[i].At
 			} else if t.hoverOwner == chartIndex {
 				t.hoverOn = false
 			}
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if t.hoverOn {
+			t.chartSel[chartIndex] = i
+			t.hoverVer.Update(func(n int) int { return n + 1 })
+		})
+		ui.Dynamic(func() {
+			t.hoverVer.Get()
+			if !t.hoverOn {
+				return
+			}
+
 			hoverF := x.At(t.hoverAt)
 			if hover := chart.Nearest(xs, hoverF); hover >= 0 {
 				chart.RuleX(hoverF, 1).Style(style.Background(style.Palette.TextMuted))
@@ -438,7 +452,7 @@ func (a *root) monitorLineChart(t *monitorTab, chartIndex int, spec monitorChart
 						Border), style.Radius(4))
 				})
 			}
-		}
+		})
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			for _, tick := range y.Ticks(3) {
 				p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, style.Palette.Border)
