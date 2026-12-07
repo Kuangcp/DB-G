@@ -51,11 +51,14 @@ func (a *root) inlinePickButton() {
 	b.OnClick(func() {
 		if a.edit.PickOpen {
 			a.edit.PickOpen = false
+			a.bumpResult()
+			a.bumpResult()
 		} else {
 			// 重新打开时按输入框当前文本对齐，用户可能刚手改过日期。
 			shape := a.edit.PickShape
 			a.startInlinePick(a.edit.InlineText, shape)
 			a.edit.PickOpen = true
+			a.bumpResult()
 		}
 	})
 	a.timePickerPopover(b)
@@ -69,17 +72,22 @@ func (a *root) timePickerPopover(anchor ui.Element) {
 	t := c.Theme()
 	// TODO(mygo 1.0): ui.Popover takes a signal in 1.0, not a pointer: keep a.edit.PickOpen in a *ui.Signal and pass it
 	ui.Popover(anchor, ptrSignal(&a.edit.PickOpen), func(panel ui.Element) {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		pick := ptrSignal(&a.edit.PickTime)
+		ui.Watch(func() time.Time { return pick.Get() }, func(t time.Time, _ time.Time) {
+			if t.Equal(a.edit.PickBase) {
+				return
+			}
+			a.applyInlinePickTime(t)
+		})
 		if a.edit.PickShape != app.TimeShapeTime {
-			// TODO(mygo 1.0): ui.Calendar takes a signal in 1.0, not a pointer: keep a.edit.PickTime in a *ui.Signal and pass it
-			ui.Calendar(ptrSignal(&a.edit.PickTime))
+			ui.Calendar(pick)
 		}
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.edit.PickShape != app.TimeShapeDate {
 			// TODO(mygo 1.0): .Gap(t.Space(2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Row().Style(style.Gap(t.Space(2)), style.Align(style.Center)).Children(func() {
 				// TODO(mygo 1.0): ui.TimeInput takes a signal in 1.0, not a pointer: keep a.edit.PickTime in a *ui.Signal and pass it
-				ui.TimeInput(ptrSignal(&a.edit.PickTime)).Label(locales.EditTimeOfDay())
+				ui.TimeInput(pick).Label(locales.EditTimeOfDay())
 				secs := float64(a.edit.PickTime.Second())
 				// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep secs in a *ui.Signal and pass it
 				ui.NumberInput(ptrSignal(&secs), 0, 59, 1).Label(locales.EditSeconds())
@@ -92,16 +100,18 @@ func (a *root) timePickerPopover(anchor ui.Element) {
 			})
 		}
 	})
-	if a.edit.PickTime.Equal(a.edit.PickBase) {
-		return
-	}
-	a.edit.PickBase = a.edit.PickTime
-	if text, ok := app.TimeTextFor(a.gridKind(), a.columnDBType(a.edit.InlineCol), a.edit.PickTime); ok {
+}
+
+// applyInlinePickTime writes a chosen date/time back into the inline editor.
+func (a *root) applyInlinePickTime(t time.Time) {
+	a.edit.PickTime = t
+	if text, ok := app.TimeTextFor(a.gridKind(), a.columnDBType(a.edit.InlineCol), t); ok {
 		a.edit.InlineText = text
 	}
 	if a.edit.PickShape == app.TimeShapeDate {
-		// 日期选完就收起浮层，回到输入框等 Enter/失焦提交。
+		a.commitCellEdit(a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineText)
 		a.edit.PickOpen = false
+		a.bumpResult()
 	}
 }
 

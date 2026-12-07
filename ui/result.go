@@ -79,7 +79,10 @@ func (a *root) resultSelection(r *engine.QueryResult) (rows, cols []int, multi b
 		}
 	}
 	a.grid.ensure()
-	rng := a.grid.cells.Peek()
+	rng := a.grid.state.Cells
+	if rng == (ui.ColumnRange{}) {
+		rng = a.grid.cells.Peek()
+	}
 	if rng.All {
 		for j := range r.Columns {
 			cols = append(cols, j)
@@ -668,6 +671,24 @@ func (a *root) resultActions(fn func()) {
 		Children(fn)
 }
 
+// cellDoubleClick turns a double press on a cell into the configured gesture.
+func (a *root) cellDoubleClick(el ui.Element, r *engine.QueryResult, row, col int, handled *bool) {
+	el.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind != ui.PointerPress || ev.Clicks < 2 {
+			return
+		}
+		*handled = true
+		action := a.mouseActionFor(a.resultClickMods)
+		a.pointerDouble = false
+		switch action {
+		case mouseCellEdit:
+			a.beginEditAt(r, row, col)
+		case mouseCellPreview:
+			a.openCellViewer(r, row, col)
+		}
+	})
+}
+
 // resultTable 渲染控制台的结果网格：与表视图数据页共用 gridTable。
 func (a *root) resultTable(r *engine.QueryResult) {
 	a.gridTable(r, gridConsole)
@@ -944,18 +965,11 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 			v, ok := editSet.Inserts[insIdx][col-1]
 			if !ok {
 				txt := ui.Text("").Style(style.SingleLine(true))
-				// TODO(mygo 1.0): RowDoubleClicked is gone: the collection's .OnActivate(func(item T) { … }) runs on a double click and on Enter
-				if legacyRowDoubleClicked(txt) {
-					handledDouble = true
-					a.beginEditAt(r, -1-insIdx, col-1)
-				}
+				a.cellDoubleClick(txt, r, -1-insIdx, col-1, &handledDouble)
 				return
 			}
 			txt := ui.Text(cellTextDisplay(v)).Style(style.SingleLine(true), style.TextColor(style.Palette.Success))
-			if legacyRowDoubleClicked(txt) {
-				handledDouble = true
-				a.beginEditAt(r, -1-insIdx, col-1)
-			}
+			a.cellDoubleClick(txt, r, -1-insIdx, col-1, &handledDouble)
 			return
 		}
 		ri := displayRows[row]
@@ -1009,7 +1023,33 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 			}
 		}
 	})
-	tbl.SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout)
+	tbl.SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout).
+		OnActivate(func(row int) {
+			col := -1
+			if id := a.grid.cells.Peek().Cursor; id != "" && id != "#" {
+				for j, name := range r.Columns {
+					if name == id {
+						col = j
+						break
+					}
+				}
+			}
+			if col < 0 {
+				col = a.cursorDataCol(r)
+			}
+			if col < 0 || a.grid.plan == nil || col >= len(a.grid.plan.Editable) || !a.grid.plan.Editable[col] {
+				for j, ok := range a.grid.plan.Editable {
+					if ok {
+						col = j
+						break
+					}
+				}
+			}
+			if col < 0 {
+				col = 0
+			}
+			a.beginEditAt(r, row, col)
+		})
 	if a.grid.state.HeaderMenu != nil {
 		header := a.grid.state.HeaderMenu
 		tbl.HeaderMenu(func(m *ui.Menu, col int) { header(m, col) })

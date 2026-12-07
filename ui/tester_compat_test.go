@@ -15,9 +15,11 @@ func errNoMatch(s string) error { return fmt.Errorf("no element matching %q", s)
 
 type legacyTester struct {
 	*my.Tester
-	root *root
-	last string
-	held my.Modifiers
+	root        *root
+	last        string
+	held        my.Modifiers
+	lastClickAt time.Time
+	lastClick   my.Point
 }
 
 func newTester(view func(), w, h float32) *legacyTester {
@@ -109,8 +111,25 @@ func (t *legacyTester) ClickAt(x, y float32) { t.Tester.ClickAt(my.Point{X: x, Y
 
 func (t *legacyTester) ClickAtWith(mods my.Modifiers, x, y float32) {
 	p := my.Point{X: x, Y: y}
+	now := time.Now()
+	if !t.lastClickAt.IsZero() && now.Sub(t.lastClickAt) < 500*time.Millisecond &&
+		abs32(t.lastClick.X-x) < 2 && abs32(t.lastClick.Y-y) < 2 {
+		t.lastClickAt = time.Time{}
+		t.Tester.HoldModifiers(mods)
+		t.Tester.ClickCount(p, 2)
+		t.Tester.HoldModifiers(0)
+		return
+	}
+	t.lastClickAt, t.lastClick = now, p
 	t.Tester.Press(p, mods)
 	t.Tester.Release(p)
+}
+
+func abs32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 func (t *legacyTester) ClickWith(mods my.Modifiers, s string) error {

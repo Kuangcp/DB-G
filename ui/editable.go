@@ -150,6 +150,7 @@ func (a *root) rowsForPlan() [][]any {
 
 // setCellEdit 暂存一格改动（结果行下标 + 结果列下标；row < 0 为新增行 -row-1）。
 func (a *root) setCellEdit(row, col int, v any) {
+	defer a.bumpResult()
 	if a.grid.plan == nil || col < 0 || col >= len(a.grid.plan.Columns) {
 		return
 	}
@@ -229,6 +230,7 @@ func (a *root) setSelectedNull(r *engine.QueryResult) {
 
 // clearRowEdit 还原一行（取消删除标记或丢弃该行改格）。
 func (a *root) clearRowEdit(row int) {
+	defer a.bumpResult()
 	es := a.editSet()
 	es.RestoreRow(row)
 	for k := range es.Cells {
@@ -240,6 +242,7 @@ func (a *root) clearRowEdit(row int) {
 
 // addInsertRow 追加一行待新增，选中它并直接编辑第一个可编辑列。
 func (a *root) addInsertRow(r *engine.QueryResult) int {
+	defer a.bumpResult()
 	es := a.editSet()
 	idx := es.AddInsert()
 	if r != nil {
@@ -260,6 +263,7 @@ func (a *root) addInsertRow(r *engine.QueryResult) int {
 
 // removeInsertRow 删掉一条新增行，并修正选中行。
 func (a *root) removeInsertRow(r *engine.QueryResult, idx int) {
+	defer a.bumpResult()
 	es := a.editSet()
 	if idx < 0 || idx >= len(es.Inserts) {
 		return
@@ -290,6 +294,7 @@ func (a *root) deleteSelectedRow(r *engine.QueryResult) {
 
 // deleteRow 标记删除某结果行。
 func (a *root) deleteRow(row int) {
+	defer a.bumpResult()
 	if a.grid.plan == nil || row < 0 || row >= len(a.rowsForPlan()) {
 		return
 	}
@@ -346,6 +351,7 @@ func (a *root) applyEditsSync() error {
 
 // commitEdits 打开预览确认弹窗。
 func (a *root) commitEdits() {
+	defer a.bumpResult()
 	lines, err := a.previewEdits()
 	if err != nil {
 		a.gridErr(err.Error())
@@ -589,6 +595,7 @@ func (a *root) editToolbar(r *engine.QueryResult) {
 			iconButtonPlain(iconUndo, locales.EditUndoChanges(), style.Transparent).OnClick(func() {
 				a.editSet().Clear()
 				a.grid.editKey = ""
+				a.bumpResult()
 			})
 			label := locales.EditCommitN(n)
 			col := style.Transparent
@@ -624,6 +631,7 @@ func editTextFor(kind string, r *engine.QueryResult, col int, v any) string {
 // beginEditAt 按内容长度选择行内编辑或弹窗编辑。
 // row >= 0 是结果行下标；row < 0 表示新增行，编号为 -row-1。
 func (a *root) beginEditAt(r *engine.QueryResult, row, col int) {
+	defer a.bumpResult()
 	if a.grid.plan == nil || col < 0 || col >= len(a.grid.plan.Editable) {
 		if a.grid.readonly != "" {
 			a.gridErr(locales.EditReadonlyPrefix(a.grid.readonly))
@@ -679,6 +687,7 @@ func (a *root) startInlineEdit(row, col int, text string) {
 
 // stopInlineEdit 退出内联编辑，不提交。
 func (a *root) stopInlineEdit() {
+	defer a.bumpResult()
 	a.edit.InlineOn = false
 	a.edit.InlineRow, a.edit.InlineCol = -1, -1
 	a.edit.InlineText, a.edit.InlineHadFocus = "", false
@@ -748,6 +757,7 @@ func (a *root) editCellValue(row, col int) any {
 
 // commitInlineEdit 把内联编辑写进待提交改动。
 func (a *root) commitInlineEdit() {
+	defer a.bumpResult()
 	a.commitCellEdit(a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineText)
 	a.stopInlineEdit()
 }
