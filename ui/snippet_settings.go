@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -22,41 +23,42 @@ type snippetEditState struct {
 
 // snippetSection 是设置窗口的「片段」分区：列出已配置的 key 与内容预览，
 // 点行打开编辑弹窗。
-func (a *root) snippetSection(c *ui.Context) {
-	t := c.Theme()
-	cr := controlRadius(c)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.SnippetsTitle()).Bold()
-		ui.Spacer(c)
-		if ui.Button(c, locales.SnippetsAdd()).Radius(cr).Clicked() {
+func (a *root) snippetSection() {
+	cr := controlRadius()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.SnippetsTitle()).Style(s.FontWeight(s.Bold))
+		ui.Spacer()
+		ui.Button(locales.SnippetsAdd()).Style(s.Radius(cr)).OnClick(func() {
 			a.openSnippetEditor(-1)
-		}
+		})
 	})
-	ui.Text(c, locales.SnippetsHint()).FontSize(12).TextColor(t.TextMuted)
-	a.settingsNoticeLine(c, "snippet")
+	ui.Text(locales.SnippetsHint()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	a.settingsNoticeLine("snippet")
 	items := a.settings.Snippets.Items
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(items) == 0 {
-		ui.Text(c, locales.SnippetsEmpty()).FontSize(12).TextColor(t.TextMuted)
+		ui.Text(locales.SnippetsEmpty()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		return
 	}
-	keyWidth := snippetKeyWidth(c)
+	keyWidth := snippetKeyWidth()
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for i := range items {
 		it := items[i]
-		row := ui.ButtonBase(c).Label(it.Key).Padding(8, 6).Gap(10).
-			Justify(ui.Start).AlignItems(ui.Center).
-			BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
+		row := ui.ButtonBase().Label(it.Key).Style(s.Padding(8, 6), s.Gap(10), s.Justify(s.Start), s.Align(s.Center), s.BorderColor(s.Palette.
+			Border), s.BorderWidth(0, 0, 1, 0))
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if row.Hovered() {
-			row.Background(t.SurfaceHover)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			row.Background(s.Palette.SurfaceHover)
 		}
 		row.Children(func() {
-			ui.Text(c, it.Key).Font("monospace").FontSize(14).Bold().
-				SingleLine().Tooltip(it.Key).Width(keyWidth)
-			ui.Text(c, snippetPreview(it.Body)).FontSize(11).TextColor(t.TextMuted).
-				SingleLine().Tooltip(it.Body).Grow(1)
+			// TODO(mygo 1.0): .Width(keyWidth) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(it.Key).Style(s.Font("monospace"), s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true), s.Width(keyWidth)).Tooltip(it.Key)
+			ui.Text(snippetPreview(it.Body)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1)).Tooltip(it.Body)
 		})
-		if row.Clicked() {
+		row.OnClick(func() {
 			a.openSnippetEditor(i)
-		}
+		})
 	}
 }
 
@@ -65,33 +67,40 @@ func (a *root) snippetSection(c *ui.Context) {
 const snippetKeyColumns = 12
 
 // snippetKeyWidth 按当前字体量出 12 个等宽字符的宽度。
-func snippetKeyWidth(c *ui.Context) float32 {
+func snippetKeyWidth() float32 {
+	c := ui.Current()
+	// TODO(mygo 1.0): c.MeasureText is gone: lay the text out with ui.ShapeText, or its spans with ui.ShapeRichText, and read its Width and Height
 	w, _ := c.MeasureText(0, ui.Span{
-		Text:   strings.Repeat("M", snippetKeyColumns),
-		Font:   "monospace",
-		Size:   14,
-		Weight: 700,
+		Text: strings.Repeat("M", snippetKeyColumns),
+		Style: s.Of(s.Font("monospace"),
+			s.FontSize(14),
+			s.FontWeight(700)),
 	})
 	return w
 }
 
 // snippetEditorModal 是片段的增改删弹窗；列点行或「添加片段」打开。
-func (a *root) snippetEditorModal(c *ui.Context) {
+func (a *root) snippetEditorModal() {
 	st := &a.settings.SnippetEdit
 	if !st.Open {
 		return
 	}
-	t := c.Theme()
+
 	title := locales.SnippetsNewTitle()
 	if st.Index >= 0 {
 		title = locales.SnippetsEditTitle()
 	}
-	m := ui.Modal(c, &st.Open, func() {
-		ui.Text(c, title).Bold()
-		ui.Text(c, locales.SnippetsEditorHint()).FontSize(11).TextColor(t.TextMuted)
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep st.Open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	m := ui.Modal(&st.Open, func() {
+		ui.Text(title).Style(s.FontWeight(s.Bold))
+		ui.Text(locales.SnippetsEditorHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
-		ui.Text(c, locales.SnippetsKeyLabel()).FontSize(12).TextColor(t.TextMuted)
-		if ui.TextInput(c, &st.Key).
+		ui.Text(locales.SnippetsKeyLabel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.Key in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if ui.TextInput(&st.Key).
 			Placeholder(locales.SnippetsKeyPlaceholder()).
 			Label(locales.SnippetsKeyLabel()).
 			AutoFocus().
@@ -100,44 +109,50 @@ func (a *root) snippetEditorModal(c *ui.Context) {
 			st.Err = ""
 		}
 
-		ui.Text(c, locales.SnippetsValueLabel()).FontSize(12).TextColor(t.TextMuted)
-		if ui.TextArea(c, &st.Body).
+		ui.Text(locales.SnippetsValueLabel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.Body in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if ui.TextArea(&st.Body).
 			Lines(10, 18).
-			Grow(1).
-			FillWidth().
-			Placeholder(locales.SnippetsValuePlaceholder()).
+			Placeholder(locales.SnippetsValuePlaceholder()).Style(s.Grow(1), s.Width(s.Fill)).
 			Label(locales.SnippetsValueLabel()).
 			Changed() {
 			st.ConfirmDelete = false
 			st.Err = ""
 		}
 
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.Err != "" {
-			ui.Text(c, st.Err).FontSize(11).TextColor(t.Danger).SingleLine().Tooltip(st.Err)
+			ui.Text(st.Err).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(st.Err)
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.Index >= 0 {
 				label := locales.SnippetsDelete()
 				if st.ConfirmDelete {
 					label = locales.SnippetsDeleteConfirm()
 				}
-				if ui.Button(c, label).TextColor(t.Danger).Clicked() {
+				// TODO(mygo 1.0): this handler changes st.ConfirmDelete, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				ui.Button(label).Style(s.TextColor(s.Palette.Danger)).OnClick(func() {
 					if st.ConfirmDelete {
 						a.deleteSnippetEdit()
 					} else {
 						st.ConfirmDelete = true
 					}
-				}
+				})
 			}
-			ui.Spacer(c)
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+			ui.Spacer()
+			// TODO(mygo 1.0): this handler changes st.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				st.Open = false
-			}
-			if ui.PrimaryButton(c, locales.CommonSave()).Clicked() {
+			})
+			ui.PrimaryButton(locales.CommonSave()).OnClick(func() {
 				a.saveSnippetEdit()
-			}
+			})
 		})
-	}).Width(640).Height(420)
+	}).Style(s.Width(640), s.Height(420))
+	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
 	if m.Dismissed() {
 		st.Open = false
 	}

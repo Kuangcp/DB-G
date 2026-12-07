@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/engine"
@@ -81,31 +82,34 @@ func redisInfoRows(detail *engine.MonitorDetail, filter string) []redisMonitorRo
 const redisTableRightGap float32 = 12
 
 // monitorRedisPanels 渲染 ARDM 风格的 Redis 服务信息、键空间与 INFO 表。
-func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
-	th := c.Theme()
+func (a *root) monitorRedisPanels(t *monitorTab) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if t.detailErr != "" {
-		ui.Text(c, t.detailErr).FontSize(11).TextColor(th.Danger).SingleLine().Tooltip(t.detailErr)
+		ui.Text(t.detailErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(t.detailErr)
 	}
 	if t.detail == nil {
 		return
 	}
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, warn := range t.detail.Warnings {
-		ui.Text(c, warn).FontSize(11).TextColor(th.TextMuted).SingleLine().Tooltip(warn)
+		ui.Text(warn).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(warn)
 	}
 
 	// 服务信息。
-	ui.Column(c).Gap(4).MarginTop(6).Children(func() {
-		ui.Text(c, locales.MonitorRedisServer()).FontSize(12).Bold()
+	ui.Column().Style(s.Gap(4), s.Margin(6, 0, 0, 0)).Children(func() {
+		ui.Text(locales.MonitorRedisServer()).Style(s.FontSize(12), s.FontWeight(s.Bold))
 		server := redisServerRows(t.detail)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(server) == 0 {
-			ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
+			ui.Text(locales.MonitorRedisEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return
 		}
 		cols := []ui.TableColumn{
 			{Title: locales.MonitorRedisName(), Width: 260},
 			{Title: locales.MonitorRedisValue()},
 		}
-		ui.Table(c, &t.serverList, cols, len(server), func(row, col int) {
+		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+		ui.Table(&t.serverList, cols, len(server), func(row, col int) {
 			if row < 0 || row >= len(server) {
 				return
 			}
@@ -114,16 +118,17 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 			if col == 1 {
 				text = r.value
 			}
-			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-		}).Height(280).MarginRight(redisTableRightGap)
+			ui.Text(text).Style(s.FontSize(12), s.SingleLine(true)).Tooltip(text)
+		}).Style(s.Height(280), s.Margin(0, redisTableRightGap, 0, 0))
 	})
 
 	// 按 DB 的键空间统计；行数少时不要把表格撑得过高。
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Text(c, locales.MonitorRedisKeyspace()).FontSize(12).Bold()
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Text(locales.MonitorRedisKeyspace()).Style(s.FontSize(12), s.FontWeight(s.Bold))
 		ks := t.detail.Keyspaces
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(ks) == 0 {
-			ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
+			ui.Text(locales.MonitorRedisEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return
 		}
 		cols := []ui.TableColumn{
@@ -138,7 +143,9 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 		} else if h > 260 {
 			h = 260
 		}
-		ui.Table(c, &t.keyspaceList, cols, len(ks), func(row, col int) {
+		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+		// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Table(&t.keyspaceList, cols, len(ks), func(row, col int) {
 			if row < 0 || row >= len(ks) {
 				return
 			}
@@ -158,16 +165,17 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 					text = "—"
 				}
 			}
-			ui.Text(c, text).FontSize(12).SingleLine()
-		}).Height(h).MarginRight(redisTableRightGap)
+			ui.Text(text).Style(s.FontSize(12), s.SingleLine(true))
+		}).Style(s.Height(h), s.Margin(0, redisTableRightGap, 0, 0))
 	})
 
 	// 慢日志。
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Text(c, locales.MonitorRedisSlowlog()).FontSize(12).Bold()
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Text(locales.MonitorRedisSlowlog()).Style(s.FontSize(12), s.FontWeight(s.Bold))
 		slow := t.detail.Slowlog
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(slow) == 0 {
-			ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
+			ui.Text(locales.MonitorRedisEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return
 		}
 		cols := []ui.TableColumn{
@@ -177,7 +185,8 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 			{Title: locales.MonitorRedisSlowClient(), Width: 160},
 			{Title: locales.MonitorRedisSlowCommand()},
 		}
-		ui.Table(c, &t.slowlogList, cols, len(slow), func(row, col int) {
+		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+		ui.Table(&t.slowlogList, cols, len(slow), func(row, col int) {
 			if row < 0 || row >= len(slow) {
 				return
 			}
@@ -195,18 +204,20 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 			default:
 				text = escapeControlChars(strings.Join(e.Args, " "))
 			}
-			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-		}).Height(280).MarginRight(redisTableRightGap)
+			ui.Text(text).Style(s.FontSize(12), s.SingleLine(true)).Tooltip(text)
+		}).Style(s.Height(280), s.Margin(0, redisTableRightGap, 0, 0))
 	})
 
 	// 完整 INFO：过滤框保持单行高度，表格给足空间并在内部滚动。
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Text(c, locales.MonitorRedisInfo()).FontSize(12).Bold()
-		ui.TextInput(c, &t.infoFilter).Placeholder(locales.MonitorRedisFilter()).
-			Padding(3, 6).Radius(4).FillWidth()
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Text(locales.MonitorRedisInfo()).Style(s.FontSize(12), s.FontWeight(s.Bold))
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.infoFilter in a *ui.Signal and pass it
+		ui.TextInput(&t.infoFilter).Placeholder(locales.MonitorRedisFilter()).
+			Style(s.Padding(3, 6), s.Radius(4), s.Width(s.Fill))
 		info := redisInfoRows(t.detail, t.infoFilter)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(info) == 0 {
-			ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
+			ui.Text(locales.MonitorRedisEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return
 		}
 		cols := []ui.TableColumn{
@@ -214,7 +225,8 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 			{Title: locales.MonitorRedisName(), Width: 240},
 			{Title: locales.MonitorRedisValue()},
 		}
-		ui.Table(c, &t.infoList, cols, len(info), func(row, col int) {
+		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+		ui.Table(&t.infoList, cols, len(info), func(row, col int) {
 			if row < 0 || row >= len(info) {
 				return
 			}
@@ -228,7 +240,7 @@ func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
 			default:
 				text = r.value
 			}
-			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-		}).Height(420).MarginRight(redisTableRightGap)
+			ui.Text(text).Style(s.FontSize(12), s.SingleLine(true)).Tooltip(text)
+		}).Style(s.Height(420), s.Margin(0, redisTableRightGap, 0, 0))
 	})
 }

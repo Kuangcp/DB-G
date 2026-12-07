@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -31,6 +32,7 @@ const (
 	monitorProcesses
 )
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // monitorTab 是一个数据源的临时监控标签；不落盘，一个连接一个。
 type monitorTab struct {
 	connID  string
@@ -340,13 +342,14 @@ func (a *root) refreshMonitor(t *monitorTab) {
 	})
 }
 
-func (a *root) monitorPane(c *ui.Context) {
+func (a *root) monitorPane() {
+	c := ui.Current()
 	t := a.activeMonitorTab()
 	if t == nil {
 		return
 	}
-	defer a.monitorKillModal(c, t)
-	defer a.monitorSQLModal(c, t)
+	defer a.monitorKillModal(t)
+	defer a.monitorSQLModal(t)
 	now := c.Now()
 	if t.opening && !t.openAt.IsZero() && now.Sub(t.openAt) > monitorOpenTimeout {
 		// 驱动拨号可能不理会 Open 的 context：先作废这次建连并给出可重试的错误，
@@ -374,56 +377,63 @@ func (a *root) monitorPane(c *ui.Context) {
 		a.ensureMonitorSession(t)
 	}
 
-	ui.Column(c).Fill().Gap(8).Children(func() {
-		a.monitorHeader(c, t)
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(8)).Children(func() {
+		a.monitorHeader(t)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.opening || (t.session == nil && t.openErr == "") {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, locales.MonitorConnecting()).FontSize(12).TextColor(c.Theme().TextMuted)
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.MonitorConnecting()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			})
-			a.monitorPlaceholderCharts(c, t)
+			a.monitorPlaceholderCharts(t)
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.openErr != "" {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.MonitorConnectFailed()+": "+t.openErr).FontSize(12).TextColor(c.Theme().Danger).SingleLine()
-				ui.Spacer(c)
-				if ui.Button(c, locales.MonitorRetry()).Clicked() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(locales.MonitorConnectFailed()+": "+t.openErr).Style(style.FontSize(12), style.TextColor(style.Palette.Danger), style.SingleLine(true))
+				ui.Spacer()
+				// TODO(mygo 1.0): this handler changes t.openErr, t.failures, t.nextAt, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				ui.Button(locales.MonitorRetry()).OnClick(func() {
 					t.openErr, t.failures, t.nextAt = "", 0, time.Time{}
 					a.ensureMonitorSession(t)
-				}
+				})
 			})
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.err != "" {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.MonitorSnapshotFailed()+": "+t.err).FontSize(12).TextColor(c.Theme().Danger).SingleLine()
-				ui.Spacer(c)
-				if ui.Button(c, locales.MonitorRetry()).Clicked() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(locales.MonitorSnapshotFailed()+": "+t.err).Style(style.FontSize(12), style.TextColor(style.Palette.Danger), style.SingleLine(true))
+				ui.Spacer()
+				ui.Button(locales.MonitorRetry()).OnClick(func() {
 					t.failures = 0
 					a.startMonitorRefresh(t)
-				}
+				})
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.snap == nil {
 			if t.err == "" {
-				ui.Text(c, locales.MonitorConnecting()).FontSize(12).TextColor(c.Theme().TextMuted)
+				ui.Text(locales.MonitorConnecting()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			}
-			a.monitorPlaceholderCharts(c, t)
+			a.monitorPlaceholderCharts(t)
 			return
 		}
 		if t.profile.Kind == "redis" {
-			a.monitorOverview(c, t)
+			a.monitorOverview(t)
 			return
 		}
-		if ui.Segmented(c, (*int)(&t.page), locales.MonitorOverview(), locales.MonitorProcesses()).Changed() {
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if ui.Segmented((*int)(&t.page), locales.MonitorOverview(), locales.MonitorProcesses()).Changed() {
 			// 切换分段只改本地状态。
 		}
 		switch t.page {
 		case monitorOverview:
-			a.monitorOverview(c, t)
+			a.monitorOverview(t)
 		default:
-			a.monitorProcesses(c, t)
+			a.monitorProcesses(t)
 		}
 	})
 
@@ -432,35 +442,41 @@ func (a *root) monitorPane(c *ui.Context) {
 	}
 	if t.interval > 0 {
 		if d := time.Until(t.nextAt); d > 0 {
+			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 			c.After(d)
 		}
 	}
 	if t.opening && !t.openAt.IsZero() {
 		if d := time.Until(t.openAt.Add(monitorOpenTimeout)); d > 0 {
+			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 			c.After(d)
 		}
 	}
 	if t.loading && !t.loadAt.IsZero() {
 		if d := time.Until(t.loadAt.Add(monitorSnapshotTimeout)); d > 0 {
+			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 			c.After(d)
 		}
 	}
 }
 
-func (a *root) monitorHeader(c *ui.Context, t *monitorTab) {
-	th := c.Theme()
-	ui.Row(c).Height(30).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+func (a *root) monitorHeader(t *monitorTab) {
+	ui.Row().Style(style.Height(30), style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon := connKindIcon(t.profile.Kind); icon != nil {
-			ui.Icon(c, icon).FontSize(16).TextColor(connKindColor(t.profile.Kind))
+			// TODO(mygo 1.0): .TextColor(connKindColor(t.profile.Kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icon).Style(style.FontSize(16), style.TextColor(connKindColor(t.profile.Kind)))
 		}
-		ui.Text(c, t.name).FontSize(14).Bold()
+		ui.Text(t.name).Style(style.FontSize(14), style.FontWeight(style.Bold))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.snap != nil && t.snap.Version != "" {
-			ui.Text(c, t.snap.Version).FontSize(11).TextColor(th.TextMuted)
+			ui.Text(t.snap.Version).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		}
-		ui.Spacer(c)
-		ui.MenuButton(c, monitorIntervalLabel(t.interval), func(menu *ui.Menu) {
+		ui.Spacer()
+		ui.MenuButton(monitorIntervalLabel(t.interval), func(menu *ui.Menu) {
 			for _, d := range []time.Duration{0, time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second} {
-				if menu.Item(monitorIntervalLabel(d)).Checked(t.interval == d).Chosen() {
+				// TODO(mygo 1.0): this handler changes t.interval, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				menu.Item(monitorIntervalLabel(d)).Checked(t.interval == d).OnClick(func() {
 					t.interval = d
 					t.failures = 0
 					if d == 0 {
@@ -468,10 +484,11 @@ func (a *root) monitorHeader(c *ui.Context, t *monitorTab) {
 					} else {
 						t.nextAt = time.Now().Add(d)
 					}
-				}
+				})
 			}
 		})
-		if iconButtonPlain(c, iconRefresh, locales.MonitorRefresh(), th.TextMuted).Clicked() {
+		// TODO(mygo 1.0): this handler changes t.failures, t.openErr, t.nextAt, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		iconButtonPlain(iconRefresh, locales.MonitorRefresh(), style.Palette.TextMuted).OnClick(func() {
 			t.failures = 0
 			if t.session == nil {
 				t.openErr, t.nextAt = "", time.Time{}
@@ -479,32 +496,33 @@ func (a *root) monitorHeader(c *ui.Context, t *monitorTab) {
 			} else {
 				a.startMonitorRefresh(t)
 			}
-		}
-		if iconButtonPlain(c, iconClose, locales.TabMenuClose(), th.TextMuted).Clicked() {
+		})
+		iconButtonPlain(iconClose, locales.TabMenuClose(), style.Palette.TextMuted).OnClick(func() {
 			a.deferUI(func() { a.closeMonitorTab(t.connID) })
-		}
+		})
 	})
 }
 
-func (a *root) monitorOverview(c *ui.Context, t *monitorTab) {
-	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).FillWidth().Gap(10).PaddingTop(8).PaddingBottom(16).Children(func() {
-			a.monitorCards(c, t)
-			a.monitorCharts(c, t)
+func (a *root) monitorOverview(t *monitorTab) {
+	ui.ScrollView().Style(style.Grow(1)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(10), style.Padding(8, 0, 16, 0)).Children(func() {
+			a.monitorCards(t)
+			a.monitorCharts(t)
 			if t.profile.Kind == "redis" {
-				a.monitorRedisPanels(c, t)
+				a.monitorRedisPanels(t)
 			} else {
-				a.monitorRawStatus(c, t)
+				a.monitorRawStatus(t)
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(t.snap.Warnings) > 0 {
 				warn := strings.Join(t.snap.Warnings, "; ")
-				ui.Text(c, locales.MonitorWarnings()+": "+warn).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Tooltip(warn)
+				ui.Text(locales.MonitorWarnings()+": "+warn).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Tooltip(warn)
 			}
 		})
 	})
 }
 
-func (a *root) monitorCards(c *ui.Context, t *monitorTab) {
+func (a *root) monitorCards(t *monitorTab) {
 	snap := t.snap
 	if snap == nil {
 		return
@@ -570,12 +588,12 @@ func (a *root) monitorCards(c *ui.Context, t *monitorTab) {
 		add(monitorMetricGroup(m.Key), m.Label, monitorMetricValue(t, m), "")
 	}
 
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 		for group := monitorGroup(0); group < monitorGroupCount; group++ {
 			if len(grouped[group]) == 0 {
 				continue
 			}
-			monitorMetricSection(c, monitorGroupTitle(group), grouped[group])
+			monitorMetricSection(monitorGroupTitle(group), grouped[group])
 		}
 	})
 }
@@ -636,18 +654,18 @@ func monitorGroupTitle(group monitorGroup) string {
 }
 
 // monitorMetricSection 把一个分组画成块：标题 + 最多六列的左对齐「Key : value」。
-func monitorMetricSection(c *ui.Context, title string, metrics []monitorMetric) {
-	th := c.Theme()
-	ui.Column(c).FillWidth().Padding(8).Gap(6).
-		Background(th.Surface).BorderWidth(1).BorderColor(th.Border).Radius(6).
+func monitorMetricSection(title string, metrics []monitorMetric) {
+	ui.Column().Style(style.Width(style.Fill), style.Padding(8), style.Gap(6), style.Background(style.Palette.
+		Surface), style.BorderWidth(1), style.BorderColor(style.Palette.
+		Border), style.Radius(6)).
 		Children(func() {
-			ui.Text(c, title).FontSize(13).Bold()
-			ui.Grid(c).FillWidth().Columns(6).GapX(16).GapY(6).Children(func() {
+			ui.Text(title).Style(style.FontSize(13), style.FontWeight(style.Bold))
+			ui.Box().Style(style.Width(style.Fill), style.Columns(style.Repeat(6, style.Fr(1))), style.GapX(16), style.GapY(6)).Children(func() {
 				for _, metric := range metrics {
-					ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Baseline).Children(func() {
-						label := ui.Text(c, metric.label).FontSize(11).TextColor(th.TextMuted).SingleLine()
-						ui.Text(c, ":").FontSize(11).TextColor(th.TextMuted)
-						value := ui.Text(c, metric.value).FontSize(13).Bold().SingleLine()
+					ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Baseline)).Children(func() {
+						label := ui.Text(metric.label).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+						ui.Text(":").Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+						value := ui.Text(metric.value).Style(style.FontSize(13), style.FontWeight(style.Bold), style.SingleLine(true))
 						if metric.tip != "" {
 							label.Tooltip(metric.tip)
 							value.Tooltip(metric.tip)
@@ -709,15 +727,15 @@ func monitorExtra(s *engine.MonitorSnapshot, key string) (engine.Metric, bool) {
 	return engine.Metric{}, false
 }
 
-func (a *root) monitorRawStatus(c *ui.Context, t *monitorTab) {
-	th := c.Theme()
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.MonitorRawStatus()).FontSize(12).Bold()
-			ui.Text(c, fmt.Sprintf("%d", len(t.snap.Raw))).FontSize(11).TextColor(th.TextMuted)
+func (a *root) monitorRawStatus(t *monitorTab) {
+	ui.Column().Style(style.Gap(4)).Children(func() {
+		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Text(locales.MonitorRawStatus()).Style(style.FontSize(12), style.FontWeight(style.Bold))
+			ui.Textf("%d", len(t.snap.Raw)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
-		ui.TextInput(c, &t.rawFilter).Placeholder(locales.MonitorRawSearch()).
-			Label(locales.MonitorRawSearch()).Padding(3, 6).Radius(4).FillWidth()
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.rawFilter in a *ui.Signal and pass it
+		ui.TextInput(&t.rawFilter).Placeholder(locales.MonitorRawSearch()).
+			Label(locales.MonitorRawSearch()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill))
 		filter := strings.ToLower(strings.TrimSpace(t.rawFilter))
 		rows := make([]engine.RawValue, 0, len(t.snap.Raw))
 		for _, kv := range t.snap.Raw {
@@ -726,8 +744,9 @@ func (a *root) monitorRawStatus(c *ui.Context, t *monitorTab) {
 			}
 			rows = append(rows, kv)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(rows) == 0 {
-			ui.Text(c, locales.MonitorUnsupported()).FontSize(11.5).TextColor(th.TextMuted)
+			ui.Text(locales.MonitorUnsupported()).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
 			return
 		}
 		// 与 Redis INFO 表一致：表格固定高度、内部滚动，避免外层滚动区被长列表撑开。
@@ -735,7 +754,8 @@ func (a *root) monitorRawStatus(c *ui.Context, t *monitorTab) {
 			{Title: locales.MonitorRawName(), Width: 260},
 			{Title: locales.MonitorRawValue()},
 		}
-		ui.Table(c, &t.rawList, cols, len(rows), func(row, col int) {
+		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+		ui.Table(&t.rawList, cols, len(rows), func(row, col int) {
 			if row < 0 || row >= len(rows) {
 				return
 			}
@@ -744,41 +764,44 @@ func (a *root) monitorRawStatus(c *ui.Context, t *monitorTab) {
 			if col == 1 {
 				text = kv.Value
 			}
-			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-		}).Height(420).MarginRight(redisTableRightGap)
+			ui.Text(text).Style(style.FontSize(12), style.SingleLine(true)).Tooltip(text)
+		}).Style(style.Height(420), style.Margin(0, redisTableRightGap, 0, 0))
 	})
 }
 
-func (a *root) monitorProcesses(c *ui.Context, t *monitorTab) {
-	th := c.Theme()
+func (a *root) monitorProcesses(t *monitorTab) {
 	rows := a.monitorVisibleQueries(t)
 	if t.sel >= len(rows) {
 		t.sel = -1
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.TextInput(c, &t.processFilter).Placeholder(locales.MonitorFilter()).Padding(3, 6).Radius(4).Fill()
-		ui.Checkbox(c, &t.runningOnly, locales.MonitorRunningOnly()).Label(locales.MonitorRunningOnly())
-		ui.Spacer(c)
-		ui.Text(c, fmt.Sprintf("%d", len(rows))).FontSize(11).TextColor(th.TextMuted)
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.processFilter in a *ui.Signal and pass it
+		ui.TextInput(&t.processFilter).Placeholder(locales.MonitorFilter()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill), style.Height(style.Fill))
+		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep t.runningOnly in a *ui.Signal and pass it
+		ui.Checkbox(&t.runningOnly, locales.MonitorRunningOnly()).Label(locales.MonitorRunningOnly())
+		ui.Spacer()
+		ui.Textf("%d", len(rows)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 	})
 	var selected engine.QueryStat
 	hasSelected := t.sel >= 0 && t.sel < len(rows)
 	if hasSelected {
 		selected = rows[t.sel]
 	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, locales.MonitorKillSelected()).
-			Disabled(!hasSelected || !selected.Killable || t.killing).Clicked() {
+	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+		ui.Button(locales.MonitorKillSelected()).
+			Disabled(!hasSelected || !selected.Killable || t.killing).OnClick(func() {
 			a.requestMonitorKill(t, selected)
-		}
-		if ui.Button(c, locales.MonitorViewSQL()).
-			Disabled(!hasSelected || selected.SQL == "").Clicked() {
+		})
+		// TODO(mygo 1.0): this handler changes t.sqlText, t.sqlTitle, t.sqlOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		ui.Button(locales.MonitorViewSQL()).
+			Disabled(!hasSelected || selected.SQL == "").OnClick(func() {
 			t.sqlText, t.sqlTitle, t.sqlOpen = selected.SQL, selected.PID, true
-		}
-		ui.Spacer(c)
+		})
+		ui.Spacer()
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(rows) == 0 {
-		ui.Text(c, locales.MonitorNoQueries()).FontSize(12).TextColor(th.TextMuted).Padding(6)
+		ui.Text(locales.MonitorNoQueries()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.Padding(6))
 		return
 	}
 	t.list.Selected = &t.sel
@@ -793,14 +816,15 @@ func (a *root) monitorProcesses(c *ui.Context, t *monitorTab) {
 		{Title: locales.MonitorClient(), Width: 120, Sortable: true},
 		{Title: locales.MonitorSQL(), Sortable: false},
 	}
-	ui.Table(c, &t.list, cols, len(rows), func(row, col int) {
+	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+	ui.Table(&t.list, cols, len(rows), func(row, col int) {
 		q := rows[row]
-		color := th.Text
+		color := style.Palette.Text
 		if q.Own {
-			color = th.Accent
+			color = style.Palette.Accent
 		}
 		cell := func(text string) {
-			ui.Text(c, text).FontSize(12).TextColor(color).SingleLine()
+			ui.Text(text).Style(style.FontSize(12), style.TextColor(color), style.SingleLine(true))
 		}
 		switch col {
 		case 0:
@@ -820,14 +844,15 @@ func (a *root) monitorProcesses(c *ui.Context, t *monitorTab) {
 		case 7:
 			cell(q.Client)
 		case 8:
-			text := ui.Text(c, q.SQL).FontSize(12).TextColor(color).SingleLine()
+			text := ui.Text(q.SQL).Style(style.FontSize(12), style.TextColor(color), style.SingleLine(true))
 			if q.SQL != "" {
 				text.Tooltip(q.SQL)
 			}
 		}
-	}).Grow(1)
+	}).Style(style.Grow(1))
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if t.snap.QueriesTruncated {
-		ui.Text(c, locales.MonitorTruncated(monitorSessionLimit)).FontSize(11).TextColor(th.TextMuted)
+		ui.Text(locales.MonitorTruncated(monitorSessionLimit)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 	}
 }
 
@@ -956,52 +981,59 @@ func (a *root) confirmMonitorKill(t *monitorTab) {
 	})
 }
 
-func (a *root) monitorKillModal(c *ui.Context, t *monitorTab) {
+func (a *root) monitorKillModal(t *monitorTab) {
 	if !t.killOpen {
 		return
 	}
-	th := c.Theme()
+
 	target := t.killTarget
-	ui.Modal(c, &t.killOpen, func() {
-		ui.Text(c, locales.MonitorKillConfirmTitle()).Bold()
-		ui.Text(c, locales.MonitorKillConfirmBody()).FontSize(12).TextColor(th.TextMuted)
-		ui.Text(c, fmt.Sprintf("%s: %s   %s@%s", locales.MonitorPID(), target.PID, target.User, target.Database)).
-			FontSize(12).SingleLine()
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep t.killOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&t.killOpen, func() {
+		ui.Text(locales.MonitorKillConfirmTitle()).Style(style.FontWeight(style.Bold))
+		ui.Text(locales.MonitorKillConfirmBody()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+		ui.Textf("%s: %s   %s@%s", locales.MonitorPID(), target.PID, target.User, target.Database).
+			Style(style.FontSize(12), style.SingleLine(true))
 		sqlText := target.SQL
 		if sqlText == "" {
 			sqlText = "—"
 		}
-		ui.Text(c, sqlText).Font("monospace").FontSize(11).TextColor(th.TextMuted).SingleLine().Tooltip(sqlText)
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+		ui.Text(sqlText).Style(style.Font("monospace"), style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Tooltip(sqlText)
+		ui.Spacer()
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes t.killOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				t.killOpen = false
-			}
-			if ui.PrimaryButton(c, locales.MonitorKill()).Clicked() {
+			})
+			ui.PrimaryButton(locales.MonitorKill()).OnClick(func() {
 				a.confirmMonitorKill(t)
-			}
+			})
 		})
 	})
 }
 
-func (a *root) monitorSQLModal(c *ui.Context, t *monitorTab) {
+func (a *root) monitorSQLModal(t *monitorTab) {
+	c := ui.Current()
 	if !t.sqlOpen {
 		return
 	}
-	ui.Modal(c, &t.sqlOpen, func() {
-		ui.Text(c, locales.MonitorSQLTitle()+" — "+t.sqlTitle).Bold()
-		ui.Scroll(c).Height(260).Children(func() {
-			ui.Text(c, t.sqlText).Font("monospace").FontSize(12)
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep t.sqlOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&t.sqlOpen, func() {
+		ui.Text(locales.MonitorSQLTitle() + " — " + t.sqlTitle).Style(style.FontWeight(style.Bold))
+		ui.ScrollView().Style(style.Height(260)).Children(func() {
+			ui.Text(t.sqlText).Style(style.Font("monospace"), style.FontSize(12))
 		})
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.MonitorCopySQL()).Clicked() {
+		ui.Spacer()
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			ui.Button(locales.MonitorCopySQL()).OnClick(func() {
 				c.WriteClipboard(t.sqlText)
 				a.toastInfo(locales.ViewerCopied())
-			}
-			if ui.PrimaryButton(c, locales.CommonClose()).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes t.sqlOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.PrimaryButton(locales.CommonClose()).OnClick(func() {
 				t.sqlOpen = false
-			}
+			})
 		})
 	})
 }

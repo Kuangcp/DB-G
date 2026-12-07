@@ -1,6 +1,7 @@
 package ui
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -60,7 +61,7 @@ func (a *root) resetExportDialog(selection bool, rows, cols []int) {
 }
 
 // exportModal 是结果导出的设置弹窗：格式、范围与各格式的参数。
-func (a *root) exportModal(c *ui.Context) {
+func (a *root) exportModal() {
 	st := &a.exportState
 	if !st.Open {
 		return
@@ -73,18 +74,23 @@ func (a *root) exportModal(c *ui.Context) {
 	if st.Selection {
 		title = locales.ExportSelectionDialogTitle()
 	}
-	ui.Modal(c, &st.Open, func() {
-		ui.Column(c).Gap(10).Children(func() {
-			ui.Text(c, title).Bold()
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep st.Open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&st.Open, func() {
+		ui.Column().Style(s.Gap(10)).Children(func() {
+			ui.Text(title).Style(s.FontWeight(s.Bold))
 
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.ExportFormat()).Width(exportLabelWidth).TextColor(c.Theme().TextMuted)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(locales.ExportFormat()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
 				labels := make([]string, len(exportFormatLabels))
 				for i, label := range exportFormatLabels {
 					labels[i] = label()
 				}
 				selected := labels[exportFormatIndex(st.Format)]
-				if ui.Select(c, &selected, labels).Label(locales.ExportFormat()).Grow(1).Changed() {
+				// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep selected in a *ui.Signal and pass it
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				if ui.Select(&selected, labels).Label(locales.ExportFormat()).Style(s.Grow(1)).Changed() {
 					for i, label := range labels {
 						if label == selected {
 							st.Format = exportFormats[i]
@@ -94,42 +100,50 @@ func (a *root) exportModal(c *ui.Context) {
 				}
 			})
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.Selection {
-				ui.Text(c, locales.ExportSelectionSummary(len(st.SelRows), len(st.SelCols))).
-					TextColor(c.Theme().TextMuted)
+				ui.Text(locales.ExportSelectionSummary(len(st.SelRows), len(st.SelCols))).
+					Style(s.TextColor(s.Palette.TextMuted))
 			} else {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, locales.ExportRows()).Width(exportLabelWidth).TextColor(c.Theme().TextMuted)
-					ui.Radio(c, &st.Full, false, locales.ExportRowsCurrent())
-					all := ui.Radio(c, &st.Full, true, locales.ExportRowsAll())
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(locales.ExportRows()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
+					// TODO(mygo 1.0): ui.Radio takes a signal in 1.0, not a pointer: keep st.Full in a *ui.Signal and pass it
+					ui.Radio(&st.Full, false, locales.ExportRowsCurrent())
+					// TODO(mygo 1.0): ui.Radio takes a signal in 1.0, not a pointer: keep st.Full in a *ui.Signal and pass it
+					all := ui.Radio(&st.Full, true, locales.ExportRowsAll())
 					if !fullAvail {
 						all.Disabled(true).Tooltip(locales.ExportNoStream())
 					}
 				})
 				if st.Full {
-					ui.Text(c, locales.ExportFullHint()).FontSize(11).TextColor(c.Theme().TextMuted)
+					ui.Text(locales.ExportFullHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				}
 			}
 
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.Format == app.ExportFormatCSV {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, locales.ExportDelimiter()).Width(exportLabelWidth).TextColor(c.Theme().TextMuted)
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(locales.ExportDelimiter()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
 					idx := exportDelimiterIndex(st.Delimiter)
 					labels := make([]string, len(exportDelimiterLabels))
 					for i, label := range exportDelimiterLabels {
 						labels[i] = label()
 					}
-					if ui.Segmented(c, &idx, labels...).Label(locales.ExportDelimiter()).Changed() {
+					// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep idx in a *ui.Signal and pass it
+					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+					if ui.Segmented(&idx, labels...).Label(locales.ExportDelimiter()).Changed() {
 						st.Delimiter = exportDelimiters[idx]
 					}
 				})
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, locales.ExportQuote()).Width(exportLabelWidth).TextColor(c.Theme().TextMuted)
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(locales.ExportQuote()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
 					idx := 0
 					if st.Quote == "'" {
 						idx = 1
 					}
-					if ui.Segmented(c, &idx, `"`, `'`).Label(locales.ExportQuote()).Changed() {
+					// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep idx in a *ui.Signal and pass it
+					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+					if ui.Segmented(&idx, `"`, `'`).Label(locales.ExportQuote()).Changed() {
 						if idx == 1 {
 							st.Quote = "'"
 						} else {
@@ -137,30 +151,36 @@ func (a *root) exportModal(c *ui.Context) {
 						}
 					}
 				})
-				ui.Checkbox(c, &st.Header, locales.ExportHeader()).Changed()
+				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep st.Header in a *ui.Signal and pass it
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				ui.Checkbox(&st.Header, locales.ExportHeader()).Changed()
 			}
 
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.ExportRowLimit()).Width(exportLabelWidth).TextColor(c.Theme().TextMuted)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(locales.ExportRowLimit()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
 				limit := float64(st.RowLimit)
-				if ui.NumberInput(c, &limit, 0, float64(app.MaxExportRowLimit), 100).
-					Label(locales.ExportRowLimit()).Width(160).Changed() {
+				// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep limit in a *ui.Signal and pass it
+				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+				if ui.NumberInput(&limit, 0, float64(app.MaxExportRowLimit), 100).
+					Label(locales.ExportRowLimit()).Style(s.Width(160)).Changed() {
 					st.RowLimit = int(limit)
 				}
 			})
-			ui.Text(c, locales.ExportRowLimitHint()).FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Text(locales.ExportRowLimitHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
-			ui.Spacer(c)
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, locales.CommonCancel()).Clicked() {
+			ui.Spacer()
+			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+				// TODO(mygo 1.0): this handler changes st.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				ui.Button(locales.CommonCancel()).OnClick(func() {
 					st.Open = false
-				}
-				if ui.PrimaryButton(c, locales.ExportAction()).Clicked() {
+				})
+				ui.PrimaryButton(locales.ExportAction()).OnClick(func() {
 					a.confirmExportDialog()
-				}
+				})
 			})
 		})
-	}).Width(exportDialogWidth).Height(exportDialogHeight)
+	}).Style(s.Width(exportDialogWidth), s.Height(exportDialogHeight))
 }
 
 // confirmExportDialog 保存设置并进入系统的保存文件对话框。

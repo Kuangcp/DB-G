@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -899,7 +900,7 @@ func TestConnFormLeftRightNav(t *testing.T) {
 }
 
 func TestConnKindIcons(t *testing.T) {
-	seen := map[ui.Color]bool{}
+	seen := map[style.Color]bool{}
 	for _, m := range connKindMetas() {
 		icon := connKindIcon(m.Kind)
 		if icon == nil {
@@ -930,9 +931,10 @@ func TestAliasKindIconsPaint(t *testing.T) {
 	for kind := range labels {
 		col := connKindColor(kind)
 		icon := connKindIcon(kind)
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(96).Height(96).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, icon).FontSize(64).TextColor(col)
+		tt := ui.NewTester(func() {
+			ui.Column().Style(style.Width(96), style.Height(96), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
+				// TODO(mygo 1.0): .TextColor(col) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(icon).Style(style.FontSize(64), style.TextColor(col))
 			})
 		}, 96, 96)
 		tt.Frame()
@@ -945,10 +947,10 @@ func TestAliasKindIconsPaint(t *testing.T) {
 // 数据源图标在行内必须等宽，否则图标后的文字在不同类型之间左右跳。
 func TestConnKindIconRowsAlign(t *testing.T) {
 	metas := connKindMetas()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(400).Children(func() {
+	tt := ui.NewTester(func() {
+		ui.Column().Style(style.Width(400)).Children(func() {
 			for _, m := range metas {
-				sideNavRow(c, m.Label, connKindIcon(m.Kind), connKindColor(m.Kind), false)
+				sideNavRow(m.Label, connKindIcon(m.Kind), connKindColor(m.Kind), false)
 			}
 		})
 	}, 400, 400)
@@ -970,7 +972,7 @@ func TestConnKindIconRowsAlign(t *testing.T) {
 }
 
 // rectHasColor 在矩形里找是否有指定颜色（用于确认品牌图标真的画出来了）。
-func rectHasColor(img *image.RGBA, r ui.Rect, want ui.Color) bool {
+func rectHasColor(img *image.RGBA, r ui.Rect, want style.Color) bool {
 	x0, y0 := int(r.X), int(r.Y)
 	x1, y1 := int(r.X+r.W), int(r.Y+r.H)
 	if x0 < 0 {

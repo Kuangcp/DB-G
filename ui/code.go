@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -176,28 +177,30 @@ func (c *codeEditor) ByteLen() int {
 }
 
 // View 构建编辑器元素。
-func (c *codeEditor) View(cx *ui.Context) ui.Element {
-	return myeditor.View(cx, c.state).Grow(1).FillWidth()
+func (c *codeEditor) View() ui.Element {
+	return myeditor.View(c.state).Style(style.Grow(1), style.Width(style.Fill))
 }
 
 // ViewWithDots 在编辑器上叠加语句状态圆点。不用编辑器的 GutterMarks：
 // 它固定画在行号左缘，行号到 3 位数就会和圆点重叠。圆点画在编辑器最左侧
 // 的留白里（行号数字始终从 gutter 左侧一个字符宽处开始），按行高对齐。
-func (c *codeEditor) ViewWithDots(cx *ui.Context) ui.Element {
+func (c *codeEditor) ViewWithDots() ui.Element {
 	// 底部留一点白：末行滚到边界时不要顶着边框。留白画在编辑器外框里，
 	// 与编辑器同底色，看起来只是内容到边的距离。圆点按编辑器内容区定位，
 	// 不受这层 padding 影响。
-	box := ui.Box(cx).Grow(1).FillWidth().PaddingBottom(cx.Theme().Space(1.5)).
-		Background(cx.Theme().Background).Clip()
+	cx := ui.Current()
+	// TODO(mygo 1.0): .PaddingBottom(cx.Theme().Space(1.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	box := ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, 0, cx.Theme().Space(1.5), 0), style.Background(style.Palette.
+		Background), style.Overflow(style.Clip))
 	box.Children(func() {
-		c.View(cx)
-		c.gutterDots(cx)
+		c.View()
+		c.gutterDots()
 	})
 	return box
 }
 
 // gutterDots 按上帧的行位置画状态圆点；滚动时跟着 ScrollY 移动。
-func (c *codeEditor) gutterDots(cx *ui.Context) {
+func (c *codeEditor) gutterDots() {
 	if len(c.marks) == 0 {
 		return
 	}
@@ -208,13 +211,17 @@ func (c *codeEditor) gutterDots(cx *ui.Context) {
 	d := lh * 0.35
 	scroll := c.state.ScrollY()
 	vh := c.state.ViewportHeight()
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, m := range c.marks {
 		y := c.state.LineTop(m.Line) - scroll + (lh-d)/2
 		if y+d < 0 || y > vh {
 			continue
 		}
-		ui.Box(cx).Absolute().Left(0.5).Top(float32(y)).Size(float32(d), float32(d)).
-			Radius(float32(d / 2)).Background(m.Color).IgnoreInput(true).AccessHidden(true)
+		// TODO(mygo 1.0): .Top(float32(y)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Size(float32(d)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Radius(float32(d / 2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Background(m.Color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0.5), style.Top(float32(y)), style.Width(float32(d)), style.Height(float32(d)), style.Radius(float32(d/2)), style.Background(m.Color)).IgnoreInput(true).AccessHidden(true)
 	}
 }
 

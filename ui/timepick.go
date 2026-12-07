@@ -3,6 +3,7 @@ package ui
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -31,8 +32,7 @@ func (a *root) columnDBType(col int) string {
 
 // inlinePickButton 是内联编辑时单元格右侧的日历按钮，点开日期/时间选择浮层。
 // KeepFocus 让点击它不把焦点从输入框移走，内联编辑不会因为失焦提前提交。
-func (a *root) inlinePickButton(c *ui.Context) {
-	t := c.Theme()
+func (a *root) inlinePickButton() {
 	tip := locales.EditPickDateTime()
 	switch a.edit.PickShape {
 	case app.TimeShapeDate:
@@ -40,13 +40,15 @@ func (a *root) inlinePickButton(c *ui.Context) {
 	case app.TimeShapeTime:
 		tip = locales.EditPickTime()
 	}
-	b := ui.ButtonBase(c).Absolute().Right(0).Top(0).Bottom(0).Width(inlinePickButtonW).
-		Label(tip).Tooltip(tip).KeepFocus().Radius(0)
-	b.Children(func() { iconChild(c, iconEvent, ui.Transparent) })
+	b := ui.ButtonBase().Style(style.Position(style.Absolute), style.Right(0), style.Top(0), style.Bottom(0), style.Width(inlinePickButtonW), style.Radius(0)).Label(tip).Tooltip(tip).KeepFocus()
+	b.Children(func() { iconChild(iconEvent, style.Transparent) })
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() || a.edit.PickOpen {
-		b.Background(t.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Background(style.Palette.SurfaceHover)
 	}
-	if b.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.edit.PickOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	b.OnClick(func() {
 		if a.edit.PickOpen {
 			a.edit.PickOpen = false
 		} else {
@@ -55,25 +57,33 @@ func (a *root) inlinePickButton(c *ui.Context) {
 			a.startInlinePick(a.edit.InlineText, shape)
 			a.edit.PickOpen = true
 		}
-	}
-	a.timePickerPopover(c, b)
+	})
+	a.timePickerPopover(b)
 }
 
 // timePickerPopover 是内联编辑的日期/时间选择浮层：日期给日历，时间给时分
 // 分段与秒数，日期时间两者都给。选择结果立刻写回编辑框文本；日期选完自动收起，
 // 其余靠点击别处或 Esc(此时的 Esc 取消整次内联编辑)关闭。
-func (a *root) timePickerPopover(c *ui.Context, anchor ui.Element) {
+func (a *root) timePickerPopover(anchor ui.Element) {
+	c := ui.Current()
 	t := c.Theme()
-	ui.Popover(c, anchor, &a.edit.PickOpen, func() {
+	// TODO(mygo 1.0): ui.Popover takes a signal in 1.0, not a pointer: keep a.edit.PickOpen in a *ui.Signal and pass it
+	ui.Popover(anchor, &a.edit.PickOpen, func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.edit.PickShape != app.TimeShapeTime {
-			ui.Calendar(c, &a.edit.PickTime)
+			// TODO(mygo 1.0): ui.Calendar takes a signal in 1.0, not a pointer: keep a.edit.PickTime in a *ui.Signal and pass it
+			ui.Calendar(&a.edit.PickTime)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.edit.PickShape != app.TimeShapeDate {
-			ui.Row(c).Gap(t.Space(2)).AlignItems(ui.Center).Children(func() {
-				ui.TimeInput(c, &a.edit.PickTime).Label(locales.EditTimeOfDay())
+			// TODO(mygo 1.0): .Gap(t.Space(2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(style.Gap(t.Space(2)), style.Align(style.Center)).Children(func() {
+				// TODO(mygo 1.0): ui.TimeInput takes a signal in 1.0, not a pointer: keep a.edit.PickTime in a *ui.Signal and pass it
+				ui.TimeInput(&a.edit.PickTime).Label(locales.EditTimeOfDay())
 				secs := float64(a.edit.PickTime.Second())
-				ui.NumberInput(c, &secs, 0, 59, 1).Label(locales.EditSeconds())
-				ui.Text(c, locales.EditSeconds()).FontSize(12).TextColor(t.TextMuted)
+				// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep secs in a *ui.Signal and pass it
+				ui.NumberInput(&secs, 0, 59, 1).Label(locales.EditSeconds())
+				ui.Text(locales.EditSeconds()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 				if s := int(secs); s != a.edit.PickTime.Second() {
 					y, mo, d := a.edit.PickTime.Date()
 					a.edit.PickTime = time.Date(y, mo, d, a.edit.PickTime.Hour(), a.edit.PickTime.Minute(),

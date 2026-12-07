@@ -176,7 +176,7 @@ func TestPastedCellTextContrast(t *testing.T) {
 	a.setActiveText("SELECT id, name FROM users ORDER BY id")
 	a.setSelection(0, len([]rune("SELECT id, name FROM users ORDER BY id")))
 	var th ui.Theme
-	tt := ui.NewTester(func(c *ui.Context) { rootView(a)(c); th = *c.Theme() }, 1400, 800)
+	tt := ui.NewTester(func() { c := ui.Current(); rootView(a)(); th = *c.Theme() }, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)

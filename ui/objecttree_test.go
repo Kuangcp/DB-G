@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -176,15 +177,15 @@ func TestSidebarObjectSearch(t *testing.T) {
 }
 
 func TestObjectKindColorsDiffer(t *testing.T) {
-	var colors map[engine.ObjectKind]ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		colors = map[engine.ObjectKind]ui.Color{}
+	var colors map[engine.ObjectKind]s.Color
+	tt := ui.NewTester(func() {
+		colors = map[engine.ObjectKind]s.Color{}
 		for _, d := range objectKindDefs {
-			colors[d.kind] = objectKindColor(c, d.kind)
+			colors[d.kind] = objectKindColor(d.kind)
 		}
 	}, 200, 200)
 	tt.Frame()
-	seen := map[ui.Color]engine.ObjectKind{}
+	seen := map[s.Color]engine.ObjectKind{}
 	for _, d := range objectKindDefs {
 		col := colors[d.kind]
 		if prev, ok := seen[col]; ok {

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -109,34 +110,34 @@ func connKindIcon(kind string) *ui.SVG {
 }
 
 // connKindColor 返回数据源品牌色（取自 db-k 的 badgeColor）。
-func connKindColor(kind string) ui.Color {
+func connKindColor(kind string) s.Color {
 	switch kind {
 	case "sqlite":
-		return ui.RGB(0x0F, 0x80, 0xCC)
+		return s.RGB(0x0F, 0x80, 0xCC)
 	case "mysql":
-		return ui.RGB(0x00, 0x75, 0x8F)
+		return s.RGB(0x00, 0x75, 0x8F)
 	case "postgres":
-		return ui.RGB(0x33, 0x67, 0x91)
+		return s.RGB(0x33, 0x67, 0x91)
 	case "clickhouse":
-		return ui.RGB(0xB8, 0x86, 0x0B) // 官方黄对比度太低，取暗金
+		return s.RGB(0xB8, 0x86, 0x0B) // 官方黄对比度太低，取暗金
 	case "rqlite":
-		return ui.RGB(0x01, 0x97, 0xFD) // 官方亮蓝
+		return s.RGB(0x01, 0x97, 0xFD) // 官方亮蓝
 	case "redis":
-		return ui.RGB(0xDC, 0x38, 0x2D) // 官方 Redis 红
+		return s.RGB(0xDC, 0x38, 0x2D) // 官方 Redis 红
 	case "mariadb":
 		// 官方棕 #C0765A 在浅色底上偏淡，压深一档以兼顾亮暗主题。
-		return ui.RGB(0xA4, 0x5F, 0x42)
+		return s.RGB(0xA4, 0x5F, 0x42)
 	case "tidb":
-		return ui.RGB(0xDC, 0x15, 0x0B) // 官方 TiDB 红
+		return s.RGB(0xDC, 0x15, 0x0B) // 官方 TiDB 红
 	case "timescaledb":
 		// 官方亮黄 #FDB515 在浅色底上看不清，取暗琥珀。
-		return ui.RGB(0xA8, 0x73, 0x00)
+		return s.RGB(0xA8, 0x73, 0x00)
 	case "neon":
 		// 官方亮绿 #34D59A 在浅色底上太淡，取深青绿。
-		return ui.RGB(0x0D, 0x94, 0x88)
+		return s.RGB(0x0D, 0x94, 0x88)
 	case "supabase":
 		// 官方绿 #3FCF8E 在浅色底上太淡，取深绿。
-		return ui.RGB(0x27, 0x86, 0x4F)
+		return s.RGB(0x27, 0x86, 0x4F)
 	}
-	return ui.RGB(0x80, 0x80, 0x80)
+	return s.RGB(0x80, 0x80, 0x80)
 }

@@ -2,197 +2,197 @@
 
 package theme
 
-import "github.com/egoist/mygo/ui"
+import s "github.com/egoist/mygo/style"
 
 type Tokens struct {
 	Dark                   bool
-	Blue                   ui.Color
-	BlueActive             ui.Color
-	BlueFillQuaternary     ui.Color
-	BlueFillTertiary       ui.Color
-	BgBase                 ui.Color
-	BgBlur                 ui.Color
-	BgContainer            ui.Color
-	BgContainerDisabled    ui.Color
-	BgContainerSecondary   ui.Color
-	BgElevated             ui.Color
-	BgLayout               ui.Color
-	BgMask                 ui.Color
-	BgSolid                ui.Color
-	BgSolidActive          ui.Color
-	BgSolidHover           ui.Color
-	BgSpotlight            ui.Color
-	BgTextActive           ui.Color
-	BgTextHover            ui.Color
-	Border                 ui.Color
-	BorderBg               ui.Color
-	BorderDisabled         ui.Color
-	BorderSecondary        ui.Color
-	Error                  ui.Color
-	ErrorActive            ui.Color
-	ErrorAffix             ui.Color
-	ErrorBg                ui.Color
-	ErrorBgActive          ui.Color
-	ErrorBgFilledHover     ui.Color
-	ErrorBgHover           ui.Color
-	ErrorBorder            ui.Color
-	ErrorBorderHover       ui.Color
-	ErrorFill              ui.Color
-	ErrorFillQuaternary    ui.Color
-	ErrorFillSecondary     ui.Color
-	ErrorFillTertiary      ui.Color
-	ErrorHover             ui.Color
-	ErrorOutline           ui.Color
-	ErrorText              ui.Color
-	ErrorTextActive        ui.Color
-	ErrorTextHover         ui.Color
-	Fill                   ui.Color
-	FillAlter              ui.Color
-	FillContent            ui.Color
-	FillContentHover       ui.Color
-	FillQuaternary         ui.Color
-	FillSecondary          ui.Color
-	FillTertiary           ui.Color
-	Highlight              ui.Color
-	Icon                   ui.Color
-	IconHover              ui.Color
-	Info                   ui.Color
-	InfoActive             ui.Color
-	InfoBg                 ui.Color
-	InfoBgHover            ui.Color
-	InfoBorder             ui.Color
-	InfoBorderHover        ui.Color
-	InfoFill               ui.Color
-	InfoFillQuaternary     ui.Color
-	InfoFillSecondary      ui.Color
-	InfoFillTertiary       ui.Color
-	InfoHover              ui.Color
-	InfoText               ui.Color
-	InfoTextActive         ui.Color
-	InfoTextHover          ui.Color
-	Link                   ui.Color
-	LinkActive             ui.Color
-	LinkHover              ui.Color
-	Primary                ui.Color
-	PrimaryActive          ui.Color
-	PrimaryBg              ui.Color
-	PrimaryBgHover         ui.Color
-	PrimaryBorder          ui.Color
-	PrimaryBorderHover     ui.Color
-	PrimaryFill            ui.Color
-	PrimaryFillQuaternary  ui.Color
-	PrimaryFillSecondary   ui.Color
-	PrimaryFillTertiary    ui.Color
-	PrimaryHover           ui.Color
-	PrimaryText            ui.Color
-	PrimaryTextActive      ui.Color
-	PrimaryTextHover       ui.Color
-	Shadow                 ui.Color
-	Split                  ui.Color
-	Success                ui.Color
-	SuccessActive          ui.Color
-	SuccessBg              ui.Color
-	SuccessBgHover         ui.Color
-	SuccessBorder          ui.Color
-	SuccessBorderHover     ui.Color
-	SuccessFill            ui.Color
-	SuccessFillQuaternary  ui.Color
-	SuccessFillSecondary   ui.Color
-	SuccessFillTertiary    ui.Color
-	SuccessHover           ui.Color
-	SuccessText            ui.Color
-	SuccessTextActive      ui.Color
-	SuccessTextHover       ui.Color
-	Text                   ui.Color
-	TextBase               ui.Color
-	TextDescription        ui.Color
-	TextDisabled           ui.Color
-	TextHeading            ui.Color
-	TextLabel              ui.Color
-	TextLightSolid         ui.Color
-	TextPlaceholder        ui.Color
-	TextQuaternary         ui.Color
-	TextSecondary          ui.Color
-	TextTertiary           ui.Color
-	Warning                ui.Color
-	WarningActive          ui.Color
-	WarningAffix           ui.Color
-	WarningBg              ui.Color
-	WarningBgHover         ui.Color
-	WarningBorder          ui.Color
-	WarningBorderHover     ui.Color
-	WarningFill            ui.Color
-	WarningFillQuaternary  ui.Color
-	WarningFillSecondary   ui.Color
-	WarningFillTertiary    ui.Color
-	WarningHover           ui.Color
-	WarningOutline         ui.Color
-	WarningText            ui.Color
-	WarningTextActive      ui.Color
-	WarningTextHover       ui.Color
-	White                  ui.Color
-	Cyan                   ui.Color
-	CyanActive             ui.Color
-	CyanFillQuaternary     ui.Color
-	CyanFillTertiary       ui.Color
-	Geekblue               ui.Color
-	Geekblue8              ui.Color
-	Geekblue9              ui.Color
-	GeekblueActive         ui.Color
-	GeekblueFillQuaternary ui.Color
-	GeekblueFillTertiary   ui.Color
-	Gold                   ui.Color
-	GoldActive             ui.Color
-	GoldFillQuaternary     ui.Color
-	GoldFillTertiary       ui.Color
-	Gray                   ui.Color
-	Gray10                 ui.Color
-	Gray11                 ui.Color
-	Gray7                  ui.Color
-	Gray9                  ui.Color
-	GrayActive             ui.Color
-	GrayFillQuaternary     ui.Color
-	GrayFillTertiary       ui.Color
-	Green                  ui.Color
-	GreenActive            ui.Color
-	GreenFillQuaternary    ui.Color
-	GreenFillTertiary      ui.Color
-	Lime                   ui.Color
-	LimeActive             ui.Color
-	LimeFillQuaternary     ui.Color
-	LimeFillTertiary       ui.Color
-	Magenta                ui.Color
-	Magenta8               ui.Color
-	Magenta9               ui.Color
-	MagentaActive          ui.Color
-	MagentaFillQuaternary  ui.Color
-	MagentaFillTertiary    ui.Color
-	Orange                 ui.Color
-	Orange9                ui.Color
-	OrangeActive           ui.Color
-	OrangeFillQuaternary   ui.Color
-	OrangeFillTertiary     ui.Color
-	Purple                 ui.Color
-	Purple8                ui.Color
-	Purple9                ui.Color
-	PurpleActive           ui.Color
-	PurpleFillQuaternary   ui.Color
-	PurpleFillTertiary     ui.Color
-	Red                    ui.Color
-	RedActive              ui.Color
-	RedFillQuaternary      ui.Color
-	RedFillTertiary        ui.Color
-	Volcano                ui.Color
-	Volcano8               ui.Color
-	Volcano9               ui.Color
-	VolcanoActive          ui.Color
-	VolcanoFillQuaternary  ui.Color
-	VolcanoFillTertiary    ui.Color
-	Yellow                 ui.Color
-	Yellow9                ui.Color
-	YellowActive           ui.Color
-	YellowFillQuaternary   ui.Color
-	YellowFillTertiary     ui.Color
+	Blue                   s.Color
+	BlueActive             s.Color
+	BlueFillQuaternary     s.Color
+	BlueFillTertiary       s.Color
+	BgBase                 s.Color
+	BgBlur                 s.Color
+	BgContainer            s.Color
+	BgContainerDisabled    s.Color
+	BgContainerSecondary   s.Color
+	BgElevated             s.Color
+	BgLayout               s.Color
+	BgMask                 s.Color
+	BgSolid                s.Color
+	BgSolidActive          s.Color
+	BgSolidHover           s.Color
+	BgSpotlight            s.Color
+	BgTextActive           s.Color
+	BgTextHover            s.Color
+	Border                 s.Color
+	BorderBg               s.Color
+	BorderDisabled         s.Color
+	BorderSecondary        s.Color
+	Error                  s.Color
+	ErrorActive            s.Color
+	ErrorAffix             s.Color
+	ErrorBg                s.Color
+	ErrorBgActive          s.Color
+	ErrorBgFilledHover     s.Color
+	ErrorBgHover           s.Color
+	ErrorBorder            s.Color
+	ErrorBorderHover       s.Color
+	ErrorFill              s.Color
+	ErrorFillQuaternary    s.Color
+	ErrorFillSecondary     s.Color
+	ErrorFillTertiary      s.Color
+	ErrorHover             s.Color
+	ErrorOutline           s.Color
+	ErrorText              s.Color
+	ErrorTextActive        s.Color
+	ErrorTextHover         s.Color
+	Fill                   s.Color
+	FillAlter              s.Color
+	FillContent            s.Color
+	FillContentHover       s.Color
+	FillQuaternary         s.Color
+	FillSecondary          s.Color
+	FillTertiary           s.Color
+	Highlight              s.Color
+	Icon                   s.Color
+	IconHover              s.Color
+	Info                   s.Color
+	InfoActive             s.Color
+	InfoBg                 s.Color
+	InfoBgHover            s.Color
+	InfoBorder             s.Color
+	InfoBorderHover        s.Color
+	InfoFill               s.Color
+	InfoFillQuaternary     s.Color
+	InfoFillSecondary      s.Color
+	InfoFillTertiary       s.Color
+	InfoHover              s.Color
+	InfoText               s.Color
+	InfoTextActive         s.Color
+	InfoTextHover          s.Color
+	Link                   s.Color
+	LinkActive             s.Color
+	LinkHover              s.Color
+	Primary                s.Color
+	PrimaryActive          s.Color
+	PrimaryBg              s.Color
+	PrimaryBgHover         s.Color
+	PrimaryBorder          s.Color
+	PrimaryBorderHover     s.Color
+	PrimaryFill            s.Color
+	PrimaryFillQuaternary  s.Color
+	PrimaryFillSecondary   s.Color
+	PrimaryFillTertiary    s.Color
+	PrimaryHover           s.Color
+	PrimaryText            s.Color
+	PrimaryTextActive      s.Color
+	PrimaryTextHover       s.Color
+	Shadow                 s.Color
+	Split                  s.Color
+	Success                s.Color
+	SuccessActive          s.Color
+	SuccessBg              s.Color
+	SuccessBgHover         s.Color
+	SuccessBorder          s.Color
+	SuccessBorderHover     s.Color
+	SuccessFill            s.Color
+	SuccessFillQuaternary  s.Color
+	SuccessFillSecondary   s.Color
+	SuccessFillTertiary    s.Color
+	SuccessHover           s.Color
+	SuccessText            s.Color
+	SuccessTextActive      s.Color
+	SuccessTextHover       s.Color
+	Text                   s.Color
+	TextBase               s.Color
+	TextDescription        s.Color
+	TextDisabled           s.Color
+	TextHeading            s.Color
+	TextLabel              s.Color
+	TextLightSolid         s.Color
+	TextPlaceholder        s.Color
+	TextQuaternary         s.Color
+	TextSecondary          s.Color
+	TextTertiary           s.Color
+	Warning                s.Color
+	WarningActive          s.Color
+	WarningAffix           s.Color
+	WarningBg              s.Color
+	WarningBgHover         s.Color
+	WarningBorder          s.Color
+	WarningBorderHover     s.Color
+	WarningFill            s.Color
+	WarningFillQuaternary  s.Color
+	WarningFillSecondary   s.Color
+	WarningFillTertiary    s.Color
+	WarningHover           s.Color
+	WarningOutline         s.Color
+	WarningText            s.Color
+	WarningTextActive      s.Color
+	WarningTextHover       s.Color
+	White                  s.Color
+	Cyan                   s.Color
+	CyanActive             s.Color
+	CyanFillQuaternary     s.Color
+	CyanFillTertiary       s.Color
+	Geekblue               s.Color
+	Geekblue8              s.Color
+	Geekblue9              s.Color
+	GeekblueActive         s.Color
+	GeekblueFillQuaternary s.Color
+	GeekblueFillTertiary   s.Color
+	Gold                   s.Color
+	GoldActive             s.Color
+	GoldFillQuaternary     s.Color
+	GoldFillTertiary       s.Color
+	Gray                   s.Color
+	Gray10                 s.Color
+	Gray11                 s.Color
+	Gray7                  s.Color
+	Gray9                  s.Color
+	GrayActive             s.Color
+	GrayFillQuaternary     s.Color
+	GrayFillTertiary       s.Color
+	Green                  s.Color
+	GreenActive            s.Color
+	GreenFillQuaternary    s.Color
+	GreenFillTertiary      s.Color
+	Lime                   s.Color
+	LimeActive             s.Color
+	LimeFillQuaternary     s.Color
+	LimeFillTertiary       s.Color
+	Magenta                s.Color
+	Magenta8               s.Color
+	Magenta9               s.Color
+	MagentaActive          s.Color
+	MagentaFillQuaternary  s.Color
+	MagentaFillTertiary    s.Color
+	Orange                 s.Color
+	Orange9                s.Color
+	OrangeActive           s.Color
+	OrangeFillQuaternary   s.Color
+	OrangeFillTertiary     s.Color
+	Purple                 s.Color
+	Purple8                s.Color
+	Purple9                s.Color
+	PurpleActive           s.Color
+	PurpleFillQuaternary   s.Color
+	PurpleFillTertiary     s.Color
+	Red                    s.Color
+	RedActive              s.Color
+	RedFillQuaternary      s.Color
+	RedFillTertiary        s.Color
+	Volcano                s.Color
+	Volcano8               s.Color
+	Volcano9               s.Color
+	VolcanoActive          s.Color
+	VolcanoFillQuaternary  s.Color
+	VolcanoFillTertiary    s.Color
+	Yellow                 s.Color
+	Yellow9                s.Color
+	YellowActive           s.Color
+	YellowFillQuaternary   s.Color
+	YellowFillTertiary     s.Color
 	BorderRadius           float32
 	BorderRadiusLG         float32
 	BorderRadiusSM         float32
@@ -216,193 +216,193 @@ type Tokens struct {
 
 var lightTokens = Tokens{
 	Dark:                   false,
-	Blue:                   ui.RGB(87, 171, 249),
-	BlueActive:             ui.RGB(13, 120, 206),
-	BlueFillQuaternary:     ui.RGBA(105, 105, 255, 0.02),
-	BlueFillTertiary:       ui.RGBA(38, 138, 255, 0.06),
-	BgBase:                 ui.RGB(255, 255, 255),
-	BgBlur:                 ui.RGBA(0, 0, 0, 0),
-	BgContainer:            ui.RGB(255, 255, 255),
-	BgContainerDisabled:    ui.RGBA(0, 0, 0, 0.03),
-	BgContainerSecondary:   ui.RGB(251, 251, 251),
-	BgElevated:             ui.RGB(255, 255, 255),
-	BgLayout:               ui.RGB(248, 248, 248),
-	BgMask:                 ui.RGBA(0, 0, 0, 0.44),
-	BgSolid:                ui.RGB(0, 0, 0),
-	BgSolidActive:          ui.RGBA(0, 0, 0, 0.95),
-	BgSolidHover:           ui.RGBA(0, 0, 0, 0.75),
-	BgSpotlight:            ui.RGB(221, 221, 221),
-	BgTextActive:           ui.RGBA(0, 0, 0, 0.12),
-	BgTextHover:            ui.RGBA(0, 0, 0, 0.06),
-	Border:                 ui.RGB(227, 227, 227),
-	BorderBg:               ui.RGB(255, 255, 255),
-	BorderDisabled:         ui.RGB(217, 217, 217),
-	BorderSecondary:        ui.RGB(238, 238, 238),
-	Error:                  ui.RGB(243, 88, 55),
-	ErrorActive:            ui.RGB(206, 70, 30),
-	ErrorAffix:             ui.RGB(243, 88, 55),
-	ErrorBg:                ui.RGB(254, 248, 247),
-	ErrorBgActive:          ui.RGB(255, 204, 199),
-	ErrorBgFilledHover:     ui.RGB(255, 223, 220),
-	ErrorBgHover:           ui.RGB(255, 240, 238),
-	ErrorBorder:            ui.RGB(255, 222, 216),
-	ErrorBorderHover:       ui.RGB(255, 231, 228),
-	ErrorFill:              ui.RGBA(255, 49, 11, 0.16),
-	ErrorFillQuaternary:    ui.RGBA(230, 80, 55, 0.04),
-	ErrorFillSecondary:     ui.RGBA(255, 37, 10, 0.11),
-	ErrorFillTertiary:      ui.RGBA(255, 41, 12, 0.07),
-	ErrorHover:             ui.RGB(255, 119, 92),
-	ErrorOutline:           ui.RGBA(230, 80, 55, 0.04),
-	ErrorText:              ui.RGB(206, 70, 30),
-	ErrorTextActive:        ui.RGB(206, 70, 30),
-	ErrorTextHover:         ui.RGB(255, 119, 92),
-	Fill:                   ui.RGBA(0, 0, 0, 0.12),
-	FillAlter:              ui.RGBA(0, 0, 0, 0.015),
-	FillContent:            ui.RGBA(0, 0, 0, 0.06),
-	FillContentHover:       ui.RGBA(0, 0, 0, 0.12),
-	FillQuaternary:         ui.RGBA(0, 0, 0, 0.015),
-	FillSecondary:          ui.RGBA(0, 0, 0, 0.06),
-	FillTertiary:           ui.RGBA(0, 0, 0, 0.03),
-	Highlight:              ui.RGB(243, 88, 55),
-	Icon:                   ui.RGB(138, 138, 138),
-	IconHover:              ui.RGB(31, 31, 31),
-	Info:                   ui.RGB(0, 118, 227),
-	InfoActive:             ui.RGB(0, 96, 204),
-	InfoBg:                 ui.RGB(248, 249, 255),
-	InfoBgHover:            ui.RGB(237, 244, 255),
-	InfoBorder:             ui.RGB(215, 230, 255),
-	InfoBorderHover:        ui.RGB(227, 237, 255),
-	InfoFill:               ui.RGBA(5, 99, 255, 0.16),
-	InfoFillQuaternary:     ui.RGBA(22, 55, 255, 0.03),
-	InfoFillSecondary:      ui.RGBA(0, 91, 255, 0.11),
-	InfoFillTertiary:       ui.RGBA(30, 117, 255, 0.08),
-	InfoHover:              ui.RGB(44, 145, 255),
-	InfoText:               ui.RGB(0, 96, 204),
-	InfoTextActive:         ui.RGB(0, 96, 204),
-	InfoTextHover:          ui.RGB(44, 145, 255),
-	Link:                   ui.RGB(0, 96, 204),
-	LinkActive:             ui.RGB(0, 96, 204),
-	LinkHover:              ui.RGB(44, 145, 255),
-	Primary:                ui.RGB(34, 34, 34),
-	PrimaryActive:          ui.RGB(17, 17, 17),
-	PrimaryBg:              ui.RGB(245, 245, 245),
-	PrimaryBgHover:         ui.RGB(238, 238, 238),
-	PrimaryBorder:          ui.RGB(170, 170, 170),
-	PrimaryBorderHover:     ui.RGB(204, 204, 204),
-	PrimaryFill:            ui.RGBA(0, 0, 0, 0.36),
-	PrimaryFillQuaternary:  ui.RGBA(0, 0, 0, 0.08),
-	PrimaryFillSecondary:   ui.RGBA(0, 0, 0, 0.22),
-	PrimaryFillTertiary:    ui.RGBA(0, 0, 0, 0.16),
-	PrimaryHover:           ui.RGB(51, 51, 51),
-	PrimaryText:            ui.RGB(34, 34, 34),
-	PrimaryTextActive:      ui.RGB(17, 17, 17),
-	PrimaryTextHover:       ui.RGB(51, 51, 51),
-	Shadow:                 ui.RGB(0, 0, 0),
-	Split:                  ui.RGBA(12, 12, 12, 0.07),
-	Success:                ui.RGB(0, 160, 63),
-	SuccessActive:          ui.RGB(0, 134, 78),
-	SuccessBg:              ui.RGB(248, 251, 241),
-	SuccessBgHover:         ui.RGB(238, 246, 230),
-	SuccessBorder:          ui.RGB(212, 236, 204),
-	SuccessBorderHover:     ui.RGB(225, 241, 217),
-	SuccessFill:            ui.RGBA(40, 160, 0, 0.2),
-	SuccessFillQuaternary:  ui.RGBA(138, 188, 22, 0.06),
-	SuccessFillSecondary:   ui.RGBA(55, 162, 2, 0.15),
-	SuccessFillTertiary:    ui.RGBA(85, 165, 5, 0.1),
-	SuccessHover:           ui.RGB(48, 181, 86),
-	SuccessText:            ui.RGB(0, 134, 78),
-	SuccessTextActive:      ui.RGB(0, 134, 78),
-	SuccessTextHover:       ui.RGB(48, 181, 86),
-	Text:                   ui.RGB(31, 31, 31),
-	TextBase:               ui.RGB(0, 0, 0),
-	TextDescription:        ui.RGB(138, 138, 138),
-	TextDisabled:           ui.RGB(176, 176, 176),
-	TextHeading:            ui.RGB(31, 31, 31),
-	TextLabel:              ui.RGB(102, 102, 102),
-	TextLightSolid:         ui.RGB(255, 255, 255),
-	TextPlaceholder:        ui.RGB(176, 176, 176),
-	TextQuaternary:         ui.RGB(176, 176, 176),
-	TextSecondary:          ui.RGB(102, 102, 102),
-	TextTertiary:           ui.RGB(138, 138, 138),
-	Warning:                ui.RGB(254, 180, 0),
-	WarningActive:          ui.RGB(215, 143, 0),
-	WarningAffix:           ui.RGB(254, 180, 0),
-	WarningBg:              ui.RGB(255, 248, 243),
-	WarningBgHover:         ui.RGB(255, 242, 226),
-	WarningBorder:          ui.RGB(255, 225, 179),
-	WarningBorderHover:     ui.RGB(255, 233, 204),
-	WarningFill:            ui.RGBA(255, 155, 2, 0.3),
-	WarningFillQuaternary:  ui.RGBA(255, 115, 15, 0.05),
-	WarningFillSecondary:   ui.RGBA(255, 145, 0, 0.2),
-	WarningFillTertiary:    ui.RGBA(255, 147, 13, 0.12),
-	WarningHover:           ui.RGB(255, 190, 43),
-	WarningOutline:         ui.RGBA(255, 115, 15, 0.05),
-	WarningText:            ui.RGB(215, 143, 0),
-	WarningTextActive:      ui.RGB(215, 143, 0),
-	WarningTextHover:       ui.RGB(255, 190, 43),
-	White:                  ui.RGB(255, 255, 255),
-	Cyan:                   ui.RGB(149, 243, 217),
-	CyanActive:             ui.RGB(47, 162, 138),
-	CyanFillQuaternary:     ui.RGBA(55, 255, 122, 0.03),
-	CyanFillTertiary:       ui.RGBA(26, 255, 155, 0.07),
-	Geekblue:               ui.RGB(0, 114, 245),
-	Geekblue8:              ui.RGB(76, 144, 255),
-	Geekblue9:              ui.RGB(0, 114, 245),
-	GeekblueActive:         ui.RGB(0, 90, 224),
-	GeekblueFillQuaternary: ui.RGBA(105, 55, 255, 0.02),
-	GeekblueFillTertiary:   ui.RGBA(22, 88, 255, 0.06),
-	Gold:                   ui.RGB(238, 158, 11),
-	GoldActive:             ui.RGB(213, 147, 0),
-	GoldFillQuaternary:     ui.RGBA(255, 145, 55, 0.04),
-	GoldFillTertiary:       ui.RGBA(255, 155, 55, 0.08),
-	Gray:                   ui.RGB(136, 136, 136),
-	Gray10:                 ui.RGB(102, 102, 102),
-	Gray11:                 ui.RGB(51, 51, 51),
-	Gray7:                  ui.RGB(170, 170, 170),
-	Gray9:                  ui.RGB(136, 136, 136),
-	GrayActive:             ui.RGB(102, 102, 102),
-	GrayFillQuaternary:     ui.RGBA(0, 0, 0, 0.03),
-	GrayFillTertiary:       ui.RGBA(0, 0, 0, 0.06),
-	Green:                  ui.RGB(55, 157, 74),
-	GreenActive:            ui.RGB(0, 121, 68),
-	GreenFillQuaternary:    ui.RGBA(117, 230, 5, 0.06),
-	GreenFillTertiary:      ui.RGBA(84, 205, 12, 0.1),
-	Lime:                   ui.RGB(196, 240, 66),
-	LimeActive:             ui.RGB(118, 157, 0),
-	LimeFillQuaternary:     ui.RGBA(242, 255, 5, 0.08),
-	LimeFillTertiary:       ui.RGBA(218, 255, 11, 0.16),
-	Magenta:                ui.RGB(227, 75, 169),
-	Magenta8:               ui.RGB(239, 103, 186),
-	Magenta9:               ui.RGB(227, 75, 169),
-	MagentaActive:          ui.RGB(163, 36, 102),
-	MagentaFillQuaternary:  ui.RGBA(255, 55, 105, 0.04),
-	MagentaFillTertiary:    ui.RGBA(255, 22, 133, 0.09),
-	Orange:                 ui.RGB(248, 140, 19),
-	Orange9:                ui.RGB(248, 140, 19),
-	OrangeActive:           ui.RGB(209, 128, 0),
-	OrangeFillQuaternary:   ui.RGBA(255, 105, 255, 0.03),
-	OrangeFillTertiary:     ui.RGBA(255, 80, 30, 0.08),
-	Purple:                 ui.RGB(189, 84, 198),
-	Purple8:                ui.RGB(203, 110, 210),
-	Purple9:                ui.RGB(189, 84, 198),
-	PurpleActive:           ui.RGB(137, 43, 138),
-	PurpleFillQuaternary:   ui.RGBA(255, 30, 155, 0.04),
-	PurpleFillTertiary:     ui.RGBA(255, 15, 235, 0.08),
-	Red:                    ui.RGB(244, 65, 108),
-	RedActive:              ui.RGB(214, 34, 93),
-	RedFillQuaternary:      ui.RGBA(255, 55, 255, 0.02),
-	RedFillTertiary:        ui.RGBA(255, 15, 15, 0.05),
-	Volcano:                ui.RGB(236, 94, 65),
-	Volcano8:               ui.RGB(251, 116, 90),
-	Volcano9:               ui.RGB(236, 94, 65),
-	VolcanoActive:          ui.RGB(165, 55, 22),
-	VolcanoFillQuaternary:  ui.RGBA(255, 55, 30, 0.04),
-	VolcanoFillTertiary:    ui.RGBA(255, 44, 11, 0.06),
-	Yellow:                 ui.RGB(255, 239, 92),
-	Yellow9:                ui.RGB(255, 239, 92),
-	YellowActive:           ui.RGB(171, 152, 0),
-	YellowFillQuaternary:   ui.RGBA(255, 155, 255, 0.01),
-	YellowFillTertiary:     ui.RGBA(255, 105, 255, 0.02),
+	Blue:                   s.RGB(87, 171, 249),
+	BlueActive:             s.RGB(13, 120, 206),
+	BlueFillQuaternary:     s.RGBA(105, 105, 255, 0.02),
+	BlueFillTertiary:       s.RGBA(38, 138, 255, 0.06),
+	BgBase:                 s.RGB(255, 255, 255),
+	BgBlur:                 s.RGBA(0, 0, 0, 0),
+	BgContainer:            s.RGB(255, 255, 255),
+	BgContainerDisabled:    s.RGBA(0, 0, 0, 0.03),
+	BgContainerSecondary:   s.RGB(251, 251, 251),
+	BgElevated:             s.RGB(255, 255, 255),
+	BgLayout:               s.RGB(248, 248, 248),
+	BgMask:                 s.RGBA(0, 0, 0, 0.44),
+	BgSolid:                s.RGB(0, 0, 0),
+	BgSolidActive:          s.RGBA(0, 0, 0, 0.95),
+	BgSolidHover:           s.RGBA(0, 0, 0, 0.75),
+	BgSpotlight:            s.RGB(221, 221, 221),
+	BgTextActive:           s.RGBA(0, 0, 0, 0.12),
+	BgTextHover:            s.RGBA(0, 0, 0, 0.06),
+	Border:                 s.RGB(227, 227, 227),
+	BorderBg:               s.RGB(255, 255, 255),
+	BorderDisabled:         s.RGB(217, 217, 217),
+	BorderSecondary:        s.RGB(238, 238, 238),
+	Error:                  s.RGB(243, 88, 55),
+	ErrorActive:            s.RGB(206, 70, 30),
+	ErrorAffix:             s.RGB(243, 88, 55),
+	ErrorBg:                s.RGB(254, 248, 247),
+	ErrorBgActive:          s.RGB(255, 204, 199),
+	ErrorBgFilledHover:     s.RGB(255, 223, 220),
+	ErrorBgHover:           s.RGB(255, 240, 238),
+	ErrorBorder:            s.RGB(255, 222, 216),
+	ErrorBorderHover:       s.RGB(255, 231, 228),
+	ErrorFill:              s.RGBA(255, 49, 11, 0.16),
+	ErrorFillQuaternary:    s.RGBA(230, 80, 55, 0.04),
+	ErrorFillSecondary:     s.RGBA(255, 37, 10, 0.11),
+	ErrorFillTertiary:      s.RGBA(255, 41, 12, 0.07),
+	ErrorHover:             s.RGB(255, 119, 92),
+	ErrorOutline:           s.RGBA(230, 80, 55, 0.04),
+	ErrorText:              s.RGB(206, 70, 30),
+	ErrorTextActive:        s.RGB(206, 70, 30),
+	ErrorTextHover:         s.RGB(255, 119, 92),
+	Fill:                   s.RGBA(0, 0, 0, 0.12),
+	FillAlter:              s.RGBA(0, 0, 0, 0.015),
+	FillContent:            s.RGBA(0, 0, 0, 0.06),
+	FillContentHover:       s.RGBA(0, 0, 0, 0.12),
+	FillQuaternary:         s.RGBA(0, 0, 0, 0.015),
+	FillSecondary:          s.RGBA(0, 0, 0, 0.06),
+	FillTertiary:           s.RGBA(0, 0, 0, 0.03),
+	Highlight:              s.RGB(243, 88, 55),
+	Icon:                   s.RGB(138, 138, 138),
+	IconHover:              s.RGB(31, 31, 31),
+	Info:                   s.RGB(0, 118, 227),
+	InfoActive:             s.RGB(0, 96, 204),
+	InfoBg:                 s.RGB(248, 249, 255),
+	InfoBgHover:            s.RGB(237, 244, 255),
+	InfoBorder:             s.RGB(215, 230, 255),
+	InfoBorderHover:        s.RGB(227, 237, 255),
+	InfoFill:               s.RGBA(5, 99, 255, 0.16),
+	InfoFillQuaternary:     s.RGBA(22, 55, 255, 0.03),
+	InfoFillSecondary:      s.RGBA(0, 91, 255, 0.11),
+	InfoFillTertiary:       s.RGBA(30, 117, 255, 0.08),
+	InfoHover:              s.RGB(44, 145, 255),
+	InfoText:               s.RGB(0, 96, 204),
+	InfoTextActive:         s.RGB(0, 96, 204),
+	InfoTextHover:          s.RGB(44, 145, 255),
+	Link:                   s.RGB(0, 96, 204),
+	LinkActive:             s.RGB(0, 96, 204),
+	LinkHover:              s.RGB(44, 145, 255),
+	Primary:                s.RGB(34, 34, 34),
+	PrimaryActive:          s.RGB(17, 17, 17),
+	PrimaryBg:              s.RGB(245, 245, 245),
+	PrimaryBgHover:         s.RGB(238, 238, 238),
+	PrimaryBorder:          s.RGB(170, 170, 170),
+	PrimaryBorderHover:     s.RGB(204, 204, 204),
+	PrimaryFill:            s.RGBA(0, 0, 0, 0.36),
+	PrimaryFillQuaternary:  s.RGBA(0, 0, 0, 0.08),
+	PrimaryFillSecondary:   s.RGBA(0, 0, 0, 0.22),
+	PrimaryFillTertiary:    s.RGBA(0, 0, 0, 0.16),
+	PrimaryHover:           s.RGB(51, 51, 51),
+	PrimaryText:            s.RGB(34, 34, 34),
+	PrimaryTextActive:      s.RGB(17, 17, 17),
+	PrimaryTextHover:       s.RGB(51, 51, 51),
+	Shadow:                 s.RGB(0, 0, 0),
+	Split:                  s.RGBA(12, 12, 12, 0.07),
+	Success:                s.RGB(0, 160, 63),
+	SuccessActive:          s.RGB(0, 134, 78),
+	SuccessBg:              s.RGB(248, 251, 241),
+	SuccessBgHover:         s.RGB(238, 246, 230),
+	SuccessBorder:          s.RGB(212, 236, 204),
+	SuccessBorderHover:     s.RGB(225, 241, 217),
+	SuccessFill:            s.RGBA(40, 160, 0, 0.2),
+	SuccessFillQuaternary:  s.RGBA(138, 188, 22, 0.06),
+	SuccessFillSecondary:   s.RGBA(55, 162, 2, 0.15),
+	SuccessFillTertiary:    s.RGBA(85, 165, 5, 0.1),
+	SuccessHover:           s.RGB(48, 181, 86),
+	SuccessText:            s.RGB(0, 134, 78),
+	SuccessTextActive:      s.RGB(0, 134, 78),
+	SuccessTextHover:       s.RGB(48, 181, 86),
+	Text:                   s.RGB(31, 31, 31),
+	TextBase:               s.RGB(0, 0, 0),
+	TextDescription:        s.RGB(138, 138, 138),
+	TextDisabled:           s.RGB(176, 176, 176),
+	TextHeading:            s.RGB(31, 31, 31),
+	TextLabel:              s.RGB(102, 102, 102),
+	TextLightSolid:         s.RGB(255, 255, 255),
+	TextPlaceholder:        s.RGB(176, 176, 176),
+	TextQuaternary:         s.RGB(176, 176, 176),
+	TextSecondary:          s.RGB(102, 102, 102),
+	TextTertiary:           s.RGB(138, 138, 138),
+	Warning:                s.RGB(254, 180, 0),
+	WarningActive:          s.RGB(215, 143, 0),
+	WarningAffix:           s.RGB(254, 180, 0),
+	WarningBg:              s.RGB(255, 248, 243),
+	WarningBgHover:         s.RGB(255, 242, 226),
+	WarningBorder:          s.RGB(255, 225, 179),
+	WarningBorderHover:     s.RGB(255, 233, 204),
+	WarningFill:            s.RGBA(255, 155, 2, 0.3),
+	WarningFillQuaternary:  s.RGBA(255, 115, 15, 0.05),
+	WarningFillSecondary:   s.RGBA(255, 145, 0, 0.2),
+	WarningFillTertiary:    s.RGBA(255, 147, 13, 0.12),
+	WarningHover:           s.RGB(255, 190, 43),
+	WarningOutline:         s.RGBA(255, 115, 15, 0.05),
+	WarningText:            s.RGB(215, 143, 0),
+	WarningTextActive:      s.RGB(215, 143, 0),
+	WarningTextHover:       s.RGB(255, 190, 43),
+	White:                  s.RGB(255, 255, 255),
+	Cyan:                   s.RGB(149, 243, 217),
+	CyanActive:             s.RGB(47, 162, 138),
+	CyanFillQuaternary:     s.RGBA(55, 255, 122, 0.03),
+	CyanFillTertiary:       s.RGBA(26, 255, 155, 0.07),
+	Geekblue:               s.RGB(0, 114, 245),
+	Geekblue8:              s.RGB(76, 144, 255),
+	Geekblue9:              s.RGB(0, 114, 245),
+	GeekblueActive:         s.RGB(0, 90, 224),
+	GeekblueFillQuaternary: s.RGBA(105, 55, 255, 0.02),
+	GeekblueFillTertiary:   s.RGBA(22, 88, 255, 0.06),
+	Gold:                   s.RGB(238, 158, 11),
+	GoldActive:             s.RGB(213, 147, 0),
+	GoldFillQuaternary:     s.RGBA(255, 145, 55, 0.04),
+	GoldFillTertiary:       s.RGBA(255, 155, 55, 0.08),
+	Gray:                   s.RGB(136, 136, 136),
+	Gray10:                 s.RGB(102, 102, 102),
+	Gray11:                 s.RGB(51, 51, 51),
+	Gray7:                  s.RGB(170, 170, 170),
+	Gray9:                  s.RGB(136, 136, 136),
+	GrayActive:             s.RGB(102, 102, 102),
+	GrayFillQuaternary:     s.RGBA(0, 0, 0, 0.03),
+	GrayFillTertiary:       s.RGBA(0, 0, 0, 0.06),
+	Green:                  s.RGB(55, 157, 74),
+	GreenActive:            s.RGB(0, 121, 68),
+	GreenFillQuaternary:    s.RGBA(117, 230, 5, 0.06),
+	GreenFillTertiary:      s.RGBA(84, 205, 12, 0.1),
+	Lime:                   s.RGB(196, 240, 66),
+	LimeActive:             s.RGB(118, 157, 0),
+	LimeFillQuaternary:     s.RGBA(242, 255, 5, 0.08),
+	LimeFillTertiary:       s.RGBA(218, 255, 11, 0.16),
+	Magenta:                s.RGB(227, 75, 169),
+	Magenta8:               s.RGB(239, 103, 186),
+	Magenta9:               s.RGB(227, 75, 169),
+	MagentaActive:          s.RGB(163, 36, 102),
+	MagentaFillQuaternary:  s.RGBA(255, 55, 105, 0.04),
+	MagentaFillTertiary:    s.RGBA(255, 22, 133, 0.09),
+	Orange:                 s.RGB(248, 140, 19),
+	Orange9:                s.RGB(248, 140, 19),
+	OrangeActive:           s.RGB(209, 128, 0),
+	OrangeFillQuaternary:   s.RGBA(255, 105, 255, 0.03),
+	OrangeFillTertiary:     s.RGBA(255, 80, 30, 0.08),
+	Purple:                 s.RGB(189, 84, 198),
+	Purple8:                s.RGB(203, 110, 210),
+	Purple9:                s.RGB(189, 84, 198),
+	PurpleActive:           s.RGB(137, 43, 138),
+	PurpleFillQuaternary:   s.RGBA(255, 30, 155, 0.04),
+	PurpleFillTertiary:     s.RGBA(255, 15, 235, 0.08),
+	Red:                    s.RGB(244, 65, 108),
+	RedActive:              s.RGB(214, 34, 93),
+	RedFillQuaternary:      s.RGBA(255, 55, 255, 0.02),
+	RedFillTertiary:        s.RGBA(255, 15, 15, 0.05),
+	Volcano:                s.RGB(236, 94, 65),
+	Volcano8:               s.RGB(251, 116, 90),
+	Volcano9:               s.RGB(236, 94, 65),
+	VolcanoActive:          s.RGB(165, 55, 22),
+	VolcanoFillQuaternary:  s.RGBA(255, 55, 30, 0.04),
+	VolcanoFillTertiary:    s.RGBA(255, 44, 11, 0.06),
+	Yellow:                 s.RGB(255, 239, 92),
+	Yellow9:                s.RGB(255, 239, 92),
+	YellowActive:           s.RGB(171, 152, 0),
+	YellowFillQuaternary:   s.RGBA(255, 155, 255, 0.01),
+	YellowFillTertiary:     s.RGBA(255, 105, 255, 0.02),
 	BorderRadius:           8,
 	BorderRadiusLG:         12,
 	BorderRadiusSM:         6,
@@ -426,193 +426,193 @@ var lightTokens = Tokens{
 
 var darkTokens = Tokens{
 	Dark:                   true,
-	Blue:                   ui.RGB(96, 177, 255),
-	BlueActive:             ui.RGB(45, 138, 224),
-	BlueFillQuaternary:     ui.RGBA(0, 44, 233, 0.09),
-	BlueFillTertiary:       ui.RGBA(0, 88, 246, 0.26),
-	BgBase:                 ui.RGB(0, 0, 0),
-	BgBlur:                 ui.RGBA(255, 255, 255, 0.04),
-	BgContainer:            ui.RGB(13, 13, 13),
-	BgContainerDisabled:    ui.RGBA(255, 255, 255, 0.06),
-	BgContainerSecondary:   ui.RGB(6, 6, 6),
-	BgElevated:             ui.RGB(26, 26, 26),
-	BgLayout:               ui.RGB(0, 0, 0),
-	BgMask:                 ui.RGBA(0, 0, 0, 0.44),
-	BgSolid:                ui.RGBA(255, 255, 255, 0.95),
-	BgSolidActive:          ui.RGBA(255, 255, 255, 0.9),
-	BgSolidHover:           ui.RGB(255, 255, 255),
-	BgSpotlight:            ui.RGB(45, 45, 45),
-	BgTextActive:           ui.RGBA(255, 255, 255, 0.16),
-	BgTextHover:            ui.RGBA(255, 255, 255, 0.1),
-	Border:                 ui.RGB(32, 32, 32),
-	BorderBg:               ui.RGB(13, 13, 13),
-	BorderDisabled:         ui.RGB(66, 66, 66),
-	BorderSecondary:        ui.RGB(26, 26, 26),
-	Error:                  ui.RGB(233, 83, 80),
-	ErrorActive:            ui.RGB(190, 55, 56),
-	ErrorAffix:             ui.RGB(233, 83, 80),
-	ErrorBg:                ui.RGB(52, 11, 12),
-	ErrorBgActive:          ui.RGB(91, 37, 38),
-	ErrorBgFilledHover:     ui.RGB(68, 30, 31),
-	ErrorBgHover:           ui.RGB(75, 20, 26),
-	ErrorBorder:            ui.RGB(138, 51, 52),
-	ErrorBorderHover:       ui.RGB(170, 63, 62),
-	ErrorFill:              ui.RGBA(250, 78, 90, 0.4),
-	ErrorFillQuaternary:    ui.RGBA(250, 100, 90, 0.1),
-	ErrorFillSecondary:     ui.RGBA(250, 67, 87, 0.3),
-	ErrorFillTertiary:      ui.RGBA(248, 52, 57, 0.21),
-	ErrorHover:             ui.RGB(255, 168, 160),
-	ErrorOutline:           ui.RGBA(242, 1, 7, 0.17),
-	ErrorText:              ui.RGB(233, 83, 80),
-	ErrorTextActive:        ui.RGB(190, 55, 56),
-	ErrorTextHover:         ui.RGB(255, 168, 160),
-	Fill:                   ui.RGBA(255, 255, 255, 0.16),
-	FillAlter:              ui.RGBA(255, 255, 255, 0.02),
-	FillContent:            ui.RGBA(255, 255, 255, 0.1),
-	FillContentHover:       ui.RGBA(255, 255, 255, 0.16),
-	FillQuaternary:         ui.RGBA(255, 255, 255, 0.02),
-	FillSecondary:          ui.RGBA(255, 255, 255, 0.1),
-	FillTertiary:           ui.RGBA(255, 255, 255, 0.06),
-	Highlight:              ui.RGB(233, 83, 80),
-	Icon:                   ui.RGB(143, 143, 143),
-	IconHover:              ui.RGB(230, 230, 230),
-	Info:                   ui.RGB(76, 179, 255),
-	InfoActive:             ui.RGB(0, 145, 235),
-	InfoBg:                 ui.RGB(0, 26, 53),
-	InfoBgHover:            ui.RGB(0, 41, 73),
-	InfoBorder:             ui.RGB(0, 83, 137),
-	InfoBorderHover:        ui.RGB(0, 103, 169),
-	InfoFill:               ui.RGBA(0, 150, 255, 0.38),
-	InfoFillQuaternary:     ui.RGBA(60, 150, 240, 0.1),
-	InfoFillSecondary:      ui.RGBA(0, 141, 252, 0.29),
-	InfoFillTertiary:       ui.RGBA(0, 124, 252, 0.21),
-	InfoHover:              ui.RGB(156, 218, 255),
-	InfoText:               ui.RGB(76, 179, 255),
-	InfoTextActive:         ui.RGB(0, 145, 235),
-	InfoTextHover:          ui.RGB(156, 218, 255),
-	Link:                   ui.RGB(76, 179, 255),
-	LinkActive:             ui.RGB(0, 145, 235),
-	LinkHover:              ui.RGB(156, 218, 255),
-	Primary:                ui.RGB(238, 238, 238),
-	PrimaryActive:          ui.RGB(204, 204, 204),
-	PrimaryBg:              ui.RGB(17, 17, 17),
-	PrimaryBgHover:         ui.RGB(51, 51, 51),
-	PrimaryBorder:          ui.RGB(102, 102, 102),
-	PrimaryBorderHover:     ui.RGB(136, 136, 136),
-	PrimaryFill:            ui.RGBA(255, 255, 255, 0.22),
-	PrimaryFillQuaternary:  ui.RGBA(255, 255, 255, 0.02),
-	PrimaryFillSecondary:   ui.RGBA(255, 255, 255, 0.16),
-	PrimaryFillTertiary:    ui.RGBA(255, 255, 255, 0.08),
-	PrimaryHover:           ui.RGB(255, 255, 255),
-	PrimaryText:            ui.RGB(238, 238, 238),
-	PrimaryTextActive:      ui.RGB(204, 204, 204),
-	PrimaryTextHover:       ui.RGB(255, 255, 255),
-	Shadow:                 ui.RGB(0, 0, 0),
-	Split:                  ui.RGBA(230, 230, 230, 0.06),
-	Success:                ui.RGB(128, 201, 51),
-	SuccessActive:          ui.RGB(103, 167, 10),
-	SuccessBg:              ui.RGB(6, 31, 0),
-	SuccessBgHover:         ui.RGB(16, 46, 0),
-	SuccessBorder:          ui.RGB(49, 90, 9),
-	SuccessBorderHover:     ui.RGB(62, 111, 6),
-	SuccessFill:            ui.RGBA(112, 252, 0, 0.25),
-	SuccessFillQuaternary:  ui.RGBA(143, 229, 57, 0.07),
-	SuccessFillSecondary:   ui.RGBA(84, 242, 0, 0.19),
-	SuccessFillTertiary:    ui.RGBA(46, 238, 0, 0.13),
-	SuccessHover:           ui.RGB(186, 228, 140),
-	SuccessText:            ui.RGB(128, 201, 51),
-	SuccessTextActive:      ui.RGB(103, 167, 10),
-	SuccessTextHover:       ui.RGB(186, 228, 140),
-	Text:                   ui.RGB(230, 230, 230),
-	TextBase:               ui.RGB(255, 255, 255),
-	TextDescription:        ui.RGB(143, 143, 143),
-	TextDisabled:           ui.RGB(107, 107, 107),
-	TextHeading:            ui.RGB(230, 230, 230),
-	TextLabel:              ui.RGB(180, 180, 180),
-	TextLightSolid:         ui.RGB(255, 255, 255),
-	TextPlaceholder:        ui.RGB(107, 107, 107),
-	TextQuaternary:         ui.RGB(107, 107, 107),
-	TextSecondary:          ui.RGB(180, 180, 180),
-	TextTertiary:           ui.RGB(143, 143, 143),
-	Warning:                ui.RGB(255, 190, 69),
-	WarningActive:          ui.RGB(227, 154, 0),
-	WarningAffix:           ui.RGB(255, 190, 69),
-	WarningBg:              ui.RGB(37, 23, 0),
-	WarningBgHover:         ui.RGB(60, 34, 0),
-	WarningBorder:          ui.RGB(114, 70, 0),
-	WarningBorderHover:     ui.RGB(141, 87, 0),
-	WarningFill:            ui.RGBA(253, 147, 0, 0.32),
-	WarningFillQuaternary:  ui.RGBA(233, 144, 22, 0.09),
-	WarningFillSecondary:   ui.RGBA(250, 142, 0, 0.24),
-	WarningFillTertiary:    ui.RGBA(247, 153, 0, 0.15),
-	WarningHover:           ui.RGB(255, 221, 156),
-	WarningOutline:         ui.RGBA(38, 23, 0, 0.97),
-	WarningText:            ui.RGB(255, 190, 69),
-	WarningTextActive:      ui.RGB(227, 154, 0),
-	WarningTextHover:       ui.RGB(255, 221, 156),
-	White:                  ui.RGB(255, 255, 255),
-	Cyan:                   ui.RGB(149, 243, 217),
-	CyanActive:             ui.RGB(85, 188, 164),
-	CyanFillQuaternary:     ui.RGBA(0, 250, 150, 0.02),
-	CyanFillTertiary:       ui.RGBA(0, 243, 200, 0.14),
-	Geekblue:               ui.RGB(0, 114, 245),
-	Geekblue8:              ui.RGB(0, 108, 243),
-	Geekblue9:              ui.RGB(0, 114, 245),
-	GeekblueActive:         ui.RGB(0, 101, 237),
-	GeekblueFillQuaternary: ui.RGBA(0, 18, 245, 0.11),
-	GeekblueFillTertiary:   ui.RGBA(0, 43, 253, 0.3),
-	Gold:                   ui.RGB(255, 178, 36),
-	GoldActive:             ui.RGB(234, 161, 0),
-	GoldFillQuaternary:     ui.RGBA(233, 100, 0, 0.03),
-	GoldFillTertiary:       ui.RGBA(247, 159, 0, 0.17),
-	Gray:                   ui.RGB(119, 119, 119),
-	Gray10:                 ui.RGB(170, 170, 170),
-	Gray11:                 ui.RGB(221, 221, 221),
-	Gray7:                  ui.RGB(102, 102, 102),
-	Gray9:                  ui.RGB(119, 119, 119),
-	GrayActive:             ui.RGB(102, 102, 102),
-	GrayFillQuaternary:     ui.RGBA(255, 255, 255, 0.02),
-	GrayFillTertiary:       ui.RGBA(255, 255, 255, 0.06),
-	Green:                  ui.RGB(98, 196, 115),
-	GreenActive:            ui.RGB(27, 141, 77),
-	GreenFillQuaternary:    ui.RGBA(0, 250, 150, 0.02),
-	GreenFillTertiary:      ui.RGBA(0, 242, 150, 0.12),
-	Lime:                   ui.RGB(196, 240, 66),
-	LimeActive:             ui.RGB(143, 184, 27),
-	LimeFillQuaternary:     ui.RGBA(100, 200, 0, 0.02),
-	LimeFillTertiary:       ui.RGBA(154, 254, 0, 0.13),
-	Magenta:                ui.RGB(227, 75, 169),
-	Magenta8:               ui.RGB(206, 62, 145),
-	Magenta9:               ui.RGB(227, 75, 169),
-	MagentaActive:          ui.RGB(184, 49, 123),
-	MagentaFillQuaternary:  ui.RGBA(229, 0, 29, 0.07),
-	MagentaFillTertiary:    ui.RGBA(252, 0, 81, 0.21),
-	Orange:                 ui.RGB(255, 153, 39),
-	Orange9:                ui.RGB(255, 153, 39),
-	OrangeActive:           ui.RGB(232, 139, 0),
-	OrangeFillQuaternary:   ui.RGBA(233, 100, 0, 0.03),
-	OrangeFillTertiary:     ui.RGBA(241, 147, 0, 0.17),
-	Purple:                 ui.RGB(189, 84, 198),
-	Purple8:                ui.RGB(171, 70, 178),
-	Purple9:                ui.RGB(189, 84, 198),
-	PurpleActive:           ui.RGB(154, 57, 158),
-	PurpleFillQuaternary:   ui.RGBA(217, 0, 183, 0.06),
-	PurpleFillTertiary:     ui.RGBA(242, 0, 221, 0.19),
-	Red:                    ui.RGB(244, 65, 108),
-	RedActive:              ui.RGB(228, 49, 101),
-	RedFillQuaternary:      ui.RGBA(250, 0, 50, 0.06),
-	RedFillTertiary:        ui.RGBA(255, 0, 95, 0.22),
-	Volcano:                ui.RGB(236, 94, 65),
-	Volcano8:               ui.RGB(212, 81, 50),
-	Volcano9:               ui.RGB(236, 94, 65),
-	VolcanoActive:          ui.RGB(188, 68, 36),
-	VolcanoFillQuaternary:  ui.RGBA(240, 20, 0, 0.05),
-	VolcanoFillTertiary:    ui.RGBA(247, 53, 0, 0.19),
-	Yellow:                 ui.RGB(255, 239, 92),
-	Yellow9:                ui.RGB(255, 239, 92),
-	YellowActive:           ui.RGB(199, 180, 38),
-	YellowFillQuaternary:   ui.RGBA(250, 200, 0, 0.02),
-	YellowFillTertiary:     ui.RGBA(247, 193, 0, 0.15),
+	Blue:                   s.RGB(96, 177, 255),
+	BlueActive:             s.RGB(45, 138, 224),
+	BlueFillQuaternary:     s.RGBA(0, 44, 233, 0.09),
+	BlueFillTertiary:       s.RGBA(0, 88, 246, 0.26),
+	BgBase:                 s.RGB(0, 0, 0),
+	BgBlur:                 s.RGBA(255, 255, 255, 0.04),
+	BgContainer:            s.RGB(13, 13, 13),
+	BgContainerDisabled:    s.RGBA(255, 255, 255, 0.06),
+	BgContainerSecondary:   s.RGB(6, 6, 6),
+	BgElevated:             s.RGB(26, 26, 26),
+	BgLayout:               s.RGB(0, 0, 0),
+	BgMask:                 s.RGBA(0, 0, 0, 0.44),
+	BgSolid:                s.RGBA(255, 255, 255, 0.95),
+	BgSolidActive:          s.RGBA(255, 255, 255, 0.9),
+	BgSolidHover:           s.RGB(255, 255, 255),
+	BgSpotlight:            s.RGB(45, 45, 45),
+	BgTextActive:           s.RGBA(255, 255, 255, 0.16),
+	BgTextHover:            s.RGBA(255, 255, 255, 0.1),
+	Border:                 s.RGB(32, 32, 32),
+	BorderBg:               s.RGB(13, 13, 13),
+	BorderDisabled:         s.RGB(66, 66, 66),
+	BorderSecondary:        s.RGB(26, 26, 26),
+	Error:                  s.RGB(233, 83, 80),
+	ErrorActive:            s.RGB(190, 55, 56),
+	ErrorAffix:             s.RGB(233, 83, 80),
+	ErrorBg:                s.RGB(52, 11, 12),
+	ErrorBgActive:          s.RGB(91, 37, 38),
+	ErrorBgFilledHover:     s.RGB(68, 30, 31),
+	ErrorBgHover:           s.RGB(75, 20, 26),
+	ErrorBorder:            s.RGB(138, 51, 52),
+	ErrorBorderHover:       s.RGB(170, 63, 62),
+	ErrorFill:              s.RGBA(250, 78, 90, 0.4),
+	ErrorFillQuaternary:    s.RGBA(250, 100, 90, 0.1),
+	ErrorFillSecondary:     s.RGBA(250, 67, 87, 0.3),
+	ErrorFillTertiary:      s.RGBA(248, 52, 57, 0.21),
+	ErrorHover:             s.RGB(255, 168, 160),
+	ErrorOutline:           s.RGBA(242, 1, 7, 0.17),
+	ErrorText:              s.RGB(233, 83, 80),
+	ErrorTextActive:        s.RGB(190, 55, 56),
+	ErrorTextHover:         s.RGB(255, 168, 160),
+	Fill:                   s.RGBA(255, 255, 255, 0.16),
+	FillAlter:              s.RGBA(255, 255, 255, 0.02),
+	FillContent:            s.RGBA(255, 255, 255, 0.1),
+	FillContentHover:       s.RGBA(255, 255, 255, 0.16),
+	FillQuaternary:         s.RGBA(255, 255, 255, 0.02),
+	FillSecondary:          s.RGBA(255, 255, 255, 0.1),
+	FillTertiary:           s.RGBA(255, 255, 255, 0.06),
+	Highlight:              s.RGB(233, 83, 80),
+	Icon:                   s.RGB(143, 143, 143),
+	IconHover:              s.RGB(230, 230, 230),
+	Info:                   s.RGB(76, 179, 255),
+	InfoActive:             s.RGB(0, 145, 235),
+	InfoBg:                 s.RGB(0, 26, 53),
+	InfoBgHover:            s.RGB(0, 41, 73),
+	InfoBorder:             s.RGB(0, 83, 137),
+	InfoBorderHover:        s.RGB(0, 103, 169),
+	InfoFill:               s.RGBA(0, 150, 255, 0.38),
+	InfoFillQuaternary:     s.RGBA(60, 150, 240, 0.1),
+	InfoFillSecondary:      s.RGBA(0, 141, 252, 0.29),
+	InfoFillTertiary:       s.RGBA(0, 124, 252, 0.21),
+	InfoHover:              s.RGB(156, 218, 255),
+	InfoText:               s.RGB(76, 179, 255),
+	InfoTextActive:         s.RGB(0, 145, 235),
+	InfoTextHover:          s.RGB(156, 218, 255),
+	Link:                   s.RGB(76, 179, 255),
+	LinkActive:             s.RGB(0, 145, 235),
+	LinkHover:              s.RGB(156, 218, 255),
+	Primary:                s.RGB(238, 238, 238),
+	PrimaryActive:          s.RGB(204, 204, 204),
+	PrimaryBg:              s.RGB(17, 17, 17),
+	PrimaryBgHover:         s.RGB(51, 51, 51),
+	PrimaryBorder:          s.RGB(102, 102, 102),
+	PrimaryBorderHover:     s.RGB(136, 136, 136),
+	PrimaryFill:            s.RGBA(255, 255, 255, 0.22),
+	PrimaryFillQuaternary:  s.RGBA(255, 255, 255, 0.02),
+	PrimaryFillSecondary:   s.RGBA(255, 255, 255, 0.16),
+	PrimaryFillTertiary:    s.RGBA(255, 255, 255, 0.08),
+	PrimaryHover:           s.RGB(255, 255, 255),
+	PrimaryText:            s.RGB(238, 238, 238),
+	PrimaryTextActive:      s.RGB(204, 204, 204),
+	PrimaryTextHover:       s.RGB(255, 255, 255),
+	Shadow:                 s.RGB(0, 0, 0),
+	Split:                  s.RGBA(230, 230, 230, 0.06),
+	Success:                s.RGB(128, 201, 51),
+	SuccessActive:          s.RGB(103, 167, 10),
+	SuccessBg:              s.RGB(6, 31, 0),
+	SuccessBgHover:         s.RGB(16, 46, 0),
+	SuccessBorder:          s.RGB(49, 90, 9),
+	SuccessBorderHover:     s.RGB(62, 111, 6),
+	SuccessFill:            s.RGBA(112, 252, 0, 0.25),
+	SuccessFillQuaternary:  s.RGBA(143, 229, 57, 0.07),
+	SuccessFillSecondary:   s.RGBA(84, 242, 0, 0.19),
+	SuccessFillTertiary:    s.RGBA(46, 238, 0, 0.13),
+	SuccessHover:           s.RGB(186, 228, 140),
+	SuccessText:            s.RGB(128, 201, 51),
+	SuccessTextActive:      s.RGB(103, 167, 10),
+	SuccessTextHover:       s.RGB(186, 228, 140),
+	Text:                   s.RGB(230, 230, 230),
+	TextBase:               s.RGB(255, 255, 255),
+	TextDescription:        s.RGB(143, 143, 143),
+	TextDisabled:           s.RGB(107, 107, 107),
+	TextHeading:            s.RGB(230, 230, 230),
+	TextLabel:              s.RGB(180, 180, 180),
+	TextLightSolid:         s.RGB(255, 255, 255),
+	TextPlaceholder:        s.RGB(107, 107, 107),
+	TextQuaternary:         s.RGB(107, 107, 107),
+	TextSecondary:          s.RGB(180, 180, 180),
+	TextTertiary:           s.RGB(143, 143, 143),
+	Warning:                s.RGB(255, 190, 69),
+	WarningActive:          s.RGB(227, 154, 0),
+	WarningAffix:           s.RGB(255, 190, 69),
+	WarningBg:              s.RGB(37, 23, 0),
+	WarningBgHover:         s.RGB(60, 34, 0),
+	WarningBorder:          s.RGB(114, 70, 0),
+	WarningBorderHover:     s.RGB(141, 87, 0),
+	WarningFill:            s.RGBA(253, 147, 0, 0.32),
+	WarningFillQuaternary:  s.RGBA(233, 144, 22, 0.09),
+	WarningFillSecondary:   s.RGBA(250, 142, 0, 0.24),
+	WarningFillTertiary:    s.RGBA(247, 153, 0, 0.15),
+	WarningHover:           s.RGB(255, 221, 156),
+	WarningOutline:         s.RGBA(38, 23, 0, 0.97),
+	WarningText:            s.RGB(255, 190, 69),
+	WarningTextActive:      s.RGB(227, 154, 0),
+	WarningTextHover:       s.RGB(255, 221, 156),
+	White:                  s.RGB(255, 255, 255),
+	Cyan:                   s.RGB(149, 243, 217),
+	CyanActive:             s.RGB(85, 188, 164),
+	CyanFillQuaternary:     s.RGBA(0, 250, 150, 0.02),
+	CyanFillTertiary:       s.RGBA(0, 243, 200, 0.14),
+	Geekblue:               s.RGB(0, 114, 245),
+	Geekblue8:              s.RGB(0, 108, 243),
+	Geekblue9:              s.RGB(0, 114, 245),
+	GeekblueActive:         s.RGB(0, 101, 237),
+	GeekblueFillQuaternary: s.RGBA(0, 18, 245, 0.11),
+	GeekblueFillTertiary:   s.RGBA(0, 43, 253, 0.3),
+	Gold:                   s.RGB(255, 178, 36),
+	GoldActive:             s.RGB(234, 161, 0),
+	GoldFillQuaternary:     s.RGBA(233, 100, 0, 0.03),
+	GoldFillTertiary:       s.RGBA(247, 159, 0, 0.17),
+	Gray:                   s.RGB(119, 119, 119),
+	Gray10:                 s.RGB(170, 170, 170),
+	Gray11:                 s.RGB(221, 221, 221),
+	Gray7:                  s.RGB(102, 102, 102),
+	Gray9:                  s.RGB(119, 119, 119),
+	GrayActive:             s.RGB(102, 102, 102),
+	GrayFillQuaternary:     s.RGBA(255, 255, 255, 0.02),
+	GrayFillTertiary:       s.RGBA(255, 255, 255, 0.06),
+	Green:                  s.RGB(98, 196, 115),
+	GreenActive:            s.RGB(27, 141, 77),
+	GreenFillQuaternary:    s.RGBA(0, 250, 150, 0.02),
+	GreenFillTertiary:      s.RGBA(0, 242, 150, 0.12),
+	Lime:                   s.RGB(196, 240, 66),
+	LimeActive:             s.RGB(143, 184, 27),
+	LimeFillQuaternary:     s.RGBA(100, 200, 0, 0.02),
+	LimeFillTertiary:       s.RGBA(154, 254, 0, 0.13),
+	Magenta:                s.RGB(227, 75, 169),
+	Magenta8:               s.RGB(206, 62, 145),
+	Magenta9:               s.RGB(227, 75, 169),
+	MagentaActive:          s.RGB(184, 49, 123),
+	MagentaFillQuaternary:  s.RGBA(229, 0, 29, 0.07),
+	MagentaFillTertiary:    s.RGBA(252, 0, 81, 0.21),
+	Orange:                 s.RGB(255, 153, 39),
+	Orange9:                s.RGB(255, 153, 39),
+	OrangeActive:           s.RGB(232, 139, 0),
+	OrangeFillQuaternary:   s.RGBA(233, 100, 0, 0.03),
+	OrangeFillTertiary:     s.RGBA(241, 147, 0, 0.17),
+	Purple:                 s.RGB(189, 84, 198),
+	Purple8:                s.RGB(171, 70, 178),
+	Purple9:                s.RGB(189, 84, 198),
+	PurpleActive:           s.RGB(154, 57, 158),
+	PurpleFillQuaternary:   s.RGBA(217, 0, 183, 0.06),
+	PurpleFillTertiary:     s.RGBA(242, 0, 221, 0.19),
+	Red:                    s.RGB(244, 65, 108),
+	RedActive:              s.RGB(228, 49, 101),
+	RedFillQuaternary:      s.RGBA(250, 0, 50, 0.06),
+	RedFillTertiary:        s.RGBA(255, 0, 95, 0.22),
+	Volcano:                s.RGB(236, 94, 65),
+	Volcano8:               s.RGB(212, 81, 50),
+	Volcano9:               s.RGB(236, 94, 65),
+	VolcanoActive:          s.RGB(188, 68, 36),
+	VolcanoFillQuaternary:  s.RGBA(240, 20, 0, 0.05),
+	VolcanoFillTertiary:    s.RGBA(247, 53, 0, 0.19),
+	Yellow:                 s.RGB(255, 239, 92),
+	Yellow9:                s.RGB(255, 239, 92),
+	YellowActive:           s.RGB(199, 180, 38),
+	YellowFillQuaternary:   s.RGBA(250, 200, 0, 0.02),
+	YellowFillTertiary:     s.RGBA(247, 193, 0, 0.15),
 	BorderRadius:           8,
 	BorderRadiusLG:         12,
 	BorderRadiusSM:         6,
@@ -758,7 +758,7 @@ var colorTokenNames = []string{
 	"White",
 }
 
-func (t *Tokens) Color(name string) (ui.Color, bool) {
+func (t *Tokens) Color(name string) (s.Color, bool) {
 	switch name {
 	case "Blue":
 		return t.Blue, true
@@ -1135,5 +1135,5 @@ func (t *Tokens) Color(name string) (ui.Color, bool) {
 	case "YellowFillTertiary":
 		return t.YellowFillTertiary, true
 	}
-	return ui.Color{}, false
+	return s.Color{}, false
 }

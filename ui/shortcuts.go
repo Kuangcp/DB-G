@@ -15,9 +15,10 @@ import (
 //     Ctrl+C 把编辑器的复制吃掉了）。
 //  2. 交给编辑器执行的动作（Cmd != NoCommand）这里不注册，由编辑器自己的
 //     keymap 处理（applyEditorBindings 已经把键位同步过去）。
-func (a *root) dispatchKeys(c *ui.Context) {
+func (a *root) dispatchKeys() {
+	c := ui.Current()
 	editorFocused := a.code != nil && a.code.state.Focused()
-	aiInputFocused := a.ai.Chat.open && a.ai.Chat.inputRef.Focused(c)
+	aiInputFocused := a.ai.Chat.open && a.ai.Chat.inputRef.Focused()
 	for _, act := range keyActions {
 		if act.Cmd != myeditor.NoCommand || !act.applies(editorFocused) {
 			continue
@@ -29,6 +30,7 @@ func (a *root) dispatchKeys(c *ui.Context) {
 			continue
 		}
 		for _, ch := range a.settings.Chords[act.ID] {
+			// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
 			if !c.Shortcut(ch.Mods, ch.Key) {
 				continue
 			}
@@ -37,7 +39,7 @@ func (a *root) dispatchKeys(c *ui.Context) {
 			if aiInputFocused && act.ID == "exec" && ch.Key == ui.KeyEnter && ch.Mods&ui.Ctrl != 0 {
 				a.sendAI()
 			} else {
-				a.runKeyAction(c, act.ID)
+				a.runKeyAction(act.ID)
 			}
 			break
 		}
@@ -58,7 +60,7 @@ func (a *root) keyActionEnabled(id string) bool {
 }
 
 // runKeyAction 执行一个窗口级动作。
-func (a *root) runKeyAction(c *ui.Context, id string) {
+func (a *root) runKeyAction(id string) {
 	if !a.keyActionEnabled(id) {
 		return
 	}
@@ -99,12 +101,12 @@ func (a *root) runKeyAction(c *ui.Context, id string) {
 			return
 		case "copyCell":
 			if t := a.activeViewerTab(); t != nil {
-				a.copyCurrentCell(c, a.gridRuntimeResult(t))
+				a.copyCurrentCell(a.gridRuntimeResult(t))
 			}
 			return
 		case "pasteCells":
 			if t := a.activeViewerTab(); t != nil {
-				a.pasteCells(c, a.gridRuntimeResult(t))
+				a.pasteCells(a.gridRuntimeResult(t))
 			}
 			return
 		case "nextConsole", "commandPalette", "cancelSelection":
@@ -137,13 +139,13 @@ func (a *root) runKeyAction(c *ui.Context, id string) {
 	case "aiRewrite":
 		a.openAIRewrite()
 	case "copyCell":
-		a.copyCurrentCell(c, a.currentRuntime().Result())
+		a.copyCurrentCell(a.currentRuntime().Result())
 	case "pasteCells":
 		if a.resultsHidden || a.edit.InlineOn || a.edit.CellOpen || a.cellView.Open ||
 			a.grid.filterOpen || a.edit.PreviewOpen || a.ai.Chat.open {
 			return
 		}
-		a.pasteCells(c, a.currentRuntime().Result())
+		a.pasteCells(a.currentRuntime().Result())
 	case "setNull":
 		if a.resultsHidden || a.edit.InlineOn || a.edit.CellOpen || a.cellView.Open ||
 			a.grid.filterOpen || a.edit.PreviewOpen || a.ai.Chat.open {

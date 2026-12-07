@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -199,7 +200,8 @@ func (a *root) confirmBundleImport(path, passphrase string) {
 }
 
 // bundlePassModal 输入 AES 口令；导出与导入共用同一个弹窗。
-func (a *root) bundlePassModal(c *ui.Context) {
+func (a *root) bundlePassModal() {
+	c := ui.Current()
 	if !a.modal.BundleOpen {
 		return
 	}
@@ -222,13 +224,17 @@ func (a *root) bundlePassModal(c *ui.Context) {
 		}
 		a.confirmBundleExport(pass)
 	}
-	m := ui.Modal(c, &a.modal.BundleOpen, func() {
-		ui.Text(c, title).Bold()
-		ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted)
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.modal.BundleOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	m := ui.Modal(&a.modal.BundleOpen, func() {
+		ui.Text(title).Style(s.FontWeight(s.Bold))
+		ui.Text(hint).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		// 标题与描述之后留白，再把口令框放回正常单行高度。
-		ui.Box(c).Height(t.Space(3))
-		ui.Box(c).Height(t.Space(8)).Children(func() {
-			passwordField(c, &a.modal.BundlePass, &a.modal.BundleShow, controlRadius(c), locales.BundlePassPlaceholder(), locales.BundlePassLabel()).
+		// TODO(mygo 1.0): .Height(t.Space(3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Height(t.Space(3)))
+		// TODO(mygo 1.0): .Height(t.Space(8)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Height(t.Space(8))).Children(func() {
+			passwordField(&a.modal.BundlePass, &a.modal.BundleShow, controlRadius(), locales.BundlePassPlaceholder(), locales.BundlePassLabel()).
 				AutoFocus().
 				OnTextKey(func(k ui.TextKey) bool {
 					if k.Key == ui.KeyEnter && k.Mods == 0 {
@@ -238,19 +244,22 @@ func (a *root) bundlePassModal(c *ui.Context) {
 					return false
 				})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.modal.BundleErr != "" {
-			ui.Text(c, a.modal.BundleErr).FontSize(11).TextColor(t.Danger).SingleLine()
+			ui.Text(a.modal.BundleErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true))
 		}
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+		ui.Spacer()
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.modal.BundleOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.modal.BundleOpen = false
-			}
-			if ui.PrimaryButton(c, action).Clicked() {
+			})
+			ui.PrimaryButton(action).OnClick(func() {
 				submit()
-			}
+			})
 		})
-	}).Width(560).Height(260)
+	}).Style(s.Width(560), s.Height(260))
+	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
 	if m.Dismissed() {
 		a.modal.BundlePass, a.modal.BundleShow, a.modal.BundleErr = "", false, ""
 	}
@@ -372,24 +381,24 @@ func dbeaverReportText(rep app.DBeaverReport) string {
 }
 
 // profilesSection 渲染设置窗口里的数据源导入/导出。
-func (a *root) profilesSection(c *ui.Context) {
-	cr := controlRadius(c)
-	ui.Text(c, locales.SettingsProfiles()).Bold()
-	ui.Row(c).Gap(6).Children(func() {
-		if ui.Button(c, locales.ProfileExportButton()).Radius(cr).Clicked() {
+func (a *root) profilesSection() {
+	cr := controlRadius()
+	ui.Text(locales.SettingsProfiles()).Style(s.FontWeight(s.Bold))
+	ui.Row().Style(s.Gap(6)).Children(func() {
+		ui.Button(locales.ProfileExportButton()).Style(s.Radius(cr)).OnClick(func() {
 			a.openBundleExport()
-		}
-		ui.Button(c, locales.ProfileImportMenu()).Radius(cr).Menu(func(menu *ui.Menu) {
-			if menu.Item(locales.ImportDBG()).Chosen() {
+		})
+		ui.Button(locales.ProfileImportMenu()).Style(s.Radius(cr)).Menu(func(menu *ui.Menu) {
+			menu.Item(locales.ImportDBG()).OnClick(func() {
 				a.startBundleImport()
-			}
-			if menu.Item(locales.ImportDataGrip()).Chosen() {
+			})
+			menu.Item(locales.ImportDataGrip()).OnClick(func() {
 				a.pickImportDataGrip()
-			}
-			if menu.Item(locales.ImportDBeaver()).Chosen() {
+			})
+			menu.Item(locales.ImportDBeaver()).OnClick(func() {
 				a.pickImportDBeaver()
-			}
+			})
 		})
 	})
-	a.settingsNoticeLine(c, "profiles")
+	a.settingsNoticeLine("profiles")
 }

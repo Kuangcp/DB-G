@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -19,9 +20,9 @@ import (
 
 type root struct {
 	code                  *codeEditor
-	stmtOKColor           ui.Color // 执行成功圆点（主题 Success）
-	stmtErrColor          ui.Color // 执行失败圆点（主题 Danger）
-	stmtRunColor          ui.Color // 执行中圆点（主题 Accent）
+	stmtOKColor           style.Color // 执行成功圆点（主题 Success）
+	stmtErrColor          style.Color // 执行失败圆点（主题 Danger）
+	stmtRunColor          style.Color // 执行中圆点（主题 Accent）
 	ai                    aiState
 	con                   *app.Console
 	win                   *mygo.Window
@@ -146,9 +147,9 @@ func newRoot(text string) *root {
 	a.code.state.OnDefinition = a.onEditorDefinition
 	// 右键菜单末尾追加「运行」；编辑器自带的编辑项由 mygo 放在前面。
 	a.code.state.ContextMenu = func(m *ui.Menu) {
-		if m.Item(locales.EditorRun()).Shortcut(ui.Ctrl, ui.KeyEnter).Chosen() {
+		m.Item(locales.EditorRun()).Shortcut(ui.Ctrl, ui.KeyEnter).OnClick(func() {
 			a.runSQL()
-		}
+		})
 	}
 	a.applyEditorBindings()
 	a.applyFontPrefs()
@@ -734,8 +735,8 @@ func (a *root) applyEditorLanguage() {
 }
 
 // View 是窗口内容入口。
-func (a *root) View(c *ui.Context) {
-	rootView(a)(c)
+func (a *root) View() {
+	rootView(a)()
 }
 
 // recoverPanic 是 UI 线程兜底：panic 只记日志并显示在顶栏，不让应用退出。
@@ -771,107 +772,112 @@ func (a *root) safeUpdateFunc(update func(func()), fn func()) {
 	})
 }
 
-func rootView(a *root) func(c *ui.Context) {
-	return func(c *ui.Context) {
+func rootView(a *root) func() {
+	return func() {
 		if !app.DebugEnabled() {
-			a.guardView(func() { a.view(c) })
+			a.guardView(func() { a.view() })
 			return
 		}
 		start := time.Now()
-		a.guardView(func() { a.view(c) })
+		a.guardView(func() { a.view() })
 		a.recordFrameBuild(time.Since(start))
 	}
 }
 
 // frameStart 是一帧开始时的状态迁移阶段：主题、编辑器缓冲、外部文件轮询，
 // 以及上一帧排队的延迟动作。渲染分支此后只读，不再消费 pending* 字段。
-func (a *root) frameStart(c *ui.Context) {
-	a.applyTheme(c)
-	a.flushToasts(c)
+func (a *root) frameStart() {
+	a.applyTheme()
+	a.flushToasts()
 	a.maybeOpenSettings()
 	a.syncActiveBuffer()
 	a.applyEditorLanguage()
 	a.pollExternalFiles(false)
 	a.drainDeferred()
 	a.applyPaletteJump()
-	a.dispatchKeys(c)
+	a.dispatchKeys()
 }
 
 // view 是一帧的真正构建（由 guardView 包裹）。
-func (a *root) view(c *ui.Context) {
+func (a *root) view() {
 	defer func() { a.pointerDouble = false }()
-	a.frameStart(c)
-	a.drawOverlays(c)
-	a.drawShell(c)
+	a.frameStart()
+	a.drawOverlays()
+	a.drawShell()
 	// 最后画：浮窗提示盖在内容与弹窗之上。
-	a.toastViewport(c)
+	a.toastViewport()
 }
 
 // drawOverlays 画弹窗层：连接/单元格/设置等模态框与 REPL。
-func (a *root) drawOverlays(c *ui.Context) {
-	a.modals.draw(c)
-	a.replModal(c)
+func (a *root) drawOverlays() {
+	a.modals.draw()
+	a.replModal()
 }
 
 // drawShell 画窗口外壳：侧栏与主区域；隐藏侧栏时主区域独占。
-func (a *root) drawShell(c *ui.Context) {
-	ui.Box(c).Fill().ObserveInput(a.observeInputMods).Children(func() {
+func (a *root) drawShell() {
+	ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).ObserveInput(a.observeInputMods).Children(func() {
 		if a.sidebarHidden {
-			a.mainPane(c)
+			a.mainPane()
 			return
 		}
-		ui.Split(c, &a.sidebarWidth, func() {
-			a.sidebar(c)
+		// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep a.sidebarWidth in a *ui.Signal and pass it
+		ui.Split(&a.sidebarWidth, func() {
+			a.sidebar()
 		}, func() {
-			a.mainPane(c)
-		}).Fill()
+			a.mainPane()
+		}).Style(style.Width(style.Fill), style.Height(style.Fill))
 	})
 }
 
 // mainPane 画侧栏右侧的主区域；AI 面板打开时与它左右分屏。
-func (a *root) mainPane(c *ui.Context) {
+func (a *root) mainPane() {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.ai.Chat.open {
 		if a.ai.Chat.split <= 0 || a.ai.Chat.split >= 100 {
 			a.ai.Chat.split = 68
 		}
-		ui.SplitPercent(c, &a.ai.Chat.split, func() {
-			a.consoleShell(c)
+		// TODO(mygo 1.0): ui.SplitPercent takes a signal in 1.0, not a pointer: keep a.ai.Chat.split in a *ui.Signal and pass it
+		// TODO(mygo 1.0): SplitReset is a split's .Reset in 1.0, called before Style
+		ui.SplitPercent(&a.ai.Chat.split, func() {
+			a.consoleShell()
 		}, func() {
-			a.aiPanel(c)
-		}).Fill().SplitReset(68)
+			a.aiPanel()
+		}).Style(style.Width(style.Fill), style.Height(style.Fill)).SplitReset(68)
 		return
 	}
-	a.consoleShell(c)
+	a.consoleShell()
 }
 
 // consoleShell 画标题栏、标签行/标签面板与编辑器结果区。
-func (a *root) consoleShell(c *ui.Context) {
-	ui.Column(c).Fill().Children(func() {
+func (a *root) consoleShell() {
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		// 标题栏（命令面板入口）；标签位置决定后面怎么排。
-		a.topBar(c)
+		a.topBar()
 		if a.tabPosition() == app.TabPositionTop {
-			a.tabsRow(c)
-			a.connBar(c)
-			a.consoleContent(c)
+			a.tabsRow()
+			a.connBar()
+			a.consoleContent()
 			return
 		}
-		a.tabPanelLayout(c)
+		a.tabPanelLayout()
 	})
 }
 
 // tabPanelLayout 画标签在左/右时的面板与内容分屏。
-func (a *root) tabPanelLayout(c *ui.Context) {
+func (a *root) tabPanelLayout() {
 	left := a.tabPosition() == app.TabPositionLeft
-	panel := func() { a.tabsPanel(c, left) }
+	panel := func() { a.tabsPanel(left) }
 	content := func() {
-		ui.Column(c).Direction(ui.LeftToRight).Grow(1).FillHeight().Children(func() {
-			a.connBar(c)
-			a.consoleContent(c)
+		ui.Column().Direction(ui.LeftToRight).Style(style.Grow(1), style.Height(style.Fill)).Children(func() {
+			a.connBar()
+			a.consoleContent()
 		})
 	}
 	// 折叠时是固定宽度的图标条，不需要分隔线。
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.tabPanelCollapsed() {
-		ui.Row(c).Grow(1).FillWidth().Children(func() {
+		ui.Row().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
 			if left {
 				panel()
 			}
@@ -883,7 +889,7 @@ func (a *root) tabPanelLayout(c *ui.Context) {
 		return
 	}
 	a.clampTabPanelWidth()
-	buildSplit := func() { a.tabPanelSplit(c, panel, content) }
+	buildSplit := func() { a.tabPanelSplit(panel, content) }
 	if left {
 		buildSplit()
 		return
@@ -892,94 +898,105 @@ func (a *root) tabPanelLayout(c *ui.Context) {
 	// 右边；分隔线与拖动方向自然镜像，鼠标左移分隔线也左移。
 	// 必须先给容器 Direction 再建 Split，否则分隔线自身还是从左到右，
 	// 拖动方向会和布局相反。两个 pane 内部再强制回从左到右。
-	box := ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth()
+	box := ui.Column().Direction(ui.RightToLeft).Style(style.Grow(1), style.Width(style.Fill))
 	box.Children(buildSplit)
 }
 
 // tabPanelSplit 画可拖动的标签面板分隔线，并在松手时记住宽度。
-func (a *root) tabPanelSplit(c *ui.Context, panel, content func()) {
-	split := ui.Split(c, &a.settings.ConsolePrefs.TabPanelWidth, panel, content)
+func (a *root) tabPanelSplit(panel, content func()) {
+	c := ui.Current()
+	// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep a.settings.ConsolePrefs.TabPanelWidth in a *ui.Signal and pass it
+	split := ui.Split(&a.settings.ConsolePrefs.TabPanelWidth, panel, content)
+	// TODO(mygo 1.0): .Fill is an attribute now: put s.Width(s.Fill), s.Height(s.Fill) in the element's Style, given a signal or a function of the state
 	split.Fill()
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	if split.Changed() {
 		a.rememberTabPanelWidth(c.Now())
 	}
-	a.tickTabPanelWidth(c)
+	a.tickTabPanelWidth()
 }
 
 // consoleContent 是数据源栏下面的编辑器/结果区（含状态栏）。
-func (a *root) consoleContent(c *ui.Context) {
-	ui.Column(c).Grow(1).FillWidth().Padding(8).Gap(6).Children(func() {
+func (a *root) consoleContent() {
+	ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Padding(8), style.Gap(6)).Children(func() {
 		if a.activeMonitorTab() != nil {
-			a.monitorPane(c)
+			a.monitorPane()
 			return
 		}
 		if t := a.activeDBTab(); t != nil {
-			a.dbTabPane(c, t)
+			a.dbTabPane(t)
 			return
 		}
 		if a.viewerActive() {
-			a.viewerPane(c)
-			a.resultFooter(c)
+			a.viewerPane()
+			a.resultFooter()
 			return
 		}
-		a.consoleWorkArea(c)
+		a.consoleWorkArea()
 		// 状态栏贴在主窗口底部：结果区隐藏、执行计划或结果很高时都不会被挤掉。
-		a.resultFooter(c)
+		a.resultFooter()
 		if a.resultsHidden {
-			a.resultRestoreButton(c)
+			a.resultRestoreButton()
 		}
 	})
 }
 
 // consoleWorkArea 画编辑器/结果分屏；命令式控制台可再挂命令历史面板。
-func (a *root) consoleWorkArea(c *ui.Context) {
-	work := func() { a.editorResultsArea(c) }
+func (a *root) consoleWorkArea() {
+	work := func() { a.editorResultsArea() }
 	prefs := &a.settings.ConsolePrefs
 	if a.commandConsole() && prefs.CmdHistoryOpen {
-		a.commandHistorySplit(c, prefs, work)
+		a.commandHistorySplit(prefs, work)
 		return
 	}
 	work()
 }
 
 // editorResultsArea 画编辑器与结果区的上下分屏（或隐藏/最大化）。
-func (a *root) editorResultsArea(c *ui.Context) {
+func (a *root) editorResultsArea() {
 	editor := func() {
-		a.externalBanner(c)
-		a.code.ViewWithDots(c).Label(locales.TopEditor())
+		a.externalBanner()
+		a.code.ViewWithDots().Label(locales.TopEditor())
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.resultsHidden {
-		ui.Column(c).Grow(1).Children(editor)
+		ui.Column().Style(style.Grow(1)).Children(editor)
 		return
 	}
 	if a.resultsMaximized {
-		a.resultPane(c)
+		a.resultPane()
 		return
 	}
 	// 编辑器 / 结果 分屏：按窗口高度取比例。
-	ui.SplitVerticalPercent(c, &a.editorPercent, editor, func() {
-		a.resultPane(c)
-	}).Grow(1).SplitReset(65)
+	// TODO(mygo 1.0): ui.SplitVerticalPercent takes a signal in 1.0, not a pointer: keep a.editorPercent in a *ui.Signal and pass it
+	// TODO(mygo 1.0): SplitReset is a split's .Reset in 1.0, called before Style
+	ui.SplitVerticalPercent(&a.editorPercent, editor, func() {
+		a.resultPane()
+	}).Style(style.Grow(1)).SplitReset(65)
 }
 
 // commandHistorySplit 在命令式控制台右侧挂命令历史面板。
-func (a *root) commandHistorySplit(c *ui.Context, prefs *app.ConsolePrefs, work func()) {
+func (a *root) commandHistorySplit(prefs *app.ConsolePrefs, work func()) {
+	c := ui.Current()
 	prefs.CmdHistoryWidth = max(app.MinCmdHistoryWidth, min(app.MaxCmdHistoryWidth, prefs.CmdHistoryWidth))
 	// 面板在右侧：整个 Split 在「从右到左」容器里出生，第一块（历史）
 	// 落到右边，分隔线与拖动方向自然镜像。
-	box := ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth()
+	box := ui.Column().Direction(ui.RightToLeft).Style(style.Grow(1), style.Width(style.Fill))
 	box.Children(func() {
-		split := ui.Split(c, &prefs.CmdHistoryWidth, func() {
-			a.commandHistoryPanel(c)
+		// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep prefs.CmdHistoryWidth in a *ui.Signal and pass it
+		split := ui.Split(&prefs.CmdHistoryWidth, func() {
+			a.commandHistoryPanel()
 		}, func() {
-			ui.Column(c).Direction(ui.LeftToRight).Grow(1).FillHeight().Children(work)
+			ui.Column().Direction(ui.LeftToRight).Style(style.Grow(1), style.Height(style.Fill)).Children(work)
 		})
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if split.Changed() {
 			a.rememberCmdHistoryWidth(c.Now())
 		}
+		// TODO(mygo 1.0): .Fill is an attribute now: put s.Width(s.Fill), s.Height(s.Fill) in the element's Style, given a signal or a function of the state
 		split.Fill()
 	})
-	a.tickCmdHistoryWidth(c)
+	a.tickCmdHistoryWidth()
 }
 
 // observeInputMods 记录指针按下/抬起时的修饰键和双击状态，供结果表格

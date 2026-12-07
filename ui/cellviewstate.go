@@ -2,6 +2,7 @@ package ui
 
 import "github.com/egoist/mygo/ui"
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // cellViewState 是单元格查看/编辑弹窗与 JSON 树的状态。
 type cellViewState struct {
 	Open          bool

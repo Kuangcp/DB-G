@@ -10,8 +10,8 @@ import (
 func TestModalRegistryDrawsInOrder(t *testing.T) {
 	var reg modalRegistry
 	var got []int
-	reg.add(func(*ui.Context) { got = append(got, 1) })
-	reg.add(func(*ui.Context) { got = append(got, 2) })
+	reg.add(func() { got = append(got, 1) })
+	reg.add(func() { got = append(got, 2) })
 	reg.add(nil)
 	reg.draw(nil)
 	if want := []int{1, 2}; !slices.Equal(got, want) {
@@ -23,7 +23,7 @@ func TestModalRegistryDrawsInOrder(t *testing.T) {
 func TestViewDrawsRegisteredModals(t *testing.T) {
 	a := newConsoleRoot(t)
 	calls := 0
-	a.modals.add(func(*ui.Context) { calls++ })
+	a.modals.add(func() { calls++ })
 	tt := ui.NewTester(rootView(a), 1200, 800)
 	tt.Frame()
 	first := calls

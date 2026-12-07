@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -232,68 +233,77 @@ func (a *root) applyAIRewrite(appendMode bool) {
 }
 
 // aiRewriteModal 是 Ctrl+K 打开的改写浮窗。
-func (a *root) aiRewriteModal(c *ui.Context) {
+func (a *root) aiRewriteModal() {
 	st := &a.ai.Rewrite
 	if !st.open {
 		return
 	}
-	t := c.Theme()
-	m := ui.Modal(c, &st.open, func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.AiRewriteTitle()).Bold()
-			ui.Spacer(c)
-			ui.Text(c, locales.AiRewriteHint()).FontSize(11).TextColor(t.TextMuted)
+
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep st.open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	m := ui.Modal(&st.open, func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text(locales.AiRewriteTitle()).Style(style.FontWeight(style.Bold))
+			ui.Spacer()
+			ui.Text(locales.AiRewriteHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
-		ui.Text(c, locales.AiRewriteSendHint()).FontSize(11).TextColor(t.TextMuted)
-		ui.TextArea(c, &st.instruction).
+		ui.Text(locales.AiRewriteSendHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.instruction in a *ui.Signal and pass it
+		ui.TextArea(&st.instruction).
 			Lines(2, 4).
 			Placeholder(locales.AiRewritePlaceholder()).
-			Label(locales.AiRewriteInstruction()).
-			AutoFocus().
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEnter && k.Mods == ui.Ctrl {
 					a.startAIRewrite()
 					return true
 				}
 				return false
-			})
-		ui.Text(c, locales.AiOriginal()).FontSize(11).TextColor(t.TextMuted)
-		ui.TextArea(c, &st.target).ReadOnly(true).Lines(4, 8).FillWidth()
+			}).Label(locales.AiRewriteInstruction()).
+			AutoFocus()
+
+		ui.Text(locales.AiOriginal()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.target in a *ui.Signal and pass it
+		ui.TextArea(&st.target).Lines(4, 8).ReadOnly(true).Style(style.Width(style.Fill))
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case st.loading:
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, locales.AiGenerating())
-				ui.Spacer(c)
-				if ui.Button(c, locales.AiStop()).Clicked() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.AiGenerating())
+				ui.Spacer()
+				ui.Button(locales.AiStop()).OnClick(func() {
 					a.stopAIRewrite()
-				}
+				})
 			})
 		case st.err != "":
-			ui.Text(c, st.err).TextColor(t.Danger).FontSize(12).SingleLine().Tooltip(st.err)
+			ui.Text(st.err).Style(style.TextColor(style.Palette.Danger), style.FontSize(12), style.SingleLine(true)).Tooltip(st.err)
 		}
 		if !st.lint.Empty() {
-			showAILintButton(a, c, st.lint)
+			showAILintButton(a, st.lint)
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.diff != nil {
-			ui.Text(c, locales.AiDiff()).FontSize(11).TextColor(t.TextMuted)
-			myeditor.DiffView(c, st.diff).Grow(1).FillWidth()
+			ui.Text(locales.AiDiff()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+			myeditor.DiffView(st.diff).Grow(1).FillWidth()
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes st.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.stopAIRewrite()
 				st.open = false
-			}
+			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.result != "" && !st.loading {
-				if ui.Button(c, locales.AiAppendAfter()).Clicked() {
+				ui.Button(locales.AiAppendAfter()).OnClick(func() {
 					a.applyAIRewrite(true)
-				}
-				if ui.PrimaryButton(c, locales.AiReplaceSelection()).Clicked() {
+				})
+				ui.PrimaryButton(locales.AiReplaceSelection()).OnClick(func() {
 					a.applyAIRewrite(false)
-				}
+				})
 			}
 		})
-	}).Width(920).Height(640)
+	}).Style(style.Width(920), style.Height(640))
+	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
 	if m.Dismissed() {
 		a.stopAIRewrite()
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -118,13 +119,13 @@ func (a *root) keyspaceFor(connID, schema string) *keyspaceState {
 
 // keyspaceBody 是键空间主体（固定头 + 可滚动树）；测试与单标签渲染直接调用。
 // DB 页签里头部固定、只让树滚动，所以拆成 keyspaceHeader/keyspaceTree。
-func (a *root) keyspaceBody(c *ui.Context, p app.ConnProfile, schema string, depth int) {
-	a.keyspaceHeader(c, p, schema, depth)
-	a.keyspaceTree(c, p, schema, depth)
+func (a *root) keyspaceBody(p app.ConnProfile, schema string, depth int) {
+	a.keyspaceHeader(p, schema, depth)
+	a.keyspaceTree(p, schema, depth)
 }
 
 // keyspaceHeader 渲染 MATCH 过滤、键数/加载状态与错误行；固定在滚动区外。
-func (a *root) keyspaceHeader(c *ui.Context, p app.ConnProfile, schema string, depth int) {
+func (a *root) keyspaceHeader(p app.ConnProfile, schema string, depth int) {
 	if a.sessionFor(p.ID) == nil {
 		return
 	}
@@ -136,64 +137,66 @@ func (a *root) keyspaceHeader(c *ui.Context, p app.ConnProfile, schema string, d
 		a.loadKeyCount(p, schema)
 	}
 
-	t := c.Theme()
-	ui.Row(c).Gap(4).AlignItems(ui.Center).PaddingStart(float32(4 + depth*folderIndent)).Children(func() {
-		in := ui.TextInput(c, &st.match).Placeholder(locales.KeyspacePattern()).Radius(controlRadius(c)).Fill()
-		if in.Submitted() {
+	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.PaddingStart(float32(4+depth*folderIndent))).Children(func() {
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.match in a *ui.Signal and pass it
+		in := ui.TextInput(&st.match).Placeholder(locales.KeyspacePattern()).Style(style.Radius(controlRadius()), style.Width(style.Fill), style.Height(style.Fill))
+		in.OnSubmit(func() {
 			a.reloadKeyspace(p, schema)
-		}
-		if iconButtonPlain(c, iconRefresh, locales.KeyspaceRefresh(), t.TextMuted).Clicked() {
+		})
+		iconButtonPlain(iconRefresh, locales.KeyspaceRefresh(), style.Palette.TextMuted).OnClick(func() {
 			a.reloadKeyspace(p, schema)
-		}
+		})
 	})
 	if st.countKnown {
-		treeInfoRow(c, locales.KeyspaceApprox(int(st.count)), depth, t.TextMuted)
+		treeInfoRow(locales.KeyspaceApprox(int(st.count)), depth, style.Palette.TextMuted)
 	} else if st.countErr != "" {
-		treeInfoRow(c, st.countErr, depth, t.TextMuted)
+		treeInfoRow(st.countErr, depth, style.Palette.TextMuted)
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if st.loading {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).PaddingStart(float32(4 + depth*folderIndent)).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, locales.TreeLoadingMeta()).FontSize(11.5).TextColor(t.TextMuted)
+		ui.Row().Style(style.Gap(6), style.Align(style.Center), style.PaddingStart(float32(4+depth*folderIndent))).Children(func() {
+			ui.Spinner()
+			ui.Text(locales.TreeLoadingMeta()).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
 		})
 	}
 	if st.err != "" {
-		treeInfoRow(c, st.err, depth, t.Danger)
+		treeInfoRow(st.err, depth, style.Palette.Danger)
 	}
 }
 
 // keyspaceTree 渲染空态、虚拟文件夹、键列表与加载更多；随左栏滚动。
-func (a *root) keyspaceTree(c *ui.Context, p app.ConnProfile, schema string, depth int) {
+func (a *root) keyspaceTree(p app.ConnProfile, schema string, depth int) {
 	st := a.keyspaceFor(p.ID, schema)
-	t := c.Theme()
+
 	if st.loaded && len(st.keys) == 0 && st.done && st.err == "" {
-		treeInfoRow(c, locales.KeyspaceEmpty(), depth, t.TextMuted)
+		treeInfoRow(locales.KeyspaceEmpty(), depth, style.Palette.TextMuted)
 	}
-	a.keyNodeRows(c, p, schema, st.root, depth, st.applied)
+	a.keyNodeRows(p, schema, st.root, depth, st.applied)
 	if len(st.keys) > keyspaceMaxKeys {
-		treeInfoRow(c, locales.KeyspaceTooMany(), depth, t.Warning)
+		treeInfoRow(locales.KeyspaceTooMany(), depth, style.Palette.Warning)
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if st.loaded && !st.done && !st.loading {
-		row := treeRowBase(c, locales.KeyspaceLoadMore()).PaddingStart(float32(4 + depth*folderIndent))
+		row := treeRowBase(locales.KeyspaceLoadMore()).Style(style.PaddingStart(float32(4 + depth*folderIndent)))
 		row.Children(func() {
-			ui.Text(c, locales.KeyspaceLoadMore()).SingleLine()
-			ui.Spacer(c)
-			ui.Text(c, strconv.Itoa(len(st.keys))).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(locales.KeyspaceLoadMore()).Style(style.SingleLine(true))
+			ui.Spacer()
+			ui.Text(strconv.Itoa(len(st.keys))).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
-		if row.Clicked() {
+		row.OnClick(func() {
 			a.loadKeyspace(p, schema, false)
-		}
+		})
 	}
 }
 
-func (a *root) keyNodeRows(c *ui.Context, p app.ConnProfile, schema string, n *keyNode, depth int, match string) {
-	t := c.Theme()
+func (a *root) keyNodeRows(p app.ConnProfile, schema string, n *keyNode, depth int, match string) {
 	names := make([]string, 0, len(n.folders))
 	for name := range n.folders {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, name := range names {
 		child := n.folders[name]
 		if a.searchFiltersObjects(p) && !a.keyNodeMatches(child) {
@@ -208,12 +211,12 @@ func (a *root) keyNodeRows(c *ui.Context, p app.ConnProfile, schema string, n *k
 		if *open {
 			icon = iconFolderOpen
 		}
-		row := treeGroupRow(c, name+"/", open, depth, icon, t.TextMuted, func() {
-			ui.Text(c, strconv.Itoa(child.count)).FontSize(11).TextColor(t.TextMuted)
+		row := treeGroupRow(name+"/", open, depth, icon, style.Palette.TextMuted, func() {
+			ui.Text(strconv.Itoa(child.count)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
 		_ = row
 		if *open {
-			a.keyNodeRows(c, p, schema, child, depth+1, match)
+			a.keyNodeRows(p, schema, child, depth+1, match)
 		}
 	}
 	keys := append([]engine.KeyInfo(nil), n.keys...)
@@ -222,7 +225,7 @@ func (a *root) keyNodeRows(c *ui.Context, p app.ConnProfile, schema string, n *k
 		if a.searchFiltersObjects(p) && !a.objMatch(k.Key) {
 			continue
 		}
-		a.keyRow(c, p, schema, k, depth)
+		a.keyRow(p, schema, k, depth)
 	}
 }
 
@@ -288,33 +291,34 @@ func globMatch(pattern, s string) bool {
 	return strings.HasSuffix(s, parts[len(parts)-1])
 }
 
-func (a *root) keyRow(c *ui.Context, p app.ConnProfile, schema string, k engine.KeyInfo, depth int) {
-	t := c.Theme()
+func (a *root) keyRow(p app.ConnProfile, schema string, k engine.KeyInfo, depth int) {
+	c := ui.Current()
 	selKey := "key|" + p.ID + "|" + schema + "|" + k.Key
-	row := treeRowBase(c, k.Key).PaddingStart(float32(4 + depth*folderIndent))
+	row := treeRowBase(k.Key).Style(style.PaddingStart(float32(4 + depth*folderIndent)))
 	active := a.tree.Selected == selKey
 	if cur := a.activeKeyTab(); cur != nil && cur.connID == p.ID && cur.db == schema && cur.key == k.Key {
 		active = true
 	}
 	if active {
-		row.Background(t.Accent.Alpha(0.12))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Background(style.Palette.Accent.Alpha(0.12))
 	}
 	row.Children(func() {
-		ui.Icon(c, iconHash).FontSize(14).TextColor(t.TextMuted)
-		ui.Text(c, escapeControlChars(k.Key)).SingleLine()
-		ui.Spacer(c)
-		ui.Text(c, keyTypeLabel(k.Type)).FontSize(10.5).TextColor(t.TextMuted)
+		ui.Icon(iconHash).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
+		ui.Text(escapeControlChars(k.Key)).Style(style.SingleLine(true))
+		ui.Spacer()
+		ui.Text(keyTypeLabel(k.Type)).Style(style.FontSize(10.5), style.TextColor(style.Palette.TextMuted))
 		if k.TTL > 0 {
-			ui.Text(c, formatDuration(k.TTL)).FontSize(10.5).TextColor(t.Warning)
+			ui.Text(formatDuration(k.TTL)).Style(style.FontSize(10.5), style.TextColor(style.Palette.Warning))
 		}
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		a.openKeyTab(p, schema, k.Key)
-	}
+	})
 	row.ContextMenu(func(m *ui.Menu) {
-		if m.Item(locales.KeyCopy()).Chosen() {
+		m.Item(locales.KeyCopy()).OnClick(func() {
 			c.WriteClipboard(k.Key)
-		}
+		})
 	})
 }
 

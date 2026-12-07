@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -32,13 +33,13 @@ func (a *root) openPalette() {
 }
 
 // palette 渲染命令面板：搜索框 + 操作 / 控制台 / 控制台内 SQL 三段结果。
-func (a *root) palette(c *ui.Context) {
+func (a *root) palette() {
 	if !a.modal.PaletteOpen {
 		return
 	}
-	t := c.Theme()
+
 	q := strings.ToLower(strings.TrimSpace(a.modal.PaletteQuery))
-	actions := a.paletteActions(c)
+	actions := a.paletteActions()
 	if q != "" {
 		actions = filterPalette(actions, q)
 	}
@@ -55,19 +56,24 @@ func (a *root) palette(c *ui.Context) {
 			break
 		}
 	}
-	ui.Modal(c, &a.modal.PaletteOpen, func() {
-		in := ui.TextInput(c, &a.modal.PaletteQuery).
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.modal.PaletteOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.modal.PaletteOpen, func() {
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.modal.PaletteQuery in a *ui.Signal and pass it
+		in := ui.TextInput(&a.modal.PaletteQuery).
 			Placeholder(locales.PaletteSearchPlaceholder()).
 			Label(locales.PaletteOpen()).AutoFocus()
-		ui.Scroll(c).Grow(1).Children(func() {
+		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(actions) == 0 && len(consoles) == 0 && len(sql) == 0 {
-				ui.Text(c, locales.PaletteEmpty()).TextColor(t.TextMuted).FontSize(12)
+				ui.Text(locales.PaletteEmpty()).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(12))
 				return
 			}
-			a.paletteSection(c, locales.PaletteSectionActions(), actions)
-			a.paletteSection(c, locales.PaletteSectionConsoles(), consoles)
-			a.paletteSection(c, locales.PaletteSectionSQL(), sql)
+			a.paletteSection(locales.PaletteSectionActions(), actions)
+			a.paletteSection(locales.PaletteSectionConsoles(), consoles)
+			a.paletteSection(locales.PaletteSectionSQL(), sql)
 		})
+		// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 		if in.Submitted() && first != nil {
 			item := *first
 			a.modal.PaletteOpen = false
@@ -75,40 +81,46 @@ func (a *root) palette(c *ui.Context) {
 				item.run()
 			}
 		}
-	}).Width(paletteWidth).Height(paletteHeight)
+	}).Style(s.Width(paletteWidth), s.Height(paletteHeight))
 }
 
 // paletteSection 渲染一段标题与它的行。
-func (a *root) paletteSection(c *ui.Context, title string, items []paletteItem) {
+func (a *root) paletteSection(title string, items []paletteItem) {
+	c := ui.Current()
 	if len(items) == 0 {
 		return
 	}
 	t := c.Theme()
-	ui.Text(c, title).FontSize(11).Bold().TextColor(t.TextMuted).Padding(t.Space(1), t.Space(2))
+	// TODO(mygo 1.0): .Padding(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text(title).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Padding(t.Space(1), t.Space(2)))
 	for _, item := range items {
 		item := item
-		row := ui.ButtonBase(c).Label(item.label).Justify(ui.Start).Gap(8).
-			Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1))
+		// TODO(mygo 1.0): .Padding(t.Space(1.25)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		row := ui.ButtonBase().Label(item.label).Style(s.Justify(s.Start), s.Gap(8), s.Padding(t.Space(1.25), t.Space(2)), s.Radius(t.Space(1)))
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if row.Hovered() {
-			row.Background(t.SurfaceHover)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			row.Background(s.Palette.SurfaceHover)
 		}
 		row.Children(func() {
-			ui.Text(c, item.label).FontSize(12.5).SingleLine()
+			ui.Text(item.label).Style(s.FontSize(12.5), s.SingleLine(true))
 			if item.hint != "" {
-				ui.Text(c, item.hint).FontSize(11).TextColor(t.TextMuted).SingleLine().Grow(1)
+				ui.Text(item.hint).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1))
 			}
 		})
-		if row.Clicked() {
+		// TODO(mygo 1.0): this handler changes a.modal.PaletteOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		row.OnClick(func() {
 			a.modal.PaletteOpen = false
 			if item.run != nil {
 				item.run()
 			}
-		}
+		})
 	}
 }
 
 // paletteActions 是可搜索的操作：窗口级快捷键动作 + 常用入口。
-func (a *root) paletteActions(c *ui.Context) []paletteItem {
+func (a *root) paletteActions() []paletteItem {
 	var items []paletteItem
 	for _, act := range keyActions {
 		if act.ID == "commandPalette" || act.Cmd != myeditor.NoCommand {
@@ -118,7 +130,7 @@ func (a *root) paletteActions(c *ui.Context) []paletteItem {
 		items = append(items, paletteItem{
 			label: act.Label(),
 			hint:  formatChords(a.settings.Chords[id]),
-			run:   func() { a.runKeyAction(c, id) },
+			run:   func() { a.runKeyAction(id) },
 		})
 	}
 	sidebarLabel := locales.SidebarHide()

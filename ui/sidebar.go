@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -15,66 +16,76 @@ import (
 	"db-g/locales"
 )
 
-func (a *root) sidebar(c *ui.Context) {
+func (a *root) sidebar() {
+	c := ui.Current()
 	if a.tree.Selecting {
 		a.pruneSelection()
 	}
-	ui.Column(c).Fill().Gap(6).Children(func() {
-		ui.Toolbar(c, func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
+		ui.Toolbar(func() {
 			if a.tree.Selecting {
-				a.selectionToolbar(c)
+				a.selectionToolbar()
 				return
 			}
-			if iconButton(c, iconPlug, locales.SidebarNewConn(), ui.Transparent).Clicked() {
+			iconButton(iconPlug, locales.SidebarNewConn(), s.Transparent).OnClick(func() {
 				a.openNewConnForm("")
-			}
-			if iconButton(c, iconFolderPlus, locales.SidebarNewFolder(), ui.Transparent).Clicked() {
+			})
+			iconButton(iconFolderPlus, locales.SidebarNewFolder(), s.Transparent).OnClick(func() {
 				a.openFolderModal("new", "", "")
-			}
-			if iconButton(c, iconRefresh, locales.SidebarReloadTree(), ui.Transparent).Clicked() {
+			})
+			iconButton(iconRefresh, locales.SidebarReloadTree(), s.Transparent).OnClick(func() {
 				a.reloadTree()
-			}
-			ui.Spacer(c)
+			})
+			ui.Spacer()
 			if a.store != nil && len(a.store.List()) > 0 {
-				if iconButtonPlain(c, iconListChecks, locales.SidebarBatchSelect(), ui.Transparent).Clicked() {
+				iconButtonPlain(iconListChecks, locales.SidebarBatchSelect(), s.Transparent).OnClick(func() {
 					a.enterSelectionMode()
-				}
+				})
 			}
-			if iconButtonPlain(c, iconSidebar, locales.SidebarHide(), ui.Transparent).Clicked() {
+			// TODO(mygo 1.0): this handler changes a.sidebarHidden, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			iconButtonPlain(iconSidebar, locales.SidebarHide(), s.Transparent).OnClick(func() {
 				a.sidebarHidden = true
-			}
-		}).Padding(0, 4).Label(locales.SidebarDatasourceActions()).DragWindow()
+			})
+		}).Style(s.Padding(0, 4)).Label(locales.SidebarDatasourceActions()).DragWindow()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.store == nil {
-			ui.Text(c, locales.SidebarStartHint()).TextColor(c.Theme().TextMuted)
-			a.connModal(c)
-			a.folderModal(c)
+			ui.Text(locales.SidebarStartHint()).Style(s.TextColor(s.Palette.TextMuted))
+			a.connModal()
+			a.folderModal()
 			return
 		}
 		// 侧栏整体不再留内边距；搜索行单独保留 4px 顶距，和控制台标签行垂直居中。
-		ui.Row(c).Height(a.tabRowHeight(c)).Gap(4).AlignItems(ui.Center).MarginTop(4).Children(func() {
-			ui.TextInput(c, &a.tree.ObjSearch).Placeholder(locales.SidebarSearchPlaceholder()).Label(locales.SidebarSearchObjects()).Padding(c.Theme().Space(1), c.Theme().Space(2.5)).Fill()
+		// TODO(mygo 1.0): .Height(a.tabRowHeight()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Row().Style(s.Height(a.tabRowHeight()), s.Gap(4), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.tree.ObjSearch in a *ui.Signal and pass it
+			// TODO(mygo 1.0): .Padding(c.Theme().Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.TextInput(&a.tree.ObjSearch).Placeholder(locales.SidebarSearchPlaceholder()).Label(locales.SidebarSearchObjects()).Style(s.Padding(c.Theme().Space(1), c.Theme().Space(2.5)), s.Width(s.Fill), s.Height(s.Fill))
 			if a.tree.ObjSearch != "" {
-				if iconButtonPlain(c, iconClose, locales.SidebarClearSearch(), ui.Transparent).Clicked() {
+				// TODO(mygo 1.0): this handler changes a.tree.ObjSearch, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				iconButtonPlain(iconClose, locales.SidebarClearSearch(), s.Transparent).OnClick(func() {
 					a.tree.ObjSearch = ""
-				}
+				})
 			}
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.objSearchActive() {
-			ui.Text(c, locales.SidebarSearchLoadedOnly()).FontSize(11.5).TextColor(c.Theme().TextMuted)
+			ui.Text(locales.SidebarSearchLoadedOnly()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if w := a.store.Warning(); w != "" {
-			ui.Text(c, w).TextColor(c.Theme().Danger)
+			ui.Text(w).Style(s.TextColor(s.Palette.Danger))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(a.store.List()) == 0 && len(a.store.Folders()) == 0 {
-			ui.Text(c, locales.SidebarStartHint()).TextColor(c.Theme().TextMuted)
+			ui.Text(locales.SidebarStartHint()).Style(s.TextColor(s.Palette.TextMuted))
 		}
-		ui.Scroll(c).Grow(1).ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: sidebarScrollbarWidth, ThumbWidth: sidebarScrollbarWidth}).Children(func() {
-			a.connTree(c)
+		ui.ScrollView().Style(s.Grow(1)).ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: sidebarScrollbarWidth, ThumbWidth: sidebarScrollbarWidth}).Children(func() {
+			a.connTree()
 		})
 	})
-	a.connModal(c)
-	a.folderModal(c)
-	a.batchDeleteModal(c)
+	a.connModal()
+	a.folderModal()
+	a.batchDeleteModal()
 }
 
 // connTreeIndex 是一帧内的连接树索引：父级 → 子项、ID → 记录。
@@ -121,26 +132,26 @@ func (idx *connTreeIndex) folderWithin(rootID, id string) bool {
 }
 
 // connTree 渲染连接列表：同层先文件夹、后连接；文件夹可递归嵌套。
-func (a *root) connTree(c *ui.Context) {
+func (a *root) connTree() {
 	if a.store == nil {
 		return
 	}
-	a.connBranch(c, "", 0, a.treeIndex())
+	a.connBranch("", 0, a.treeIndex())
 }
 
-func (a *root) connBranch(c *ui.Context, parent string, depth int, idx *connTreeIndex) {
+func (a *root) connBranch(parent string, depth int, idx *connTreeIndex) {
 	searching := a.objSearchActive()
 	for _, f := range idx.foldersByParent[parent] {
 		if searching && !a.folderMatches(idx, f.ID) {
 			continue
 		}
-		a.folderRow(c, f, depth, idx)
+		a.folderRow(f, depth, idx)
 	}
 	for _, p := range idx.connsByFolder[parent] {
 		if searching && !a.connMatches(p) {
 			continue
 		}
-		a.connRow(c, p, depth, idx)
+		a.connRow(p, depth, idx)
 	}
 }
 
@@ -227,64 +238,76 @@ const sidebarScrollbarWidth float32 = 6
 
 // treeRowBase 是侧栏树/控制台的一行：没有按钮外观，悬停浅底，整行可点。
 // 有 Spacer 的行会铺满可用宽度。
-func treeRowBase(c *ui.Context, label string) ui.Element {
+func treeRowBase(label string) ui.Element {
+	c := ui.Current()
 	t := c.Theme()
-	row := ui.ButtonBase(c).Label(label).Gap(6).AlignItems(ui.Center).
-		Padding(t.Space(0.75), t.Space(1)).Radius(t.Space(1)).FillWidth()
+	// TODO(mygo 1.0): .Padding(t.Space(0.75)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	row := ui.ButtonBase().Label(label).Style(s.Gap(6), s.Align(s.Center), s.Padding(t.Space(0.75), t.Space(1)), s.Radius(t.Space(1)), s.Width(s.Fill))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if row.Hovered() {
-		row.Background(t.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Background(s.Palette.SurfaceHover)
 	}
 	return row
 }
 
 // treeArrow 是树行的展开箭头：统一 Lucide 描线，标签带名称，读屏和测试都能定位。
-func treeArrow(c *ui.Context, label string, open bool) ui.Element {
+func treeArrow(label string, open bool) ui.Element {
+	c := ui.Current()
 	t := c.Theme()
-	b := ui.ButtonBase(c).Label(label).Tooltip(label).Padding(t.Space(0.5)).Radius(t.Space(1))
+	// TODO(mygo 1.0): .Padding(t.Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	b := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Padding(t.Space(0.5)), s.Radius(t.Space(1)))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if b.Hovered() {
-		b.Background(t.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		b.Background(s.Palette.SurfaceHover)
 	}
 	b.Children(func() {
-		ic := ui.Icon(c, iconChevronDown).FontSize(14)
+		ic := ui.Icon(iconChevronDown).Style(s.FontSize(14))
 		if !open {
+			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 			ic.Rotate(-90)
 		}
-		ic.TextColor(t.TextMuted)
+		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+		ic.TextColor(s.Palette.TextMuted)
 	})
 	return b
 }
 
 // treeGroupRow 是对象树里的可折叠分组行：箭头 + 图标 + 文案 + 可选尾部控件。
 // 整行可点，箭头也能单独展开/收起。
-func treeGroupRow(c *ui.Context, label string, open *bool, depth int, icon *ui.SVG, iconColor ui.Color, trailing func()) ui.Element {
-	row := treeRowBase(c, label).PaddingStart(float32(4 + depth*folderIndent))
+func treeGroupRow(label string, open *bool, depth int, icon *ui.SVG, iconColor s.Color, trailing func()) ui.Element {
+	row := treeRowBase(label).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 	row.Children(func() {
 		arrow := locales.FolderExpand(label)
 		if *open {
 			arrow = locales.FolderCollapse(label)
 		}
-		if treeArrow(c, arrow, *open).Clicked() {
+		treeArrow(arrow, *open).OnClick(func() {
 			*open = !*open
-		}
+		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon != nil {
-			ui.Icon(c, icon).FontSize(15).TextColor(iconColor)
+			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(iconColor))
 		}
-		ui.Text(c, label).SingleLine()
-		ui.Spacer(c)
+		ui.Text(label).Style(s.SingleLine(true))
+		ui.Spacer()
 		if trailing != nil {
 			trailing()
 		}
 	})
-	if row.Clicked() {
+	// TODO(mygo 1.0): this handler changes *open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	row.OnClick(func() {
 		*open = !*open
-	}
+	})
 	return row
 }
 
 // treeInfoRow 是树里的提示行（加载中/错误/已显示上限），不可折叠。
-func treeInfoRow(c *ui.Context, text string, depth int, color ui.Color) {
-	ui.Text(c, text).SingleLine().FontSize(12).TextColor(color).
-		PaddingStart(float32(4 + depth*folderIndent))
+func treeInfoRow(text string, depth int, color s.Color) {
+	ui.Text(text).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(color), s.PaddingStart(float32(4+depth*folderIndent)))
 }
 
 // treeDrag 是侧栏拖拽的值：kind 区分数据源和文件夹。
@@ -297,17 +320,22 @@ const (
 
 // attachTreeDrag 只在按住 Ctrl 时把行接成拖拽源，避免普通点击误拖；
 // 已经开始拖的行即使松开 Ctrl 也继续保留拖拽源，直到放手。
-func attachTreeDrag(c *ui.Context, row ui.Element, v treeDrag) {
+func attachTreeDrag(row ui.Element, v treeDrag) {
+	c := ui.Current()
 	held := c.Modifiers()&ui.Ctrl != 0
+	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
 	if !held && !row.Dragging() {
 		return
 	}
 	row.Drag(v)
 	if held {
-		row.Cursor(ui.CursorGrab).Tooltip(locales.SidebarTreeDragTip())
+		// TODO(mygo 1.0): .Cursor is an attribute now: put s.Cursor(…) in the element's Style, given a signal or a function of the state
+		row.Cursor(s.CursorGrab).Tooltip(locales.SidebarTreeDragTip())
 	}
+	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
 	if row.Dragging() {
-		row.Opacity(0.45)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		row.Style(ui.LiveOpacity(0.45))
 	}
 }
 
@@ -334,6 +362,7 @@ func treeDropSpot(row ui.Element, targetKind, targetID string, drag treeDrag, id
 	default:
 		return dropNone
 	}
+	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
 	_, y, ok := row.PointerPosition()
 	if !ok {
 		return dropNone
@@ -364,6 +393,7 @@ func treeDropSpot(row ui.Element, targetKind, targetID string, drag treeDrag, id
 func styleTreeDrop(row ui.Element, spot dropSpot, t *ui.Theme) {
 	switch spot {
 	case dropInto:
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Background(t.Accent.Alpha(0.12))
 	case dropBefore:
 		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -454,12 +484,17 @@ func (a *root) applyTreeDrop(drag treeDrag, targetKind, targetID string, spot dr
 }
 
 // attachTreeDrop 把行接成拖拽目标：上下插入线，文件夹中间高亮表示移入。
-func (a *root) attachTreeDrop(c *ui.Context, row ui.Element, targetKind, targetID string, idx *connTreeIndex) {
+func (a *root) attachTreeDrop(row ui.Element, targetKind, targetID string, idx *connTreeIndex) {
+	c := ui.Current()
+	// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if drag, over := ui.DragOver[treeDrag](row); over {
 		if spot := treeDropSpot(row, targetKind, targetID, drag, idx); spot != dropNone {
 			styleTreeDrop(row, spot, c.Theme())
 		}
 	}
+	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if drag, ok := ui.Drop[treeDrag](row); ok {
 		if spot := treeDropSpot(row, targetKind, targetID, drag, idx); spot != dropNone {
 			a.applyTreeDrop(drag, targetKind, targetID, spot, idx)
@@ -467,10 +502,10 @@ func (a *root) attachTreeDrop(c *ui.Context, row ui.Element, targetKind, targetI
 	}
 }
 
-func (a *root) folderRow(c *ui.Context, f app.ConnFolder, depth int, idx *connTreeIndex) {
+func (a *root) folderRow(f app.ConnFolder, depth int, idx *connTreeIndex) {
 	collapsed := a.tree.FolderCollapsed[f.ID] && !a.objSearchActive()
 	selecting := a.tree.Selecting
-	row := treeRowBase(c, locales.FolderRow(f.Name)).PaddingStart(float32(4 + depth*folderIndent))
+	row := treeRowBase(locales.FolderRow(f.Name)).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 	row.Children(func() {
 		var label string
 		if collapsed {
@@ -478,13 +513,16 @@ func (a *root) folderRow(c *ui.Context, f app.ConnFolder, depth int, idx *connTr
 		} else {
 			label = locales.FolderCollapse(f.Name)
 		}
-		if treeArrow(c, label, !collapsed).Clicked() {
+		treeArrow(label, !collapsed).OnClick(func() {
 			a.toggleFolder(f.ID)
-		}
+		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if selecting {
 			// 三态框只画方框；点框和点行都作用于整个后代连接集合。
 			state := a.folderCheckState(idx, f.ID)
-			cb := ui.CheckboxStateBase(c, &state).Label(locales.FolderSelectAll(f.Name)).Shrink(0)
+			// TODO(mygo 1.0): ui.CheckboxStateBase takes a signal in 1.0, not a pointer: keep state in a *ui.Signal and pass it
+			cb := ui.CheckboxStateBase(&state).Label(locales.FolderSelectAll(f.Name)).Style(s.NoShrink(true))
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			if cb.Changed() {
 				a.setFolderSelected(idx, f.ID, state == ui.CheckOn)
 			}
@@ -493,41 +531,42 @@ func (a *root) folderRow(c *ui.Context, f app.ConnFolder, depth int, idx *connTr
 			if !collapsed {
 				folderIcon = iconFolderOpen
 			}
-			ui.Icon(c, folderIcon).FontSize(15).TextColor(c.Theme().TextMuted)
+			ui.Icon(folderIcon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
 		}
-		ui.Text(c, f.Name).SingleLine()
+		ui.Text(f.Name).Style(s.SingleLine(true))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if n := len(idx.foldersByParent[f.ID]) + len(idx.connsByFolder[f.ID]); n > 0 && collapsed {
-			ui.Text(c, strconv.Itoa(n)).FontSize(10.5).TextColor(c.Theme().TextMuted)
+			ui.Text(strconv.Itoa(n)).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		if selecting {
 			a.setFolderSelected(idx, f.ID, !a.folderAllSelected(idx, f.ID))
 		} else {
 			a.toggleFolder(f.ID)
 		}
-	}
+	})
 	row.ContextMenu(func(menu *ui.Menu) {
-		if menu.Item(locales.FolderMenuNew()).Chosen() {
+		menu.Item(locales.FolderMenuNew()).OnClick(func() {
 			a.openFolderModal("new", f.ID, "")
-		}
-		if menu.Item(locales.FolderMenuNewConn()).Chosen() {
+		})
+		menu.Item(locales.FolderMenuNewConn()).OnClick(func() {
 			a.openNewConnForm(f.ID)
-		}
-		if menu.Item(locales.TabMenuRename()).Chosen() {
+		})
+		menu.Item(locales.TabMenuRename()).OnClick(func() {
 			a.openFolderModal("rename", f.ID, f.Name)
-		}
-		if menu.Item(locales.TabMenuDelete()).Chosen() {
+		})
+		menu.Item(locales.TabMenuDelete()).OnClick(func() {
 			a.openFolderModal("delete", f.ID, f.Name)
-		}
+		})
 	})
 	if !selecting {
-		attachTreeDrag(c, row, treeDrag{kind: treeDragFolder, id: f.ID})
-		a.attachTreeDrop(c, row, "folder", f.ID, idx)
+		attachTreeDrag(row, treeDrag{kind: treeDragFolder, id: f.ID})
+		a.attachTreeDrop(row, "folder", f.ID, idx)
 	}
 	if !collapsed {
-		a.connBranch(c, f.ID, depth+1, idx)
+		a.connBranch(f.ID, depth+1, idx)
 	}
 }
 
@@ -556,15 +595,19 @@ func (a *root) setFolderCollapsed(id string, collapsed bool) {
 	}
 }
 
-func (a *root) connRow(c *ui.Context, p app.ConnProfile, depth int, idx *connTreeIndex) {
+func (a *root) connRow(p app.ConnProfile, depth int, idx *connTreeIndex) {
+	c := ui.Current()
 	live := a.connected(p.ID)
 	selecting := a.tree.Selecting
 	expanded := a.tree.Expand[p.ID] || a.objSearchActive()
-	row := treeRowBase(c, locales.ConnRow(p.Name)).PaddingStart(float32(4 + depth*folderIndent))
+	row := treeRowBase(locales.ConnRow(p.Name)).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 	row.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if selecting {
 			on := a.connSelected(p.ID)
-			cb := ui.Checkbox(c, &on, "").Label(locales.ConnSelect(p.Name)).Shrink(0)
+			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep on in a *ui.Signal and pass it
+			cb := ui.Checkbox(&on, "").Label(locales.ConnSelect(p.Name)).Style(s.NoShrink(true))
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			if cb.Changed() {
 				a.setConnSelected(p.ID, on)
 			}
@@ -575,71 +618,77 @@ func (a *root) connRow(c *ui.Context, p app.ConnProfile, depth int, idx *connTre
 			} else {
 				label = locales.ConnExpand(p.Name)
 			}
-			if treeArrow(c, label, expanded).Clicked() {
+			treeArrow(label, expanded).OnClick(func() {
 				a.toggleExpandConn(p)
-			}
+			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon := connKindIcon(p.Kind); icon != nil {
-			ui.Icon(c, icon).FontSize(15).TextColor(connKindColor(p.Kind))
+			// TODO(mygo 1.0): .TextColor(connKindColor(p.Kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(connKindColor(p.Kind)))
 		}
-		name := ui.Text(c, p.Name).SingleLine()
+		name := ui.Text(p.Name).Style(s.SingleLine(true))
 		if live {
+			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 			name.Bold()
 		}
-		ui.Spacer(c)
-		a.connDot(c, p.ID)
+		ui.Spacer()
+		a.connDot(p.ID)
 		// 滚动条贴右边框（6 DIP），这里只留 1 DIP 间隙，状态点不再被压住。
-		ui.Box(c).Width(c.Theme().Space(0.75))
+		// TODO(mygo 1.0): .Width(c.Theme().Space(0.75)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(c.Theme().Space(0.75)))
 	})
 	// 编辑 / 刷新元数据 / 复制 / 删除都是低频且易误触的操作：放右键菜单，不占行内位置。
 	row.ContextMenu(func(menu *ui.Menu) {
 		if meta, ok := engine.Meta(p.Kind); ok && meta.Monitor {
-			if menu.Item(locales.MonitorMenuOpen()).Chosen() {
+			menu.Item(locales.MonitorMenuOpen()).OnClick(func() {
 				a.openMonitorTab(p)
-			}
+			})
 			menu.Separator()
 		}
 		if meta, ok := engine.Meta(p.Kind); ok && meta.Dump {
 			busy := a.sqlDump.Busy || a.sqlImport.Busy
-			if menu.Item(locales.ConnMenuDump()).Disabled(busy).Chosen() {
+			menu.Item(locales.ConnMenuDump()).Disabled(busy).OnClick(func() {
 				a.openSQLDump(p)
-			}
-			if menu.Item(locales.ConnMenuImport()).Disabled(busy).Chosen() {
+			})
+			menu.Item(locales.ConnMenuImport()).Disabled(busy).OnClick(func() {
 				a.openSQLImport(p)
-			}
+			})
 			menu.Separator()
 		}
-		if menu.Item(locales.ConnRefreshMeta()).Chosen() {
+		menu.Item(locales.ConnRefreshMeta()).OnClick(func() {
 			a.refreshConnMeta(p.ID)
-		}
-		if menu.Item(locales.ConnEdit()).Chosen() {
+		})
+		menu.Item(locales.ConnEdit()).OnClick(func() {
 			a.openConnEdit(p)
-		}
+		})
 		menu.Separator()
-		if menu.Item(locales.ConnMenuDuplicate()).Chosen() {
+		menu.Item(locales.ConnMenuDuplicate()).OnClick(func() {
 			a.duplicateConn(p)
-		}
-		if menu.Item(locales.ConnMenuDelete()).Danger().Chosen() {
+		})
+		// TODO(mygo 1.0): this handler changes a.connForm.Deleting, a.connForm.DeleteOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		menu.Item(locales.ConnMenuDelete()).Danger().OnClick(func() {
 			a.connForm.Deleting, a.connForm.DeleteOpen = p.ID, true
-		}
+		})
 	})
 	if selecting {
 		// 选择模式下点行只切换勾选：不建连、不展开、不参与拖拽。
-		if row.Clicked() {
+		row.OnClick(func() {
 			a.toggleConnSelected(p.ID)
-		}
+		})
 		return
 	}
 	// 点数据源名/行就是「连上它并展开」：启动时不预连，连接时机只有这一处。
-	if row.Clicked() {
+	row.OnClick(func() {
 		a.expandConnAndTree(p)
-	}
-	attachTreeDrag(c, row, treeDrag{kind: treeDragConn, id: p.ID})
-	a.attachTreeDrop(c, row, "conn", p.ID, idx)
+	})
+	attachTreeDrag(row, treeDrag{kind: treeDragConn, id: p.ID})
+	a.attachTreeDrop(row, "conn", p.ID, idx)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if expanded {
-		ui.Column(c).PaddingStart(float32((depth + 1) * folderIndent)).Children(func() {
-			a.consoleSection(c, p)
-			a.objectGroups(c, p, 0)
+		ui.Column().Style(s.PaddingStart(float32((depth + 1) * folderIndent))).Children(func() {
+			a.consoleSection(p)
+			a.objectGroups(p, 0)
 		})
 	}
 }
@@ -720,18 +769,20 @@ func (a *root) duplicateConn(p app.ConnProfile) {
 }
 
 // consoleSection 是数据源下的控制台汇总：展开后列出该数据源的全部控制台（打开与否两种状态）。
-func (a *root) consoleSection(c *ui.Context, p app.ConnProfile) {
+func (a *root) consoleSection(p app.ConnProfile) {
 	m := a.consoleMgr()
 	if m == nil {
 		return
 	}
 	recs := m.ConsolesOf(p.ID)
 	open := a.groupOpen(p.ID+"|consoles", true)
-	treeGroupRow(c, locales.ConsoleSection(), open, 0, iconTerminal, c.Theme().TextMuted, func() {
+	treeGroupRow(locales.ConsoleSection(), open, 0, iconTerminal, s.Palette.TextMuted, func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !*open && len(recs) > 0 {
-			ui.Text(c, strconv.Itoa(len(recs))).FontSize(10.5).TextColor(c.Theme().TextMuted)
+			ui.Text(strconv.Itoa(len(recs))).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 		}
-		if iconButtonPlain(c, iconPlus, locales.ConsoleNew(), ui.Transparent).Clicked() {
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+		if iconButtonPlain(iconPlus, locales.ConsoleNew(), s.Transparent).Clicked() {
 			rec, err := m.Create(p.ID, "")
 			if err != nil {
 				a.reportBackgroundError(locales.ConsoleCreateFailed(err.Error()))
@@ -744,41 +795,45 @@ func (a *root) consoleSection(c *ui.Context, p app.ConnProfile) {
 		return
 	}
 	for _, rec := range recs {
-		a.consoleRow(c, rec, m.IsOpen(rec.ID), 1)
+		a.consoleRow(rec, m.IsOpen(rec.ID), 1)
 	}
 }
 
 // consoleRow 渲染一个控制台：已打开加粗，点击打开或激活，右键关闭/重命名/删除。
-func (a *root) consoleRow(c *ui.Context, rec app.ConsoleRecord, isOpen bool, depth int) {
-	row := treeRowBase(c, locales.ConsoleRow(rec.Name)).PaddingStart(float32(4 + depth*folderIndent))
+func (a *root) consoleRow(rec app.ConsoleRecord, isOpen bool, depth int) {
+	row := treeRowBase(locales.ConsoleRow(rec.Name)).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 	row.Children(func() {
-		dot := ui.Text(c, "●")
+		dot := ui.Text("●")
 		if isOpen {
-			dot.TextColor(c.Theme().Success)
+			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+			dot.TextColor(s.Palette.Success)
 		} else {
-			dot.TextColor(c.Theme().TextMuted)
+			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+			dot.TextColor(s.Palette.TextMuted)
 		}
-		name := ui.Text(c, rec.Name).SingleLine()
+		name := ui.Text(rec.Name).Style(s.SingleLine(true))
 		if isOpen {
+			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 			name.Bold()
 		} else {
-			name.TextColor(c.Theme().TextMuted)
+			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+			name.TextColor(s.Palette.TextMuted)
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		a.deferActivateConsole(rec.ID, "")
-	}
+	})
 	row.ContextMenu(func(menu *ui.Menu) {
-		if menu.Item(locales.TabMenuClose()).Disabled(!isOpen).Chosen() {
+		menu.Item(locales.TabMenuClose()).Disabled(!isOpen).OnClick(func() {
 			a.deferCloseConsole(rec.ID)
-		}
-		if menu.Item(locales.TabMenuRename()).Chosen() {
+		})
+		menu.Item(locales.TabMenuRename()).OnClick(func() {
 			a.openModal("rename", rec.ID, rec.Name)
-		}
-		if menu.Item(locales.TabMenuDelete()).Chosen() {
+		})
+		menu.Item(locales.TabMenuDelete()).OnClick(func() {
 			a.openModal("delete", rec.ID, rec.Name)
-		}
+		})
 	})
 }
 
@@ -788,49 +843,65 @@ const (
 	connFormHeight = 680
 )
 
-func (a *root) connModal(c *ui.Context) {
+func (a *root) connModal() {
+	c := ui.Current()
 	if a.connForm.DeleteOpen {
-		a.deleteModal(c)
+		a.deleteModal()
 		return
 	}
 	// DialogBase 而不是 Modal：面板内边距要从默认 20 收到 10，
 	// 且点弹窗外/按 Escape 不能关掉——填了一半的表单不能白丢。
-	dialog := ui.DialogBase(c, &a.connForm.Open, func(backdrop, panel ui.Element) {
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep a.connForm.Open in a *ui.Signal and pass it
+	dialog := ui.DialogBase(&a.connForm.Open, func(backdrop, panel ui.Element) {
 		t := c.Theme()
+		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 		winW, winH := c.Size()
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.4))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		backdrop.Background(s.RGBA(0, 0, 0, 0.4))
+		// TODO(mygo 1.0): .Height is an attribute now: put s.Height(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Shadow is an attribute now: put s.Shadow(s.BoxShadow{X, Y, Blur, Spread, Color}) in the element's Style, given a signal or a function of the state; an element's shadows, outer and inset, are one s.Shadow(first, more…), in their order
+		// TODO(mygo 1.0): .MaxHeight is an attribute now: put s.MaxHeight(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .MaxWidth is an attribute now: put s.MaxWidth(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 		panel.Padding(t.Space(2.5)).Gap(t.Space(3)).Radius(t.Space(2.5)).
-			Background(t.Background).MaxWidth(winW-t.Space(10)).MaxHeight(winH-t.Space(10)).
-			Shadow(0, 10, 30, 0, ui.RGBA(0, 0, 0, 0.3)).
+			Background(s.Palette.Background).MaxWidth(winW-t.Space(10)).MaxHeight(winH-t.Space(10)).
+			Shadow(0, 10, 30, 0, s.RGBA(0, 0, 0, 0.3)).
 			Width(connFormWidth).Height(connFormHeight)
-		radius := controlRadius(c)
+		radius := controlRadius()
 		// 左右布局：左侧数据源列表（无按钮外观、行间分隔线、选中高亮），右侧表单。
-		ui.Row(c).Fill().Gap(0).Children(func() {
-			ui.Column(c).Width(168).FillHeight().Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(0)).Children(func() {
+			ui.Column().Style(s.Width(168), s.Height(s.Fill)).Children(func() {
 				for _, m := range connKindMetas() {
-					a.connKindRow(c, m)
+					a.connKindRow(m)
 				}
-				ui.Spacer(c)
+				ui.Spacer()
 			})
-			ui.Box(c).Width(1).FillHeight().Background(c.Theme().Border)
-			ui.Column(c).Fill().PaddingLeft(8).PaddingRight(6).Gap(8).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, locales.ConnFormTitle(kindLabel(a.connForm.Kind))).Bold()
+			ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 6, 0, 8), s.Gap(8)).Children(func() {
+				ui.Row().Style(s.Align(s.Center)).Children(func() {
+					ui.Text(locales.ConnFormTitle(kindLabel(a.connForm.Kind))).Style(s.FontWeight(s.Bold))
 				})
 				nameInput := func() ui.Element {
-					return ui.TextInput(c, &a.connForm.Name).Placeholder(locales.ConnFormName()).
-						Label(locales.ConnFormName()).Radius(radius).AutoFocus()
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.connForm.Name in a *ui.Signal and pass it
+					return ui.TextInput(&a.connForm.Name).Placeholder(locales.ConnFormName()).
+						Label(locales.ConnFormName()).Style(s.Radius(radius)).AutoFocus()
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if a.store != nil && len(a.store.Folders()) > 0 {
 					// 位置选择器紧挨名称、不加「位置」文字标签：内容（根目录/文件夹名）
 					// 已经说明它是什么，文字只会占地方。
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						a.folderSelect(c)
+					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+						a.folderSelect()
 						nameInput().Fill()
 					})
 				} else {
 					nameInput()
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if a.connForm.Kind != "sqlite" {
 					meta := kindMeta(a.connForm.Kind)
 					showDB := !meta.NoDatabase
@@ -842,84 +913,109 @@ func (a *root) connModal(c *ui.Context) {
 						if meta.DatabaseIndex {
 							ph = locales.ConnFormDatabaseIndex()
 						}
-						ui.TextInput(c, &a.connForm.DB).Placeholder(ph).Radius(radius)
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.connForm.DB in a *ui.Signal and pass it
+						ui.TextInput(&a.connForm.DB).Placeholder(ph).Style(s.Radius(radius))
 					}
-					ui.Row(c).Gap(6).Children(func() {
-						ui.TextInput(c, &a.connForm.Host).Placeholder(locales.ConnFormHost()).Radius(radius).Fill()
-						ui.TextInput(c, &a.connForm.Port).Placeholder(locales.ConnFormPort()).Radius(radius)
+					ui.Row().Style(s.Gap(6)).Children(func() {
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.connForm.Host in a *ui.Signal and pass it
+						ui.TextInput(&a.connForm.Host).Placeholder(locales.ConnFormHost()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.connForm.Port in a *ui.Signal and pass it
+						ui.TextInput(&a.connForm.Port).Placeholder(locales.ConnFormPort()).Style(s.Radius(radius))
 					})
-					ui.Row(c).Gap(6).Children(func() {
-						ui.TextInput(c, &a.connForm.User).Placeholder(locales.ConnFormUser()).Radius(radius).Fill()
-						a.connPasswordInput(c, radius)
+					ui.Row().Style(s.Gap(6)).Children(func() {
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.connForm.User in a *ui.Signal and pass it
+						ui.TextInput(&a.connForm.User).Placeholder(locales.ConnFormUser()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
+						a.connPasswordInput(radius)
 					})
 					if len(meta.Protocols) > 0 {
 						// 协议决定连接方式与默认端口：ClickHouse 是 native/http/https，
 						// Redis 是 standalone/cluster/sentinel。端口跟随协议默认值。
-						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, locales.ConnFormProtocol()).FontSize(12).TextColor(c.Theme().TextMuted)
-							if ui.Segmented(c, &a.connProto, protocolLabels(meta.Protocols)...).Radius(radius).Changed() {
+						ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+							ui.Text(locales.ConnFormProtocol()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+							// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep a.connProto in a *ui.Signal and pass it
+							// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+							if ui.Segmented(&a.connProto, protocolLabels(meta.Protocols)...).Style(s.Radius(radius)).Changed() {
 								a.applyConnProto()
 							}
-							ui.Spacer(c)
+							ui.Spacer()
 						})
 					}
 					if a.connForm.Kind == "redis" {
-						ui.TextInput(c, &a.connForm.KeySep).Placeholder(locales.ConnFormKeySep()).
-							Tooltip(locales.ConnFormKeySepTip()).Radius(radius)
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.connForm.KeySep in a *ui.Signal and pass it
+						ui.TextInput(&a.connForm.KeySep).Placeholder(locales.ConnFormKeySep()).
+							Tooltip(locales.ConnFormKeySepTip()).Style(s.Radius(radius))
 					}
 					// TLS 是通用的：MySQL/PostgreSQL/rqlite/Redis 用开关；ClickHouse 的 https
 					// 协议本身就隐含 TLS，所以只保留 CA / 跳过校验。
-					a.connTLSSection(c, radius, a.connForm.Kind != "clickhouse")
-					ui.TextInput(c, &a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Radius(radius)
+					a.connTLSSection(radius, a.connForm.Kind != "clickhouse")
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.connForm.Params in a *ui.Signal and pass it
+					ui.TextInput(&a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
 				} else {
-					ui.Row(c).Gap(6).Children(func() {
-						ui.TextInput(c, &a.connForm.Path).Placeholder(locales.ConnFormSqlitePath()).Radius(radius).Fill()
-						if ui.Button(c, locales.ConnFormBrowse()).Radius(radius).Clicked() {
+					ui.Row().Style(s.Gap(6)).Children(func() {
+						// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.connForm.Path in a *ui.Signal and pass it
+						ui.TextInput(&a.connForm.Path).Placeholder(locales.ConnFormSqlitePath()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
+						ui.Button(locales.ConnFormBrowse()).Style(s.Radius(radius)).OnClick(func() {
 							a.browsePath()
-						}
+						})
 					})
 				}
-				ui.TextInput(c, &a.connForm.Timeout).
-					Placeholder(locales.ConnFormTimeout()).Radius(radius)
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.connForm.Timeout in a *ui.Signal and pass it
+				ui.TextInput(&a.connForm.Timeout).
+					Placeholder(locales.ConnFormTimeout()).Style(s.Radius(radius))
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 					full := len(a.connForm.Tags) >= app.MaxConnTags
 					// 色点+输入框自解释，不再画「标签」文字。
-					swatch := ui.Button(c, "●").FontSize(13).TextColor(tagColor(c.Theme(), a.connForm.TagColor)).
-						Radius(radius).Padding(2, 8).Disabled(full)
+					// TODO(mygo 1.0): .TextColor(tagColor(c.Theme(), a.connForm.TagColor)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					swatch := ui.Button("●").Style(s.FontSize(13), s.TextColor(tagColor(c.Theme(), a.connForm.TagColor)), s.Radius(radius), s.Padding(2, 8)).Disabled(full)
 					swatch.Label(locales.ConnFormTagColor(tagColorLabel(a.connForm.TagColor)))
 					swatch.Tooltip(locales.ConnFormTagColor(tagColorLabel(a.connForm.TagColor)))
-					if swatch.Clicked() {
+					// TODO(mygo 1.0): this handler changes a.connForm.TagColor, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					swatch.OnClick(func() {
 						a.connForm.TagColor = nextTagColor(a.connForm.TagColor)
-					}
+					})
 					placeholder := locales.ConnFormTagPlaceholder()
 					if full {
 						placeholder = locales.ConnFormTagsFullPlaceholder()
 					}
-					cb := ui.ComboboxBase(c, &a.connForm.TagInput)
+					// TODO(mygo 1.0): ui.ComboboxBase takes a signal in 1.0, not a pointer: keep a.connForm.TagInput in a *ui.Signal and pass it
+					cb := ui.ComboboxBase(&a.connForm.TagInput)
+					// TODO(mygo 1.0): .Fill is an attribute now: put s.Width(s.Fill), s.Height(s.Fill) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 					cb.Input.Placeholder(placeholder).Radius(radius).Fill().
 						Label(locales.ConnFormAddTag()).Tooltip(locales.ConnFormTagsMax()).
 						AutoComplete(ui.AutoCompleteList).Disabled(full)
 					cb.Popup(func(panel ui.Element) {
 						theme := c.Theme()
-						panel.Padding(4).Radius(radius).Background(theme.Background).Border(1, theme.Border)
+						// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+						// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+						// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+						panel.Padding(4).Radius(radius).Background(s.Palette.Background).Border(1, s.Palette.Border)
 						suggestions := a.tagSuggestions()
+						// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						if len(suggestions) == 0 {
-							ui.Text(c, locales.ConnFormNoTags()).FontSize(11.5).
-								TextColor(theme.TextMuted).Padding(4, 8)
+							ui.Text(locales.ConnFormNoTags()).Style(s.FontSize(11.5), s.TextColor(s.Palette.
+								TextMuted), s.Padding(4, 8))
 							return
 						}
+						// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 						for _, tag := range suggestions {
+							// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+							// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 							item := cb.Item(tag.Label).Padding(3, 8).Radius(radius)
 							if item.Highlighted() {
-								item.Background(theme.Accent.Alpha(0.12))
+								item.Background(s.Palette.Accent.Alpha(0.12))
 							}
 							item.Children(func() {
-								ui.Text(c, "●").FontSize(8).TextColor(tagColor(theme, tag.Color))
-								ui.Text(c, tag.Label).FontSize(12).SingleLine()
-								ui.Spacer(c)
+								// TODO(mygo 1.0): .TextColor(tagColor(theme, tag.Color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+								ui.Text("●").Style(s.FontSize(8), s.TextColor(tagColor(theme, tag.Color)))
+								ui.Text(tag.Label).Style(s.FontSize(12), s.SingleLine(true))
+								ui.Spacer()
 							})
 						}
 					})
+					// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
+					// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 					switch chosen, ok := cb.Chosen(); {
 					case ok:
 						a.addConnFormTag(chosen, a.tagColorByLabel(chosen))
@@ -930,67 +1026,77 @@ func (a *root) connModal(c *ui.Context) {
 					removed := ""
 					for _, tag := range a.connForm.Tags {
 						tag := tag
-						editTagChip(c, tag, func() { removed = tag.label })
+						editTagChip(tag, func() { removed = tag.label })
 					}
 					if removed != "" {
 						a.removeConnFormTag(removed)
 					}
 				})
-				ui.Checkbox(c, &a.connForm.Guard, locales.ConnFormBlockGuard())
-				ui.Checkbox(c, &a.connForm.AIStrict, locales.ConnFormAIStrict()).Tooltip(locales.ConnFormAIStrictTip())
+				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.connForm.Guard in a *ui.Signal and pass it
+				ui.Checkbox(&a.connForm.Guard, locales.ConnFormBlockGuard())
+				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.connForm.AIStrict in a *ui.Signal and pass it
+				ui.Checkbox(&a.connForm.AIStrict, locales.ConnFormAIStrict()).Tooltip(locales.ConnFormAIStrictTip())
 
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if a.connForm.Err != "" {
-					ui.Text(c, a.connForm.Err).TextColor(c.Theme().Danger)
+					ui.Text(a.connForm.Err).Style(s.TextColor(s.Palette.Danger))
 				}
 				// 留白：按钮沉到面板底部，上方空着。
-				ui.Spacer(c)
+				ui.Spacer()
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if a.connForm.TestMsg != "" {
-					col := c.Theme().Success
+					col := s.Palette.Success
 					if a.connForm.TestErr {
-						col = c.Theme().Danger
+						col = s.Palette.Danger
 					}
-					ui.Text(c, a.connForm.TestMsg).FontSize(12).TextColor(col).
-						SingleLine().Tooltip(a.connForm.TestMsg)
+					ui.Text(a.connForm.TestMsg).Style(s.FontSize(12), s.TextColor(col), s.SingleLine(true)).Tooltip(a.connForm.TestMsg)
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if a.connForm.URLErr != "" {
-					ui.Text(c, a.connForm.URLErr).FontSize(11).TextColor(c.Theme().Danger).
-						SingleLine().Tooltip(a.connForm.URLErr)
+					ui.Text(a.connForm.URLErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.connForm.URLErr)
 				}
 				// 底栏左侧「解析URL」+「更多操作」，右侧紧挨的「测试/保存」；关闭是面板右上角的 X。
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if ui.Button(c, locales.ConnFormURLParseClipboard()).Radius(radius).Clicked() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					// TODO(mygo 1.0): this handler changes a.connForm.URL, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					ui.Button(locales.ConnFormURLParseClipboard()).Style(s.Radius(radius)).OnClick(func() {
+						// TODO(mygo 1.0): c.ReadClipboard is gone: c.Clipboard().Text() (Data for other formats)
 						a.connForm.URL = c.ReadClipboard()
 						a.applyConnURL()
-					}
+					})
 					// 导出/导入是低频辅助动作，收进「更多操作」下拉菜单。
-					ui.MenuButton(c, locales.ConnFormMore(), func(menu *ui.Menu) {
-						if menu.Item(locales.ConnFormExport()).Tooltip(locales.ConnFormExportTip()).Chosen() {
-							a.exportConnForm(c)
-						}
+					ui.MenuButton(locales.ConnFormMore(), func(menu *ui.Menu) {
+						menu.Item(locales.ConnFormExport()).Tooltip(locales.ConnFormExportTip()).OnClick(func() {
+							a.exportConnForm()
+						})
 						menu.Separator()
-						if menu.Item(locales.ConnFormImport()).Tooltip(locales.ConnFormImportTip()).Chosen() {
-							a.importConnForm(c)
-						}
-					}).FontSize(12)
-					ui.Spacer(c)
+						menu.Item(locales.ConnFormImport()).Tooltip(locales.ConnFormImportTip()).OnClick(func() {
+							a.importConnForm()
+						})
+					}).Style(s.FontSize(12))
+					ui.Spacer()
+					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if a.connForm.TestBusy {
-						if ui.Button(c, locales.ConnFormCancelTest()).Radius(radius).Clicked() {
+						ui.Button(locales.ConnFormCancelTest()).Style(s.Radius(radius)).OnClick(func() {
 							a.cancelConnTest()
-						}
-					} else if ui.Button(c, locales.ConnFormTest()).Radius(radius).Clicked() {
+						})
+					} else if ui.Button(locales.ConnFormTest()).Style(s.Radius(radius)).Clicked() {
 						a.testConnForm()
 					}
-					if ui.PrimaryButton(c, locales.CommonSave()).Radius(radius).Clicked() {
+					ui.PrimaryButton(locales.CommonSave()).Style(s.Radius(radius)).OnClick(func() {
 						a.saveConnForm()
-					}
+					})
 				})
 			})
 		})
 		// 关闭 × 脱离表单列的 flex 流，绝对定位在面板右上角（画在内容之后，盖在标题行留白上）。
-		if iconButtonPlain(c, iconClose, locales.CommonClose(), t.TextMuted).
-			Absolute().Top(t.Space(2)).Right(t.Space(2)).Clicked() {
+		// TODO(mygo 1.0): this handler changes a.connForm.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		// TODO(mygo 1.0): .Top(t.Space(2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Right(t.Space(2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Right(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		iconButtonPlain(iconClose, locales.CommonClose(), s.Palette.TextMuted).
+			Style(s.Position(s.Absolute), s.Top(t.Space(2)), s.Right(t.Space(2))).OnClick(func() {
 			a.connForm.Open = false
-		}
+		})
 	})
 	if dialog.Dismissed() {
 		// 点弹窗外/按 Escape 只算误触：保持打开，表单原样留着。
@@ -999,46 +1105,58 @@ func (a *root) connModal(c *ui.Context) {
 }
 
 // connTLSSection 是默认折叠的 TLS 配置区：折叠时只占一行，展开后才显示开关与 CA。
-func (a *root) connTLSSection(c *ui.Context, radius float32, showTLS bool) {
+func (a *root) connTLSSection(radius float32, showTLS bool) {
+	c := ui.Current()
 	t := c.Theme()
-	header := ui.ButtonBase(c).Label(locales.ConnFormSSLSection()).Gap(6).AlignItems(ui.Center).
-		Padding(t.Space(0.75), t.Space(1)).Radius(t.Space(1)).FillWidth()
+	// TODO(mygo 1.0): .Padding(t.Space(0.75)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	header := ui.ButtonBase().Label(locales.ConnFormSSLSection()).Style(s.Gap(6), s.Align(s.Center), s.Padding(t.Space(0.75), t.Space(1)), s.Radius(t.Space(1)), s.Width(s.Fill))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if header.Hovered() {
-		header.Background(t.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		header.Background(s.Palette.SurfaceHover)
 	}
 	header.Children(func() {
-		ic := ui.Icon(c, iconChevronDown).FontSize(14)
+		ic := ui.Icon(iconChevronDown).Style(s.FontSize(14))
 		if !a.connForm.TLSOpen {
+			// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 			ic.Rotate(-90)
 		}
-		ic.TextColor(t.TextMuted)
-		ui.Text(c, locales.ConnFormSSLSection())
-		ui.Spacer(c)
+		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+		ic.TextColor(s.Palette.TextMuted)
+		ui.Text(locales.ConnFormSSLSection())
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !a.connForm.TLSOpen {
 			if summary := a.connTLSSummary(); summary != "" {
-				ui.Text(c, summary).FontSize(11).TextColor(t.TextMuted)
+				ui.Text(summary).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}
 		}
 	})
-	if header.Clicked() {
+	// TODO(mygo 1.0): this handler changes a.connForm.TLSOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	header.OnClick(func() {
 		a.connForm.TLSOpen = !a.connForm.TLSOpen
-	}
+	})
 	if !a.connForm.TLSOpen {
 		return
 	}
 	// 展开的内容整体右缩进，与标题（箭头+文字）对齐成一组：一眼能看出这些
 	// 控件属于 TLS 设置，而不是表单的其他字段。
-	ui.Column(c).FillWidth().Gap(8).PaddingLeft(t.Space(4)).Children(func() {
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+	// TODO(mygo 1.0): .PaddingLeft(t.Space(4)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(0, 0, 0, t.Space(4))).Children(func() {
+		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 			if showTLS {
-				ui.Checkbox(c, &a.connForm.TLS, locales.ConnFormSSL()).Tooltip(locales.ConnFormSSLTip())
+				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.connForm.TLS in a *ui.Signal and pass it
+				ui.Checkbox(&a.connForm.TLS, locales.ConnFormSSL()).Tooltip(locales.ConnFormSSLTip())
 			}
-			ui.Checkbox(c, &a.connForm.TLSInsecure, locales.ConnFormSSLInsecure()).
+			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.connForm.TLSInsecure in a *ui.Signal and pass it
+			ui.Checkbox(&a.connForm.TLSInsecure, locales.ConnFormSSLInsecure()).
 				Tooltip(locales.ConnFormSSLInsecureTip())
-			ui.Spacer(c)
+			ui.Spacer()
 		})
-		ui.TextInput(c, &a.connForm.TLSCA).
-			Placeholder(locales.ConnFormSSLCAPlaceholder()).Radius(radius)
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.connForm.TLSCA in a *ui.Signal and pass it
+		ui.TextInput(&a.connForm.TLSCA).
+			Placeholder(locales.ConnFormSSLCAPlaceholder()).Style(s.Radius(radius))
 	})
 }
 
@@ -1055,19 +1173,19 @@ func (a *root) connTLSSummary() string {
 
 // connPasswordInput 是连接密码框：眼睛按钮叠在输入框内部右侧，
 // 点击在隐藏与明文之间切换（Password 只在隐藏时调用）。
-func (a *root) connPasswordInput(c *ui.Context, radius float32) {
-	passwordField(c, &a.connForm.Pass, &a.connForm.ShowPass, radius,
+func (a *root) connPasswordInput(radius float32) {
+	passwordField(&a.connForm.Pass, &a.connForm.ShowPass, radius,
 		locales.ConnFormPassword(), locales.ConnFormPassword())
 }
 
 // connKindRow 是左侧数据源类型的一行：走通用的侧边导航样式（无按钮外观、
 // 行底分隔线、选中高亮）。
-func (a *root) connKindRow(c *ui.Context, m engine.DriverMeta) {
+func (a *root) connKindRow(m engine.DriverMeta) {
 	selected := a.connForm.Kind == m.Kind
-	row := sideNavRow(c, m.Label, connKindIcon(m.Kind), connKindColor(m.Kind), selected)
-	if row.Clicked() {
+	row := sideNavRow(m.Label, connKindIcon(m.Kind), connKindColor(m.Kind), selected)
+	row.OnClick(func() {
 		a.switchConnKind(m.Kind)
-	}
+	})
 }
 
 // connKindOf 返回某个连接的数据源类型（未知为空）。
@@ -1204,30 +1322,35 @@ func (a *root) switchConnKind(kind string) {
 	a.resetConnTest()
 }
 
-func (a *root) deleteModal(c *ui.Context) {
+func (a *root) deleteModal() {
 	name := ""
 	for _, p := range a.store.List() {
 		if p.ID == a.connForm.Deleting {
 			name = p.Name
 		}
 	}
-	ui.Modal(c, &a.connForm.DeleteOpen, func() {
-		ui.Text(c, locales.ConnDeleteTitle(name)).Bold()
-		ui.Text(c, locales.ConnDeleteHint()).TextColor(c.Theme().TextMuted)
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.connForm.DeleteOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.connForm.DeleteOpen, func() {
+		ui.Text(locales.ConnDeleteTitle(name)).Style(s.FontWeight(s.Bold))
+		ui.Text(locales.ConnDeleteHint()).Style(s.TextColor(s.Palette.TextMuted))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if m := a.consoleMgr(); m != nil {
 			if n := len(m.ConsolesOf(a.connForm.Deleting)); n > 0 {
-				ui.Text(c, locales.ConnDeleteConsoles(n)).
-					TextColor(c.Theme().Danger)
+				ui.Text(locales.ConnDeleteConsoles(n)).
+					Style(s.TextColor(s.Palette.Danger))
 			}
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.connForm.DeleteOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.connForm.DeleteOpen = false
-			}
-			if ui.Button(c, locales.ConnDeleteButton()).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes a.connForm.Deleting, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.ConnDeleteButton()).OnClick(func() {
 				a.removeConn(a.connForm.Deleting)
 				a.connForm.Deleting, a.connForm.DeleteOpen = "", false
-			}
+			})
 		})
 	})
 }
@@ -1571,7 +1694,7 @@ func (a *root) folderContentCounts(id string) (conns, folders int) {
 }
 
 // folderModal 渲染新建/重命名/删除文件夹；数据层负责校验与落盘。
-func (a *root) folderModal(c *ui.Context) {
+func (a *root) folderModal() {
 	if a.modal.FolderKind == "" {
 		return
 	}
@@ -1580,35 +1703,46 @@ func (a *root) folderModal(c *ui.Context) {
 		return
 	}
 	open := true
-	ui.Modal(c, &open, func() {
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&open, func() {
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch a.modal.FolderKind {
 		case "new":
 			title := locales.FolderModalNew()
 			if a.modal.FolderTarget != "" {
 				title = locales.FolderModalNewSub()
 			}
-			ui.Text(c, title).Bold()
-			ui.TextInput(c, &a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).AutoFocus().
-				OnTextKey(func(k ui.TextKey) bool { return a.folderModalEnter(k) })
+			ui.Text(title).Style(s.FontWeight(s.Bold))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.modal.FolderText in a *ui.Signal and pass it
+			ui.TextInput(&a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).
+				OnTextKey(func(k ui.TextKey) bool { return a.folderModalEnter(k) }).AutoFocus()
+
 		case "rename":
-			ui.Text(c, locales.FolderRename()).Bold()
-			ui.TextInput(c, &a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).AutoFocus().
-				OnTextKey(func(k ui.TextKey) bool { return a.folderModalEnter(k) })
+			ui.Text(locales.FolderRename()).Style(s.FontWeight(s.Bold))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.modal.FolderText in a *ui.Signal and pass it
+			ui.TextInput(&a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).
+				OnTextKey(func(k ui.TextKey) bool { return a.folderModalEnter(k) }).AutoFocus()
+
 		case "delete":
 			conns, folders := a.folderContentCounts(a.modal.FolderTarget)
-			ui.Text(c, locales.FolderDeleteTitle(a.modal.FolderText)).Bold()
-			ui.Text(c, locales.FolderDeleteHint(conns, folders)).
-				TextColor(c.Theme().TextMuted)
+			ui.Text(locales.FolderDeleteTitle(a.modal.FolderText)).Style(s.FontWeight(s.Bold))
+			ui.Text(locales.FolderDeleteHint(conns, folders)).
+				Style(s.TextColor(s.Palette.TextMuted))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.modal.FolderErr != "" {
-			ui.Text(c, a.modal.FolderErr).TextColor(c.Theme().Danger)
+			ui.Text(a.modal.FolderErr).Style(s.TextColor(s.Palette.Danger))
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.modal.FolderKind, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.modal.FolderKind = ""
-			}
+			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.modal.FolderKind == "delete" {
-				btn := ui.Button(c, locales.ConnDeleteButton()).TextColor(c.Theme().Danger)
+				btn := ui.Button(locales.ConnDeleteButton()).Style(s.TextColor(s.Palette.Danger))
+				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
 				if btn.Clicked() {
 					if err := a.store.DeleteFolder(a.modal.FolderTarget); err != nil {
 						a.modal.FolderErr = locales.ModalDeleteFailed(err.Error())
@@ -1620,9 +1754,9 @@ func (a *root) folderModal(c *ui.Context) {
 				}
 				return
 			}
-			if ui.PrimaryButton(c, locales.CommonSave()).Clicked() {
+			ui.PrimaryButton(locales.CommonSave()).OnClick(func() {
 				a.saveFolderModal()
-			}
+			})
 		})
 	})
 	if !open {
@@ -1707,23 +1841,36 @@ func (a *root) folderLabel(id string) string {
 }
 
 // folderSelect 是连接弹窗里的文件夹选择器：直接绑定 folder ID，避免标签映射。
-func (a *root) folderSelect(c *ui.Context) {
+func (a *root) folderSelect() {
+	c := ui.Current()
 	t := c.Theme()
-	sel := ui.SelectBase(c, &a.connForm.Folder)
+	// TODO(mygo 1.0): ui.SelectBase takes a signal in 1.0, not a pointer: keep a.connForm.Folder in a *ui.Signal and pass it
+	sel := ui.SelectBase(&a.connForm.Folder)
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
 	sel.Trigger.Label(locales.ConnFormLocation()).Gap(6).Padding(6, 10).
-		Radius(t.Space(2)).Border(1, t.Border).
+		Radius(t.Space(2)).Border(1, s.Palette.Border).
 		Children(func() {
-			ui.Text(c, a.folderLabel(a.connForm.Folder)).SingleLine()
-			ui.Icon(c, iconChevronDown).FontSize(14).TextColor(t.TextMuted)
+			ui.Text(a.folderLabel(a.connForm.Folder)).Style(s.SingleLine(true))
+			ui.Icon(iconChevronDown).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 		})
 	sel.Popup(func(panel ui.Element) {
-		panel.Padding(4).Radius(t.Space(1)).Background(t.Background).Border(1, t.Border).Width(260)
+		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		panel.Padding(4).Radius(t.Space(1)).Background(s.Palette.Background).Border(1, s.Palette.Border).Width(260)
 		item := func(id, label string) {
+			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 			it := sel.Item(id).Padding(6, 10).Radius(t.Space(0.5))
 			if it.Highlighted() {
-				it.Background(t.Accent.Alpha(0.12))
+				it.Background(s.Palette.Accent.Alpha(0.12))
 			}
-			it.Children(func() { ui.Text(c, label).SingleLine() })
+			it.Children(func() { ui.Text(label).Style(s.SingleLine(true)) })
 		}
 		item("", locales.FolderRoot())
 		if a.store != nil {

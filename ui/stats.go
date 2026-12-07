@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -127,72 +128,85 @@ func joinStatsSQL(stats *engine.ObjectStats) string {
 }
 
 // statsPanel 渲染统计弹窗：常用指标 + 数据源特有项 + 可折叠、可复制的统计 SQL。
-func (a *root) statsPanel(c *ui.Context) {
+func (a *root) statsPanel() {
+	c := ui.Current()
 	if !a.modal.StatsOpen {
 		return
 	}
 	t := c.Theme()
-	ui.Modal(c, &a.modal.StatsOpen, func() {
-		ui.Text(c, locales.StatsTitle(a.modal.StatsTitle)).Bold().SingleLine()
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.modal.StatsOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.modal.StatsOpen, func() {
+		ui.Text(locales.StatsTitle(a.modal.StatsTitle)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case a.modal.StatsLoading:
-			ui.Text(c, locales.StatsLoading()).TextColor(t.TextMuted)
+			ui.Text(locales.StatsLoading()).Style(s.TextColor(s.Palette.TextMuted))
 		case a.modal.StatsErr != "":
-			note := ui.Text(c, a.modal.StatsErr).SingleLine().TextColor(t.Danger)
+			note := ui.Text(a.modal.StatsErr).Style(s.SingleLine(true), s.TextColor(s.Palette.Danger))
 			note.Tooltip(a.modal.StatsErr)
 		case a.modal.Stats != nil:
 			bodyHeight := float32(420)
 			if a.modal.StatsSQLOpen {
 				bodyHeight = 270
 			}
-			ui.Scroll(c).Height(bodyHeight).Children(func() {
-				a.statsBody(c)
+			ui.ScrollView().Style(s.Height(bodyHeight)).Children(func() {
+				a.statsBody()
 			})
-			header := ui.ButtonBase(c).Label(locales.StatsSQL()).Gap(6).AlignItems(ui.Center).
-				Padding(t.Space(0.75), t.Space(1.5)).Radius(t.Space(1)).FillWidth()
+			// TODO(mygo 1.0): .Padding(t.Space(0.75)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			header := ui.ButtonBase().Label(locales.StatsSQL()).Style(s.Gap(6), s.Align(s.Center), s.Padding(t.Space(0.75), t.Space(1.5)), s.Radius(t.Space(1)), s.Width(s.Fill))
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if header.Hovered() {
-				header.Background(t.SurfaceHover)
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				header.Background(s.Palette.SurfaceHover)
 			}
 			header.Children(func() {
-				ic := ui.Icon(c, iconChevronDown).FontSize(14)
+				ic := ui.Icon(iconChevronDown).Style(s.FontSize(14))
 				if !a.modal.StatsSQLOpen {
+					// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
 					ic.Rotate(-90)
 				}
-				ic.TextColor(t.TextMuted)
-				ui.Text(c, locales.StatsSQL())
-				ui.Spacer(c)
+				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
+				ic.TextColor(s.Palette.TextMuted)
+				ui.Text(locales.StatsSQL())
+				ui.Spacer()
 				n := len(a.modal.Stats.SQL)
 				if a.modal.Stats.ExactRowsSQL != "" {
 					n++
 				}
 				if n == 0 {
-					ui.Text(c, locales.StatsSQLEmpty()).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(locales.StatsSQLEmpty()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				} else {
-					ui.Text(c, locales.StatsSQLCount(n)).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(locales.StatsSQLCount(n)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				}
 			})
-			if header.Clicked() {
+			// TODO(mygo 1.0): this handler changes a.modal.StatsSQLOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			header.OnClick(func() {
 				a.modal.StatsSQLOpen = !a.modal.StatsSQLOpen
-			}
+			})
 			if a.modal.StatsSQLOpen {
-				myeditor.View(c, a.statsSQLView()).FillWidth().Height(150)
+				myeditor.View(a.statsSQLView()).Style(s.Width(s.Fill), s.Height(150))
 			}
 		}
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+		ui.Spacer()
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.modal.Stats != nil && len(a.modal.Stats.SQL) > 0 &&
-				ui.Button(c, locales.HistoryCopySQL()).Tooltip(locales.StatsCopySQLTip()).Clicked() {
+				ui.Button(locales.HistoryCopySQL()).Tooltip(locales.StatsCopySQLTip()).Clicked() {
 				c.WriteClipboard(joinStatsSQL(a.modal.Stats))
 			}
-			if ui.PrimaryButton(c, locales.CommonClose()).Clicked() {
+			// TODO(mygo 1.0): this handler changes a.modal.StatsOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.PrimaryButton(locales.CommonClose()).OnClick(func() {
 				a.modal.StatsOpen = false
-			}
+			})
 		})
-	}).Width(statsPanelWidth).Height(statsPanelHeight)
+	}).Style(s.Width(statsPanelWidth), s.Height(statsPanelHeight))
 }
 
 // statsBody 渲染通用指标与数据源特有统计。
-func (a *root) statsBody(c *ui.Context) {
+func (a *root) statsBody() {
 	count := func(v *int64) string {
 		if v == nil {
 			return "—"
@@ -205,30 +219,32 @@ func (a *root) statsBody(c *ui.Context) {
 		}
 		return formatByteSize(*v), strconv.FormatInt(*v, 10) + " B"
 	}
-	statsKV(c, locales.StatsRows(), count(a.modal.Stats.Rows), "")
-	statsKV(c, locales.StatsColumns(), count(a.modal.Stats.Columns), "")
+	statsKV(locales.StatsRows(), count(a.modal.Stats.Rows), "")
+	statsKV(locales.StatsColumns(), count(a.modal.Stats.Columns), "")
 	value, tip := size(a.modal.Stats.DataBytes)
-	statsKV(c, locales.StatsDataSize(), value, tip)
+	statsKV(locales.StatsDataSize(), value, tip)
 	value, tip = size(a.modal.Stats.IndexBytes)
-	statsKV(c, locales.StatsIndexSize(), value, tip)
+	statsKV(locales.StatsIndexSize(), value, tip)
 	for _, item := range a.modal.Stats.Extra {
 		value, tip = statDisplay(item.Key, item.Value)
-		statsKV(c, statLabel(item.Key), value, tip)
+		statsKV(statLabel(item.Key), value, tip)
 	}
 }
 
 // statsKV 是统计面板里的一行：左侧固定宽度的弱化标签 + 右侧值。
-func statsKV(c *ui.Context, label, value, tip string) {
+func statsKV(label, value, tip string) {
+	c := ui.Current()
 	t := c.Theme()
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(t.Space(0.5), t.Space(0.5)).Children(func() {
-		ui.Text(c, label).FontSize(12).TextColor(t.TextMuted).Width(150).SingleLine()
+	// TODO(mygo 1.0): .Padding(t.Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Padding(t.Space(0.5), t.Space(0.5))).Children(func() {
+		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(150), s.SingleLine(true))
 		if value != "" {
-			v := ui.Text(c, value).SingleLine()
+			v := ui.Text(value).Style(s.SingleLine(true))
 			if tip != "" && tip != value {
 				v.Tooltip(tip)
 			}
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
 }
 

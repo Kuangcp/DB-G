@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -325,118 +326,127 @@ func (a *root) bindExternal(connID string) {
 }
 
 // externalBanner 在编辑器上方显示外部文件冲突/缺失。
-func (a *root) externalBanner(c *ui.Context) {
+func (a *root) externalBanner() {
 	rec, st, ok := a.activeExternal()
 	if !ok || (!st.conflict && !st.missing) {
 		return
 	}
 	_ = rec
-	t := c.Theme()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		msg := locales.ExtChangedPaused()
-		col := t.Danger
+		col := s.Palette.Danger
 		if st.missing {
 			msg = locales.ExtDeletedPaused()
 		} else if !st.conflict {
 			msg = ""
 		}
 		if msg != "" {
-			ui.Text(c, msg).FontSize(12).TextColor(col).SingleLine()
+			ui.Text(msg).Style(s.FontSize(12), s.TextColor(col), s.SingleLine(true))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.missing {
-			if ui.Button(c, locales.ExtRecreate()).Clicked() {
+			ui.Button(locales.ExtRecreate()).OnClick(func() {
 				a.recreateExternal()
-			}
+			})
 		} else {
-			if ui.Button(c, locales.ExtReload()).Clicked() {
+			ui.Button(locales.ExtReload()).OnClick(func() {
 				a.reloadExternal()
-			}
-			if ui.Button(c, locales.ExtKeepLocal()).Clicked() {
+			})
+			ui.Button(locales.ExtKeepLocal()).OnClick(func() {
 				a.keepLocalExternal()
-			}
+			})
 		}
-		if ui.Button(c, locales.ExtSaveAs()).Clicked() {
+		ui.Button(locales.ExtSaveAs()).OnClick(func() {
 			a.pickExternalSaveAs()
-		}
+		})
 	})
 }
 
 // externalResolveModal 在执行/保存被外部改动挡住时弹出。
-func (a *root) externalResolveModal(c *ui.Context) {
+func (a *root) externalResolveModal() {
 	rec, st, ok := a.activeExternal()
 	if !ok {
 		return
 	}
-	ui.Modal(c, &a.external.ResolveOpen, func() {
-		ui.Text(c, locales.ExtChangedTitle()).Bold()
-		ui.Text(c, rec.FilePath).Font("monospace").FontSize(11).
-			TextColor(c.Theme().TextMuted).SingleLine().Tooltip(rec.FilePath)
-		ui.Text(c, locales.ExtChangedHint()).
-			FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.external.ResolveOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.external.ResolveOpen, func() {
+		ui.Text(locales.ExtChangedTitle()).Style(s.FontWeight(s.Bold))
+		ui.Text(rec.FilePath).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.
+			TextMuted), s.SingleLine(true)).Tooltip(rec.FilePath)
+		ui.Text(locales.ExtChangedHint()).
+			Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Spacer()
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.external.ResolveOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.external.ResolveOpen = false
-			}
+			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.missing {
-				if ui.PrimaryButton(c, locales.ExtSaveAs()).Clicked() {
+				ui.PrimaryButton(locales.ExtSaveAs()).OnClick(func() {
 					a.external.ResolveOpen = false
 					a.pickExternalSaveAs()
-				}
-				if ui.Button(c, locales.ExtRecreate()).Clicked() {
+				})
+				ui.Button(locales.ExtRecreate()).OnClick(func() {
 					a.external.ResolveOpen = false
 					a.recreateExternal()
-				}
+				})
 				return
 			}
-			if ui.Button(c, locales.ExtReload()).Clicked() {
+			ui.Button(locales.ExtReload()).OnClick(func() {
 				a.external.ResolveOpen = false
 				a.reloadExternal()
-			}
-			if ui.Button(c, locales.ExtKeepLocal()).Clicked() {
+			})
+			ui.Button(locales.ExtKeepLocal()).OnClick(func() {
 				a.external.ResolveOpen = false
 				a.keepLocalExternal()
-			}
-			if ui.PrimaryButton(c, locales.ExtSaveAs()).Clicked() {
+			})
+			ui.PrimaryButton(locales.ExtSaveAs()).OnClick(func() {
 				a.external.ResolveOpen = false
 				a.pickExternalSaveAs()
-			}
+			})
 		})
-	}).Width(620).Height(240)
+	}).Style(s.Width(620), s.Height(240))
 }
 
 // externalPickerModal 让拖入的新文件选择数据源。
-func (a *root) externalPickerModal(c *ui.Context) {
-	ui.Modal(c, &a.external.PickOpen, func() {
-		ui.Text(c, locales.ExtChooseDatasource()).Bold()
+func (a *root) externalPickerModal() {
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.external.PickOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.external.PickOpen, func() {
+		ui.Text(locales.ExtChooseDatasource()).Style(s.FontWeight(s.Bold))
 		names := make([]string, 0, len(a.external.PickPaths))
 		for _, p := range a.external.PickPaths {
 			names = append(names, filepath.Base(p))
 		}
-		ui.Text(c, locales.ExtBindTo(strings.Join(names, locales.ListSeparator()))).FontSize(12).
-			TextColor(c.Theme().TextMuted).SingleLine().Tooltip(strings.Join(a.external.PickPaths, "\n"))
-		ui.Scroll(c).Height(220).Children(func() {
+		ui.Text(locales.ExtBindTo(strings.Join(names, locales.ListSeparator()))).Style(s.FontSize(12), s.TextColor(s.Palette.
+			TextMuted), s.SingleLine(true)).Tooltip(strings.Join(a.external.PickPaths, "\n"))
+		ui.ScrollView().Style(s.Height(220)).Children(func() {
 			if a.store == nil {
 				return
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(a.store.List()) == 0 {
-				ui.Text(c, locales.ExtNoDatasources()).FontSize(12).TextColor(c.Theme().TextMuted)
+				ui.Text(locales.ExtNoDatasources()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			}
 			for _, p := range a.store.List() {
-				if sideNavRow(c, kindLabel(p.Kind)+" · "+p.Name, connKindIcon(p.Kind), connKindColor(p.Kind), false).Clicked() {
+				sideNavRow(kindLabel(p.Kind)+" · "+p.Name, connKindIcon(p.Kind), connKindColor(p.Kind), false).OnClick(func() {
 					a.bindExternal(p.ID)
-				}
+				})
 			}
 		})
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+		ui.Spacer()
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.external.PickOpen, a.external.PickPaths, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.external.PickOpen = false
 				a.external.PickPaths = nil
-			}
+			})
 		})
-	}).Width(520).Height(340)
+	}).Style(s.Width(520), s.Height(340))
 }
 
 // pickExternalSaveAs 弹保存框，把当前缓冲写到新文件并改绑控制台。
@@ -574,7 +584,7 @@ func (a *root) reloadConsoleFromDisk(id string) {
 }
 
 // consoleReloadModal 是「重新加载」覆盖未保存改动前的确认。
-func (a *root) consoleReloadModal(c *ui.Context) {
+func (a *root) consoleReloadModal() {
 	if !a.modal.ReloadConfirmOpen {
 		a.resumeReloadPause()
 		return
@@ -586,25 +596,30 @@ func (a *root) consoleReloadModal(c *ui.Context) {
 		a.resumeReloadPause()
 		return
 	}
-	ui.Modal(c, &a.modal.ReloadConfirmOpen, func() {
-		ui.Text(c, locales.ConsoleReloadTitle()).Bold()
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.modal.ReloadConfirmOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.modal.ReloadConfirmOpen, func() {
+		ui.Text(locales.ConsoleReloadTitle()).Style(s.FontWeight(s.Bold))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if rec.External {
-			ui.Text(c, rec.FilePath).Font("monospace").FontSize(11).
-				TextColor(c.Theme().TextMuted).SingleLine().Tooltip(rec.FilePath)
+			ui.Text(rec.FilePath).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.
+				TextMuted), s.SingleLine(true)).Tooltip(rec.FilePath)
 		}
-		ui.Text(c, locales.ConsoleReloadBody()).FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+		ui.Text(locales.ConsoleReloadBody()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Spacer()
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.modal.ReloadConfirmOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.modal.ReloadConfirmOpen = false
-			}
-			if ui.PrimaryButton(c, locales.ExtReload()).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes a.modal.ReloadPausedID, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.PrimaryButton(locales.ExtReload()).OnClick(func() {
 				a.modal.ReloadConfirmOpen = false
 				a.modal.ReloadPausedID = ""
 				a.reloadConsoleFromDisk(id)
-			}
+			})
 		})
-	}).Width(560).Height(220)
+	}).Style(s.Width(560), s.Height(220))
 }
 
 // resumeReloadPause 在确认弹窗取消/关闭后恢复自动写盘；外部文件仍冲突或缺失时保持暂停。

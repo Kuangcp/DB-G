@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/ai"
@@ -17,113 +18,132 @@ import (
 const aiModelsTimeout = 8 * time.Second
 
 // aiSection 是设置窗口的 AI 分区：先填服务地址与密钥，再选模型。
-func (a *root) aiSection(c *ui.Context) {
-	cr := controlRadius(c)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.AiAssistant()).Bold()
-		ui.Spacer(c)
-		ui.Text(c, locales.AiSettingsHint()).FontSize(11).TextColor(c.Theme().TextMuted)
+func (a *root) aiSection() {
+	cr := controlRadius()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.AiAssistant()).Style(s.FontWeight(s.Bold))
+		ui.Spacer()
+		ui.Text(locales.AiSettingsHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 
-	ui.Text(c, locales.AiBaseURL()).FontSize(12).TextColor(c.Theme().TextMuted)
-	if ui.TextInput(c, &a.ai.Prefs.BaseURL).
+	ui.Text(locales.AiBaseURL()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.ai.Prefs.BaseURL in a *ui.Signal and pass it
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	if ui.TextInput(&a.ai.Prefs.BaseURL).
 		Placeholder(app.DefaultAIBaseURL).
 		Label(locales.AiBaseURLLabel()).
-		Radius(cr).
+		Style(s.Radius(cr)).
 		Changed() {
 		a.saveAIPrefs()
 		a.invalidateAIModels()
 	}
-	ui.Text(c, locales.AiBaseURLHint()).FontSize(11).
-		TextColor(c.Theme().TextMuted)
+	ui.Text(locales.AiBaseURLHint()).Style(s.FontSize(11), s.TextColor(s.Palette.
+		TextMuted))
 
-	ui.Text(c, locales.AiAPIKey()).FontSize(12).TextColor(c.Theme().TextMuted)
-	if passwordField(c, &a.ai.Prefs.APIKey, &a.ai.ShowKey, cr, "sk-…", "AI API Key").Changed() {
+	ui.Text(locales.AiAPIKey()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+	if passwordField(&a.ai.Prefs.APIKey, &a.ai.ShowKey, cr, "sk-…", "AI API Key").Changed() {
 		a.saveAIPrefs()
 		a.invalidateAIModels()
 	}
-	ui.Text(c, locales.AiAPIKeyHint()).FontSize(11).
-		TextColor(c.Theme().TextMuted)
+	ui.Text(locales.AiAPIKeyHint()).Style(s.FontSize(11), s.TextColor(s.Palette.
+		TextMuted))
 
 	// 地址与密钥就绪后自动拉一次模型列表；失败/未返回时保留手动输入。
 	a.maybeFetchAIModels()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.AiModel()).FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Spacer(c)
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.AiModel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Spacer()
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case a.ai.ModelsLoading:
-			ui.Spinner(c)
-			ui.Text(c, locales.AiModelsLoading()).FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Spinner()
+			ui.Text(locales.AiModelsLoading()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		case a.ai.ModelsErr != "":
-			ui.Text(c, locales.AiModelsFailed()).FontSize(11).TextColor(c.Theme().Warning).
-				SingleLine().Tooltip(a.ai.ModelsErr)
+			ui.Text(locales.AiModelsFailed()).Style(s.FontSize(11), s.TextColor(s.Palette.Warning), s.SingleLine(true)).Tooltip(a.ai.ModelsErr)
 		case len(a.ai.Models) > 0:
-			ui.Text(c, locales.AiModelsReady()).FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Text(locales.AiModelsReady()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
-		if iconButtonPlain(c, iconRefresh, locales.AiFetchModels(), ui.Transparent).
-			Disabled(a.ai.ModelsLoading || strings.TrimSpace(a.ai.Prefs.BaseURL) == "").Clicked() {
+		iconButtonPlain(iconRefresh, locales.AiFetchModels(), s.Transparent).
+			Disabled(a.ai.ModelsLoading || strings.TrimSpace(a.ai.Prefs.BaseURL) == "").OnClick(func() {
 			a.fetchAIModels()
-		}
+		})
 	})
 	options := a.aiModelOptions()
+	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.ai.Prefs.Model in a *ui.Signal and pass it
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(options) > 0 {
-		if ui.Combobox(c, &a.ai.Prefs.Model, options).
+		// TODO(mygo 1.0): ui.Combobox takes a signal in 1.0, not a pointer: keep a.ai.Prefs.Model in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		if ui.Combobox(&a.ai.Prefs.Model, options).
 			Placeholder(locales.AiSelectModel()).
 			Label(locales.AiModelLabel()).
-			Radius(cr).
-			Fill().
+			Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).
 			Changed() {
 			a.saveAIPrefs()
 		}
-	} else if ui.TextInput(c, &a.ai.Prefs.Model).
+	} else if ui.TextInput(&a.ai.Prefs.Model).
 		Placeholder(locales.AiModelPlaceholder()).
 		Label(locales.AiModelLabel()).
-		Radius(cr).
+		Style(s.Radius(cr)).
 		Changed() {
 		a.saveAIPrefs()
 	}
 
 	// 任务级模型：留空继承聊天模型。
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.AiCompletionModel()).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Width(130)
-		ui.Spacer(c)
-		if ui.TextInput(c, &a.ai.Prefs.CompletionModel).
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.AiCompletionModel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(130))
+		ui.Spacer()
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.ai.Prefs.CompletionModel in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if ui.TextInput(&a.ai.Prefs.CompletionModel).
 			Placeholder(locales.AiModelInherit()).Label(locales.AiCompletionModel()).
-			Radius(cr).Fill().Changed() {
+			Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).Changed() {
 			a.saveAIPrefs()
 		}
 	})
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.AiFixModel()).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Width(130)
-		ui.Spacer(c)
-		if ui.TextInput(c, &a.ai.Prefs.FixModel).
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.AiFixModel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(130))
+		ui.Spacer()
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.ai.Prefs.FixModel in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if ui.TextInput(&a.ai.Prefs.FixModel).
 			Placeholder(locales.AiModelInherit()).Label(locales.AiFixModel()).
-			Radius(cr).Fill().Changed() {
+			Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).Changed() {
 			a.saveAIPrefs()
 		}
 	})
 
-	ui.Divider(c)
-	ui.Text(c, locales.AiTaskParams()).Bold()
-	ui.Text(c, locales.AiTaskParamsHint()).FontSize(11).TextColor(c.Theme().TextMuted)
+	ui.Divider()
+	ui.Text(locales.AiTaskParams()).Style(s.FontWeight(s.Bold))
+	ui.Text(locales.AiTaskParamsHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	taskNum := func(label string, v *int, lo, hi, step int) {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, label).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Width(160)
-			ui.Spacer(c)
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(160))
+			ui.Spacer()
 			n := float64(*v)
-			if ui.NumberInput(c, &n, float64(lo), float64(hi), float64(step)).
-				Label(label).Width(110).Radius(cr).Changed() {
+			// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep n in a *ui.Signal and pass it
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			if ui.NumberInput(&n, float64(lo), float64(hi), float64(step)).
+				Label(label).Style(s.Width(110), s.Radius(cr)).Changed() {
 				*v = int(n)
 				a.saveAIPrefs()
 			}
 		})
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.AiChatTemperature()).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Width(160)
-		ui.Spacer(c)
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.AiChatTemperature()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(160))
+		ui.Spacer()
 		temp := a.ai.Prefs.ChatTemperature
-		if ui.NumberInput(c, &temp, 0.1, 2, 0.1).
-			Label(locales.AiChatTemperature()).Width(110).Radius(cr).Changed() {
+		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep temp in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if ui.NumberInput(&temp, 0.1, 2, 0.1).
+			Label(locales.AiChatTemperature()).Style(s.Width(110), s.Radius(cr)).Changed() {
 			a.ai.Prefs.ChatTemperature = temp
 			a.saveAIPrefs()
 		}
@@ -145,57 +165,79 @@ func (a *root) aiSection(c *ui.Context) {
 			a.ai.ReasoningLabel = effortLabels[i]
 		}
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.AiReasoningEffort()).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Width(160)
-		ui.Spacer(c)
-		if ui.Combobox(c, &a.ai.ReasoningLabel, effortLabels).
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.AiReasoningEffort()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(160))
+		ui.Spacer()
+		// TODO(mygo 1.0): ui.Combobox takes a signal in 1.0, not a pointer: keep a.ai.ReasoningLabel in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if ui.Combobox(&a.ai.ReasoningLabel, effortLabels).
 			Label(locales.AiReasoningEffort()).
-			Width(160).Radius(cr).Changed() {
+			Style(s.Width(160), s.Radius(cr)).Changed() {
 			if i := slices.Index(effortLabels, a.ai.ReasoningLabel); i >= 0 {
 				a.ai.Prefs.ReasoningEffort = effortValues[i]
 			}
 			a.saveAIPrefs()
 		}
 	})
-	ui.Text(c, locales.AiReasoningEffortHint()).FontSize(11).TextColor(c.Theme().TextMuted)
+	ui.Text(locales.AiReasoningEffortHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
 	// 上下文窗口只影响提示词裁剪，不会改模型本身；0 表示用默认 8192。
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.AiContextWindow()).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Width(160)
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.AiContextWindow()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(160))
 		win := float64(a.ai.Prefs.ContextWindow)
 		if win <= 0 {
 			win = float64(ai.DefaultContextWindow)
 		}
-		if ui.NumberInput(c, &win, 2048, 131072, 1024).
-			Label(locales.AiContextWindowLabel()).Width(110).Radius(cr).Changed() {
+		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep win in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if ui.NumberInput(&win, 2048, 131072, 1024).
+			Label(locales.AiContextWindowLabel()).Style(s.Width(110), s.Radius(cr)).Changed() {
 			a.ai.Prefs.ContextWindow = int(win)
 			a.saveAIPrefs()
 		}
-		ui.Text(c, locales.AiContextWindowValue(ai.DefaultContextWindow)).FontSize(11).
-			TextColor(c.Theme().TextMuted)
+		ui.Text(locales.AiContextWindowValue(ai.DefaultContextWindow)).Style(s.FontSize(11), s.TextColor(s.Palette.
+			TextMuted))
 	})
-	ui.Text(c, locales.AiContextWindowHint()).FontSize(11).TextColor(c.Theme().TextMuted)
+	ui.Text(locales.AiContextWindowHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
-	ui.Divider(c)
-	ui.Text(c, locales.AiPrivacyHint()).FontSize(12).
-		TextColor(c.Theme().TextMuted)
-	if ui.Checkbox(c, &a.ai.Prefs.AllowHistory, locales.AiAllowHistory()).Changed() {
+	ui.Divider()
+	ui.Text(locales.AiPrivacyHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
+		TextMuted))
+	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.ai.Prefs.AllowHistory in a *ui.Signal and pass it
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	if ui.Checkbox(&a.ai.Prefs.AllowHistory, locales.AiAllowHistory()).Changed() {
 		a.saveAIPrefs()
 	}
-	if ui.Checkbox(c, &a.ai.Prefs.AllowErrorLogs, locales.AiAllowErrors()).Changed() {
+	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.ai.Prefs.AllowErrorLogs in a *ui.Signal and pass it
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	if ui.Checkbox(&a.ai.Prefs.AllowErrorLogs, locales.AiAllowErrors()).Changed() {
 		a.saveAIPrefs()
 	}
-	if ui.Checkbox(c, &a.ai.Prefs.AllowSampleRows, locales.AiAllowSamples()).Changed() {
+	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.ai.Prefs.AllowSampleRows in a *ui.Signal and pass it
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	if ui.Checkbox(&a.ai.Prefs.AllowSampleRows, locales.AiAllowSamples()).Changed() {
 		a.saveAIPrefs()
 	}
-	if ui.Checkbox(c, &a.ai.Prefs.AllowDDL, locales.AiAllowDDL()).Changed() {
+	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.ai.Prefs.AllowDDL in a *ui.Signal and pass it
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	if ui.Checkbox(&a.ai.Prefs.AllowDDL, locales.AiAllowDDL()).Changed() {
 		a.saveAIPrefs()
 	}
-	if ui.Checkbox(c, &a.ai.Prefs.AITitle, locales.AiAutoTitle()).Changed() {
+	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.ai.Prefs.AITitle in a *ui.Signal and pass it
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	if ui.Checkbox(&a.ai.Prefs.AITitle, locales.AiAutoTitle()).Changed() {
 		a.saveAIPrefs()
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.ai.Warn != "" {
-		ui.Text(c, a.ai.Warn).FontSize(11).TextColor(c.Theme().Danger).SingleLine().Tooltip(a.ai.Warn)
+		ui.Text(a.ai.Warn).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.ai.Warn)
 	}
 }
 

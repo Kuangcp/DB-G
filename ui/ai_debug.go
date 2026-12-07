@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/ai"
@@ -213,29 +214,35 @@ func (a *root) selectAIDebug(idx int) {
 }
 
 // aiDebugModal 展示最近请求的完整消息，用来核对上下文是否冗余或缺失。
-func (a *root) aiDebugModal(c *ui.Context) {
+func (a *root) aiDebugModal() {
+	c := ui.Current()
 	st := &a.ai.Debug
 	if !st.open {
 		return
 	}
-	t := c.Theme()
+
 	title := locales.AiDebugTitle()
 	if st.sel == -1 {
 		title = locales.AiPreviewDraft()
 	}
-	ui.Modal(c, &st.open, func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, title).Bold()
-			ui.Text(c, locales.AiDebugHint()).FontSize(11).TextColor(t.TextMuted)
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep st.open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&st.open, func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(title).Style(s.FontWeight(s.Bold))
+			ui.Text(locales.AiDebugHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(st.entries) == 0 && st.draft == nil {
-			ui.Spacer(c)
+			ui.Spacer()
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.sel == -1 {
-			ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
 				check := func(label, tip string, value *bool, allowed bool) {
-					if ui.Checkbox(c, value, label).FontSize(11).Disabled(!allowed).Tooltip(tip).Changed() {
+					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+					if ui.Checkbox(value, label).Style(s.FontSize(11)).Disabled(!allowed).Tooltip(tip).Changed() {
 						a.refreshAIPreview()
 					}
 				}
@@ -243,42 +250,46 @@ func (a *root) aiDebugModal(c *ui.Context) {
 				check(locales.AiCtxSamples(), locales.AiAllowSamples(), &st.previewOpts.samples, st.previewAllowed.samples)
 				check(locales.AiCtxHistory(), locales.AiAllowHistory(), &st.previewOpts.history, st.previewAllowed.history)
 				check(locales.AiCtxErrors(), locales.AiAllowErrors(), &st.previewOpts.errors, st.previewAllowed.errors)
-				ui.Spacer(c)
+				ui.Spacer()
 				if a.ai.Chat.preparing {
-					ui.Spinner(c)
-					ui.Text(c, locales.AiPreparingContext()).FontSize(10.5).TextColor(t.TextMuted)
+					ui.Spinner()
+					ui.Text(locales.AiPreparingContext()).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 				}
 			})
 		}
-		ui.Row(c).Grow(1).FillWidth().Gap(10).Children(func() {
-			ui.Column(c).Width(220).FillHeight().Children(func() {
+		ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.Gap(10)).Children(func() {
+			ui.Column().Style(s.Width(220), s.Height(s.Fill)).Children(func() {
 				if st.draft != nil {
 					label := fmt.Sprintf("%s · ~%d tokens", locales.AiPreviewDraft(), st.draft.Tokens)
-					if row := sideNavRow(c, label, nil, ui.Transparent, st.sel == -1); row.Clicked() {
+					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+					if row := sideNavRow(label, nil, s.Transparent, st.sel == -1); row.Clicked() {
 						a.selectAIDebug(-1)
 					}
 				}
 				for i, e := range st.entries {
 					label := fmt.Sprintf("%s · %s", e.Kind, e.At.Format("15:04:05"))
-					if row := sideNavRow(c, label, nil, ui.Transparent, i == st.sel); row.Clicked() {
+					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+					if row := sideNavRow(label, nil, s.Transparent, i == st.sel); row.Clicked() {
 						a.selectAIDebug(i)
 					}
 				}
-				ui.Spacer(c)
-				ui.Text(c, locales.AiDebugTokenHint()).FontSize(10.5).TextColor(t.TextMuted)
+				ui.Spacer()
+				ui.Text(locales.AiDebugTokenHint()).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 			})
-			ui.Box(c).Width(1).FillHeight().Background(t.Border)
-			ui.Column(c).Grow(1).FillHeight().Gap(6).Children(func() {
-				ui.TextArea(c, &st.body).ReadOnly(true).Lines(20, 30).Grow(1).FillWidth()
-				ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-					if ui.Button(c, locales.AiDebugCopyAll()).Clicked() {
+			ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
+			ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Gap(6)).Children(func() {
+				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.body in a *ui.Signal and pass it
+				ui.TextArea(&st.body).Lines(20, 30).ReadOnly(true).Style(s.Grow(1), s.Width(s.Fill))
+				ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+					ui.Button(locales.AiDebugCopyAll()).OnClick(func() {
 						c.WriteClipboard(st.body)
-					}
-					if ui.Button(c, locales.CommonClose()).Clicked() {
+					})
+					// TODO(mygo 1.0): this handler changes st.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					ui.Button(locales.CommonClose()).OnClick(func() {
 						st.open = false
-					}
+					})
 				})
 			})
 		})
-	}).Width(900).Height(640)
+	}).Style(s.Width(900), s.Height(640))
 }

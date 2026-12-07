@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/locales"
@@ -162,15 +163,13 @@ func (a *root) expandAllJSON(open bool) {
 }
 
 // cellViewFindBar 是 JSON 预览里的搜索条：匹配键名和值，Enter/Shift+Enter 或按钮跳转。
-func (a *root) cellViewFindBar(c *ui.Context) {
-	t := c.Theme()
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(4, 8).
-		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-		ui.Icon(c, iconSearch).FontSize(14).TextColor(t.TextMuted)
-		input := ui.TextInput(c, &a.cellView.FindQuery).
+func (a *root) cellViewFindBar() {
+	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Padding(4, 8), style.BorderColor(style.Palette.
+		Border), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+		ui.Icon(iconSearch).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.cellView.FindQuery in a *ui.Signal and pass it
+		input := ui.TextInput(&a.cellView.FindQuery).
 			Placeholder(locales.CellViewerFindPlaceholder()).
-			Label(locales.CellViewerFind()).
-			FontSize(12).Grow(1).AutoFocus().
 			OnTextKey(func(k ui.TextKey) bool {
 				switch {
 				case k.Key == ui.KeyEnter && k.Mods == ui.Shift:
@@ -184,28 +183,33 @@ func (a *root) cellViewFindBar(c *ui.Context) {
 					return true
 				}
 				return false
-			})
+			}).Label(locales.CellViewerFind()).
+			Style(style.FontSize(12), style.Grow(1)).AutoFocus()
+
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		if input.Changed() {
 			a.refreshCellFind()
 		}
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case strings.TrimSpace(a.cellView.FindQuery) == "":
-			ui.Text(c, locales.CellViewerFindHint()).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(locales.CellViewerFindHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		case len(a.cellView.FindHits) == 0:
-			ui.Text(c, locales.CellViewerFindNoMatch()).FontSize(11).TextColor(t.Danger)
+			ui.Text(locales.CellViewerFindNoMatch()).Style(style.FontSize(11), style.TextColor(style.Palette.Danger))
 		default:
-			ui.Text(c, fmt.Sprintf("%d / %d", a.cellView.FindCur+1, len(a.cellView.FindHits))).
-				FontSize(11).TextColor(t.TextMuted)
+			ui.Textf("%d / %d", a.cellView.FindCur+1, len(a.cellView.FindHits)).
+				Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		}
-		if iconButtonPlain(c, iconChevronLeft, locales.CellViewerFindPrev(), ui.Transparent).Clicked() {
+		iconButtonPlain(iconChevronLeft, locales.CellViewerFindPrev(), style.Transparent).OnClick(func() {
 			a.cellViewFindStep(-1)
-		}
-		if iconButtonPlain(c, iconChevronRight, locales.CellViewerFindNext(), ui.Transparent).Clicked() {
+		})
+		iconButtonPlain(iconChevronRight, locales.CellViewerFindNext(), style.Transparent).OnClick(func() {
 			a.cellViewFindStep(1)
-		}
-		if iconButtonPlain(c, iconClose, locales.CommonClose(), ui.Transparent).Clicked() {
+		})
+		// TODO(mygo 1.0): this handler changes a.cellView.FindOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		iconButtonPlain(iconClose, locales.CommonClose(), style.Transparent).OnClick(func() {
 			a.cellView.FindOpen = false
-		}
+		})
 	})
 }
 
@@ -259,18 +263,20 @@ func (a *root) scrollToCellFind() {
 	hit := a.cellView.FindHits[a.cellView.FindCur]
 	for i, row := range a.cellView.JSONRows {
 		if row.node == hit {
-			a.cellView.JSONList.ScrollTo(i, ui.Center)
+			a.cellView.JSONList.ScrollTo(i, style.Center)
 			return
 		}
 	}
 }
 
 // jsonRowsView 是 JSON 查看器的虚拟列表：每行一个节点，折叠只改行列表。
-func (a *root) jsonRowsView(c *ui.Context) {
+func (a *root) jsonRowsView() {
+	c := ui.Current()
 	t := c.Theme()
 	// 折叠后行数会变少，等列表这一帧画完再重建，避免迭代中的旧下标越界。
 	toggle := ""
-	ui.List(c, &a.cellView.JSONList, len(a.cellView.JSONRows), func(i int) {
+	// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+	ui.List(&a.cellView.JSONList, len(a.cellView.JSONRows), func(i int) {
 		if i < 0 || i >= len(a.cellView.JSONRows) {
 			return
 		}
@@ -288,41 +294,48 @@ func (a *root) jsonRowsView(c *ui.Context) {
 				label = locales.JsonCollapseKey(display)
 			}
 		}
-		btn := ui.ButtonBase(c).Label(label).Justify(ui.Start).Padding(1, 4).Radius(3)
+		btn := ui.ButtonBase().Label(label).Style(style.Justify(style.Start), style.Padding(1, 4), style.Radius(3))
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if a.cellView.FindOpen && a.cellView.FindCur < len(a.cellView.FindHits) &&
 			a.cellView.FindHits[a.cellView.FindCur] == node {
-			btn.Background(t.Accent.Alpha(0.16))
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			btn.Background(style.Palette.Accent.Alpha(0.16))
 		} else if btn.Hovered() {
-			btn.Background(t.SurfaceHover)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			btn.Background(style.Palette.SurfaceHover)
 		}
 		btn.Children(func() {
-			ui.Box(c).Width(float32(node.depth) * 14)
+			// TODO(mygo 1.0): .Width(float32(node.depth) * 14) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(float32(node.depth) * 14))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(node.children) > 0 {
 				icon := iconChevronRight
 				if row.open {
 					icon = iconChevronDown
 				}
-				ui.Icon(c, icon).FontSize(11).TextColor(t.TextMuted).Width(14)
+				ui.Icon(icon).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.Width(14))
 			} else {
-				ui.Box(c).Width(14)
+				ui.Box().Style(style.Width(14))
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if root {
-				a.withResultFont(ui.Text(c, "root").Font("monospace").
-					FontSize(11.5).TextColor(t.TextMuted).Shrink(0))
+				a.withResultFont(ui.Text("root").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
+					TextMuted), style.NoShrink(true)))
 			} else {
 				// 键名不参与收缩，只让值占剩余宽度并在不够时省略。
-				a.withResultFont(ui.Text(c, cutRunes(node.key, 120)).Font("monospace").
-					FontSize(11.5).TextColor(t.Accent).SingleLine().Shrink(0))
-				a.withResultFont(ui.Text(c, ": ").Font("monospace").
-					FontSize(11.5).TextColor(t.TextMuted).Shrink(0))
+				a.withResultFont(ui.Text(cutRunes(node.key, 120)).Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
+					Accent), style.SingleLine(true), style.NoShrink(true)))
+				a.withResultFont(ui.Text(": ").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
+					TextMuted), style.NoShrink(true)))
 			}
-			a.withResultFont(ui.Text(c, cutRunes(node.summary, 600)).Font("monospace").
-				FontSize(11.5).TextColor(jsonTreeValueColor(t, node.kind)).SingleLine().Grow(1))
+			// TODO(mygo 1.0): .TextColor(jsonTreeValueColor(t, node.kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			a.withResultFont(ui.Text(cutRunes(node.summary, 600)).Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(jsonTreeValueColor(t, node.kind)), style.SingleLine(true), style.Grow(1)))
 		})
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		if btn.Clicked() && len(node.children) > 0 {
 			toggle = node.path
 		}
-	}).Grow(1).Padding(6, 8)
+	}).Style(style.Grow(1), style.Padding(6, 8))
 	if toggle != "" {
 		a.cellView.JSONExpanded[toggle] = !a.cellView.JSONExpanded[toggle]
 		a.rebuildCellJSONRows()
@@ -330,7 +343,7 @@ func (a *root) jsonRowsView(c *ui.Context) {
 }
 
 // jsonTreeValueColor 给不同类型的 JSON 值上色：字符串绿、数字/布尔黄、null 灰。
-func jsonTreeValueColor(t *ui.Theme, kind string) ui.Color {
+func jsonTreeValueColor(t *ui.Theme, kind string) style.Color {
 	switch kind {
 	case "string":
 		return t.Success

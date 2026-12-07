@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -454,18 +455,18 @@ func (a *root) loadGroupsIn(p app.ConnProfile, schema string) {
 	}
 }
 
-func (a *root) objectGroups(c *ui.Context, p app.ConnProfile, depth int) {
+func (a *root) objectGroups(p app.ConnProfile, depth int) {
 	base := objectTreeKey(p.ID, "")
 	if err := a.tree.Err[base]; err != "" {
-		treeInfoRow(c, err, depth, c.Theme().Danger)
+		treeInfoRow(err, depth, s.Palette.Danger)
 		return
 	}
 	if a.tree.MetaCacheLoading[p.ID] {
-		treeInfoRow(c, locales.TreeLoadingMeta(), depth, c.Theme().TextMuted)
+		treeInfoRow(locales.TreeLoadingMeta(), depth, s.Palette.TextMuted)
 		return
 	}
 	if a.connOpeningNow(p.ID) && !a.connected(p.ID) {
-		treeInfoRow(c, locales.SessionConnecting(), depth, c.Theme().TextMuted)
+		treeInfoRow(locales.SessionConnecting(), depth, s.Palette.TextMuted)
 	}
 	if a.tree.MetaCacheStale[p.ID] && a.connected(p.ID) {
 		a.refreshStaleMeta(p)
@@ -473,15 +474,15 @@ func (a *root) objectGroups(c *ui.Context, p app.ConnProfile, depth int) {
 	// 多 schema 数据源：先列 schema，再在 schema 下列对象分组；
 	// 有磁盘缓存时即使还没连上也先把 schema 节点画出来。
 	if lister, ok := a.schemaLister(p); ok || len(a.tree.Schemas[p.ID]) > 0 {
-		a.schemaTree(c, p, lister, depth)
+		a.schemaTree(p, lister, depth)
 		return
 	}
 	a.ensureObjectCounts(p, "")
 	if err := a.tree.Err[base]; err != "" {
-		treeInfoRow(c, err, depth, c.Theme().Danger)
+		treeInfoRow(err, depth, s.Palette.Danger)
 		return
 	}
-	a.kindGroups(c, p, "", depth)
+	a.kindGroups(p, "", depth)
 }
 
 // schemaLister 返回该连接当前会话的 SchemaLister（未连接/不支持时为 false）。
@@ -495,14 +496,14 @@ func (a *root) schemaLister(p app.ConnProfile) (engine.SchemaLister, bool) {
 }
 
 // schemaTree 渲染 schema 列表（懒加载）。
-func (a *root) schemaTree(c *ui.Context, p app.ConnProfile, lister engine.SchemaLister, depth int) {
+func (a *root) schemaTree(p app.ConnProfile, lister engine.SchemaLister, depth int) {
 	if a.tree.Schemas == nil {
 		a.tree.Schemas = map[string][]string{}
 	}
 	if _, ok := a.tree.Schemas[p.ID]; !ok {
 		a.ensureSchemas(p)
 		if a.tree.SchemaLoading[p.ID] {
-			treeInfoRow(c, locales.TreeLoadingSchemas(), depth, c.Theme().TextMuted)
+			treeInfoRow(locales.TreeLoadingSchemas(), depth, s.Palette.TextMuted)
 			return
 		}
 		if lister == nil {
@@ -515,12 +516,13 @@ func (a *root) schemaTree(c *ui.Context, p app.ConnProfile, lister engine.Schema
 		}
 		key := p.ID + "|" + schema
 		open := a.groupOpen(key+"|schema", false)
-		row := treeGroupRow(c, schema, open, depth, iconDatabase, c.Theme().TextMuted, nil)
-		if row.Clicked() {
+		row := treeGroupRow(schema, open, depth, iconDatabase, s.Palette.TextMuted, nil)
+		row.OnClick(func() {
 			a.setActiveSchema(p, schema)
-		}
+		})
 		sess := a.sessionFor(p.ID)
 		keyspace := sess != nil && sess.Caps().Has(engine.CapKeys)
+		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
 		if keyspace && row.DoubleClicked() {
 			a.openDBTab(p, schema)
 		}
@@ -528,16 +530,16 @@ func (a *root) schemaTree(c *ui.Context, p app.ConnProfile, lister engine.Schema
 			continue
 		}
 		if keyspace {
-			treeInfoRow(c, locales.DbOpenTabHint(), depth+1, c.Theme().TextMuted)
+			treeInfoRow(locales.DbOpenTabHint(), depth+1, s.Palette.TextMuted)
 			continue
 		}
 		base := objectTreeKey(p.ID, schema)
 		a.ensureObjectCounts(p, schema)
 		if err := a.tree.Err[base]; err != "" {
-			treeInfoRow(c, err, depth+1, c.Theme().Danger)
+			treeInfoRow(err, depth+1, s.Palette.Danger)
 			continue
 		}
-		a.kindGroups(c, p, schema, depth+1)
+		a.kindGroups(p, schema, depth+1)
 	}
 }
 
@@ -551,17 +553,18 @@ func objectKindIcon(k engine.ObjectKind) *ui.SVG {
 
 // objectKindColor 是对象树分组的图标颜色：不同类型用不同色相，靠主题色混合
 // 得到，亮色/深色主题下都能看清。
-func objectKindColor(c *ui.Context, k engine.ObjectKind) ui.Color {
+func objectKindColor(k engine.ObjectKind) s.Color {
+	c := ui.Current()
 	t := c.Theme()
 	switch k {
 	case engine.ObjectTable:
-		return t.Accent
+		return s.Palette.Accent
 	case engine.ObjectView:
-		return t.Success
+		return s.Palette.Success
 	case engine.ObjectMaterializedView:
 		return t.Success.Mix(t.Accent, 0.4)
 	case engine.ObjectFunction:
-		return t.Warning
+		return s.Palette.Warning
 	case engine.ObjectProcedure:
 		return t.Warning.Mix(t.Danger, 0.45)
 	case engine.ObjectSequence:
@@ -569,13 +572,13 @@ func objectKindColor(c *ui.Context, k engine.ObjectKind) ui.Color {
 	case engine.ObjectIndex:
 		return t.Accent.Mix(t.TextMuted, 0.55)
 	case engine.ObjectTrigger:
-		return t.Danger
+		return s.Palette.Danger
 	case engine.ObjectEvent:
 		return t.Danger.Mix(t.Warning, 0.5)
 	case engine.ObjectDictionary:
 		return t.Warning.Mix(t.Accent, 0.5)
 	}
-	return t.TextMuted
+	return s.Palette.TextMuted
 }
 
 // objectTooltip 是对象行的悬浮提示：只显示对象注释，没有注释就不提示。
@@ -665,25 +668,25 @@ func (a *root) ensureIndexMeta(p app.ConnProfile, schema string, o engine.DBObje
 }
 
 // indexRowChildren 渲染一条索引的详细信息：名称 + 字段 + 唯一/主键 + 类型。
-func indexRowChildren(c *ui.Context, name string, ix engine.Index, loaded bool) {
-	t := c.Theme()
-	ui.Icon(c, iconIndex).FontSize(13).TextColor(objectKindColor(c, engine.ObjectIndex))
-	ui.Text(c, name).SingleLine()
-	ui.Spacer(c)
+func indexRowChildren(name string, ix engine.Index, loaded bool) {
+	// TODO(mygo 1.0): .TextColor(objectKindColor(engine.ObjectIndex)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Icon(iconIndex).Style(s.FontSize(13), s.TextColor(objectKindColor(engine.ObjectIndex)))
+	ui.Text(name).Style(s.SingleLine(true))
+	ui.Spacer()
 	if !loaded {
 		return
 	}
 	if cols := strings.Join(ix.Columns, ", "); cols != "" {
-		ui.Text(c, cols).FontSize(11).TextColor(t.TextMuted).SingleLine()
+		ui.Text(cols).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	}
 	if ix.Unique {
-		ui.Text(c, "UNIQUE").FontSize(10.5).TextColor(t.Success)
+		ui.Text("UNIQUE").Style(s.FontSize(10.5), s.TextColor(s.Palette.Success))
 	}
 	if ix.Primary {
-		ui.Text(c, "PK").FontSize(10.5).TextColor(t.Warning)
+		ui.Text("PK").Style(s.FontSize(10.5), s.TextColor(s.Palette.Warning))
 	}
 	if ix.Type != "" {
-		ui.Text(c, ix.Type).FontSize(10.5).TextColor(t.TextMuted)
+		ui.Text(ix.Type).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 	}
 }
 
@@ -706,25 +709,24 @@ type tableGroupSpec struct {
 	group tableDetailGroup
 	label func() string
 	icon  *ui.SVG
-	color ui.Color
+	color s.Color
 }
 
-func (a *root) tableGroupSpecs(c *ui.Context, p app.ConnProfile, o engine.DBObject, caps engine.Capabilities) []tableGroupSpec {
-	t := c.Theme()
+func (a *root) tableGroupSpecs(p app.ConnProfile, o engine.DBObject, caps engine.Capabilities) []tableGroupSpec {
 	out := make([]tableGroupSpec, 0, 4)
 	if caps.Has(engine.CapColumns) {
-		out = append(out, tableGroupSpec{tableGroupColumns, locales.ViewerFieldsTitle, iconHash, t.Accent})
+		out = append(out, tableGroupSpec{tableGroupColumns, locales.ViewerFieldsTitle, iconHash, s.Palette.Accent})
 	}
 	if o.Kind != engine.ObjectView {
 		if caps.Has(engine.CapIndexes) {
-			out = append(out, tableGroupSpec{tableGroupIndexes, locales.ViewerIndexesTitle, iconIndex, objectKindColor(c, engine.ObjectIndex)})
+			out = append(out, tableGroupSpec{tableGroupIndexes, locales.ViewerIndexesTitle, iconIndex, objectKindColor(engine.ObjectIndex)})
 		}
 		if o.Kind == engine.ObjectTable && caps.Has(engine.CapForeignKeys) {
-			out = append(out, tableGroupSpec{tableGroupForeignKeys, locales.ViewerForeignKeysTitle, iconPlan, t.Warning})
+			out = append(out, tableGroupSpec{tableGroupForeignKeys, locales.ViewerForeignKeysTitle, iconPlan, s.Palette.Warning})
 		}
 	}
 	if (o.Kind == engine.ObjectTable || o.Kind == engine.ObjectView) && tableTriggersSupported(p.Kind) {
-		out = append(out, tableGroupSpec{tableGroupTriggers, locales.ViewerTriggersTitle, iconTrigger, t.Danger})
+		out = append(out, tableGroupSpec{tableGroupTriggers, locales.ViewerTriggersTitle, iconTrigger, s.Palette.Danger})
 	}
 	return out
 }
@@ -815,7 +817,7 @@ func (a *root) ensureTableDetail(p app.ConnProfile, schema string, o engine.DBOb
 }
 
 // tableGroups 渲染表/视图下的字段/索引/外键/触发器四个子分组。
-func (a *root) tableGroups(c *ui.Context, p app.ConnProfile, schema, base string, o engine.DBObject, depth int) {
+func (a *root) tableGroups(p app.ConnProfile, schema, base string, o engine.DBObject, depth int) {
 	sess := a.sessionFor(p.ID)
 	if sess == nil {
 		return
@@ -824,7 +826,7 @@ func (a *root) tableGroups(c *ui.Context, p app.ConnProfile, schema, base string
 	if d == nil {
 		return
 	}
-	for _, g := range a.tableGroupSpecs(c, p, o, sess.Caps()) {
+	for _, g := range a.tableGroupSpecs(p, o, sess.Caps()) {
 		key := tableDetailKey(base, o) + "|" + strconv.Itoa(int(g.group))
 		open := a.groupOpenPtr(key, false)
 		label := g.label()
@@ -833,60 +835,64 @@ func (a *root) tableGroups(c *ui.Context, p app.ConnProfile, schema, base string
 		} else {
 			label += fmt.Sprintf(" (%d)", tableGroupCount(d, g.group))
 		}
-		treeGroupRow(c, label, open, depth, g.icon, g.color, nil)
+		treeGroupRow(label, open, depth, g.icon, g.color, nil)
 		if !*open {
 			continue
 		}
 		switch {
 		case d.loading:
-			treeInfoRow(c, locales.ViewerLoading(), depth+1, c.Theme().TextMuted)
+			treeInfoRow(locales.ViewerLoading(), depth+1, s.Palette.TextMuted)
 		case d.errs[g.group] != "":
-			treeInfoRow(c, d.errs[g.group], depth+1, c.Theme().Danger)
+			treeInfoRow(d.errs[g.group], depth+1, s.Palette.Danger)
 		default:
-			a.tableGroupLeaves(c, p, schema, o, g.group, d, depth+1)
+			a.tableGroupLeaves(p, schema, o, g.group, d, depth+1)
 		}
 	}
 }
 
 // tableGroupLeaves 渲染子分组正文；索引/触发器双击或 Ctrl+点击打开 DDL。
-func (a *root) tableGroupLeaves(c *ui.Context, p app.ConnProfile, schema string, o engine.DBObject, group tableDetailGroup, d *tableDetail, depth int) {
-	t := c.Theme()
+func (a *root) tableGroupLeaves(p app.ConnProfile, schema string, o engine.DBObject, group tableDetailGroup, d *tableDetail, depth int) {
 	pad := float32(4 + depth*folderIndent)
 	ddlRow := func(row ui.Element, obj engine.DBObject, ddl bool) {
 		if !ddl {
 			return
 		}
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+		// TODO(mygo 1.0): ClickModifiers is gone: in the element's .OnClick, ui.Current().Modifiers() returns the keys its click was made with
+		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
 		if row.Clicked() && row.ClickModifiers()&ui.Ctrl != 0 && !row.DoubleClicked() {
 			a.showDDL(p, obj)
 		}
+		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
 		if row.DoubleClicked() {
 			a.showDDL(p, obj)
 		}
 		row.ContextMenu(func(m *ui.Menu) {
-			if m.Item(locales.TreeViewDDL()).Chosen() {
+			m.Item(locales.TreeViewDDL()).OnClick(func() {
 				a.showDDL(p, obj)
-			}
-			if m.Item(locales.TreeInsertName()).Chosen() {
+			})
+			m.Item(locales.TreeInsertName()).OnClick(func() {
 				a.code.Insert(obj.Name)
-			}
+			})
 		})
 	}
 	switch group {
 	case tableGroupColumns:
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, col := range d.cols {
-			row := treeRowBase(c, col.Name).PaddingStart(pad)
+			row := treeRowBase(col.Name).Style(s.PaddingStart(pad))
 			row.Children(func() {
-				ui.Icon(c, iconHash).FontSize(13).TextColor(t.Accent)
-				ui.Text(c, col.Name).SingleLine()
-				ui.Spacer(c)
+				ui.Icon(iconHash).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
+				ui.Text(col.Name).Style(s.SingleLine(true))
+				ui.Spacer()
 				if col.Type != "" {
-					ui.Text(c, col.Type).FontSize(11).TextColor(t.TextMuted).SingleLine()
+					ui.Text(col.Type).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				}
 				if col.PrimaryKey {
-					ui.Text(c, "PK").FontSize(10.5).TextColor(t.Warning)
+					ui.Text("PK").Style(s.FontSize(10.5), s.TextColor(s.Palette.Warning))
 				}
 				if !col.Nullable {
-					ui.Text(c, "NOT NULL").FontSize(10.5).TextColor(t.TextMuted)
+					ui.Text("NOT NULL").Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 				}
 			})
 			if col.Comment != "" {
@@ -895,24 +901,26 @@ func (a *root) tableGroupLeaves(c *ui.Context, p app.ConnProfile, schema string,
 		}
 	case tableGroupIndexes:
 		ddl := objectKindSupportsDDL(p.Kind, engine.ObjectIndex)
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, ix := range d.idx {
 			ix := ix
-			row := treeRowBase(c, ix.Name).PaddingStart(pad)
+			row := treeRowBase(ix.Name).Style(s.PaddingStart(pad))
 			row.Children(func() {
-				ui.Icon(c, iconIndex).FontSize(13).TextColor(objectKindColor(c, engine.ObjectIndex))
-				ui.Text(c, ix.Name).SingleLine()
-				ui.Spacer(c)
+				// TODO(mygo 1.0): .TextColor(objectKindColor(engine.ObjectIndex)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(iconIndex).Style(s.FontSize(13), s.TextColor(objectKindColor(engine.ObjectIndex)))
+				ui.Text(ix.Name).Style(s.SingleLine(true))
+				ui.Spacer()
 				if cols := strings.Join(ix.Columns, ", "); cols != "" {
-					ui.Text(c, cols).FontSize(11).TextColor(t.TextMuted).SingleLine()
+					ui.Text(cols).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				}
 				if ix.Unique {
-					ui.Text(c, "UNIQUE").FontSize(10.5).TextColor(t.Success)
+					ui.Text("UNIQUE").Style(s.FontSize(10.5), s.TextColor(s.Palette.Success))
 				}
 				if ix.Primary {
-					ui.Text(c, "PK").FontSize(10.5).TextColor(t.Warning)
+					ui.Text("PK").Style(s.FontSize(10.5), s.TextColor(s.Palette.Warning))
 				}
 				if ix.Type != "" {
-					ui.Text(c, ix.Type).FontSize(10.5).TextColor(t.TextMuted)
+					ui.Text(ix.Type).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 				}
 			})
 			if ix.Predicate != "" {
@@ -921,28 +929,31 @@ func (a *root) tableGroupLeaves(c *ui.Context, p app.ConnProfile, schema string,
 			ddlRow(row, engine.DBObject{Kind: engine.ObjectIndex, Name: ix.Name, Schema: schema, Owner: o.Name}, ddl)
 		}
 	case tableGroupForeignKeys:
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, fk := range d.fks {
 			ref := fk.RefTable + "." + fk.RefColumn
 			if fk.RefSchema != "" {
 				ref = fk.RefSchema + "." + ref
 			}
-			row := treeRowBase(c, fk.Column).PaddingStart(pad)
+			row := treeRowBase(fk.Column).Style(s.PaddingStart(pad))
 			row.Children(func() {
-				ui.Icon(c, iconPlan).FontSize(13).TextColor(t.Warning)
-				ui.Text(c, fk.Column).SingleLine()
-				ui.Spacer(c)
-				ui.Text(c, "→ "+ref).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				ui.Icon(iconPlan).Style(s.FontSize(13), s.TextColor(s.Palette.Warning))
+				ui.Text(fk.Column).Style(s.SingleLine(true))
+				ui.Spacer()
+				ui.Text("→ "+ref).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			})
 		}
 	case tableGroupTriggers:
 		ddl := objectKindSupportsDDL(p.Kind, engine.ObjectTrigger)
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, tr := range d.trigs {
 			tr := tr
-			row := treeRowBase(c, tr.Name).PaddingStart(pad)
+			row := treeRowBase(tr.Name).Style(s.PaddingStart(pad))
 			row.Children(func() {
-				ui.Icon(c, iconTrigger).FontSize(13).TextColor(objectKindColor(c, engine.ObjectTrigger))
-				ui.Text(c, tr.Name).SingleLine()
-				ui.Spacer(c)
+				// TODO(mygo 1.0): .TextColor(objectKindColor(engine.ObjectTrigger)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(iconTrigger).Style(s.FontSize(13), s.TextColor(objectKindColor(engine.ObjectTrigger)))
+				ui.Text(tr.Name).Style(s.SingleLine(true))
+				ui.Spacer()
 			})
 			ddlRow(row, engine.DBObject{Kind: engine.ObjectTrigger, Name: tr.Name, Schema: schema, Owner: o.Name}, ddl)
 		}
@@ -989,7 +1000,7 @@ func objectSequenceValueSQL(connKind string, o engine.DBObject) string {
 
 // kindGroups 渲染某个 schema（或默认 schema，schema=""）下的对象分组。
 // 标题只显示计数，不拉正文；正文在组展开时按页加载。
-func (a *root) kindGroups(c *ui.Context, p app.ConnProfile, schema string, depth int) {
+func (a *root) kindGroups(p app.ConnProfile, schema string, depth int) {
 	base := objectTreeKey(p.ID, schema)
 	searching := a.searchFiltersObjects(p)
 	meta, ok := engine.Meta(p.Kind)
@@ -1023,21 +1034,20 @@ func (a *root) kindGroups(c *ui.Context, p app.ConnProfile, schema string, depth
 		}
 		open := a.groupOpen(base+"|"+kindKey(g.kind), false)
 		kind := g.kind
-		treeGroupRow(c, label, open, depth, g.icon, objectKindColor(c, g.kind), nil)
+		treeGroupRow(label, open, depth, g.icon, objectKindColor(g.kind), nil)
 		if !*open {
 			continue
 		}
 		a.ensureObjectPage(p, schema, kind)
-		a.objectLeaves(c, p, schema, base, kind, depth+1)
+		a.objectLeaves(p, schema, base, kind, depth+1)
 	}
 }
 
 // objectLeaves 渲染某组已加载的对象，以及加载中/失败/继续加载行。
-func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base string, kind engine.ObjectKind, depth int) {
-	t := c.Theme()
+func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.ObjectKind, depth int) {
 	groupKey := objectGroupKey(base, kind)
 	if err := a.tree.Err[groupKey]; err != "" {
-		treeInfoRow(c, err, depth, t.Danger)
+		treeInfoRow(err, depth, s.Palette.Danger)
 		return
 	}
 	var objs []engine.DBObject
@@ -1055,7 +1065,7 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 		objs = kept
 	}
 	if !searching && !a.objSearchActive() && len(objs) == 0 && (a.tree.Loading[groupKey] || a.tree.Loading[base+"|all"] || a.tree.Loading[base+"|counts"]) {
-		treeInfoRow(c, locales.TreeLoading(), depth, t.TextMuted)
+		treeInfoRow(locales.TreeLoading(), depth, s.Palette.TextMuted)
 	}
 	ddl := objectKindSupportsDDL(p.Kind, kind)
 	for _, o := range objs {
@@ -1079,14 +1089,15 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 		if obj.Kind == engine.ObjectIndex {
 			ix, ixLoaded = a.ensureIndexMeta(p, schema, obj)
 		}
-		leaf := treeRowBase(c, obj.Name).PaddingStart(float32(4 + depth*folderIndent))
+		leaf := treeRowBase(obj.Name).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 		if tip := objectTooltip(obj); tip != "" {
 			leaf.Tooltip(tip)
 		} else if ixLoaded && ix.Predicate != "" {
 			leaf.Tooltip(ix.Predicate)
 		}
 		if a.tree.Selected == selKey {
-			leaf.Background(t.Accent.Alpha(0.12))
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			leaf.Background(s.Palette.Accent.Alpha(0.12))
 		}
 		leaf.Children(func() {
 			if open != nil {
@@ -1094,31 +1105,39 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 				if *open {
 					arrow = locales.FolderCollapse(obj.Name)
 				}
-				if treeArrow(c, arrow, *open).Clicked() {
+				// TODO(mygo 1.0): this handler changes *open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				treeArrow(arrow, *open).OnClick(func() {
 					*open = !*open
-				}
+				})
 			}
 			if obj.Kind == engine.ObjectIndex {
-				indexRowChildren(c, obj.Name, ix, ixLoaded)
+				indexRowChildren(obj.Name, ix, ixLoaded)
 				return
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if icon := objectKindIcon(obj.Kind); icon != nil {
-				ui.Icon(c, icon).FontSize(15).TextColor(objectKindColor(c, obj.Kind))
+				// TODO(mygo 1.0): .TextColor(objectKindColor(obj.Kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(icon).Style(s.FontSize(15), s.TextColor(objectKindColor(obj.Kind)))
 			}
-			ui.Text(c, obj.Name).SingleLine()
-			ui.Spacer(c)
+			ui.Text(obj.Name).Style(s.SingleLine(true))
+			ui.Spacer()
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if detail := objectDetail(obj); detail != "" {
-				ui.Text(c, detail).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				ui.Text(detail).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			}
 		})
-		if leaf.Clicked() {
+		// TODO(mygo 1.0): this handler changes a.tree.Selected, a.selConn, a.selObj, a.hasSelObj, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		leaf.OnClick(func() {
 			a.tree.Selected = selKey
 			a.selConn, a.selObj, a.hasSelObj = p, obj, true
 			// Ctrl+点击直接打开 DDL；双击的第二下跳过，避免一次双击发出两次请求。
+			// TODO(mygo 1.0): ClickModifiers is gone: in the element's .OnClick, ui.Current().Modifiers() returns the keys its click was made with
+			// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
 			if leaf.ClickModifiers()&ui.Ctrl != 0 && !leaf.DoubleClicked() && ddl {
 				a.showDDL(p, obj)
 			}
-		}
+		})
+		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
 		if leaf.DoubleClicked() {
 			if objectIsRelation(obj.Kind) {
 				a.openViewerTab(p, obj)
@@ -1128,55 +1147,59 @@ func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base strin
 		}
 		leaf.ContextMenu(func(m *ui.Menu) {
 			if objectIsRelation(obj.Kind) {
-				if m.Item(locales.TreePreviewData()).Chosen() {
+				m.Item(locales.TreePreviewData()).OnClick(func() {
 					a.openViewerTab(p, obj)
-				}
-				if m.Item(locales.TreeInsertPreviewSQL()).Chosen() {
+				})
+				m.Item(locales.TreeInsertPreviewSQL()).OnClick(func() {
 					a.previewObject(p, obj)
-				}
+				})
 			}
+			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 			if ddl && m.Item(locales.TreeViewDDL()).Chosen() {
 				a.showDDL(p, obj)
 			}
+			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 			if obj.Kind == engine.ObjectTable && m.Item(locales.TreeViewStats()).Chosen() {
 				a.showStats(p, obj)
 			}
+			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 			if call := objectCallTemplate(p.Kind, obj); call != "" && m.Item(locales.TreeInsertCallTemplate()).Chosen() {
 				a.insertSQLForConn(p, call, locales.TreePreviewConsole(obj.Name))
 			}
 			if obj.Kind == engine.ObjectSequence {
-				if m.Item(locales.TreeInsertNextval()).Chosen() {
+				m.Item(locales.TreeInsertNextval()).OnClick(func() {
 					a.insertSQLForConn(p, objectSequenceNextvalSQL(p.Kind, obj), locales.TreePreviewConsole(obj.Name))
-				}
-				if m.Item(locales.TreeInsertSequenceValue()).Chosen() {
+				})
+				m.Item(locales.TreeInsertSequenceValue()).OnClick(func() {
 					a.insertSQLForConn(p, objectSequenceValueSQL(p.Kind, obj), locales.TreePreviewConsole(obj.Name))
-				}
+				})
 			}
-			if m.Item(locales.TreeInsertName()).Chosen() {
+			m.Item(locales.TreeInsertName()).OnClick(func() {
 				a.code.Insert(obj.Name)
-			}
+			})
 		})
 		if open != nil && *open {
-			a.tableGroups(c, p, schema, base, obj, depth+1)
+			a.tableGroups(p, schema, base, obj, depth+1)
 		}
 	}
 	if searching {
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if total, ok := a.treeCountOf(base, kind); ok && len(objs) < total {
 		if len(objs) >= objectMaxLoaded {
-			treeInfoRow(c, locales.TreeShownFirst(len(objs), total), depth, t.TextMuted)
+			treeInfoRow(locales.TreeShownFirst(len(objs), total), depth, s.Palette.TextMuted)
 			return
 		}
 		label := locales.TreeLoadMore(len(objs), total)
-		row := treeRowBase(c, label).PaddingStart(float32(4 + depth*folderIndent))
+		row := treeRowBase(label).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 		row.Children(func() {
-			ui.Text(c, label).SingleLine()
-			ui.Spacer(c)
+			ui.Text(label).Style(s.SingleLine(true))
+			ui.Spacer()
 		})
-		if row.Clicked() {
+		row.OnClick(func() {
 			a.loadObjectPage(p, schema, kind, false)
-		}
+		})
 	}
 }
 
@@ -1461,23 +1484,27 @@ func (a *root) setDDLNote(title, msg string) {
 }
 
 // ddlPanel 渲染 DDL 弹窗：只读 SQL 编辑器支持高亮与部分选中复制。
-func (a *root) ddlPanel(c *ui.Context) {
+func (a *root) ddlPanel() {
+	c := ui.Current()
 	if !a.modal.DDLOpen {
 		return
 	}
-	ui.Modal(c, &a.modal.DDLOpen, func() {
-		ui.Text(c, locales.TreeDDLTitle(a.modal.DDLTitle)).Bold().SingleLine()
-		myeditor.View(c, a.ddlViewState()).FillWidth().Height(ddlPanelHeight - 110)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.TreeCopyAll()).Tooltip(locales.TreeCopyAllTip()).
-				Clicked() {
-				c.WriteClipboard(a.modal.DDLState.Buffer.String())
-			}
-			if ui.PrimaryButton(c, locales.CommonClose()).Clicked() {
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.modal.DDLOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.modal.DDLOpen, func() {
+		ui.Text(locales.TreeDDLTitle(a.modal.DDLTitle)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+		myeditor.View(a.ddlViewState()).Style(s.Width(s.Fill), s.Height(ddlPanelHeight-110))
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Button(locales.TreeCopyAll()).Tooltip(locales.TreeCopyAllTip()).
+				OnClick(func() {
+					c.WriteClipboard(a.modal.DDLState.Buffer.String())
+				})
+			// TODO(mygo 1.0): this handler changes a.modal.DDLOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.PrimaryButton(locales.CommonClose()).OnClick(func() {
 				a.modal.DDLOpen = false
-			}
+			})
 		})
-	}).Width(ddlPanelWidth).Height(ddlPanelHeight)
+	}).Style(s.Width(ddlPanelWidth), s.Height(ddlPanelHeight))
 }
 
 // qualifiedName 按对象所在的 schema 生成引用名（跨 schema 预览/DDL 用）。

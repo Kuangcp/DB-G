@@ -7,6 +7,8 @@ import (
 	"db-g/engine"
 )
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+// TODO(mygo 1.0): ui.Selection is gone: a multiple selection is a *ui.Set[K] (ui.NewSet[K]()) given to the collection's .SelectMany, one row a *ui.Signal[K] given to .Select
 // gridState 是一块结果网格的界面状态。控制台与每个表视图标签各自持有一份，
 // 切换标签只换 root.grid 指针，不再逐字段 stash/load。
 type gridState struct {

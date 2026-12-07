@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -192,47 +193,53 @@ func (a *root) replaceStatement(original, fixed string) bool {
 }
 
 // aiFixModal 展示修复 diff 并确认应用。
-func (a *root) aiFixModal(c *ui.Context) {
+func (a *root) aiFixModal() {
 	if !a.ai.Fix.open {
 		return
 	}
-	t := c.Theme()
-	m := ui.Modal(c, &a.ai.Fix.open, func() {
-		ui.Text(c, locales.AiFixTitle()).Bold()
+
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.ai.Fix.open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	m := ui.Modal(&a.ai.Fix.open, func() {
+		ui.Text(locales.AiFixTitle()).Style(style.FontWeight(style.Bold))
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case a.ai.Fix.loading:
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, locales.AiFixGenerating())
-				ui.Spacer(c)
-				if ui.Button(c, locales.AiStop()).Clicked() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.AiFixGenerating())
+				ui.Spacer()
+				ui.Button(locales.AiStop()).OnClick(func() {
 					a.stopAIFix()
-				}
+				})
 			})
 		case a.ai.Fix.err != "":
-			ui.Text(c, a.ai.Fix.err).TextColor(t.Danger).FontSize(12)
+			ui.Text(a.ai.Fix.err).Style(style.TextColor(style.Palette.Danger), style.FontSize(12))
 		}
 		if !a.ai.Fix.lint.Empty() {
-			showAILintButton(a, c, a.ai.Fix.lint)
+			showAILintButton(a, a.ai.Fix.lint)
 		}
 		if a.ai.Fix.diff != nil {
-			myeditor.DiffView(c, a.ai.Fix.diff).Grow(1).FillWidth()
+			myeditor.DiffView(a.ai.Fix.diff).Grow(1).FillWidth()
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.ai.Fix.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.stopAIFix()
 				a.ai.Fix.open = false
-			}
+			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.ai.Fix.fixed != "" {
-				if ui.Button(c, locales.AiApplyFix()).Clicked() {
+				ui.Button(locales.AiApplyFix()).OnClick(func() {
 					a.applyAIFix(false)
-				}
-				if ui.PrimaryButton(c, locales.AiApplyRun()).Clicked() {
+				})
+				ui.PrimaryButton(locales.AiApplyRun()).OnClick(func() {
 					a.applyAIFix(true)
-				}
+				})
 			}
 		})
-	}).Width(920).Height(620)
+	}).Style(style.Width(920), style.Height(620))
+	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
 	if m.Dismissed() {
 		a.stopAIFix()
 	}

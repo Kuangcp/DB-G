@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -16,7 +17,7 @@ func TestResolveThemeSystemNoOverrides(t *testing.T) {
 	if got.Theme == base || !got.Theme.Dark {
 		t.Fatalf("system mode must apply the Lobe dark theme: %+v", got)
 	}
-	if got.Theme.Background != ui.Hex(defaultPalettePair.dark.Background) {
+	if got.Theme.Background != s.Hex(defaultPalettePair.dark.Background) {
 		t.Fatalf("dark background must be softened, got %v", got.Theme.Background)
 	}
 	if got.Theme.Background == lobe.Dark().BgLayout {
@@ -35,7 +36,7 @@ func TestResolveThemeSystemWithOverrides(t *testing.T) {
 	if got.Theme.Accent != themeAccentPresets["violet"] {
 		t.Fatalf("accent: %v", got.Theme.Accent)
 	}
-	if got.Theme.AccentText != ui.Hex("#ffffff") {
+	if got.Theme.AccentText != s.Hex("#ffffff") {
 		t.Fatalf("violet takes white text: %v", got.Theme.AccentText)
 	}
 }
@@ -50,7 +51,7 @@ func TestResolveThemeExplicitLightDark(t *testing.T) {
 		t.Fatal("explicit dark mode must be dark")
 	}
 	// 默认强调色：桌面有强调色时用它。
-	desk := ui.Preferences{Accent: ui.Hex("#ff8800")}
+	desk := ui.Preferences{Accent: s.Hex("#ff8800")}
 	got := resolveTheme(ui.LightTheme(), app.ThemePrefs{Mode: "dark"}, desk)
 	if got.Theme.Accent != desk.Accent {
 		t.Fatalf("desktop accent: %v want %v", got.Theme.Accent, desk.Accent)
@@ -70,7 +71,7 @@ func TestResolveThemeAccentContrast(t *testing.T) {
 	}
 	// 深色强调色用白字。
 	got = resolveTheme(ui.LightTheme(), app.ThemePrefs{Mode: "light", Accent: "#1d4ed8"}, ui.Preferences{})
-	if got.Theme.AccentText != ui.Hex("#ffffff") {
+	if got.Theme.AccentText != s.Hex("#ffffff") {
 		t.Fatalf("dark accent needs white text: %+v", got.Theme.AccentText)
 	}
 	if got.Theme.AccentHover == got.Theme.Accent || got.Theme.AccentPressed == got.Theme.Accent {
@@ -151,11 +152,11 @@ func TestSetThemePrefsPersists(t *testing.T) {
 
 func TestResolveThemeSchemesAndCustomPalette(t *testing.T) {
 	ocean := resolveTheme(ui.LightTheme(), app.ThemePrefs{Mode: app.ThemeModeDark, Scheme: app.ThemeSchemeOcean}, ui.Preferences{})
-	if ocean.Theme.Background != ui.Hex("#0f1822") || ocean.Theme.Surface != ui.Hex("#172433") {
+	if ocean.Theme.Background != s.Hex("#0f1822") || ocean.Theme.Surface != s.Hex("#172433") {
 		t.Fatalf("ocean dark palette: bg=%v surface=%v", ocean.Theme.Background, ocean.Theme.Surface)
 	}
 	light := resolveTheme(ui.DarkTheme(), app.ThemePrefs{Mode: app.ThemeModeLight, Scheme: app.ThemeSchemeForest}, ui.Preferences{})
-	if light.Theme.Background != ui.Hex("#eef5ef") || light.Theme.Border != ui.Hex("#d2e3d5") {
+	if light.Theme.Background != s.Hex("#eef5ef") || light.Theme.Border != s.Hex("#d2e3d5") {
 		t.Fatalf("forest light palette: %+v", light.Theme)
 	}
 
@@ -168,9 +169,9 @@ func TestResolveThemeSchemesAndCustomPalette(t *testing.T) {
 		},
 	}
 	got := resolveTheme(ui.LightTheme(), custom, ui.Preferences{})
-	if got.Theme.Background != ui.Hex("#101820") || got.Theme.Surface != ui.Hex("#182430") ||
-		got.Theme.Border != ui.Hex("#2c3e50") || got.Theme.Text != ui.Hex("#f0f4f8") ||
-		got.Theme.TextMuted != ui.Hex("#8fa3b8") {
+	if got.Theme.Background != s.Hex("#101820") || got.Theme.Surface != s.Hex("#182430") ||
+		got.Theme.Border != s.Hex("#2c3e50") || got.Theme.Text != s.Hex("#f0f4f8") ||
+		got.Theme.TextMuted != s.Hex("#8fa3b8") {
 		t.Fatalf("custom palette not applied: %+v", got.Theme)
 	}
 	if WindowBackgroundColor(custom) != "#101820" {

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -16,6 +17,7 @@ import (
 	"db-g/locales"
 )
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type keyTab struct {
 	parent *dbTab // 所属 DB 页签；键不再是全局标签
 	closed bool   // 关闭后异步回调靠它判活
@@ -291,6 +293,7 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 		t.offset = offset
 		t.binary = false
 		t.binaryFields = false
+		// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 		t.list = ui.ListState{}
 		if kv.Type == "string" {
 			text := ""
@@ -369,190 +372,203 @@ func (a *root) keyPrev(t *keyTab) {
 	a.loadKeyTab(t, offset, "", "", "")
 }
 
-func (a *root) keyPane(c *ui.Context, t *keyTab) {
-	th := c.Theme()
-	ui.Column(c).Fill().Gap(8).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+func (a *root) keyPane(t *keyTab) {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			typ := t.typ
 			if typ == "" && t.value != nil {
 				typ = t.value.Type
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if typ != "" {
-				ui.Badge(c, keyTypeLabel(typ))
+				ui.Badge(keyTypeLabel(typ))
 			}
-			ui.Text(c, escapeControlChars(t.key)).Bold().SingleLine()
-			ui.Spacer(c)
+			ui.Text(escapeControlChars(t.key)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.Spacer()
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if t.value != nil {
 				if t.value.TTL > 0 {
-					ui.Text(c, "TTL "+formatDuration(t.value.TTL)).FontSize(11.5).TextColor(th.TextMuted)
+					ui.Text("TTL "+formatDuration(t.value.TTL)).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				} else if t.value.Type != "none" {
-					ui.Text(c, locales.KeyPersistent()).FontSize(11.5).TextColor(th.TextMuted)
+					ui.Text(locales.KeyPersistent()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				}
 				if t.value.Size >= 0 {
-					ui.Text(c, locales.KeySize()+" "+humanBytes(t.value.Size)).FontSize(11.5).TextColor(th.TextMuted)
+					ui.Text(locales.KeySize()+" "+humanBytes(t.value.Size)).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				}
 				if t.value.Encoding != "" {
-					ui.Text(c, locales.KeyEncoding()+" "+t.value.Encoding).FontSize(11.5).TextColor(th.TextMuted)
+					ui.Text(locales.KeyEncoding()+" "+t.value.Encoding).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				}
 				if t.value.Type == "stream" {
 					if t.value.StreamLastID != "" {
-						ui.Text(c, locales.KeyStreamLastID()+" "+t.value.StreamLastID).FontSize(11.5).
-							TextColor(th.TextMuted).Tooltip(locales.KeyStreamMaxDeletedID() + " " + t.value.StreamMaxDeletedID)
+						ui.Text(locales.KeyStreamLastID()+" "+t.value.StreamLastID).Style(s.FontSize(11.5), s.TextColor(s.Palette.
+							TextMuted)).Tooltip(locales.KeyStreamMaxDeletedID() + " " + t.value.StreamMaxDeletedID)
 					}
-					ui.Text(c, locales.KeyStreamGroups()+" "+strconv.FormatInt(t.value.StreamGroups, 10)).
-						FontSize(11.5).TextColor(th.TextMuted)
+					ui.Text(locales.KeyStreamGroups()+" "+strconv.FormatInt(t.value.StreamGroups, 10)).
+						Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				}
 			}
-			if iconButtonPlain(c, iconRefresh, locales.KeyspaceRefresh(), th.TextMuted).Clicked() {
+			iconButtonPlain(iconRefresh, locales.KeyspaceRefresh(), s.Palette.TextMuted).OnClick(func() {
 				a.keyReload(t)
-			}
-			if iconButtonPlain(c, iconClose, locales.CommonClose(), th.TextMuted).Clicked() {
+			})
+			iconButtonPlain(iconClose, locales.CommonClose(), s.Palette.TextMuted).OnClick(func() {
 				a.closeKeyTab(t)
-			}
+			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.value != nil && t.value.Type != "none" {
 			mutable := a.keyEditable(t)
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				if t.edit != nil {
-					if ui.Button(c, locales.KeySave()).Clicked() {
+					ui.Button(locales.KeySave()).OnClick(func() {
 						a.keySave(t, false)
-					}
-					if ui.Button(c, locales.KeyCancel()).Clicked() {
+					})
+					ui.Button(locales.KeyCancel()).OnClick(func() {
 						a.keyCancelEdit(t)
-					}
+					})
 				} else if mutable && keyEditableType(t.value.Type) && !t.binary {
-					if ui.Button(c, locales.KeyEdit()).Clicked() {
+					ui.Button(locales.KeyEdit()).OnClick(func() {
 						a.keyBeginEdit(t)
-					}
+					})
 				}
 				if t.binary {
-					ui.Text(c, locales.KeyBinaryReadOnly()).FontSize(11).TextColor(th.TextMuted)
+					ui.Text(locales.KeyBinaryReadOnly()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				}
 				if t.binaryFields {
-					ui.Text(c, locales.KeyBinaryFieldsLocked()).FontSize(11).TextColor(th.TextMuted)
+					ui.Text(locales.KeyBinaryFieldsLocked()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				}
 				if mutable {
 					if t.value.Type == "stream" {
-						if ui.Button(c, locales.KeyStreamAppend()).Clicked() {
+						ui.Button(locales.KeyStreamAppend()).OnClick(func() {
 							a.keyStreamBeginAdd(t)
-						}
+						})
 					}
 					if t.value.Type == "list" && t.edit == nil {
-						if ui.Button(c, locales.KeyListInsert()).Clicked() {
+						ui.Button(locales.KeyListInsert()).OnClick(func() {
 							a.keyListBeginInsert(t)
-						}
+						})
 					}
-					if ui.Button(c, locales.KeyTTL()).Clicked() {
+					// TODO(mygo 1.0): this handler changes t.ttlOpen, t.ttlErr, t.ttlText, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					ui.Button(locales.KeyTTL()).OnClick(func() {
 						t.ttlOpen, t.ttlErr = !t.ttlOpen, ""
 						if t.ttlOpen && t.value.TTL > 0 {
 							t.ttlText = strconv.Itoa(int(t.value.TTL / time.Second))
 						} else {
 							t.ttlText = ""
 						}
-					}
-					if ui.Button(c, locales.KeyRename()).Clicked() {
+					})
+					// TODO(mygo 1.0): this handler changes t.renameOpen, t.renameText, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					ui.Button(locales.KeyRename()).OnClick(func() {
 						t.renameOpen = !t.renameOpen
 						t.renameText = t.key
-					}
-					if ui.Button(c, locales.KeyDelete()).TextColor(th.Danger).Clicked() {
+					})
+					// TODO(mygo 1.0): this handler changes t.deleteOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+					ui.Button(locales.KeyDelete()).Style(s.TextColor(s.Palette.Danger)).OnClick(func() {
 						t.deleteOpen = true
-					}
+					})
 				}
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.conflict {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.KeyConflict()).TextColor(th.Danger)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(locales.KeyConflict()).Style(s.TextColor(s.Palette.Danger))
 				label := locales.KeyForce()
 				if t.conflictOp == "save" {
 					label = locales.KeyForceSave()
 				}
-				if ui.Button(c, label).Clicked() {
+				ui.Button(label).OnClick(func() {
 					a.keyForceConflict(t)
-				}
+				})
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.ttlOpen {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.KeyTTL()).FontSize(12).TextColor(th.TextMuted)
-				ui.TextInput(c, &t.ttlText).Placeholder(locales.KeyTTLPlaceholder()).Width(220)
-				if ui.Button(c, locales.KeyApply()).Clicked() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Text(locales.KeyTTL()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.ttlText in a *ui.Signal and pass it
+				ui.TextInput(&t.ttlText).Placeholder(locales.KeyTTLPlaceholder()).Style(s.Width(220))
+				ui.Button(locales.KeyApply()).OnClick(func() {
 					a.keyTTLApply(t, false)
-				}
-				if ui.Button(c, locales.KeyCancel()).Clicked() {
+				})
+				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.ttlOpen, t.ttlErr = false, ""
-				}
+				})
 				if t.ttlErr != "" {
-					ui.Text(c, t.ttlErr).FontSize(11).TextColor(th.Danger).SingleLine()
+					ui.Text(t.ttlErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true))
 				}
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.renameOpen {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.KeyRename()).FontSize(12).TextColor(th.TextMuted)
-				ui.TextInput(c, &t.renameText).Placeholder(locales.KeyRenamePlaceholder()).Fill()
-				if ui.Button(c, locales.KeyApply()).Clicked() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Text(locales.KeyRename()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.renameText in a *ui.Signal and pass it
+				ui.TextInput(&t.renameText).Placeholder(locales.KeyRenamePlaceholder()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				ui.Button(locales.KeyApply()).OnClick(func() {
 					a.keyRenameApply(t, false)
-				}
-				if ui.Button(c, locales.KeyCancel()).Clicked() {
+				})
+				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.renameOpen = false
-				}
+				})
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.deleteOpen {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.KeyDeleteConfirm()).TextColor(th.Danger)
-				if ui.Button(c, locales.KeyDeleteConfirmAction()).TextColor(th.Danger).Clicked() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(locales.KeyDeleteConfirm()).Style(s.TextColor(s.Palette.Danger))
+				ui.Button(locales.KeyDeleteConfirmAction()).Style(s.TextColor(s.Palette.Danger)).OnClick(func() {
 					a.keyDelete(t, false)
-				}
-				if ui.Button(c, locales.KeyCancel()).Clicked() {
+				})
+				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.deleteOpen = false
-				}
+				})
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.err != "" {
-			ui.Text(c, t.err).TextColor(th.Danger)
+			ui.Text(t.err).Style(s.TextColor(s.Palette.Danger))
 		}
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case t.loading:
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, locales.TreeLoadingMeta()).FontSize(12).TextColor(th.TextMuted)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.TreeLoadingMeta()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			})
 		case t.value == nil:
-			ui.Text(c, locales.TreeLoadingMeta()).TextColor(th.TextMuted)
+			ui.Text(locales.TreeLoadingMeta()).Style(s.TextColor(s.Palette.TextMuted))
 		case t.edit != nil:
 			if t.value.Type == "string" {
-				a.keyEditString(c, t)
+				a.keyEditString(t)
 			} else {
-				a.keyEditTable(c, t)
+				a.keyEditTable(t)
 				if t.value.Type == "list" {
-					a.keyListTools(c, t)
+					a.keyListTools(t)
 				}
 			}
 		case t.value.Unsupported:
-			ui.Text(c, locales.KeyUnsupportedType(t.value.Type)).TextColor(th.TextMuted)
+			ui.Text(locales.KeyUnsupportedType(t.value.Type)).Style(s.TextColor(s.Palette.TextMuted))
 		case t.value.Type == "none":
-			ui.Text(c, locales.KeyMissing()).TextColor(th.TextMuted)
+			ui.Text(locales.KeyMissing()).Style(s.TextColor(s.Palette.TextMuted))
 		case t.value.Type == "string":
 			if t.value.Truncated {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Badge(c, locales.KeyTruncated(keyValueLen(t.value)))
-					if ui.Button(c, locales.KeyLoadFull()).Clicked() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Badge(locales.KeyTruncated(keyValueLen(t.value)))
+					ui.Button(locales.KeyLoadFull()).OnClick(func() {
 						a.keyLoadFull(t)
-					}
+					})
 				})
 			}
 			if t.stringView != nil {
-				myeditor.View(c, t.stringView).Grow(1).FillWidth()
+				myeditor.View(t.stringView).Style(s.Grow(1), s.Width(s.Fill))
 			}
 		default:
-			a.keyValueTable(c, t)
+			a.keyValueTable(t)
 			if t.value.Type == "stream" {
-				a.keyStreamTools(c, t)
+				a.keyStreamTools(t)
 			}
 			if t.value.Type == "list" {
-				a.keyListTools(c, t)
+				a.keyListTools(t)
 			}
 		}
 	})
@@ -565,7 +581,7 @@ func keyValueLen(kv *engine.KeyValue) int {
 	return 0
 }
 
-func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
+func (a *root) keyValueTable(t *keyTab) {
 	kv := t.value
 	if kv == nil || len(kv.Columns) == 0 {
 		return
@@ -579,27 +595,31 @@ func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
 	for _, name := range kv.Columns {
 		cols = append(cols, ui.TableColumn{Title: name, ID: name, Width: keyColumnWidth(name)})
 	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 		prev := (kv.Type == "list" || kv.Type == "zset") && t.offset > 0
 		if kv.Type == "stream" && kv.HasBefore && kv.Before != "" {
 			prev = true
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if prev {
-			if ui.Button(c, locales.KeyPrevious()).Clicked() {
+			ui.Button(locales.KeyPrevious()).OnClick(func() {
 				a.keyPrev(t)
-			}
+			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !kv.Done {
-			if ui.Button(c, locales.KeyNext()).Clicked() {
+			ui.Button(locales.KeyNext()).OnClick(func() {
 				a.keyNext(t)
-			}
+			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if kv.Total >= 0 {
-			ui.Text(c, locales.KeyTotal(int(kv.Total))).FontSize(11.5).TextColor(c.Theme().TextMuted)
+			ui.Text(locales.KeyTotal(int(kv.Total))).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
-	ui.Table(c.Key("keyvalue:"+t.id), &t.list, cols, len(kv.Rows), func(row, col int) {
+	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+	ui.Table(&t.list, cols, len(kv.Rows), func(row, col int) {
 		if row < 0 || row >= len(kv.Rows) {
 			return
 		}
@@ -608,7 +628,8 @@ func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
 			if kv.Type == "stream" {
 				label = locales.KeyStreamDeleteEntry()
 			}
-			if iconButtonPlain(c, iconTrash, label, c.Theme().Danger).Clicked() {
+			// TODO(mygo 1.0): this handler changes t.streamDelID, t.listDelIndex, t.listDelOpen, t.listInsertOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			iconButtonPlain(iconTrash, label, s.Palette.Danger).OnClick(func() {
 				switch kv.Type {
 				case "stream":
 					if len(kv.Rows[row]) > 0 {
@@ -619,7 +640,7 @@ func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
 					t.listDelOpen = true
 					t.listInsertOpen = false
 				}
-			}
+			})
 			return
 		}
 		dataCol := col
@@ -629,8 +650,9 @@ func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
 		if dataCol < 0 || dataCol >= len(kv.Rows[row]) {
 			return
 		}
-		ui.Text(c, escapeControlChars(cellTextDisplay(kv.Rows[row][dataCol]))).SingleLine()
-	}).Grow(1).FillWidth()
+		ui.Text(escapeControlChars(cellTextDisplay(kv.Rows[row][dataCol]))).Style(s.SingleLine(true))
+	}).Key("keyvalue:"+t.id).
+		Style(s.Grow(1), s.Width(s.Fill))
 }
 
 func keyColumnWidth(name string) float32 {
@@ -646,16 +668,17 @@ func keyColumnWidth(name string) float32 {
 }
 
 // keyViewTabs 渲染 DB 页签内部的键子标签条：可横向滚动，Ctrl+拖拽排序。
-func (a *root) keyViewTabs(c *ui.Context, t *dbTab) {
-	th := c.Theme()
+func (a *root) keyViewTabs(t *dbTab) {
 	size := a.tabFontSize()
-	height := a.tabContentHeight(c)
+	height := a.tabContentHeight()
 	reveal := t.activeKey != "" && t.shownKey != t.activeKey
-	sc := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&t.tabScroll).
+	sc := ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0)).TrackScroll(&t.tabScroll).
 		ScrollbarAxes(true, false).
 		ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6})
 	// 竖向滚轮转成横向滚动；横向滚轮/触控板交给容器。
+	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
 	sc.HandleInput(func(ev ui.InputEvent) bool {
+		// TODO(mygo 1.0): this ui.InputKind is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll, OnPinch and OnTouch
 		if ev.Kind != ui.InputScroll || ev.DX != 0 || ev.DY == 0 {
 			return false
 		}
@@ -667,45 +690,55 @@ func (a *root) keyViewTabs(c *ui.Context, t *dbTab) {
 		return true
 	})
 	sc.Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, key := range t.order {
 			k := t.keys[key]
 			if k == nil {
 				continue
 			}
 			active := t.activeKey == key
-			btn := ui.ButtonBase(c).Label(escapeControlChars(key)).Gap(5).Height(height).Padding(2, 9)
+			// TODO(mygo 1.0): .Height(height) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			btn := ui.ButtonBase().Label(escapeControlChars(key)).Style(s.Gap(5), s.Height(height), s.Padding(2, 9))
 			if i > 0 {
-				btn.BorderWidth(0, 0, 0, 1).BorderColor(th.Border)
+				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
+				btn.BorderWidth(0, 0, 0, 1).BorderColor(s.Palette.Border)
 			}
+			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if active {
 				btn.Draw(func(p *ui.Painter, r ui.Rect) {
-					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, th.Accent, 0)
+					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 				})
 			} else if btn.Hovered() {
-				btn.Background(th.SurfaceHover)
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				btn.Background(s.Palette.SurfaceHover)
 			}
 			btn.Children(func() {
-				ui.Icon(c, iconHash).FontSize(size).TextColor(th.TextMuted)
-				txt := ui.Text(c, escapeControlChars(key)).FontSize(size).SingleLine()
+				// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(iconHash).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
+				// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				txt := ui.Text(escapeControlChars(key)).Style(s.FontSize(size), s.SingleLine(true))
 				if active {
+					// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 					txt.Bold()
 				}
 			})
 			btn.Tooltip(key)
-			if btn.Clicked() {
+			btn.OnClick(func() {
 				a.activateKeyView(t, k)
-			}
-			attachKeyTabDrag(c, btn, t, key)
-			a.attachKeyTabDrop(c, btn, t, key)
+			})
+			attachKeyTabDrag(btn, t, key)
+			a.attachKeyTabDrop(btn, t, key)
 			btn.ContextMenu(func(m *ui.Menu) {
-				if m.Item(locales.KeyspaceRefresh()).Chosen() {
+				m.Item(locales.KeyspaceRefresh()).OnClick(func() {
 					a.keyReload(k)
-				}
-				if m.Item(locales.CommonClose()).Chosen() {
+				})
+				m.Item(locales.CommonClose()).OnClick(func() {
 					a.closeKeyTab(k)
-				}
+				})
 			})
 			if reveal && active {
+				// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
 				btn.ScrollIntoView()
 			}
 		}
@@ -723,26 +756,36 @@ type keyTabDrag struct {
 }
 
 // attachKeyTabDrag 与控制台标签一致：按住 Ctrl 才开始拖，避免单击误拖。
-func attachKeyTabDrag(c *ui.Context, btn ui.Element, t *dbTab, key string) {
+func attachKeyTabDrag(btn ui.Element, t *dbTab, key string) {
+	c := ui.Current()
 	held := c.Modifiers()&ui.Ctrl != 0
+	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
 	if !held && !btn.Dragging() {
 		return
 	}
 	btn.Drag(keyTabDrag{connID: t.connID, db: t.db, key: key})
 	if held {
-		btn.Cursor(ui.CursorGrab).Tooltip(locales.TabDragTooltip())
+		// TODO(mygo 1.0): .Cursor is an attribute now: put s.Cursor(…) in the element's Style, given a signal or a function of the state
+		btn.Cursor(s.CursorGrab).Tooltip(locales.TabDragTooltip())
 	}
+	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
 	if btn.Dragging() {
-		btn.Opacity(0.45)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		btn.Style(ui.LiveOpacity(0.45))
 	}
 }
 
-func (a *root) attachKeyTabDrop(c *ui.Context, btn ui.Element, t *dbTab, key string) {
+func (a *root) attachKeyTabDrop(btn ui.Element, t *dbTab, key string) {
+	c := ui.Current()
+	// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if drag, over := ui.DragOver[keyTabDrag](btn); over {
 		if spot, ok := keyTabDropSpot(btn, drag, t, key); ok {
 			styleTabDrop(btn, spot, false, c.Theme())
 		}
 	}
+	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if drag, ok := ui.Drop[keyTabDrag](btn); ok {
 		if spot, ok := keyTabDropSpot(btn, drag, t, key); ok {
 			a.applyKeyTabDrop(drag, t, key, spot)
@@ -754,6 +797,7 @@ func keyTabDropSpot(btn ui.Element, drag keyTabDrag, t *dbTab, key string) (drop
 	if drag.connID != t.connID || drag.db != t.db || drag.key == key {
 		return dropNone, false
 	}
+	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
 	x, _, ok := btn.PointerPosition()
 	if !ok {
 		return dropNone, false

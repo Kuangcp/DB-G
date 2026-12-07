@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -601,7 +602,7 @@ func (a *root) consoleConnID(consoleID string) string {
 }
 
 // connDotColor 是数据源状态点的颜色：黄=建连中，红=上次打开失败，绿=连着，灰=没连。
-func (a *root) connDotColor(connID string, t *ui.Theme) ui.Color {
+func (a *root) connDotColor(connID string, t *ui.Theme) s.Color {
 	switch {
 	case a.connOpeningNow(connID):
 		return t.Warning
@@ -614,8 +615,10 @@ func (a *root) connDotColor(connID string, t *ui.Theme) ui.Color {
 }
 
 // connDot 画数据源状态点；建连中/失败时 Tooltip 给原因。
-func (a *root) connDot(c *ui.Context, connID string) {
-	dot := ui.Text(c, "●").TextColor(a.connDotColor(connID, c.Theme()))
+func (a *root) connDot(connID string) {
+	c := ui.Current()
+	// TODO(mygo 1.0): .TextColor(a.connDotColor(connID, c.Theme())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	dot := ui.Text("●").Style(s.TextColor(a.connDotColor(connID, c.Theme())))
 	if a.connOpeningNow(connID) {
 		dot.Tooltip(locales.SessionConnecting())
 	} else if msg := a.connErrOf(connID); msg != "" {
@@ -626,21 +629,23 @@ func (a *root) connDot(c *ui.Context, connID string) {
 // topBarConn 是第二行的数据源连接开关：只显示一个图标（插头=已连接，
 // 拔掉的插头=未连接，红色=上次打开失败），不重复显示数据源名。
 // 单击在连接/断开之间切换；断开只关会话并保留已加载的树（下次展开时按 stale 重拉首页）。
-func (a *root) topBarConn(c *ui.Context, p app.ConnProfile) {
+func (a *root) topBarConn(p app.ConnProfile) {
+	c := ui.Current()
 	t := c.Theme()
-	icon, col := iconUnplug, t.TextMuted
+	icon, col := iconUnplug, s.Palette.TextMuted
 	errMsg := a.connErrOf(p.ID)
 	opening := a.connOpeningNow(p.ID)
 	switch {
 	case opening:
-		icon, col = iconUnplug, t.Warning
+		icon, col = iconUnplug, s.Palette.Warning
 	case errMsg != "":
-		icon, col = iconUnplug, t.Danger
+		icon, col = iconUnplug, s.Palette.Danger
 	case a.connected(p.ID):
-		icon, col = iconPlug, t.Success
+		icon, col = iconPlug, s.Palette.Success
 	}
-	row := ui.ButtonBase(c).Label(locales.SessionDatasource(p.Name)).Gap(4).AlignItems(ui.Center).
-		Padding(t.Space(0.5), t.Space(0.75)).Radius(t.Space(1))
+	// TODO(mygo 1.0): .Padding(t.Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	row := ui.ButtonBase().Label(locales.SessionDatasource(p.Name)).Style(s.Gap(4), s.Align(s.Center), s.Padding(t.Space(0.5), t.Space(0.75)), s.Radius(t.Space(1)))
 	switch {
 	case opening:
 		row.Tooltip(locales.SessionConnecting())
@@ -649,19 +654,21 @@ func (a *root) topBarConn(c *ui.Context, p app.ConnProfile) {
 	default:
 		row.Tooltip(locales.SessionConnectTip())
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if row.Hovered() {
-		row.Background(t.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Background(s.Palette.SurfaceHover)
 	}
 	row.Children(func() {
-		iconChild(c, icon, col)
+		iconChild(icon, col)
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		if a.connected(p.ID) {
 			a.disconnectConn(p)
 		} else {
 			a.expandConnAndTree(p)
 		}
-	}
+	})
 }
 
 // disconnectConn 断开用户当前数据源：关会话、失效补全缓存，并把树分组标成过期，

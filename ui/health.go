@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -168,76 +169,86 @@ func (a *root) probeText(connID string) string {
 }
 
 // healthGroup 渲染「健康检查」：本地检查项、连接探测、最近错误与结果预算。
-func (a *root) healthGroup(c *ui.Context) {
-	cr := controlRadius(c)
+func (a *root) healthGroup() {
+	c := ui.Current()
+	cr := controlRadius()
 	if a.health.Report.CheckedAt.IsZero() {
 		a.runHealthChecks()
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.SettingsHealthTitle()).Bold()
-		ui.Spacer(c)
-		if ui.Button(c, locales.SettingsHealthRecheck()).Radius(cr).Clicked() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.SettingsHealthTitle()).Style(s.FontWeight(s.Bold))
+		ui.Spacer()
+		ui.Button(locales.SettingsHealthRecheck()).Style(s.Radius(cr)).OnClick(func() {
 			a.runHealthChecks()
-		}
-		if ui.Button(c, locales.SettingsHealthCopyReport()).Radius(cr).Clicked() {
+		})
+		ui.Button(locales.SettingsHealthCopyReport()).Style(s.Radius(cr)).OnClick(func() {
 			c.WriteClipboard(a.health.Report.Text())
 			a.toastInfo(locales.SettingsHealthCopied())
-		}
+		})
 	})
-	ui.Text(c, locales.SettingsHealthHint()).FontSize(12).TextColor(c.Theme().TextMuted)
+	ui.Text(locales.SettingsHealthHint()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, it := range a.health.Report.Items {
-		color := c.Theme().Success
+		color := s.Palette.Success
 		switch it.State {
 		case app.HealthWarn:
-			color = c.Theme().Warning
+			color = s.Palette.Warning
 		case app.HealthFail:
-			color = c.Theme().Danger
+			color = s.Palette.Danger
 		}
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "●").TextColor(color).FontSize(11)
-			ui.Text(c, healthItemLabel(it.Key)).FontSize(12)
-			detail := ui.Text(c, it.Detail).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Text("●").Style(s.TextColor(color), s.FontSize(11))
+			ui.Text(healthItemLabel(it.Key)).Style(s.FontSize(12))
+			detail := ui.Text(it.Detail).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			detail.Tooltip(it.Detail)
-			ui.Spacer(c)
+			ui.Spacer()
 		})
 	}
 
-	ui.Divider(c)
-	ui.Text(c, locales.SettingsHealthProbeTitle()).Bold()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Checkbox(c, &a.health.Prefs.ProbeOnStartup, locales.SettingsHealthProbeOnStartup()).Changed() {
+	ui.Divider()
+	ui.Text(locales.SettingsHealthProbeTitle()).Style(s.FontWeight(s.Bold))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.health.Prefs.ProbeOnStartup in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if ui.Checkbox(&a.health.Prefs.ProbeOnStartup, locales.SettingsHealthProbeOnStartup()).Changed() {
 			a.saveHealthPrefs()
 		}
 		count := float64(a.health.Prefs.ProbeCount)
-		if ui.NumberInput(c, &count, app.MinHealthProbeCount, app.MaxHealthProbeCount, 1).
-			Label(locales.SettingsHealthProbeCount()).Width(settingsNumberWidth).Radius(cr).Changed() {
+		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep count in a *ui.Signal and pass it
+		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+		if ui.NumberInput(&count, app.MinHealthProbeCount, app.MaxHealthProbeCount, 1).
+			Label(locales.SettingsHealthProbeCount()).Style(s.Width(settingsNumberWidth), s.Radius(cr)).Changed() {
 			a.health.Prefs.ProbeCount = int(count)
 			a.saveHealthPrefs()
 		}
-		ui.Spacer(c)
-		if ui.Button(c, locales.SettingsHealthProbeAll()).Radius(cr).Clicked() {
+		ui.Spacer()
+		ui.Button(locales.SettingsHealthProbeAll()).Style(s.Radius(cr)).OnClick(func() {
 			a.probeAllConnections()
-		}
+		})
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.store != nil {
 		for _, p := range a.store.List() {
-			row := ui.Row(c).Gap(8).AlignItems(ui.Center)
+			row := ui.Row().Style(s.Gap(8), s.Align(s.Center))
 			row.Children(func() {
-				ui.Text(c, p.Name).FontSize(12).SingleLine().Grow(1)
-				ui.Text(c, a.probeText(p.ID)).FontSize(11.5).TextColor(c.Theme().TextMuted).SingleLine()
-				if ui.Button(c, locales.SettingsHealthProbe()).Radius(cr).Clicked() {
+				ui.Text(p.Name).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1))
+				ui.Text(a.probeText(p.ID)).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				ui.Button(locales.SettingsHealthProbe()).Style(s.Radius(cr)).OnClick(func() {
 					a.probeConnAsync(p)
-				}
+				})
 			})
 		}
 	}
 
-	ui.Divider(c)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.SettingsHealthRecentErrors()).Bold()
-		ui.Spacer(c)
+	ui.Divider()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.SettingsHealthRecentErrors()).Style(s.FontWeight(s.Bold))
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(a.recentLogErrors(1)) > 0 {
-			if ui.Button(c, locales.SettingsHealthCopyAll()).Radius(cr).Clicked() {
+			ui.Button(locales.SettingsHealthCopyAll()).Style(s.Radius(cr)).OnClick(func() {
 				all := a.recentLogErrors(20)
 				lines := make([]string, 0, len(all))
 				for _, e := range all {
@@ -245,22 +256,24 @@ func (a *root) healthGroup(c *ui.Context) {
 				}
 				c.WriteClipboard(strings.Join(lines, "\n"))
 				a.toastInfo(locales.SettingsHealthCopied())
-			}
+			})
 		}
 	})
 	entries := a.recentLogErrors(10)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(entries) == 0 {
-		ui.Text(c, locales.SettingsHealthNoErrors()).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Text(locales.SettingsHealthNoErrors()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	}
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, e := range entries {
 		label := e.Time.Format("15:04:05") + " [" + e.Tag + "] " + e.Message
-		row := ui.Button(c, label).Radius(cr).FontSize(11).SingleLine().Tooltip(e.Raw)
-		if row.Clicked() {
+		row := ui.Button(label).Style(s.Radius(cr), s.FontSize(11), s.SingleLine(true)).Tooltip(e.Raw)
+		row.OnClick(func() {
 			c.WriteClipboard(e.Raw)
 			a.toastInfo(locales.SettingsHealthCopied())
-		}
+		})
 	}
-	ui.Text(c, locales.SettingsHealthBudget(
+	ui.Text(locales.SettingsHealthBudget(
 		fmt.Sprint(a.settings.ResultPrefs.BudgetMB), fmt.Sprint(a.settings.ResultPrefs.PageSize)),
-	).FontSize(12).TextColor(c.Theme().TextMuted)
+	).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 }

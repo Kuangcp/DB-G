@@ -189,7 +189,7 @@ func TestKeyspaceVirtualFoldersAndPaging(t *testing.T) {
 	}
 	a, p := redisTestRoot(t, sess)
 	a.tree.Schemas[p.ID] = []string{"db0"}
-	tt := ui.NewTester(func(c *ui.Context) { a.keyspaceBody(c, p, "db0", 1) }, 500, 600)
+	tt := ui.NewTester(func() { a.keyspaceBody(p, "db0", 1) }, 500, 600)
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("user/") || !tt.HasText("other") {
@@ -220,7 +220,7 @@ func TestKeyspaceLoadMore(t *testing.T) {
 	}
 	a, p := redisTestRoot(t, sess)
 	a.tree.Schemas[p.ID] = []string{"db0"}
-	tt := ui.NewTester(func(c *ui.Context) { a.keyspaceBody(c, p, "db0", 1) }, 500, 600)
+	tt := ui.NewTester(func() { a.keyspaceBody(p, "db0", 1) }, 500, 600)
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("加载更多键") {

@@ -261,10 +261,11 @@ func TestFontSectionCoversThreeAreas(t *testing.T) {
 	a.settings.FontPrefs.UI = "Noto Sans CJK SC"
 	a.applyFontPrefs()
 	var got string
-	tt = ui.NewTester(func(c *ui.Context) {
-		a.applyTheme(c)
+	tt = ui.NewTester(func() {
+		c := ui.Current()
+		a.applyTheme()
 		got = c.Theme().Font
-		ui.Text(c, "x")
+		ui.Text("x")
 	}, 400, 200)
 	tt.Frame()
 	if got != "Noto Sans CJK SC" {

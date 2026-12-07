@@ -1,6 +1,7 @@
 package ui
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -13,8 +14,10 @@ func (a *root) SetAppIconPNG(png []byte) {
 }
 
 // installModal 渲染「安装到应用列表 / 升级」确认弹窗。
-func (a *root) installModal(c *ui.Context) {
-	ui.Modal(c, &a.install.Open, func() {
+func (a *root) installModal() {
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.install.Open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.install.Open, func() {
 		title := locales.InstallTitle()
 		action := locales.InstallAction()
 		switch {
@@ -23,36 +26,39 @@ func (a *root) installModal(c *ui.Context) {
 		case a.install.Need.Repair:
 			title, action = locales.InstallRepairTitle(), locales.InstallRepairAction()
 		}
-		ui.Text(c, title).Bold()
-		ui.Text(c, locales.InstallBody(a.install.Need.Running)).
-			FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
-		ui.Text(c, a.install.Need.BinPath).Font("monospace").FontSize(11).
-			TextColor(c.Theme().TextMuted).SingleLine().Tooltip(a.install.Need.BinPath)
+		ui.Text(title).Style(s.FontWeight(s.Bold))
+		ui.Text(locales.InstallBody(a.install.Need.Running)).
+			Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		ui.Text(a.install.Need.BinPath).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.
+			TextMuted), s.SingleLine(true)).Tooltip(a.install.Need.BinPath)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.install.Need.Installed != "" {
-			ui.Text(c, locales.InstallInstalledVersion(a.install.Need.Installed)).FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Text(locales.InstallInstalledVersion(a.install.Need.Installed)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case a.install.Busy:
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, locales.InstallRunning()).FontSize(12).TextColor(c.Theme().TextMuted)
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.InstallRunning()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			})
 		case a.install.Err != "":
-			ui.Text(c, locales.InstallFailed(a.install.Err)).FontSize(12).
-				TextColor(c.Theme().Danger).SingleLine().Tooltip(a.install.Err)
+			ui.Text(locales.InstallFailed(a.install.Err)).Style(s.FontSize(12), s.TextColor(s.Palette.
+				Danger), s.SingleLine(true)).Tooltip(a.install.Err)
 		default:
-			ui.Text(c, "").FontSize(12)
+			ui.Text("").Style(s.FontSize(12))
 		}
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+		ui.Spacer()
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.install.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.install.Open = false
-			}
-			if ui.PrimaryButton(c, action).Disabled(a.install.Busy).Clicked() {
+			})
+			ui.PrimaryButton(action).Disabled(a.install.Busy).OnClick(func() {
 				a.startInstall()
-			}
+			})
 		})
-	}).Width(560).Height(240)
+	}).Style(s.Width(560), s.Height(240))
 }
 
 // startInstall 在后台复制二进制并写入 version / desktop / 图标；headless 同步执行。

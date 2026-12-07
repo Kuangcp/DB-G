@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -39,6 +40,7 @@ type viewerQuery struct {
 	sql     string // 当前结果对应的 SQL（编辑计划用）
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // viewerTab 是一个临时的表/视图浏览标签：不落盘，应用退出即丢。
 // 同一个 (connID, schema, name, kind) 只有一个标签，重复双击只激活已有标签。
 type viewerTab struct {
@@ -495,35 +497,38 @@ func (a *root) viewerLoadDDL(t *viewerTab) {
 }
 
 // viewerPane 渲染表视图标签的内容区。
-func (a *root) viewerPane(c *ui.Context) {
+func (a *root) viewerPane() {
 	t := a.activeViewerTab()
 	if t == nil {
 		return
 	}
-	ui.Column(c).Fill().Gap(6).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Segmented(c, (*int)(&t.page), locales.ViewerData(), locales.ViewerStructure(), locales.ViewerDDL()).
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6)).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.Segmented((*int)(&t.page), locales.ViewerData(), locales.ViewerStructure(), locales.ViewerDDL()).
 				Changed() {
 				a.ensureViewerPage(t)
 			}
-			ui.Spacer(c)
+			ui.Spacer()
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if icon := objectKindIcon(t.obj.Kind); icon != nil {
-				ui.Icon(c, icon).FontSize(14).TextColor(c.Theme().TextMuted)
+				ui.Icon(icon).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
 			}
 			label := t.obj.Name
 			if t.schema != "" {
 				label = t.schema + "." + t.obj.Name
 			}
-			ui.Text(c, label).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().
+			ui.Text(label).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).
 				Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), label))
 		})
 		switch t.page {
 		case viewerData:
-			a.viewerDataPage(c, t)
+			a.viewerDataPage(t)
 		case viewerStructure:
-			a.viewerStructurePage(c, t)
+			a.viewerStructurePage(t)
 		case viewerDDL:
-			a.viewerDDLPage(c, t)
+			a.viewerDDLPage(t)
 		}
 	})
 }
@@ -540,58 +545,64 @@ func (a *root) connName(connID string) string {
 }
 
 // viewerDataPage 渲染数据页。
-func (a *root) viewerDataPage(c *ui.Context, t *viewerTab) {
+func (a *root) viewerDataPage(t *viewerTab) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if t.query.loading && (t.rt == nil || !t.rt.Running()) {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, locales.ViewerLoading()).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			ui.Text(locales.ViewerLoading()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if t.rt != nil && t.rt.Running() {
 		rows, bytes := t.rt.Progress()
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, locales.ViewerLoading())
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			ui.Text(locales.ViewerLoading())
 			if rows > 0 {
 				detail := locales.ResultReceivedRows(rows)
 				if bytes > 0 {
 					detail += " · " + humanBytes(bytes)
 				}
-				ui.Text(c, detail).FontSize(12).TextColor(c.Theme().TextMuted)
+				ui.Text(detail).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			}
-			if ui.Button(c, locales.ResultStop()).Clicked() {
+			ui.Button(locales.ResultStop()).OnClick(func() {
 				t.rt.Cancel()
-			}
+			})
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if t.query.err != "" {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, t.query.err).TextColor(c.Theme().Danger).SingleLine().Tooltip(t.query.err)
-			if ui.Button(c, locales.ViewerRetry()).Clicked() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text(t.query.err).Style(style.TextColor(style.Palette.Danger), style.SingleLine(true)).Tooltip(t.query.err)
+			ui.Button(locales.ViewerRetry()).OnClick(func() {
 				a.viewerReload(t, nil)
-			}
+			})
 		})
 	}
 	r := a.gridRuntimeResult(t)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if r == nil {
 		if !t.query.loading && t.query.err == "" {
-			ui.Text(c, locales.ResultRunHint()).TextColor(c.Theme().TextMuted)
+			ui.Text(locales.ResultRunHint()).Style(style.TextColor(style.Palette.TextMuted))
 		}
 		return
 	}
 	a.ensureEditState(r)
-	a.viewerDataToolbar(c, t, r)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.resultActions(c, func() { a.editToolbar(c, r) })
+	a.viewerDataToolbar(t, r)
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		a.resultActions(func() { a.editToolbar(r) })
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.edit.Status != "" {
-			ui.Text(c, a.edit.Status).FontSize(12).TextColor(c.Theme().Success).SingleLine()
+			ui.Text(a.edit.Status).Style(style.FontSize(12), style.TextColor(style.Palette.Success), style.SingleLine(true))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if r.Truncated {
-			ui.Badge(c, locales.ResultTruncated(a.settings.ResultPrefs.BudgetMB))
+			ui.Badge(locales.ResultTruncated(a.settings.ResultPrefs.BudgetMB))
 		}
 	})
-	a.gridTable(c, r, gridViewer)
-	a.viewerDataFooter(c, t, r)
+	a.gridTable(r, gridViewer)
+	a.viewerDataFooter(t, r)
 }
 
 // gridRuntimeResult 返回表视图运行态的结果（刷新期间回退到上一份结果，无结果时 nil）。
@@ -609,21 +620,23 @@ func (a *root) gridRuntimeResult(t *viewerTab) *engine.QueryResult {
 }
 
 // viewerDataToolbar 是数据页的第一行：WHERE、排序、刷新、复制 SQL、带去控制台、翻页。
-func (a *root) viewerDataToolbar(c *ui.Context, t *viewerTab, r *engine.QueryResult) {
+func (a *root) viewerDataToolbar(t *viewerTab, r *engine.QueryResult) {
+	c := ui.Current()
 	th := c.Theme()
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		box := ui.Row(c).Gap(6).Grow(1).Padding(3, 6).Radius(th.Radius).Background(th.Surface).
-			Border(1, th.Border)
+	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+		box := ui.Row().Style(style.Gap(6), style.Grow(1), style.Padding(3, 6), style.Radius(th.Radius), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.
+			Border))
 		box.Children(func() {
-			ui.Icon(c, iconSearch).FontSize(13).TextColor(th.TextMuted)
-			ui.Text(c, "WHERE").Font("monospace").FontSize(11.5).TextColor(th.TextMuted)
-			a.viewerWhereField(c, t, r)
+			ui.Icon(iconSearch).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted))
+			ui.Text("WHERE").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
+			a.viewerWhereField(t, r)
 			if t.query.where != "" {
-				if iconButtonPlain(c, iconClose, locales.ViewerClearWhere(), ui.Transparent).Clicked() {
+				// TODO(mygo 1.0): this handler changes t.query.where, t.query.whereIn, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				iconButtonPlain(iconClose, locales.ViewerClearWhere(), style.Transparent).OnClick(func() {
 					t.query.where, t.query.whereIn = "", ""
 					t.query.offset = 0
 					a.viewerReload(t, nil)
-				}
+				})
 			}
 		})
 		// 排序：单列服务端 ORDER BY；再点同一列切降序/取消。
@@ -637,7 +650,7 @@ func (a *root) viewerDataToolbar(c *ui.Context, t *viewerTab, r *engine.QueryRes
 				sortLabel += " ↑"
 			}
 		}
-		ui.Button(c, sortLabel).FontSize(12).Menu(func(m *ui.Menu) {
+		ui.Button(sortLabel).Style(style.FontSize(12)).Menu(func(m *ui.Menu) {
 			for _, name := range r.Columns {
 				label := name
 				desc := false
@@ -649,6 +662,7 @@ func (a *root) viewerDataToolbar(c *ui.Context, t *viewerTab, r *engine.QueryRes
 						label += " ↑"
 					}
 				}
+				// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 				if !m.Item(label).Chosen() {
 					continue
 				}
@@ -666,52 +680,59 @@ func (a *root) viewerDataToolbar(c *ui.Context, t *viewerTab, r *engine.QueryRes
 			}
 			if len(t.query.sortBy) > 0 {
 				m.Separator()
-				if m.Item(locales.ViewerSortClear()).Chosen() {
+				// TODO(mygo 1.0): this handler changes t.query.sortBy, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				m.Item(locales.ViewerSortClear()).OnClick(func() {
 					t.query.sortBy = nil
 					t.query.offset = 0
 					a.viewerReload(t, nil)
-				}
+				})
 			}
 		})
-		if iconButtonPlain(c, iconRefresh, locales.ViewerRefresh(), ui.Transparent).Clicked() {
+		iconButtonPlain(iconRefresh, locales.ViewerRefresh(), style.Transparent).OnClick(func() {
 			if a.editSet().Count() > 0 {
 				a.toastError(locales.PageDirty())
 			} else {
 				a.viewerReload(t, nil)
 			}
-		}
-		if iconButtonPlain(c, iconCopy, locales.ViewerCopySQL(), ui.Transparent).Clicked() {
+		})
+		iconButtonPlain(iconCopy, locales.ViewerCopySQL(), style.Transparent).OnClick(func() {
 			if sql, err := a.viewerSQL(t, false); err == nil {
 				c.WriteClipboard(sql)
 				a.toastInfo(locales.ViewerCopied())
 			}
-		}
-		if iconButtonPlain(c, iconTerminal, locales.ViewerOpenInConsole(), ui.Transparent).Clicked() {
+		})
+		iconButtonPlain(iconTerminal, locales.ViewerOpenInConsole(), style.Transparent).OnClick(func() {
 			if sql, err := a.viewerSQL(t, false); err == nil {
 				a.openSQLInConsole(t.connID, sql+"\n")
 			}
-		}
-		ui.Divider(c)
-		if iconButtonFlat(c, iconChevronLeft, locales.PagingPrev(), ui.Transparent).
-			Disabled(t.query.loading || t.query.offset <= 0).Clicked() {
+		})
+		ui.Divider()
+		// TODO(mygo 1.0): this handler changes t.query.offset, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		iconButtonFlat(iconChevronLeft, locales.PagingPrev(), style.Transparent).
+			Disabled(t.query.loading || t.query.offset <= 0).OnClick(func() {
 			t.query.offset = max(t.query.offset-a.settings.ResultPrefs.PageSize, 0)
 			a.viewerReload(t, nil)
-		}
+		})
 		pageNo := t.query.offset/a.pageSize() + 1
-		ui.Text(c, locales.PagingPage(pageNo)).FontSize(12).TextColor(th.TextMuted).SingleLine()
-		if iconButtonFlat(c, iconChevronRight, locales.PagingNext(), ui.Transparent).
-			Disabled(t.query.loading || !a.viewerHasMore(t)).Clicked() {
+		ui.Text(locales.PagingPage(pageNo)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		iconButtonFlat(iconChevronRight, locales.PagingNext(), style.Transparent).
+			Disabled(t.query.loading || !a.viewerHasMore(t)).OnClick(func() {
 			t.query.offset += a.pageSize()
 			a.viewerReload(t, nil)
-		}
+		})
 	})
 }
 
 // viewerWhereField 是 WHERE 条件输入框：输入当前词时补全结果集的列名。
 // 选中候选后只替换光标所在的词，条件其余部分保持不变。
-func (a *root) viewerWhereField(c *ui.Context, t *viewerTab, r *engine.QueryResult) {
+func (a *root) viewerWhereField(t *viewerTab, r *engine.QueryResult) {
+	c := ui.Current()
 	kind := a.viewerKind(t)
-	cb := ui.ComboboxBase(c, &t.query.whereIn)
+	// TODO(mygo 1.0): ui.ComboboxBase takes a signal in 1.0, not a pointer: keep t.query.whereIn in a *ui.Signal and pass it
+	cb := ui.ComboboxBase(&t.query.whereIn)
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Fill is an attribute now: put s.Width(s.Fill), s.Height(s.Fill) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .FontSize is an attribute now: put s.FontSize(…) in the element's Style, given a signal or a function of the state
 	in := cb.Input.FontSize(12).Fill().Padding(2, 0).
 		Placeholder(locales.ViewerWherePlaceholder()).Label(locales.ViewerWhereLabel()).
 		AutoComplete(ui.AutoCompleteList)
@@ -724,17 +745,25 @@ func (a *root) viewerWhereField(c *ui.Context, t *viewerTab, r *engine.QueryResu
 	}
 	cb.Popup(func(panel ui.Element) {
 		th := c.Theme()
-		panel.Padding(4).Radius(th.Radius).Background(th.Background).Border(1, th.Border)
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		panel.Padding(4).Radius(th.Radius).Background(style.Palette.Background).Border(1, style.Palette.Border)
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, name := range columns {
+			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 			item := cb.Item(name).Padding(3, 8).Radius(th.Radius)
 			if item.Highlighted() {
-				item.Background(th.Accent.Alpha(0.12))
+				item.Background(style.Palette.Accent.Alpha(0.12))
 			}
 			item.Children(func() {
-				ui.Text(c, name).FontSize(12).SingleLine()
+				ui.Text(name).Style(style.FontSize(12), style.SingleLine(true))
 			})
 		}
 	})
+	// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 	if chosen, ok := cb.Chosen(); ok {
 		in.ReplaceText(start, end, viewerFilterInsert(kind, chosen))
 	}
@@ -818,28 +847,29 @@ func (a *root) viewerHasMore(t *viewerTab) bool {
 }
 
 // viewerDataFooter 显示已读行数与页大小。
-func (a *root) viewerDataFooter(c *ui.Context, t *viewerTab, r *engine.QueryResult) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.ViewerRowsRead(len(r.Rows))).FontSize(11.5).TextColor(c.Theme().TextMuted)
-		ui.Spacer(c)
-		ui.Text(c, locales.PagingPerPage(a.pageSize())).FontSize(11.5).TextColor(c.Theme().TextMuted)
+func (a *root) viewerDataFooter(t *viewerTab, r *engine.QueryResult) {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Text(locales.ViewerRowsRead(len(r.Rows))).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
+		ui.Spacer()
+		ui.Text(locales.PagingPerPage(a.pageSize())).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
 	})
 }
 
 // viewerStructurePage 渲染结构页：字段与索引两张表格。
-func (a *root) viewerStructurePage(c *ui.Context, t *viewerTab) {
+func (a *root) viewerStructurePage(t *viewerTab) {
 	a.viewerLoadColumns(t)
 	a.viewerLoadIndexes(t)
-	th := c.Theme()
-	ui.Column(c).Fill().Gap(6).Children(func() {
-		ui.Text(c, locales.ViewerFieldsTitle()).FontSize(12).Bold()
+
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6)).Children(func() {
+		ui.Text(locales.ViewerFieldsTitle()).Style(style.FontSize(12), style.FontWeight(style.Bold))
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case t.colsErr != "":
-			ui.Text(c, t.colsErr).TextColor(th.TextMuted).Padding(4)
+			ui.Text(t.colsErr).Style(style.TextColor(style.Palette.TextMuted), style.Padding(4))
 		case t.colsLoading || t.cols == nil:
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, locales.ViewerLoading()).FontSize(12).TextColor(th.TextMuted)
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.ViewerLoading()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			})
 		default:
 			cols := []ui.TableColumn{
@@ -849,44 +879,46 @@ func (a *root) viewerStructurePage(c *ui.Context, t *viewerTab) {
 				{Title: locales.ViewerColPrimaryKey(), ID: "pk", Width: 90, Fixed: true},
 				{Title: locales.ViewerColComment(), ID: "comment", MinWidth: 160},
 			}
-			ui.Table(c, &t.colsState, cols, len(t.cols), func(row, col int) {
+			// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+			ui.Table(&t.colsState, cols, len(t.cols), func(row, col int) {
 				if row < 0 || row >= len(t.cols) {
 					return
 				}
 				cl := t.cols[row]
 				switch col {
 				case 0:
-					ui.Text(c, cl.Name).SingleLine()
+					ui.Text(cl.Name).Style(style.SingleLine(true))
 				case 1:
-					ui.Text(c, cl.Type).Font("monospace").FontSize(12).SingleLine()
+					ui.Text(cl.Type).Style(style.Font("monospace"), style.FontSize(12), style.SingleLine(true))
 				case 2:
 					if cl.Nullable {
-						ui.Text(c, "NULL").FontSize(12).TextColor(th.TextMuted)
+						ui.Text("NULL").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 					} else {
-						ui.Text(c, "NOT NULL").FontSize(12)
+						ui.Text("NOT NULL").Style(style.FontSize(12))
 					}
 				case 3:
 					if cl.PrimaryKey {
-						ui.Text(c, "PK").FontSize(12).TextColor(th.Warning)
+						ui.Text("PK").Style(style.FontSize(12), style.TextColor(style.Palette.Warning))
 					}
 				case 4:
-					ui.Text(c, cl.Comment).FontSize(12).TextColor(th.TextMuted).SingleLine().
+					ui.Text(cl.Comment).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).
 						Tooltip(cl.Comment)
 				}
-			}).Grow(1)
+			}).Style(style.Grow(1))
 		}
 
-		ui.Text(c, locales.ViewerIndexesTitle()).FontSize(12).Bold()
+		ui.Text(locales.ViewerIndexesTitle()).Style(style.FontSize(12), style.FontWeight(style.Bold))
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case t.idxErr != "":
-			ui.Text(c, t.idxErr).TextColor(th.TextMuted).Padding(4)
+			ui.Text(t.idxErr).Style(style.TextColor(style.Palette.TextMuted), style.Padding(4))
 		case t.idxLoading || t.idx == nil:
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, locales.ViewerLoading()).FontSize(12).TextColor(th.TextMuted)
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.ViewerLoading()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			})
 		case len(t.idx) == 0:
-			ui.Text(c, locales.ViewerNoIndexes()).FontSize(12).TextColor(th.TextMuted).Padding(4)
+			ui.Text(locales.ViewerNoIndexes()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.Padding(4))
 		default:
 			idxCols := []ui.TableColumn{
 				{Title: locales.ViewerIndexName(), ID: "name", Width: 200},
@@ -896,56 +928,60 @@ func (a *root) viewerStructurePage(c *ui.Context, t *viewerTab) {
 				{Title: locales.ViewerIndexType(), ID: "type", Width: 110},
 				{Title: locales.ViewerIndexPredicate(), ID: "predicate", MinWidth: 160},
 			}
-			ui.Table(c, &t.idxState, idxCols, len(t.idx), func(row, col int) {
+			// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+			ui.Table(&t.idxState, idxCols, len(t.idx), func(row, col int) {
 				if row < 0 || row >= len(t.idx) {
 					return
 				}
 				ix := t.idx[row]
 				switch col {
 				case 0:
-					ui.Text(c, ix.Name).SingleLine()
+					ui.Text(ix.Name).Style(style.SingleLine(true))
 				case 1:
-					ui.Text(c, strings.Join(ix.Columns, ", ")).Font("monospace").FontSize(12).
-						SingleLine().Tooltip(strings.Join(ix.Columns, ", "))
+					ui.Text(strings.Join(ix.Columns, ", ")).Style(style.Font("monospace"), style.FontSize(12), style.SingleLine(true)).Tooltip(strings.Join(ix.Columns, ", "))
 				case 2:
 					if ix.Unique {
-						ui.Icon(c, iconCheck).FontSize(13).TextColor(th.Success)
+						ui.Icon(iconCheck).Style(style.FontSize(13), style.TextColor(style.Palette.Success))
 					}
 				case 3:
 					if ix.Primary {
-						ui.Icon(c, iconCheck).FontSize(13).TextColor(th.Warning)
+						ui.Icon(iconCheck).Style(style.FontSize(13), style.TextColor(style.Palette.Warning))
 					}
 				case 4:
-					ui.Text(c, ix.Type).FontSize(12).TextColor(th.TextMuted).SingleLine()
+					ui.Text(ix.Type).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				case 5:
-					ui.Text(c, ix.Predicate).FontSize(12).TextColor(th.TextMuted).SingleLine().
+					ui.Text(ix.Predicate).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).
 						Tooltip(ix.Predicate)
 				}
-			}).Grow(1)
+			}).Style(style.Grow(1))
 		}
 	})
 }
 
 // viewerDDLPage 渲染 DDL 页：只读高亮编辑器（与 Ctrl+Q 弹窗同源）。
-func (a *root) viewerDDLPage(c *ui.Context, t *viewerTab) {
+func (a *root) viewerDDLPage(t *viewerTab) {
+	c := ui.Current()
 	a.viewerLoadDDL(t)
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		if iconButtonPlain(c, iconCopy, locales.TreeCopyAll(), ui.Transparent).Clicked() && t.ddl != "" {
+	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+		if iconButtonPlain(iconCopy, locales.TreeCopyAll(), style.Transparent).Clicked() && t.ddl != "" {
 			c.WriteClipboard(t.ddl)
 			a.toastInfo(locales.ViewerCopied())
 		}
-		if iconButtonPlain(c, iconTerminal, locales.ViewerOpenInConsole(), ui.Transparent).Clicked() && t.ddl != "" {
+		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
+		if iconButtonPlain(iconTerminal, locales.ViewerOpenInConsole(), style.Transparent).Clicked() && t.ddl != "" {
 			a.openSQLInConsole(t.connID, t.ddl+"\n")
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case t.ddlErr != "":
-		ui.Text(c, t.ddlErr).TextColor(c.Theme().TextMuted).Padding(4)
+		ui.Text(t.ddlErr).Style(style.TextColor(style.Palette.TextMuted), style.Padding(4))
 	case t.ddlLoading || t.ddl == "":
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, locales.ViewerLoading()).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			ui.Text(locales.ViewerLoading()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		})
 	default:
 		if t.ddlView == nil {
@@ -962,7 +998,7 @@ func (a *root) viewerDDLPage(c *ui.Context, t *viewerTab) {
 			t.ddlView.Buffer.Reset(t.ddl)
 			t.ddlView.Buffer.SetLanguage(sqlLanguageForKind(a.viewerKind(t)))
 		}
-		myeditor.View(c, t.ddlView).Grow(1).FillWidth()
+		myeditor.View(t.ddlView).Style(style.Grow(1), style.Width(style.Fill))
 	}
 }
 

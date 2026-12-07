@@ -49,7 +49,7 @@ func newPerfEditor(t *testing.T, lines int, completionItems int) (*codeEditor, *
 	}
 	total := len([]rune(c.Text()))
 	c.SetSelection(total, total)
-	tt := ui.NewTester(func(ctx *ui.Context) { c.View(ctx).AutoFocus() }, 1200, 800)
+	tt := ui.NewTester(func() { c.View().AutoFocus() }, 1200, 800)
 	tt.Frame()
 	return c, tt
 }
@@ -100,7 +100,7 @@ func TestEditorFirstFramePerf(t *testing.T) {
 			c.SetActive("perf", doc)
 			total := len([]rune(c.Text()))
 			c.SetSelection(total, total)
-			tt := ui.NewTester(func(ctx *ui.Context) { c.View(ctx).AutoFocus() }, 1200, 800)
+			tt := ui.NewTester(func() { c.View().AutoFocus() }, 1200, 800)
 			return func() { tt.Frame() }
 		})
 		if size == 100_000 {

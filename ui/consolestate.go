@@ -15,6 +15,7 @@ type tempTab interface {
 	tempConnID() string
 }
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // consoleTabsState 是控制台运行态、标签/工作区视图与结果 tab 的状态。
 type consoleTabsState struct {
 	Consoles         map[string]*app.Console // 运行态 id → 执行状态

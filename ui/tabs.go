@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -12,7 +13,8 @@ import (
 
 // consoleTabs 渲染当前工作区的控制台标签，现在放在顶部标题栏里。
 // 标签行横向滚动：放不下就裁掉，滚轮/横向滚动看前后，不再折叠成 More 菜单。
-func (a *root) consoleTabs(c *ui.Context) {
+func (a *root) consoleTabs() {
+	c := ui.Current()
 	m := a.consoleMgr()
 	var open []app.ConsoleRecord
 	if m != nil {
@@ -22,9 +24,11 @@ func (a *root) consoleTabs(c *ui.Context) {
 	for _, rec := range open {
 		counts[rec.ConnectionID]++
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(open) == 0 && len(a.tabs.TempOrder) == 0 {
-		ui.Text(c, locales.TabEmptyHint()).TextColor(c.Theme().TextMuted).FontSize(a.tabFontSize()).SingleLine()
-		ui.Spacer(c)
+		// TODO(mygo 1.0): .FontSize(a.tabFontSize()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(locales.TabEmptyHint()).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(a.tabFontSize()), s.SingleLine(true))
+		ui.Spacer()
 		return
 	}
 	// 活动标签换了就把它滚进可视区；同一标签不重复抢用户手动滚动的位置。
@@ -42,6 +46,7 @@ func (a *root) consoleTabs(c *ui.Context) {
 	a.tabs.TabScrollShown = shown
 	if shown {
 		// 到点排一帧，把已经过期的滚动条藏回去。
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(a.tabs.TabScrollUntil.Sub(now))
 	}
 	// 隐藏只靠颜色，不关 ScrollbarAxes：关掉正在拖动的轴会让 mygo 立刻
@@ -49,16 +54,17 @@ func (a *root) consoleTabs(c *ui.Context) {
 	// 隐藏时画成全透明；颜色必须非零（零值 Color 会被当成「沿用主题」）。
 	barStyle := ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6}
 	if !shown {
-		invisible := ui.RGBA(255, 255, 255, 0)
+		invisible := s.RGBA(255, 255, 255, 0)
 		barStyle.Thumb, barStyle.Hover, barStyle.Active, barStyle.Track = invisible, invisible, invisible, invisible
 	}
-	sc := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&a.tabs.TabScroll).Label(locales.TabToolbarLabel()).
-		Padding(tabScrollRoom/2, 0).
+	sc := ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0), s.Padding(tabScrollRoom/2, 0)).TrackScroll(&a.tabs.TabScroll).Label(locales.TabToolbarLabel()).
 		KeepScrollbars(shown).ScrollbarAxes(true, false).
 		ScrollbarStyle(barStyle)
 	// 标签行只横向滚动：把竖向滚轮转成横向滚动，省得必须按 Shift；
 	// 横向滚轮/触控板交给容器自己平滑处理。滚到两端时不吃事件，交还给外层。
+	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
 	sc.HandleInput(func(ev ui.InputEvent) bool {
+		// TODO(mygo 1.0): this ui.InputKind is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll, OnPinch and OnTouch
 		if ev.Kind != ui.InputScroll {
 			return false
 		}
@@ -83,8 +89,9 @@ func (a *root) consoleTabs(c *ui.Context) {
 	sc.Children(func() {
 		first := true
 		for _, rec := range open {
-			btn := a.tab(c, rec, counts[rec.ConnectionID] > 1, first)
+			btn := a.tab(rec, counts[rec.ConnectionID] > 1, first)
 			if reveal && key == "c:"+rec.ID {
+				// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
 				btn.ScrollIntoView()
 			}
 			first = false
@@ -93,20 +100,23 @@ func (a *root) consoleTabs(c *ui.Context) {
 		for _, id := range a.tabs.TempOrder {
 			switch t := a.tabs.TempTabs[id].(type) {
 			case *viewerTab:
-				btn := a.viewerTabButton(c, t, first)
+				btn := a.viewerTabButton(t, first)
 				if reveal && key == "v:"+t.id {
+					// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
 					btn.ScrollIntoView()
 				}
 				first = false
 			case *dbTab:
-				btn := a.dbTabButton(c, t, first)
+				btn := a.dbTabButton(t, first)
 				if reveal && key == "d:"+t.id {
+					// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
 					btn.ScrollIntoView()
 				}
 				first = false
 			case *monitorTab:
-				btn := a.monitorTabButton(c, t, first)
+				btn := a.monitorTabButton(t, first)
 				if reveal && key == "m:"+t.tempID() {
+					// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
 					btn.ScrollIntoView()
 				}
 				first = false
@@ -139,36 +149,44 @@ func (a *root) activeTabReveal() (string, bool) {
 }
 
 // viewerTabButton 渲染一个表/视图浏览标签（图标 + 对象名，关闭/刷新走右键菜单）。
-func (a *root) viewerTabButton(c *ui.Context, t *viewerTab, first bool) ui.Element {
-	th := c.Theme()
+func (a *root) viewerTabButton(t *viewerTab, first bool) ui.Element {
 	size := a.tabFontSize()
-	height := a.tabContentHeight(c)
+	height := a.tabContentHeight()
 	active := a.tabs.ActiveTemp == t.id
-	btn := ui.ButtonBase(c).Label(t.obj.Name).Gap(5).Height(height).Padding(2, 9)
+	// TODO(mygo 1.0): .Height(height) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	btn := ui.ButtonBase().Label(t.obj.Name).Style(s.Gap(5), s.Height(height), s.Padding(2, 9))
 	if !first {
-		btn.BorderWidth(0, 0, 0, 1).BorderColor(th.Border)
+		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
+		btn.BorderWidth(0, 0, 0, 1).BorderColor(s.Palette.Border)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if active {
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, th.Accent, 0)
+			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 		})
 	} else if btn.Hovered() {
-		btn.Background(th.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		btn.Background(s.Palette.SurfaceHover)
 	}
 	label := t.obj.Name
 	btn.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon := objectKindIcon(t.obj.Kind); icon != nil {
-			ui.Icon(c, icon).FontSize(size).TextColor(th.TextMuted)
+			// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icon).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
 		}
-		txt := ui.Text(c, t.obj.Name).FontSize(size).SingleLine()
+		// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		txt := ui.Text(t.obj.Name).Style(s.FontSize(size), s.SingleLine(true))
 		if active {
+			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 			txt.Bold()
 		}
 	})
 	btn.Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), label))
-	if btn.Clicked() {
+	btn.OnClick(func() {
 		a.deferActivateViewer(t.id)
-	}
+	})
 	a.viewerTabMenu(btn, t)
 	return btn
 }
@@ -176,58 +194,67 @@ func (a *root) viewerTabButton(c *ui.Context, t *viewerTab, first bool) ui.Eleme
 // viewerTabMenu 是表/视图浏览标签的右键菜单（标签行与标签面板共用）。
 func (a *root) viewerTabMenu(btn ui.Element, t *viewerTab) {
 	btn.ContextMenu(func(menu *ui.Menu) {
-		if menu.Item(locales.ViewerRefresh()).Chosen() {
+		menu.Item(locales.ViewerRefresh()).OnClick(func() {
 			if es := a.edit.Sets[viewerRuntimeID(t.id)]; es != nil && es.Count() > 0 {
 				a.toastError(locales.PageDirty())
 			} else {
 				a.viewerReload(t, nil)
 			}
-		}
-		if menu.Item(locales.TabMenuClose()).Chosen() {
+		})
+		menu.Item(locales.TabMenuClose()).OnClick(func() {
 			a.closeViewerTab(t.id)
-		}
+		})
 	})
 }
 
 // monitorTabButton 渲染一个数据源监控标签。
-func (a *root) monitorTabButton(c *ui.Context, t *monitorTab, first bool) ui.Element {
-	th := c.Theme()
+func (a *root) monitorTabButton(t *monitorTab, first bool) ui.Element {
 	size := a.tabFontSize()
-	height := a.tabContentHeight(c)
+	height := a.tabContentHeight()
 	active := a.tabs.ActiveTemp == t.tempID()
-	btn := ui.ButtonBase(c).Label(locales.MonitorTabTooltip(t.name)).Gap(5).Height(height).Padding(2, 9)
+	// TODO(mygo 1.0): .Height(height) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	btn := ui.ButtonBase().Label(locales.MonitorTabTooltip(t.name)).Style(s.Gap(5), s.Height(height), s.Padding(2, 9))
 	if !first {
-		btn.BorderWidth(0, 0, 0, 1).BorderColor(th.Border)
+		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
+		btn.BorderWidth(0, 0, 0, 1).BorderColor(s.Palette.Border)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if active {
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, th.Accent, 0)
+			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 		})
 	} else if btn.Hovered() {
-		btn.Background(th.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		btn.Background(s.Palette.SurfaceHover)
 	}
 	btn.Children(func() {
-		ui.Icon(c, iconActivity).FontSize(size).TextColor(th.TextMuted)
-		title := ui.Text(c, locales.MonitorTabTitle()).FontSize(size).SingleLine()
+		// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(iconActivity).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
+		// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		title := ui.Text(locales.MonitorTabTitle()).Style(s.FontSize(size), s.SingleLine(true))
 		if active {
+			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 			title.Bold()
 		}
 		sub := max(float32(10), size-2)
-		ui.Text(c, "/").FontSize(sub).TextColor(th.TextMuted)
-		nameColor := th.TextMuted
+		// TODO(mygo 1.0): .FontSize(sub) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("/").Style(s.FontSize(sub), s.TextColor(s.Palette.TextMuted))
+		nameColor := s.Palette.TextMuted
 		if active {
-			nameColor = th.Text
+			nameColor = s.Palette.Text
 		}
-		ui.Text(c, t.name).FontSize(sub).TextColor(nameColor).SingleLine()
+		// TODO(mygo 1.0): .FontSize(sub) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(t.name).Style(s.FontSize(sub), s.TextColor(nameColor), s.SingleLine(true))
 	})
 	btn.Tooltip(locales.MonitorTabTooltip(t.name))
-	if btn.Clicked() {
+	btn.OnClick(func() {
 		a.deferActivateMonitor(t.connID)
-	}
+	})
 	btn.ContextMenu(func(menu *ui.Menu) {
-		if menu.Item(locales.TabMenuClose()).Chosen() {
+		menu.Item(locales.TabMenuClose()).OnClick(func() {
 			a.closeMonitorTab(t.connID)
-		}
+		})
 	})
 	return btn
 }
@@ -235,11 +262,11 @@ func (a *root) monitorTabButton(c *ui.Context, t *monitorTab, first bool) ui.Ele
 // tabsRow 是标题栏下的控制台标签行（标签之间用竖线分隔）。最左侧是标签设置，
 // 右侧留给当前数据源的新建控制台入口。超出可视区的标签靠横向滚动看，
 // 不再放右箭头提示（它随滚动出现/消失会改变可用宽度，滚到右边时一跳一跳）。
-func (a *root) tabsRow(c *ui.Context) {
-	ui.Row(c).AlignItems(ui.Center).FillWidth().Padding(0, 8).Gap(2).Children(func() {
-		a.tabSettingsButton(c)
-		a.consoleTabs(c)
-		a.tabNewConsoleButton(c)
+func (a *root) tabsRow() {
+	ui.Row().Style(s.Align(s.Center), s.Width(s.Fill), s.Padding(0, 8), s.Gap(2)).Children(func() {
+		a.tabSettingsButton()
+		a.consoleTabs()
+		a.tabNewConsoleButton()
 	})
 }
 
@@ -254,8 +281,8 @@ func (a *root) tabPanelCollapsed() bool {
 }
 
 // tabSettingsButton 是标签设置入口：下拉里先放标签位置（上/左/右）。
-func (a *root) tabSettingsButton(c *ui.Context) ui.Element {
-	b := iconButtonPlain(c, iconSettings, locales.TabSettings(), c.Theme().TextMuted)
+func (a *root) tabSettingsButton() ui.Element {
+	b := iconButtonPlain(iconSettings, locales.TabSettings(), s.Palette.TextMuted)
 	b.Menu(func(m *ui.Menu) {
 		pos := a.tabPosition()
 		options := []struct{ pos, label string }{
@@ -264,9 +291,9 @@ func (a *root) tabSettingsButton(c *ui.Context) ui.Element {
 			{app.TabPositionRight, locales.TabPositionRight()},
 		}
 		for _, opt := range options {
-			if m.Item(opt.label).Radio(pos == opt.pos).Chosen() {
+			m.Item(opt.label).Radio(pos == opt.pos).OnClick(func() {
 				a.setTabPosition(opt.pos)
-			}
+			})
 		}
 	})
 	return b
@@ -321,12 +348,14 @@ func (a *root) saveTabPanelWidth() {
 }
 
 // tickTabPanelWidth 在拖动停下后排一帧，把宽度落盘。
-func (a *root) tickTabPanelWidth(c *ui.Context) {
+func (a *root) tickTabPanelWidth() {
+	c := ui.Current()
 	if !a.tabs.PanelWidthDirty {
 		return
 	}
 	now := c.Now()
 	if now.Before(a.tabs.PanelWidthSaveAt) {
+		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 		c.After(a.tabs.PanelWidthSaveAt.Sub(now))
 		return
 	}
@@ -348,63 +377,78 @@ func (a *root) clampTabPanelWidth() {
 // tabsPanel 是左右布局时的独立标签面板：顶部一行控制（新建/搜索/设置/折叠），
 // 下面是可滚动的控制台行列表；折叠后只留数据源类型图标。
 // left 表示面板在内容左侧，边框与折叠箭头方向随之翻转。
-func (a *root) tabsPanel(c *ui.Context, left bool) {
+func (a *root) tabsPanel(left bool) {
+	c := ui.Current()
 	t := c.Theme()
 	collapsed := a.tabPanelCollapsed()
 	width := a.settings.ConsolePrefs.TabPanelWidth
 	if collapsed {
 		width = tabPanelCollapsedWidth
 	}
-	panel := ui.Column(c).Direction(ui.LeftToRight).Width(width).FillHeight().
-		Background(t.Surface).Padding(0, t.Space(1)).
-		Gap(t.Space(0.5)).BorderColor(t.Border)
+	// TODO(mygo 1.0): .Width(width) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Padding(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Gap(t.Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	panel := ui.Column().Direction(ui.LeftToRight).Style(s.Width(width), s.Height(s.Fill), s.Background(s.Palette.
+		Surface), s.Padding(0, t.Space(1)), s.Gap(t.Space(0.5)), s.BorderColor(s.Palette.
+		Border))
 	if left {
+		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
 		panel.BorderWidth(0, 1, 0, 0)
 	} else {
+		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
 		panel.BorderWidth(0, 0, 0, 1)
 	}
 	panel.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if collapsed {
-			ui.Row(c).FillWidth().Justify(ui.Center).Padding(t.Space(0.5), 0).Children(func() {
-				a.tabPanelToggleButton(c, left)
+			// TODO(mygo 1.0): .Padding(t.Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center), s.Padding(t.Space(0.5), 0)).Children(func() {
+				a.tabPanelToggleButton(left)
 			})
 		} else {
-			a.tabPanelHeader(c, left)
+			a.tabPanelHeader(left)
 			if a.tabs.PanelSearch {
-				ui.TextInput(c, &a.tabs.PanelFilter).Label(locales.TabPanelSearchPlaceholder()).
-					FontSize(12).FillWidth().Radius(t.Space(1)).Padding(t.Space(0.5), t.Space(1)).
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.tabs.PanelFilter in a *ui.Signal and pass it
+				// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Padding(t.Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.TextInput(&a.tabs.PanelFilter).Label(locales.TabPanelSearchPlaceholder()).
+					Style(s.FontSize(12), s.Width(s.Fill), s.Radius(t.Space(1)), s.Padding(t.Space(0.5), t.Space(1))).
 					AutoFocus()
 			}
 		}
-		ui.Scroll(c).Grow(1).FillWidth().Children(func() {
-			a.tabPanelTabs(c, collapsed)
+		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+			a.tabPanelTabs(collapsed)
 		})
 	})
 }
 
 // tabPanelHeader 是展开态面板顶部的一行控制图标。
-func (a *root) tabPanelHeader(c *ui.Context, left bool) {
+func (a *root) tabPanelHeader(left bool) {
+	c := ui.Current()
 	t := c.Theme()
-	ui.Row(c).FillWidth().Gap(1).AlignItems(ui.Center).Padding(t.Space(0.5), 0).Children(func() {
-		a.tabNewConsoleButton(c)
-		search := iconButtonPlain(c, iconSearch, locales.TabPanelSearch(), t.TextMuted)
+	// TODO(mygo 1.0): .Padding(t.Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Row().Style(s.Width(s.Fill), s.Gap(1), s.Align(s.Center), s.Padding(t.Space(0.5), 0)).Children(func() {
+		a.tabNewConsoleButton()
+		search := iconButtonPlain(iconSearch, locales.TabPanelSearch(), s.Palette.TextMuted)
 		if a.tabs.PanelSearch {
-			search.Background(t.SurfaceHover)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			search.Background(s.Palette.SurfaceHover)
 		}
-		if search.Clicked() {
+		// TODO(mygo 1.0): this handler changes a.tabs.PanelSearch, a.tabs.PanelFilter, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		search.OnClick(func() {
 			a.tabs.PanelSearch = !a.tabs.PanelSearch
 			if !a.tabs.PanelSearch {
 				a.tabs.PanelFilter = ""
 			}
-		}
-		a.tabSettingsButton(c)
-		ui.Spacer(c)
-		a.tabPanelToggleButton(c, left)
+		})
+		a.tabSettingsButton()
+		ui.Spacer()
+		a.tabPanelToggleButton(left)
 	})
 }
 
 // tabPanelToggleButton 是折叠/展开按钮：箭头指向内容一侧。
-func (a *root) tabPanelToggleButton(c *ui.Context, left bool) {
+func (a *root) tabPanelToggleButton(left bool) {
 	collapsed := a.tabPanelCollapsed()
 	label := locales.TabPanelCollapse()
 	icon := iconChevronLeft
@@ -414,13 +458,13 @@ func (a *root) tabPanelToggleButton(c *ui.Context, left bool) {
 	if collapsed {
 		label = locales.TabPanelExpand()
 	}
-	if iconButtonPlain(c, icon, label, c.Theme().TextMuted).Clicked() {
+	iconButtonPlain(icon, label, s.Palette.TextMuted).OnClick(func() {
 		a.setTabPanelCollapsed(!collapsed)
-	}
+	})
 }
 
 // tabPanelTabs 渲染面板里的控制台行与表视图行，按搜索关键字过滤。
-func (a *root) tabPanelTabs(c *ui.Context, collapsed bool) {
+func (a *root) tabPanelTabs(collapsed bool) {
 	m := a.consoleMgr()
 	var open []app.ConsoleRecord
 	if m != nil {
@@ -438,8 +482,9 @@ func (a *root) tabPanelTabs(c *ui.Context, collapsed bool) {
 		if !tabMatchesFilter(filter, label) {
 			continue
 		}
-		row := a.tabPanelConsoleRow(c, rec, counts[rec.ConnectionID] > 1, collapsed)
+		row := a.tabPanelConsoleRow(rec, counts[rec.ConnectionID] > 1, collapsed)
 		if reveal && key == "c:"+rec.ID {
+			// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
 			row.ScrollIntoView()
 		}
 		shown++
@@ -452,8 +497,9 @@ func (a *root) tabPanelTabs(c *ui.Context, collapsed bool) {
 			if !tabMatchesFilter(filter, label) {
 				continue
 			}
-			row := a.tabPanelViewerRow(c, t, collapsed)
+			row := a.tabPanelViewerRow(t, collapsed)
 			if reveal && key == "v:"+t.id {
+				// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
 				row.ScrollIntoView()
 			}
 			shown++
@@ -462,8 +508,9 @@ func (a *root) tabPanelTabs(c *ui.Context, collapsed bool) {
 			if !tabMatchesFilter(filter, label) {
 				continue
 			}
-			row := a.tabPanelDBRow(c, t, collapsed)
+			row := a.tabPanelDBRow(t, collapsed)
 			if reveal && key == "d:"+t.id {
+				// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
 				row.ScrollIntoView()
 			}
 			shown++
@@ -472,8 +519,9 @@ func (a *root) tabPanelTabs(c *ui.Context, collapsed bool) {
 			if !tabMatchesFilter(filter, label) {
 				continue
 			}
-			row := a.tabPanelMonitorRow(c, t, collapsed)
+			row := a.tabPanelMonitorRow(t, collapsed)
 			if reveal && key == "m:"+t.tempID() {
+				// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
 				row.ScrollIntoView()
 			}
 			shown++
@@ -486,8 +534,8 @@ func (a *root) tabPanelTabs(c *ui.Context, collapsed bool) {
 	if filter != "" {
 		hint = locales.TabPanelEmpty()
 	}
-	ui.Text(c, hint).FontSize(max(float32(10), a.tabFontSize()-2)).TextColor(c.Theme().TextMuted).
-		SingleLine().Padding(0, 2).Tooltip(hint)
+	// TODO(mygo 1.0): .FontSize(max(float32(10), a.tabFontSize()-2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text(hint).Style(s.FontSize(max(float32(10), a.tabFontSize()-2)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Padding(0, 2)).Tooltip(hint)
 }
 
 // tabMatchesFilter 判断标签文字是否命中面板搜索关键字（大小写不敏感）。
@@ -499,141 +547,163 @@ func tabMatchesFilter(filter, label string) bool {
 }
 
 // tabPanelRowFrame 是面板行共用的底子：整行按钮、激活左侧 accent 条/浅底、悬停浮底。
-func (a *root) tabPanelRowFrame(c *ui.Context, label string, collapsed, active bool) ui.Element {
+func (a *root) tabPanelRowFrame(label string, collapsed, active bool) ui.Element {
+	c := ui.Current()
 	t := c.Theme()
 	height := max(t.Space(7), a.tabFontSize()*1.6+6)
-	row := ui.ButtonBase(c).Label(label).Tooltip(label).Height(height).FillWidth().AlignItems(ui.Center)
+	// TODO(mygo 1.0): .Height(height) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	row := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Height(height), s.Width(s.Fill), s.Align(s.Center))
 	if collapsed {
-		row.Justify(ui.Center)
+		// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
+		row.Justify(s.Center)
 	} else {
 		// ButtonBase 默认把内容居中；面板行要像列表一样左对齐。
-		row.Justify(ui.Start).Gap(5).Padding(0, t.Space(1.5))
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
+		row.Justify(s.Start).Gap(5).Padding(0, t.Space(1.5))
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if active {
 		row.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: 2, H: r.H}, t.Accent, 0)
+			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: 2, H: r.H}, s.Palette.Accent, 0)
 		})
-		row.Background(t.Accent.Alpha(0.12))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Background(s.Palette.Accent.Alpha(0.12))
 	} else if row.Hovered() {
-		row.Background(t.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row.Background(s.Palette.SurfaceHover)
 	}
 	return row
 }
 
 // tabPanelConsoleRow 渲染面板里的一个控制台行；折叠时只画数据源类型图标。
-func (a *root) tabPanelConsoleRow(c *ui.Context, rec app.ConsoleRecord, showConsole, collapsed bool) ui.Element {
-	t := c.Theme()
+func (a *root) tabPanelConsoleRow(rec app.ConsoleRecord, showConsole, collapsed bool) ui.Element {
 	src, kind, dirty, warn := a.consoleTabState(rec)
 	label := a.consoleTabLabel(rec, showConsole)
 	active := rec.ID == a.tabs.ActiveConsole && !a.tempActive()
 	size := a.tabFontSize()
-	row := a.tabPanelRowFrame(c, label, collapsed, active)
+	row := a.tabPanelRowFrame(label, collapsed, active)
 	row.Children(func() {
 		if !collapsed {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if warn {
-				ui.Text(c, "⚠").FontSize(10).TextColor(t.Danger)
+				ui.Text("⚠").Style(s.FontSize(10), s.TextColor(s.Palette.Danger))
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if dirty {
-				ui.Text(c, "●").FontSize(10).TextColor(t.Accent)
+				ui.Text("●").Style(s.FontSize(10), s.TextColor(s.Palette.Accent))
 			}
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon := connKindIcon(kind); icon != nil {
-			ui.Icon(c, icon).FontSize(15).TextColor(connKindColor(kind))
+			// TODO(mygo 1.0): .TextColor(connKindColor(kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(connKindColor(kind)))
 		}
 		if collapsed {
 			return
 		}
-		srcText := ui.Text(c, src).FontSize(size).SingleLine()
+		// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		srcText := ui.Text(src).Style(s.FontSize(size), s.SingleLine(true))
 		if active {
+			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 			srcText.Bold()
 		}
 		if showConsole {
 			sub := max(float32(10), size-2)
-			ui.Text(c, "/").FontSize(sub).TextColor(t.TextMuted)
-			col := t.TextMuted
+			// TODO(mygo 1.0): .FontSize(sub) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("/").Style(s.FontSize(sub), s.TextColor(s.Palette.TextMuted))
+			col := s.Palette.TextMuted
 			if active {
-				col = t.Text
+				col = s.Palette.Text
 			}
-			ui.Text(c, rec.Name).FontSize(sub).TextColor(col).SingleLine()
+			// TODO(mygo 1.0): .FontSize(sub) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(rec.Name).Style(s.FontSize(sub), s.TextColor(col), s.SingleLine(true))
 		}
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		a.deferActivateConsole(rec.ID, "")
-	}
-	attachTabDrag(c, row, rec.ID)
-	a.attachTabDrop(c, row, rec, true)
+	})
+	attachTabDrag(row, rec.ID)
+	a.attachTabDrop(row, rec, true)
 	a.consoleTabMenu(row, rec)
 	return row
 }
 
 // tabPanelViewerRow 渲染面板里的表视图行。
-func (a *root) tabPanelViewerRow(c *ui.Context, t *viewerTab, collapsed bool) ui.Element {
-	th := c.Theme()
+func (a *root) tabPanelViewerRow(t *viewerTab, collapsed bool) ui.Element {
 	active := a.tabs.ActiveTemp == t.id
-	row := a.tabPanelRowFrame(c, t.obj.Name, collapsed, active)
+	row := a.tabPanelRowFrame(t.obj.Name, collapsed, active)
 	row.Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), t.obj.Name))
 	row.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon := objectKindIcon(t.obj.Kind); icon != nil {
-			ui.Icon(c, icon).FontSize(15).TextColor(th.TextMuted)
+			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
 		}
 		if collapsed {
 			return
 		}
-		txt := ui.Text(c, t.obj.Name).FontSize(a.tabFontSize()).SingleLine()
+		// TODO(mygo 1.0): .FontSize(a.tabFontSize()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		txt := ui.Text(t.obj.Name).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
 		if active {
+			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 			txt.Bold()
 		}
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		a.deferActivateViewer(t.id)
-	}
+	})
 	a.viewerTabMenu(row, t)
 	return row
 }
 
 // tabPanelMonitorRow 渲染面板里的监控标签行。
-func (a *root) tabPanelMonitorRow(c *ui.Context, t *monitorTab, collapsed bool) ui.Element {
-	th := c.Theme()
+func (a *root) tabPanelMonitorRow(t *monitorTab, collapsed bool) ui.Element {
 	active := a.tabs.ActiveTemp == t.tempID()
 	label := locales.MonitorTabTitle() + " · " + t.name
-	row := a.tabPanelRowFrame(c, label, collapsed, active)
+	row := a.tabPanelRowFrame(label, collapsed, active)
 	row.Tooltip(locales.MonitorTabTooltip(t.name))
 	row.Children(func() {
-		ui.Icon(c, iconActivity).FontSize(15).TextColor(th.TextMuted)
+		ui.Icon(iconActivity).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
 		if collapsed {
 			return
 		}
-		title := ui.Text(c, locales.MonitorTabTitle()).FontSize(a.tabFontSize()).SingleLine()
+		// TODO(mygo 1.0): .FontSize(a.tabFontSize()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		title := ui.Text(locales.MonitorTabTitle()).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
 		if active {
+			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 			title.Bold()
 		}
 		sub := max(float32(10), a.tabFontSize()-2)
-		ui.Text(c, "/").FontSize(sub).TextColor(th.TextMuted)
-		ui.Text(c, t.name).FontSize(sub).TextColor(th.TextMuted).SingleLine()
+		// TODO(mygo 1.0): .FontSize(sub) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("/").Style(s.FontSize(sub), s.TextColor(s.Palette.TextMuted))
+		// TODO(mygo 1.0): .FontSize(sub) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(t.name).Style(s.FontSize(sub), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		a.deferActivateMonitor(t.connID)
-	}
+	})
 	row.ContextMenu(func(menu *ui.Menu) {
-		if menu.Item(locales.TabMenuClose()).Chosen() {
+		menu.Item(locales.TabMenuClose()).OnClick(func() {
 			a.closeMonitorTab(t.connID)
-		}
+		})
 	})
 	return row
 }
 
 // tabNewConsoleButton 在标签行最右侧新建控制台：用当前激活控制台所属的数据源。
 // 没有激活控制台时按钮禁用。
-func (a *root) tabNewConsoleButton(c *ui.Context) {
+func (a *root) tabNewConsoleButton() {
 	var cur app.ConsoleRecord
 	ok := false
 	if a.store != nil {
 		cur, ok = a.store.GetConsole(a.tabs.ActiveConsole)
 	}
-	b := iconButtonPlain(c, iconPlus, locales.TabNewConsole(), ui.Transparent)
+	b := iconButtonPlain(iconPlus, locales.TabNewConsole(), s.Transparent)
 	if !ok {
 		b = b.Disabled(true)
 	}
+	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 	if !b.Clicked() || !ok {
 		return
 	}
@@ -657,14 +727,15 @@ const tabScrollRoom float32 = 6
 const tabScrollbarLinger = 2 * time.Second
 
 // tabRowHeight 是控制台标签行的高度（含滚动条空档）；侧栏搜索框行按同一高度对齐。
-func (a *root) tabRowHeight(c *ui.Context) float32 {
+func (a *root) tabRowHeight() float32 {
+	c := ui.Current()
 	t := c.Theme()
 	return max(t.Space(6.5), a.tabFontSize()*1.7+4) + tabScrollRoom
 }
 
 // tabContentHeight 是标签按钮自身的高度：行高扣掉滚动条空档。
-func (a *root) tabContentHeight(c *ui.Context) float32 {
-	return a.tabRowHeight(c) - tabScrollRoom
+func (a *root) tabContentHeight() float32 {
+	return a.tabRowHeight() - tabScrollRoom
 }
 
 // tabFontSize 返回控制台标签的字号；配置越界时回退默认值。
@@ -710,77 +781,90 @@ func (a *root) consoleTabLabel(rec app.ConsoleRecord, showConsole bool) string {
 // consoleTabMenu 是控制台标签的右键菜单（标签行与标签面板共用）。
 func (a *root) consoleTabMenu(btn ui.Element, rec app.ConsoleRecord) {
 	btn.ContextMenu(func(menu *ui.Menu) {
-		if menu.Item(locales.TabMenuReload()).Chosen() {
+		menu.Item(locales.TabMenuReload()).OnClick(func() {
 			a.requestReloadConsole(rec.ID)
-		}
-		if menu.Item(locales.TabMenuClose()).Chosen() {
+		})
+		menu.Item(locales.TabMenuClose()).OnClick(func() {
 			a.deferCloseConsole(rec.ID)
-		}
-		if menu.Item(locales.TabMenuCloseAll()).Chosen() {
+		})
+		menu.Item(locales.TabMenuCloseAll()).OnClick(func() {
 			a.deferCloseAllConsoles()
-		}
-		if menu.Item(locales.TabMenuRename()).Chosen() {
+		})
+		menu.Item(locales.TabMenuRename()).OnClick(func() {
 			a.openModal("rename", rec.ID, rec.Name)
-		}
-		if menu.Item(locales.TabMenuDelete()).Chosen() {
+		})
+		menu.Item(locales.TabMenuDelete()).OnClick(func() {
 			a.openModal("delete", rec.ID, rec.Name)
-		}
+		})
 	})
 }
 
 // tab 是一个控制台标签：数据源名在前，控制台名在后且字号更小；
 // 当前工作区里这个数据源只打开一个控制台时，省略控制台名。
 // first 为真时不画左侧分隔线（行里第一个标签）。
-func (a *root) tab(c *ui.Context, rec app.ConsoleRecord, showConsole, first bool) ui.Element {
-	t := c.Theme()
+func (a *root) tab(rec app.ConsoleRecord, showConsole, first bool) ui.Element {
 	src, kind, dirty, warn := a.consoleTabState(rec)
 	label := a.consoleTabLabel(rec, showConsole)
 	active := rec.ID == a.tabs.ActiveConsole && !a.tempActive()
 	size := a.tabFontSize()
-	height := a.tabContentHeight(c)
+	height := a.tabContentHeight()
 	// 简约标签：无边框无底色，标签之间一条竖分隔线（第一个没有）。
 	// 激活标签用 2px accent 上边线；上边线画出来而不是边框，切换时尺寸与文字位置不动。
-	btn := ui.ButtonBase(c).Label(label).Gap(5).Height(height).Padding(2, 9)
+	// TODO(mygo 1.0): .Height(height) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	btn := ui.ButtonBase().Label(label).Style(s.Gap(5), s.Height(height), s.Padding(2, 9))
 	if !first {
-		btn.BorderWidth(0, 0, 0, 1).BorderColor(t.Border)
+		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
+		btn.BorderWidth(0, 0, 0, 1).BorderColor(s.Palette.Border)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if active {
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, t.Accent, 0)
+			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 		})
 	} else if btn.Hovered() {
-		btn.Background(t.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		btn.Background(s.Palette.SurfaceHover)
 	}
 	btn.Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if warn {
-			ui.Text(c, "⚠").FontSize(10).TextColor(t.Danger).
+			ui.Text("⚠").Style(s.FontSize(10), s.TextColor(s.Palette.Danger)).
 				Tooltip(locales.TabExtWarnTooltip())
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if dirty {
-			ui.Text(c, "●").FontSize(10).TextColor(t.Accent)
+			ui.Text("●").Style(s.FontSize(10), s.TextColor(s.Palette.Accent))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon := connKindIcon(kind); icon != nil {
-			ui.Icon(c, icon).FontSize(size).TextColor(connKindColor(kind))
+			// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .TextColor(connKindColor(kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icon).Style(s.FontSize(size), s.TextColor(connKindColor(kind)))
 		}
-		srcText := ui.Text(c, src).FontSize(size).SingleLine()
+		// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		srcText := ui.Text(src).Style(s.FontSize(size), s.SingleLine(true))
 		if active {
+			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 			srcText.Bold()
 		}
 		if showConsole {
 			sub := max(float32(10), size-2)
-			ui.Text(c, "/").FontSize(sub).TextColor(t.TextMuted)
-			col := t.TextMuted
+			// TODO(mygo 1.0): .FontSize(sub) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("/").Style(s.FontSize(sub), s.TextColor(s.Palette.TextMuted))
+			col := s.Palette.TextMuted
 			if active {
-				col = t.Text
+				col = s.Palette.Text
 			}
-			ui.Text(c, rec.Name).FontSize(sub).TextColor(col).SingleLine()
+			// TODO(mygo 1.0): .FontSize(sub) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(rec.Name).Style(s.FontSize(sub), s.TextColor(col), s.SingleLine(true))
 		}
 	})
-	if btn.Clicked() {
+	btn.OnClick(func() {
 		a.deferActivateConsole(rec.ID, "")
-	}
-	attachTabDrag(c, btn, rec.ID)
-	a.attachTabDrop(c, btn, rec, false)
+	})
+	attachTabDrag(btn, rec.ID)
+	a.attachTabDrop(btn, rec, false)
 	a.consoleTabMenu(btn, rec)
 	return btn
 }
@@ -789,17 +873,22 @@ func (a *root) tab(c *ui.Context, rec app.ConsoleRecord, showConsole, first bool
 type tabDrag struct{ id string }
 
 // attachTabDrag 只在按住 Ctrl 时把标签接成拖拽源，避免普通点击误拖（与侧栏树一致）。
-func attachTabDrag(c *ui.Context, btn ui.Element, id string) {
+func attachTabDrag(btn ui.Element, id string) {
+	c := ui.Current()
 	held := c.Modifiers()&ui.Ctrl != 0
+	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
 	if !held && !btn.Dragging() {
 		return
 	}
 	btn.Drag(tabDrag{id: id})
 	if held {
-		btn.Cursor(ui.CursorGrab).Tooltip(locales.TabDragTooltip())
+		// TODO(mygo 1.0): .Cursor is an attribute now: put s.Cursor(…) in the element's Style, given a signal or a function of the state
+		btn.Cursor(s.CursorGrab).Tooltip(locales.TabDragTooltip())
 	}
+	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
 	if btn.Dragging() {
-		btn.Opacity(0.45)
+		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+		btn.Style(ui.LiveOpacity(0.45))
 	}
 }
 
@@ -809,6 +898,7 @@ func tabDropSpot(btn ui.Element, drag tabDrag, target app.ConsoleRecord, vertica
 	if drag.id == target.ID {
 		return dropNone, false
 	}
+	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
 	x, y, ok := btn.PointerPosition()
 	if !ok {
 		return dropNone, false
@@ -825,12 +915,17 @@ func tabDropSpot(btn ui.Element, drag tabDrag, target app.ConsoleRecord, vertica
 }
 
 // attachTabDrop 把标签接成拖拽目标：在边缘画插入线。
-func (a *root) attachTabDrop(c *ui.Context, btn ui.Element, target app.ConsoleRecord, vertical bool) {
+func (a *root) attachTabDrop(btn ui.Element, target app.ConsoleRecord, vertical bool) {
+	c := ui.Current()
+	// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if drag, over := ui.DragOver[tabDrag](btn); over {
 		if spot, ok := tabDropSpot(btn, drag, target, vertical); ok {
 			styleTabDrop(btn, spot, vertical, c.Theme())
 		}
 	}
+	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if drag, ok := ui.Drop[tabDrag](btn); ok {
 		if spot, ok := tabDropSpot(btn, drag, target, vertical); ok {
 			a.applyTabDrop(drag, target, spot)
@@ -1055,20 +1150,20 @@ func (a *root) workspaceMenu(menu *ui.Menu) {
 	}
 	active, hasActive := m.ActiveWorkspace()
 	for _, ws := range m.Workspaces() {
-		if menu.Item(ws.Name).Checked(hasActive && ws.ID == active.ID).Chosen() {
+		menu.Item(ws.Name).Checked(hasActive && ws.ID == active.ID).OnClick(func() {
 			a.deferSwitchWorkspace(ws.ID)
-		}
+		})
 	}
 	menu.Separator()
-	if menu.Item(locales.WsMenuNew()).Chosen() {
+	menu.Item(locales.WsMenuNew()).OnClick(func() {
 		a.openModal("ws-new", "", "")
-	}
-	if menu.Item(locales.WsMenuRenameCurrent()).Disabled(!hasActive).Chosen() {
+	})
+	menu.Item(locales.WsMenuRenameCurrent()).Disabled(!hasActive).OnClick(func() {
 		a.openModal("ws-rename", active.ID, active.Name)
-	}
-	if menu.Item(locales.WsMenuDeleteCurrent()).Disabled(!hasActive).Chosen() {
+	})
+	menu.Item(locales.WsMenuDeleteCurrent()).Disabled(!hasActive).OnClick(func() {
 		a.openModal("ws-delete", active.ID, active.Name)
-	}
+	})
 }
 
 // openModal 打开标签/工作区相关弹窗。
@@ -1077,7 +1172,7 @@ func (a *root) openModal(kind, target, text string) {
 }
 
 // tabModal 渲染重命名/删除/工作区弹窗。
-func (a *root) tabModal(c *ui.Context) {
+func (a *root) tabModal() {
 	if a.modal.Kind == "" {
 		return
 	}
@@ -1087,12 +1182,16 @@ func (a *root) tabModal(c *ui.Context) {
 		return
 	}
 	open := true
-	ui.Modal(c, &open, func() {
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&open, func() {
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch a.modal.Kind {
 		case "rename":
-			ui.Text(c, locales.ModalRenameConsole()).Bold()
-			ui.TextInput(c, &a.modal.Text).Placeholder(locales.ModalName()).AutoFocus()
-			a.modalButtons(c, func() {
+			ui.Text(locales.ModalRenameConsole()).Style(s.FontWeight(s.Bold))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.modal.Text in a *ui.Signal and pass it
+			ui.TextInput(&a.modal.Text).Placeholder(locales.ModalName()).AutoFocus()
+			a.modalButtons(func() {
 				if strings.TrimSpace(a.modal.Text) == "" {
 					a.modal.Err = locales.ModalNameEmpty()
 					return
@@ -1105,13 +1204,13 @@ func (a *root) tabModal(c *ui.Context) {
 				a.modal.Kind = ""
 			})
 		case "delete":
-			ui.Text(c, locales.ModalDeleteConsole(a.modal.Text)).Bold()
+			ui.Text(locales.ModalDeleteConsole(a.modal.Text)).Style(s.FontWeight(s.Bold))
 			hint := locales.ModalDeleteConsoleHint()
 			if rec, ok := a.store.GetConsole(a.modal.Target); ok && rec.External {
 				hint = locales.ModalUnlinkConsoleHint()
 			}
-			ui.Text(c, hint).TextColor(c.Theme().TextMuted)
-			a.modalButtons(c, func() {
+			ui.Text(hint).Style(s.TextColor(s.Palette.TextMuted))
+			a.modalButtons(func() {
 				wasActive := a.tabs.ActiveConsole == a.modal.Target
 				if err := m.DeleteConsole(a.modal.Target); err != nil {
 					a.modal.Err = locales.ModalDeleteFailed(err.Error())
@@ -1130,9 +1229,10 @@ func (a *root) tabModal(c *ui.Context) {
 				}
 			})
 		case "ws-new":
-			ui.Text(c, locales.ModalNewWorkspace()).Bold()
-			ui.TextInput(c, &a.modal.Text).Placeholder(locales.ModalWorkspaceNamePlaceholder()).AutoFocus()
-			a.modalButtons(c, func() {
+			ui.Text(locales.ModalNewWorkspace()).Style(s.FontWeight(s.Bold))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.modal.Text in a *ui.Signal and pass it
+			ui.TextInput(&a.modal.Text).Placeholder(locales.ModalWorkspaceNamePlaceholder()).AutoFocus()
+			a.modalButtons(func() {
 				ws, err := m.CreateWorkspace(a.modal.Text)
 				if err != nil {
 					a.modal.Err = locales.ModalNewWorkspaceFailed(err.Error())
@@ -1143,9 +1243,10 @@ func (a *root) tabModal(c *ui.Context) {
 				_ = ws
 			})
 		case "ws-rename":
-			ui.Text(c, locales.ModalRenameWorkspace()).Bold()
-			ui.TextInput(c, &a.modal.Text).Placeholder(locales.ModalName()).AutoFocus()
-			a.modalButtons(c, func() {
+			ui.Text(locales.ModalRenameWorkspace()).Style(s.FontWeight(s.Bold))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.modal.Text in a *ui.Signal and pass it
+			ui.TextInput(&a.modal.Text).Placeholder(locales.ModalName()).AutoFocus()
+			a.modalButtons(func() {
 				if err := m.RenameWorkspace(a.modal.Target, a.modal.Text); err != nil {
 					a.modal.Err = locales.ModalRenameFailed(err.Error())
 					return
@@ -1153,9 +1254,9 @@ func (a *root) tabModal(c *ui.Context) {
 				a.modal.Kind = ""
 			})
 		case "ws-delete":
-			ui.Text(c, locales.ModalDeleteWorkspace(a.modal.Text)).Bold()
-			ui.Text(c, locales.ModalDeleteWorkspaceHint()).TextColor(c.Theme().TextMuted)
-			a.modalButtons(c, func() {
+			ui.Text(locales.ModalDeleteWorkspace(a.modal.Text)).Style(s.FontWeight(s.Bold))
+			ui.Text(locales.ModalDeleteWorkspaceHint()).Style(s.TextColor(s.Palette.TextMuted))
+			a.modalButtons(func() {
 				if err := m.DeleteWorkspace(a.modal.Target); err != nil {
 					a.modal.Err = locales.ModalDeleteFailed(err.Error())
 					return
@@ -1168,8 +1269,9 @@ func (a *root) tabModal(c *ui.Context) {
 				}
 			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.modal.Err != "" {
-			ui.Text(c, a.modal.Err).TextColor(c.Theme().Danger)
+			ui.Text(a.modal.Err).Style(s.TextColor(s.Palette.Danger))
 		}
 	})
 	if !open {
@@ -1178,13 +1280,14 @@ func (a *root) tabModal(c *ui.Context) {
 }
 
 // modalButtons 渲染「取消 / 保存」两个按钮，保存时执行 save。
-func (a *root) modalButtons(c *ui.Context, save func()) {
-	ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-		if ui.Button(c, locales.CommonCancel()).Clicked() {
+func (a *root) modalButtons(save func()) {
+	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+		// TODO(mygo 1.0): this handler changes a.modal.Kind, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+		ui.Button(locales.CommonCancel()).OnClick(func() {
 			a.modal.Kind = ""
-		}
-		if ui.PrimaryButton(c, locales.CommonSave()).Clicked() {
+		})
+		ui.PrimaryButton(locales.CommonSave()).OnClick(func() {
 			save()
-		}
+		})
 	})
 }

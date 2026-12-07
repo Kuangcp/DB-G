@@ -3,6 +3,7 @@ package ui
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -143,24 +144,24 @@ func (a *root) selectAllVisible() {
 }
 
 // selectionToolbar 是选择模式下替换侧栏工具条的一排动作。
-func (a *root) selectionToolbar(c *ui.Context) {
-	t := c.Theme()
+func (a *root) selectionToolbar() {
 	n := len(a.tree.SelectedConns)
-	ui.Text(c, locales.SidebarSelectedCount(n)).FontSize(12).Bold()
-	ui.Spacer(c)
-	if iconButtonPlain(c, iconCheck, locales.SidebarSelectAll(), t.Text).Clicked() {
+	ui.Text(locales.SidebarSelectedCount(n)).Style(s.FontSize(12), s.FontWeight(s.Bold))
+	ui.Spacer()
+	iconButtonPlain(iconCheck, locales.SidebarSelectAll(), s.Palette.Text).OnClick(func() {
 		a.selectAllVisible()
-	}
-	if iconButtonPlain(c, iconMinus, locales.SidebarClearSelection(), t.Text).Clicked() {
+	})
+	// TODO(mygo 1.0): this handler changes a.tree.SelectedConns, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+	iconButtonPlain(iconMinus, locales.SidebarClearSelection(), s.Palette.Text).OnClick(func() {
 		a.tree.SelectedConns = map[string]bool{}
-	}
-	del := iconButtonPlain(c, iconTrash, locales.SidebarBatchDelete(), t.Danger).Disabled(n == 0)
-	if del.Clicked() {
+	})
+	del := iconButtonPlain(iconTrash, locales.SidebarBatchDelete(), s.Palette.Danger).Disabled(n == 0)
+	del.OnClick(func() {
 		a.openBatchDelete()
-	}
-	if iconButtonPlain(c, iconClose, locales.SidebarExitSelection(), t.Text).Clicked() {
+	})
+	iconButtonPlain(iconClose, locales.SidebarExitSelection(), s.Palette.Text).OnClick(func() {
 		a.exitSelectionMode()
-	}
+	})
 }
 
 func (a *root) openBatchDelete() {
@@ -174,7 +175,8 @@ func (a *root) openBatchDelete() {
 
 // batchDeleteModal 是批量删除的二次确认：逐个列出名称与上次使用时间，
 // 并把会一并删掉的控制台数量标红。
-func (a *root) batchDeleteModal(c *ui.Context) {
+func (a *root) batchDeleteModal() {
+	c := ui.Current()
 	if !a.tree.BatchDeleteOpen || a.store == nil {
 		return
 	}
@@ -186,39 +188,45 @@ func (a *root) batchDeleteModal(c *ui.Context) {
 			consoles += len(m.ConsolesOf(id))
 		}
 	}
-	ui.Modal(c, &a.tree.BatchDeleteOpen, func() {
-		ui.Text(c, locales.ConnBatchDeleteTitle(len(ids))).Bold()
-		ui.Text(c, locales.ConnBatchDeleteHint()).TextColor(t.TextMuted)
-		ui.Scroll(c).Height(batchDeleteListHeight).Children(func() {
-			ui.Column(c).Gap(t.Space(0.5)).Children(func() {
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.tree.BatchDeleteOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.tree.BatchDeleteOpen, func() {
+		ui.Text(locales.ConnBatchDeleteTitle(len(ids))).Style(s.FontWeight(s.Bold))
+		ui.Text(locales.ConnBatchDeleteHint()).Style(s.TextColor(s.Palette.TextMuted))
+		ui.ScrollView().Style(s.Height(batchDeleteListHeight)).Children(func() {
+			// TODO(mygo 1.0): .Gap(t.Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Column().Style(s.Gap(t.Space(0.5))).Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, id := range ids {
 					p, ok := a.store.Get(id)
 					if !ok {
 						continue
 					}
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-						ui.Text(c, p.Name).SingleLine()
-						ui.Spacer(c)
-						ui.Text(c, connLastUsedLabel(p.LastUsedAt)).FontSize(11).TextColor(t.TextMuted)
+					// TODO(mygo 1.0): .Gap(t.Space(2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(t.Space(2))).Children(func() {
+						ui.Text(p.Name).Style(s.SingleLine(true))
+						ui.Spacer()
+						ui.Text(connLastUsedLabel(p.LastUsedAt)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					})
 				}
 			})
 		})
 		if consoles > 0 {
-			ui.Text(c, locales.ConnBatchDeleteConsoles(consoles)).TextColor(t.Danger)
+			ui.Text(locales.ConnBatchDeleteConsoles(consoles)).Style(s.TextColor(s.Palette.Danger))
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.tree.BatchDeleteOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.tree.BatchDeleteOpen = false
-			}
-			if ui.Button(c, locales.ConnBatchDeleteButton(len(ids))).Clicked() {
+			})
+			ui.Button(locales.ConnBatchDeleteButton(len(ids))).OnClick(func() {
 				a.tree.BatchDeleteOpen = false
 				if a.removeConns(ids) {
 					a.exitSelectionMode()
 				}
-			}
+			})
 		})
-	}).Width(batchDeleteWidth).Height(batchDeleteHeight)
+	}).Style(s.Width(batchDeleteWidth), s.Height(batchDeleteHeight))
 }
 
 // connLastUsedLabel 是确认框里的「上次使用」；从未连过的显示专用文案。

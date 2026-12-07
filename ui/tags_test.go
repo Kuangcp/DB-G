@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -285,7 +286,7 @@ func TestTagInputEnterAddsTag(t *testing.T) {
 func TestTagColorsFollowTheme(t *testing.T) {
 	dark := &ui.Theme{Dark: true}
 	light := &ui.Theme{}
-	lum := func(c ui.Color) float64 {
+	lum := func(c s.Color) float64 {
 		return 0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B)
 	}
 	for _, spec := range tagColorSpecs {

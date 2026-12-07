@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -244,7 +245,7 @@ func (a *root) addInsertRow(r *engine.QueryResult) int {
 	if r != nil {
 		row := len(a.grid.view.apply(r)) + idx
 		a.grid.row = row
-		a.grid.state.ScrollTo(row, ui.End)
+		a.grid.state.ScrollTo(row, style.End)
 		if a.grid.plan != nil {
 			for col, editable := range a.grid.plan.Editable {
 				if editable {
@@ -440,52 +441,61 @@ func (a *root) refreshResult(onDone func()) {
 }
 
 // editCellModal 渲染单元格编辑弹窗；尺寸与查看弹窗一致，长文本用多行编辑器。
-func (a *root) editCellModal(c *ui.Context) {
+func (a *root) editCellModal() {
 	if !a.edit.CellOpen {
 		return
 	}
 	w, h := a.cellModalSize()
-	ui.Modal(c, &a.edit.CellOpen, func() {
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.edit.CellOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): .Width(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.edit.CellOpen, func() {
 		pos := locales.EditRowPos(a.edit.CellRow + 1)
 		if a.edit.CellRow < 0 {
 			pos = locales.EditNewRowPos(-a.edit.CellRow)
 		}
-		ui.Text(c, locales.EditCellTitle(a.grid.plan.Columns[a.edit.CellCol], pos)).Bold()
-		ui.TextArea(c, &a.edit.CellText).AutoFocus().Grow(1)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+		ui.Text(locales.EditCellTitle(a.grid.plan.Columns[a.edit.CellCol], pos)).Style(style.FontWeight(style.Bold))
+		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.edit.CellText in a *ui.Signal and pass it
+		ui.TextArea(&a.edit.CellText).AutoFocus().Style(style.Grow(1))
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.edit.CellOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.edit.CellOpen = false
-			}
-			if ui.Button(c, locales.SetNull()).Clicked() {
+			})
+			ui.Button(locales.SetNull()).OnClick(func() {
 				a.setCellEdit(a.edit.CellRow, a.edit.CellCol, nil)
 				a.edit.CellOpen = false
-			}
-			if ui.PrimaryButton(c, locales.CommonSave()).Clicked() {
+			})
+			ui.PrimaryButton(locales.CommonSave()).OnClick(func() {
 				a.commitCellEdit(a.edit.CellRow, a.edit.CellCol, a.edit.CellText)
 				a.edit.CellOpen = false
-			}
+			})
 		})
-		a.cellModalGrip(c)
-	}).Width(w).Height(h)
+		a.cellModalGrip()
+	}).Style(style.Width(w), style.Height(h))
 }
 
 // previewModal 渲染提交预览。
-func (a *root) previewModal(c *ui.Context) {
+func (a *root) previewModal() {
 	if !a.edit.PreviewOpen {
 		return
 	}
-	ui.Modal(c, &a.edit.PreviewOpen, func() {
-		ui.Text(c, locales.EditPreviewTitle(len(a.edit.PreviewLines))).Bold()
-		ui.ScrollBoth(c).Height(320).Children(func() {
-			ui.Text(c, strings.Join(a.edit.PreviewLines, "\n")).Font("monospace").FontSize(12)
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.edit.PreviewOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.edit.PreviewOpen, func() {
+		ui.Text(locales.EditPreviewTitle(len(a.edit.PreviewLines))).Style(style.FontWeight(style.Bold))
+		ui.ScrollView().Style(style.Overflow(style.ScrollBoth), style.Height(320)).Children(func() {
+			ui.Text(strings.Join(a.edit.PreviewLines, "\n")).Style(style.Font("monospace"), style.FontSize(12))
 		})
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.edit.PreviewOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.edit.PreviewOpen = false
-			}
-			if ui.PrimaryButton(c, locales.EditConfirmCommit()).Clicked() {
+			})
+			ui.PrimaryButton(locales.EditConfirmCommit()).OnClick(func() {
 				a.applyConfirmedEdits()
-			}
+			})
 		})
 	})
 }
@@ -557,38 +567,40 @@ func parseEditValue(s string) any {
 }
 
 // editToolbar 渲染写操作按钮；只读时禁用并显示原因。
-func (a *root) editToolbar(c *ui.Context, r *engine.QueryResult) {
+func (a *root) editToolbar(r *engine.QueryResult) {
 	es := a.editSet()
 	n := es.Count()
 	editable := a.grid.plan != nil
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if editable {
-		if iconButtonPlain(c, iconSquarePen, locales.EditCurrentCell(), ui.Transparent).Clicked() {
+		iconButtonPlain(iconSquarePen, locales.EditCurrentCell(), style.Transparent).OnClick(func() {
 			a.beginEditCurrent(r)
-		}
-		if iconButtonPlain(c, iconPlus, locales.EditAddRow(), ui.Transparent).Clicked() {
+		})
+		iconButtonPlain(iconPlus, locales.EditAddRow(), style.Transparent).OnClick(func() {
 			a.addInsertRow(r)
-		}
-		if iconButtonPlain(c, iconMinus, locales.EditDeleteRow(), c.Theme().Danger).
-			Disabled(len(a.rowsForPlan()) == 0 && len(es.Inserts) == 0).Clicked() {
+		})
+		iconButtonPlain(iconMinus, locales.EditDeleteRow(), style.Palette.Danger).
+			Disabled(len(a.rowsForPlan()) == 0 && len(es.Inserts) == 0).OnClick(func() {
 			a.deleteSelectedRow(r)
-		}
+		})
 		// 没有待提交改动时撤销/提交没有意义：只在真正改过数据后出现。
 		if n > 0 {
-			if iconButtonPlain(c, iconUndo, locales.EditUndoChanges(), ui.Transparent).Clicked() {
+			// TODO(mygo 1.0): this handler changes a.grid.editKey, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			iconButtonPlain(iconUndo, locales.EditUndoChanges(), style.Transparent).OnClick(func() {
 				a.editSet().Clear()
 				a.grid.editKey = ""
-			}
+			})
 			label := locales.EditCommitN(n)
-			col := ui.Transparent
+			col := style.Transparent
 			if !a.edit.Busy {
-				col = c.Theme().Accent
+				col = style.Palette.Accent
 			}
-			if iconButtonPlain(c, iconCheck, label, col).Disabled(a.edit.Busy).Clicked() {
+			iconButtonPlain(iconCheck, label, col).Disabled(a.edit.Busy).OnClick(func() {
 				a.commitEdits()
-			}
+			})
 		}
 	} else if a.grid.readonly != "" {
-		ui.Text(c, locales.EditReadonlyPrefix(a.grid.readonly)).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
+		ui.Text(locales.EditReadonlyPrefix(a.grid.readonly)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	}
 }
 
@@ -743,17 +755,19 @@ func (a *root) commitInlineEdit() {
 // inlineCellEditor 在结果表格的单元格里渲染输入框：Enter/失焦提交，Escape 取消。
 // 输入框绝对定位铺满单元格的边框盒（Insets 相对表格单元格的 padding box），
 // 不吃单元格的行内边距，字号与字体跟随结果区设置，内容才不会被裁得看不清。
-func (a *root) inlineCellEditor(c *ui.Context) {
+func (a *root) inlineCellEditor() {
 	// 水平内边距与 table 单元格一致（减去输入框 1px 边框），文字不跳位。
 	// 时间列在右侧留一条给日历按钮，输入框仍然铺满其余部分。
+	c := ui.Current()
 	padX := max(c.Theme().Space(2.5)-1, 0)
 	right := float32(0)
 	if a.edit.PickShape != app.TimeShapeNone {
 		right = inlinePickButtonW
 	}
-	in := ui.TextInput(c, &a.edit.InlineText).
-		Absolute().Left(0).Right(right).Top(0).Bottom(0).
-		Radius(0).Padding(0, padX)
+	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.edit.InlineText in a *ui.Signal and pass it
+	// TODO(mygo 1.0): .Padding(padX) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	in := ui.TextInput(&a.edit.InlineText).
+		Style(style.Position(style.Absolute), style.Left(0), style.Right(right), style.Top(0), style.Bottom(0), style.Radius(0), style.Padding(0, padX))
 	if !a.edit.InlineHadFocus {
 		in.AutoFocus()
 	}
@@ -761,8 +775,10 @@ func (a *root) inlineCellEditor(c *ui.Context) {
 		a.edit.InlineHadFocus = true
 	}
 	if a.edit.PickShape != app.TimeShapeNone {
-		a.inlinePickButton(c)
+		a.inlinePickButton()
 	}
+	// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
+	// TODO(mygo 1.0): an element's shortcuts are .OnShortcut(mods, key, fn) in 1.0, or .OnKey(func(ev ui.KeyEvent) bool { … }) returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
 	switch {
 	case in.Submitted():
 		a.commitInlineEdit()

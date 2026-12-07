@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -50,13 +51,13 @@ func formatDuration(d time.Duration) string {
 
 // resultFooter 是主窗口底栏：当前数据库、版本、数据源标签与最近一次执行耗时。
 // 内容只读，常驻在主区域最底部。
-func (a *root) resultFooter(c *ui.Context) {
-	t := c.Theme()
-	ui.Box(c).Height(1).FillWidth().Background(t.Border)
-	ui.Row(c).FillWidth().Height(resultFooterHeight-1).AlignItems(ui.Center).Gap(10).Padding(2, 0).Children(func() {
+func (a *root) resultFooter() {
+	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(s.Palette.Border))
+	ui.Row().Style(s.Width(s.Fill), s.Height(resultFooterHeight-1), s.Align(s.Center), s.Gap(10), s.Padding(2, 0)).Children(func() {
 		connID := a.activeConnID()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if connID == "" {
-			ui.Text(c, locales.FooterNoDatasource()).FontSize(11.5).TextColor(t.TextMuted)
+			ui.Text(locales.FooterNoDatasource()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return
 		}
 		var p app.ConnProfile
@@ -71,29 +72,33 @@ func (a *root) resultFooter(c *ui.Context) {
 				database = filepath.Base(p.Path)
 			}
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if database != "" {
-			ui.Text(c, locales.FooterDatabase()).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, database).FontSize(11.5).SingleLine()
+			ui.Text(locales.FooterDatabase()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(database).Style(s.FontSize(11.5), s.SingleLine(true))
 		}
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case info.Version != "":
-			ui.Text(c, locales.FooterVersion()).FontSize(11).TextColor(t.TextMuted)
-			ui.Text(c, info.Version).FontSize(11.5).SingleLine()
+			ui.Text(locales.FooterVersion()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(info.Version).Style(s.FontSize(11.5), s.SingleLine(true))
 		case a.session.ServerInfoErr[connID] != "":
-			msg := ui.Text(c, locales.FooterVersionUnknown()).FontSize(11).TextColor(t.TextMuted)
+			msg := ui.Text(locales.FooterVersionUnknown()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			msg.Tooltip(a.session.ServerInfoErr[connID])
 		case a.connected(connID):
-			ui.Text(c, locales.FooterVersionLoading()).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(locales.FooterVersionLoading()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
 		for _, tag := range p.Tags {
-			tagChip(c, tag)
+			tagChip(tag)
 		}
-		ui.Spacer(c)
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if timing := a.runtimeTiming(); timing != "" {
-			ui.Text(c, timing).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+			ui.Text(timing).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !a.connected(connID) {
-			ui.Text(c, locales.FooterNotConnected()).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(locales.FooterNotConnected()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
 	})
 }

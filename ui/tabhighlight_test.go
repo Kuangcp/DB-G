@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/locales"
@@ -11,7 +12,7 @@ import (
 
 // hasVerticalRun 在矩形里找一列至少有 n 个指定颜色的像素：分隔线是整段竖线，
 // 文字抗锯齿的灰点凑不出这样的连续列。
-func hasVerticalRun(img *image.RGBA, r ui.Rect, want ui.Color, n int) bool {
+func hasVerticalRun(img *image.RGBA, r ui.Rect, want s.Color, n int) bool {
 	x0, y0 := int(r.X), int(r.Y)
 	x1, y1 := min(int(r.X+r.W), img.Bounds().Dx()), min(int(r.Y+r.H), img.Bounds().Dy())
 	for x := max(x0, 0); x < x1; x++ {
@@ -37,7 +38,7 @@ func tabBox(r ui.Rect) ui.Rect {
 }
 
 // newTabRoot 建一个有两个控制台、第一个已激活的根状态。
-func newTabRoot(t *testing.T) (*root, *ui.Tester, ui.Color) {
+func newTabRoot(t *testing.T) (*root, *ui.Tester, s.Color) {
 	t.Helper()
 	a := newConsoleRoot(t)
 	prof := seedConsoleConn(t, a, "本地")
@@ -51,10 +52,10 @@ func newTabRoot(t *testing.T) (*root, *ui.Tester, ui.Color) {
 	if !a.activateConsole(first.ID) {
 		t.Fatal("activate")
 	}
-	var accent ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		rootView(a)(c)
-		accent = c.Theme().Accent
+	var accent s.Color
+	tt := ui.NewTester(func() {
+		rootView(a)()
+		accent = s.Palette.Accent
 	}, 1200, 700)
 	tt.Frame()
 	return a, tt, accent
@@ -145,10 +146,10 @@ func TestTabBarTabsSeparatedByDivider(t *testing.T) {
 	if !a.activateConsole(first.ID) {
 		t.Fatal("activate")
 	}
-	var border ui.Color
-	tt := ui.NewTester(func(c *ui.Context) {
-		rootView(a)(c)
-		border = c.Theme().Border
+	var border s.Color
+	tt := ui.NewTester(func() {
+		rootView(a)()
+		border = s.Palette.Border
 	}, 1200, 700)
 	tt.Frame()
 	firstTab, ok := tt.Find("查询一")

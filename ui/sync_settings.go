@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -17,34 +18,43 @@ import (
 )
 
 // syncSection 是设置窗口的「同步」分区。
-func (a *root) syncSection(c *ui.Context) {
-	t := c.Theme()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.SyncTitle()).Bold()
-		ui.Spacer(c)
-		ui.Text(c, locales.SyncHint()).FontSize(11).TextColor(t.TextMuted)
+func (a *root) syncSection() {
+	c := ui.Current()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.SyncTitle()).Style(s.FontWeight(s.Bold))
+		ui.Spacer()
+		ui.Text(locales.SyncHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 
-	ui.Text(c, locales.SyncRepo()).FontSize(12).TextColor(t.TextMuted)
-	if ui.TextInput(c, &a.gitSync.Prefs.RepoURL).
+	ui.Text(locales.SyncRepo()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.gitSync.Prefs.RepoURL in a *ui.Signal and pass it
+	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+	if ui.TextInput(&a.gitSync.Prefs.RepoURL).
 		Placeholder("git@github.com:me/db-g-sync.git").
 		Label(locales.SyncRepoLabel()).
 		Changed() {
 		a.saveSyncPrefs()
 	}
-	ui.Row(c).Gap(8).Children(func() {
-		ui.Column(c).Grow(1).Gap(4).Children(func() {
-			ui.Text(c, locales.SyncBranch()).FontSize(12).TextColor(t.TextMuted)
-			if ui.TextInput(c, &a.gitSync.Prefs.Branch).
+	ui.Row().Style(s.Gap(8)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+			ui.Text(locales.SyncBranch()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.gitSync.Prefs.Branch in a *ui.Signal and pass it
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.TextInput(&a.gitSync.Prefs.Branch).
 				Placeholder("main").
 				Label(locales.SyncBranchLabel()).
 				Changed() {
 				a.saveSyncPrefs()
 			}
 		})
-		ui.Column(c).Grow(2).Gap(4).Children(func() {
-			ui.Text(c, locales.SyncSSHKey()).FontSize(12).TextColor(t.TextMuted)
-			if ui.TextInput(c, &a.gitSync.Prefs.SSHKeyPath).
+		ui.Column().Style(s.Grow(2), s.Gap(4)).Children(func() {
+			ui.Text(locales.SyncSSHKey()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.gitSync.Prefs.SSHKeyPath in a *ui.Signal and pass it
+			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.TextInput(&a.gitSync.Prefs.SSHKeyPath).
 				Placeholder("~/.ssh/id_ed25519").
 				Label(locales.SyncSSHKeyLabel()).
 				Changed() {
@@ -53,88 +63,97 @@ func (a *root) syncSection(c *ui.Context) {
 		})
 	})
 	workTree := app.SyncWorkTree(a.gitSync.PrefsPath)
-	ui.Text(c, locales.SyncDir(workTree)).FontSize(11).
-		TextColor(t.TextMuted).SingleLine().Tooltip(locales.SyncDirHint())
+	ui.Text(locales.SyncDir(workTree)).Style(s.FontSize(11), s.TextColor(s.Palette.
+		TextMuted), s.SingleLine(true)).Tooltip(locales.SyncDirHint())
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if _, err := os.Stat(filepath.Join(workTree, ".git")); err != nil {
-		ui.Text(c, locales.SyncFirstPullHint()).
-			FontSize(11).TextColor(t.Warning)
+		ui.Text(locales.SyncFirstPullHint()).
+			Style(s.FontSize(11), s.TextColor(s.Palette.Warning))
 	} else {
-		ui.Text(c, locales.SyncPullOverwriteHint()).
-			FontSize(11).TextColor(t.TextMuted)
+		ui.Text(locales.SyncPullOverwriteHint()).
+			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	}
 
-	ui.Divider(c)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.SyncKey()).FontSize(12).TextColor(t.TextMuted)
+	ui.Divider()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.SyncKey()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.gitSync.KeySet {
-			ui.Text(c, locales.SyncKeyConfigured()).FontSize(12).TextColor(t.Success)
+			ui.Text(locales.SyncKeyConfigured()).Style(s.FontSize(12), s.TextColor(s.Palette.Success))
 			if a.gitSync.KeyKCV != "" {
-				ui.Text(c, "KCV "+a.gitSync.KeyKCV).FontSize(11).TextColor(t.TextMuted)
+				ui.Text("KCV "+a.gitSync.KeyKCV).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}
 		} else {
-			ui.Text(c, locales.SyncKeyMissing()).FontSize(12).TextColor(t.Warning)
+			ui.Text(locales.SyncKeyMissing()).Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.gitSync.KeySet {
-			if ui.Button(c, locales.SyncCopyKey()).Clicked() {
+			// TODO(mygo 1.0): this handler changes a.gitSync.Result, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.SyncCopyKey()).OnClick(func() {
 				if key, ok := app.LoadSyncKey(a.gitSync.PrefsPath); ok {
 					c.WriteClipboard(sync.KeyString(key))
 					a.gitSync.Result = locales.SyncKeyCopied()
 				}
-			}
-			if ui.Button(c, locales.SyncImportKey()).Clicked() {
+			})
+			ui.Button(locales.SyncImportKey()).OnClick(func() {
 				a.openSyncKeyModal(false)
-			}
-			if ui.Button(c, locales.SyncClear()).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes a.gitSync.Warn, a.gitSync.KeySet, a.gitSync.KeyKCV, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.SyncClear()).OnClick(func() {
 				if err := app.ClearSyncKey(a.gitSync.PrefsPath); err != nil {
 					a.gitSync.Warn = locales.SyncClearKeyFailed(err.Error())
 				} else {
 					a.gitSync.KeySet, a.gitSync.KeyKCV = false, ""
 					a.gitSync.Result = locales.SyncKeyCleared()
 				}
-			}
+			})
 		} else {
-			if ui.Button(c, locales.SyncImportKey()).Clicked() {
+			ui.Button(locales.SyncImportKey()).OnClick(func() {
 				a.openSyncKeyModal(false)
-			}
-			if ui.PrimaryButton(c, locales.SyncGenerateKey()).Clicked() {
+			})
+			ui.PrimaryButton(locales.SyncGenerateKey()).OnClick(func() {
 				a.generateSyncKey()
-			}
+			})
 		}
 	})
-	ui.Text(c, locales.SyncKeyAdvice()).
-		FontSize(11).TextColor(t.TextMuted)
-	ui.Text(c, locales.SyncKeyLocalHint()).
-		FontSize(11).TextColor(t.TextMuted)
+	ui.Text(locales.SyncKeyAdvice()).
+		Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	ui.Text(locales.SyncKeyLocalHint()).
+		Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
-	ui.Divider(c)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.PrimaryButton(c, locales.SyncPull()).Disabled(a.gitSync.Busy || strings.TrimSpace(a.gitSync.Prefs.RepoURL) == "").
-			Clicked() {
-			a.startSync("pull")
-		}
-		if ui.Button(c, locales.SyncCommitPush()).Disabled(a.gitSync.Busy || strings.TrimSpace(a.gitSync.Prefs.RepoURL) == "").
-			Clicked() {
-			a.startSync("push")
-		}
+	ui.Divider()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.PrimaryButton(locales.SyncPull()).Disabled(a.gitSync.Busy || strings.TrimSpace(a.gitSync.Prefs.RepoURL) == "").
+			OnClick(func() {
+				a.startSync("pull")
+			})
+		ui.Button(locales.SyncCommitPush()).Disabled(a.gitSync.Busy || strings.TrimSpace(a.gitSync.Prefs.RepoURL) == "").
+			OnClick(func() {
+				a.startSync("push")
+			})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.gitSync.Busy {
-			ui.Spinner(c)
-			ui.Text(c, locales.SyncRunning()).FontSize(11).TextColor(t.TextMuted)
+			ui.Spinner()
+			ui.Text(locales.SyncRunning()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.gitSync.Prefs.LastSyncAt > 0 {
-			ui.Text(c, locales.SyncLast(time.UnixMilli(a.gitSync.Prefs.LastSyncAt).Format("01-02 15:04"))).
-				FontSize(11).TextColor(t.TextMuted)
+			ui.Text(locales.SyncLast(time.UnixMilli(a.gitSync.Prefs.LastSyncAt).Format("01-02 15:04"))).
+				Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.gitSync.Result != "" {
-		ui.Text(c, a.gitSync.Result).FontSize(11).TextColor(t.Success).SingleLine().Tooltip(a.gitSync.Result)
+		ui.Text(a.gitSync.Result).Style(s.FontSize(11), s.TextColor(s.Palette.Success), s.SingleLine(true)).Tooltip(a.gitSync.Result)
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.gitSync.Warn != "" {
-		ui.Text(c, a.gitSync.Warn).FontSize(11).TextColor(t.Danger).SingleLine().Tooltip(a.gitSync.Warn)
+		ui.Text(a.gitSync.Warn).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.gitSync.Warn)
 	}
-	ui.Text(c, locales.SyncTransportHint()).
-		FontSize(11).TextColor(t.TextMuted)
+	ui.Text(locales.SyncTransportHint()).
+		Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 }
 
 func (a *root) saveSyncPrefs() {
@@ -316,85 +335,100 @@ func (a *root) rerunSync() {
 }
 
 // syncKeyModal 是缺失/导入同步密钥时的弹窗。
-func (a *root) syncKeyModal(c *ui.Context) {
+func (a *root) syncKeyModal() {
 	if !a.gitSync.KeyOpen {
 		return
 	}
-	t := c.Theme()
-	m := ui.Modal(c, &a.gitSync.KeyOpen, func() {
-		ui.Text(c, locales.SyncKeyTitle()).Bold()
+
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.gitSync.KeyOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	m := ui.Modal(&a.gitSync.KeyOpen, func() {
+		ui.Text(locales.SyncKeyTitle()).Style(s.FontWeight(s.Bold))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.gitSync.KeyImportOnly {
-			ui.Text(c, locales.SyncKeyRemoteHasData()).
-				FontSize(12).TextColor(t.Danger)
+			ui.Text(locales.SyncKeyRemoteHasData()).
+				Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 		} else {
-			ui.Text(c, locales.SyncKeyRemoteEmpty()).
-				FontSize(12).TextColor(t.TextMuted)
+			ui.Text(locales.SyncKeyRemoteEmpty()).
+				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.gitSync.KeyRepoKCV != "" {
-			ui.Text(c, locales.SyncRepoKCV(a.gitSync.KeyRepoKCV)).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(locales.SyncRepoKCV(a.gitSync.KeyRepoKCV)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
-		ui.TextInput(c, &a.gitSync.KeyInput).
+		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.gitSync.KeyInput in a *ui.Signal and pass it
+		ui.TextInput(&a.gitSync.KeyInput).
 			Placeholder(locales.SyncKeyPlaceholder()).
-			Label(locales.SyncKeyTitle()).
-			Password().
-			AutoFocus().
+			Password(true).
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEnter && k.Mods == 0 {
 					a.importSyncKey()
 					return true
 				}
 				return false
-			})
+			}).Label(locales.SyncKeyTitle()).
+			AutoFocus()
+
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.gitSync.KeyErr != "" {
-			ui.Text(c, a.gitSync.KeyErr).FontSize(11).TextColor(t.Danger).SingleLine().Tooltip(a.gitSync.KeyErr)
+			ui.Text(a.gitSync.KeyErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.gitSync.KeyErr)
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.gitSync.KeyOpen, a.gitSync.PendingKind, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.gitSync.KeyOpen = false
 				a.gitSync.PendingKind = ""
-			}
+			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !a.gitSync.KeyImportOnly {
-				if ui.Button(c, locales.SyncGenerateNew()).Clicked() {
+				ui.Button(locales.SyncGenerateNew()).OnClick(func() {
 					a.generateSyncKey()
-				}
+				})
 			}
-			if ui.PrimaryButton(c, locales.SyncImport()).Clicked() {
+			ui.PrimaryButton(locales.SyncImport()).OnClick(func() {
 				a.importSyncKey()
-			}
+			})
 		})
-	}).Width(620).Height(300)
+	}).Style(s.Width(620), s.Height(300))
+	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
 	if m.Dismissed() {
 		a.gitSync.PendingKind = ""
 	}
 }
 
 // syncFindingsModal 展示即将提交的 SQL 中疑似明文凭据，二次确认后才继续。
-func (a *root) syncFindingsModal(c *ui.Context) {
+func (a *root) syncFindingsModal() {
 	if !a.gitSync.FindingsOpen {
 		return
 	}
-	t := c.Theme()
-	ui.Modal(c, &a.gitSync.FindingsOpen, func() {
-		ui.Text(c, locales.SyncFindingsTitle()).Bold()
-		ui.Text(c, locales.SyncFindingsHint()).
-			FontSize(12).TextColor(t.Warning)
-		ui.Scroll(c).Height(300).Children(func() {
+
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.gitSync.FindingsOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.gitSync.FindingsOpen, func() {
+		ui.Text(locales.SyncFindingsTitle()).Style(s.FontWeight(s.Bold))
+		ui.Text(locales.SyncFindingsHint()).
+			Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
+		ui.ScrollView().Style(s.Height(300)).Children(func() {
+			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for _, f := range a.gitSync.Findings {
 				label := secretRuleLabel(f)
-				ui.Row(c).Gap(8).Children(func() {
-					ui.Text(c, label).FontSize(10.5).TextColor(t.Danger)
-					ui.Text(c, f.Path+":"+strconv.Itoa(f.Line)).FontSize(10.5).TextColor(t.TextMuted)
-					ui.Text(c, f.Preview).FontSize(11).SingleLine().Tooltip(f.Preview).Grow(1)
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.Text(label).Style(s.FontSize(10.5), s.TextColor(s.Palette.Danger))
+					ui.Text(f.Path+":"+strconv.Itoa(f.Line)).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+					ui.Text(f.Preview).Style(s.FontSize(11), s.SingleLine(true), s.Grow(1)).Tooltip(f.Preview)
 				})
 			}
 		})
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.SyncCancelCommit()).Clicked() {
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			// TODO(mygo 1.0): this handler changes a.gitSync.FindingsOpen, a.gitSync.Findings, a.gitSync.PendingKind, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.SyncCancelCommit()).OnClick(func() {
 				a.gitSync.FindingsOpen = false
 				a.gitSync.Findings = nil
 				a.gitSync.PendingKind = ""
-			}
-			if ui.PrimaryButton(c, locales.SyncCommitAnyway()).Clicked() {
+			})
+			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if ui.PrimaryButton(locales.SyncCommitAnyway()).Clicked() {
 				ids := make([]string, 0, len(a.gitSync.Findings))
 				for _, f := range a.gitSync.Findings {
 					ids = append(ids, f.Fingerprint)
@@ -409,7 +443,7 @@ func (a *root) syncFindingsModal(c *ui.Context) {
 				a.rerunSync()
 			}
 		})
-	}).Width(820).Height(520)
+	}).Style(s.Width(820), s.Height(520))
 }
 
 func secretRuleLabel(f app.SecretFinding) string {

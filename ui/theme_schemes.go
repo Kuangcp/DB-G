@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -100,9 +101,9 @@ func schemePalette(p app.ThemePrefs, dark bool) app.ThemePalette {
 
 // applyThemePalette 把非空的中性色覆盖写进主题。
 func applyThemePalette(t *ui.Theme, p app.ThemePalette) {
-	set := func(dst *ui.Color, hex string) {
+	set := func(dst *s.Color, hex string) {
 		if hex = strings.TrimSpace(hex); hex != "" {
-			*dst = ui.Hex(hex)
+			*dst = s.Hex(hex)
 		}
 	}
 	set(&t.Background, p.Background)

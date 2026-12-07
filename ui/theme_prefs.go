@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -14,7 +15,8 @@ import (
 
 // applyTheme 在帧首应用外观设置；跟随系统且无覆盖时不调 SetTheme。
 // 功能界面字体单独于 theme.json，设置后强制 SetTheme（只改字体，不动桌面主题）。
-func (a *root) applyTheme(c *ui.Context) {
+func (a *root) applyTheme() {
+	c := ui.Current()
 	t := resolveTheme(c.Theme(), a.settings.ThemePrefs, c.Preferences()).Theme
 	if fam := strings.TrimSpace(a.settings.FontPrefs.UI); fam != "" {
 		cp := *t
@@ -96,12 +98,12 @@ type resolvedTheme struct {
 }
 
 // themeAccentPresets 是内置强调色（浅/深色共用，派生 hover/pressed）。
-var themeAccentPresets = map[string]ui.Color{
-	"blue":   ui.Hex("#2563eb"),
-	"violet": ui.Hex("#7c3aed"),
-	"green":  ui.Hex("#16a34a"),
-	"orange": ui.Hex("#ea580c"),
-	"rose":   ui.Hex("#e11d48"),
+var themeAccentPresets = map[string]s.Color{
+	"blue":   s.Hex("#2563eb"),
+	"violet": s.Hex("#7c3aed"),
+	"green":  s.Hex("#16a34a"),
+	"orange": s.Hex("#ea580c"),
+	"rose":   s.Hex("#e11d48"),
 }
 
 // resolveTheme 按外观设置算出这一帧要用的主题。
@@ -156,21 +158,21 @@ func lobeUITheme(dark bool) ui.Theme {
 
 // themeAccent 返回要用的强调色：设置里的预设/自定义优先；"默认"时优先用
 // 桌面强调色，桌面没有则返回 false（保留主题自带的强调色）。
-func themeAccent(name string, t *ui.Theme, desk ui.Preferences) (ui.Color, bool) {
+func themeAccent(name string, t *ui.Theme, desk ui.Preferences) (s.Color, bool) {
 	if c, ok := themeAccentPresets[name]; ok {
 		return c, true
 	}
 	if strings.HasPrefix(name, "#") {
-		return ui.Hex(name), true
+		return s.Hex(name), true
 	}
 	if desk.Accent.A != 0 {
 		return desk.Accent, true
 	}
-	return ui.Color{}, false
+	return s.Color{}, false
 }
 
 // applyThemeAccent 写入强调色并派生 hover/pressed/对比文字/焦点与选区。
-func applyThemeAccent(t *ui.Theme, accent ui.Color) {
+func applyThemeAccent(t *ui.Theme, accent s.Color) {
 	hover, pressed, text := themeAccentPalette(accent, t.Dark)
 	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = accent, hover, pressed, text
 	t.Focus = accent.Alpha(0.55)
@@ -178,8 +180,8 @@ func applyThemeAccent(t *ui.Theme, accent ui.Color) {
 }
 
 // themeAccentPalette 派生强调色的 hover/pressed 与对比文字色。
-func themeAccentPalette(accent ui.Color, dark bool) (hover, pressed, text ui.Color) {
-	black, white := ui.RGB(0, 0, 0), ui.RGB(255, 255, 255)
+func themeAccentPalette(accent s.Color, dark bool) (hover, pressed, text s.Color) {
+	black, white := s.RGB(0, 0, 0), s.RGB(255, 255, 255)
 	if dark {
 		hover = accent.MixOklab(white, 0.18)
 		pressed = accent.MixOklab(black, 0.22)
@@ -188,15 +190,15 @@ func themeAccentPalette(accent ui.Color, dark bool) (hover, pressed, text ui.Col
 		pressed = accent.MixOklab(black, 0.24)
 	}
 	if themeLuminance(accent) > 0.55 {
-		text = ui.Hex("#111827")
+		text = s.Hex("#111827")
 	} else {
-		text = ui.Hex("#ffffff")
+		text = s.Hex("#ffffff")
 	}
 	return hover, pressed, text
 }
 
 // themeLuminance 返回 sRGB 相对亮度（0–1，WCAG 定义）。
-func themeLuminance(c ui.Color) float32 {
+func themeLuminance(c s.Color) float32 {
 	lin := func(v uint8) float32 {
 		x := float32(v) / 255
 		if x <= 0.03928 {

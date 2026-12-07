@@ -148,8 +148,8 @@ func TestCodeEditorDropForgetsBuffer(t *testing.T) {
 func TestCtrlEnterIsTakenFromTheEditor(t *testing.T) {
 	c := newTestCode()
 	c.SetActive("a", "SELECT 1")
-	tt := ui.NewTester(func(ctx *ui.Context) {
-		c.View(ctx).AutoFocus()
+	tt := ui.NewTester(func() {
+		c.View().AutoFocus()
 	}, 800, 400)
 	tt.Frame()
 	before := c.Text()
@@ -220,10 +220,11 @@ func TestGutterDotsStayLeftOfLineNumbers(t *testing.T) {
 	c.SetActive("a", strings.Join(lines, "\n"))
 	c.state.ScrollTo(100)
 	var th *ui.Theme
-	tt := ui.NewTester(func(ctx *ui.Context) {
+	tt := ui.NewTester(func() {
+		ctx := ui.Current()
 		th = ctx.Theme()
 		c.marks = []myeditor.GutterMark{{Line: 100, Color: th.Success}}
-		c.ViewWithDots(ctx).Label("ed")
+		c.ViewWithDots().Label("ed")
 	}, 800, 400)
 	tt.Frame()
 	tt.Frame()

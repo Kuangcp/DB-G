@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -160,7 +161,8 @@ func (a *root) setActiveSchema(p app.ConnProfile, schema string) {
 }
 
 // schemaPicker 是顶栏数据源名旁边的 schema/库下拉：只在会话支持多 schema 且能切换时显示。
-func (a *root) schemaPicker(c *ui.Context) {
+func (a *root) schemaPicker() {
+	c := ui.Current()
 	id := a.activeConnID()
 	if id == "" || a.store == nil {
 		return
@@ -180,10 +182,11 @@ func (a *root) schemaPicker(c *ui.Context) {
 		return
 	}
 	schemas := a.tree.Schemas[id]
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(schemas) == 0 {
 		a.ensureSchemas(p)
 		if a.tree.SchemaLoading[id] {
-			ui.Text(c, locales.TreeLoadingSchemas()).FontSize(12).TextColor(c.Theme().TextMuted)
+			ui.Text(locales.TreeLoadingSchemas()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		}
 		return
 	}
@@ -194,22 +197,36 @@ func (a *root) schemaPicker(c *ui.Context) {
 		shown = defaultSchemaFor(p, schemas)
 	}
 	sel := shown
-	parts := ui.SelectBase(c, &sel)
-	parts.Trigger.Gap(4).Padding(4, 8).Radius(t.Space(1.5)).Border(1, t.Border).
+	// TODO(mygo 1.0): ui.SelectBase takes a signal in 1.0, not a pointer: keep sel in a *ui.Signal and pass it
+	parts := ui.SelectBase(&sel)
+	// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+	// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+	parts.Trigger.Gap(4).Padding(4, 8).Radius(t.Space(1.5)).Border(1, style.Palette.Border).
 		Tooltip(locales.SchemaSwitchTip()).Children(func() {
-		ui.Text(c, schemaLabel(p.Kind, p.Database, shown)).FontSize(12).SingleLine()
-		ui.Icon(c, iconChevronDown).FontSize(12).TextColor(t.TextMuted)
+		ui.Text(schemaLabel(p.Kind, p.Database, shown)).Style(style.FontSize(12), style.SingleLine(true))
+		ui.Icon(iconChevronDown).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 	})
 	parts.Popup(func(panel ui.Element) {
-		panel.Padding(4).Radius(t.Space(1)).Background(t.Background).Border(1, t.Border).Width(280)
+		// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+		panel.Padding(4).Radius(t.Space(1)).Background(style.Palette.Background).Border(1, style.Palette.Border).Width(280)
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, s := range schemas {
+			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 			it := parts.Item(s).Padding(6, 10).Radius(t.Space(0.5))
 			if it.Highlighted() {
-				it.Background(t.Accent.Alpha(0.12))
+				it.Background(style.Palette.Accent.Alpha(0.12))
 			}
 			it.Children(func() {
-				label := ui.Text(c, schemaLabel(p.Kind, p.Database, s)).SingleLine()
+				label := ui.Text(schemaLabel(p.Kind, p.Database, s)).Style(style.SingleLine(true))
 				if s == shown {
+					// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 					label.Bold()
 				}
 			})

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -400,7 +401,7 @@ func TestResultCellSelectionAndCopy(t *testing.T) {
 	if !a.grid.sel.Has(1) {
 		t.Fatal("the clicked row is not chosen")
 	}
-	if a.grid.state.CellsStyle.Cell == (ui.Color{}) || a.grid.state.CellsStyle.Row == (ui.Color{}) {
+	if a.grid.state.CellsStyle.Cell == (style.Color{}) || a.grid.state.CellsStyle.Row == (style.Color{}) {
 		t.Fatal("result table must paint chosen cells and rows with CellsStyle")
 	}
 	tt.Key(ui.Ctrl, ui.KeyC)
@@ -829,7 +830,7 @@ func TestResultLastRowFullyVisible(t *testing.T) {
 	for range 3 {
 		tt.Frame()
 	}
-	a.grid.state.ScrollTo(99, ui.End)
+	a.grid.state.ScrollTo(99, style.End)
 	for range 2 {
 		tt.Frame()
 	}

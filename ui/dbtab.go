@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -17,6 +18,7 @@ import (
 	"db-g/locales"
 )
 
+// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
 // dbTab 是 Redis 的 DB 浏览标签：左侧键前缀树、右侧当前键详情，
 // 顶部是本 DB 自己的键子标签；键不再进全局标签条。
 type dbTab struct {
@@ -235,10 +237,11 @@ func (a *root) closeDBTab(id string) {
 	app.LogInfo("catalog", "redis db tab close", "db", t.db)
 }
 
-func (a *root) dbTabPane(c *ui.Context, t *dbTab) {
+func (a *root) dbTabPane(t *dbTab) {
 	p, ok := a.store.Get(t.connID)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !ok {
-		ui.Text(c, locales.RunConnDeleted()).TextColor(c.Theme().TextMuted)
+		ui.Text(locales.RunConnDeleted()).Style(s.TextColor(s.Palette.TextMuted))
 		return
 	}
 	if t.keys == nil {
@@ -248,104 +251,115 @@ func (a *root) dbTabPane(c *ui.Context, t *dbTab) {
 		t.treeWidth = dbTreeWidthDefault
 	}
 	t.treeWidth = max(dbTreeWidthMin, min(dbTreeWidthMax, t.treeWidth))
-	th := c.Theme()
-	ui.Column(c).Fill().Gap(6).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconDatabase).FontSize(16).TextColor(connKindColor("redis"))
-			ui.Text(c, t.db).Bold()
-			ui.Text(c, p.Name).FontSize(12).TextColor(th.TextMuted)
-			ui.Spacer(c)
-			if iconButtonPlain(c, iconTerminal, locales.ReplOpen(), th.TextMuted).Clicked() {
+
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Icon(iconDatabase).Style(s.FontSize(16), s.TextColor(connKindColor("redis")))
+			ui.Text(t.db).Style(s.FontWeight(s.Bold))
+			ui.Text(p.Name).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Spacer()
+			// TODO(mygo 1.0): this handler changes t.replOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			iconButtonPlain(iconTerminal, locales.ReplOpen(), s.Palette.TextMuted).OnClick(func() {
 				t.replOpen = true
-			}
-			if iconButtonPlain(c, iconPlus, locales.KeyCreate(), th.TextMuted).Clicked() {
+			})
+			iconButtonPlain(iconPlus, locales.KeyCreate(), s.Palette.TextMuted).OnClick(func() {
 				a.keyCreateBegin(t)
-			}
-			if iconButtonPlain(c, iconRefresh, locales.KeyspaceRefresh(), th.TextMuted).Clicked() {
+			})
+			iconButtonPlain(iconRefresh, locales.KeyspaceRefresh(), s.Palette.TextMuted).OnClick(func() {
 				a.reloadKeyspace(p, t.db)
-			}
+			})
 		})
-		a.keyCreatePane(c, t, p)
+		a.keyCreatePane(t, p)
 		if len(t.order) > 0 {
-			a.keyViewTabs(c, t)
+			a.keyViewTabs(t)
 		}
-		split := ui.Split(c, &t.treeWidth, func() {
-			ui.Column(c).FillHeight().Children(func() {
-				a.keyspaceHeader(c, p, t.db, 0)
-				ui.Scroll(c).Grow(1).Children(func() {
-					a.keyspaceTree(c, p, t.db, 0)
+		// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep t.treeWidth in a *ui.Signal and pass it
+		split := ui.Split(&t.treeWidth, func() {
+			ui.Column().Style(s.Height(s.Fill)).Children(func() {
+				a.keyspaceHeader(p, t.db, 0)
+				ui.ScrollView().Style(s.Grow(1)).Children(func() {
+					a.keyspaceTree(p, t.db, 0)
 				})
 			})
 		}, func() {
-			ui.Column(c).FillHeight().Grow(1).Children(func() {
+			ui.Column().Style(s.Height(s.Fill), s.Grow(1)).Children(func() {
 				if k := t.keys[t.activeKey]; k != nil {
-					a.keyPane(c, k)
+					a.keyPane(k)
 					return
 				}
-				ui.Text(c, locales.DbKeyEmpty()).TextColor(th.TextMuted)
+				ui.Text(locales.DbKeyEmpty()).Style(s.TextColor(s.Palette.TextMuted))
 			})
 		})
+		// TODO(mygo 1.0): .Fill is an attribute now: put s.Width(s.Fill), s.Height(s.Fill) in the element's Style, given a signal or a function of the state
 		split.Fill()
 	})
 }
 
-func (a *root) dbTabButton(c *ui.Context, t *dbTab, first bool) ui.Element {
-	th := c.Theme()
+func (a *root) dbTabButton(t *dbTab, first bool) ui.Element {
 	size := a.tabFontSize()
-	height := a.tabContentHeight(c)
+	height := a.tabContentHeight()
 	active := a.tabs.ActiveTemp == t.id
-	btn := ui.ButtonBase(c).Label(t.db).Gap(5).Height(height).Padding(2, 9)
+	// TODO(mygo 1.0): .Height(height) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	btn := ui.ButtonBase().Label(t.db).Style(s.Gap(5), s.Height(height), s.Padding(2, 9))
 	if !first {
-		btn.BorderWidth(0, 0, 0, 1).BorderColor(th.Border)
+		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
+		btn.BorderWidth(0, 0, 0, 1).BorderColor(s.Palette.Border)
 	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if active {
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, th.Accent, 0)
+			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 		})
 	} else if btn.Hovered() {
-		btn.Background(th.SurfaceHover)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		btn.Background(s.Palette.SurfaceHover)
 	}
 	btn.Children(func() {
-		ui.Icon(c, iconDatabase).FontSize(size).TextColor(th.TextMuted)
-		txt := ui.Text(c, t.db).FontSize(size).SingleLine()
+		// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(iconDatabase).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
+		// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		txt := ui.Text(t.db).Style(s.FontSize(size), s.SingleLine(true))
 		if active {
+			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 			txt.Bold()
 		}
 	})
 	btn.Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), t.db))
-	if btn.Clicked() {
+	btn.OnClick(func() {
 		a.activateDBTab(t.id)
-	}
+	})
 	btn.ContextMenu(func(m *ui.Menu) {
-		if m.Item(locales.CommonClose()).Chosen() {
+		m.Item(locales.CommonClose()).OnClick(func() {
 			a.closeDBTab(t.id)
-		}
+		})
 	})
 	return btn
 }
 
-func (a *root) tabPanelDBRow(c *ui.Context, t *dbTab, collapsed bool) ui.Element {
-	th := c.Theme()
+func (a *root) tabPanelDBRow(t *dbTab, collapsed bool) ui.Element {
 	active := a.tabs.ActiveTemp == t.id
-	row := a.tabPanelRowFrame(c, t.db, collapsed, active)
+	row := a.tabPanelRowFrame(t.db, collapsed, active)
 	row.Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), t.db))
 	row.Children(func() {
-		ui.Icon(c, iconDatabase).FontSize(15).TextColor(th.TextMuted)
+		ui.Icon(iconDatabase).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
 		if collapsed {
 			return
 		}
-		txt := ui.Text(c, t.db).FontSize(a.tabFontSize()).SingleLine()
+		// TODO(mygo 1.0): .FontSize(a.tabFontSize()) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		txt := ui.Text(t.db).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
 		if active {
+			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 			txt.Bold()
 		}
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		a.activateDBTab(t.id)
-	}
+	})
 	row.ContextMenu(func(m *ui.Menu) {
-		if m.Item(locales.CommonClose()).Chosen() {
+		m.Item(locales.CommonClose()).OnClick(func() {
 			a.closeDBTab(t.id)
-		}
+		})
 	})
 	return row
 }
@@ -417,56 +431,81 @@ func (a *root) keyCreateSubmit(t *dbTab, p app.ConnProfile) {
 	})
 }
 
-func (a *root) keyCreatePane(c *ui.Context, t *dbTab, p app.ConnProfile) {
+func (a *root) keyCreatePane(t *dbTab, p app.ConnProfile) {
+	c := ui.Current()
 	if !t.newOpen {
 		return
 	}
 	th := c.Theme()
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &t.newKey).Placeholder(locales.KeyCreateName()).Width(200)
-			sel := ui.SelectBase(c, &t.newType)
-			sel.Trigger.Gap(4).Padding(4, 8).Radius(th.Radius).Border(1, th.Border).
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newKey in a *ui.Signal and pass it
+			ui.TextInput(&t.newKey).Placeholder(locales.KeyCreateName()).Style(s.Width(200))
+			// TODO(mygo 1.0): ui.SelectBase takes a signal in 1.0, not a pointer: keep t.newType in a *ui.Signal and pass it
+			sel := ui.SelectBase(&t.newType)
+			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+			// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
+			sel.Trigger.Gap(4).Padding(4, 8).Radius(th.Radius).Border(1, s.Palette.Border).
 				Tooltip(locales.KeyCreateType()).Children(func() {
-				ui.Text(c, keyTypeLabel(t.newType)).FontSize(12).SingleLine()
-				ui.Icon(c, iconChevronDown).FontSize(12).TextColor(th.TextMuted)
+				ui.Text(keyTypeLabel(t.newType)).Style(s.FontSize(12), s.SingleLine(true))
+				ui.Icon(iconChevronDown).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			})
 			sel.Popup(func(panel ui.Element) {
-				panel.Padding(4).Radius(th.Radius).Background(th.Background).Border(1, th.Border).Width(160)
+				// TODO(mygo 1.0): .Width is an attribute now: put s.Width(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+				panel.Padding(4).Radius(th.Radius).Background(s.Palette.Background).Border(1, s.Palette.Border).Width(160)
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, typ := range redisKeyCreateTypes {
-					it := sel.Item(typ).Padding(6, 10).Radius(controlRadius(c))
+					// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
+					// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
+					it := sel.Item(typ).Padding(6, 10).Radius(controlRadius())
 					if it.Highlighted() {
-						it.Background(th.Accent.Alpha(0.12))
+						it.Background(s.Palette.Accent.Alpha(0.12))
 					}
 					it.Children(func() {
-						ui.Text(c, keyTypeLabel(typ)).SingleLine()
+						ui.Text(keyTypeLabel(typ)).Style(s.SingleLine(true))
 					})
 				}
 			})
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch t.newType {
 			case "string", "list":
-				ui.TextInput(c, &t.newValue).Placeholder(locales.KeyCreateValue()).Fill()
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newValue in a *ui.Signal and pass it
+				ui.TextInput(&t.newValue).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "set":
-				ui.TextInput(c, &t.newValue).Placeholder(locales.KeyCreateMember()).Fill()
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newValue in a *ui.Signal and pass it
+				ui.TextInput(&t.newValue).Placeholder(locales.KeyCreateMember()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "hash", "stream":
-				ui.TextInput(c, &t.newField).Placeholder(locales.KeyCreateField()).Width(140)
-				ui.TextInput(c, &t.newValue).Placeholder(locales.KeyCreateValue()).Fill()
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newField in a *ui.Signal and pass it
+				ui.TextInput(&t.newField).Placeholder(locales.KeyCreateField()).Style(s.Width(140))
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newValue in a *ui.Signal and pass it
+				ui.TextInput(&t.newValue).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "zset":
-				ui.TextInput(c, &t.newScore).Placeholder(locales.KeyCreateScore()).Width(80)
-				ui.TextInput(c, &t.newField).Placeholder(locales.KeyCreateMember()).Width(140)
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newScore in a *ui.Signal and pass it
+				ui.TextInput(&t.newScore).Placeholder(locales.KeyCreateScore()).Style(s.Width(80))
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newField in a *ui.Signal and pass it
+				ui.TextInput(&t.newField).Placeholder(locales.KeyCreateMember()).Style(s.Width(140))
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if t.newSaving {
-				ui.Spinner(c)
+				ui.Spinner()
 			}
-			if ui.PrimaryButton(c, locales.KeyCreateSubmit()).Clicked() {
+			ui.PrimaryButton(locales.KeyCreateSubmit()).OnClick(func() {
 				a.keyCreateSubmit(t, p)
-			}
-			if ui.Button(c, locales.KeyCancel()).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes t.newOpen, t.newErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.KeyCancel()).OnClick(func() {
 				t.newOpen, t.newErr = false, ""
-			}
+			})
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.newErr != "" {
-			ui.Text(c, t.newErr).FontSize(11).TextColor(th.Danger).SingleLine().Tooltip(t.newErr)
+			ui.Text(t.newErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(t.newErr)
 		}
 	})
 }
@@ -594,7 +633,7 @@ func (a *root) replRun(t *dbTab, p app.ConnProfile) {
 }
 
 // replModal 渲染当前 DB 页签的 Redis 命令 REPL 弹窗。
-func (a *root) replModal(c *ui.Context) {
+func (a *root) replModal() {
 	t := a.activeDBTab()
 	if t == nil || !t.replOpen {
 		return
@@ -604,44 +643,52 @@ func (a *root) replModal(c *ui.Context) {
 		t.replOpen = false
 		return
 	}
-	th := c.Theme()
+
 	if t.replScrollToEnd {
 		t.replScroll.Y = math.MaxFloat32
 		t.replScrollToEnd = false
 	}
-	ui.Modal(c, &t.replOpen, func() {
-		ui.Column(c).Fill().Gap(6).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconTerminal).FontSize(16).TextColor(th.TextMuted)
-				ui.Text(c, locales.ReplTitle()).Bold()
-				ui.Text(c, p.Name+" · "+t.db).FontSize(12).TextColor(th.TextMuted)
-				ui.Spacer(c)
-				if iconButtonPlain(c, iconTrash, locales.ReplClear(), th.TextMuted).Clicked() {
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep t.replOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&t.replOpen, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Icon(iconTerminal).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+				ui.Text(locales.ReplTitle()).Style(s.FontWeight(s.Bold))
+				ui.Text(p.Name+" · "+t.db).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				ui.Spacer()
+				// TODO(mygo 1.0): this handler changes t.replLines, t.replScrollToEnd, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				iconButtonPlain(iconTrash, locales.ReplClear(), s.Palette.TextMuted).OnClick(func() {
 					t.replLines = nil
 					t.replScrollToEnd = true
-				}
+				})
 			})
-			ui.Scroll(c).Grow(1).TrackScroll(&t.replScroll).Children(func() {
+			ui.ScrollView().Style(s.Grow(1)).TrackScroll(&t.replScroll).Children(func() {
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, ln := range t.replLines {
-					col := th.Text
+					col := s.Palette.Text
 					switch ln.kind {
 					case replInput:
-						col = th.Accent
+						col = s.Palette.Accent
 					case replError:
-						col = th.Danger
+						col = s.Palette.Danger
 					}
-					ui.Text(c, ln.text).Font("monospace").FontSize(12).TextColor(col)
+					ui.Text(ln.text).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(col))
 				}
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if t.replBusy {
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Spinner(c)
-						ui.Text(c, locales.ReplRunning()).FontSize(11.5).TextColor(th.TextMuted)
+					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+						ui.Spinner()
+						ui.Text(locales.ReplRunning()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 					})
 				}
 			})
-			in := ui.TextInput(c, &t.replInput).Placeholder(locales.ReplPlaceholder()).
-				Font("monospace").AutoFocus()
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.replInput in a *ui.Signal and pass it
+			in := ui.TextInput(&t.replInput).Placeholder(locales.ReplPlaceholder()).
+				Style(s.Font("monospace")).AutoFocus()
+			// TODO(mygo 1.0): .Fill is an attribute now: put s.Width(s.Fill), s.Height(s.Fill) in the element's Style, given a signal or a function of the state
 			in.Fill()
+			// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
 			in.HandleInput(func(ev ui.InputEvent) bool {
 				if ev.Kind != ui.InputKeyDown {
 					return false
@@ -659,14 +706,15 @@ func (a *root) replModal(c *ui.Context) {
 				}
 				return false
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if hints := a.replCompletionHints(t); hints != "" {
-				ui.Text(c, hints).Font("monospace").FontSize(11).TextColor(th.TextMuted).SingleLine()
+				ui.Text(hints).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			}
-			if in.Submitted() {
+			in.OnSubmit(func() {
 				a.replRun(t, p)
-			}
+			})
 		})
-	}).Width(760).Height(520)
+	}).Style(s.Width(760), s.Height(520))
 }
 
 // replCommandSpecs 返回当前会话的 Redis 命令目录。

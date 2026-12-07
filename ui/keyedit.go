@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -617,50 +618,57 @@ func (a *root) keyStreamDelete(t *keyTab, id string, force bool) {
 }
 
 // keyStreamTools 渲染追加/删除条目的写操作与消费组只读信息。
-func (a *root) keyStreamTools(c *ui.Context, t *keyTab) {
-	th := c.Theme()
+func (a *root) keyStreamTools(t *keyTab) {
 	mutable := a.keyEditable(t)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if mutable && t.streamOpen {
-		ui.Column(c).Gap(4).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.KeyStreamID()).FontSize(12).TextColor(th.TextMuted)
-				ui.TextInput(c, &t.streamID).Placeholder(locales.KeyStreamIDPlaceholder()).Width(220)
+		ui.Column().Style(style.Gap(4)).Children(func() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+				ui.Text(locales.KeyStreamID()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.streamID in a *ui.Signal and pass it
+				ui.TextInput(&t.streamID).Placeholder(locales.KeyStreamIDPlaceholder()).Style(style.Width(220))
 			})
 			for i := range t.streamRows {
 				r := &t.streamRows[i]
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.TextInput(c, &r.field).Placeholder(locales.KeyStreamField()).Fill()
-					ui.TextInput(c, &r.value).Placeholder(locales.KeyStreamValue()).Fill()
-					if iconButtonPlain(c, iconTrash, locales.KeyStreamDeleteEntry(), th.Danger).Clicked() {
+				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.field in a *ui.Signal and pass it
+					ui.TextInput(&r.field).Placeholder(locales.KeyStreamField()).Style(style.Width(style.Fill), style.Height(style.Fill))
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.value in a *ui.Signal and pass it
+					ui.TextInput(&r.value).Placeholder(locales.KeyStreamValue()).Style(style.Width(style.Fill), style.Height(style.Fill))
+					iconButtonPlain(iconTrash, locales.KeyStreamDeleteEntry(), style.Palette.Danger).OnClick(func() {
 						a.keyStreamRemoveRow(t, i)
-					}
+					})
 				})
 			}
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c, locales.KeyAddRow()).Clicked() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+				// TODO(mygo 1.0): this handler changes t.streamRows, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				ui.Button(locales.KeyAddRow()).OnClick(func() {
 					t.streamRows = append(t.streamRows, keyEditRow{})
-				}
-				if ui.Button(c, locales.KeySave()).Clicked() {
+				})
+				ui.Button(locales.KeySave()).OnClick(func() {
 					a.keyStreamAdd(t, false)
-				}
-				if ui.Button(c, locales.KeyCancel()).Clicked() {
+				})
+				// TODO(mygo 1.0): this handler changes t.streamOpen, t.streamID, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.streamOpen, t.streamID, t.streamRows = false, "", nil
-				}
+				})
 			})
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if mutable && t.streamDelID != "" {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.KeyStreamDeleteConfirm(t.streamDelID)).TextColor(th.Danger)
-			if ui.Button(c, locales.KeyDeleteConfirmAction()).TextColor(th.Danger).Clicked() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text(locales.KeyStreamDeleteConfirm(t.streamDelID)).Style(style.TextColor(style.Palette.Danger))
+			ui.Button(locales.KeyDeleteConfirmAction()).Style(style.TextColor(style.Palette.Danger)).OnClick(func() {
 				a.keyStreamDelete(t, t.streamDelID, false)
-			}
-			if ui.Button(c, locales.KeyCancel()).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes t.streamDelID, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.KeyCancel()).OnClick(func() {
 				t.streamDelID = ""
-			}
+			})
 		})
 	}
-	a.keyStreamGroupsSection(c, t)
+	a.keyStreamGroupsSection(t)
 }
 
 func (a *root) keyStreamLoadGroups(t *keyTab) {
@@ -738,72 +746,77 @@ func (a *root) keyStreamLoadPending(t *keyTab, group string) {
 }
 
 // keyStreamGroupsSection 渲染消费组列表与选中组的 pending 摘要（只读）。
-func (a *root) keyStreamGroupsSection(c *ui.Context, t *keyTab) {
+func (a *root) keyStreamGroupsSection(t *keyTab) {
 	if t.value == nil || t.value.Type != "stream" {
 		return
 	}
 	a.keyStreamEnsureGroups(t)
-	th := c.Theme()
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.KeyStreamGroupsTitle()).Bold().FontSize(12)
+
+	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+		ui.Text(locales.KeyStreamGroupsTitle()).Style(style.FontWeight(style.Bold), style.FontSize(12))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.groupsLoading {
-			ui.Spinner(c)
+			ui.Spinner()
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if t.groupsLoaded {
-			ui.Text(c, strconv.Itoa(len(t.groups))).FontSize(11).TextColor(th.TextMuted)
+			ui.Text(strconv.Itoa(len(t.groups))).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		}
-		if iconButtonPlain(c, iconRefresh, locales.KeyspaceRefresh(), th.TextMuted).Clicked() {
+		iconButtonPlain(iconRefresh, locales.KeyspaceRefresh(), style.Palette.TextMuted).OnClick(func() {
 			a.keyStreamReloadGroups(t)
-		}
+		})
 	})
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if t.groupsErr != "" {
-		ui.Text(c, t.groupsErr).TextColor(th.Danger).FontSize(11.5).SingleLine().Tooltip(t.groupsErr)
+		ui.Text(t.groupsErr).Style(style.TextColor(style.Palette.Danger), style.FontSize(11.5), style.SingleLine(true)).Tooltip(t.groupsErr)
 	} else if t.groupsLoaded && len(t.groups) == 0 {
-		ui.Text(c, locales.KeyStreamGroupsEmpty()).FontSize(11.5).TextColor(th.TextMuted)
+		ui.Text(locales.KeyStreamGroupsEmpty()).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
 	}
+	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, g := range t.groups {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, g.Name).Bold().FontSize(11.5)
-			ui.Text(c, locales.KeyStreamGroupConsumers()+" "+strconv.FormatInt(g.Consumers, 10)).FontSize(11).TextColor(th.TextMuted)
-			ui.Text(c, locales.KeyStreamGroupPending()+" "+strconv.FormatInt(g.Pending, 10)).FontSize(11).TextColor(th.TextMuted)
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text(g.Name).Style(style.FontWeight(style.Bold), style.FontSize(11.5))
+			ui.Text(locales.KeyStreamGroupConsumers()+" "+strconv.FormatInt(g.Consumers, 10)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+			ui.Text(locales.KeyStreamGroupPending()+" "+strconv.FormatInt(g.Pending, 10)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			if g.LastDeliveredID != "" {
-				ui.Text(c, locales.KeyStreamLastID()+" "+g.LastDeliveredID).FontSize(11).TextColor(th.TextMuted)
+				ui.Text(locales.KeyStreamLastID()+" "+g.LastDeliveredID).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			}
 			if g.Lag >= 0 {
-				ui.Text(c, locales.KeyStreamGroupLag()+" "+strconv.FormatInt(g.Lag, 10)).FontSize(11).TextColor(th.TextMuted)
+				ui.Text(locales.KeyStreamGroupLag()+" "+strconv.FormatInt(g.Lag, 10)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			}
-			ui.Spacer(c)
-			if ui.Button(c, locales.KeyStreamPendingTitle()).Clicked() {
+			ui.Spacer()
+			// TODO(mygo 1.0): this handler changes t.pendingGroup, t.pending, t.pendingErr, t.pendingLoading, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.KeyStreamPendingTitle()).OnClick(func() {
 				if t.pendingGroup == g.Name {
 					t.pendingGroup, t.pending, t.pendingErr, t.pendingLoading = "", nil, "", false
 				} else {
 					a.keyStreamLoadPending(t, g.Name)
 				}
-			}
+			})
 		})
 		if t.pendingGroup != g.Name {
 			continue
 		}
-		ui.Column(c).Gap(2).PaddingStart(12).Children(func() {
+		ui.Column().Style(style.Gap(2), style.PaddingStart(12)).Children(func() {
 			switch {
 			case t.pendingLoading:
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Spinner(c)
-					ui.Text(c, locales.TreeLoadingMeta()).FontSize(11).TextColor(th.TextMuted)
+				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+					ui.Spinner()
+					ui.Text(locales.TreeLoadingMeta()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 				})
 			case t.pendingErr != "":
-				ui.Text(c, t.pendingErr).FontSize(11).TextColor(th.Danger).SingleLine().Tooltip(t.pendingErr)
+				ui.Text(t.pendingErr).Style(style.FontSize(11), style.TextColor(style.Palette.Danger), style.SingleLine(true)).Tooltip(t.pendingErr)
 			case t.pending != nil:
 				if t.pending.Count == 0 {
-					ui.Text(c, locales.KeyStreamPendingEmpty()).FontSize(11).TextColor(th.TextMuted)
+					ui.Text(locales.KeyStreamPendingEmpty()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 					return
 				}
-				ui.Text(c, locales.KeyStreamPendingRange(int(t.pending.Count), t.pending.MinID, t.pending.MaxID)).
-					FontSize(11).TextColor(th.TextMuted)
+				ui.Text(locales.KeyStreamPendingRange(int(t.pending.Count), t.pending.MinID, t.pending.MaxID)).
+					Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 				if len(t.pending.Consumers) > 0 {
-					ui.Text(c, locales.KeyStreamPendingConsumers()).FontSize(11).TextColor(th.TextMuted)
+					ui.Text(locales.KeyStreamPendingConsumers()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 					for _, pc := range t.pending.Consumers {
-						ui.Text(c, pc.Name+" · "+strconv.FormatInt(pc.Pending, 10)).FontSize(11).TextColor(th.TextMuted)
+						ui.Text(pc.Name+" · "+strconv.FormatInt(pc.Pending, 10)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 					}
 				}
 			}
@@ -905,55 +918,64 @@ func (a *root) keyListInsert(t *keyTab, force bool) {
 }
 
 // keyListTools 渲染按索引插入表单与删除确认；只在只读列表视图出现。
-func (a *root) keyListTools(c *ui.Context, t *keyTab) {
+func (a *root) keyListTools(t *keyTab) {
 	if !a.keyEditable(t) {
 		return
 	}
-	th := c.Theme()
+
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if t.listInsertOpen {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.KeyListIndex()).FontSize(12).TextColor(th.TextMuted)
-			ui.TextInput(c, &t.listInsertIndex).Placeholder(locales.KeyListIndexPlaceholder()).Width(120)
-			ui.Segmented(c, &t.listInsertMode, locales.KeyListBefore(), locales.KeyListAfter())
-			ui.Text(c, locales.KeyListValue()).FontSize(12).TextColor(th.TextMuted)
-			ui.TextInput(c, &t.listInsertValue).Placeholder(locales.KeyListValuePlaceholder()).Fill()
-			if ui.Button(c, locales.KeyApply()).Clicked() {
+		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Text(locales.KeyListIndex()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.listInsertIndex in a *ui.Signal and pass it
+			ui.TextInput(&t.listInsertIndex).Placeholder(locales.KeyListIndexPlaceholder()).Style(style.Width(120))
+			// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep t.listInsertMode in a *ui.Signal and pass it
+			ui.Segmented(&t.listInsertMode, locales.KeyListBefore(), locales.KeyListAfter())
+			ui.Text(locales.KeyListValue()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.listInsertValue in a *ui.Signal and pass it
+			ui.TextInput(&t.listInsertValue).Placeholder(locales.KeyListValuePlaceholder()).Style(style.Width(style.Fill), style.Height(style.Fill))
+			ui.Button(locales.KeyApply()).OnClick(func() {
 				if t.edit != nil {
 					a.keyListAddPendingInsert(t)
 				} else {
 					a.keyListInsert(t, false)
 				}
-			}
-			if ui.Button(c, locales.KeyCancel()).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes t.listInsertOpen, t.listInsertIndex, t.listInsertValue, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.KeyCancel()).OnClick(func() {
 				t.listInsertOpen, t.listInsertIndex, t.listInsertValue = false, "", ""
-			}
+			})
 		})
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if t.listDelOpen && t.edit == nil {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.KeyListDeleteConfirm(int(t.listDelIndex))).TextColor(th.Danger)
-			if ui.Button(c, locales.KeyDeleteConfirmAction()).TextColor(th.Danger).Clicked() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text(locales.KeyListDeleteConfirm(int(t.listDelIndex))).Style(style.TextColor(style.Palette.Danger))
+			ui.Button(locales.KeyDeleteConfirmAction()).Style(style.TextColor(style.Palette.Danger)).OnClick(func() {
 				a.keyListDelete(t, t.listDelIndex, false)
-			}
-			if ui.Button(c, locales.KeyCancel()).Clicked() {
+			})
+			// TODO(mygo 1.0): this handler changes t.listDelOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+			ui.Button(locales.KeyCancel()).OnClick(func() {
 				t.listDelOpen = false
-			}
+			})
 		})
 	}
 	// 编辑模式下的插入先挂进待提交列表，和其它改动一起随保存提交。
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if t.edit != nil {
 		for i, in := range t.edit.inserts {
 			dir := locales.KeyListBefore()
 			if in.after {
 				dir = locales.KeyListAfter()
 			}
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.KeyListInsert()+" "+strconv.FormatInt(in.index, 10)+" "+dir+" → "+escapeControlChars(in.value)).
-					FontSize(11.5).TextColor(th.TextMuted).SingleLine()
-				ui.Spacer(c)
-				if iconButtonPlain(c, iconTrash, locales.CommonClose(), th.Danger).Clicked() {
+			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+				ui.Text(locales.KeyListInsert()+" "+strconv.FormatInt(in.index, 10)+" "+dir+" → "+escapeControlChars(in.value)).
+					Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				ui.Spacer()
+				// TODO(mygo 1.0): this handler changes t.edit.inserts, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
+				iconButtonPlain(iconTrash, locales.CommonClose(), style.Palette.Danger).OnClick(func() {
 					t.edit.inserts = append(t.edit.inserts[:i], t.edit.inserts[i+1:]...)
-				}
+				})
 			})
 		}
 	}
@@ -1007,10 +1029,10 @@ func (a *root) keyForceConflict(t *keyTab) {
 	}
 }
 
-func (a *root) keyEditTable(c *ui.Context, t *keyTab) {
+func (a *root) keyEditTable(t *keyTab) {
 	st := t.edit
 	typ := t.value.Type
-	th := c.Theme()
+
 	var cols []ui.TableColumn
 	switch typ {
 	case "hash":
@@ -1022,73 +1044,86 @@ func (a *root) keyEditTable(c *ui.Context, t *keyTab) {
 	case "list":
 		cols = []ui.TableColumn{{Title: "index", ID: "index", Width: 80}, {Title: "value", ID: "value", Width: 460}, {Title: "", ID: "del", Width: 36}}
 	}
-	ui.Table(c.Key("keyedit:"+t.id), &t.list, cols, len(st.rows), func(row, col int) {
+	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+	ui.Table(&t.list, cols, len(st.rows), func(row, col int) {
 		if row < 0 || row >= len(st.rows) {
 			return
 		}
 		r := &st.rows[row]
 		last := col == len(cols)-1 && (typ == "hash" || typ == "set" || typ == "zset" || typ == "list")
 		if last {
-			if iconButtonPlain(c, iconTrash, locales.KeyDelete(), th.Danger).Clicked() {
+			iconButtonPlain(iconTrash, locales.KeyDelete(), style.Palette.Danger).OnClick(func() {
 				a.keyToggleDelete(t, row)
-			}
+			})
 			return
 		}
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch typ {
 		case "hash":
 			if col == 0 {
 				if r.fieldBinary {
-					ui.Text(c, escapeControlChars(r.field)).SingleLine()
+					ui.Text(escapeControlChars(r.field)).Style(style.SingleLine(true))
 				} else {
-					ui.TextInput(c, &r.field).Fill().Disabled(r.deleted)
+					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.field in a *ui.Signal and pass it
+					ui.TextInput(&r.field).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 				}
 			} else if r.valueBinary {
-				ui.Text(c, escapeControlChars(r.value)).SingleLine()
+				ui.Text(escapeControlChars(r.value)).Style(style.SingleLine(true))
 			} else {
-				ui.TextInput(c, &r.value).Fill().Disabled(r.deleted)
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.value in a *ui.Signal and pass it
+				ui.TextInput(&r.value).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			}
 		case "set":
 			if r.fieldBinary {
-				ui.Text(c, escapeControlChars(r.field)).SingleLine()
+				ui.Text(escapeControlChars(r.field)).Style(style.SingleLine(true))
 			} else {
-				ui.TextInput(c, &r.field).Fill().Disabled(r.deleted)
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.field in a *ui.Signal and pass it
+				ui.TextInput(&r.field).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			}
 		case "zset":
 			if col == 0 {
-				ui.TextInput(c, &r.score).Fill().Disabled(r.deleted)
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.score in a *ui.Signal and pass it
+				ui.TextInput(&r.score).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			} else if r.fieldBinary {
-				ui.Text(c, escapeControlChars(r.field)).SingleLine()
+				ui.Text(escapeControlChars(r.field)).Style(style.SingleLine(true))
 			} else {
-				ui.TextInput(c, &r.field).Fill().Disabled(r.deleted)
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.field in a *ui.Signal and pass it
+				ui.TextInput(&r.field).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			}
 		case "list":
 			if col == 0 {
-				ui.Text(c, strconv.FormatInt(r.index, 10)).TextColor(th.TextMuted)
+				ui.Text(strconv.FormatInt(r.index, 10)).Style(style.TextColor(style.Palette.TextMuted))
 			} else if r.valueBinary {
-				ui.Text(c, escapeControlChars(r.value)).SingleLine()
+				ui.Text(escapeControlChars(r.value)).Style(style.SingleLine(true))
 			} else {
-				ui.TextInput(c, &r.value).Fill().Disabled(r.deleted)
+				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.value in a *ui.Signal and pass it
+				ui.TextInput(&r.value).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			}
 		}
-	}).Grow(1).FillWidth()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	}).Key("keyedit:"+t.id).
+		Style(style.Grow(1), style.Width(style.Fill))
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if typ == "hash" || typ == "set" || typ == "zset" {
-			if ui.Button(c, locales.KeyAddRow()).Clicked() {
+			ui.Button(locales.KeyAddRow()).OnClick(func() {
 				a.keyAddRow(t)
-			}
+			})
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if typ == "list" {
-			ui.TextInput(c, &st.push).Placeholder(locales.KeyPushValue()).Fill()
-			if ui.Button(c, locales.KeyPushLeft()).Clicked() {
+			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.push in a *ui.Signal and pass it
+			ui.TextInput(&st.push).Placeholder(locales.KeyPushValue()).Style(style.Width(style.Fill), style.Height(style.Fill))
+			ui.Button(locales.KeyPushLeft()).OnClick(func() {
 				a.keyPush(t, true, false)
-			}
-			if ui.Button(c, locales.KeyPushRight()).Clicked() {
+			})
+			ui.Button(locales.KeyPushRight()).OnClick(func() {
 				a.keyPush(t, false, false)
-			}
+			})
 		}
 	})
 }
 
-func (a *root) keyEditString(c *ui.Context, t *keyTab) {
-	ui.TextArea(c, &t.edit.value).Lines(8, 24).Grow(1).FillWidth()
+func (a *root) keyEditString(t *keyTab) {
+	// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep t.edit.value in a *ui.Signal and pass it
+	ui.TextArea(&t.edit.value).Lines(8, 24).Style(style.Grow(1), style.Width(style.Fill))
 }
