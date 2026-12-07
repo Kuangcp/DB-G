@@ -79,6 +79,7 @@ func TestObjectTreeLargeSchemaUsesCountsAndPages(t *testing.T) {
 
 	// 展开表分组：只拉第一页。
 	*a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTable), false) = true
+	a.bumpTabs()
 	tt.Frame()
 	objs := a.tree.Data[stored.ID][engine.ObjectTable]
 	if len(objs) != objectPageSize {

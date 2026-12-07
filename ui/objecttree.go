@@ -269,6 +269,7 @@ func (a *root) loadAllObjects(p app.ConnProfile, schema string, base string) {
 		}
 		a.tree.Counts[base] = counts
 		a.saveMetaCache(p)
+		a.bumpTabs()
 	}
 	var (
 		data map[engine.ObjectKind][]engine.DBObject
@@ -328,6 +329,7 @@ func (a *root) ensureObjectCounts(p app.ConnProfile, schema string) {
 		}
 		a.tree.Counts[base] = counts
 		a.saveMetaCache(p)
+		a.bumpTabs()
 	}
 	var (
 		counts map[engine.ObjectKind]int
@@ -435,6 +437,7 @@ func (a *root) loadObjectPage(p app.ConnProfile, schema string, kind engine.Obje
 			a.tree.Data[base][kind] = append(a.tree.Data[base][kind], objs...)
 		}
 		a.saveMetaCache(p)
+		a.bumpTabs()
 	}
 	var (
 		objs []engine.DBObject
@@ -516,15 +519,18 @@ func (a *root) schemaTree(p app.ConnProfile, lister engine.SchemaLister, depth i
 		}
 		key := p.ID + "|" + schema
 		open := a.groupOpen(key+"|schema", false)
-		row := treeGroupRow(schema, open, depth, iconDatabase, s.Palette.TextMuted, nil)
+		row := treeGroupRow(schema, open, depth, iconDatabase, s.Palette.TextMuted, nil, a.bumpTabs)
 		row.OnClick(func() {
 			a.setActiveSchema(p, schema)
 		})
 		sess := a.sessionFor(p.ID)
 		keyspace := sess != nil && sess.Caps().Has(engine.CapKeys)
-		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-		if keyspace && legacyDoubleClicked(row) {
-			a.openDBTab(p, schema)
+		if keyspace {
+			row.OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress && ev.Clicks >= 2 {
+					a.openDBTab(p, schema)
+				}
+			})
 		}
 		if !*open {
 			continue
@@ -835,7 +841,7 @@ func (a *root) tableGroups(p app.ConnProfile, schema, base string, o engine.DBOb
 		} else {
 			label += fmt.Sprintf(" (%d)", tableGroupCount(d, g.group))
 		}
-		treeGroupRow(label, open, depth, g.icon, g.color, nil)
+		treeGroupRow(label, open, depth, g.icon, g.color, nil, a.bumpTabs)
 		if !*open {
 			continue
 		}
@@ -1034,7 +1040,7 @@ func (a *root) kindGroups(p app.ConnProfile, schema string, depth int) {
 		}
 		open := a.groupOpen(base+"|"+kindKey(g.kind), false)
 		kind := g.kind
-		treeGroupRow(label, open, depth, g.icon, objectKindColor(g.kind), nil)
+		treeGroupRow(label, open, depth, g.icon, objectKindColor(g.kind), nil, a.bumpTabs)
 		if !*open {
 			continue
 		}

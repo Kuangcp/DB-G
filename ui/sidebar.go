@@ -80,7 +80,10 @@ func (a *root) sidebar() {
 			ui.Text(locales.SidebarStartHint()).Style(s.TextColor(s.Palette.TextMuted))
 		}
 		ui.ScrollView().Style(s.Grow(1)).ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: sidebarScrollbarWidth, ThumbWidth: sidebarScrollbarWidth}).Children(func() {
-			a.connTree()
+			ui.Dynamic(func() {
+				a.tabsVersion.Get()
+				a.connTree()
+			})
 		})
 	})
 	a.connModal()
@@ -278,7 +281,7 @@ func treeArrow(label string, open bool) ui.Element {
 
 // treeGroupRow 是对象树里的可折叠分组行：箭头 + 图标 + 文案 + 可选尾部控件。
 // 整行可点，箭头也能单独展开/收起。
-func treeGroupRow(label string, open *bool, depth int, icon *ui.SVG, iconColor s.Color, trailing func()) ui.Element {
+func treeGroupRow(label string, open *bool, depth int, icon *ui.SVG, iconColor s.Color, trailing func(), onToggle func()) ui.Element {
 	row := treeRowBase(label).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 	row.Children(func() {
 		arrow := locales.FolderExpand(label)
@@ -287,6 +290,9 @@ func treeGroupRow(label string, open *bool, depth int, icon *ui.SVG, iconColor s
 		}
 		treeArrow(arrow, *open).OnClick(func() {
 			*open = !*open
+			if onToggle != nil {
+				onToggle()
+			}
 		})
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon != nil {
@@ -297,10 +303,6 @@ func treeGroupRow(label string, open *bool, depth int, icon *ui.SVG, iconColor s
 		if trailing != nil {
 			trailing()
 		}
-	})
-	// TODO(mygo 1.0): this handler changes *open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-	row.OnClick(func() {
-		*open = !*open
 	})
 	return row
 }
@@ -776,7 +778,7 @@ func (a *root) consoleSection(p app.ConnProfile) {
 			}
 			a.deferActivateConsole(rec.ID, "")
 		}
-	})
+	}, a.bumpTabs)
 	if !*open {
 		return
 	}

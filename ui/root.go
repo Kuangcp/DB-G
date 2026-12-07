@@ -985,27 +985,37 @@ func (a *root) tabPanelSplit(first, second func(), secondSize bool) {
 }
 
 // consoleContent 是数据源栏下面的编辑器/结果区（含状态栏）。
+// 临时标签（监控/DB/表视图）单独放在 Dynamic 里；控制台区域静态保留，
+// 切走时只 Hidden，编辑器节点与滚动状态不重建。
 func (a *root) consoleContent() {
+	tempMode := func() bool {
+		a.tabsVersion.Get()
+		return a.activeMonitorTab() != nil || a.activeDBTab() != nil || a.viewerActive()
+	}
 	ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Padding(8), style.Gap(6)).Children(func() {
-		if a.activeMonitorTab() != nil {
-			a.monitorPane()
-			return
-		}
-		if t := a.activeDBTab(); t != nil {
-			a.dbTabPane(t)
-			return
-		}
-		if a.viewerActive() {
-			a.viewerPane()
+		ui.Dynamic(func() {
+			a.tabsVersion.Get()
+			if a.activeMonitorTab() != nil {
+				a.monitorPane()
+				return
+			}
+			if t := a.activeDBTab(); t != nil {
+				a.dbTabPane(t)
+				return
+			}
+			if a.viewerActive() {
+				a.viewerPane()
+				a.resultFooter()
+			}
+		})
+		ui.Column().Style(style.Grow(1), style.Width(style.Fill)).Hidden(tempMode).Children(func() {
+			a.consoleWorkArea()
+			// 状态栏贴在主窗口底部：结果区隐藏、执行计划或结果很高时都不会被挤掉。
 			a.resultFooter()
-			return
-		}
-		a.consoleWorkArea()
-		// 状态栏贴在主窗口底部：结果区隐藏、执行计划或结果很高时都不会被挤掉。
-		a.resultFooter()
-		if a.resultsHidden {
-			a.resultRestoreButton()
-		}
+			if a.resultsHidden {
+				a.resultRestoreButton()
+			}
+		})
 	})
 }
 

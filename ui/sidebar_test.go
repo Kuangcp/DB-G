@@ -845,8 +845,10 @@ func TestSchemaTreeRendersSchemasThenObjects(t *testing.T) {
 	}
 	// 展开 app schema → 出现它的表（测试里直接置展开态，再走两帧让懒加载完成）
 	*a.groupOpenPtr(stored.ID+"|app|schema", true) = true
+	a.bumpTabs()
 	tt.Frame()
 	*a.groupOpenPtr(stored.ID+"|app|"+kindKey(engine.ObjectTable), true) = true
+	a.bumpTabs()
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("app_t") {

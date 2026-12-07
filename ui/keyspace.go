@@ -215,7 +215,7 @@ func (a *root) keyNodeRows(p app.ConnProfile, schema string, n *keyNode, depth i
 		}
 		row := treeGroupRow(name+"/", open, depth, icon, style.Palette.TextMuted, func() {
 			ui.Text(strconv.Itoa(child.count)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		})
+		}, a.bumpTabs)
 		_ = row
 		if *open {
 			a.keyNodeRows(p, schema, child, depth+1, match)
@@ -437,6 +437,7 @@ func (a *root) loadKeyspace(p app.ConnProfile, schema string, reset bool) {
 		}
 		st.loading = false
 		st.loaded = true
+		defer a.bumpTabs()
 		if err != nil {
 			st.err = app.ErrorText(err)
 			return
