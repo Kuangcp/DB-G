@@ -449,7 +449,8 @@ func (a *root) requestSettings() {
 
 // openSettings 打开（或聚焦）设置窗口（单例）。
 func (a *root) openSettings() {
-	a.ai.ShowKey = false // 每次打开设置都回到隐藏状态
+	a.ai.ShowKey = false     // 每次打开设置都回到隐藏状态
+	a.ai.ReasoningLabel = "" // 按当前语言重建推理强度下拉框文本
 	if a.settings.Win != nil {
 		a.settings.Win.Focus()
 		return

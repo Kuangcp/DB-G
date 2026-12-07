@@ -318,10 +318,11 @@ func (a *root) startAIRequest(task, kind string, rep ai.PromptReport, note, disp
 	a.ai.Chat.started = time.Now()
 	a.ai.Chat.scroll.Y = math.MaxFloat32
 	req := ai.Request{
-		Model:       model,
-		Messages:    msgs,
-		Temperature: a.aiChatTemperature(),
-		MaxTokens:   a.aiTaskMaxTokens("chat"),
+		Model:           model,
+		Messages:        msgs,
+		Temperature:     a.aiChatTemperature(),
+		MaxTokens:       a.aiTaskMaxTokens("chat"),
+		ReasoningEffort: a.aiTaskReasoningEffort("chat"),
 	}
 	if a.headless() {
 		ch, err := openAIStream(ctx, cancel, provider, req)
@@ -425,8 +426,9 @@ func (a *root) applyAIEvent(seq uint64, ev ai.Event) {
 	case ai.EventError:
 		a.addAIUsage()
 		if ev.Err != nil {
-			msg.err = ev.Err.Error()
-			a.ai.Chat.err = ev.Err.Error()
+			text := aiErrorText(ev.Err)
+			msg.err = text
+			a.ai.Chat.err = text
 			app.LogWarn("ai", "chat error", "err", ev.Err.Error())
 		}
 		msg.done = true

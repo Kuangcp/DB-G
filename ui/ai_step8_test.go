@@ -57,6 +57,7 @@ func TestAITaskModelsAndUsage(t *testing.T) {
 	a.ai.Prefs.CompletionMaxTokens = 111
 	a.ai.Prefs.FixMaxTokens = 333
 	a.ai.Prefs.RewriteMaxTokens = 444
+	a.ai.Prefs.ReasoningEffort = "low"
 	if got := a.aiTaskModel("completion"); got != "completion-model" {
 		t.Fatalf("completion model = %q", got)
 	}
@@ -84,7 +85,8 @@ func TestAITaskModelsAndUsage(t *testing.T) {
 	a.ai.TestProvider = p
 	a.ai.Chat.input = "hi"
 	a.sendAI()
-	if p.req.Model != "chat-model" || p.req.Temperature != 0.7 || p.req.MaxTokens != 2222 {
+	if p.req.Model != "chat-model" || p.req.Temperature != 0.7 || p.req.MaxTokens != 2222 ||
+		p.req.ReasoningEffort != "low" {
 		t.Fatalf("chat request: %+v", p.req)
 	}
 	if a.ai.Chat.usage.PromptTokens != 3 || a.ai.Chat.totalUsage.TotalTokens != 7 {
@@ -99,5 +101,19 @@ func TestAITaskModelsAndUsage(t *testing.T) {
 	a.sendAI()
 	if a.ai.Chat.totalUsage.TotalTokens != 10 {
 		t.Fatalf("session usage: %+v", a.ai.Chat.totalUsage)
+	}
+}
+
+func TestAIReasoningEffortSkipsCompletion(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.ai.Prefs.ReasoningEffort = "high"
+	if got := a.aiTaskReasoningEffort("chat"); got != "high" {
+		t.Fatalf("chat effort = %q", got)
+	}
+	if got := a.aiTaskReasoningEffort("fix"); got != "high" {
+		t.Fatalf("fix effort = %q", got)
+	}
+	if got := a.aiTaskReasoningEffort("completion"); got != "" {
+		t.Fatalf("completion effort must be empty: %q", got)
 	}
 }

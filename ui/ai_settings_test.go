@@ -86,3 +86,19 @@ func TestAISettingsAPIKeyEye(t *testing.T) {
 		t.Fatal("再次点击后应恢复隐藏")
 	}
 }
+
+func TestAISettingsReasoningEffort(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.ai.Prefs.ReasoningEffort = "low"
+	tt := openSettingsSection(t, a, "AI")
+	tt.Frame()
+	if a.ai.ReasoningLabel != locales.AiReasoningLow() {
+		t.Fatalf("reasoning label = %q", a.ai.ReasoningLabel)
+	}
+	if !tt.HasText(locales.AiReasoningEffort()) {
+		t.Fatalf("reasoning row missing: %q", tt.Texts())
+	}
+	if !tt.HasText(locales.AiReasoningLow()) {
+		t.Fatalf("current reasoning option missing: %q", tt.Texts())
+	}
+}

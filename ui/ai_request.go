@@ -52,6 +52,26 @@ func (a *root) aiTaskMaxTokens(task string) int {
 	return value(a.ai.Prefs.ChatMaxTokens, def.ChatMaxTokens)
 }
 
+// aiTaskReasoningEffort 返回任务的 reasoning_effort；补全任务不发送，
+// 避免推理占用补全延迟预留的输出额度。
+func (a *root) aiTaskReasoningEffort(task string) string {
+	if task == "completion" {
+		return ""
+	}
+	return strings.TrimSpace(a.ai.Prefs.ReasoningEffort)
+}
+
+// aiErrorText 把协议层的哨兵错误换成界面语言，其余服务端错误原样展示。
+func aiErrorText(err error) string {
+	switch {
+	case errors.Is(err, ai.ErrEmptyReply):
+		return locales.AiEmptyReply()
+	case errors.Is(err, ai.ErrEmptyStream):
+		return locales.AiEmptyStream()
+	}
+	return err.Error()
+}
+
 // aiChatTemperature 返回聊天温度；旧配置/未加载配置时回退默认 0.2。
 func (a *root) aiChatTemperature() float32 {
 	t := a.ai.Prefs.ChatTemperature

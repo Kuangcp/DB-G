@@ -133,6 +133,32 @@ func (a *root) aiSection(c *ui.Context) {
 	taskNum(locales.AiFixMaxTokens(), &a.ai.Prefs.FixMaxTokens, 256, 8192, 64)
 	taskNum(locales.AiRewriteMaxTokens(), &a.ai.Prefs.RewriteMaxTokens, 256, 8192, 64)
 
+	// 推理强度：留空跟随服务端；调低可给最终回答留出更多输出额度。
+	effortValues := []string{"", "minimal", "low", "medium", "high", "max"}
+	effortLabels := []string{
+		locales.AiReasoningAuto(), locales.AiReasoningMinimal(), locales.AiReasoningLow(),
+		locales.AiReasoningMedium(), locales.AiReasoningHigh(), locales.AiReasoningMax(),
+	}
+	if a.ai.ReasoningLabel == "" {
+		a.ai.ReasoningLabel = effortLabels[0]
+		if i := slices.Index(effortValues, a.ai.Prefs.ReasoningEffort); i >= 0 {
+			a.ai.ReasoningLabel = effortLabels[i]
+		}
+	}
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, locales.AiReasoningEffort()).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Width(160)
+		ui.Spacer(c)
+		if ui.Combobox(c, &a.ai.ReasoningLabel, effortLabels).
+			Label(locales.AiReasoningEffort()).
+			Width(160).Radius(cr).Changed() {
+			if i := slices.Index(effortLabels, a.ai.ReasoningLabel); i >= 0 {
+				a.ai.Prefs.ReasoningEffort = effortValues[i]
+			}
+			a.saveAIPrefs()
+		}
+	})
+	ui.Text(c, locales.AiReasoningEffortHint()).FontSize(11).TextColor(c.Theme().TextMuted)
+
 	// 上下文窗口只影响提示词裁剪，不会改模型本身；0 表示用默认 8192。
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, locales.AiContextWindow()).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Width(160)

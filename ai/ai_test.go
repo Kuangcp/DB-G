@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -255,5 +256,129 @@ func TestPromptFenceEscapesBackticks(t *testing.T) {
 	}
 	if !strings.Contains(body, "````sql\n"+target+"\n````") {
 		t.Fatalf("rewrite target fence must grow:\n%s", body)
+	}
+}
+
+func collectStream(t *testing.T, ch <-chan Event) (text string, usage *Usage, err error) {
+	t.Helper()
+	var b strings.Builder
+	for ev := range ch {
+		switch ev.Kind {
+		case EventText:
+			b.WriteString(ev.Text)
+		case EventUsage:
+			usage = ev.Usage
+		case EventError:
+			err = ev.Err
+		}
+	}
+	return b.String(), usage, err
+}
+
+func TestOpenAIProviderStreamSkipsHeartbeats(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, ": keepalive\n\n")
+		fmt.Fprint(w, "data:\n\n")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	p := NewOpenAIProvider(OpenAIConfig{BaseURL: srv.URL + "/v1"})
+	ch, err := p.Stream(context.Background(), Request{Model: "m", Messages: []Message{{Role: RoleUser, Content: "hi"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, _, streamErr := collectStream(t, ch)
+	if streamErr != nil {
+		t.Fatalf("stream error: %v", streamErr)
+	}
+	if text != "ok" {
+		t.Fatalf("text: %q", text)
+	}
+}
+
+func TestOpenAIProviderStreamErrorFrame(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"error\":{\"message\":\"KCP: no available channel\",\"type\":\"api_error\"}}\n\n")
+	}))
+	defer srv.Close()
+
+	p := NewOpenAIProvider(OpenAIConfig{BaseURL: srv.URL + "/v1"})
+	ch, err := p.Stream(context.Background(), Request{Model: "m", Messages: []Message{{Role: RoleUser, Content: "hi"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, streamErr := collectStream(t, ch)
+	if streamErr == nil || !strings.Contains(streamErr.Error(), "no available channel") {
+		t.Fatalf("stream error: %v", streamErr)
+	}
+}
+
+func TestOpenAIProviderSendsReasoningEffort(t *testing.T) {
+	var body chatRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode: %v", err)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"content\":\"x\"},\"finish_reason\":\"stop\"}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	p := NewOpenAIProvider(OpenAIConfig{BaseURL: srv.URL + "/v1"})
+	ch, err := p.Stream(context.Background(), Request{
+		Model: "m", MaxTokens: 4096, ReasoningEffort: "low",
+		Messages: []Message{{Role: RoleUser, Content: "hi"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, streamErr := collectStream(t, ch)
+	if streamErr != nil {
+		t.Fatal(streamErr)
+	}
+	if body.MaxTokens != 4096 || body.ReasoningEffort != "low" {
+		t.Fatalf("request body: %+v", body)
+	}
+}
+
+func TestOpenAIProviderStreamEmpty(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, ": keepalive\n\n")
+	}))
+	defer srv.Close()
+
+	p := NewOpenAIProvider(OpenAIConfig{BaseURL: srv.URL + "/v1"})
+	ch, err := p.Stream(context.Background(), Request{Model: "m", Messages: []Message{{Role: RoleUser, Content: "hi"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, streamErr := collectStream(t, ch)
+	if !errors.Is(streamErr, ErrEmptyStream) {
+		t.Fatalf("stream error: %v", streamErr)
+	}
+}
+
+func TestOpenAIProviderStreamTruncatedReasoning(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"thinking…\"},\"finish_reason\":\"length\"}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	p := NewOpenAIProvider(OpenAIConfig{BaseURL: srv.URL + "/v1"})
+	ch, err := p.Stream(context.Background(), Request{Model: "m", Messages: []Message{{Role: RoleUser, Content: "hi"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, streamErr := collectStream(t, ch)
+	if !errors.Is(streamErr, ErrEmptyReply) {
+		t.Fatalf("stream error: %v", streamErr)
 	}
 }

@@ -60,10 +60,11 @@ func (a *root) fixErrorSQL() {
 	seq := a.ai.Fix.seq
 	a.ai.Fix.cancel = cancel
 	req := ai.Request{
-		Model:       a.aiTaskModel("fix"),
-		Messages:    msgs,
-		Temperature: 0,
-		MaxTokens:   a.aiTaskMaxTokens("fix"),
+		Model:           a.aiTaskModel("fix"),
+		Messages:        msgs,
+		Temperature:     0,
+		MaxTokens:       a.aiTaskMaxTokens("fix"),
+		ReasoningEffort: a.aiTaskReasoningEffort("fix"),
 	}
 	read := func(ch <-chan ai.Event) (string, error) {
 		var b strings.Builder
@@ -109,7 +110,7 @@ func (a *root) finishAIFix(seq uint64, raw string, err error) {
 	a.ai.Fix.loading = false
 	a.ai.Fix.cancel = nil
 	if err != nil {
-		a.ai.Fix.err = err.Error()
+		a.ai.Fix.err = aiErrorText(err)
 		return
 	}
 	fixed, ok := ai.ExtractSQL(raw)

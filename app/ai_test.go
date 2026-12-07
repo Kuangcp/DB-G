@@ -26,8 +26,8 @@ func TestLoadAIPrefsDefaultsAndRoundTrip(t *testing.T) {
 	if prefs.AllowHistory || prefs.AllowErrorLogs || prefs.AllowSampleRows || prefs.AllowDDL {
 		t.Fatalf("egress must default off: %+v", prefs)
 	}
-	if prefs.ChatTemperature != 0.2 || prefs.ChatMaxTokens != 1200 ||
-		prefs.CompletionMaxTokens != 160 || prefs.FixMaxTokens != 1200 || prefs.RewriteMaxTokens != 1600 {
+	if prefs.ChatTemperature != 0.2 || prefs.ChatMaxTokens != 4096 ||
+		prefs.CompletionMaxTokens != 160 || prefs.FixMaxTokens != 4096 || prefs.RewriteMaxTokens != 1600 {
 		t.Fatalf("task defaults: %+v", prefs)
 	}
 
@@ -44,6 +44,7 @@ func TestLoadAIPrefsDefaultsAndRoundTrip(t *testing.T) {
 	prefs.CompletionMaxTokens = 320
 	prefs.FixMaxTokens = 2048
 	prefs.RewriteMaxTokens = 4096
+	prefs.ReasoningEffort = "low"
 	if err := SaveAIPrefs(path, vault, prefs); err != nil {
 		t.Fatal(err)
 	}
@@ -62,11 +63,33 @@ func TestLoadAIPrefsDefaultsAndRoundTrip(t *testing.T) {
 		!got.AllowDDL || !got.AllowSampleRows || got.ContextWindow != 16384 ||
 		got.CompletionModel != "tiny" || got.FixModel != "smart" ||
 		got.ChatTemperature != 0.7 || got.ChatMaxTokens != 2048 ||
-		got.CompletionMaxTokens != 320 || got.FixMaxTokens != 2048 || got.RewriteMaxTokens != 4096 {
+		got.CompletionMaxTokens != 320 || got.FixMaxTokens != 2048 || got.RewriteMaxTokens != 4096 ||
+		got.ReasoningEffort != "low" {
 		t.Fatalf("round trip: %+v", got)
 	}
 	if got.APIKeyEnc == "" {
 		t.Fatal("encrypted key must be kept")
+	}
+}
+
+func TestNormalizeAIPrefsMigratesOldOutputLimits(t *testing.T) {
+	legacy := NormalizeAIPrefs(AIPrefs{ChatMaxTokens: 1200, FixMaxTokens: 1200, RewriteMaxTokens: 1600})
+	if legacy.ChatMaxTokens != 4096 || legacy.FixMaxTokens != 4096 {
+		t.Fatalf("legacy limits not raised: %+v", legacy)
+	}
+	if legacy.PrefsVersion != aiPrefsVersion {
+		t.Fatalf("prefs version: %d", legacy.PrefsVersion)
+	}
+	// 升级后用户主动选回 1200 不该再被改掉。
+	custom := NormalizeAIPrefs(AIPrefs{
+		ChatMaxTokens: 1200, FixMaxTokens: 1200, RewriteMaxTokens: 1600,
+		PrefsVersion: aiPrefsVersion, ReasoningEffort: "bogus",
+	})
+	if custom.ChatMaxTokens != 1200 || custom.FixMaxTokens != 1200 {
+		t.Fatalf("explicit limits overwritten: %+v", custom)
+	}
+	if custom.ReasoningEffort != "" {
+		t.Fatalf("unknown reasoning effort kept: %q", custom.ReasoningEffort)
 	}
 }
 
@@ -112,5 +135,28 @@ func TestLoadAIConversationsMigratesLegacy(t *testing.T) {
 	if len(got.Conversations) != 1 || got.Conversations[0].ID != "default" ||
 		got.Conversations[0].Title != "old chat" {
 		t.Fatalf("migrated: %+v", got)
+	}
+}
+
+func TestLoadAIPrefsMigratesLegacyOutputLimits(t *testing.T) {
+	dir := t.TempDir()
+	vault, err := LoadVault(filepath.Join(dir, "connections.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "ai.json")
+	legacy := `{"baseURL":"http://127.0.0.1:3425/v1","chatMaxTokens":1200,"fixMaxTokens":1200,"rewriteMaxTokens":1600}`
+	if err := os.WriteFile(path, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prefs, warn := LoadAIPrefs(path, vault)
+	if warn != "" {
+		t.Fatal(warn)
+	}
+	if prefs.ChatMaxTokens != 4096 || prefs.FixMaxTokens != 4096 || prefs.RewriteMaxTokens != 1600 {
+		t.Fatalf("legacy limits: %+v", prefs)
+	}
+	if prefs.PrefsVersion != aiPrefsVersion {
+		t.Fatalf("prefs version: %d", prefs.PrefsVersion)
 	}
 }

@@ -71,7 +71,7 @@ func (a *root) requestAICompletion() {
 		a.ai.Completion.loading = false
 		a.ai.Completion.cancel = nil
 		if err != nil {
-			a.consoleErr = err.Error()
+			a.consoleErr = aiErrorText(err)
 			return
 		}
 		got := ai.ExtractCompletion(text)

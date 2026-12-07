@@ -10,7 +10,10 @@ type aiState struct {
 	Prefs     app.AIPrefs
 	ShowKey   bool   // API Key 是否显示明文（纯瞬态）
 	PrefsPath string // ai.json 的位置（空 = 不落盘）
-	Warn      string
+	// ReasoningLabel 是设置页「推理强度」下拉框的本地化文本；纯瞬态，
+	// 保存的是 Prefs.ReasoningEffort 的原始值。
+	ReasoningLabel string
+	Warn           string
 
 	Models        []string // /models 返回的模型列表
 	ModelsLoading bool

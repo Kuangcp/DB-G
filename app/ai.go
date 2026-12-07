@@ -36,36 +36,60 @@ type AIPrefs struct {
 	CompletionMaxTokens int     `json:"completionMaxTokens,omitempty"`
 	FixMaxTokens        int     `json:"fixMaxTokens,omitempty"`
 	RewriteMaxTokens    int     `json:"rewriteMaxTokens,omitempty"`
+	// ReasoningEffort 透传给推理模型的 reasoning_effort；空串跟随服务端默认。
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
+	// PrefsVersion 记录生成参数默认值的版本，用于一次性升级旧默认值。
+	PrefsVersion int `json:"prefsVersion,omitempty"`
 }
+
+// aiPrefsVersion 是任务生成参数的默认值版本。1 把旧的 1200 输出上限
+// 提升到适合推理模型的值；更早的配置文件没有 prefsVersion。
+const aiPrefsVersion = 1
 
 // DefaultAIPrefs 返回默认配置：本地 Ollama，默认只发表结构、当前 SQL 与结果形状。
 func DefaultAIPrefs() AIPrefs {
 	return AIPrefs{
 		BaseURL:             DefaultAIBaseURL,
 		ChatTemperature:     0.2,
-		ChatMaxTokens:       1200,
+		ChatMaxTokens:       4096,
 		CompletionMaxTokens: 160,
-		FixMaxTokens:        1200,
+		FixMaxTokens:        4096,
 		RewriteMaxTokens:    1600,
 	}
 }
 
-// NormalizeAIPrefs 给旧 ai.json 缺失的任务参数补默认值；不覆盖已填值。
+// NormalizeAIPrefs 给旧 ai.json 缺失的任务参数补默认值；只一次性升级
+// 旧版 1200 输出上限，之后用户选择的值不再改动。
 func NormalizeAIPrefs(p AIPrefs) AIPrefs {
 	if p.ChatTemperature < 0.1 || p.ChatTemperature > 2 {
 		p.ChatTemperature = 0.2
 	}
 	if p.ChatMaxTokens <= 0 {
-		p.ChatMaxTokens = 1200
+		p.ChatMaxTokens = 4096
 	}
 	if p.CompletionMaxTokens <= 0 {
 		p.CompletionMaxTokens = 160
 	}
 	if p.FixMaxTokens <= 0 {
-		p.FixMaxTokens = 1200
+		p.FixMaxTokens = 4096
 	}
 	if p.RewriteMaxTokens <= 0 {
 		p.RewriteMaxTokens = 1600
+	}
+	// 推理模型会先把输出额度花在思考上；旧的 1200 默认值经常导致空回答。
+	if p.PrefsVersion < aiPrefsVersion {
+		if p.ChatMaxTokens == 1200 {
+			p.ChatMaxTokens = 4096
+		}
+		if p.FixMaxTokens == 1200 {
+			p.FixMaxTokens = 4096
+		}
+		p.PrefsVersion = aiPrefsVersion
+	}
+	switch p.ReasoningEffort {
+	case "", "minimal", "low", "medium", "high", "max":
+	default:
+		p.ReasoningEffort = ""
 	}
 	return p
 }

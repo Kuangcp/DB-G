@@ -73,10 +73,11 @@ func (a *root) startAIRewrite() {
 	seq := st.seq
 	st.cancel = cancel
 	req := ai.Request{
-		Model:       a.aiTaskModel("fix"),
-		Messages:    msgs,
-		Temperature: 0,
-		MaxTokens:   a.aiTaskMaxTokens("rewrite"),
+		Model:           a.aiTaskModel("fix"),
+		Messages:        msgs,
+		Temperature:     0,
+		MaxTokens:       a.aiTaskMaxTokens("rewrite"),
+		ReasoningEffort: a.aiTaskReasoningEffort("fix"),
 	}
 	read := func(ch <-chan ai.Event) (string, error) {
 		var b strings.Builder
@@ -121,7 +122,7 @@ func (a *root) finishAIRewrite(seq uint64, raw string, err error) {
 	}
 	st.loading, st.cancel = false, nil
 	if err != nil {
-		st.err = err.Error()
+		st.err = aiErrorText(err)
 		return
 	}
 	fixed, ok := ai.ExtractSQL(raw)

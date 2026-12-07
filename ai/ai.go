@@ -23,6 +23,9 @@ type Request struct {
 	Messages    []Message
 	Temperature float32
 	MaxTokens   int
+	// ReasoningEffort 透传给推理模型的 reasoning_effort（low/medium/high …）；
+	// 空串表示使用服务端默认值。
+	ReasoningEffort string
 }
 
 // EventKind 是流式事件类型。

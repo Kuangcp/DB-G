@@ -10646,6 +10646,26 @@ func (msgs Messages) AiTimeout() string {
 	return Catalog.Format(msgs.locale, "aiTimeout", nil)
 }
 
+// AiEmptyReply says "The model produced no answer; its output limit may have been spent on reasoning. Raise the chat/fix max output or low…"
+// in the language the app shows.
+func AiEmptyReply() string { return In(i18n.Locale()).AiEmptyReply() }
+
+// AiEmptyReply says "The model produced no answer; its output limit may have been spent on reasoning. Raise the chat/fix max output or low…"
+// in the language of msgs.
+func (msgs Messages) AiEmptyReply() string {
+	return Catalog.Format(msgs.locale, "aiEmptyReply", nil)
+}
+
+// AiEmptyStream says "The AI service closed the stream before sending any reply. Check the service URL and API key, then try again."
+// in the language the app shows.
+func AiEmptyStream() string { return In(i18n.Locale()).AiEmptyStream() }
+
+// AiEmptyStream says "The AI service closed the stream before sending any reply. Check the service URL and API key, then try again."
+// in the language of msgs.
+func (msgs Messages) AiEmptyStream() string {
+	return Catalog.Format(msgs.locale, "aiEmptyStream", nil)
+}
+
 // AiStopped says "Stopped"
 // in the language the app shows.
 func AiStopped() string { return In(i18n.Locale()).AiStopped() }
@@ -10906,6 +10926,86 @@ func AiChatMaxTokens() string { return In(i18n.Locale()).AiChatMaxTokens() }
 // in the language of msgs.
 func (msgs Messages) AiChatMaxTokens() string {
 	return Catalog.Format(msgs.locale, "aiChatMaxTokens", nil)
+}
+
+// AiReasoningEffort says "Reasoning effort"
+// in the language the app shows.
+func AiReasoningEffort() string { return In(i18n.Locale()).AiReasoningEffort() }
+
+// AiReasoningEffort says "Reasoning effort"
+// in the language of msgs.
+func (msgs Messages) AiReasoningEffort() string {
+	return Catalog.Format(msgs.locale, "aiReasoningEffort", nil)
+}
+
+// AiReasoningEffortHint says "For reasoning models: lower effort leaves more output tokens for the answer; Auto uses the service default."
+// in the language the app shows.
+func AiReasoningEffortHint() string { return In(i18n.Locale()).AiReasoningEffortHint() }
+
+// AiReasoningEffortHint says "For reasoning models: lower effort leaves more output tokens for the answer; Auto uses the service default."
+// in the language of msgs.
+func (msgs Messages) AiReasoningEffortHint() string {
+	return Catalog.Format(msgs.locale, "aiReasoningEffortHint", nil)
+}
+
+// AiReasoningAuto says "Auto"
+// in the language the app shows.
+func AiReasoningAuto() string { return In(i18n.Locale()).AiReasoningAuto() }
+
+// AiReasoningAuto says "Auto"
+// in the language of msgs.
+func (msgs Messages) AiReasoningAuto() string {
+	return Catalog.Format(msgs.locale, "aiReasoningAuto", nil)
+}
+
+// AiReasoningMinimal says "Minimal"
+// in the language the app shows.
+func AiReasoningMinimal() string { return In(i18n.Locale()).AiReasoningMinimal() }
+
+// AiReasoningMinimal says "Minimal"
+// in the language of msgs.
+func (msgs Messages) AiReasoningMinimal() string {
+	return Catalog.Format(msgs.locale, "aiReasoningMinimal", nil)
+}
+
+// AiReasoningLow says "Low"
+// in the language the app shows.
+func AiReasoningLow() string { return In(i18n.Locale()).AiReasoningLow() }
+
+// AiReasoningLow says "Low"
+// in the language of msgs.
+func (msgs Messages) AiReasoningLow() string {
+	return Catalog.Format(msgs.locale, "aiReasoningLow", nil)
+}
+
+// AiReasoningMedium says "Medium"
+// in the language the app shows.
+func AiReasoningMedium() string { return In(i18n.Locale()).AiReasoningMedium() }
+
+// AiReasoningMedium says "Medium"
+// in the language of msgs.
+func (msgs Messages) AiReasoningMedium() string {
+	return Catalog.Format(msgs.locale, "aiReasoningMedium", nil)
+}
+
+// AiReasoningHigh says "High"
+// in the language the app shows.
+func AiReasoningHigh() string { return In(i18n.Locale()).AiReasoningHigh() }
+
+// AiReasoningHigh says "High"
+// in the language of msgs.
+func (msgs Messages) AiReasoningHigh() string {
+	return Catalog.Format(msgs.locale, "aiReasoningHigh", nil)
+}
+
+// AiReasoningMax says "Max"
+// in the language the app shows.
+func AiReasoningMax() string { return In(i18n.Locale()).AiReasoningMax() }
+
+// AiReasoningMax says "Max"
+// in the language of msgs.
+func (msgs Messages) AiReasoningMax() string {
+	return Catalog.Format(msgs.locale, "aiReasoningMax", nil)
 }
 
 // AiCompletionMaxTokens says "Completion max output"
