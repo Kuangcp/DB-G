@@ -9,7 +9,7 @@ import (
 
 func TestFormatSQLBasic(t *testing.T) {
 	got := FormatSQL("", "select a,b from t where x=1 and y='z' order by a desc")
-	want := "SELECT a, b\nFROM t\nWHERE x = 1 AND y = 'z'\nORDER BY a DESC"
+	want := "SELECT a,\n       b\nFROM t\nWHERE x = 1 AND y = 'z'\nORDER BY a DESC"
 	if got != want {
 		t.Fatalf("format:\n%q\nwant\n%q", got, want)
 	}
@@ -66,7 +66,7 @@ func TestFormatSQLWindowKeywords(t *testing.T) {
 // 数字字面量整体保留，不会被拆成数字+词再插入空格。
 func TestFormatSQLNumericLiterals(t *testing.T) {
 	got := FormatSQL("", "select 1e3,0x1f,0b1010,1_000,1.5e-3 from t")
-	want := "SELECT 1e3, 0x1f, 0b1010, 1_000, 1.5e-3\nFROM t"
+	want := "SELECT 1e3,\n       0x1f,\n       0b1010,\n       1_000,\n       1.5e-3\nFROM t"
 	if got != want {
 		t.Fatalf("format:\n%q\nwant\n%q", got, want)
 	}
@@ -234,15 +234,15 @@ func TestFormatSQLJoinGroups(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{
 			"select * from a left outer join b on a.id=b.id where a.x=1",
-			"SELECT *\nFROM a\nLEFT OUTER JOIN b\nON a.id = b.id\nWHERE a.x = 1",
+			"SELECT *\nFROM a\n  LEFT OUTER JOIN b ON a.id = b.id\nWHERE a.x = 1",
 		},
 		{
 			"select * from a natural join b",
-			"SELECT *\nFROM a\nNATURAL JOIN b",
+			"SELECT *\nFROM a\n  NATURAL JOIN b",
 		},
 		{
 			"select * from a cross join b join c on c.id=a.id",
-			"SELECT *\nFROM a\nCROSS JOIN b\nJOIN c\nON c.id = a.id",
+			"SELECT *\nFROM a\n  CROSS JOIN b\n  JOIN c ON c.id = a.id",
 		},
 		{
 			// 函数名 LEFT 不能被当成 JOIN 修饰符（只做关键字大写）。
@@ -252,7 +252,7 @@ func TestFormatSQLJoinGroups(t *testing.T) {
 		{
 			// 修饰符之间原有换行被吸收成一行。
 			"select * from a LEFT\nOUTER\nJOIN b on a.id=b.id",
-			"SELECT *\nFROM a\nLEFT OUTER JOIN b\nON a.id = b.id",
+			"SELECT *\nFROM a\n  LEFT OUTER JOIN b ON a.id = b.id",
 		},
 	}
 	for _, c := range cases {
@@ -273,7 +273,7 @@ func TestFormatSQLStatementHeads(t *testing.T) {
 		{"create index i on t(a)", "CREATE INDEX i ON t(a)"},
 		{"explain select * from t where x=1", "EXPLAIN\nSELECT *\nFROM t\nWHERE x = 1"},
 		{"insert into t(a) select x from s where x=1", "INSERT INTO t(a)\nSELECT x\nFROM s\nWHERE x = 1"},
-		{"update t set a=1 from b join c on b.id=c.id where c.x=1", "UPDATE t\nSET a = 1\nFROM b\nJOIN c\nON b.id = c.id\nWHERE c.x = 1"},
+		{"update t set a=1 from b join c on b.id=c.id where c.x=1", "UPDATE t\nSET a = 1\nFROM b\n  JOIN c ON b.id = c.id\nWHERE c.x = 1"},
 	}
 	for _, c := range cases {
 		if got := FormatSQL("", c.in); got != c.want {
@@ -417,16 +417,16 @@ func TestFormatSQLOperatorSpacing(t *testing.T) {
 		},
 		{
 			"select x::int,y->'k',z->>'k',a||b,c @> d from t",
-			"SELECT x::int, y->'k', z->>'k', a||b, c @> d\nFROM t",
+			"SELECT x::int,\n       y->'k',\n       z->>'k',\n       a||b,\n       c @> d\nFROM t",
 		},
 		{
 			"select a,b , c from t",
-			"SELECT a, b, c\nFROM t",
+			"SELECT a,\n       b,\n       c\nFROM t",
 		},
 		{
 			// 函数实参与 IN 列表里的逗号
 			"select coalesce(a,b,c), count(*) from t where a in (1,2)",
-			"SELECT coalesce(a, b, c), count(*)\nFROM t\nWHERE a IN (1, 2)",
+			"SELECT coalesce(a, b, c),\n       count(*)\nFROM t\nWHERE a IN (1, 2)",
 		},
 	}
 	for _, c := range cases {
@@ -485,8 +485,9 @@ func TestFormatSQLMapped(t *testing.T) {
 			in:   "select a,b from t",
 			offs: []int{7, 10},
 			wantOf: func(out string) []int {
-				i := strings.Index(out, "a, b")
-				return []int{i, i + 4}
+				i := strings.Index(out, "a,")
+				j := strings.Index(out, "b\n")
+				return []int{i, j + 1}
 			},
 		},
 	}
@@ -538,5 +539,53 @@ func TestFormatSQLMappedStaysInsideToken(t *testing.T) {
 					i, inToks[i].Text, off, mapped[0], outToks[i].Text)
 			}
 		}
+	}
+}
+
+// 对齐列：每列一行，AS 按最长表达式对齐；嵌套 JOIN 括号按层级缩进。
+func TestFormatSQLAlignSelectAliasesAndJoinIndent(t *testing.T) {
+	in := "SELECT `cr`.`msg_id` AS `msg_id`, `cr`.`question` AS `question`, `cr`.`answer` AS `answer`, coalesce(`u`.`name`, '') AS `name`, cast(round(`crs`.`score`, 1) AS decimal(10, 1)) AS `score`\n" +
+		"FROM ((((`chat_record` `cr` LEFT JOIN `user_info` `u` ON(((`u`.`user_id` = `cr`.`uid`) AND (`u`.`deleted` = 0)))) " +
+		"LEFT JOIN `sdc_uaa_employee` `e` ON(((`e`.`user_id` = `cr`.`uid`) AND (`e`.`deleted` = 0)))) " +
+		"LEFT JOIN `chat_record_score` `crs` ON((`cr`.`id` = `crs`.`record_id`))) " +
+		"LEFT JOIN `user_phone_tag` `pt` ON((`cr`.`phone` = `pt`.`phone`)))\n" +
+		"WHERE (`cr`.`category` IN ('ai_qa', 'clinical_react'));"
+	want := "SELECT `cr`.`msg_id`                                   AS `msg_id`,\n" +
+		"       `cr`.`question`                                 AS `question`,\n" +
+		"       `cr`.`answer`                                   AS `answer`,\n" +
+		"       coalesce(`u`.`name`, '')                        AS `name`,\n" +
+		"       cast(round(`crs`.`score`, 1) AS decimal(10, 1)) AS `score`\n" +
+		"FROM ((((`chat_record` `cr`\n" +
+		"          LEFT JOIN `user_info` `u` ON (((`u`.`user_id` = `cr`.`uid`) AND (`u`.`deleted` = 0))))\n" +
+		"        LEFT JOIN `sdc_uaa_employee` `e` ON (((`e`.`user_id` = `cr`.`uid`) AND (`e`.`deleted` = 0))))\n" +
+		"      LEFT JOIN `chat_record_score` `crs` ON ((`cr`.`id` = `crs`.`record_id`)))\n" +
+		"    LEFT JOIN `user_phone_tag` `pt` ON ((`cr`.`phone` = `pt`.`phone`)))\n" +
+		"WHERE (`cr`.`category` IN ('ai_qa', 'clinical_react'));"
+	got := FormatSQL("mysql", in)
+	if got != want {
+		t.Fatalf("format:\n%s\nwant:\n%s", got, want)
+	}
+	if again := FormatSQL("mysql", got); again != got {
+		t.Fatalf("not idempotent:\n%s\n%s", got, again)
+	}
+}
+
+// 对齐插入的空格要计入光标映射。
+func TestFormatSQLMappedShiftsForAlignment(t *testing.T) {
+	in := "select a as x, long_name as y from t"
+	out, mapped := FormatSQLMapped("", in, strings.Index(in, "y"))
+	asY := strings.Index(out, "AS y")
+	want := asY + len("AS ") // 光标在 y 上，映射到 AS 后的 y
+	if mapped[0] != want {
+		t.Fatalf("mapped = %v want %d out:\n%s", mapped, want, out)
+	}
+}
+
+// 列间注释后的源换行仍对齐到列起点，不把下一列顶到行首。
+func TestFormatSQLSelectCommentIndent(t *testing.T) {
+	got := FormatSQL("", "select a, -- note\n b, c from t")
+	want := "SELECT a,\n       -- note\n       b,\n       c\nFROM t"
+	if got != want {
+		t.Fatalf("format:\n%q\nwant\n%q", got, want)
 	}
 }

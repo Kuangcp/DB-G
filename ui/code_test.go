@@ -189,7 +189,7 @@ func TestFormatActiveFormatsDocument(t *testing.T) {
 	a.setActiveText("select a,b from t where x=1")
 	a.setSelection(0, 0)
 	a.formatActive()
-	want := "SELECT a, b\nFROM t\nWHERE x = 1"
+	want := "SELECT a,\n       b\nFROM t\nWHERE x = 1"
 	if got := a.activeText(); got != want {
 		t.Fatalf("format:\n%q\nwant\n%q", got, want)
 	}

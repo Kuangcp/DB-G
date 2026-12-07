@@ -1,7 +1,10 @@
 package app
 
 import (
+	"bytes"
+	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"db-g/sql"
 )
@@ -89,10 +92,11 @@ func formatCore(kind, text string) (string, bool) {
 	// 结尾还悬着未输出的操作符 / JOIN 修饰符时补上。
 	f.flushOps()
 	f.flushJoinPrefix(true)
+	f.finishSelectBlock(&f.frames[0])
 	if !complete || f.bad || len(f.frames) != 1 {
 		return text, false
 	}
-	return strings.TrimSpace(string(f.b)), true
+	return f.output(), true
 }
 
 // FormatSpot 是一个要映射的源字节偏移。Prev 控制「正好落在两个 token 之间」时
@@ -126,10 +130,11 @@ func FormatSQLMapped(kind, text string, srcs ...int) (string, []int) {
 	// 结尾还悬着未输出的操作符 / JOIN 修饰符时补上。
 	f.flushOps()
 	f.flushJoinPrefix(true)
+	f.finishSelectBlock(&f.frames[0])
 	if !complete || f.bad || len(f.frames) != 1 {
 		return text, nil
 	}
-	out := strings.TrimSpace(string(f.b))
+	out := f.output()
 	if len(f.targets) == 0 {
 		return out, nil
 	}
@@ -138,9 +143,51 @@ func FormatSQLMapped(kind, text string, srcs ...int) (string, []int) {
 		if !f.targets[i].done {
 			f.targets[i].out = len(out)
 		}
-		mapped[i] = f.targets[i].out
+		mapped[i] = f.targets[i].out + f.shiftAt(f.targets[i].out)
+		if mapped[i] > len(out) {
+			mapped[i] = len(out)
+		}
 	}
 	return out, mapped
+}
+
+// output 把对齐插入的空格应用后返回最终文本。
+func (f *sqlFormatter) output() string {
+	return strings.TrimSpace(string(applyInsertions(f.b, f.inserts)))
+}
+
+// shiftAt 返回输出位置 pos 之前（含该位置）插入的空格总数。
+func (f *sqlFormatter) shiftAt(pos int) int {
+	shift := 0
+	for _, ins := range f.inserts {
+		if ins.at <= pos {
+			shift += ins.n
+		}
+	}
+	return shift
+}
+
+// applyInsertions 按位置从小到大把空格插入缓冲。
+func applyInsertions(b []byte, ins []insertion) []byte {
+	if len(ins) == 0 {
+		return b
+	}
+	ins = append([]insertion(nil), ins...)
+	sort.Slice(ins, func(i, j int) bool { return ins[i].at < ins[j].at })
+	out := make([]byte, 0, len(b))
+	prev := 0
+	for _, it := range ins {
+		if it.at < prev || it.at > len(b) || it.n <= 0 {
+			continue
+		}
+		out = append(out, b[prev:it.at]...)
+		for range it.n {
+			out = append(out, ' ')
+		}
+		prev = it.at
+	}
+	out = append(out, b[prev:]...)
+	return out
 }
 
 // mapTarget 是一个待映射的源偏移及其结果。
@@ -197,15 +244,36 @@ const (
 
 // fmtFrame 是括号栈里的一层：根语句、子查询、内联括号（函数实参/IN 列表等）或列定义。
 type fmtFrame struct {
-	kind        frameKind
-	pending     bool   // inline 帧尚未见到首词，可能是子查询
-	indent      int    // 本帧子句断行时的行首缩进
-	head        string // root/subquery 的语句头
-	createTable bool   // CREATE 语句里已见过 TABLE
-	ctas        bool   // CREATE 语句里已见过顶层 AS
-	inFrom      bool   // 在 FROM/JOIN 列表里
-	afterJoin   bool   // 刚输出一个 JOIN 组
-	broke       bool   // 本帧内部断过行（子查询关闭时另起一行）
+	kind         frameKind
+	pending      bool   // inline 帧尚未见到首词，可能是子查询
+	indent       int    // 本帧子句断行时的行首缩进
+	head         string // root/subquery 的语句头
+	createTable  bool   // CREATE 语句里已见过 TABLE
+	ctas         bool   // CREATE 语句里已见过顶层 AS
+	inFrom       bool   // 在 FROM/JOIN 列表里
+	broke        bool   // 本帧内部断过行（子查询关闭时另起一行）
+	expectSource bool   // FROM 列表里下一个 token 应是表/join 源
+	joinIndent   int    // JOIN 断行时的缩进；0 = 不按 JOIN 断行
+	// SELECT 列表状态：每列一行，AS 按列对齐。
+	inSelect     bool
+	selectIndent int // 第二列起的行首列；-1 = 尚未确定
+	itemStart    int // 当前列在输出缓冲里的起点；-1 = 未开始
+	itemAs       int // 当前列顶层 AS 前的输出位置；-1 = 无
+	itemAsCol    int // 当前列顶层 AS 的列号
+	items        []selectItem
+	selectMulti  bool // 本 SELECT 列表含多行项，整块不对齐
+}
+
+// selectItem 是一个待对齐的 SELECT 列。
+type selectItem struct {
+	asOut int // 顶层 AS 前的输出位置；-1 = 该列没有 AS
+	asCol int
+}
+
+// insertion 是对齐阶段要在输出缓冲指定位置插入的空格。
+type insertion struct {
+	at int
+	n  int
 }
 
 // sqlFormatter 是 token 驱动的保守排版状态机：只插入/删除空白、调整关键字大小写。
@@ -224,9 +292,125 @@ type sqlFormatter struct {
 	tokSrc       [2]int    // 当前 token 的源区间
 	joinPrefix   []joinMod // 待输出的 JOIN 修饰符（带源区间）
 	targets      []mapTarget
+	lineStart    int // 当前行在输出缓冲里的起点
+	inserts      []insertion
 }
 
 func (f *sqlFormatter) cur() *fmtFrame { return &f.frames[len(f.frames)-1] }
+
+// currentCol 返回下一个字符将落在的列号（行首会算上尚未写出的缩进）。
+func (f *sqlFormatter) currentCol() int {
+	if f.atLineStart {
+		return f.lineIndent
+	}
+	return displayWidth(f.b[f.lineStart:])
+}
+
+// maybeStartItem 在 SELECT 列表的第一列首个有效 token 前记录列起点。
+func (f *sqlFormatter) maybeStartItem(w string) {
+	fr := f.cur()
+	if !fr.inSelect || fr.itemStart >= 0 {
+		return
+	}
+	if w == "DISTINCT" || w == "ALL" {
+		return
+	}
+	if f.pendingSpace {
+		f.writeSpace()
+		f.pendingSpace = false
+	}
+	fr.itemStart = len(f.b)
+	if fr.selectIndent < 0 {
+		fr.selectIndent = f.currentCol()
+	}
+}
+
+// finishSelectItem 收尾当前列，记录可对齐的 AS 位置。
+func (f *sqlFormatter) finishSelectItem(fr *fmtFrame) {
+	if fr.itemStart < 0 {
+		return
+	}
+	item := selectItem{asOut: -1}
+	end := len(f.b)
+	if fr.itemAs >= fr.itemStart && fr.itemAs <= len(f.b) {
+		end = fr.itemAs
+	}
+	// 只检查列内容本身；列后到下一个子句的源换行不算多行。
+	body := bytes.TrimRight(f.b[fr.itemStart:end], " \t\r\n")
+	if bytes.IndexByte(body, '\n') >= 0 {
+		fr.selectMulti = true
+	}
+	if fr.itemAs >= fr.itemStart && fr.itemAs <= len(f.b) &&
+		bytes.IndexByte(f.b[fr.itemStart:fr.itemAs], '\n') < 0 {
+		item.asOut, item.asCol = fr.itemAs, fr.itemAsCol
+	}
+	fr.items = append(fr.items, item)
+	fr.itemStart, fr.itemAs = -1, -1
+}
+
+// finishSelectBlock 结束一个 SELECT 列表；没有多行项时把 AS 对齐到同一列。
+func (f *sqlFormatter) finishSelectBlock(fr *fmtFrame) {
+	if !fr.inSelect {
+		return
+	}
+	f.finishSelectItem(fr)
+	if !fr.selectMulti {
+		maxCol := 0
+		for _, it := range fr.items {
+			if it.asOut >= 0 && it.asCol > maxCol {
+				maxCol = it.asCol
+			}
+		}
+		for _, it := range fr.items {
+			if it.asOut >= 0 && it.asCol < maxCol {
+				f.inserts = append(f.inserts, insertion{at: it.asOut, n: maxCol - it.asCol})
+			}
+		}
+	}
+	fr.inSelect = false
+	fr.selectIndent = -1
+	fr.items = nil
+	fr.selectMulti = false
+}
+
+// displayWidth 按等宽终端估算列宽：CJK 等全角字符占两列。
+func displayWidth(b []byte) int {
+	w := 0
+	for len(b) > 0 {
+		r, size := utf8.DecodeRune(b)
+		if r == utf8.RuneError && size == 1 {
+			w++
+			b = b[1:]
+			continue
+		}
+		if wideRune(r) {
+			w += 2
+		} else {
+			w++
+		}
+		b = b[size:]
+	}
+	return w
+}
+
+// wideRune 覆盖常见的全角/宽字符区段；用于对齐而不是精确排版。
+func wideRune(r rune) bool {
+	switch {
+	case r >= 0x1100 && r <= 0x115F,
+		r == 0x2329, r == 0x232A,
+		r >= 0x2E80 && r <= 0xA4CF && r != 0x303F,
+		r >= 0xAC00 && r <= 0xD7A3,
+		r >= 0xF900 && r <= 0xFAFF,
+		r >= 0xFE30 && r <= 0xFE4F,
+		r >= 0xFF00 && r <= 0xFF60,
+		r >= 0xFFE0 && r <= 0xFFE6,
+		r >= 0x1F300 && r <= 0x1F64F,
+		r >= 0x1F900 && r <= 0x1F9FF,
+		r >= 0x20000 && r <= 0x3FFFD:
+		return true
+	}
+	return false
+}
 
 func (f *sqlFormatter) token(tok sql.LexToken) {
 	if f.bad {
@@ -252,6 +436,7 @@ func (f *sqlFormatter) token(tok sql.LexToken) {
 		f.flushOps()
 		f.flushJoinPrefix(true)
 		if tok.Kind != sql.LexComment {
+			f.maybeStartItem("")
 			f.clearPending()
 		}
 		if f.pendingSpace {
@@ -271,6 +456,7 @@ func (f *sqlFormatter) clearPending() {
 
 // queueOp 缓冲相邻操作符；遇到空白或其它 token 时由 flushOps 决定空格。
 func (f *sqlFormatter) queueOp(tok sql.LexToken) {
+	f.maybeStartItem("")
 	if len(f.opBuf) == 0 {
 		f.opStart = tok.Start
 	}
@@ -317,24 +503,39 @@ func (f *sqlFormatter) space(text string) {
 			continue
 		}
 		f.b = append(f.b, '\n')
+		f.lineStart = len(f.b)
 		f.atLineStart = true
 		f.pendingSpace = false
 		f.lineIndent = f.cur().indent
+		if fr := f.cur(); fr.inSelect && fr.selectIndent >= 0 {
+			// SELECT 列内的源换行（如行尾注释后）继续对齐到列起点。
+			f.lineIndent = fr.selectIndent
+		}
 	}
 }
 
 func (f *sqlFormatter) word(text string) {
 	w := strings.ToUpper(text)
+	f.maybeStartItem(w)
 	f.promote(w)
 	fr := f.cur()
 	if fr.kind == frameRoot || fr.kind == frameSubquery {
+		if fr.inSelect && w == "AS" && fr.itemStart >= 0 && fr.itemAs < 0 {
+			gap := 0
+			if f.pendingSpace {
+				gap = 1
+			}
+			fr.itemAs = len(f.b)
+			fr.itemAsCol = f.currentCol() + gap
+		}
 		if joinModifiers[w] && fr.inFrom && joinAllowed(fr.head) {
 			f.joinPrefix = append(f.joinPrefix, joinMod{word: w, start: f.tokSrc[0], end: f.tokSrc[1]})
 			return
 		}
-		if (w == "JOIN" || w == "STRAIGHT_JOIN") && joinAllowed(fr.head) {
+		if (w == "JOIN" || w == "STRAIGHT_JOIN") && joinAllowed(fr.head) && fr.joinIndent > 0 {
 			f.emitJoin()
 			f.wordText(w, text)
+			fr.expectSource = true
 			return
 		}
 		f.flushJoinPrefix(true)
@@ -344,22 +545,54 @@ func (f *sqlFormatter) word(text string) {
 			f.stmtStart = false
 		}
 		f.trackHead(fr, w)
-		if f.clauseStart(fr, w) {
+		clause := f.clauseStart(fr, w)
+		if clause {
+			f.finishSelectBlock(fr)
 			f.newline()
-			fr.afterJoin = false
 			if w == "FROM" {
 				fr.inFrom = true
+				fr.joinIndent = fr.indent + colListIndent
+				fr.expectSource = true
 			} else if w != "ON" {
 				fr.inFrom = false
+				fr.joinIndent = 0
+				fr.expectSource = false
 			}
 		} else if f.pendingSpace {
 			f.writeSpace()
 			f.pendingSpace = false
 		}
 		f.wordText(w, text)
+		if w == "ON" {
+			f.pendingSpace = true
+			if fr.inFrom {
+				fr.expectSource = false
+			}
+		} else if fr.inFrom && fr.expectSource && !clause {
+			// 表/函数名已占用一个源位置；后面的 "(" 是参数而不是 join 组。
+			fr.expectSource = false
+		}
+		if clause && w == "SELECT" {
+			fr.inSelect = true
+			fr.selectIndent = -1
+			fr.itemStart = -1
+			fr.itemAs = -1
+			fr.items = nil
+			fr.selectMulti = false
+		}
 		return
 	}
-	// 内联括号：只做大小写与空格，不触发断行。
+	// 内联括号：默认只做大小写与空格；FROM 源括号里允许 JOIN 断行。
+	if fr.inFrom && fr.joinIndent > 0 && joinModifiers[w] {
+		f.joinPrefix = append(f.joinPrefix, joinMod{word: w, start: f.tokSrc[0], end: f.tokSrc[1]})
+		return
+	}
+	if fr.inFrom && fr.joinIndent > 0 && (w == "JOIN" || w == "STRAIGHT_JOIN") {
+		f.emitJoin()
+		f.wordText(w, text)
+		fr.expectSource = true
+		return
+	}
 	f.flushJoinPrefix(true)
 	f.clearPending()
 	if f.pendingSpace {
@@ -367,6 +600,14 @@ func (f *sqlFormatter) word(text string) {
 		f.pendingSpace = false
 	}
 	f.wordText(w, text)
+	if w == "ON" {
+		f.pendingSpace = true
+		if fr.inFrom {
+			fr.expectSource = false
+		}
+	} else if fr.inFrom && fr.expectSource {
+		fr.expectSource = false
+	}
 }
 
 // promote 把首词是查询开头的内联帧升级为子查询帧，并在 "(" 后断行缩进。
@@ -388,6 +629,7 @@ func (f *sqlFormatter) promote(w string) {
 	fr.kind = frameSubquery
 	fr.indent = parentIndent + colListIndent
 	fr.broke = true
+	fr.inFrom, fr.joinIndent, fr.expectSource = false, 0, false
 	f.newlineAt(fr.indent)
 }
 
@@ -444,7 +686,6 @@ func (f *sqlFormatter) switchHead(fr *fmtFrame, w string) {
 	}
 	fr.head = w
 	fr.inFrom = false
-	fr.afterJoin = false
 }
 
 // joinAllowed 报告当前语句里 JOIN 是否按连接子句断行（DDL/GRANT 等不参与）。
@@ -460,11 +701,11 @@ func joinAllowed(head string) bool {
 func (f *sqlFormatter) clauseStart(fr *fmtFrame, w string) bool {
 	switch fr.head {
 	case "SELECT", "WITH":
-		return queryClauses[w] || (w == "ON" && fr.afterJoin)
+		return queryClauses[w]
 	case "UPDATE":
-		return updateClauses[w] || (w == "ON" && fr.afterJoin)
+		return updateClauses[w]
 	case "DELETE":
-		return deleteClauses[w] || (w == "ON" && fr.afterJoin)
+		return deleteClauses[w]
 	case "INSERT":
 		return insertClauses[w]
 	case "":
@@ -475,7 +716,11 @@ func (f *sqlFormatter) clauseStart(fr *fmtFrame, w string) bool {
 
 // emitJoin 断行并输出缓冲的修饰符（"LEFT OUTER "）；JOIN 本身由调用方紧跟输出。
 func (f *sqlFormatter) emitJoin() {
-	f.newline()
+	indent := f.cur().joinIndent
+	if indent <= 0 {
+		indent = f.cur().indent + colListIndent
+	}
+	f.newlineAt(indent)
 	for i, mod := range f.joinPrefix {
 		if i > 0 {
 			f.writeSpace()
@@ -487,7 +732,6 @@ func (f *sqlFormatter) emitJoin() {
 		f.joinPrefix = f.joinPrefix[:0]
 	}
 	fr := f.cur()
-	fr.afterJoin = true
 	fr.inFrom = true
 }
 
@@ -513,6 +757,9 @@ func (f *sqlFormatter) flushJoinPrefix(spaceAfter bool) {
 }
 
 func (f *sqlFormatter) punct(text string) {
+	if text != "," {
+		f.maybeStartItem("")
+	}
 	f.clearPending()
 	switch text {
 	case "(":
@@ -523,12 +770,25 @@ func (f *sqlFormatter) punct(text string) {
 		f.pendingSpace = false
 		f.emit(f.tokSrc[0], f.tokSrc[1], ",")
 		fr := f.cur()
-		if fr.kind == frameColumnList {
+		switch {
+		case fr.kind == frameColumnList:
 			f.newline()
-		} else {
+		case fr.inSelect:
+			f.finishSelectItem(fr)
+			indent := fr.selectIndent
+			if indent < 0 {
+				indent = fr.indent + colListIndent
+			}
+			f.newlineAt(indent)
+		default:
+			if fr.inFrom {
+				fr.expectSource = true
+			}
 			f.pendingSpace = true
 		}
 	case ";":
+		fr := f.cur()
+		f.finishSelectBlock(fr)
 		f.pendingSpace = false
 		f.emit(f.tokSrc[0], f.tokSrc[1], ";")
 		if len(f.frames) == 1 {
@@ -554,20 +814,34 @@ func (f *sqlFormatter) openGroup() {
 	parent := f.cur()
 	kind := frameInline
 	indent := parent.indent
+	fromGroup := false
+	joinIndent := 0
 	if len(f.frames) == 1 && parent.head == "CREATE" && parent.createTable && !parent.ctas {
 		kind = frameColumnList
 		indent = parent.indent + colListIndent
+	} else if parent.inFrom && parent.expectSource {
+		// FROM 源位置的括号：内容按括号层级再缩进一级，内部继续按 JOIN 断行。
+		fromGroup = true
+		indent = parent.indent + colListIndent
+		joinIndent = parent.joinIndent + colListIndent
+		parent.expectSource = false
 	}
 	if f.pendingSpace {
 		f.writeSpace()
 		f.pendingSpace = false
 	}
 	f.emit(f.tokSrc[0], f.tokSrc[1], "(")
-	f.frames = append(f.frames, fmtFrame{
+	child := fmtFrame{
 		kind:    kind,
 		pending: kind == frameInline,
 		indent:  indent,
-	})
+	}
+	if fromGroup {
+		child.inFrom = true
+		child.joinIndent = joinIndent
+		child.expectSource = true
+	}
+	f.frames = append(f.frames, child)
 	if kind == frameColumnList {
 		f.cur().broke = true
 		f.newlineAt(indent)
@@ -582,6 +856,7 @@ func (f *sqlFormatter) closeGroup() {
 	}
 	parent := f.frames[len(f.frames)-2]
 	fr := f.cur()
+	f.finishSelectBlock(fr)
 	f.frames = f.frames[:len(f.frames)-1]
 	switch fr.kind {
 	case frameColumnList:
@@ -645,6 +920,7 @@ func (f *sqlFormatter) newlineAt(indent int) {
 	f.b = trimTrailingSpace(f.b)
 	if !f.atLineStart {
 		f.b = append(f.b, '\n')
+		f.lineStart = len(f.b)
 	}
 	f.atLineStart = true
 	f.pendingSpace = false

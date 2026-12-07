@@ -179,8 +179,10 @@
   PostgreSQL 的 `$tag$…$tag$`、MySQL/ClickHouse 的 `\` 转义与 `#` 注释、ClickHouse 的 `//`
   与嵌套 `/* */`、数字字面量（`1e3` / `0x1f` / `1_000`）都原样保留；引号或注释未闭合、
   括号不平衡时整段返回原文。
-- 断行按**语句类型**决定：查询语句的子句各占一行（`JOIN` 修饰符整组输出，
-  `ON` 只在 JOIN 后断行），`INSERT … ON CONFLICT` / `ON DUPLICATE KEY UPDATE` 保持一段，
+- 断行按**语句类型**决定：查询语句的子句各占一行；SELECT 的每一列单独一行，
+  顶层 `AS` 按最长表达式对齐（别名 `AS` 列对齐）；`FROM` 下每条 JOIN 单独一行并缩进 2 空格，
+  括号层级再各加 2 空格，`ON` 与所属 JOIN 保持同一行。
+  `INSERT … ON CONFLICT` / `ON DUPLICATE KEY UPDATE` 保持一段，
   `DELETE FROM t` 不断开，`GRANT` / `SHOW` / `CREATE INDEX` 等 DDL 与元命令不再按查询子句拆行；
   分号后的新语句另起一行。
 - 子查询 / CTE 体按层缩进（2 空格），子查询的 `)` 与打开它的行首对齐；`IN (1, 2, 3)`、
@@ -592,7 +594,7 @@ CSV / JSON / JSONL / SQL INSERT、选区导出与全量流式导出见 4.2、4.6
 
 已知边界：
 
-- 复杂 CTE/子查询的格式化缩进与子句换行尚未完成（词法契约层已可用，见 `Roadmap.md` P6）。
+- 超长 `ON` 条件不会按行宽自动折行；格式化不做跨行宽度的自动换行。
 - 结果排序目前是单列，且没有全局快速过滤。
 - ClickHouse 只读；rqlite 不开放结果编辑、ANALYZE 重跑与交互事务。
 - 结果编辑仅支持单表 + 主键；JOIN、视图、别名表达式列只读。
