@@ -5,8 +5,13 @@
 
 ## 版本号
 
-- 正式版标签为 `v<major>.<minor>.<patch>`，例如 `v1.0.1`；应用版本取自标签，`mygo.json` 的
+- 正式版标签为 `v<major>.<minor>.<patch>`（例如 `v1.0.1`）或四段的
+  `v<major>.<minor>.<patch>.<patch>`（例如 `v1.0.9.1`）；应用版本取自标签，`mygo.json` 的
   `version` 只用于本地构建，CI 会在检出副本里改写，不提交版本号改动。
+- **段数决定是否构建 macOS**：四段标签才构建 `darwin/universal`（`.app` / DMG / 更新归档）并
+  发布 macOS 资产；三段标签只构建 Linux 与 Windows，macOS 用户停留在上一个带 macOS 包的版本。
+  GitHub 托管的 arm64 macOS runner 经常无容量，任务排队 15 分钟后被取消，所以 macOS 腿改为在
+  `macos-26-intel` 上交叉编译两个 slice。
 - 每个标签必须在 `CHANGELOG.md` 有 `## <version>` 小节；该小节会进入更新清单，显示在应用的更新窗口。
 - 标签必须与 `CHANGELOG.md` 对应；`Release` workflow 校验失败时不会创建构建产物。
 
@@ -61,9 +66,10 @@ MYGO_UPDATER_PRIVATE_KEY="$(cat ~/.config/db-g/update-keys/mygo-update.key)" \
    ```
 
 3. `.github/workflows/release.yml` 自动执行：
-   - **draft-release**：校验标签、CHANGELOG 与 `mygo.json` 更新配置，创建草稿 Release。
+   - **draft-release**：校验标签、CHANGELOG 与 `mygo.json` 更新配置，按标签段数生成构建矩阵
+     （四段含 macOS），创建草稿 Release。
    - **build**：`linux/amd64`、`windows/amd64` 在 `ubuntu-latest` 上、`darwin/universal` 在
-     `macos-latest` 上并行；均写入版本/构建标记，`go tool mygo build` 构建并用 secret 签名更新。
+     `macos-26-intel` 上并行；均写入版本/构建标记，`go tool mygo build` 构建并用 secret 签名更新。
      macOS 的 `.app` 签名、DMG 生成需要 `codesign` / `hdiutil`，只能在该平台上跑。
    - **publish**：核对安装包、更新归档、清单与安装脚本齐全后发布 Release，并设为 latest。
 4. 失败时可在 Actions 里 “Re-run failed jobs”；发布前先看草稿资产。标签或 CHANGELOG 有误时，
@@ -82,8 +88,11 @@ MYGO_UPDATER_PRIVATE_KEY="$(cat ~/.config/db-g/update-keys/mygo-update.key)" \
 | `update-linux-amd64.json` / `update-windows-amd64.json` / `update-darwin-universal.json` | 签名更新清单，应用从这里检查新版本 |
 | `install.sh` / `install-macos.sh` / `install.ps1` / `SHA256SUMS` / `PKGBUILD` | 安装与校验辅助文件 |
 
+macOS 资产（`.dmg`、`darwin-universal` 归档、`update-darwin-universal.json`、`install-macos.sh`）
+只在四段标签的发布里存在；三段标签的发布没有它们，`publish` 的资产核对也会按矩阵跳过。
+
 macOS 只有一个通用包，不按架构分两份：Intel 与 Apple silicon 装同一个 `.app`。构建时 `mygo build`
-在 Linux 上只能生成未签名（ad-hoc）的 bundle 且不生成 DMG，所以该目标固定在 `macos-latest` 上跑；
+在 Linux 上只能生成未签名（ad-hoc）的 bundle 且不生成 DMG，所以该目标在 `macos-26-intel` 上跑；
 CI 校验 `codesign --verify --deep --strict`、`lipo -archs` 含 `x86_64` 与 `arm64`、
 `CFBundleIdentifier` 等于 `com.kuangcp.dbg`。macOS 目录下 mygo 也会生成一份 `install.sh`，
 与 Linux 的重名，CI 会把它改名成 `install-macos.sh` 并替换脚本内自引用后一并发布。

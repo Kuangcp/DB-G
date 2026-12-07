@@ -12,9 +12,16 @@
 # single publish job then uploads every asset to the draft release, so the
 # builds never race on the same asset names (install scripts, checksums).
 #
-# macOS is one universal bundle built on macos-latest: the .app and the
-# disk image need macOS (codesign, hdiutil), so unlike the other targets it
-# cannot build on ubuntu-latest. Its update archive holds the signed .app.
+# Versions have three parts (v1.0.9) or four (v1.0.9.1). Only a four-part
+# version builds macOS: GitHub's arm64 macOS runners regularly run out of
+# capacity and cancel jobs after 15 minutes, so the universal bundle (both
+# slices cross-compiled, CGO off) is built on an Intel macOS runner. A
+# three-part version publishes Linux and Windows only, and its Mac users stay
+# on the last release that shipped a bundle.
+#
+# macOS is one universal bundle: the .app and the disk image need macOS
+# (codesign, hdiutil), so unlike the other targets it cannot build on
+# ubuntu-latest. Its update archive holds the signed .app.
 name: Release
 
 on:
@@ -30,17 +37,22 @@ jobs:
     name: Validate the tag and create the draft release
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      # Three-part versions skip the macOS leg; four-part versions build it.
+      matrix: ${{ steps.plan.outputs.matrix }}
+      macos: ${{ steps.plan.outputs.macos }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate the tag, changelog and update configuration
+        id: plan
         shell: bash
         run: |
           set -eu
           tag="${GITHUB_REF_NAME}"
           version="${tag#v}"
-          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "ERROR: tag $tag must look like v<major>.<minor>.<patch>"
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
+            echo "ERROR: tag $tag must look like v<major>.<minor>.<patch> (no macOS) or v<major>.<minor>.<patch>.<patch> (with macOS)"
             exit 1
           fi
           esc=$(printf '%s' "$version" | sed 's/\./\\./g')
@@ -53,6 +65,19 @@ jobs:
             echo "ERROR: mygo.json must carry updates.publicKey and updates.github (\"Kuangcp/DB-G\")"
             exit 1
           fi
+          # Four parts mean macOS is part of this release; three parts do not.
+          macos=false
+          case "$version" in *.*.*.*) macos=true ;; esac
+          matrix='[{"target":"linux/amd64","dir":"linux-amd64","os":"ubuntu-latest"},{"target":"windows/amd64","dir":"windows-amd64","os":"ubuntu-latest"}]'
+          if [ "$macos" = true ]; then
+            # Universal bundle: one download for Apple silicon and Intel. Build
+            # it on an Intel runner: the arm64 pool is the one that runs dry.
+            matrix=$(printf '%s' "$matrix" | jq -c '. + [{"target":"darwin/universal","dir":"darwin-universal","os":"macos-26-intel"}]')
+          fi
+          {
+            printf 'macos=%s\n' "$macos"
+            printf 'matrix=%s\n' "$matrix"
+          } >> "$GITHUB_OUTPUT"
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -69,19 +94,9 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # Generated from the tag: three-part versions carry no macOS leg.
       matrix:
-        include:
-          - target: linux/amd64
-            dir: linux-amd64
-            os: ubuntu-latest
-          - target: windows/amd64
-            dir: windows-amd64
-            os: ubuntu-latest
-          # Universal bundle: one download for Apple silicon and Intel. The
-          # disk image needs macOS to build.
-          - target: darwin/universal
-            dir: darwin-universal
-            os: macos-latest
+        include: ${{ fromJSON(needs.draft-release.outputs.matrix) }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -212,7 +227,7 @@ jobs:
 
   publish:
     name: Upload the assets and publish the release
-    needs: build
+    needs: [draft-release, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -225,7 +240,11 @@ jobs:
         run: |
           set -eu
           version="${GITHUB_REF_NAME#v}"
-          for dir in linux-amd64 windows-amd64 darwin-universal; do
+          dirs="linux-amd64 windows-amd64"
+          if [ "${{ needs.draft-release.outputs.macos }}" = "true" ]; then
+            dirs="$dirs darwin-universal"
+          fi
+          for dir in $dirs; do
             manifest="artifacts/db-g-$dir/$dir/update-$dir.json"
             test -f "$manifest"
             jq -e --arg version "$version" --arg tag "$GITHUB_REF_NAME" \
@@ -259,19 +278,23 @@ jobs:
           expected=(
             "db-g-${version}-linux-amd64.tar.gz"
             "db-g-${version}-windows-amd64.tar.gz"
-            "db-g-${version}-darwin-universal.tar.gz"
-            "db-g-${version}.dmg"
             "db-g_${version}_amd64.deb"
             "db-g-setup-${version}-amd64.exe"
             "update-linux-amd64.json"
             "update-windows-amd64.json"
-            "update-darwin-universal.json"
             "install.sh"
-            "install-macos.sh"
             "install.ps1"
             "SHA256SUMS"
             "PKGBUILD"
           )
+          if [ "${{ needs.draft-release.outputs.macos }}" = "true" ]; then
+            expected+=(
+              "db-g-${version}-darwin-universal.tar.gz"
+              "db-g-${version}.dmg"
+              "update-darwin-universal.json"
+              "install-macos.sh"
+            )
+          fi
           assets=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
           for name in "${expected[@]}"; do
             if ! printf '%s\n' "$assets" | grep -Fxq "$name"; then
