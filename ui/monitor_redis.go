@@ -108,8 +108,11 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 			{Title: locales.MonitorRedisName(), Width: 260},
 			{Title: locales.MonitorRedisValue()},
 		}
-		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-		legacyTable(&t.serverList, cols, len(server), func(row, col int) {
+		serverRows := make([]int, len(server))
+		for i := range serverRows {
+			serverRows[i] = i
+		}
+		ui.Table(serverRows, func(i int) int { return i }, cols, func(row, col int) {
 			if row < 0 || row >= len(server) {
 				return
 			}
@@ -119,7 +122,7 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 				text = r.value
 			}
 			ui.Text(text).Style(s.FontSize(12), s.SingleLine(true)).Tooltip(text)
-		}).Style(s.Height(280), s.Margin(0, redisTableRightGap, 0, 0))
+		}).Style(s.Height(redisMonitorTableHeight(len(server), 100, 240)), s.Margin(0, redisTableRightGap, 0, 0))
 	})
 
 	// 按 DB 的键空间统计；行数少时不要把表格撑得过高。
@@ -143,9 +146,11 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 		} else if h > 260 {
 			h = 260
 		}
-		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-		// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		legacyTable(&t.keyspaceList, cols, len(ks), func(row, col int) {
+		ksRows := make([]int, len(ks))
+		for i := range ksRows {
+			ksRows[i] = i
+		}
+		ui.Table(ksRows, func(i int) int { return i }, cols, func(row, col int) {
 			if row < 0 || row >= len(ks) {
 				return
 			}
@@ -185,8 +190,11 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 			{Title: locales.MonitorRedisSlowClient(), Width: 160},
 			{Title: locales.MonitorRedisSlowCommand()},
 		}
-		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-		legacyTable(&t.slowlogList, cols, len(slow), func(row, col int) {
+		slowRows := make([]int, len(slow))
+		for i := range slowRows {
+			slowRows[i] = i
+		}
+		ui.Table(slowRows, func(i int) int { return i }, cols, func(row, col int) {
 			if row < 0 || row >= len(slow) {
 				return
 			}
@@ -205,7 +213,7 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 				text = escapeControlChars(strings.Join(e.Args, " "))
 			}
 			ui.Text(text).Style(s.FontSize(12), s.SingleLine(true)).Tooltip(text)
-		}).Style(s.Height(280), s.Margin(0, redisTableRightGap, 0, 0))
+		}).Style(s.Height(redisMonitorTableHeight(len(slow), 100, 240)), s.Margin(0, redisTableRightGap, 0, 0))
 	})
 
 	// 完整 INFO：过滤框保持单行高度，表格给足空间并在内部滚动。
@@ -225,8 +233,11 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 			{Title: locales.MonitorRedisName(), Width: 240},
 			{Title: locales.MonitorRedisValue()},
 		}
-		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-		legacyTable(&t.infoList, cols, len(info), func(row, col int) {
+		infoRows := make([]int, len(info))
+		for i := range infoRows {
+			infoRows[i] = i
+		}
+		ui.Table(infoRows, func(i int) int { return i }, cols, func(row, col int) {
 			if row < 0 || row >= len(info) {
 				return
 			}
@@ -241,6 +252,18 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 				text = r.value
 			}
 			ui.Text(text).Style(s.FontSize(12), s.SingleLine(true)).Tooltip(text)
-		}).Style(s.Height(420), s.Margin(0, redisTableRightGap, 0, 0))
+		}).Style(s.Height(redisMonitorTableHeight(len(info), 120, 320)), s.Margin(0, redisTableRightGap, 0, 0))
 	})
+}
+
+// redisMonitorTableHeight 按行数收窄表格，避免短表把下方面板挤出视口。
+func redisMonitorTableHeight(rows int, minH, maxH float32) float32 {
+	h := float32(36 + 28*rows)
+	if h < minH {
+		h = minH
+	}
+	if h > maxH {
+		h = maxH
+	}
+	return h
 }
