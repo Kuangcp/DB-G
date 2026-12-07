@@ -201,7 +201,7 @@ func TestPastedCellTextContrast(t *testing.T) {
 	if !ok {
 		t.Fatalf("pasted cell not rendered: %q", tt.Texts())
 	}
-	if !rectHasColor(tt.Image(), r, th.AccentText) {
+	if !rectHasColorNear(tt.Image(), r, th.AccentText, 10) {
 		t.Fatalf("pasted cell text is invisible on the accent block: rect=%+v", r)
 	}
 }

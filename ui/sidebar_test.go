@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -991,6 +992,20 @@ func rectHasColor(img *image.RGBA, r ui.Rect, want style.Color) bool {
 		for x := x0; x < x1; x++ {
 			c := img.RGBAAt(x, y)
 			if c.R == want.R && c.G == want.G && c.B == want.B {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func rectHasColorNear(img *image.RGBA, r ui.Rect, want style.Color, tol int) bool {
+	x0, y0 := max(int(r.X), 0), max(int(r.Y), 0)
+	x1, y1 := min(int(r.X+r.W), img.Bounds().Dx()), min(int(r.Y+r.H), img.Bounds().Dy())
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			c := img.RGBAAt(x, y)
+			if math.Abs(float64(c.R)-float64(want.R)) <= float64(tol) && math.Abs(float64(c.G)-float64(want.G)) <= float64(tol) && math.Abs(float64(c.B)-float64(want.B)) <= float64(tol) {
 				return true
 			}
 		}

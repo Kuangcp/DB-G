@@ -1,6 +1,10 @@
 package ui
 
 import (
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/style"
 	my "github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -11,15 +15,36 @@ import (
 // TODO(mygo 1.0): ui.Selection is gone: a multiple selection is a *ui.Set[K] (ui.NewSet[K]()) given to the collection's .SelectMany, one row a *ui.Signal[K] given to .Select
 // gridState 是一块结果网格的界面状态。控制台与每个表视图标签各自持有一份，
 // 切换标签只换 root.grid 指针，不再逐字段 stash/load。
+// gridRow 是持久表格的一行：Pos 是显示顺序（行键），Gen 随数据变化递增，
+// 让 Table 在数据更新时重建该行的单元格，而表格节点本身（及其横向滚动）不动。
+type gridRow struct {
+	Pos int
+	Gen uint64
+}
+
+// gridTableData 是持久表格最近一次同步的数据快照，单元格闭包读取它。
+type gridTableData struct {
+	result  *engine.QueryResult
+	rows    []int
+	inserts int
+	cols    []my.TableColumn
+	locked  bool
+}
+
 type gridState struct {
 	state      legacyListState
 	sel        legacySelection[int]
 	row        int
 	chosen     *my.Set[int]
 	cells      *my.Signal[my.ColumnRange]
-	table      *my.TableElement[int, int]
+	table      *my.TableElement[gridRow, int]
 	layout     *my.Signal[my.TableLayout]
 	hscroll    *my.ScrollState
+	items      *my.Signal[[]gridRow]
+	tableSig   *my.Signal[string]
+	hidden     *my.Signal[bool]
+	tableGen   uint64
+	data       gridTableData
 	view       *resultView
 	last       *engine.QueryResult
 	widthsFor  *engine.QueryResult
@@ -55,6 +80,15 @@ func (g *gridState) ensure() {
 	if g.hscroll == nil {
 		g.hscroll = my.NewScrollState()
 	}
+	if g.items == nil {
+		g.items = my.NewSignalFunc([]gridRow(nil), slices.Equal)
+	}
+	if g.tableSig == nil {
+		g.tableSig = my.NewSignal("")
+	}
+	if g.hidden == nil {
+		g.hidden = my.NewSignal(true)
+	}
 }
 
 func (g *gridState) cellSelected(row, col int, id string) bool {
@@ -76,6 +110,56 @@ func (g *gridState) cellSelected(row, col int, id string) bool {
 }
 
 func (g *gridState) emphasized() bool { return g.chosen != nil && g.chosen.PeekLen() > 0 }
+
+// syncGridTable 把当前控制台/表视图的结果同步到持久表格：行数据放进 items
+// 信号（表格节点不动，横向滚动保持），只有列签名变化才让表格重建。
+func (a *root) syncGridTable() {
+	g := a.grid
+	rt := a.gridRuntime()
+	if rt == nil {
+		g.hidden.Set(true)
+		return
+	}
+	refreshing := a.isRefreshing(rt)
+	r := rt.Result()
+	if refreshing {
+		if lr := rt.LastResult(); lr != nil {
+			r = lr
+		}
+	}
+	visible := r != nil && r.IsQuery && !a.ai.Plan.open
+	if rt.Running() && !refreshing {
+		visible = false
+	}
+	if rt.Err() != "" && !refreshing {
+		visible = false
+	}
+	g.hidden.Set(!visible)
+	if !visible || r == nil {
+		return
+	}
+	a.ensureEditState(r)
+	a.resetGridSelection(r)
+	widths := a.columnWidths(r)
+	cols := make([]my.TableColumn, 0, len(r.Columns)+1)
+	cols = append(cols, my.TableColumn{Title: "#", ID: "#", Width: rowHeaderWidth, Fixed: true, Align: style.End})
+	for i, name := range r.Columns {
+		cols = append(cols, my.TableColumn{Title: name, ID: name, Width: widths[i], MinWidth: minColumnWidth})
+	}
+	g.data = gridTableData{result: r, rows: g.view.apply(r), inserts: len(a.editSet().Inserts), cols: cols, locked: refreshing}
+	sig := a.gridRuntimeID() + "\x00" + strings.Join(r.Columns, "\x00")
+	if sig != g.tableSig.Peek() {
+		g.tableSig.Set(sig)
+	}
+	g.tableGen++
+	gen := g.tableGen
+	total := len(g.data.rows) + g.data.inserts
+	items := make([]gridRow, total)
+	for i := range items {
+		items[i] = gridRow{Pos: i, Gen: gen}
+	}
+	g.items.Set(items)
+}
 
 func (g *gridState) scrollToRow(row int) {
 	if g.table != nil {

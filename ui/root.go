@@ -151,6 +151,7 @@ func newRoot(text string) *root {
 	a.con.SetResultBudgetMB(a.settings.ResultPrefs.BudgetMB)
 	a.grid = newGridState()
 	a.tabs.ConsoleGrid = a.grid
+	a.ai.Chat.scroll = ui.NewScrollState()
 	a.code.SetActive("", text)
 	a.session.Catalog = newCatalogCache()
 	a.code.state.OnCompletion = a.onCompletion
@@ -355,6 +356,7 @@ func (a *root) afterEditorInput(myeditor.InputEvent) bool {
 
 // bumpResult marks the result/grid model as changed.
 func (a *root) bumpResult() {
+	a.syncGridTable()
 	if a.resultVersion != nil {
 		a.resultVersion.Update(func(n int) int { return n + 1 })
 	}

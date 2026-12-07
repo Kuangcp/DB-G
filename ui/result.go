@@ -138,85 +138,96 @@ func blockCSV(kind string, r *engine.QueryResult, rows, cols []int, header bool)
 }
 
 func (a *root) resultPane() {
-	ui.Dynamic(func() {
-		a.resultVersion.Get()
-		a.resultPaneNow()
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6)).Children(func() {
+		// 状态/工具条随 resultVersion 重建；网格节点在下面单独保留，
+		// 刷新换数据时横向滚动与列布局不走。
+		ui.Dynamic(func() {
+			a.resultVersion.Get()
+			a.resultInfoNow()
+		})
+		a.resultGridHost()
 	})
 }
 
-func (a *root) resultPaneNow() {
+// resultGridHost 只按「运行态 + 列签名」重建表格：同一份查询刷新时只更新
+// items 信号，表格节点（以及它的横向滚动位置）保持不动。
+func (a *root) resultGridHost() {
+	ui.DynamicOn(func() string { return a.grid.tableSig.Get() }, func(sig string) {
+		if sig == "" {
+			return
+		}
+		a.buildResultTable()
+	})
+}
+
+// resultInfoNow 画结果区上方那部分：结果页签、运行/错误/空态、受影响行数。
+// 查询结果本身由持久表格显示。
+func (a *root) resultInfoNow() {
+	a.syncGridTable()
 	if a.ai.Plan.open {
 		a.planPane()
 		return
 	}
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6)).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6)).Children(func() {
-			// 多语句或存在钉住结果时显示结果 tab：pinned 在左，新结果在右。
-			if len(a.tabs.StmtRuns) > 1 || a.hasPinned() {
-				a.stmtTabs()
+	ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+		// 多语句或存在钉住结果时显示结果 tab：pinned 在左，新结果在右。
+		if len(a.tabs.StmtRuns) > 1 || a.hasPinned() {
+			a.stmtTabs()
+		}
+		switch {
+		case a.currentRuntime().Running():
+			rt := a.currentRuntime()
+			rows, bytes := rt.Progress()
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Spinner()
+				status := locales.ResultRunning()
+				if rt.Canceling() {
+					status = locales.ResultCanceling()
+				}
+				ui.Text(status)
+				if rows > 0 {
+					detail := locales.ResultReceivedRows(rows)
+					if bytes > 0 {
+						detail += " · " + humanBytes(bytes)
+					}
+					ui.Text(detail).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+				}
+				if !rt.Canceling() {
+					ui.Button(locales.ResultStop()).OnClick(func() { a.stopActiveRuns() })
+				}
+			})
+		case a.currentRuntime().Err() != "":
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(locales.ResultFailed()).Style(style.FontWeight(style.Bold))
+				ui.Spacer()
+				if !a.commandConsole() {
+					ui.Button(locales.ResultAIFix()).OnClick(func() {
+						a.fixErrorSQL()
+					})
+				}
+			})
+			a.withResultFont(ui.Text(a.currentRuntime().Err()).Style(style.TextColor(style.Palette.Danger), style.Font("monospace")))
+		case a.currentRuntime().Result() != nil:
+			r := a.currentRuntime().Result()
+			if !r.IsQuery {
+				ui.Text(locales.ResultAffected(int(r.Affected)))
+				return
 			}
-			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
+			if r.Truncated {
+				ui.Badge(locales.ResultTruncated(a.settings.ResultPrefs.BudgetMB))
+			}
+		default:
 			switch {
-			case a.currentRuntime().Running():
-				rt := a.currentRuntime()
-				// 刷新时保留上一份结果：表节点不拆，横向滚动与列位置不动。
-				if a.isRefreshing(rt) {
-					if r := rt.LastResult(); r != nil && r.IsQuery {
-						a.resultTable(r)
-					}
-				}
-				rows, bytes := rt.Progress()
-				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-					ui.Spinner()
-					status := locales.ResultRunning()
-					if rt.Canceling() {
-						status = locales.ResultCanceling()
-					}
-					ui.Text(status)
-					if rows > 0 {
-						detail := locales.ResultReceivedRows(rows)
-						if bytes > 0 {
-							detail += " · " + humanBytes(bytes)
-						}
-						ui.Text(detail).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-					}
-					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-					if !rt.Canceling() {
-						ui.Button(locales.ResultStop()).OnClick(func() { a.stopActiveRuns() })
-					}
-				})
-			case a.currentRuntime().Err() != "":
-				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-					ui.Text(locales.ResultFailed()).Style(style.FontWeight(style.Bold))
-					ui.Spacer()
-					if !a.commandConsole() {
-						ui.Button(locales.ResultAIFix()).OnClick(func() {
-							a.fixErrorSQL()
-						})
-					}
-				})
-				a.withResultFont(ui.Text(a.currentRuntime().Err()).Style(style.TextColor(style.Palette.Danger), style.Font("monospace")))
-			case a.currentRuntime().Result() != nil:
-				r := a.currentRuntime().Result()
-				if !r.IsQuery {
-					ui.Text(locales.ResultAffected(int(r.Affected)))
-					return
-				}
-				if r.Truncated {
-					ui.Badge(locales.ResultTruncated(a.settings.ResultPrefs.BudgetMB))
-				}
-				a.resultTable(r)
+			case a.activeSession() == nil:
+				ui.Text(locales.ResultConnectFirst()).Style(style.TextColor(style.Palette.TextMuted))
+			case true:
+				ui.Text(locales.ResultRunHint()).Style(style.TextColor(style.Palette.TextMuted))
 			default:
-				switch {
-				case a.activeSession() == nil:
-					ui.Text(locales.ResultConnectFirst()).Style(style.TextColor(style.Palette.TextMuted))
-				case true:
-					ui.Text(locales.ResultRunHint()).Style(style.TextColor(style.Palette.TextMuted))
-				default:
-					ui.Text(locales.ResultRunSelectionHint()).Style(style.TextColor(style.Palette.TextMuted))
-				}
+				ui.Text(locales.ResultRunSelectionHint()).Style(style.TextColor(style.Palette.TextMuted))
 			}
-		})
+		}
+		if !a.grid.hidden.Peek() && a.grid.data.result != nil {
+			a.gridControls(a.grid.data.result, gridConsole)
+		}
 	})
 }
 
@@ -671,53 +682,10 @@ func (a *root) resultActions(fn func()) {
 		Children(fn)
 }
 
-// cellDoubleClick turns a double press on a cell into the configured gesture.
-func (a *root) cellDoubleClick(el ui.Element, r *engine.QueryResult, row, col int, handled *bool) {
-	el.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind != ui.PointerPress || ev.Clicks < 2 {
-			return
-		}
-		*handled = true
-		action := a.mouseActionFor(a.resultClickMods)
-		a.pointerDouble = false
-		switch action {
-		case mouseCellEdit:
-			a.beginEditAt(r, row, col)
-		case mouseCellPreview:
-			a.openCellViewer(r, row, col)
-		}
-	})
-}
-
-// resultTable 渲染控制台的结果网格：与表视图数据页共用 gridTable。
-func (a *root) resultTable(r *engine.QueryResult) {
-	a.gridTable(r, gridConsole)
-}
-
-// gridTable 渲染一块结果网格（只读/可编辑由编辑计划决定）。
-// mode 区分控制台结果区与表视图数据页：钉住、导出、本地排序筛选只给控制台。
-func (a *root) gridTable(r *engine.QueryResult, mode int) {
+func (a *root) gridControls(r *engine.QueryResult, mode int) {
 	c := ui.Current()
-	widths := a.columnWidths(r)
-	cols := make([]ui.TableColumn, 0, len(r.Columns)+1)
-	cols = append(cols, ui.TableColumn{Title: "#", ID: "#", Width: rowHeaderWidth, Fixed: true, Align: style.End})
-	for i, name := range r.Columns {
-		cols = append(cols, ui.TableColumn{
-			Title:    name,
-			ID:       name,
-			Width:    widths[i],
-			MinWidth: minColumnWidth,
-			// 不设 MaxWidth：初始宽度按内容封顶，但用户拖拽可以继续拉宽。
-		})
-	}
-	a.ensureEditState(r)
-	displayRows := a.grid.view.apply(r)
-	editSet := a.editSet()
-	insertRows := len(editSet.Inserts)
-	totalRows := len(displayRows) + insertRows
-	// 刷新进行中：网格只用于保持横向滚动与列位置，操作条与网格都不接受输入，
-	// 等新结果回来再恢复，避免对着旧结果提交改动或把滚动位置又弄走。
 	locked := a.isRefreshing(a.gridRuntime())
+	kind := a.gridKind()
 
 	// 顶部操作条：刷新/取更多/钉住/编辑。按钮悬停前没有面孔。
 	if mode == gridConsole {
@@ -816,21 +784,6 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		}
 	}
 
-	// 单元格级选择：Selection 与 Selected 同时设置才真正进入 CellSelect
-	// （mygo 要求两者都有），点击会同时移动行与列光标。
-	if a.grid.last != r {
-		a.grid.last = r
-		a.grid.view.clear()
-		a.grid.sel.Clear()
-		a.stopInlineEdit()
-		// 列光标默认落在第一列数据（不是行号列），未点击时的复制/查看也有目标。
-		a.grid.state.Cells = ui.ColumnRange{}
-		a.grid.cells = ui.NewSignal(ui.ColumnRange{})
-		if len(r.Columns) > 0 {
-			a.grid.state.Cells = ui.ColumnRange{Cursor: r.Columns[0], Anchor: r.Columns[0]}
-			a.grid.cells = ui.NewSignal(a.grid.state.Cells)
-		}
-	}
 	a.grid.state.Selection = &a.grid.sel
 	a.grid.state.CellSelect = true
 	a.grid.state.Selected = &a.grid.row
@@ -840,9 +793,6 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		Row:      style.Palette.Accent.Alpha(0.12),
 		Stripe:   style.Palette.Text.Alpha(0.035),
 	}
-	accentText := c.Theme().AccentText
-	accent := c.Theme().Accent
-	kind := a.gridKind()
 	a.grid.state.CellMenu = func(m *ui.Menu, row, col int) {
 		// resultRow 与 Table 一致，存「显示顺序」；取数据时再映射到结果行。
 		displayRow := row
@@ -937,22 +887,55 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 			}
 		}
 	}
+}
 
-	handledDouble := false
+// resetGridSelection 在换成新结果时清掉筛选/选择，并把列光标放回第一列。
+func (a *root) resetGridSelection(r *engine.QueryResult) {
+	if a.grid.last == r {
+		return
+	}
+	a.grid.last = r
+	a.grid.view.clear()
+	a.grid.sel.Clear()
+	a.stopInlineEdit()
+	a.grid.state.Cells = ui.ColumnRange{}
+	a.grid.cells.Set(ui.ColumnRange{})
+	if len(r.Columns) > 0 {
+		a.grid.state.Cells = ui.ColumnRange{Cursor: r.Columns[0], Anchor: r.Columns[0]}
+		a.grid.cells.Set(a.grid.state.Cells)
+	}
+}
+
+// gridTable 立即构造一块表格（表视图数据页用；控制台走持久表格）。
+func (a *root) gridTable(r *engine.QueryResult, mode int) {
+	a.resetGridSelection(r)
+	a.gridControls(r, mode)
+	displayRows := a.grid.view.apply(r)
+	editSet := a.editSet()
+	totalRows := len(displayRows) + len(editSet.Inserts)
+	widths := a.columnWidths(r)
+	cols := make([]ui.TableColumn, 0, len(r.Columns)+1)
+	cols = append(cols, ui.TableColumn{Title: "#", ID: "#", Width: rowHeaderWidth, Fixed: true, Align: style.End})
+	for i, name := range r.Columns {
+		cols = append(cols, ui.TableColumn{Title: name, ID: name, Width: widths[i], MinWidth: minColumnWidth})
+	}
+	locked := a.isRefreshing(a.gridRuntime())
+	c := ui.Current()
+	accentText := c.Theme().AccentText
+	accent := c.Theme().Accent
+	kind := a.gridKind()
 	a.grid.ensure()
 	savedX := a.grid.hscroll.X()
-	items := make([]int, totalRows)
+	items := make([]gridRow, totalRows)
 	for i := range items {
-		items[i] = i
+		items[i] = gridRow{Pos: i, Gen: 1}
 	}
-	tbl := ui.Table(items, func(row int) int { return row }, cols, func(row, col int) {
-		if row < 0 {
-			return
-		}
+	tbl := ui.Table(items, func(row gridRow) int { return row.Pos }, cols, func(row gridRow, col int) {
+		pos := row.Pos
 		// 新增行渲染在数据行之后。
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if row >= len(displayRows) {
-			insIdx := row - len(displayRows)
+		if pos >= len(displayRows) {
+			insIdx := pos - len(displayRows)
 			if insIdx >= len(editSet.Inserts) {
 				return
 			}
@@ -966,15 +949,13 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 			}
 			v, ok := editSet.Inserts[insIdx][col-1]
 			if !ok {
-				txt := ui.Text("").Style(style.SingleLine(true))
-				a.cellDoubleClick(txt, r, -1-insIdx, col-1, &handledDouble)
+				ui.Text("").Style(style.SingleLine(true))
 				return
 			}
-			txt := ui.Text(cellTextDisplay(v)).Style(style.SingleLine(true), style.TextColor(style.Palette.Success))
-			a.cellDoubleClick(txt, r, -1-insIdx, col-1, &handledDouble)
+			ui.Text(cellTextDisplay(v)).Style(style.SingleLine(true), style.TextColor(style.Palette.Success))
 			return
 		}
-		ri := displayRows[row]
+		ri := displayRows[pos]
 		if col == 0 {
 			label := strconv.Itoa(ri + 1)
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -1003,7 +984,7 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 			return
 		}
 		if _, dirty := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; dirty {
-			if a.grid.cellSelected(row, col, cols[col].ID) && a.grid.emphasized() {
+			if a.grid.cellSelected(pos, col, cols[col].ID) && a.grid.emphasized() {
 				// TODO(mygo 1.0): .Bold is an attribute now: put style.FontWeight(style.Bold) in the element's Style, given a signal or a function of the state
 				// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
 				txt.Style(style.TextColor(accentText)).Style(style.FontWeight(style.Bold))
@@ -1013,21 +994,10 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 				txt.Style(style.TextColor(accent)).Style(style.FontWeight(style.Bold))
 			}
 		}
-		if legacyRowDoubleClicked(txt) {
-			handledDouble = true
-			action := a.mouseActionFor(a.resultClickMods)
-			a.pointerDouble = false
-			switch action {
-			case mouseCellEdit:
-				a.beginEditAt(r, ri, col-1)
-			case mouseCellPreview:
-				a.openCellViewer(r, ri, col-1)
-			}
-		}
 	})
 	tbl.CellsStyle(a.grid.state.CellsStyle).
 		SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout).
-		OnActivate(func(row int) {
+		OnActivate(func(row gridRow) {
 			col := -1
 			if id := a.grid.cells.Peek().Cursor; id != "" && id != "#" {
 				for j, name := range r.Columns {
@@ -1052,10 +1022,10 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 				col = 0
 			}
 			if a.mouseActionFor(a.resultClickMods) == mouseCellPreview {
-				a.openCellViewer(r, row, col)
+				a.openCellViewer(r, row.Pos, col)
 				return
 			}
-			a.beginEditAt(r, row, col)
+			a.beginEditAt(r, row.Pos, col)
 		})
 	if a.grid.state.HeaderMenu != nil {
 		header := a.grid.state.HeaderMenu
@@ -1063,7 +1033,7 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 	}
 	if a.grid.state.CellMenu != nil {
 		menu := a.grid.state.CellMenu
-		tbl.CellMenu(func(m *ui.Menu, row, col int) { menu(m, row, col) })
+		tbl.CellMenu(func(m *ui.Menu, row gridRow, col int) { menu(m, row.Pos, col) })
 	}
 	tbl.Element.TrackScroll(a.grid.hscroll)
 	if savedX > 0 {
@@ -1083,30 +1053,133 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 	})
 	ui.Effect(func() { a.grid.state.Cells = a.grid.cells.Get() })
 	a.withResultFont(tbl.Element).Style(style.Grow(1)).IgnoreInput(locked)
-	// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
-	if legacySubmitted(tbl) && !handledDouble {
-		row := a.displayToResult(r, a.grid.row)
-		col := a.cursorDataCol(r)
-		// 双击落在行号列/空白处时，单元格的 RowDoubleClicked 不会置 handledDouble；
-		// 这里必须按同一套鼠标手势处理，否则会回落到旧的硬编码行为。
-		if a.pointerDouble {
-			action := a.mouseActionFor(a.resultClickMods)
-			a.pointerDouble = false
-			switch action {
-			case mouseCellEdit:
-				a.beginEditAt(r, row, col)
-			case mouseCellPreview:
-				a.openCellViewer(r, row, col)
+
+}
+
+// buildResultTable 构造控制台的持久结果表格（只建一次，之后只换 items）。
+func (a *root) buildResultTable() {
+	c := ui.Current()
+	d := &a.grid.data
+	r := d.result
+	if r == nil {
+		return
+	}
+	editSet := a.editSet()
+	kind := a.gridKind()
+	tbl := ui.Table(a.grid.items, func(row gridRow) int { return row.Pos }, d.cols, func(row gridRow, col int) {
+		displayRows := d.rows
+		if row.Pos >= len(displayRows) {
+			insIdx := row.Pos - len(displayRows)
+			if insIdx >= len(editSet.Inserts) {
+				return
 			}
+			if col == 0 {
+				ui.Text("+").Style(style.TextColor(style.Palette.Success))
+				return
+			}
+			if a.edit.InlineOn && a.edit.InlineRow == -1-insIdx && a.edit.InlineCol == col-1 {
+				a.inlineCellEditor()
+				return
+			}
+			v, ok := editSet.Inserts[insIdx][col-1]
+			if !ok {
+				ui.Text("").Style(style.SingleLine(true))
+				return
+			}
+			ui.Text(cellTextDisplay(v)).Style(style.SingleLine(true), style.TextColor(style.Palette.Success))
 			return
 		}
-		// Enter：保持原有键盘习惯（Ctrl+Enter 编辑，Enter 预览）。
-		if c.Modifiers()&ui.Ctrl != 0 {
-			a.beginEditAt(r, row, col)
-		} else {
-			a.openCellViewer(r, row, col)
+		ri := displayRows[row.Pos]
+		if col == 0 {
+			label := strconv.Itoa(ri + 1)
+			if editSet.Deletes[ri] {
+				ui.Text("−" + label).Style(style.TextColor(style.Palette.Danger))
+				return
+			}
+			ui.Text(label).Style(style.TextColor(style.Palette.TextMuted))
+			return
 		}
-	}
+		if col-1 >= len(d.result.Rows[ri]) {
+			return
+		}
+		if a.edit.InlineOn && a.edit.InlineRow == ri && a.edit.InlineCol == col-1 {
+			a.inlineCellEditor()
+			return
+		}
+		v := d.result.Rows[ri][col-1]
+		if pending, ok := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; ok {
+			v = pending
+		}
+		txt := a.withResultFont(ui.Text(cellTextFor(kind, d.result, col-1, v)).Style(style.SingleLine(true)))
+		if editSet.Deletes[ri] {
+			txt.Style(style.TextColor(style.Palette.TextMuted))
+			return
+		}
+		if _, dirty := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; dirty {
+			if a.grid.cellSelected(row.Pos, col, d.cols[col].ID) && a.grid.emphasized() {
+				txt.Style(style.TextColor(c.Theme().AccentText)).Style(style.FontWeight(style.Bold))
+			} else {
+				txt.Style(style.TextColor(c.Theme().Accent)).Style(style.FontWeight(style.Bold))
+			}
+		}
+	})
+	tbl.CellsStyle(a.grid.state.CellsStyle).
+		SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout).
+		OnActivate(func(row gridRow) {
+			col := -1
+			if id := a.grid.cells.Peek().Cursor; id != "" && id != "#" {
+				for j, name := range d.result.Columns {
+					if name == id {
+						col = j
+						break
+					}
+				}
+			}
+			if col < 0 {
+				col = a.cursorDataCol(d.result)
+			}
+			if col < 0 || a.grid.plan == nil || col >= len(a.grid.plan.Editable) || !a.grid.plan.Editable[col] {
+				for j, ok := range a.grid.plan.Editable {
+					if ok {
+						col = j
+						break
+					}
+				}
+			}
+			if col < 0 {
+				col = 0
+			}
+			if a.mouseActionFor(a.resultClickMods) == mouseCellPreview {
+				a.openCellViewer(d.result, row.Pos, col)
+				return
+			}
+			a.beginEditAt(d.result, row.Pos, col)
+		})
+	tbl.HeaderMenu(func(m *ui.Menu, col int) {
+		if header := a.grid.state.HeaderMenu; header != nil {
+			header(m, col)
+		}
+	})
+	tbl.CellMenu(func(m *ui.Menu, row gridRow, col int) {
+		if menu := a.grid.state.CellMenu; menu != nil {
+			menu(m, row.Pos, col)
+		}
+	})
+	tbl.Element.TrackScroll(a.grid.hscroll)
+	a.grid.table = tbl
+	a.grid.state.scrollTo = func(row int, align style.Alignment) { tbl.Rows.ScrollTo(row, align) }
+	ui.Effect(func() {
+		keys := a.grid.chosen.Keys()
+		a.grid.sel.keys = map[int]bool{}
+		for _, k := range keys {
+			a.grid.sel.keys[k] = true
+		}
+		if len(keys) == 1 {
+			a.grid.row = keys[0]
+		}
+	})
+	ui.Effect(func() { a.grid.state.Cells = a.grid.cells.Get() })
+	a.withResultFont(tbl.Element).Style(style.Grow(1)).IgnoreInput(d.locked).Hidden(a.grid.hidden)
 }
 
 // pinButton 显示钉住按钮：当前结果已钉住时图标上强调色，再点一次取消。
