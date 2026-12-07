@@ -24,15 +24,15 @@ type titleWindow interface {
 	Close()
 }
 
-// 窗口控制画成三颗彩色圆点（黄=最小化、绿=最大化/还原、红=关闭），
-// 悬停时圆点中央浮出图标；颜色与图标对比度按 macOS 红绿灯取值，亮暗主题都清楚。
+// 窗口控制画成三颗圆点（黄=最小化、青绿=最大化/还原、红=关闭），悬停时中央浮出
+// 同色系深色图标；颜色取柔和的红绿灯配色，亮暗主题都清楚。
 var (
-	windowDotMinimize = ui.Hex("#febc2e")
-	windowDotMaximize = ui.Hex("#28c840")
-	windowDotClose    = ui.Hex("#ff5f57")
-	windowInkMinimize = ui.Hex("#995700")
-	windowInkMaximize = ui.Hex("#006500")
-	windowInkClose    = ui.Hex("#4d0000")
+	windowDotMinimize = ui.Hex("#e9b836")
+	windowDotMaximize = ui.Hex("#2fa88f")
+	windowDotClose    = ui.Hex("#e45b62")
+	windowInkMinimize = ui.Hex("#6b4c00")
+	windowInkMaximize = ui.Hex("#0b4a3f")
+	windowInkClose    = ui.Hex("#5a1620")
 )
 
 // windowDotSize 是圆点直径；按钮比它大一圈，留出点按的命中区域。
@@ -118,7 +118,7 @@ func windowButtons(c *ui.Context, win titleWindow) {
 const windowHoverDuration = 100 * time.Millisecond
 
 // windowHoverGrow 是悬停时圆点放大的比例。
-const windowHoverGrow float32 = 0.3
+const windowHoverGrow float32 = 0.5
 
 // windowDotKey 把一颗圆点的动画状态绑到窗口与按钮槽位（0 最小化、1 最大化/还原、2 关闭）：
 // 最大化与还原共用槽位，切换时圆点不会被当成新按钮而重新缩放。
