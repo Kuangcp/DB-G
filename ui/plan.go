@@ -87,6 +87,11 @@ func (a *root) runExplain(analyze bool) {
 	a.ai.Plan = planState{
 		open: true, loading: true, analyze: analyze, sql: sql, kind: kind,
 	}
+	// 启动时结果区默认收起；执行计划要像执行语句一样自动展开结果区。
+	if a.resultsIntroHidden || a.resultsHidden {
+		a.resultsIntroHidden = false
+		a.resultsHidden = false
+	}
 	run := func() (*engine.QueryResult, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), planTimeout)
 		defer cancel()
@@ -126,6 +131,21 @@ func countPlanNodes(nodes []plan.PlanNode) int {
 	return n
 }
 
+// planRawValue 把驱动返回的单元格转成可读文本；[]byte 不能走 fmt.Sprint，
+// 否则会复制出 "[50 48 …]" 这样的字节串。
+func planRawValue(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return x
+	case []byte:
+		return string(x)
+	default:
+		return fmt.Sprint(x)
+	}
+}
+
 func planRaw(res *engine.QueryResult) string {
 	if res == nil {
 		return ""
@@ -136,7 +156,7 @@ func planRaw(res *engine.QueryResult) string {
 			if i > 0 {
 				b.WriteByte('\t')
 			}
-			b.WriteString(fmt.Sprint(v))
+			b.WriteString(planRawValue(v))
 		}
 		b.WriteByte('\n')
 	}
@@ -157,6 +177,12 @@ func (a *root) planPane(c *ui.Context) {
 				ui.Badge(c, "ANALYZE")
 			}
 			ui.Spacer(c)
+			if !ps.loading && planHasOutput(ps) {
+				if iconButtonPlain(c, iconCopy, locales.PlanCopy(), t.TextMuted).Clicked() {
+					c.WriteClipboard(planCopyText(ps))
+					a.toastInfo(locales.ViewerCopied())
+				}
+			}
 			if !ps.loading && len(ps.nodes) > 0 {
 				if ui.Button(c, locales.PlanAIDiagnose()).Clicked() {
 					a.diagnosePlan()
@@ -214,40 +240,87 @@ func planMaxCost(nodes []plan.PlanNode) float64 {
 	return max
 }
 
+// planCopyText 返回可复制的计划文本：优先原始 EXPLAIN 输出，解析失败时也仍然可复制。
+func planCopyText(ps *planState) string {
+	if raw := strings.TrimSpace(ps.raw); raw != "" {
+		return raw
+	}
+	return plan.Text(ps.nodes)
+}
+
+func planHasOutput(ps *planState) bool {
+	return strings.TrimSpace(ps.raw) != "" || len(ps.nodes) > 0
+}
+
+// planFont 返回计划树正文的字体：沿用结果区字体设置，未设置时跟随主题。
+func (a *root) planFont(c *ui.Context) (string, float32) {
+	family := strings.TrimSpace(a.settings.FontPrefs.Result.Family)
+	size := float32(a.settings.FontPrefs.Result.Size)
+	if size <= 0 {
+		size = c.Theme().FontSize
+	}
+	return family, size
+}
+
+func planText(c *ui.Context, text, family string, size float32) ui.Element {
+	el := ui.Text(c, text).FontSize(size)
+	if family != "" {
+		el = el.Font(family)
+	}
+	return el
+}
+
 func (a *root) planNode(c *ui.Context, n plan.PlanNode, depth int, maxCost float64) {
 	t := c.Theme()
 	col := t.Text
 	if maxCost > 0 && n.Cost >= maxCost*0.5 {
 		col = t.Danger
 	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(0, float32(depth)*14).Children(func() {
-		ui.Text(c, "•").FontSize(10).TextColor(t.TextMuted)
-		ui.Text(c, n.Op).FontSize(12).Bold().TextColor(col)
-		if n.Relation != "" {
-			ui.Text(c, n.Relation).FontSize(12).TextColor(t.TextMuted)
-		}
-		if n.StartupCost > 0 && n.Cost > 0 {
-			ui.Text(c, fmt.Sprintf("startup %.1f → cost %.1f", n.StartupCost, n.Cost)).FontSize(11).TextColor(t.TextMuted)
-		} else if n.Cost > 0 {
-			ui.Text(c, fmt.Sprintf("cost %.1f", n.Cost)).FontSize(11).TextColor(t.TextMuted)
-		}
-		if n.Rows > 0 {
-			ui.Text(c, fmt.Sprintf("rows %.0f", n.Rows)).FontSize(11).TextColor(t.TextMuted)
-		}
-		if n.Actual > 0 {
-			ui.Text(c, "actual "+n.Actual.String()).FontSize(11).TextColor(t.TextMuted)
-		}
-		if n.ActualRows > 0 {
-			ui.Text(c, fmt.Sprintf("actual rows %.0f", n.ActualRows)).FontSize(11).TextColor(t.TextMuted)
-		}
-		if n.Loops > 1 {
-			ui.Text(c, fmt.Sprintf("loops %.0f", n.Loops)).FontSize(11).TextColor(t.TextMuted)
+	family, size := a.planFont(c)
+	bullet := size - 4
+	if bullet < 8 {
+		bullet = 8
+	}
+	small := size - 1
+	if small < 8 {
+		small = 8
+	}
+	var metrics []string
+	if n.StartupCost > 0 && n.Cost > 0 {
+		metrics = append(metrics, fmt.Sprintf("startup %.1f → cost %.1f", n.StartupCost, n.Cost))
+	} else if n.Cost > 0 {
+		metrics = append(metrics, fmt.Sprintf("cost %.1f", n.Cost))
+	}
+	if n.Rows > 0 {
+		metrics = append(metrics, fmt.Sprintf("rows %.0f", n.Rows))
+	}
+	if n.Actual > 0 {
+		metrics = append(metrics, "actual "+n.Actual.String())
+	}
+	if n.ActualRows > 0 {
+		metrics = append(metrics, fmt.Sprintf("actual rows %.0f", n.ActualRows))
+	}
+	if n.Loops > 1 {
+		metrics = append(metrics, fmt.Sprintf("loops %.0f", n.Loops))
+	}
+	// 每个节点用可换行的行承载 Op/表名/指标，Detail 与 Buffers 单独换行，
+	// 不再把整条计划挤成一行被右侧裁掉。
+	ui.Column(c).FillWidth().Gap(1).PaddingLeft(float32(depth) * 16).Children(func() {
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().FillWidth().Children(func() {
+			planText(c, "•", family, bullet).TextColor(t.TextMuted)
+			planText(c, n.Op, family, size+1).Bold().TextColor(col)
+			if n.Relation != "" {
+				planText(c, n.Relation, family, size).TextColor(t.TextMuted)
+			}
+			for _, m := range metrics {
+				planText(c, m, family, small).TextColor(t.TextMuted)
+			}
+		})
+		if n.Detail != "" && n.Detail != n.Op {
+			planText(c, n.Detail, family, small).TextColor(t.TextMuted).FillWidth()
 		}
 		if n.Buffers != "" {
-			ui.Text(c, n.Buffers).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
-		}
-		if n.Detail != "" && n.Detail != n.Op {
-			ui.Text(c, n.Detail).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+			planText(c, n.Buffers, family, small).TextColor(t.TextMuted).FillWidth()
 		}
 	})
 	for _, child := range n.Children {

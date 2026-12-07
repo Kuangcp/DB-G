@@ -1181,6 +1181,7 @@
   "planAnalyzing": "分析中…",
   "planParseFailed": "计划解析失败",
   "planRaw": "原始计划",
+  "planCopy": "复制 EXPLAIN 结果",
   "planAnalyzeTitle": "执行 EXPLAIN ANALYZE？",
   "planAnalyzeHint": "ANALYZE 会真实执行当前 SELECT，可能较慢；只对 SELECT/WITH 开放。",
   "planRunAnalyze": "执行 ANALYZE",

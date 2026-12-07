@@ -358,6 +358,8 @@
 
 - 顶栏「执行计划」按当前语句/选区跑 `EXPLAIN`，结果区展示统一计划树；节点按代价着色，
   显示估算 rows、actual time/rows/loops，PostgreSQL 额外显示 BUFFERS。
+- 节点正文跟随「结果区」字体设置；Op/表名/指标自动换行，Detail 与 BUFFERS 单独成行，长计划不再被右侧裁掉。
+  标题栏的复制按钮可复制原始 EXPLAIN 输出（解析失败时也能复制）。
 - 支持 SQLite `EXPLAIN QUERY PLAN`、PostgreSQL 族 JSON、MySQL JSON/TREE、MariaDB JSON、
   TiDB 行式树与 ClickHouse JSON；解析失败回退原始结果。
 - ANALYZE 每次确认且只允许 SELECT/WITH；PostgreSQL 族 / MySQL / MariaDB / TiDB 显示「ANALYZE 重跑」

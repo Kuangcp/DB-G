@@ -1340,6 +1340,7 @@
   "planAnalyzing": "Analyzing…",
   "planParseFailed": "Could not parse the plan",
   "planRaw": "Raw Plan",
+  "planCopy": "Copy EXPLAIN result",
   "planAnalyzeTitle": "Run EXPLAIN ANALYZE?",
   "planAnalyzeHint": "ANALYZE actually runs the current SELECT and may be slow; only SELECT/WITH is allowed.",
   "planRunAnalyze": "Run ANALYZE",

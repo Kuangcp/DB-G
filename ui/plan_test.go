@@ -8,7 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"db-g/ai"
+	"db-g/ai/plan"
 	"db-g/engine"
+	"db-g/locales"
 )
 
 type fakePlanSession struct {
@@ -125,5 +127,73 @@ func TestRunExplainAnalyzeUnsupported(t *testing.T) {
 	tt.Frame()
 	if tt.HasText("ANALYZE 重跑") {
 		t.Fatalf("unsupported driver must hide analyze button: %q", tt.Texts())
+	}
+}
+
+func TestPlanPaneCopiesRawExplain(t *testing.T) {
+	a, _ := planRoot(t)
+	a.runExplain(false)
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt.Frame()
+	if err := tt.Click(locales.PlanCopy()); err != nil {
+		t.Fatalf("copy button: %v", err)
+	}
+	if got := tt.Clipboard(); got != a.ai.Plan.raw {
+		t.Fatalf("clipboard = %q, want raw plan %q", got, a.ai.Plan.raw)
+	}
+}
+
+func TestPlanNodeFontFollowsResultFont(t *testing.T) {
+	a, _ := planRoot(t)
+	a.runExplain(false)
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt.Frame()
+	small, ok := tt.Find("SCAN users")
+	if !ok {
+		t.Fatalf("plan node missing: %q", tt.Texts())
+	}
+	a.settings.FontPrefs.Result.Size = 22
+	tt.Frame()
+	big, ok := tt.Find("SCAN users")
+	if !ok {
+		t.Fatalf("plan node missing after font change: %q", tt.Texts())
+	}
+	if big.H <= small.H || big.W <= small.W {
+		t.Fatalf("result font size not applied to plan: %v -> %v", small, big)
+	}
+}
+
+func TestPlanDetailWraps(t *testing.T) {
+	a, _ := planRoot(t)
+	a.runExplain(false)
+	detail := strings.Repeat("Using index condition; Using where; ", 8)
+	a.ai.Plan.nodes = []plan.PlanNode{{Op: "SCAN users", Detail: detail}}
+	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt.Frame()
+	r, ok := tt.Find(detail)
+	if !ok {
+		t.Fatalf("detail missing: %q", tt.Texts())
+	}
+	if r.H < 25 {
+		t.Fatalf("long detail not wrapped: %v", r)
+	}
+}
+
+func TestPlanRawDecodesByteCells(t *testing.T) {
+	res := &engine.QueryResult{
+		Columns: []string{"id", "detail"},
+		Rows:    [][]any{{[]byte("2"), []byte("SCAN users")}},
+	}
+	if got := planRaw(res); got != "2\tSCAN users" {
+		t.Fatalf("planRaw = %q", got)
+	}
+}
+
+func TestRunExplainRevealsHiddenResults(t *testing.T) {
+	a, _ := planRoot(t)
+	a.resultsHidden, a.resultsIntroHidden = true, true
+	a.runExplain(false)
+	if a.resultsHidden || a.resultsIntroHidden {
+		t.Fatalf("explain should reveal results: hidden=%v intro=%v", a.resultsHidden, a.resultsIntroHidden)
 	}
 }

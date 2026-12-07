@@ -11774,6 +11774,16 @@ func (msgs Messages) PlanRaw() string {
 	return Catalog.Format(msgs.locale, "planRaw", nil)
 }
 
+// PlanCopy says "Copy EXPLAIN result"
+// in the language the app shows.
+func PlanCopy() string { return In(i18n.Locale()).PlanCopy() }
+
+// PlanCopy says "Copy EXPLAIN result"
+// in the language of msgs.
+func (msgs Messages) PlanCopy() string {
+	return Catalog.Format(msgs.locale, "planCopy", nil)
+}
+
 // PlanAnalyzeTitle says "Run EXPLAIN ANALYZE?"
 // in the language the app shows.
 func PlanAnalyzeTitle() string { return In(i18n.Locale()).PlanAnalyzeTitle() }
