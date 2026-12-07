@@ -18,7 +18,7 @@ func openForSelection(t *testing.T) *root {
 	return a
 }
 
-func pollResult(t *testing.T, a *root, tt *ui.Tester) {
+func pollResult(t *testing.T, a *root, tt *legacyTester) {
 	t.Helper()
 	for range 200 {
 		if a.con.Result() != nil || a.con.Err() != "" {
@@ -36,7 +36,7 @@ func TestRunSQLExecutesSelectionOnly(t *testing.T) {
 	cut := strings.Index(text, "SELECT name")
 	a.setSelection(0, len([]rune(text[:cut-1])))
 	a.runSQL()
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	pollResult(t, a, tt)
 	if a.con.Err() != "" {
 		t.Fatalf("exec err: %s", a.con.Err())
@@ -65,7 +65,7 @@ func TestExecuteButtonRunsCurrentStatementWithoutSelection(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT name FROM users")
 	a.setSelection(0, 0)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if a.hasSelection() {
 		t.Fatal("precondition: no selection")
@@ -84,7 +84,7 @@ func TestExecuteButtonRunsCurrentStatementWithoutSelection(t *testing.T) {
 
 func TestResultPaneHintByState(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("请先连接数据源") {
 		t.Fatalf("no-session hint missing: %q", tt.Texts())
@@ -102,7 +102,7 @@ func TestResultPaneHintByState(t *testing.T) {
 func TestCtrlEnterRunsSelection(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1 AS x")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	// 先聚焦编辑器（点击会移动光标），再选区，否则选区会被点击清掉。
 	tt.Click("编辑器")

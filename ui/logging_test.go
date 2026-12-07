@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/ai"
 	"db-g/app"
 	"db-g/locales"
@@ -69,7 +67,7 @@ func TestExecLogsSQLAndDuration(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1 AS x")
 	a.setSelection(0, len([]rune("SELECT 1 AS x")))
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -173,7 +171,7 @@ func TestDebugLogsExecutionDetails(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1 AS x")
 	a.setSelection(0, len([]rune("SELECT 1 AS x")))
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -265,7 +263,7 @@ func TestDebugFrameBuildStats(t *testing.T) {
 	frameStatsWindow = 0
 	t.Cleanup(func() { frameStatsWindow = oldWindow })
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(rootView(a), 800, 600)
+	tt := newRootTester(a, 800, 600)
 	tt.Frame()
 	tt.Frame()
 	logs := readLogs(t, dir)

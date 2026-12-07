@@ -1,12 +1,26 @@
 package ui
 
-// deferUI 把一个动作排到下一帧帧首执行。视图构建中途不能换编辑器 buffer、
-// 不能安全弹窗/切标签，这类意图统一进队列，而不是各自加一个 pending* 字段。
+import "github.com/egoist/mygo/ui"
+
+// deferUI 把一个动作排到当前事件回合之后执行。1.0 里视图只构建一次，
+// 不能再靠下一帧队列；用 c.Post 回投 UI 线程。测试在视图外调用时立即执行。
 func (a *root) deferUI(fn func()) {
 	if fn == nil {
 		return
 	}
-	a.deferred = append(a.deferred, fn)
+	posted := false
+	func() {
+		defer func() {
+			if recover() != nil && !posted {
+				fn()
+			}
+		}()
+		ui.Current().Post(fn)
+		posted = true
+	}()
+	if posted {
+		return
+	}
 }
 
 // drainDeferred 按 FIFO 执行队列；执行期间新增的动作也会在同一轮排空。
@@ -59,6 +73,7 @@ func (a *root) deferCloseConsole(id string) {
 
 // deferSwitchWorkspace 安排下一帧切工作区，并激活该工作区上次的控制台。
 func (a *root) deferSwitchWorkspace(id string) {
+	defer a.bumpTabs()
 	if id == "" {
 		return
 	}

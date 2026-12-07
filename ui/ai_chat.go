@@ -49,7 +49,7 @@ type aiChatState struct {
 	usageCounted  bool
 	started       time.Time
 	md            markdown.Options
-	scroll        ui.ScrollState
+	scroll        *ui.ScrollState
 	store         app.AIConversationStore
 	storeLoaded   bool
 	storePath     string
@@ -57,7 +57,7 @@ type aiChatState struct {
 	showHistory   bool
 	historyQuery  string
 	historyLimit  int
-	historyScroll ui.ScrollState
+	historyScroll *ui.ScrollState
 	inputRef      ui.Element
 }
 

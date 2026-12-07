@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	"db-g/engine"
 )
@@ -55,7 +53,7 @@ func TestObjectStatsModal(t *testing.T) {
 	})
 	a.tree.Expand[connID] = true
 	a.groupOpenPtr(connID+"|"+kindKey(engine.ObjectTable), true)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("users"); err != nil {
 		t.Fatal(err)
@@ -112,7 +110,7 @@ func TestObjectStatsUnsupported(t *testing.T) {
 	})
 	a.tree.Expand[connID] = true
 	a.groupOpenPtr(connID+"|"+kindKey(engine.ObjectTable), true)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("users"); err != nil {
 		t.Fatal(err)
@@ -142,7 +140,7 @@ func TestObjectStatsOnlyForTables(t *testing.T) {
 	}
 	a.tree.Expand[connID] = true
 	*a.groupOpenPtr(connID+"|"+kindKey(engine.ObjectView), false) = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("user_view"); err != nil {
 		t.Fatal(err)

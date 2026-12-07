@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
 	"db-g/app"
@@ -98,7 +97,7 @@ func TestDefaultSchemaForPrefersConfiguredDatabase(t *testing.T) {
 func TestTopBarSchemaPickerSwitchesSchema(t *testing.T) {
 	a, stored, fake := newSchemaTestRoot(t, app.ConnProfile{Name: "多库", Kind: "mysql", Host: "h", Port: 3306})
 	a.tree.ConnSchema[stored.ID] = "db1"
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("db1") {
 		t.Fatalf("当前库未显示: %q", tt.Texts())

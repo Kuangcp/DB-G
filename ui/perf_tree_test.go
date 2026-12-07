@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	"db-g/engine"
 )
@@ -42,7 +40,7 @@ func newPerfTree(t *testing.T, conns, perConn int) *root {
 func TestObjectTreeScrollPerf(t *testing.T) {
 	perfGate(t)
 	a := newPerfTree(t, 10, 5_000)
-	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt := newRootTester(a, 1400, 900)
 	tt.Frame()
 	perfCase(t, "tree", "scroll", 50_000, 20, func() {
 		tt.Scroll(140, 500, 0, 240)
@@ -54,7 +52,7 @@ func TestObjectTreeScrollPerf(t *testing.T) {
 func TestObjectTreeSearchPerf(t *testing.T) {
 	perfGate(t)
 	a := newPerfTree(t, 10, 5_000)
-	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt := newRootTester(a, 1400, 900)
 	tt.Frame()
 	i := 0
 	perfCase(t, "tree", "search-typing", 50_000, 200, func() {

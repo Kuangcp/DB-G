@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 )
 
@@ -20,7 +18,7 @@ func installRoot(t *testing.T) *root {
 func TestSelfInstallIconOnlyWhenNeeded(t *testing.T) {
 	a := installRoot(t)
 	a.install.Need = app.InstallStatus{NeedInstall: false}
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(a, 1200, 700)
 	tt.Frame()
 	if _, ok := tt.Find("安装到应用列表"); ok {
 		t.Fatalf("已安装且同版本不应显示安装图标: %q", tt.Texts())
@@ -47,7 +45,7 @@ func TestSelfInstallConfirmWritesIcon(t *testing.T) {
 		gotIcon = icon
 		return app.InstallStatus{Running: "v1.2.3", Installed: "1.2.3", BinExists: true}, nil
 	}
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(a, 1200, 700)
 	tt.Frame()
 	if err := tt.Click("安装到应用列表"); err != nil {
 		t.Fatal(err)
@@ -84,7 +82,7 @@ func TestSelfInstallUpgradeLabelAndFailure(t *testing.T) {
 		BinPath:     "/home/u/.config/db-g/bin/db-g",
 	}
 	a.install.Install = func([]byte) (app.InstallStatus, error) { return app.InstallStatus{}, errors.New("磁盘已满") }
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(a, 1200, 700)
 	tt.Frame()
 	if err := tt.Click("升级应用（v1.2.4）"); err != nil {
 		t.Fatal(err)
@@ -120,7 +118,7 @@ func TestSelfInstallRepairLabel(t *testing.T) {
 		calls++
 		return app.InstallStatus{Running: "v1.2.3", Installed: "1.2.3", BinExists: true}, nil
 	}
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(a, 1200, 700)
 	tt.Frame()
 	if err := tt.Click("修复应用菜单"); err != nil {
 		t.Fatal(err)

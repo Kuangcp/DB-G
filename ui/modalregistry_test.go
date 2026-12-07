@@ -3,8 +3,6 @@ package ui
 import (
 	"slices"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestModalRegistryDrawsInOrder(t *testing.T) {
@@ -13,7 +11,7 @@ func TestModalRegistryDrawsInOrder(t *testing.T) {
 	reg.add(func() { got = append(got, 1) })
 	reg.add(func() { got = append(got, 2) })
 	reg.add(nil)
-	reg.draw(nil)
+	reg.draw()
 	if want := []int{1, 2}; !slices.Equal(got, want) {
 		t.Fatalf("order = %v, want %v", got, want)
 	}
@@ -24,7 +22,7 @@ func TestViewDrawsRegisteredModals(t *testing.T) {
 	a := newConsoleRoot(t)
 	calls := 0
 	a.modals.add(func() { calls++ })
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	first := calls
 	if first == 0 {

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
 	"db-g/engine"
@@ -66,7 +65,7 @@ func TestObjectTreeLargeSchemaUsesCountsAndPages(t *testing.T) {
 	sess := &pagedFakeSession{total: 60000}
 	a.testSetSession(stored.ID, sess)
 	a.tree.Expand[stored.ID] = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if sess.countCalls != 1 || sess.objectsCall != 0 || sess.pageCalls != 0 {
 		t.Fatalf("connect must load counts only: counts=%d pages=%d full=%d", sess.countCalls, sess.pageCalls, sess.objectsCall)
@@ -145,7 +144,7 @@ func TestSidebarObjectSearch(t *testing.T) {
 	a.groupOpenPtr(main+"|"+kindKey(engine.ObjectTable), true)
 	a.groupOpenPtr(main+"|"+kindKey(engine.ObjectView), true)
 	a.groupOpenPtr(store+"|"+kindKey(engine.ObjectTable), true)
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 
 	a.tree.ObjSearch = "user"
@@ -178,7 +177,7 @@ func TestSidebarObjectSearch(t *testing.T) {
 
 func TestObjectKindColorsDiffer(t *testing.T) {
 	var colors map[engine.ObjectKind]s.Color
-	tt := ui.NewTester(func() {
+	tt := newTester(func() {
 		colors = map[engine.ObjectKind]s.Color{}
 		for _, d := range objectKindDefs {
 			colors[d.kind] = objectKindColor(d.kind)
@@ -262,7 +261,7 @@ func TestObjectTableExpandsDetails(t *testing.T) {
 	a.testSetSession(stored.ID, tableDetailFakeSession{})
 	a.tree.Expand[stored.ID] = true
 	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTable), true)
-	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt := newRootTester(a, 1400, 900)
 	tt.Frame()
 	if !tt.HasText("users") {
 		t.Fatalf("table row missing: %q", tt.Texts())
@@ -316,7 +315,7 @@ func TestObjectViewExpandsColumnsAndTriggers(t *testing.T) {
 		engine.ObjectView: {{Kind: engine.ObjectView, Name: "v_users"}},
 	}
 	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectView), true)
-	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt := newRootTester(a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("展开 v_users"); err != nil {
 		t.Fatal(err)

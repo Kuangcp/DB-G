@@ -5,13 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/engine"
 )
 
 // newPerfResultGrid 构建 rows×cols 的结果网格并预热 5 帧。
-func newPerfResultGrid(t *testing.T, rows, cols int) *ui.Tester {
+func newPerfResultGrid(t *testing.T, rows, cols int) *legacyTester {
 	t.Helper()
 	labels := make([]any, cols)
 	for j := range labels {
@@ -33,7 +31,7 @@ func newPerfResultGrid(t *testing.T, rows, cols int) *ui.Tester {
 
 	a := newRoot("")
 	a.con.SetOutcome(r, "")
-	tt := ui.NewTester(rootView(a), 1600, 900)
+	tt := newRootTester(a, 1600, 900)
 	for range 5 {
 		tt.Frame()
 	}

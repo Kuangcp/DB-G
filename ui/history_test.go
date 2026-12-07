@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 )
 
@@ -14,7 +12,7 @@ func TestExecRecordsHistory(t *testing.T) {
 	a.history = app.OpenHistory(t.TempDir())
 	a.setActiveText("SELECT 1 AS x")
 	a.setSelection(0, len([]rune("SELECT 1 AS x")))
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)

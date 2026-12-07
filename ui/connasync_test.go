@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	"db-g/engine"
 )
@@ -152,7 +150,7 @@ func TestExpandConnDoesNotBlockWhileConnecting(t *testing.T) {
 		t.Fatalf("建连中状态不对: opening=%v connected=%v", a.connOpeningNow(p.ID), a.connected(p.ID))
 	}
 
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("连接中…") {
 		t.Fatalf("侧栏应显示「连接中…」: %q", tt.Texts())
@@ -229,7 +227,7 @@ func TestEnsureConsoleConnAsyncConnectsBeforeRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.deferActivateConsole(rec.ID, "")
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	if a.connected(prof.ID) {
 		t.Fatal("渲染一帧不该偷偷建连")

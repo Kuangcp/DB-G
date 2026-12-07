@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/ai"
 	"db-g/ai/plan"
 	"db-g/engine"
@@ -74,7 +72,7 @@ func TestRunExplainParsesPlan(t *testing.T) {
 	if a.ai.Plan.nodes[0].Op != "SCAN users" {
 		t.Fatalf("nodes: %+v", a.ai.Plan.nodes)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("执行计划") || !tt.HasText("SCAN users") {
 		t.Fatalf("plan pane missing: %q", tt.Texts())
@@ -123,7 +121,7 @@ func TestRunExplainAnalyzeUnsupported(t *testing.T) {
 		t.Fatalf("unsupported analyze: open=%v err=%q", a.ai.Plan.open, a.consoleErr)
 	}
 	a.runExplain(false)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if tt.HasText("ANALYZE 重跑") {
 		t.Fatalf("unsupported driver must hide analyze button: %q", tt.Texts())
@@ -133,7 +131,7 @@ func TestRunExplainAnalyzeUnsupported(t *testing.T) {
 func TestPlanPaneCopiesRawExplain(t *testing.T) {
 	a, _ := planRoot(t)
 	a.runExplain(false)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.PlanCopy()); err != nil {
 		t.Fatalf("copy button: %v", err)
@@ -146,7 +144,7 @@ func TestPlanPaneCopiesRawExplain(t *testing.T) {
 func TestPlanNodeFontFollowsResultFont(t *testing.T) {
 	a, _ := planRoot(t)
 	a.runExplain(false)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	small, ok := tt.Find("SCAN users")
 	if !ok {
@@ -168,7 +166,7 @@ func TestPlanDetailWraps(t *testing.T) {
 	a.runExplain(false)
 	detail := strings.Repeat("Using index condition; Using where; ", 8)
 	a.ai.Plan.nodes = []plan.PlanNode{{Op: "SCAN users", Detail: detail}}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	r, ok := tt.Find(detail)
 	if !ok {

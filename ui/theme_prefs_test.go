@@ -116,7 +116,7 @@ func TestResolveThemeSystemKeepsBaseMetrics(t *testing.T) {
 func TestApplyThemeInFrame(t *testing.T) {
 	a := newTestRoot()
 	a.settings.ThemePrefs = app.ThemePrefs{Mode: "dark"}
-	tt := ui.NewTester(rootView(a), 1000, 700)
+	tt := newRootTester(a, 1000, 700)
 	tt.Frame() // 不 panic 且能出帧
 	if !tt.HasText("编辑器") {
 		t.Fatalf("frame should build: %q", tt.Texts())

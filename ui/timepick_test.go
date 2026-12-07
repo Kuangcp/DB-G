@@ -11,7 +11,7 @@ import (
 )
 
 // timePickFixture 建一张带时间列的表并跑查询，返回测试器与结果。
-func timePickFixture(t *testing.T, ddl, insert, query string) (*root, *ui.Tester, string) {
+func timePickFixture(t *testing.T, ddl, insert, query string) (*root, *legacyTester, string) {
 	t.Helper()
 	a := openForSelection(t)
 	a.history = app.OpenHistory(t.TempDir())
@@ -31,7 +31,7 @@ func timePickFixture(t *testing.T, ddl, insert, query string) (*root, *ui.Tester
 }
 
 // popupBox 返回浮层面板的可见框。
-func popupBox(t *testing.T, tt *ui.Tester) ui.Rect {
+func popupBox(t *testing.T, tt *legacyTester) ui.Rect {
 	t.Helper()
 	for _, n := range tt.AccessAll() {
 		if n.Role == ui.RolePopup {
@@ -72,7 +72,7 @@ func TestInlineEditorPicksDate(t *testing.T) {
 	cx, cy := input.X+input.W/2, input.Y+input.H/2
 	found = false
 	for _, n := range tt.AccessAll() {
-		if n.Role == ui.RoleCell && n.Bounds.Contains(cx, cy) {
+		if n.Role == ui.RoleCell && n.Bounds.Contains(ui.Point{X: cx, Y: cy}) {
 			cell, found = n.Bounds, true
 		}
 	}
@@ -143,7 +143,7 @@ func TestInlineEditorPicksTime(t *testing.T) {
 	// 时间形态没有日历，只有时分与秒。
 	panel := popupBox(t, tt)
 	for _, n := range tt.AccessAll() {
-		if n.Role == ui.RoleTable && panel.Contains(n.Bounds.X, n.Bounds.Y) {
+		if n.Role == ui.RoleTable && panel.Contains(ui.Point{X: n.Bounds.X, Y: n.Bounds.Y}) {
 			t.Fatalf("time-only picker must not show a calendar: %+v", n)
 		}
 	}

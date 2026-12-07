@@ -172,7 +172,7 @@ func TestCopyLongCellKeepsFullText(t *testing.T) {
 		Columns: []string{"raw_result_json"},
 		Rows:    [][]any{{[]byte(long)}},
 	}, "")
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	a.grid.row = 0
 	a.grid.state.Cells = ui.ColumnRange{Cursor: "raw_result_json", Anchor: "raw_result_json"}

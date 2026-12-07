@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/ai"
 )
 
@@ -20,7 +18,7 @@ func TestAILintModalShowsRisksAndIssues(t *testing.T) {
 	}
 	a.ai.LintReport = rep
 	a.ai.LintOpen = true
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	for _, want := range []string{"SQL 自检", "检查的 SQL", "missing_t"} {
 		if !tt.HasText(want) {

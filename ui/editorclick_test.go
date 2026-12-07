@@ -4,14 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	"db-g/engine"
 )
 
 // editorDDLRoot 准备一个连着 sqlite 的控制台，正文可选；返回 root 与 tester。
-func editorDDLRoot(t *testing.T, sql string) (*root, *ui.Tester) {
+func editorDDLRoot(t *testing.T, sql string) (*root, *legacyTester) {
 	t.Helper()
 	a := newConsoleRoot(t)
 	prof := seedConsoleConn(t, a, "本地")
@@ -30,7 +28,7 @@ func editorDDLRoot(t *testing.T, sql string) (*root, *ui.Tester) {
 	if sql != "" {
 		a.setActiveText(sql)
 	}
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	return a, tt
 }
@@ -80,7 +78,7 @@ func TestEditorCtrlClickNonTableDoesNothing(t *testing.T) {
 	}
 	a.hasSelObj = false
 	a.setActiveText(sql)
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 
 	a.code.state.OnDefinition(1) // "select" 中间

@@ -18,7 +18,7 @@ func TestPreviewObjectCreatesConsoleWithoutRunning(t *testing.T) {
 	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (name) VALUES ('alice')"); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	a.previewObject(prof, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	for range 3 {
@@ -62,7 +62,7 @@ func TestPreviewObjectReusesFirstConsole(t *testing.T) {
 		t.Fatal("activate other console")
 	}
 
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	a.previewObject(prof, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	tt.Frame()
@@ -97,7 +97,7 @@ func TestInsertSQLForConnUsesOwnConsole(t *testing.T) {
 	if !a.activateConsole(otherRec.ID) {
 		t.Fatal("activate other console")
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 
 	const sql = `SELECT last_value, is_called FROM "order_id";`
@@ -138,7 +138,7 @@ func TestPreviewObjectAppendsToActiveConsole(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	a.previewObject(prof, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	tt.Frame()
@@ -168,7 +168,7 @@ func TestShowDDLOpensPanel(t *testing.T) {
 	if err := a.openConn(prof); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	a.showDDL(prof, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	tt.Frame()
@@ -188,7 +188,7 @@ func TestDDLReopenScrollsToTop(t *testing.T) {
 		b.WriteString("-- padding line\n")
 	}
 	a.setDDL("sqlite", "wide", b.String())
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	st := a.ddlViewState()
 	st.SetScrollY(300)
@@ -214,7 +214,7 @@ func TestDDLPanelFormatsAndSupportsPartialCopy(t *testing.T) {
 	if !strings.Contains(formatted, "CREATE TABLE") || !strings.Contains(formatted, "PRIMARY KEY") {
 		t.Fatalf("ddl must be formatted (keywords uppercased): %q", formatted)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("DDL：users") {
 		t.Fatalf("panel title missing: %q", tt.Texts())

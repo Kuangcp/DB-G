@@ -2,8 +2,6 @@ package ui
 
 import (
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestSwitchingTabsSwapsEditorContent(t *testing.T) {
@@ -29,7 +27,7 @@ func TestSwitchingTabsSwapsEditorContent(t *testing.T) {
 	if !a.activateConsole(A.ID) {
 		t.Fatal("activate A")
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	tt.Frame()
 	if got := a.activeText(); got != "SELECT 'A'" {
@@ -68,7 +66,7 @@ func TestCloseActiveSwitchesEditorContent(t *testing.T) {
 	if !a.activateConsole(B.ID) {
 		t.Fatal("activate B")
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	tt.Frame()
 	a.closeConsole(B.ID)
@@ -98,7 +96,7 @@ func TestSwitchPreservesUnsavedEdits(t *testing.T) {
 	if !a.activateConsole(A.ID) {
 		t.Fatal("activate A")
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	tt.Frame()
 

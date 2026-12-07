@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	"db-g/engine"
 	"db-g/locales"
@@ -19,7 +17,7 @@ func TestSQLFileMenuForSQLite(t *testing.T) {
 	if err := a.store.Add(app.ConnProfile{Name: "本地", Kind: "sqlite", Path: seedConnFile(t)}); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)
@@ -53,7 +51,7 @@ func TestSQLImportModalForSQLite(t *testing.T) {
 	if err := a.store.Add(app.ConnProfile{Name: "本地", Kind: "sqlite", Path: seedConnFile(t)}); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)

@@ -2,12 +2,10 @@ package ui
 
 import (
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // setAndRun 设置整段正文并全选后执行（多语句时按分号切分）。
-func setAndRun(t *testing.T, a *root, tt *ui.Tester, sql string, want int) {
+func setAndRun(t *testing.T, a *root, tt *legacyTester, sql string, want int) {
 	t.Helper()
 	a.setActiveText(sql)
 	a.setSelection(0, len([]rune(sql)))
@@ -22,7 +20,7 @@ func setAndRun(t *testing.T, a *root, tt *ui.Tester, sql string, want int) {
 // 再次执行时 pinned 结果保留在最左，新结果追加到右侧。
 func TestPinMovesTabToLeftAndSurvivesRerun(t *testing.T) {
 	a := openForSelection(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 
 	setAndRun(t, a, tt, "SELECT 1 AS a; SELECT 2 AS b", 2)
@@ -79,7 +77,7 @@ func TestPinMovesTabToLeftAndSurvivesRerun(t *testing.T) {
 // TestUnpinMovesAfterPinnedBlock 验证取消钉住后该 tab 落到 pin 区块之后的第一个位置。
 func TestUnpinMovesAfterPinnedBlock(t *testing.T) {
 	a := openForSelection(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 
 	setAndRun(t, a, tt, "SELECT 1 AS a; SELECT 2 AS b", 2)
@@ -111,7 +109,7 @@ func TestUnpinMovesAfterPinnedBlock(t *testing.T) {
 // TestPinIgnoresNonQueryResult 验证只有查询结果可钉住（db-k 的限制）。
 func TestPinIgnoresNonQueryResult(t *testing.T) {
 	a := openForSelection(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 
 	setAndRun(t, a, tt, "CREATE TABLE IF NOT EXISTS pin_probe (id INTEGER)", 1)
@@ -142,7 +140,7 @@ func TestPinnedTabsKeptPerConsole(t *testing.T) {
 	if !a.activateConsole(first.ID) {
 		t.Fatal("activate first console")
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 
 	setAndRun(t, a, tt, "SELECT 1 AS a; SELECT 2 AS b", 2)

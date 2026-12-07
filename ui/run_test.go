@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/engine"
 
 	_ "db-g/driver/sqlite"
@@ -65,7 +63,7 @@ func TestRunSQLiteEndToEnd(t *testing.T) {
 		t.Fatalf("openSQLite must install one session, got %d", len(a.session.Sessions))
 	}
 	a.setActiveText("SELECT id, name FROM users ORDER BY id")
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	a.setSelection(0, len([]rune("SELECT id, name FROM users ORDER BY id")))
 	a.runSQL()
@@ -96,7 +94,7 @@ func TestRunErrorEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.setActiveText("SELECT * FROM nope")
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	a.setSelection(0, len([]rune("SELECT * FROM nope")))
 	a.runSQL()
@@ -116,7 +114,7 @@ func TestRunErrorEndToEnd(t *testing.T) {
 	}
 }
 
-func waitRerun(t *testing.T, a *root, tt *ui.Tester) {
+func waitRerun(t *testing.T, a *root, tt *legacyTester) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -132,7 +130,7 @@ func waitRerun(t *testing.T, a *root, tt *ui.Tester) {
 
 func TestRefreshRerunsCurrentQueryOnly(t *testing.T) {
 	a := openForSelection(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 
 	a.setActiveText("SELECT COUNT(*) AS n FROM users")
@@ -182,7 +180,7 @@ func TestRefreshRerunsCurrentQueryOnly(t *testing.T) {
 
 func TestRefreshRerunsActiveStatementOnly(t *testing.T) {
 	a := openForSelection(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	text := "SELECT 1 AS a; SELECT 2 AS b"
 	a.setActiveText(text)

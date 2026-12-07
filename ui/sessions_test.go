@@ -39,7 +39,7 @@ func TestMultipleConnectionsStayOpen(t *testing.T) {
 	if err := a.tree.Err[a1.ID]; err != "" {
 		t.Fatalf("甲不该报 %q", err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if tt.HasText("未连接") {
 		t.Fatalf("树里不该再出现「未连接」: %q", tt.Texts())
@@ -150,7 +150,7 @@ func TestConnDotColors(t *testing.T) {
 func TestClickingConnNameConnects(t *testing.T) {
 	a := newSidebarRoot(t)
 	p := addConn(t, a, "点我来连")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if len(a.session.Sessions) != 0 {
 		t.Fatal("还没点就不该连")
@@ -171,7 +171,7 @@ func TestClickingConnNameConnects(t *testing.T) {
 func TestRefreshDoesNotConnect(t *testing.T) {
 	a := newSidebarRoot(t)
 	addConn(t, a, "别自动连")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("重载对象树（不连接数据源）"); err != nil {
 		t.Fatal(err)

@@ -10,7 +10,7 @@ import (
 	"db-g/locales"
 )
 
-func openSnippetSettings(t *testing.T) (*root, *ui.Tester) {
+func openSnippetSettings(t *testing.T) (*root, *legacyTester) {
 	t.Helper()
 	a := newConsoleRoot(t)
 	a.settings.SnippetsPath = filepath.Join(t.TempDir(), "snippets.json")

@@ -352,7 +352,10 @@ func (a *root) connBar() {
 			ui.Spacer()
 		}
 		ui.Toolbar(func() {
-			ui.MenuButton(a.workspaceName(), a.workspaceMenu)
+			ui.Dynamic(func() {
+				a.tabsVersion.Get()
+				ui.MenuButton(a.workspaceName(), a.workspaceMenu)
+			})
 		}).Style(s.Padding(0), s.NoShrink(true))
 	})
 }

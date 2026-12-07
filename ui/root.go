@@ -19,6 +19,9 @@ import (
 )
 
 type root struct {
+	tabsVersion   *ui.Signal[int] // 标签/工作区模型变化时 bump，驱动标签子树重建
+	layoutVersion *ui.Signal[int] // 标签位置/折叠变化时 bump，驱动外壳重排
+
 	code                  *codeEditor
 	stmtOKColor           style.Color // 执行成功圆点（主题 Success）
 	stmtErrColor          style.Color // 执行失败圆点（主题 Danger）
@@ -30,6 +33,7 @@ type root struct {
 	refreshing            map[*app.Console]*gridState // 正在刷新（而非执行新语句）的运行态 → 对应网格
 	resultClickMods       ui.Modifiers                // 结果表格最近一次指针按下/抬起时的修饰键
 	pointerDouble         bool                        // 最近一次指针事件是否是双击的第二次按下
+	pointerDown           bool                        // 指针是否仍按着（滚动条自动隐藏要避开拖动）
 	editorPercent         float32                     // 编辑器占上下的百分比（结果区在下方）
 	resultsHidden         bool                        // Alt+D 临时隐藏结果区
 	resultsMaximized      bool                        // 结果区临时占满控制台区域（盖住编辑器）
@@ -127,7 +131,10 @@ func newRoot(text string) *root {
 			ServerInfoErr: map[string]string{},
 			ServerInfoSeq: map[string]uint64{},
 		},
+		tabsVersion:   ui.NewSignal(0),
+		layoutVersion: ui.NewSignal(0),
 		tabs: consoleTabsState{
+			TabScroll:  ui.NewScrollState(),
 			Consoles:   map[string]*app.Console{},
 			TempTabs:   map[string]tempTab{},
 			LastVer:    map[string]uint64{},
@@ -325,6 +332,20 @@ func (a *root) flushTabPanelWidth() {
 	a.saveTabPanelWidth()
 }
 
+// bumpTabs marks the tab/workspace model as changed.
+func (a *root) bumpTabs() {
+	if a.tabsVersion != nil {
+		a.tabsVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// bumpLayout marks the tab layout (position, collapsed panel) as changed.
+func (a *root) bumpLayout() {
+	if a.layoutVersion != nil {
+		a.layoutVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
 // consoleMgr 懒初始化控制台管理器；没有连接库（无持久化）时返回 nil。
 func (a *root) consoleMgr() *app.ConsoleManager {
 	if a.session.Mgr == nil && a.store != nil {
@@ -478,6 +499,7 @@ func (a *root) refreshStmtMarks() {
 
 // activateConsole 把编辑器切成该控制台的正文，并安排光标回位。
 func (a *root) activateConsole(id string) bool {
+	defer a.bumpTabs()
 	m := a.consoleMgr()
 	if m == nil {
 		return false
@@ -635,6 +657,7 @@ func (a *root) flushActive() error {
 		m.SetText(a.tabs.ActiveConsole, a.code.Text())
 		return nil
 	}
+	m.SetText(a.tabs.ActiveConsole, a.code.Text())
 	if err := m.Flush(a.tabs.ActiveConsole); err != nil {
 		a.consoleErr = err.Error()
 		app.LogWarn("console", "flush failed", "console", a.tabs.ActiveConsole, "err", err.Error())
@@ -810,8 +833,11 @@ func (a *root) view() {
 
 // drawOverlays 画弹窗层：连接/单元格/设置等模态框与 REPL。
 func (a *root) drawOverlays() {
-	a.modals.draw()
-	a.replModal()
+	ui.Dynamic(func() {
+		a.tabsVersion.Get()
+		a.modals.draw()
+		a.replModal()
+	})
 }
 
 // drawShell 画窗口外壳：侧栏与主区域；隐藏侧栏时主区域独占。
@@ -851,6 +877,13 @@ func (a *root) mainPane() {
 
 // consoleShell 画标题栏、标签行/标签面板与编辑器结果区。
 func (a *root) consoleShell() {
+	ui.Dynamic(func() {
+		a.layoutVersion.Get()
+		a.consoleShellNow()
+	})
+}
+
+func (a *root) consoleShellNow() {
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		// 标题栏（命令面板入口）；标签位置决定后面怎么排。
 		a.topBar()
@@ -889,31 +922,29 @@ func (a *root) tabPanelLayout() {
 		return
 	}
 	a.clampTabPanelWidth()
-	buildSplit := func() { a.tabPanelSplit(panel, content) }
 	if left {
-		buildSplit()
+		a.tabPanelSplit(panel, content, false)
 		return
 	}
-	// 右侧面板：整块在「从右到左」的容器里出生，第一块（面板）落到
-	// 右边；分隔线与拖动方向自然镜像，鼠标左移分隔线也左移。
-	// 必须先给容器 Direction 再建 Split，否则分隔线自身还是从左到右，
-	// 拖动方向会和布局相反。两个 pane 内部再强制回从左到右。
-	box := ui.Column().Direction(ui.RightToLeft).Style(style.Grow(1), style.Width(style.Fill))
-	box.Children(buildSplit)
+	// 右侧面板：从左到右分屏 + Second()，宽度信号量第二个 pane。
+	a.tabPanelSplit(content, panel, true)
 }
 
 // tabPanelSplit 画可拖动的标签面板分隔线，并在松手时记住宽度。
-func (a *root) tabPanelSplit(panel, content func()) {
+func (a *root) tabPanelSplit(first, second func(), secondSize bool) {
 	c := ui.Current()
-	// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep a.settings.ConsolePrefs.TabPanelWidth in a *ui.Signal and pass it
-	split := ui.Split(ptrSignal(&a.settings.ConsolePrefs.TabPanelWidth), panel, content)
-	// TODO(mygo 1.0): .Fill is an attribute now: put style.Width(style.Fill), style.Height(style.Fill) in the element's Style, given a signal or a function of the state
-	split.Style(style.Width(style.Fill), style.Height(style.Fill))
-	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-	if legacyChanged(split) {
-		a.rememberTabPanelWidth(c.Now())
+	width := ptrSignal(&a.settings.ConsolePrefs.TabPanelWidth)
+	split := ui.Split(width, first, second)
+	if secondSize {
+		split.Second()
 	}
-	a.tickTabPanelWidth()
+	split.Style(style.Width(style.Fill), style.Height(style.Fill))
+	ui.Effect(func() {
+		_ = width.Get()
+		a.rememberTabPanelWidth(c.Now())
+		a.tickTabPanelWidthAt(c)
+	})
+	a.tickTabPanelWidthAt(c)
 }
 
 // consoleContent 是数据源栏下面的编辑器/结果区（含状态栏）。
@@ -1007,5 +1038,6 @@ func (a *root) observeInputMods(ev ui.InputEvent) {
 	case ui.InputPointerDown, ui.InputPointerUp:
 		a.resultClickMods = ev.Mods
 		a.pointerDouble = ev.Clicks >= 2
+		a.pointerDown = ev.Kind == ui.InputPointerDown
 	}
 }

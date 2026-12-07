@@ -21,7 +21,7 @@ func TestEditorResultSplitIsProportional(t *testing.T) {
 		Columns: []string{"v"},
 		Rows:    [][]any{{"alice"}},
 	}, "")
-	tt := ui.NewTester(rootView(a), 1200, 900)
+	tt := newRootTester(a, 1200, 900)
 	tt.Frame()
 	big, ok := tt.Find("编辑器")
 	if !ok {
@@ -52,7 +52,7 @@ func TestAltDTogglesResults(t *testing.T) {
 		Columns: []string{"v"},
 		Rows:    [][]any{{"alice"}},
 	}, "")
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("alice") {
 		t.Fatalf("results should show first: %q", tt.Texts())
@@ -76,7 +76,7 @@ func TestAltDTogglesResults(t *testing.T) {
 func TestResultsHiddenOnStartupUntilFirstRun(t *testing.T) {
 	storePath := filepath.Join(t.TempDir(), "connections.json")
 	a := newRootWithStore(storePath)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !a.resultsHidden || !a.resultsIntroHidden {
 		t.Fatalf("startup should hide the results: hidden=%v intro=%v", a.resultsHidden, a.resultsIntroHidden)
@@ -129,7 +129,7 @@ func TestResultDockMaximizeRestoreAndHide(t *testing.T) {
 		Columns: []string{"v"},
 		Rows:    [][]any{{"alice"}},
 	}, "")
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	if _, ok := tt.Find("编辑器"); !ok {
 		t.Fatalf("editor should show first: %q", tt.Texts())
@@ -203,7 +203,7 @@ func TestAltDHidesMaximizedResults(t *testing.T) {
 		Rows:    [][]any{{"alice"}},
 	}, "")
 	a.resultsMaximized = true
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	tt.Key(ui.Alt, ui.KeyD)
 	tt.Frame()
@@ -227,7 +227,7 @@ func TestCtrlQShowsDDL(t *testing.T) {
 	a.selConn = prof
 	a.selObj = engine.DBObject{Kind: engine.ObjectTable, Name: "users"}
 	a.hasSelObj = true
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyQ)
 	tt.Frame()
@@ -259,7 +259,7 @@ func TestCtrlQFromEditorCaret(t *testing.T) {
 	a.setActiveText("select * from users;")
 	a.setSelection(len([]rune("select * from use")), len([]rune("select * from use")))
 
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	if word := editorWordAtCaret(a.code); word != "users" {
 		t.Fatalf("word at caret: %q", word)
@@ -301,7 +301,7 @@ func TestCtrlQFromEditorCaretOnView(t *testing.T) {
 	a.setActiveText("select * from user_view;")
 	a.setSelection(len([]rune("select * from user_vi")), len([]rune("select * from user_vi")))
 
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyQ)
 	tt.Frame()
@@ -354,7 +354,7 @@ func TestCtrlQIgnoresNonTableWord(t *testing.T) {
 	a.setActiveText("select * from users;")
 	a.setSelection(2, 2) // 光标在 select 上
 
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyQ)
 	tt.Frame()
@@ -366,7 +366,7 @@ func TestCtrlQIgnoresNonTableWord(t *testing.T) {
 // 左侧数据源列表通顶；标题栏下面是控制台标签行，再下面是数据源/数据库/执行。
 func TestLayoutSidebarFullHeightConnRow(t *testing.T) {
 	a, _ := topBarTestRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	entry, ok := tt.Find(locales.PaletteOpen())
 	if !ok {
@@ -444,7 +444,7 @@ func TestLayoutSidebarFullHeightConnRow(t *testing.T) {
 // 侧栏顶部的图标能隐藏数据源面板，隐藏后顶栏左上角出现「显示」入口。
 func TestSidebarToggleHidesAndShowsPanel(t *testing.T) {
 	a, _ := topBarTestRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if _, ok := tt.Find(locales.SidebarSearchObjects()); !ok {
 		t.Fatalf("侧栏搜索框应可见: %v", tt.Texts())
@@ -480,7 +480,7 @@ func TestSidebarSearchAlignsWithConsoleTabs(t *testing.T) {
 			if _, err := a.consoleMgr().Create(prof.ID, "查询二"); err != nil {
 				t.Fatal(err)
 			}
-			tt := ui.NewTester(rootView(a), 1400, 800)
+			tt := newRootTester(a, 1400, 800)
 			tt.Frame()
 			search, ok := tt.Find(locales.SidebarSearchObjects())
 			if !ok {
@@ -500,7 +500,7 @@ func TestSidebarSearchAlignsWithConsoleTabs(t *testing.T) {
 // 查找/格式化/AI 补全在第二行右侧，不悬浮在编辑区上；工作区切换器在这行最右边。
 func TestEditorToolsOnConnRow(t *testing.T) {
 	a, _ := topBarTestRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	editor, ok := tt.Find("编辑器")
 	if !ok {

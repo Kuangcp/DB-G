@@ -63,7 +63,7 @@ func TestSnippetCompletionInsertsBody(t *testing.T) {
 	a.settings.Snippets = app.SnippetPrefs{Items: []app.Snippet{
 		{Key: "ccount", Body: "select count(*) from "},
 	}}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	tt.Click("编辑器")
 	tt.Frame()

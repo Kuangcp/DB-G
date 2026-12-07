@@ -9,7 +9,7 @@ import (
 )
 
 // waitStmts 等到「已开始的语句都跑完，且至少 started 条已开始」。
-func waitStmts(t *testing.T, a *root, tt *ui.Tester, started int) {
+func waitStmts(t *testing.T, a *root, tt *legacyTester, started int) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -39,7 +39,7 @@ func TestMultiStatementTabsAndSequentialRun(t *testing.T) {
 	a.setActiveText("SELECT 1 AS a; SELECT 2 AS b")
 	a.setSelection(0, len([]rune("SELECT 1 AS a; SELECT 2 AS b")))
 	var th *ui.Theme
-	tt := ui.NewTester(func() { c := ui.Current(); rootView(a)(); th = c.Theme() }, 1400, 800)
+	tt := newTester(func() { c := ui.Current(); rootView(a)(); th = c.Theme() }, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	waitStmts(t, a, tt, 2)
@@ -77,7 +77,7 @@ func TestMultiStatementStopsOnError(t *testing.T) {
 	a.setActiveText("SELECT * FROM nope; SELECT 2 AS b; SELECT 3 AS c")
 	a.setSelection(0, len([]rune("SELECT * FROM nope; SELECT 2 AS b; SELECT 3 AS c")))
 	var th *ui.Theme
-	tt := ui.NewTester(func() { c := ui.Current(); rootView(a)(); th = c.Theme() }, 1400, 800)
+	tt := newTester(func() { c := ui.Current(); rootView(a)(); th = c.Theme() }, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	waitStmts(t, a, tt, 1) // 第一条失败即停，只需等它结束
@@ -109,7 +109,7 @@ func TestStmtSuccessMarksGutterOnly(t *testing.T) {
 	a.setActiveText("SELECT 1;")
 	a.setSelection(0, len([]rune("SELECT 1;")))
 	var th *ui.Theme
-	tt := ui.NewTester(func() { c := ui.Current(); rootView(a)(); th = c.Theme() }, 1400, 800)
+	tt := newTester(func() { c := ui.Current(); rootView(a)(); th = c.Theme() }, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	waitStmts(t, a, tt, 1)
@@ -135,7 +135,7 @@ func TestSingleStatementKeepsCurrentRuntime(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1 AS a; SELECT 2 AS b")
 	a.setSelection(0, len([]rune("SELECT 1 AS a")))
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -212,7 +212,7 @@ func TestStartStmtUsesSnapshotAfterEdit(t *testing.T) {
 func TestEditingScratchBufferClearsMark(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1;\nSELECT 2;")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("编辑器"); err != nil {
 		t.Fatal(err)
@@ -257,7 +257,7 @@ func TestStmtMarksFollowActiveConsole(t *testing.T) {
 	text := "SELECT 1;\nSELECT 2;\nSELECT 3;"
 	a.setActiveText(text)
 	a.setSelection(0, len([]rune(text)))
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	waitStmts(t, a, tt, 3)

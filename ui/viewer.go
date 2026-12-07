@@ -83,6 +83,7 @@ func viewerTabID(connID, schema string, o engine.DBObject) string {
 
 // openViewerTab 打开（或激活）一个表/视图浏览标签。
 func (a *root) openViewerTab(p app.ConnProfile, o engine.DBObject) {
+	defer a.bumpTabs()
 	if o.Kind != engine.ObjectTable && o.Kind != engine.ObjectView && o.Kind != engine.ObjectMaterializedView {
 		return
 	}
@@ -148,6 +149,7 @@ func (a *root) leaveViewer() {
 
 // closeViewerTab 关闭一个表视图标签；关的是当前标签时回落到控制台。
 func (a *root) closeViewerTab(id string) {
+	defer a.bumpTabs()
 	t := a.viewerByID(id)
 	if t == nil {
 		return
@@ -175,6 +177,7 @@ func (a *root) closeViewerTab(id string) {
 
 // closeViewersOf 关掉某数据源的全部临时标签（删连接/同步刷新时用）。
 func (a *root) closeViewersOf(connID string) {
+	defer a.bumpTabs()
 	for _, id := range append([]string(nil), a.tabs.TempOrder...) {
 		if t := a.viewerByID(id); t != nil && t.connID == connID {
 			a.closeViewerTab(id)

@@ -14,6 +14,13 @@ import (
 // consoleTabs 渲染当前工作区的控制台标签，现在放在顶部标题栏里。
 // 标签行横向滚动：放不下就裁掉，滚轮/横向滚动看前后，不再折叠成 More 菜单。
 func (a *root) consoleTabs() {
+	ui.Dynamic(func() {
+		a.tabsVersion.Get()
+		a.consoleTabsNow()
+	})
+}
+
+func (a *root) consoleTabsNow() {
 	c := ui.Current()
 	m := a.consoleMgr()
 	var open []app.ConsoleRecord
@@ -44,11 +51,6 @@ func (a *root) consoleTabs() {
 	}
 	shown := now.Before(a.tabs.TabScrollUntil)
 	a.tabs.TabScrollShown = shown
-	if shown {
-		// 到点排一帧，把已经过期的滚动条藏回去。
-		// TODO(mygo 1.0): c.After(d, func(){}) asked for a frame later; c.After(d, fn, func(){}) runs fn then (returning a cancel func): change state in fn
-		c.After(a.tabs.TabScrollUntil.Sub(now), func() {})
-	}
 	// 隐藏只靠颜色，不关 ScrollbarAxes：关掉正在拖动的轴会让 mygo 立刻
 	// 终止拖动，表现为「拖着拖着滚动条和拖动一起消失」。坐标轴常开，
 	// 隐藏时画成全透明；颜色必须非零（零值 Color 会被当成「沿用主题」）。
@@ -57,19 +59,59 @@ func (a *root) consoleTabs() {
 		invisible := s.RGBA(255, 255, 255, 0)
 		barStyle.Thumb, barStyle.Hover, barStyle.Active, barStyle.Track = invisible, invisible, invisible, invisible
 	}
-	sc := ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0), s.Padding(tabScrollRoom/2, 0)).TrackScroll(&a.tabs.TabScroll).Label(locales.TabToolbarLabel()).
+	sc := ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0), s.Padding(tabScrollRoom/2, 0)).TrackScroll(a.tabs.TabScroll).Label(locales.TabToolbarLabel()).
 		KeepScrollbars(shown).ScrollbarAxes(true, false).
 		ScrollbarStyle(barStyle)
+	if shown {
+		// 到点把滚动条藏回去：只改保留的元素，不重建标签子树，
+		// 否则正在拖动的滚动条会被中途换掉。
+		c.After(a.tabs.TabScrollUntil.Sub(now), func() {
+			if a.pointerDown || a.tabs.TabScrollHeld {
+				a.tabs.TabScrollUntil = c.Now().Add(tabScrollbarLinger)
+				c.After(tabScrollbarLinger, func() { a.bumpTabs() })
+				return
+			}
+			a.tabs.TabScrollShown = false
+		})
+	}
+
 	// 标签行只横向滚动：把竖向滚轮转成横向滚动，省得必须按 Shift；
 	// 横向滚轮/触控板交给容器自己平滑处理。滚到两端时不吃事件，交还给外层。
 	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
+	sc.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			a.tabs.TabScrollHeld = true
+		case ui.PointerRelease, ui.PointerCancel:
+			a.tabs.TabScrollHeld = false
+		}
+	})
+	sc.OnScroll(func(ev ui.ScrollEvent) bool {
+		if ev.DX != 0 || ev.DY == 0 {
+			return false
+		}
+		x := max(float32(0), a.tabs.TabScroll.X()+ev.DY)
+		if maxX := a.tabs.TabScroll.MaxX(); x > maxX {
+			x = maxX
+		}
+		if x == a.tabs.TabScroll.X() {
+			return false
+		}
+		a.tabs.TabScroll.ScrollTo(x, 0)
+		a.tabs.TabScrollUntil = c.Now().Add(tabScrollbarLinger)
+		a.bumpTabs()
+		return true
+	})
 	sc.Children(func() {
 		first := true
-		for _, rec := range open {
-			btn := a.tab(rec, counts[rec.ConnectionID] > 1, first)
+		total := len(open) + len(a.tabs.TempOrder)
+		for i, rec := range open {
+			a.tab(rec, counts[rec.ConnectionID] > 1, first)
 			if reveal && key == "c:"+rec.ID {
-				// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-				btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				a.tabs.ShownTab = key
+				if total > 1 {
+					a.tabs.TabScroll.ScrollTo(a.tabs.TabScroll.MaxX()*float32(i)/float32(total-1), 0)
+				}
 			}
 			first = false
 		}
@@ -86,20 +128,40 @@ func (a *root) consoleTabs() {
 			case *dbTab:
 				btn := a.dbTabButton(t, first)
 				if reveal && key == "d:"+t.id {
-					// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-					btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
+					c.Post(func() { c.Post(func() { a.revealTabInScroll(btn, sc, key, c) }) })
 				}
 				first = false
 			case *monitorTab:
 				btn := a.monitorTabButton(t, first)
 				if reveal && key == "m:"+t.tempID() {
-					// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-					btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
+					c.Post(func() { c.Post(func() { a.revealTabInScroll(btn, sc, key, c) }) })
 				}
 				first = false
 			}
 		}
 	})
+}
+
+// revealTabInScroll scrolls the tab strip just enough to show btn.
+func (a *root) revealTabInScroll(btn ui.Element, sc ui.Element, key string, c *ui.Context) {
+	if !btn.Valid() || !sc.Valid() {
+		return
+	}
+	a.tabs.ShownTab = key
+	r, view := btn.Bounds(), sc.Bounds()
+	x := a.tabs.TabScroll.X()
+	switch {
+	case r.X < view.X:
+		x -= view.X - r.X
+	case r.X+r.W > view.X+view.W:
+		x += r.X + r.W - (view.X + view.W)
+	}
+	x = max(float32(0), min(x, a.tabs.TabScroll.MaxX()))
+	if x == a.tabs.TabScroll.X() {
+		return
+	}
+	a.tabs.TabScroll.ScrollTo(x, 0)
+	a.tabs.TabScrollUntil = c.Now().Add(tabScrollbarLinger)
 }
 
 // activeTabReveal 返回当前活动标签的键（"c:<id>"/"v:<id>"，空串 = 无活动标签），
@@ -120,9 +182,7 @@ func (a *root) activeTabReveal() (string, bool) {
 	case activeConsole != "":
 		key = "c:" + activeConsole
 	}
-	reveal := key != "" && key != a.tabs.ShownTab
-	a.tabs.ShownTab = key
-	return key, reveal
+	return key, key != "" && key != a.tabs.ShownTab
 }
 
 // viewerTabButton 渲染一个表/视图浏览标签（图标 + 对象名，关闭/刷新走右键菜单）。
@@ -240,10 +300,13 @@ func (a *root) monitorTabButton(t *monitorTab, first bool) ui.Element {
 // 右侧留给当前数据源的新建控制台入口。超出可视区的标签靠横向滚动看，
 // 不再放右箭头提示（它随滚动出现/消失会改变可用宽度，滚到右边时一跳一跳）。
 func (a *root) tabsRow() {
-	ui.Row().Style(s.Align(s.Center), s.Width(s.Fill), s.Padding(0, 8), s.Gap(2)).Children(func() {
-		a.tabSettingsButton()
-		a.consoleTabs()
-		a.tabNewConsoleButton()
+	ui.Dynamic(func() {
+		a.tabsVersion.Get()
+		ui.Row().Style(s.Align(s.Center), s.Width(s.Fill), s.Padding(0, 8), s.Gap(2)).Children(func() {
+			a.tabSettingsButton()
+			a.consoleTabsNow()
+			a.tabNewConsoleButton()
+		})
 	})
 }
 
@@ -286,6 +349,8 @@ func (a *root) setTabPosition(pos string) {
 	a.flushTabPanelWidth()
 	a.tabs.PanelSearch, a.tabs.PanelFilter, a.tabs.ShownTab = false, "", ""
 	a.setConsolePrefs(p)
+	a.bumpLayout()
+	a.bumpTabs()
 	app.LogInfo("console", "tab position", "pos", pos)
 }
 
@@ -300,6 +365,8 @@ func (a *root) setTabPanelCollapsed(on bool) {
 		a.tabs.PanelSearch, a.tabs.PanelFilter = false, ""
 	}
 	a.setConsolePrefs(p)
+	a.bumpLayout()
+	a.bumpTabs()
 }
 
 const (
@@ -326,14 +393,16 @@ func (a *root) saveTabPanelWidth() {
 
 // tickTabPanelWidth 在拖动停下后排一帧，把宽度落盘。
 func (a *root) tickTabPanelWidth() {
-	c := ui.Current()
+	a.tickTabPanelWidthAt(ui.Current())
+}
+
+func (a *root) tickTabPanelWidthAt(c *ui.Context) {
 	if !a.tabs.PanelWidthDirty {
 		return
 	}
 	now := c.Now()
 	if now.Before(a.tabs.PanelWidthSaveAt) {
-		// TODO(mygo 1.0): c.After(d, func(){}) asked for a frame later; c.After(d, fn, func(){}) runs fn then (returning a cancel func): change state in fn
-		c.After(a.tabs.PanelWidthSaveAt.Sub(now), func() {})
+		c.After(a.tabs.PanelWidthSaveAt.Sub(now), func() { a.tickTabPanelWidthAt(c) })
 		return
 	}
 	a.saveTabPanelWidth()
@@ -355,6 +424,13 @@ func (a *root) clampTabPanelWidth() {
 // 下面是可滚动的控制台行列表；折叠后只留数据源类型图标。
 // left 表示面板在内容左侧，边框与折叠箭头方向随之翻转。
 func (a *root) tabsPanel(left bool) {
+	ui.Dynamic(func() {
+		a.tabsVersion.Get()
+		a.tabsPanelNow(left)
+	})
+}
+
+func (a *root) tabsPanelNow(left bool) {
 	c := ui.Current()
 	t := c.Theme()
 	collapsed := a.tabPanelCollapsed()
@@ -678,22 +754,21 @@ func (a *root) tabNewConsoleButton() {
 	}
 	b := iconButtonPlain(iconPlus, locales.TabNewConsole(), s.Transparent)
 	if !ok {
-		b = b.Disabled(true)
-	}
-	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if !legacyClicked(b) || !ok {
+		b.Disabled(true)
 		return
 	}
-	m := a.consoleMgr()
-	if m == nil {
-		return
-	}
-	rec, err := m.Create(cur.ConnectionID, "")
-	if err != nil {
-		a.reportBackgroundError(locales.ConsoleCreateFailed(err.Error()))
-		return
-	}
-	a.deferActivateConsole(rec.ID, "")
+	b.OnClick(func() {
+		m := a.consoleMgr()
+		if m == nil {
+			return
+		}
+		rec, err := m.Create(cur.ConnectionID, "")
+		if err != nil {
+			a.reportBackgroundError(locales.ConsoleCreateFailed(err.Error()))
+			return
+		}
+		a.deferActivateConsole(rec.ID, "")
+	})
 }
 
 // tabScrollRoom 是标签行为横向滚动条留出的高度：上下各一半，滚动条落在
@@ -871,19 +946,17 @@ func attachTabDrag(btn ui.Element, id string) {
 
 // tabDropSpot 根据指针在标签内的位置决定插到前面还是后面：横向标签看 X，
 // 竖向面板看 Y。
-func tabDropSpot(btn ui.Element, drag tabDrag, target app.ConsoleRecord, vertical bool) (dropSpot, bool) {
+func tabDropSpot(btn ui.Element, drag tabDrag, target app.ConsoleRecord, vertical bool, p ui.Point) (dropSpot, bool) {
 	if drag.id == target.ID {
 		return dropNone, false
 	}
-	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
-	x, y, ok := legacyPointerPosition(btn)
-	if !ok {
-		return dropNone, false
-	}
 	b := btn.Bounds()
-	at, size := x, b.W
+	at, size := p.X-b.X, b.W
 	if vertical {
-		at, size = y, b.H
+		at, size = p.Y-b.Y, b.H
+	}
+	if at < 0 || at > size {
+		return dropNone, false
 	}
 	if at < size/2 {
 		return dropBefore, true
@@ -893,7 +966,13 @@ func tabDropSpot(btn ui.Element, drag tabDrag, target app.ConsoleRecord, vertica
 
 // attachTabDrop 把标签接成拖拽目标：在边缘画插入线。
 func (a *root) attachTabDrop(btn ui.Element, target app.ConsoleRecord, vertical bool) {
-	// TODO(mygo 1.0-migration): drop targets move to OnDragOver/OnDrop with the slice.
+	c := ui.Current()
+	_ = c
+	btn.OnDrop(func(drag tabDrag, at ui.Point) {
+		if spot, ok := tabDropSpot(btn, drag, target, vertical, at); ok {
+			a.applyTabDrop(drag, target, spot)
+		}
+	})
 }
 
 func styleTabDrop(btn ui.Element, spot dropSpot, vertical bool, t *ui.Theme) {
@@ -916,6 +995,7 @@ func styleTabDrop(btn ui.Element, spot dropSpot, vertical bool, t *ui.Theme) {
 
 // applyTabDrop 把拖动的控制台移到目标前/后。
 func (a *root) applyTabDrop(drag tabDrag, target app.ConsoleRecord, spot dropSpot) {
+	defer a.bumpTabs()
 	m := a.consoleMgr()
 	if m == nil {
 		return
@@ -1021,6 +1101,7 @@ func (a *root) deferCloseAllConsoles() {
 // closeAllConsoles 先保存再关闭全部控制台；任一外部文件冲突/缺失且本地有改动时
 // 一个都不关，激活并打开它的处理弹窗，等用户手动选择。
 func (a *root) closeAllConsoles() {
+	defer a.bumpTabs()
 	m := a.consoleMgr()
 	if m == nil {
 		return
@@ -1058,6 +1139,7 @@ func (a *root) closeAllConsoles() {
 
 // closeConsole 把控制台移出当前工作区（文件与元数据保留）。
 func (a *root) closeConsole(id string) {
+	defer a.bumpTabs()
 	m := a.consoleMgr()
 	if m == nil {
 		return
@@ -1096,6 +1178,7 @@ func (a *root) afterActiveRemoved() {
 
 // clearEditorConsole 进入「无激活控制台」空态。
 func (a *root) clearEditorConsole() {
+	defer a.bumpTabs()
 	a.saveStmtRuns(a.tabs.ActiveConsole)
 	a.tabs.StmtRuns, a.tabs.ActiveStmt = nil, 0
 	a.tabs.ActiveConsole = ""
@@ -1197,6 +1280,7 @@ func (a *root) tabModal() {
 			ui.TextInput(ptrSignal(&a.modal.Text)).Placeholder(locales.ModalWorkspaceNamePlaceholder()).AutoFocus()
 			a.modalButtons(func() {
 				ws, err := m.CreateWorkspace(a.modal.Text)
+				a.bumpTabs()
 				if err != nil {
 					a.modal.Err = locales.ModalNewWorkspaceFailed(err.Error())
 					return

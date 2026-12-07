@@ -32,10 +32,32 @@ func setupPanelRoot(t *testing.T, names ...string) (*root, *app.ConsoleManager, 
 	return a, m, recs
 }
 
+// panelDivider 找到离 want 最近的 splitter：窗口里还有侧栏分隔线。
+func panelDivider(tt *legacyTester, want float32) (ui.Rect, bool) {
+	var best ui.Rect
+	found := false
+	for _, n := range tt.AccessAll() {
+		if n.Role != ui.RoleSplitter {
+			continue
+		}
+		if !found || absf(n.Bounds.X-want) < absf(best.X-want) {
+			best, found = n.Bounds, true
+		}
+	}
+	return best, found
+}
+
+func absf(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
 // 标签设置菜单能把标签换到左侧，并落盘；顶部标签行消失，换成独立面板。
 func TestTabSettingsMovesTabsToLeftPanel(t *testing.T) {
 	a, _, recs := setupPanelRoot(t, "一", "二")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if _, ok := tt.Find(locales.TabToolbarLabel()); !ok {
 		t.Fatalf("顶部应有标签行: %v", tt.Texts())
@@ -92,7 +114,7 @@ func TestTabPanelOnRightSide(t *testing.T) {
 	prefs := a.settings.ConsolePrefs
 	prefs.TabPosition = app.TabPositionRight
 	a.setConsolePrefs(prefs)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	row, ok := tt.Find("本地 / 一")
 	if !ok {
@@ -122,7 +144,11 @@ func TestTabPanelOnRightSide(t *testing.T) {
 	}
 	// 分隔线跟着鼠标：往左拖，面板变宽、左边界左移。
 	beforeW, beforeX := a.settings.ConsolePrefs.TabPanelWidth, row.X
-	divX, divY := row.X-6, row.Y+60
+	div, ok := panelDivider(tt, row.X)
+	if !ok {
+		t.Fatalf("no divider: %v", tt.Texts())
+	}
+	divX, divY := div.X+div.W/2, div.Y+div.H/2
 	tt.Press(divX, divY)
 	tt.Frame()
 	for k := 1; k <= 4; k++ {
@@ -147,7 +173,7 @@ func TestTabPanelCollapsedShowsIconsOnly(t *testing.T) {
 	prefs.TabPosition = app.TabPositionLeft
 	prefs.TabPanelCollapsed = true
 	a.setConsolePrefs(prefs)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if _, ok := tt.Find(locales.TabPanelSearch()); ok {
 		t.Fatalf("折叠后不该有搜索按钮: %v", tt.Texts())
@@ -182,7 +208,7 @@ func TestTabPanelSearchFiltersRows(t *testing.T) {
 	prefs := a.settings.ConsolePrefs
 	prefs.TabPosition = app.TabPositionLeft
 	a.setConsolePrefs(prefs)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.TabPanelSearch()); err != nil {
 		t.Fatal(err)
@@ -204,7 +230,7 @@ func TestTabPanelDragReordersWorkspace(t *testing.T) {
 	prefs := a.settings.ConsolePrefs
 	prefs.TabPosition = app.TabPositionLeft
 	a.setConsolePrefs(prefs)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	r1, ok1 := tt.Find("一")
 	r3, ok3 := tt.Find("三")
@@ -230,7 +256,7 @@ func TestTabPanelRowLeftAlignedAndResizable(t *testing.T) {
 	prefs := a.settings.ConsolePrefs
 	prefs.TabPosition = app.TabPositionLeft
 	a.setConsolePrefs(prefs)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	row, ok := tt.Find("本地 / 一")
 	if !ok {
@@ -245,8 +271,12 @@ func TestTabPanelRowLeftAlignedAndResizable(t *testing.T) {
 	}
 	// 按住面板与内容之间的分隔线向右拖，面板应变宽。
 	before := a.settings.ConsolePrefs.TabPanelWidth
-	divX := row.X + row.W + 3
-	divY := row.Y + 60
+	div, ok := panelDivider(tt, row.X+row.W)
+	if !ok {
+		t.Fatalf("no divider: %v", tt.Texts())
+	}
+	divX := div.X + div.W/2
+	divY := div.Y + div.H/2
 	tt.Press(divX, divY)
 	tt.Frame()
 	for k := 1; k <= 4; k++ {
@@ -260,6 +290,7 @@ func TestTabPanelRowLeftAlignedAndResizable(t *testing.T) {
 	}
 	// 停手后延迟落盘。
 	tt.Advance(tabPanelWidthSaveDelay + 100*time.Millisecond)
+	tt.Advance(tabPanelWidthSaveDelay + 100*time.Millisecond)
 	prefs, warn := app.LoadConsolePrefs(a.settings.ConsolePrefsPath)
 	if warn != "" || prefs.TabPanelWidth != a.settings.ConsolePrefs.TabPanelWidth {
 		t.Fatalf("分隔线位置应落盘: %v want %v warn=%q", prefs.TabPanelWidth, a.settings.ConsolePrefs.TabPanelWidth, warn)
@@ -267,7 +298,7 @@ func TestTabPanelRowLeftAlignedAndResizable(t *testing.T) {
 }
 
 // dragTabCtrlVertical 按住 Ctrl 把一行拖到另一行的下半部分（插到后面）。
-func dragTabCtrlVertical(tt *ui.Tester, from, to ui.Rect) {
+func dragTabCtrlVertical(tt *legacyTester, from, to ui.Rect) {
 	tt.HoldModifiers(ui.Ctrl)
 	tt.Frame()
 	sx, sy := from.X+from.W/2, from.Y+from.H/2

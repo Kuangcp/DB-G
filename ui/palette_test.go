@@ -27,7 +27,7 @@ func TestPaletteSearchesSQLAndSwitchesConsole(t *testing.T) {
 		t.Fatal("activate")
 	}
 
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.PaletteOpen()); err != nil {
 		t.Fatalf("点击标题栏搜索框: %v", err)
@@ -66,7 +66,7 @@ func TestPaletteSearchesSQLAndSwitchesConsole(t *testing.T) {
 // Ctrl+P 打开命令面板，空查询时列出推荐操作，输入可按操作名过滤。
 func TestPaletteShortcutAndActionSearch(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyP)
 	tt.Frame()

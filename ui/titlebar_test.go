@@ -20,7 +20,7 @@ func TestTopBarRendersActionsWithoutAppName(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.SetAppIconPNG(buf.Bytes())
-	tt := ui.NewTester(func() {
+	tt := newTester(func() {
 		a.applyTheme()
 		a.topBar()
 	}, 800, 80)
@@ -54,7 +54,7 @@ func TestWindowButtonsMaximizeAndRestore(t *testing.T) {
 	a := newTestRoot()
 	for _, max := range []bool{false, true} {
 		w := &fakeTitleWindow{maximized: max}
-		tt := ui.NewTester(func() {
+		tt := newTester(func() {
 			a.applyTheme()
 			windowButtons(w)
 		}, 300, 80)
@@ -73,7 +73,7 @@ func TestWindowButtonsMaximizeAndRestore(t *testing.T) {
 func TestWindowButtonsTrafficLights(t *testing.T) {
 	a := newTestRoot()
 	w := &fakeTitleWindow{}
-	tt := ui.NewTester(func() {
+	tt := newTester(func() {
 		a.applyTheme()
 		windowButtons(w)
 	}, 300, 80)

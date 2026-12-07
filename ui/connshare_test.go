@@ -4,14 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	"db-g/locales"
 )
 
 // chooseConnMore 打开右上角「更多操作」菜单并选中一项。
-func chooseConnMore(t *testing.T, tt *ui.Tester, item string) {
+func chooseConnMore(t *testing.T, tt *legacyTester, item string) {
 	t.Helper()
 	if err := tt.Click(locales.ConnFormMore()); err != nil {
 		t.Fatal(err)

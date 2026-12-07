@@ -11,10 +11,10 @@ import (
 )
 
 // openConnModal 打开新建连接弹窗，返回根状态和 tester。
-func openConnModal(t *testing.T) (*root, *ui.Tester) {
+func openConnModal(t *testing.T) (*root, *legacyTester) {
 	t.Helper()
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -124,7 +124,7 @@ func TestDuplicateConnAddsExactlyOneCopy(t *testing.T) {
 	if err := a.store.Add(src); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func TestConnRowContextMenu(t *testing.T) {
 	if err := a.store.Add(src); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)

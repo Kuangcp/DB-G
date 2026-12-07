@@ -15,9 +15,9 @@ import (
 )
 
 // openSettingsSection 打开设置窗口并切到指定分区。
-func openSettingsSection(t *testing.T, a *root, label string) *ui.Tester {
+func openSettingsSection(t *testing.T, a *root, label string) *legacyTester {
 	t.Helper()
-	tt := ui.NewTester(a.settingsView, 720, 520)
+	tt := newTester(a.settingsView, 720, 520)
 	tt.Frame()
 	if err := tt.Click(label); err != nil {
 		t.Fatalf("切到「%s」分区: %v", label, err)
@@ -38,7 +38,7 @@ func TestSettingsViewShowsPerformanceControls(t *testing.T) {
 
 func TestTopBarDropsDebugControls(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	for _, gone := range []string{"3k", "12k", "100k"} {
 		if tt.HasText(gone) {
@@ -117,7 +117,7 @@ func TestSettingsButtonOpensSingletonWindow(t *testing.T) {
 		created = append(created, f)
 		return f
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
@@ -261,7 +261,7 @@ func TestFontSectionCoversThreeAreas(t *testing.T) {
 	a.settings.FontPrefs.UI = "Noto Sans CJK SC"
 	a.applyFontPrefs()
 	var got string
-	tt = ui.NewTester(func() {
+	tt = newTester(func() {
 		c := ui.Current()
 		a.applyTheme()
 		got = c.Theme().Font
@@ -280,7 +280,7 @@ func TestFontSectionCoversThreeAreas(t *testing.T) {
 // 窗口左下角显示版本号。
 func TestSettingsShowsVersion(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(a.settingsView, 720, 520)
+	tt := newTester(a.settingsView, 720, 520)
 	tt.Frame()
 	if !tt.HasText(app.Version()) {
 		t.Fatalf("缺少版本号 %q: %q", app.Version(), tt.Texts())
@@ -370,7 +370,7 @@ func TestThemeExportImport(t *testing.T) {
 func TestSettingsTitleBarControls(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.settings.Win = &fakeSettingsWin{}
-	tt := ui.NewTester(a.settingsView, 760, 600)
+	tt := newTester(a.settingsView, 760, 600)
 	tt.Frame()
 	for _, label := range []string{"设置", "最小化", "最大化", "关闭窗口"} {
 		if _, ok := tt.Find(label); !ok {
@@ -380,7 +380,7 @@ func TestSettingsTitleBarControls(t *testing.T) {
 }
 
 // clickNumberPlus 点指定数字输入框右侧的 +；同页有多个 Increase 时按输入框位置定位。
-func clickNumberPlus(t *testing.T, tt *ui.Tester, label string) {
+func clickNumberPlus(t *testing.T, tt *legacyTester, label string) {
 	t.Helper()
 	r, ok := tt.Find(label)
 	if !ok {
@@ -391,7 +391,7 @@ func clickNumberPlus(t *testing.T, tt *ui.Tester, label string) {
 }
 
 // clickRestoreAtTitle 点标题行右端的「恢复默认」；同页有两个时按标题的纵向位置定位。
-func clickRestoreAtTitle(t *testing.T, tt *ui.Tester, title string) {
+func clickRestoreAtTitle(t *testing.T, tt *legacyTester, title string) {
 	t.Helper()
 	heading, ok := tt.Find(title)
 	if !ok {
@@ -525,7 +525,7 @@ func TestSettingsNumberFieldsWideEnough(t *testing.T) {
 // 设置窗口左侧导航固定 120px，所有分区标签都在这一列内可见。
 func TestSettingsNavWidth(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(a.settingsView, 720, 520)
+	tt := newTester(a.settingsView, 720, 520)
 	tt.Frame()
 	for _, label := range []string{"外观", "字体", "工作区", "调试"} {
 		r, ok := tt.Find(label)
@@ -610,7 +610,7 @@ func TestTitleBarCopyDiagnostic(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.consoleErr = "dial tcp 127.0.0.1:1: connection refused"
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.HealthCopyDiagnostic()); err != nil {
 		t.Fatal(err)

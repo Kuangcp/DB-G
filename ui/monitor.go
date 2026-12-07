@@ -111,6 +111,7 @@ func (a *root) monitorByID(id string) *monitorTab {
 
 // openMonitorTab 打开或激活一个数据源的监控标签；不支持的数据源直接忽略。
 func (a *root) openMonitorTab(p app.ConnProfile) {
+	defer a.bumpTabs()
 	meta, ok := engine.Meta(p.Kind)
 	if !ok || !meta.Monitor {
 		return
@@ -158,10 +159,12 @@ func (a *root) activeMonitorTab() *monitorTab {
 }
 
 func (a *root) closeMonitorTab(connID string) {
+	defer a.bumpTabs()
 	a.closeMonitorTabID(monitorTabID(connID))
 }
 
 func (a *root) closeMonitorTabID(id string) {
+	defer a.bumpTabs()
 	t := a.monitorByID(id)
 	if t == nil {
 		return
@@ -190,6 +193,7 @@ func (a *root) closeMonitorTabID(id string) {
 
 // closeMonitorsOf 关闭某个数据源的全部监控标签（删连接/改目标/同步刷新时用）。
 func (a *root) closeMonitorsOf(connID string) {
+	defer a.bumpTabs()
 	for _, id := range append([]string(nil), a.tabs.TempOrder...) {
 		if t := a.monitorByID(id); t != nil && t.connID == connID {
 			a.closeMonitorTabID(id)

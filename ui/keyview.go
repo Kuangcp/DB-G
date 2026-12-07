@@ -672,7 +672,7 @@ func (a *root) keyViewTabs(t *dbTab) {
 	size := a.tabFontSize()
 	height := a.tabContentHeight()
 	reveal := t.activeKey != "" && t.shownKey != t.activeKey
-	sc := ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0)).TrackScroll(&t.tabScroll).
+	sc := ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0)).TrackScroll(t.tabScroll).
 		ScrollbarAxes(true, false).
 		ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6})
 	// 竖向滚轮转成横向滚动；横向滚轮/触控板交给容器。

@@ -493,7 +493,7 @@ func (a *root) cellModalGrip() {
 	// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
 	if dx, dy, held := legacyDragged(grip); held {
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		sz := c.Size().Get()
+		sz := ui.Untrack(func() ui.Size { return c.Size().Get() })
 		w, h := sz.Width, sz.Height
 		a.cellView.ModalW = min(max(a.cellView.ModalW+2*dx, cellModalMinW), w-40)
 		a.cellView.ModalH = min(max(a.cellView.ModalH+2*dy, cellModalMinH), h-40)
@@ -558,7 +558,7 @@ func (a *root) cellViewer() {
 	}
 	w, h := a.cellModalSize()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	if sz := c.Size().Get(); sz.Width > 0 && sz.Height > 0 {
+	if sz := ui.Untrack(func() ui.Size { return c.Size().Get() }); sz.Width > 0 && sz.Height > 0 {
 		cw, ch := sz.Width, sz.Height
 		t := c.Theme()
 		w = min(w, cw-t.Space(10))

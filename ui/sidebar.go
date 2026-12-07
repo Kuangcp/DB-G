@@ -841,7 +841,7 @@ func (a *root) connModal() {
 	dialog := legacyDialogBase(&a.connForm.Open, func(backdrop, panel ui.Element) {
 		t := c.Theme()
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		sz := c.Size().Get()
+		sz := ui.Untrack(func() ui.Size { return c.Size().Get() })
 		winW, winH := sz.Width, sz.Height
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.4)))

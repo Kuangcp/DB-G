@@ -30,7 +30,7 @@ type dbTab struct {
 	order     []string           // 子标签的打开顺序
 	activeKey string             // 右侧当前键（"" = 空态）
 	treeWidth float32            // 左侧键树的宽度（Split）
-	tabScroll ui.ScrollState     // 键子标签条的横向滚动
+	tabScroll *ui.ScrollState    // 键子标签条的横向滚动
 	shownKey  string             // 上次已滚进可视区的活动键（避免每帧抢滚动）
 
 	// 新建键表单（内联在 DB 头部下方）。
@@ -48,7 +48,7 @@ type dbTab struct {
 	replInput       string
 	replLines       []replLine
 	replBusy        bool
-	replScroll      ui.ScrollState
+	replScroll      *ui.ScrollState
 	replScrollToEnd bool
 	replHistory     []string
 	replHistPos     int
@@ -155,6 +155,7 @@ func (a *root) activeDBTab() *dbTab {
 }
 
 func (a *root) openDBTab(p app.ConnProfile, db string) {
+	defer a.bumpTabs()
 	id := dbTabID(p.ID, db)
 	if a.tabs.TempTabs == nil {
 		a.tabs.TempTabs = map[string]tempTab{}
@@ -162,6 +163,7 @@ func (a *root) openDBTab(p app.ConnProfile, db string) {
 	t := a.dbByID(id)
 	if t == nil {
 		t = &dbTab{
+			tabScroll: ui.NewScrollState(), replScroll: ui.NewScrollState(),
 			id: id, connID: p.ID, db: db,
 			keys:      map[string]*keyTab{},
 			treeWidth: dbTreeWidthDefault,
@@ -181,6 +183,7 @@ func (a *root) openDBTab(p app.ConnProfile, db string) {
 }
 
 func (a *root) activateDBTab(id string) {
+	defer a.bumpTabs()
 	t := a.dbByID(id)
 	if t == nil {
 		return
@@ -210,6 +213,7 @@ func (a *root) activateDBTab(id string) {
 }
 
 func (a *root) closeDBTab(id string) {
+	defer a.bumpTabs()
 	t := a.dbByID(id)
 	if t == nil {
 		return
@@ -663,7 +667,7 @@ func (a *root) replModal() {
 					t.replScrollToEnd = true
 				})
 			})
-			ui.ScrollView().Style(s.Grow(1)).TrackScroll(&t.replScroll).Children(func() {
+			ui.ScrollView().Style(s.Grow(1)).TrackScroll(t.replScroll).Children(func() {
 				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, ln := range t.replLines {
 					col := s.Palette.Text

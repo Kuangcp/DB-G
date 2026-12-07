@@ -371,6 +371,7 @@ func (a *root) applyEditorBindings() {
 		}
 	}
 	a.code.state.Bindings = out
+	a.code.state.Refresh()
 }
 
 // chordsEqual 比较两组键位。

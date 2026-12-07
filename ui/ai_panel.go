@@ -53,7 +53,7 @@ func (a *root) aiPanel() {
 		if st.scroll.Y() >= st.scroll.MaxY() {
 			st.scroll.ScrollTo(0, math.MaxFloat32)
 		}
-		ui.ScrollView().TrackScroll(&st.scroll).Style(s.Grow(1)).Children(func() {
+		ui.ScrollView().TrackScroll(st.scroll).Style(s.Grow(1)).Children(func() {
 			// 右侧留出滚动条宽度（6px 拇指 + 6px 轨道内边距），避免遮住回答文字。
 			ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 12, 0, 0)).Children(func() {
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -252,7 +252,7 @@ func (a *root) aiHistoryList() {
 			st.historyLimit = 20
 			st.historyScroll.ScrollTo(0, 0)
 		}
-		ui.ScrollView().TrackScroll(&st.historyScroll).Style(s.Width(s.Fill), s.Height(180)).Children(func() {
+		ui.ScrollView().TrackScroll(st.historyScroll).Style(s.Width(s.Fill), s.Height(180)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(1), s.Padding(0, 12, 0, 0)).Children(func() {
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(convs) == 0 {

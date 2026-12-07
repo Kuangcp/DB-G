@@ -34,7 +34,7 @@ var perfBudget = map[int]perfLimits{
 const steadyFrameLimit = 3 * time.Millisecond
 
 // newPerfEditor 返回一个已聚焦、光标在文末的编辑器测试床。
-func newPerfEditor(t *testing.T, lines int, completionItems int) (*codeEditor, *ui.Tester) {
+func newPerfEditor(t *testing.T, lines int, completionItems int) (*codeEditor, *legacyTester) {
 	t.Helper()
 	c := newCodeEditor("")
 	c.SetActive("perf", sql.BuildSQL(lines))
@@ -49,7 +49,7 @@ func newPerfEditor(t *testing.T, lines int, completionItems int) (*codeEditor, *
 	}
 	total := len([]rune(c.Text()))
 	c.SetSelection(total, total)
-	tt := ui.NewTester(func() { c.View().AutoFocus() }, 1200, 800)
+	tt := newTester(func() { c.View().AutoFocus() }, 1200, 800)
 	tt.Frame()
 	return c, tt
 }
@@ -100,7 +100,7 @@ func TestEditorFirstFramePerf(t *testing.T) {
 			c.SetActive("perf", doc)
 			total := len([]rune(c.Text()))
 			c.SetSelection(total, total)
-			tt := ui.NewTester(func() { c.View().AutoFocus() }, 1200, 800)
+			tt := newTester(func() { c.View().AutoFocus() }, 1200, 800)
 			return func() { tt.Frame() }
 		})
 		if size == 100_000 {

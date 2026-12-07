@@ -107,14 +107,17 @@ func (a *root) rememberCmdHistoryWidth(now time.Time) {
 }
 
 func (a *root) tickCmdHistoryWidth() {
-	c := ui.Current()
+	a.tickCmdHistoryWidthAt(ui.Current())
+}
+
+func (a *root) tickCmdHistoryWidthAt(c *ui.Context) {
 	if !a.cmdHistoryWidthDirty {
 		return
 	}
 	now := c.Now()
 	if now.Before(a.cmdHistoryWidthSaveAt) {
 		// TODO(mygo 1.0): c.After(d, func(){}) asked for a frame later; c.After(d, fn, func(){}) runs fn then (returning a cancel func): change state in fn
-		c.After(a.cmdHistoryWidthSaveAt.Sub(now), func() {})
+		c.After(a.cmdHistoryWidthSaveAt.Sub(now), func() { a.tickCmdHistoryWidthAt(c) })
 		return
 	}
 	a.saveCommandHistoryPrefs()

@@ -151,7 +151,7 @@ func TestAIInsertSQL(t *testing.T) {
 
 func TestAIPanelAndSettings(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("AI 助手"); err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ func TestAIChatPersistsPerWorkspace(t *testing.T) {
 
 func TestAIPanelWidthSurvivesHideShow(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	a.ai.Chat.open = true
 	tt.Frame()
@@ -261,7 +261,7 @@ func TestAIChatConversationHistorySwitch(t *testing.T) {
 		t.Fatalf("store conversations: %+v", a.ai.Chat.store.Conversations)
 	}
 	a.ai.Chat.showHistory = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("会话历史") || !tt.HasText("first question") || !tt.HasText("second question") {
 		t.Fatalf("history list: %q", tt.Texts())
@@ -336,7 +336,7 @@ func TestAIHistorySearchFiltersTitles(t *testing.T) {
 	a.ai.Chat.open = true
 	a.ai.Chat.showHistory = true
 	a.ai.Chat.historyQuery = "beta"
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("beta query") || tt.HasText("alpha report") {
 		t.Fatalf("search filter: %q", tt.Texts())
@@ -352,12 +352,12 @@ func TestAIHistoryScrollPagination(t *testing.T) {
 	}
 	a.ai.Chat.open = true
 	a.ai.Chat.showHistory = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("继续向下滚动加载更多…") {
 		t.Fatalf("first page should show load-more hint: %q", tt.Texts())
 	}
-	a.ai.Chat.historyScroll.Y = a.ai.Chat.historyScroll.MaxY
+	a.ai.Chat.historyScroll.ScrollTo(0, a.ai.Chat.historyScroll.MaxY())
 	tt.Frame()
 	if a.ai.Chat.historyLimit != 30 {
 		t.Fatalf("scroll to end should load all remaining rows: limit=%d", a.ai.Chat.historyLimit)
@@ -383,7 +383,7 @@ func TestAIChatCtrlEnterSendsFromInput(t *testing.T) {
 	a.ai.Chat.open = true
 	a.loadAIChat()
 	a.ai.Chat.input = "hello"
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("AI 提问"); err != nil {
 		t.Fatal(err)
@@ -403,7 +403,7 @@ func TestAIChatEnterAddsNewline(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.ai.Chat.open = true
 	a.ai.Chat.input = "line one"
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("AI 提问"); err != nil {
 		t.Fatal(err)
@@ -426,7 +426,7 @@ func TestAIChatMessageAlignmentAndCopy(t *testing.T) {
 		{role: "user", text: "hello from me", done: true},
 		{role: "assistant", text: "answer here", done: true},
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	user, okUser := tt.Find("hello from me")
 	aiMsg, okAI := tt.Find("answer here")
@@ -779,7 +779,7 @@ func TestAIPanelContentLeavesRoomForScrollbar(t *testing.T) {
 	a.ai.Chat.open = true
 	para := strings.Repeat("执行计划需要按时间范围过滤并收窄索引宽度，避免滚动条遮挡回答内容。", 3)
 	a.ai.Chat.messages = []aiChatMessage{{role: "assistant", text: para, done: true}}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	panel, ok := tt.Find("AI 面板")
 	if !ok {

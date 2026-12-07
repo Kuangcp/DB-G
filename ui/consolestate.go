@@ -25,15 +25,16 @@ type consoleTabsState struct {
 	TempOrder        []string           // 临时标签的创建顺序
 	ActiveTemp       string             // 非空 = 当前展示的是临时标签
 	ConsoleGrid      *gridState         // 控制台自己的结果网格状态
-	TabScroll        ui.ScrollState     // 标签行的横向滚动位置
+	TabScroll        *ui.ScrollState    // 标签行的横向滚动位置
 	TabScrollUntil   time.Time          // 标签行滚动条显示到什么时候（滚完 2 秒后消失）
-	TabScrollShown   bool               // 本帧标签行滚动条是否可见
-	TabScrollSeen    float32            // 上一帧的滚动位置：变了就续上滚动条显示时间（拖动滑块不走 InputScroll）
-	PanelSearch      bool               // 左右布局的标签面板是否展开搜索框
-	PanelFilter      string             // 标签面板的搜索关键字
-	PanelWidthDirty  bool               // 分隔线拖动后宽度还没落盘
-	PanelWidthSaveAt time.Time          // 落盘延迟截止时间（拖动停下再写）
-	ShownTab         string             // 上次已经滚动到可视区的活动标签键（避免每帧抢滚动）
+	TabScrollShown   bool
+	TabScrollHeld    bool      // 本帧标签行滚动条是否可见
+	TabScrollSeen    float32   // 上一帧的滚动位置：变了就续上滚动条显示时间（拖动滑块不走 InputScroll）
+	PanelSearch      bool      // 左右布局的标签面板是否展开搜索框
+	PanelFilter      string    // 标签面板的搜索关键字
+	PanelWidthDirty  bool      // 分隔线拖动后宽度还没落盘
+	PanelWidthSaveAt time.Time // 落盘延迟截止时间（拖动停下再写）
+	ShownTab         string    // 上次已经滚动到可视区的活动标签键（避免每帧抢滚动）
 
 	LastVer       map[string]uint64
 	LastCaret     [2]int

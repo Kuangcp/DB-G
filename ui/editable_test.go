@@ -11,11 +11,11 @@ import (
 	"db-g/locales"
 )
 
-func runEditQuery(t *testing.T, a *root, sql string) *ui.Tester {
+func runEditQuery(t *testing.T, a *root, sql string) *legacyTester {
 	t.Helper()
 	a.setActiveText(sql)
 	a.setSelection(0, len([]rune(sql)))
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -373,7 +373,7 @@ func TestCellViewerCloseIcon(t *testing.T) {
 		Columns: []string{"v"},
 		Rows:    [][]any{{"hello"}},
 	}, "")
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	a.openCellViewer(a.con.Result(), 0, 0)
 	tt.Frame()
@@ -632,7 +632,7 @@ func TestCommitSuccessStatusShownInResultToolbar(t *testing.T) {
 }
 
 // 双击预览/编辑的手势可配置：互换后普通双击编辑，Ctrl+双击预览。
-func swapCellGestures(t *testing.T) (*root, *ui.Tester, ui.Rect) {
+func swapCellGestures(t *testing.T) (*root, *legacyTester, ui.Rect) {
 	t.Helper()
 	a := openForSelection(t)
 	a.history = app.OpenHistory(t.TempDir())
@@ -768,7 +768,7 @@ func TestInlineEditorFillsCell(t *testing.T) {
 	var cell ui.Rect
 	foundCell := false
 	for _, n := range tt.AccessAll() {
-		if n.Role == ui.RoleCell && n.Bounds.Contains(text.X+1, text.Y+text.H/2) {
+		if n.Role == ui.RoleCell && n.Bounds.Contains(ui.Point{X: text.X + 1, Y: text.Y + text.H/2}) {
 			cell, foundCell = n.Bounds, true
 		}
 	}

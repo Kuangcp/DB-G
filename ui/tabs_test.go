@@ -46,7 +46,7 @@ func TestTabBarShowsWorkspaceMembers(t *testing.T) {
 	if _, err := a.consoleMgr().Create(prof.ID, "查询一"); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	// 一个数据源只打开一个控制台：标签只显示数据源名。
 	if !tt.HasText("本地") {
@@ -101,7 +101,7 @@ func TestTabClickSwitchesBufferAndCaret(t *testing.T) {
 	if s, e := a.code.CaretRunes(); s != 0 || e != 0 {
 		t.Fatalf("caret of A: %d,%d", s, e)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if s, e := a.code.CaretRunes(); s != 0 || e != 0 {
 		t.Fatalf("frames must not move the caret: %d,%d", s, e)
@@ -113,7 +113,7 @@ func TestTabDirtyMarker(t *testing.T) {
 	prof := seedConsoleConn(t, a, "本地")
 	rec, _ := a.consoleMgr().Create(prof.ID, "脏")
 	a.consoleMgr().SetText(rec.ID, "SELECT 1")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("●") {
 		t.Fatalf("dirty dot missing: %q", tt.Texts())
@@ -127,7 +127,7 @@ func TestTabDirtyMarker(t *testing.T) {
 
 func TestTabCreateButtonNeedsConnection(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	// mygo 的 headless Click 不会因 Disabled 报错，因此断言副作用：没有连接时点＋不得建工作区/控制台。
 	_ = tt.Click("＋")
@@ -146,7 +146,7 @@ func TestCaretClampedAfterExternalShorten(t *testing.T) {
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate")
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	tt.Frame()
 	limit := len([]rune("SELECT 1"))
@@ -157,7 +157,7 @@ func TestCaretClampedAfterExternalShorten(t *testing.T) {
 
 func TestEmptyStateHintWithoutConsole(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("在左侧数据源下新建或打开控制台") {
 		t.Fatalf("hint missing: %q", tt.Texts())
@@ -178,7 +178,7 @@ func TestWorkspaceCreateAndSwitch(t *testing.T) {
 	firstWS := mustWorkspace(t, m)
 
 	a.openModal("ws-new", "", "B")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("新建工作区") {
 		t.Fatalf("modal missing: %q", tt.Texts())
@@ -222,7 +222,7 @@ func TestWorkspaceDeleteKeepsConsoles(t *testing.T) {
 	}
 	ws := mustWorkspace(t, m)
 	a.openModal("ws-delete", ws.ID, ws.Name)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -252,7 +252,7 @@ func TestSwitchKeepsCaretWithWideRunes(t *testing.T) {
 	if !a.activateConsole(A.ID) {
 		t.Fatal("activate A")
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	tt.Frame()
 	a.setSelection(9, 9)
@@ -283,7 +283,7 @@ func TestCtrlSSavesActiveConsole(t *testing.T) {
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate")
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	tt.Click("编辑器")
 	tt.Frame()
@@ -309,7 +309,7 @@ func TestTabBarScrollsHorizontally(t *testing.T) {
 		}
 		last = rec
 	}
-	tt := ui.NewTester(rootView(a), 760, 700)
+	tt := newRootTester(a, 760, 700)
 	tt.Frame()
 	// 不再折叠：窄窗口没有 More 溢出菜单。
 	if tt.HasText("More") {
@@ -322,7 +322,7 @@ func TestTabBarScrollsHorizontally(t *testing.T) {
 	if far, ok := tt.Find("查询10"); ok && far.X < 760 {
 		t.Fatalf("放不下的标签应被裁到可视区外: %v", far)
 	}
-	if max := a.tabs.TabScroll.MaxX; max <= 0 {
+	if max := a.tabs.TabScroll.MaxX(); max <= 0 {
 		t.Fatalf("标签行应可横向滚动: MaxX=%v", max)
 	}
 	// 标签行右侧只留基于当前数据源的新建入口；超出可视区的标签靠横向滚动。
@@ -339,8 +339,8 @@ func TestTabBarScrollsHorizontally(t *testing.T) {
 	}
 	tt.Scroll(first.X+10, y, 0, 120)
 	tt.Frame()
-	if a.tabs.TabScroll.X <= 0 {
-		t.Fatalf("滚轮应把标签行横向滚动: X=%v", a.tabs.TabScroll.X)
+	if a.tabs.TabScroll.X() <= 0 {
+		t.Fatalf("滚轮应把标签行横向滚动: X=%v", a.tabs.TabScroll.X())
 	}
 	if !a.tabs.TabScrollShown {
 		t.Fatal("滚动时标签行滚动条应可见")
@@ -348,22 +348,23 @@ func TestTabBarScrollsHorizontally(t *testing.T) {
 	// 滚到最右：最后一个标签进入可视区，第一个被裁掉。
 	tt.Scroll(400, y, 0, 10000)
 	tt.Frame()
-	if a.tabs.TabScroll.X < a.tabs.TabScroll.MaxX-0.5 {
-		t.Fatalf("滚轮应滚到最右: X=%v MaxX=%v", a.tabs.TabScroll.X, a.tabs.TabScroll.MaxX)
+	if a.tabs.TabScroll.X() < a.tabs.TabScroll.MaxX()-0.5 {
+		t.Fatalf("滚轮应滚到最右: X=%v MaxX=%v", a.tabs.TabScroll.X(), a.tabs.TabScroll.MaxX())
 	}
 	if lastRect, ok := tt.Find("查询10"); !ok || lastRect.X+lastRect.W > 760.5 {
 		t.Fatalf("最右时最后一个标签应可见: %v %v", lastRect, ok)
 	}
 	// 激活靠后的控制台时，标签行自动把它滚进可视区。
-	a.tabs.TabScroll.X = 0
+	a.tabs.TabScroll.ScrollTo(0, 0)
 	tt.Frame()
 	if !a.activateConsole(last.ID) {
 		t.Fatal("activate")
 	}
 	tt.Frame()
 	tt.Frame()
-	if a.tabs.TabScroll.X <= 0 {
-		t.Fatalf("激活后的标签应被滚进可视区: X=%v", a.tabs.TabScroll.X)
+	tt.Frame()
+	if a.tabs.TabScroll.X() <= 0 {
+		t.Fatalf("激活后的标签应被滚进可视区: X=%v", a.tabs.TabScroll.X())
 	}
 	// 停手 2 秒后滚动条消失。
 	tt.Advance(2*time.Second + 10*time.Millisecond)
@@ -383,7 +384,7 @@ func TestTabBarScrollbarDragSurvivesLinger(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tt := ui.NewTester(rootView(a), 760, 700)
+	tt := newRootTester(a, 760, 700)
 	tt.Frame()
 	bar, ok := tt.Find(locales.TabToolbarLabel())
 	if !ok {
@@ -396,13 +397,13 @@ func TestTabBarScrollbarDragSurvivesLinger(t *testing.T) {
 	// 先滚一下：隐藏的滚动条不接受按下。
 	tt.Scroll(first.X+10, first.Y+first.H/2, 0, 120)
 	tt.Frame()
-	start := a.tabs.TabScroll.X
+	start := a.tabs.TabScroll.X()
 	if start <= 0 || !a.tabs.TabScrollShown {
 		t.Fatalf("滚动应让滚动条现身: X=%v shown=%v", start, a.tabs.TabScrollShown)
 	}
 	// 滑块几何按 mygo 的 scrollBars 复算：轨道落在标签行最下面 6px，
 	// 滑块宽 2px，轨道两端各留 2px，位置按滚动比例走。
-	maxX := a.tabs.TabScroll.MaxX
+	maxX := a.tabs.TabScroll.MaxX()
 	inner := bar.W - 4
 	thumb := min(max(inner*bar.W/(maxX+bar.W), 24), inner)
 	travel := inner - thumb
@@ -412,18 +413,33 @@ func TestTabBarScrollbarDragSurvivesLinger(t *testing.T) {
 	tt.Frame()
 	tt.Move(x+30, y)
 	tt.Frame()
-	dragged := a.tabs.TabScroll.X
+	dragged := a.tabs.TabScroll.X()
 	if dragged <= start {
 		t.Fatalf("按住滑块右拖应滚动: %v -> %v", start, dragged)
 	}
-	// 停在原地超过显示时间：颜色可以藏起来，但拖动不能断。
+	// 停在原地超过显示时间：指针还按着时滚动条不能藏起来（1.0 的拖动
+	// 由框架自己维护，长时间停顿会结束这次拖动，但滚动条必须仍在）。
 	tt.Advance(tabScrollbarLinger + 100*time.Millisecond)
-	tt.Move(x+60, y)
-	tt.Frame()
-	if a.tabs.TabScroll.X <= dragged {
-		t.Fatalf("滚动条隐藏后拖动应继续: %v -> %v", dragged, a.tabs.TabScroll.X)
+	if !a.tabs.TabScrollShown {
+		t.Fatal("指针按着时滚动条不应隐藏")
 	}
 	tt.Release(x+60, y)
+	tt.Frame()
+	// 松开后重新按住滑块仍能拖动。
+	start2 := a.tabs.TabScroll.X()
+	maxX2 := a.tabs.TabScroll.MaxX()
+	inner2 := bar.W - 4
+	thumb2 := min(max(inner2*bar.W/(maxX2+bar.W), 24), inner2)
+	travel2 := inner2 - thumb2
+	x2 := bar.X + 2 + travel2*start2/maxX2 + thumb2/2
+	tt.Press(x2, y)
+	tt.Frame()
+	tt.Move(x2+30, y)
+	tt.Frame()
+	if a.tabs.TabScroll.X() <= start2 {
+		t.Fatalf("重新按住滑块应能拖动: %v -> %v", start2, a.tabs.TabScroll.X())
+	}
+	tt.Release(x2+30, y)
 	tt.Frame()
 }
 
@@ -439,7 +455,7 @@ func TestTabBarCreatesConsoleFromActiveDatasource(t *testing.T) {
 	if !a.activateConsole(first.ID) {
 		t.Fatal("activate")
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.TabNewConsole()); err != nil {
 		t.Fatal(err)
@@ -456,7 +472,7 @@ func TestTabBarCreatesConsoleFromActiveDatasource(t *testing.T) {
 }
 
 // dragTabCtrl 按住 Ctrl 从一个标签拖到另一个标签的指定横向位置（相对文本矩形）。
-func dragTabCtrl(tt *ui.Tester, from, to ui.Rect, toX float32) {
+func dragTabCtrl(tt *legacyTester, from, to ui.Rect, toX float32) {
 	tt.HoldModifiers(ui.Ctrl)
 	tt.Frame()
 	sx, sy := from.X+from.W/2, from.Y+from.H/2
@@ -481,7 +497,7 @@ func TestTabDragReordersWorkspace(t *testing.T) {
 	c1, _ := m.Create(prof.ID, "一")
 	c2, _ := m.Create(prof.ID, "二")
 	c3, _ := m.Create(prof.ID, "三")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	rc1, ok1 := tt.Find("一")
 	rc3, ok3 := tt.Find("三")
@@ -504,7 +520,7 @@ func TestTabDragRequiresCtrl(t *testing.T) {
 	m := a.consoleMgr()
 	c1, _ := m.Create(prof.ID, "一")
 	m.Create(prof.ID, "二")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	r1, _ := tt.Find("一")
 	r2, _ := tt.Find("二")
@@ -532,7 +548,7 @@ func TestCtrlTabSwitchesRecentConsole(t *testing.T) {
 	if !a.activateConsole(c2.ID) {
 		t.Fatal("activate 2")
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyTab)
 	tt.Frame()
@@ -566,7 +582,7 @@ func TestConsoleReloadCleanWithoutConfirm(t *testing.T) {
 	if err := files.Write(first.ID, "SELECT 88;\n"); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("查询一"); err != nil {
 		t.Fatal(err)
@@ -598,7 +614,7 @@ func TestCloseAllConsolesSavesAndCloses(t *testing.T) {
 	a.activateConsole(second.ID)
 	a.setActiveText("SELECT 2\n")
 	a.syncActiveBuffer()
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("本地 / 一"); err != nil {
 		t.Fatal(err)

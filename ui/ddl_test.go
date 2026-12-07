@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/engine"
 )
 
@@ -36,7 +34,7 @@ func TestDDLRefreshCatalogCache(t *testing.T) {
 	text := "ALTER TABLE t ADD COLUMN b TEXT;"
 	a.setActiveText(text)
 	a.setSelection(0, len([]rune(text)))
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	waitStmts(t, a, tt, 1)

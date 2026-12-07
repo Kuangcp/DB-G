@@ -34,7 +34,7 @@ func TestBatchSelectRowsAndDelete(t *testing.T) {
 	if _, err := a.store.CreateConsole(p1.ID, "old"); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.SidebarBatchSelect()); err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestBatchSelectFolderTriState(t *testing.T) {
 	addSidebarConn(t, a, "inner-a", folder.ID)
 	addSidebarConn(t, a, "inner-b", folder.ID)
 	addSidebarConn(t, a, "root-conn", "")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.SidebarBatchSelect()); err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestBatchSelectSearchAllAndEscape(t *testing.T) {
 	addSidebarConn(t, a, "prod-b", "")
 	addSidebarConn(t, a, "staging", "")
 	a.tree.ObjSearch = "prod"
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.SidebarBatchSelect()); err != nil {
 		t.Fatal(err)
@@ -164,7 +164,7 @@ func TestBatchSelectSearchAllAndEscape(t *testing.T) {
 func TestBatchSelectDeleteKeepsSelectionOnCancel(t *testing.T) {
 	a := newSidebarRoot(t)
 	addSidebarConn(t, a, "prod-a", "")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.SidebarBatchSelect()); err != nil {
 		t.Fatal(err)

@@ -38,7 +38,7 @@ func TestObjectTreeListsTriggersAndOpensDDL(t *testing.T) {
 	a.testSetSession(stored.ID, fake)
 	a.tree.Expand[stored.ID] = true
 	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTrigger), true)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 
 	if !tt.HasText("触发器 (1)") {

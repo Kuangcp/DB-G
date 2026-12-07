@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	"db-g/locales"
 )
@@ -76,7 +74,7 @@ func TestEmptyStoreDoesNotWriteOnStartup(t *testing.T) {
 	dir := t.TempDir()
 	storePath := filepath.Join(dir, "connections.json")
 	a := newRootWithStore(storePath)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if _, err := os.Stat(storePath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("startup must not write config: %v", err)
@@ -132,7 +130,7 @@ func TestRestoreKeepsVisibleFirstLine(t *testing.T) {
 	m.FlushCarets()
 
 	a := newRootWithStore(storePath)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	rect, ok := tt.Find(locales.TopEditor())
 	if !ok {
@@ -158,7 +156,7 @@ func TestRestoreKeepsVisibleFirstLine(t *testing.T) {
 
 	a.FlushAll() // 退出前落盘
 	restarted := newRootWithStore(storePath)
-	tt2 := ui.NewTester(rootView(restarted), 1400, 800)
+	tt2 := newRootTester(restarted, 1400, 800)
 	tt2.Frame()
 	st2 := restarted.code.state
 	if got := st2.CursorPos().Line; got != caretLine {

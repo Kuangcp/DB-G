@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	_ "db-g/driver/clickhouse"
 
@@ -101,7 +99,7 @@ func TestPageNavigationAndCount(t *testing.T) {
 	}
 	a.setActiveText("SELECT id FROM big ORDER BY id")
 	a.setSelection(0, len([]rune("SELECT id FROM big ORDER BY id")))
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -148,7 +146,7 @@ func TestPageNavigationAndCount(t *testing.T) {
 	}
 }
 
-func waitPage(t *testing.T, a *root, tt *ui.Tester, done func() bool) {
+func waitPage(t *testing.T, a *root, tt *legacyTester, done func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -182,7 +180,7 @@ func TestExportCurrentAndFull(t *testing.T) {
 	}
 	a.setActiveText("SELECT id, name FROM users ORDER BY id")
 	a.setSelection(0, len([]rune("SELECT id, name FROM users ORDER BY id")))
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -251,7 +249,7 @@ func TestExportStatusDoubleClickOpensFolder(t *testing.T) {
 		got = path
 		return nil
 	}
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Exported 2 rows → /tmp/out.csv"); err != nil {
 		t.Fatal(err)
@@ -271,7 +269,7 @@ func TestExportOptionsApplyToCurrentSelectionAndFull(t *testing.T) {
 	}
 	a.setActiveText("SELECT id, name FROM users ORDER BY id")
 	a.setSelection(0, len([]rune("SELECT id, name FROM users ORDER BY id")))
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
