@@ -120,8 +120,11 @@ func (a *root) keyspaceFor(connID, schema string) *keyspaceState {
 // keyspaceBody 是键空间主体（固定头 + 可滚动树）；测试与单标签渲染直接调用。
 // DB 页签里头部固定、只让树滚动，所以拆成 keyspaceHeader/keyspaceTree。
 func (a *root) keyspaceBody(p app.ConnProfile, schema string, depth int) {
-	a.keyspaceHeader(p, schema, depth)
-	a.keyspaceTree(p, schema, depth)
+	ui.Dynamic(func() {
+		a.tabsVersion.Get()
+		a.keyspaceHeader(p, schema, depth)
+		a.keyspaceTree(p, schema, depth)
+	})
 }
 
 // keyspaceHeader 渲染 MATCH 过滤、键数/加载状态与错误行；固定在滚动区外。

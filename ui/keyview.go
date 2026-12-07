@@ -128,6 +128,7 @@ func (a *root) activateKeyView(t *dbTab, k *keyTab) {
 	if t == nil || k == nil {
 		return
 	}
+	defer a.bumpTabs()
 	t.activeKey = k.key
 	if a.tabs.ActiveTemp != t.id {
 		a.activateDBTab(t.id)
@@ -150,6 +151,7 @@ func (a *root) closeKeyTab(t *keyTab) {
 	if t == nil || t.closed {
 		return
 	}
+	defer a.bumpTabs()
 	parent := t.parent
 	idx := -1
 	if parent != nil {
@@ -283,6 +285,7 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 		if !a.keyAlive(t) || seq != t.seq {
 			return
 		}
+		defer a.bumpTabs()
 		t.loading = false
 		if err != nil {
 			t.err = app.ErrorText(err)
@@ -455,15 +458,18 @@ func (a *root) keyPane(t *keyTab) {
 						} else {
 							t.ttlText = ""
 						}
+						a.bumpTabs()
 					})
 					// TODO(mygo 1.0): this handler changes t.renameOpen, t.renameText, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					ui.Button(locales.KeyRename()).OnClick(func() {
 						t.renameOpen = !t.renameOpen
 						t.renameText = t.key
+						a.bumpTabs()
 					})
 					// TODO(mygo 1.0): this handler changes t.deleteOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					ui.Button(locales.KeyDelete()).Style(s.TextColor(s.Palette.Danger)).OnClick(func() {
 						t.deleteOpen = true
+						a.bumpTabs()
 					})
 				}
 			})
@@ -492,6 +498,7 @@ func (a *root) keyPane(t *keyTab) {
 				})
 				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.ttlOpen, t.ttlErr = false, ""
+					a.bumpTabs()
 				})
 				if t.ttlErr != "" {
 					ui.Text(t.ttlErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true))
@@ -509,6 +516,7 @@ func (a *root) keyPane(t *keyTab) {
 				})
 				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.renameOpen = false
+					a.bumpTabs()
 				})
 			})
 		}
@@ -618,8 +626,11 @@ func (a *root) keyValueTable(t *keyTab) {
 		}
 		ui.Spacer()
 	})
-	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-	legacyTable(&t.list, cols, len(kv.Rows), func(row, col int) {
+	rows := make([]int, len(kv.Rows))
+	for i := range rows {
+		rows[i] = i
+	}
+	ui.Table(rows, func(i int) int { return i }, cols, func(row, col int) {
 		if row < 0 || row >= len(kv.Rows) {
 			return
 		}

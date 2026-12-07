@@ -282,28 +282,30 @@ func treeArrow(label string, open bool) ui.Element {
 // treeGroupRow 是对象树里的可折叠分组行：箭头 + 图标 + 文案 + 可选尾部控件。
 // 整行可点，箭头也能单独展开/收起。
 func treeGroupRow(label string, open *bool, depth int, icon *ui.SVG, iconColor s.Color, trailing func(), onToggle func()) ui.Element {
+	toggle := func() {
+		*open = !*open
+		if onToggle != nil {
+			onToggle()
+		}
+	}
 	row := treeRowBase(label).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 	row.Children(func() {
 		arrow := locales.FolderExpand(label)
 		if *open {
 			arrow = locales.FolderCollapse(label)
 		}
-		treeArrow(arrow, *open).OnClick(func() {
-			*open = !*open
-			if onToggle != nil {
-				onToggle()
-			}
-		})
+		treeArrow(arrow, *open).OnClick(toggle)
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon != nil {
 			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(iconColor))
 		}
-		ui.Text(label).Style(s.SingleLine(true))
+		ui.Text(label).Style(s.SingleLine(true)).OnClick(toggle)
 		ui.Spacer()
 		if trailing != nil {
 			trailing()
 		}
 	})
+	row.OnClick(toggle)
 	return row
 }
 

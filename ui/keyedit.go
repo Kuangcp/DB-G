@@ -61,6 +61,7 @@ func (a *root) keyEditable(t *keyTab) bool {
 }
 
 func (a *root) keyBeginEdit(t *keyTab) {
+	defer a.bumpTabs()
 	if !a.keyEditable(t) || !keyEditableType(t.value.Type) || t.binary {
 		return
 	}
@@ -188,6 +189,7 @@ func cellInt(row []any, i int) int64 {
 }
 
 func (a *root) keyCancelEdit(t *keyTab) {
+	defer a.bumpTabs()
 	t.edit = nil
 	t.conflict = false
 	t.conflictOp = ""
@@ -322,6 +324,7 @@ func (a *root) keySave(t *keyTab, force bool) {
 			} else {
 				t.err = app.ErrorText(err)
 			}
+			a.bumpTabs()
 			return
 		}
 		t.edit = nil
@@ -331,6 +334,7 @@ func (a *root) keySave(t *keyTab, force bool) {
 }
 
 func (a *root) keyAddRow(t *keyTab) {
+	defer a.bumpTabs()
 	if t.edit == nil {
 		return
 	}
@@ -342,6 +346,7 @@ func (a *root) keyAddRow(t *keyTab) {
 }
 
 func (a *root) keyToggleDelete(t *keyTab, i int) {
+	defer a.bumpTabs()
 	if t.edit == nil || i < 0 || i >= len(t.edit.rows) {
 		return
 	}
@@ -514,6 +519,7 @@ func (a *root) keyRenameApply(t *keyTab, force bool) {
 }
 
 func (a *root) keyStreamBeginAdd(t *keyTab) {
+	defer a.bumpTabs()
 	t.streamOpen = true
 	t.streamID = ""
 	t.streamRows = []keyEditRow{{}}
@@ -742,6 +748,7 @@ func (a *root) keyStreamLoadPending(t *keyTab, group string) {
 			return
 		}
 		t.pending = &pending
+		a.bumpTabs()
 	})
 }
 
@@ -825,6 +832,7 @@ func (a *root) keyStreamGroupsSection(t *keyTab) {
 }
 
 func (a *root) keyListBeginInsert(t *keyTab) {
+	defer a.bumpTabs()
 	t.listInsertOpen = true
 	t.listInsertIndex = ""
 	t.listInsertValue = ""
@@ -983,6 +991,7 @@ func (a *root) keyListTools(t *keyTab) {
 
 // keyListAddPendingInsert 把编辑模式下的插入挂到待提交列表。
 func (a *root) keyListAddPendingInsert(t *keyTab) {
+	defer a.bumpTabs()
 	if t.edit == nil {
 		return
 	}
@@ -1005,6 +1014,7 @@ func (a *root) keyListAddPendingInsert(t *keyTab) {
 }
 
 func (a *root) keyForceConflict(t *keyTab) {
+	defer a.bumpTabs()
 	switch t.conflictOp {
 	case "save":
 		a.keySave(t, true)
