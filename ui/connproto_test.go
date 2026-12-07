@@ -70,11 +70,13 @@ func TestProtocolOnlyForClickHouse(t *testing.T) {
 		t.Fatalf("SQLite 表单不该出现协议选项: %q", tt.Texts())
 	}
 	a.connForm.Kind = "mysql"
+	a.bumpConnForm()
 	tt.Frame()
 	if tt.HasText("协议") {
 		t.Fatalf("MySQL 表单不该出现协议选项: %q", tt.Texts())
 	}
 	a.connForm.Kind = "clickhouse"
+	a.bumpConnForm()
 	tt.Frame()
 	if !tt.HasText("协议") {
 		t.Fatalf("ClickHouse 表单要有协议选项: %q", tt.Texts())

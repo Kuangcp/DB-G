@@ -133,6 +133,7 @@ func (a *root) snippetEditorModal() {
 						a.deleteSnippetEdit()
 					} else {
 						st.ConfirmDelete = true
+						a.bumpSettings()
 					}
 				})
 			}
@@ -140,6 +141,7 @@ func (a *root) snippetEditorModal() {
 			// TODO(mygo 1.0): this handler changes st.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				st.Open = false
+				a.bumpSettings()
 			})
 			ui.PrimaryButton(locales.CommonSave()).OnClick(func() {
 				a.saveSnippetEdit()
@@ -154,6 +156,7 @@ func (a *root) snippetEditorModal() {
 
 // openSnippetEditor 打开新增（idx < 0）或编辑已有片段。
 func (a *root) openSnippetEditor(idx int) {
+	defer a.bumpSettings()
 	st := &a.settings.SnippetEdit
 	items := a.settings.Snippets.Items
 	st.ConfirmDelete = false
@@ -172,6 +175,7 @@ func (a *root) openSnippetEditor(idx int) {
 
 // saveSnippetEdit 校验并保存当前弹窗内容；失败留在弹窗里显示原因。
 func (a *root) saveSnippetEdit() {
+	defer a.bumpSettings()
 	st := &a.settings.SnippetEdit
 	items := a.settings.Snippets.Items
 	sn, err := app.ValidateSnippet(items, st.Key, st.Body, st.Index)
@@ -196,6 +200,7 @@ func (a *root) saveSnippetEdit() {
 
 // deleteSnippetEdit 删除当前编辑的片段（二次确认由弹窗按钮负责）。
 func (a *root) deleteSnippetEdit() {
+	defer a.bumpSettings()
 	st := &a.settings.SnippetEdit
 	items := a.settings.Snippets.Items
 	if st.Index < 0 || st.Index >= len(items) {

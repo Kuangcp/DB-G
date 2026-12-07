@@ -202,6 +202,7 @@ func (a *root) topBar() {
 			// TODO(mygo 1.0): this handler changes a.sidebarHidden, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			iconButtonPlain(iconSidebar, locales.SidebarShow(), s.Palette.TextMuted).OnClick(func() {
 				a.sidebarHidden = false
+				a.bumpLayout()
 			})
 		}
 		ui.Row().Style(s.Grow(1), s.Justify(s.Center)).Children(func() {

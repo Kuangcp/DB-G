@@ -28,15 +28,15 @@ func (a *root) dispatchKeys() {
 		if !a.keyActionEnabled(act.ID) {
 			continue
 		}
-		if act.Active != nil && !act.Active(a) {
-			continue
-		}
 		for _, ch := range a.settings.Chords[act.ID] {
 			ch := ch
 			id := act.ID
 			// TODO(mygo 1.0): the per-frame poll is a registration now; verify
 			// scope and dialog precedence when the shortcut slice lands.
 			ui.Shortcut(ch.Mods, ch.Key, func() {
+				if act := actionByIDOrNil(id); act != nil && act.Active != nil && !act.Active(a) {
+					return
+				}
 				if aiInputFocused && id == "exec" && ch.Key == ui.KeyEnter && ch.Mods&ui.Ctrl != 0 {
 					a.sendAI()
 				} else {
@@ -45,6 +45,15 @@ func (a *root) dispatchKeys() {
 			})
 		}
 	}
+}
+
+func actionByIDOrNil(id string) *keyAction {
+	for i := range keyActions {
+		if keyActions[i].ID == id {
+			return &keyActions[i]
+		}
+	}
+	return nil
 }
 
 // keyActionEnabled 按控制台方言过滤动作。命令式控制台没有 SQL 格式化、

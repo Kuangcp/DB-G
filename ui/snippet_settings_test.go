@@ -64,6 +64,7 @@ func TestSnippetSettingsAddSaves(t *testing.T) {
 func TestSnippetSettingsRejectsDuplicate(t *testing.T) {
 	a, tt := openSnippetSettings(t)
 	a.settings.Snippets = app.SnippetPrefs{Items: []app.Snippet{{Key: "ccount", Body: "select 1"}}}
+	a.bumpSettings()
 	tt.Frame()
 	if err := tt.Click(locales.SnippetsAdd()); err != nil {
 		t.Fatal(err)
@@ -96,6 +97,7 @@ func TestSnippetSettingsEditRow(t *testing.T) {
 		{Key: "ccount", Body: "select count(*) from "},
 		{Key: "sel", Body: "select * from "},
 	}}
+	a.bumpSettings()
 	tt.Frame()
 	if err := tt.Click("ccount"); err != nil {
 		t.Fatal(err)
@@ -129,6 +131,7 @@ func TestSnippetSettingsEditRow(t *testing.T) {
 func TestSnippetSettingsDeleteNeedsConfirm(t *testing.T) {
 	a, tt := openSnippetSettings(t)
 	a.settings.Snippets = app.SnippetPrefs{Items: []app.Snippet{{Key: "ccount", Body: "select 1"}}}
+	a.bumpSettings()
 	tt.Frame()
 	if err := tt.Click("ccount"); err != nil {
 		t.Fatal(err)
@@ -169,6 +172,7 @@ func TestSnippetRowsAlignPreviewColumn(t *testing.T) {
 		{Key: "sel", Body: "select 1"},
 		{Key: "ccount", Body: "select 2"},
 	}}
+	a.bumpSettings()
 	tt.Frame()
 	first, ok := tt.Find("select 1")
 	if !ok {

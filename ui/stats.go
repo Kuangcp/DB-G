@@ -31,6 +31,7 @@ func (a *root) showStats(p app.ConnProfile, o engine.DBObject) {
 	}
 	// 先把弹窗按「加载中」打开：建连/取数的网络等待都在后台，不卡界面。
 	a.modal.StatsOpen, a.modal.StatsLoading = true, true
+	a.bumpTabs()
 	a.modal.StatsTitle, a.modal.StatsKind = o.Name, p.Kind
 	a.modal.Stats, a.modal.StatsErr, a.modal.StatsSQLOpen = nil, "", false
 	a.connectAsync(p, func(err error) {
@@ -78,6 +79,7 @@ func (a *root) loadStats(p app.ConnProfile, o engine.DBObject) {
 // setStats 把统计结果装进弹窗；SQL 默认折叠，但缓冲区先备好，复制不受折叠影响。
 func (a *root) setStats(stats *engine.ObjectStats) {
 	a.modal.Stats, a.modal.StatsErr, a.modal.StatsLoading = stats, "", false
+	a.bumpTabs()
 	view := a.statsSQLView()
 	view.Buffer.SetLanguage(sqlLanguageForKind(a.modal.StatsKind))
 	view.Buffer.Reset(joinStatsSQL(stats))
@@ -86,6 +88,7 @@ func (a *root) setStats(stats *engine.ObjectStats) {
 // setStatsNote 在弹窗里显示一行提示（不支持 / 读取失败）。
 func (a *root) setStatsNote(msg string) {
 	a.modal.Stats, a.modal.StatsErr, a.modal.StatsLoading = nil, msg, false
+	a.bumpTabs()
 }
 
 // statsSQLView 返回统计 SQL 的只读高亮视图（首次用时创建）。
@@ -184,6 +187,7 @@ func (a *root) statsPanel() {
 			// TODO(mygo 1.0): this handler changes a.modal.StatsSQLOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			header.OnClick(func() {
 				a.modal.StatsSQLOpen = !a.modal.StatsSQLOpen
+				a.bumpTabs()
 			})
 			if a.modal.StatsSQLOpen {
 				myeditor.View(a.statsSQLView()).Style(s.Width(s.Fill), s.Height(150))
@@ -193,13 +197,15 @@ func (a *root) statsPanel() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if a.modal.Stats != nil && len(a.modal.Stats.SQL) > 0 &&
-				legacyClicked(ui.Button(locales.HistoryCopySQL()).Tooltip(locales.StatsCopySQLTip())) {
-				c.WriteClipboard(joinStatsSQL(a.modal.Stats))
+			if a.modal.Stats != nil && len(a.modal.Stats.SQL) > 0 {
+				ui.Button(locales.HistoryCopySQL()).Tooltip(locales.StatsCopySQLTip()).OnClick(func() {
+					c.WriteClipboard(joinStatsSQL(a.modal.Stats))
+				})
 			}
 			// TODO(mygo 1.0): this handler changes a.modal.StatsOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.PrimaryButton(locales.CommonClose()).OnClick(func() {
 				a.modal.StatsOpen = false
+				a.bumpTabs()
 			})
 		})
 	}).Style(s.Width(statsPanelWidth), s.Height(statsPanelHeight))

@@ -19,10 +19,15 @@ import (
 )
 
 type root struct {
-	tabsVersion   *ui.Signal[int] // 标签/工作区模型变化时 bump，驱动标签子树重建
-	layoutVersion *ui.Signal[int] // 标签位置/折叠变化时 bump，驱动外壳重排
-	resultVersion *ui.Signal[int] // 结果/网格变化时 bump，驱动结果区重建
-	editorVersion *ui.Signal[int] // 编辑器标记/语法变化时 bump
+	tabsVersion     *ui.Signal[int]    // 标签/工作区模型变化时 bump，驱动标签子树重建
+	layoutVersion   *ui.Signal[int]    // 标签位置/折叠变化时 bump，驱动外壳重排
+	resultVersion   *ui.Signal[int]    // 结果/网格变化时 bump，驱动结果区重建
+	settingsVersion *ui.Signal[int]    // 设置窗口内容变化时 bump
+	settingsScroll  *ui.ScrollState    // 设置窗口右侧滚动位置，重建时保留
+	connOpenSig     *ui.Signal[bool]   // 连接表单弹窗开关
+	connFormVer     *ui.Signal[int]    // 连接表单内容变化
+	connTagSig      *ui.Signal[string] // 标签输入框正文
+	editorVersion   *ui.Signal[int]    // 编辑器标记/语法变化时 bump
 
 	code                  *codeEditor
 	stmtOKColor           style.Color // 执行成功圆点（主题 Success）
@@ -133,10 +138,15 @@ func newRoot(text string) *root {
 			ServerInfoErr: map[string]string{},
 			ServerInfoSeq: map[string]uint64{},
 		},
-		tabsVersion:   ui.NewSignal(0),
-		layoutVersion: ui.NewSignal(0),
-		resultVersion: ui.NewSignal(0),
-		editorVersion: ui.NewSignal(0),
+		tabsVersion:     ui.NewSignal(0),
+		layoutVersion:   ui.NewSignal(0),
+		resultVersion:   ui.NewSignal(0),
+		settingsVersion: ui.NewSignal(0),
+		settingsScroll:  ui.NewScrollState(),
+		connOpenSig:     ui.NewSignal(false),
+		connFormVer:     ui.NewSignal(0),
+		connTagSig:      ui.NewSignal(""),
+		editorVersion:   ui.NewSignal(0),
 		tabs: consoleTabsState{
 			TabScroll:  ui.NewScrollState(),
 			Consoles:   map[string]*app.Console{},
@@ -152,6 +162,7 @@ func newRoot(text string) *root {
 	a.grid = newGridState()
 	a.tabs.ConsoleGrid = a.grid
 	a.ai.Chat.scroll = ui.NewScrollState()
+	a.ai.Chat.historyScroll = ui.NewScrollState()
 	a.cmdHistoryFilterSig = ui.NewSignal("")
 	a.code.SetActive("", text)
 	a.session.Catalog = newCatalogCache()
@@ -356,6 +367,20 @@ func (a *root) afterEditorInput(myeditor.InputEvent) bool {
 }
 
 // bumpResult marks the result/grid model as changed.
+// bumpSettings 让设置窗口按当前字段重建（分区切换、控件改动）。
+// bumpConnForm 重建连接表单内容（类型/协议/字段变化）。
+func (a *root) bumpConnForm() {
+	if a.connFormVer != nil {
+		a.connFormVer.Update(func(n int) int { return n + 1 })
+	}
+}
+
+func (a *root) bumpSettings() {
+	if a.settingsVersion != nil {
+		a.settingsVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
 func (a *root) bumpResult() {
 	a.syncGridTable()
 	if a.resultVersion != nil {
@@ -880,17 +905,20 @@ func (a *root) drawOverlays() {
 
 // drawShell 画窗口外壳：侧栏与主区域；隐藏侧栏时主区域独占。
 func (a *root) drawShell() {
-	ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).ObserveInput(a.observeInputMods).Children(func() {
-		if a.sidebarHidden {
-			a.mainPane()
-			return
-		}
-		// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep a.sidebarWidth in a *ui.Signal and pass it
-		ui.Split(ptrSignal(&a.sidebarWidth), func() {
-			a.sidebar()
-		}, func() {
-			a.mainPane()
-		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+	ui.Dynamic(func() {
+		a.layoutVersion.Get()
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).ObserveInput(a.observeInputMods).Children(func() {
+			if a.sidebarHidden {
+				a.mainPane()
+				return
+			}
+			// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep a.sidebarWidth in a *ui.Signal and pass it
+			ui.Split(ptrSignal(&a.sidebarWidth), func() {
+				a.sidebar()
+			}, func() {
+				a.mainPane()
+			}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		})
 	})
 }
 

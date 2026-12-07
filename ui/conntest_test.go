@@ -26,6 +26,7 @@ func openConnModal(t *testing.T) (*root, *legacyTester) {
 func TestConnFormTestConnectionOK(t *testing.T) {
 	a, tt := openConnModal(t)
 	a.connForm.Kind, a.connForm.Path = "sqlite", seedConnFile(t)
+	a.bumpConnForm()
 	tt.Frame()
 	if err := tt.Click("测试"); err != nil {
 		t.Fatal(err)
@@ -42,6 +43,7 @@ func TestConnFormTestConnectionOK(t *testing.T) {
 func TestConnFormTestConnectionFails(t *testing.T) {
 	a, tt := openConnModal(t)
 	a.connForm.Kind, a.connForm.Path = "sqlite", filepath.Join(t.TempDir(), "missing.db")
+	a.bumpConnForm()
 	tt.Frame()
 	if err := tt.Click("测试"); err != nil {
 		t.Fatal(err)
@@ -205,6 +207,7 @@ func TestConnRowContextMenu(t *testing.T) {
 func TestCancelConnTest(t *testing.T) {
 	a, tt := openConnModal(t)
 	a.connForm.TestBusy, a.connForm.TestMsg = true, "测试中…"
+	a.bumpConnForm()
 	tt.Frame()
 	if !tt.HasText("取消测试") {
 		t.Fatalf("busy 时应显示取消按钮: %v", tt.Texts())

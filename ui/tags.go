@@ -17,9 +17,16 @@ type connTagDraft struct {
 }
 
 // resetConnTagForm 清空标签列表与输入框，颜色回到默认蓝。
+func (a *root) setConnTagInput(v string) {
+	a.connForm.TagInput = v
+	if a.connTagSig != nil {
+		a.connTagSig.Set(v)
+	}
+}
+
 func (a *root) resetConnTagForm() {
 	a.connForm.Tags = nil
-	a.connForm.TagInput = ""
+	a.setConnTagInput("")
 	a.connForm.TagColor = defaultTagColor(0)
 }
 
@@ -56,7 +63,7 @@ func (a *root) addConnFormTag(label, color string) bool {
 		color = a.connForm.TagColor
 	}
 	a.connForm.Tags = append(a.connForm.Tags, connTagDraft{label: label, color: color})
-	a.connForm.TagInput = ""
+	a.setConnTagInput("")
 	return true
 }
 

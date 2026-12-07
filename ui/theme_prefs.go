@@ -38,6 +38,7 @@ func (a *root) resolvedThemeFor(base *ui.Theme, desk ui.Preferences) resolvedThe
 
 // setThemePrefs 更新外观设置：规范化、持久化（有窗口时防抖）、重画两个窗口。
 func (a *root) setThemePrefs(p app.ThemePrefs) {
+	defer a.bumpSettings()
 	prefs, warn := p.Normalize()
 	a.settings.ThemePrefs = prefs
 	if strings.HasPrefix(prefs.Accent, "#") {

@@ -110,6 +110,7 @@ func (a *root) openBundleExport() {
 	a.modal.BundleShow = false
 	a.modal.BundleErr = ""
 	a.modal.BundleOpen = true
+	a.bumpSettings()
 }
 
 // startBundleImport 先选文件，再弹口令框。
@@ -137,6 +138,7 @@ func (a *root) startBundleImport() {
 			a.modal.BundlePass = ""
 			a.modal.BundleShow = false
 			a.modal.BundleErr = ""
+			a.bumpSettings()
 			a.refocusSettings()
 		})
 	}()
@@ -213,11 +215,13 @@ func (a *root) bundlePassModal() {
 	submit := func() {
 		if a.modal.BundlePass == "" {
 			a.modal.BundleErr = locales.BundlePassEmpty()
+			a.bumpSettings()
 			return
 		}
 		mode, path, pass := a.modal.BundleMode, a.modal.BundlePath, a.modal.BundlePass
 		a.modal.BundleOpen = false
 		a.modal.BundlePass, a.modal.BundleShow, a.modal.BundleErr = "", false, ""
+		a.bumpSettings()
 		if mode == "import" {
 			a.confirmBundleImport(path, pass)
 			return
@@ -253,6 +257,7 @@ func (a *root) bundlePassModal() {
 			// TODO(mygo 1.0): this handler changes a.modal.BundleOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.modal.BundleOpen = false
+				a.bumpSettings()
 			})
 			ui.PrimaryButton(action).OnClick(func() {
 				submit()

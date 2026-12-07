@@ -27,6 +27,7 @@ func (a *root) resetConnTest() {
 
 // cancelConnTest 取消正在进行的「测试连接」：递增轮次，在途 goroutine 的结果会被丢弃。
 func (a *root) cancelConnTest() {
+	defer a.bumpConnForm()
 	if !a.connForm.TestBusy {
 		return
 	}
@@ -48,6 +49,7 @@ func connTestProbe(kind string) string {
 // 一条探针语句（SQL 为 SELECT 1，Redis 等命令式数据源为 PING），确认账号真能用。
 // 有窗口时在后台跑，结果回投到 UI 线程。
 func (a *root) testConnForm() {
+	defer a.bumpConnForm()
 	if a.connForm.TestBusy {
 		return
 	}
@@ -82,6 +84,7 @@ func (a *root) testConnForm() {
 		}
 		a.connForm.TestBusy = false
 		a.connForm.TestMsg, a.connForm.TestErr = msg, failed
+		a.bumpConnForm()
 		app.LogInfo("conn", "test", "kind", p.Kind, "name", p.Name, "ok", !failed, "msg", msg)
 	}
 	var (

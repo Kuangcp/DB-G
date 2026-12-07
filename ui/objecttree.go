@@ -1114,6 +1114,7 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 				// TODO(mygo 1.0): this handler changes *open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				treeArrow(arrow, *open).OnClick(func() {
 					*open = !*open
+					a.bumpTabs()
 				})
 			}
 			if obj.Kind == engine.ObjectIndex {
@@ -1135,19 +1136,21 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 		leaf.OnClick(func() {
 			a.tree.Selected = selKey
 			a.selConn, a.selObj, a.hasSelObj = p, obj, true
-			// Ctrl+点击直接打开 DDL；双击的第二下跳过，避免一次双击发出两次请求。
-			if ui.Current().Modifiers()&ui.Ctrl != 0 && !a.pointerDouble && ddl {
-				a.showDDL(p, obj)
-			}
 		})
 		leaf.OnPointer(func(ev ui.PointerEvent) {
-			if ev.Kind != ui.PointerPress || ev.Clicks < 2 {
+			if ev.Kind != ui.PointerPress {
 				return
 			}
-			if objectIsRelation(obj.Kind) {
-				a.openViewerTab(p, obj)
-			} else if ddl {
+			if ev.Mods&ui.Ctrl != 0 && ev.Clicks <= 1 && ddl {
 				a.showDDL(p, obj)
+				return
+			}
+			if ev.Clicks >= 2 {
+				if objectIsRelation(obj.Kind) {
+					a.openViewerTab(p, obj)
+				} else if ddl {
+					a.showDDL(p, obj)
+				}
 			}
 		})
 		leaf.ContextMenu(func(m *ui.Menu) {
@@ -1159,17 +1162,16 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 					a.previewObject(p, obj)
 				})
 			}
-			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if ddl && legacyChosen(m.Item(locales.TreeViewDDL())) {
-				a.showDDL(p, obj)
+			if ddl {
+				m.Item(locales.TreeViewDDL()).OnClick(func() { a.showDDL(p, obj) })
 			}
-			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if obj.Kind == engine.ObjectTable && legacyChosen(m.Item(locales.TreeViewStats())) {
-				a.showStats(p, obj)
+			if obj.Kind == engine.ObjectTable {
+				m.Item(locales.TreeViewStats()).OnClick(func() { a.showStats(p, obj) })
 			}
-			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if call := objectCallTemplate(p.Kind, obj); call != "" && legacyChosen(m.Item(locales.TreeInsertCallTemplate())) {
-				a.insertSQLForConn(p, call, locales.TreePreviewConsole(obj.Name))
+			if call := objectCallTemplate(p.Kind, obj); call != "" {
+				m.Item(locales.TreeInsertCallTemplate()).OnClick(func() {
+					a.insertSQLForConn(p, call, locales.TreePreviewConsole(obj.Name))
+				})
 			}
 			if obj.Kind == engine.ObjectSequence {
 				m.Item(locales.TreeInsertNextval()).OnClick(func() {
@@ -1298,6 +1300,7 @@ func (a *root) loadObjectDDL(p app.ConnProfile, o engine.DBObject) {
 		defer cancel()
 		ddl, supported, err = fetchObjectDDL(ctx, sess, o)
 	}, func() {
+		defer a.bumpTabs()
 		if !supported {
 			a.setDDLNote(o.Name, locales.TreeDDLUnsupported())
 			return
@@ -1498,7 +1501,7 @@ func (a *root) ddlPanel() {
 	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
 	legacyModal(&a.modal.DDLOpen, func() {
 		ui.Text(locales.TreeDDLTitle(a.modal.DDLTitle)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
-		myeditor.View(a.ddlViewState()).Style(s.Width(s.Fill), s.Height(ddlPanelHeight-110))
+		myeditor.View(a.ddlViewState()).Style(s.Width(s.Fill), s.Height(ddlPanelHeight-110)).AutoFocus()
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			ui.Button(locales.TreeCopyAll()).Tooltip(locales.TreeCopyAllTip()).
 				OnClick(func() {

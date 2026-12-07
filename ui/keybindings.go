@@ -21,7 +21,19 @@ func (a *root) keymapSection() {
 		// 这样按什么键都先到这里，不会被下面的按钮抢走。
 		// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
 		// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()
-		ui.Box().Style(s.Width(s.Fill), s.Height(20)).Focusable().AutoFocus()
+		capture := ui.Box().Style(s.Width(s.Fill), s.Height(20)).Focusable().AutoFocus()
+		capture.OnKey(func(ev ui.KeyEvent) bool {
+			act := a.settings.CaptureAction
+			if act == "" {
+				return false
+			}
+			a.settings.CaptureAction = ""
+			if ev.Key != ui.KeyEscape {
+				a.setChords(act, []chord{{ev.Mods, ev.Key}})
+			}
+			a.bumpSettings()
+			return true
+		})
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if n, ok := a.settingsNoticeOf("keymap"); ok {
@@ -46,9 +58,11 @@ func (a *root) keymapSection() {
 			// TODO(mygo 1.0): this handler changes a.settings.CaptureAction, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.KeymapRecord()).Style(s.Radius(cr)).Disabled(recording).OnClick(func() {
 				a.settings.CaptureAction = act.ID
+				a.bumpSettings()
 			})
 			ui.Button(locales.KeymapReset()).Style(s.Radius(cr)).Disabled(chordsEqual(a.settings.Chords[act.ID], act.Def)).OnClick(func() {
 				a.resetChords(act.ID)
+				a.bumpSettings()
 			})
 		})
 	}
@@ -84,6 +98,7 @@ func (a *root) keymapSection() {
 		if a.settings.CaptureAction != "" {
 			ui.Button(locales.KeymapCancelRecord()).Style(s.Radius(cr)).OnClick(func() {
 				a.settings.CaptureAction = ""
+				a.bumpSettings()
 			})
 		}
 	})
