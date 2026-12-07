@@ -30,7 +30,7 @@ func (a *root) pasteCells(r *engine.QueryResult) {
 		return
 	}
 	// TODO(mygo 1.0): c.ReadClipboard is gone: c.Clipboard().Text() (Data for other formats)
-	values := pasteGridText(c.ReadClipboard())
+	values := pasteGridText(c.Clipboard().Text())
 	if len(values) == 0 {
 		return
 	}

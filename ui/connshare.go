@@ -29,7 +29,7 @@ func (a *root) exportConnForm() {
 func (a *root) importConnForm() {
 	c := ui.Current()
 	// TODO(mygo 1.0): c.ReadClipboard is gone: c.Clipboard().Text() (Data for other formats)
-	p, err := app.ParseConnProfileExport(c.ReadClipboard())
+	p, err := app.ParseConnProfileExport(c.Clipboard().Text())
 	if err == nil {
 		if _, ok := defaultKindMeta(p.Kind); !ok {
 			err = app.ErrConnShareInvalid

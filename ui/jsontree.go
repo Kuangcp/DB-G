@@ -168,7 +168,7 @@ func (a *root) cellViewFindBar() {
 		Border), style.BorderWidth(0, 0, 1, 0)).Children(func() {
 		ui.Icon(iconSearch).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
 		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.cellView.FindQuery in a *ui.Signal and pass it
-		input := ui.TextInput(&a.cellView.FindQuery).
+		input := ui.TextInput(ptrSignal(&a.cellView.FindQuery)).
 			Placeholder(locales.CellViewerFindPlaceholder()).
 			OnTextKey(func(k ui.TextKey) bool {
 				switch {
@@ -187,7 +187,7 @@ func (a *root) cellViewFindBar() {
 			Style(style.FontSize(12), style.Grow(1)).AutoFocus()
 
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		if input.Changed() {
+		if legacyChanged(input) {
 			a.refreshCellFind()
 		}
 		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -275,8 +275,8 @@ func (a *root) jsonRowsView() {
 	t := c.Theme()
 	// 折叠后行数会变少，等列表这一帧画完再重建，避免迭代中的旧下标越界。
 	toggle := ""
-	// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-	ui.List(&a.cellView.JSONList, len(a.cellView.JSONRows), func(i int) {
+	// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: legacyList(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+	legacyList(&a.cellView.JSONList, len(a.cellView.JSONRows), func(i int) {
 		if i < 0 || i >= len(a.cellView.JSONRows) {
 			return
 		}
@@ -298,14 +298,14 @@ func (a *root) jsonRowsView() {
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		if a.cellView.FindOpen && a.cellView.FindCur < len(a.cellView.FindHits) &&
 			a.cellView.FindHits[a.cellView.FindCur] == node {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			btn.Background(style.Palette.Accent.Alpha(0.16))
-		} else if btn.Hovered() {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			btn.Background(style.Palette.SurfaceHover)
+			// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
+			btn.Style(style.Background(style.Palette.Accent.Alpha(0.16)))
+		} else if legacyHovered(btn) {
+			// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
+			btn.Style(style.Background(style.Palette.SurfaceHover))
 		}
 		btn.Children(func() {
-			// TODO(mygo 1.0): .Width(float32(node.depth) * 14) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Width(float32(node.depth) * 14) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(style.Width(float32(node.depth) * 14))
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(node.children) > 0 {
@@ -328,11 +328,11 @@ func (a *root) jsonRowsView() {
 				a.withResultFont(ui.Text(": ").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
 					TextMuted), style.NoShrink(true)))
 			}
-			// TODO(mygo 1.0): .TextColor(jsonTreeValueColor(t, node.kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .TextColor(jsonTreeValueColor(t, node.kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			a.withResultFont(ui.Text(cutRunes(node.summary, 600)).Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(jsonTreeValueColor(t, node.kind)), style.SingleLine(true), style.Grow(1)))
 		})
 		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		if btn.Clicked() && len(node.children) > 0 {
+		if legacyClicked(btn) && len(node.children) > 0 {
 			toggle = node.path
 		}
 	}).Style(style.Grow(1), style.Padding(6, 8))

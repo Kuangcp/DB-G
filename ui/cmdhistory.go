@@ -46,7 +46,7 @@ func (a *root) commandHistoryPanel() {
 			})
 		})
 		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.cmdHistoryFilter in a *ui.Signal and pass it
-		ui.TextInput(&a.cmdHistoryFilter).Placeholder(locales.CmdHistoryFilter()).Style(s.Width(s.Fill))
+		ui.TextInput(ptrSignal(&a.cmdHistoryFilter)).Placeholder(locales.CmdHistoryFilter()).Style(s.Width(s.Fill))
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if connID == "" {
 			ui.Text(locales.HistoryNoDatasource()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
@@ -113,8 +113,8 @@ func (a *root) tickCmdHistoryWidth() {
 	}
 	now := c.Now()
 	if now.Before(a.cmdHistoryWidthSaveAt) {
-		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-		c.After(a.cmdHistoryWidthSaveAt.Sub(now))
+		// TODO(mygo 1.0): c.After(d, func(){}) asked for a frame later; c.After(d, fn, func(){}) runs fn then (returning a cancel func): change state in fn
+		c.After(a.cmdHistoryWidthSaveAt.Sub(now), func() {})
 		return
 	}
 	a.saveCommandHistoryPrefs()

@@ -50,8 +50,8 @@ func (a *root) aiPanel() {
 		if a.ai.Warn != "" {
 			ui.Text(a.ai.Warn).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.ai.Warn)
 		}
-		if st.scroll.Y >= st.scroll.MaxY {
-			st.scroll.Y = math.MaxFloat32
+		if st.scroll.Y() >= st.scroll.MaxY() {
+			st.scroll.ScrollTo(0, math.MaxFloat32)
 		}
 		ui.ScrollView().TrackScroll(&st.scroll).Style(s.Grow(1)).Children(func() {
 			// 右侧留出滚动条宽度（6px 拇指 + 6px 轨道内边距），避免遮住回答文字。
@@ -95,7 +95,7 @@ func (a *root) aiPanel() {
 		}
 		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.input in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
-		ui.TextArea(&st.input).
+		ui.TextArea(ptrSignal(&st.input)).
 			Lines(1, 6).
 			Placeholder(locales.AiInputPlaceholder()).
 			OnTextKey(func(k ui.TextKey) bool {
@@ -105,7 +105,7 @@ func (a *root) aiPanel() {
 				}
 				return false
 			}).Label(locales.AiAskLabel()).
-			Bind(&st.inputRef)
+			Ref(&st.inputRef)
 
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
@@ -114,7 +114,7 @@ func (a *root) aiPanel() {
 				ui.Button(locales.AiStop()).OnClick(func() {
 					a.stopAI()
 				})
-			} else if ui.PrimaryButton(locales.AiSend()).Disabled(st.input == "" || st.preparing).Clicked() {
+			} else if legacyClicked(ui.PrimaryButton(locales.AiSend()).Disabled(st.input == "" || st.preparing)) {
 				a.sendAI()
 			}
 			ui.Button(locales.AiPreviewContext()).Style(s.FontSize(11)).Disabled(st.preparing).OnClick(func() {
@@ -160,7 +160,7 @@ func (a *root) aiMessage(m *aiChatMessage) {
 			if m.done {
 				markdown.View(m.text, &a.ai.Chat.md).Style(s.Width(s.Fill))
 			} else {
-				markdown.Stream(m.text, &a.ai.Chat.md).FillWidth()
+				markdown.Stream(m.text, true, &a.ai.Chat.md).Style(s.Width(s.Fill))
 			}
 		}
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -235,7 +235,7 @@ func (a *root) aiHistoryList() {
 	if st.historyLimit < 20 {
 		st.historyLimit = 20
 	}
-	if st.historyScroll.MaxY > 0 && st.historyScroll.Y >= st.historyScroll.MaxY-24 &&
+	if st.historyScroll.MaxY() > 0 && st.historyScroll.Y() >= st.historyScroll.MaxY()-24 &&
 		st.historyLimit < len(convs) {
 		st.historyLimit += 20
 	}
@@ -248,9 +248,9 @@ func (a *root) aiHistoryList() {
 		// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.TextInput(&st.historyQuery).Placeholder(locales.AiSearchConversations()).Style(s.FontSize(11.5), s.Radius(t.Space(1))).Changed() {
+		if legacyChanged(ui.TextInput(ptrSignal(&st.historyQuery)).Placeholder(locales.AiSearchConversations()).Style(s.FontSize(11.5), s.Radius(t.Space(1)))) {
 			st.historyLimit = 20
-			st.historyScroll.Y = 0
+			st.historyScroll.ScrollTo(0, 0)
 		}
 		ui.ScrollView().TrackScroll(&st.historyScroll).Style(s.Width(s.Fill), s.Height(180)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(1), s.Padding(0, 12, 0, 0)).Children(func() {
@@ -271,17 +271,17 @@ func (a *root) aiHistoryList() {
 					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					if conv.ID == st.convID {
 						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						btn.Background(s.Palette.Accent.Alpha(0.12))
-					} else if btn.Hovered() {
+						btn.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
+					} else if legacyHovered(btn) {
 						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						btn.Background(s.Palette.SurfaceHover)
+						btn.Style(s.Background(s.Palette.SurfaceHover))
 					}
 					btn.Children(func() {
 						txt := ui.Text(label).Style(s.FontSize(11.5), s.SingleLine(true))
 						if conv.ID == st.convID {
 							// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 							// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-							txt.Bold().TextColor(s.Palette.Accent)
+							txt.Style(s.FontWeight(s.Bold)).Style(s.TextColor(s.Palette.Accent))
 						}
 					})
 					// TODO(mygo 1.0): this handler changes st.showHistory, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function

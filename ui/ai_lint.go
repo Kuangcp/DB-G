@@ -38,9 +38,9 @@ func (a *root) aiLintModal() {
 		return
 	}
 
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.ai.LintOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.ai.LintOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.ai.LintOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.ai.LintOpen, func() {
 		ui.Text(locales.AiSelfCheckTitle()).Style(s.FontWeight(s.Bold))
 		ui.ScrollView().Style(s.Height(190)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
@@ -65,7 +65,7 @@ func (a *root) aiLintModal() {
 		})
 		ui.Text(locales.AiSelfCheckSQL()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.ai.LintReport.SQL in a *ui.Signal and pass it
-		ui.TextArea(&a.ai.LintReport.SQL).Lines(8, 12).ReadOnly(true).Style(s.Width(s.Fill))
+		ui.TextArea(ptrSignal(&a.ai.LintReport.SQL)).Lines(8, 12).ReadOnly(true).Style(s.Width(s.Fill))
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			ui.Button(locales.AiSelfCheckCopy()).OnClick(func() {
 				c.WriteClipboard(aiLintText(a.ai.LintReport))

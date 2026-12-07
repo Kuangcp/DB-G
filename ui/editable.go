@@ -446,18 +446,18 @@ func (a *root) editCellModal() {
 		return
 	}
 	w, h := a.cellModalSize()
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.edit.CellOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): .Width(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.edit.CellOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.edit.CellOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): .Width(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.edit.CellOpen, func() {
 		pos := locales.EditRowPos(a.edit.CellRow + 1)
 		if a.edit.CellRow < 0 {
 			pos = locales.EditNewRowPos(-a.edit.CellRow)
 		}
 		ui.Text(locales.EditCellTitle(a.grid.plan.Columns[a.edit.CellCol], pos)).Style(style.FontWeight(style.Bold))
 		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.edit.CellText in a *ui.Signal and pass it
-		ui.TextArea(&a.edit.CellText).AutoFocus().Style(style.Grow(1))
+		ui.TextArea(ptrSignal(&a.edit.CellText)).AutoFocus().Style(style.Grow(1))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.edit.CellOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
@@ -481,9 +481,9 @@ func (a *root) previewModal() {
 	if !a.edit.PreviewOpen {
 		return
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.edit.PreviewOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.edit.PreviewOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.edit.PreviewOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.edit.PreviewOpen, func() {
 		ui.Text(locales.EditPreviewTitle(len(a.edit.PreviewLines))).Style(style.FontWeight(style.Bold))
 		ui.ScrollView().Style(style.Overflow(style.ScrollBoth), style.Height(320)).Children(func() {
 			ui.Text(strings.Join(a.edit.PreviewLines, "\n")).Style(style.Font("monospace"), style.FontSize(12))
@@ -765,8 +765,8 @@ func (a *root) inlineCellEditor() {
 		right = inlinePickButtonW
 	}
 	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.edit.InlineText in a *ui.Signal and pass it
-	// TODO(mygo 1.0): .Padding(padX) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	in := ui.TextInput(&a.edit.InlineText).
+	// TODO(mygo 1.0): .Padding(padX) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	in := ui.TextInput(ptrSignal(&a.edit.InlineText)).
 		Style(style.Position(style.Absolute), style.Left(0), style.Right(right), style.Top(0), style.Bottom(0), style.Radius(0), style.Padding(0, padX))
 	if !a.edit.InlineHadFocus {
 		in.AutoFocus()
@@ -780,9 +780,9 @@ func (a *root) inlineCellEditor() {
 	// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
 	// TODO(mygo 1.0): an element's shortcuts are .OnShortcut(mods, key, fn) in 1.0, or .OnKey(func(ev ui.KeyEvent) bool { … }) returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
 	switch {
-	case in.Submitted():
+	case legacySubmitted(in):
 		a.commitInlineEdit()
-	case in.Shortcut(0, ui.KeyEscape):
+	case legacyShortcut(in, 0, ui.KeyEscape):
 		a.stopInlineEdit()
 	case a.edit.InlineHadFocus && !in.Focused() && !a.edit.PickOpen:
 		// 焦点在日期/时间浮层里时不算失焦，选完回来还能继续改文本。

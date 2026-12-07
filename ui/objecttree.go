@@ -523,7 +523,7 @@ func (a *root) schemaTree(p app.ConnProfile, lister engine.SchemaLister, depth i
 		sess := a.sessionFor(p.ID)
 		keyspace := sess != nil && sess.Caps().Has(engine.CapKeys)
 		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-		if keyspace && row.DoubleClicked() {
+		if keyspace && legacyDoubleClicked(row) {
 			a.openDBTab(p, schema)
 		}
 		if !*open {
@@ -860,11 +860,11 @@ func (a *root) tableGroupLeaves(p app.ConnProfile, schema string, o engine.DBObj
 		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 		// TODO(mygo 1.0): ClickModifiers is gone: in the element's .OnClick, ui.Current().Modifiers() returns the keys its click was made with
 		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-		if row.Clicked() && row.ClickModifiers()&ui.Ctrl != 0 && !row.DoubleClicked() {
+		if legacyClicked(row) && legacyClickModifiers(row)&ui.Ctrl != 0 && !legacyDoubleClicked(row) {
 			a.showDDL(p, obj)
 		}
 		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-		if row.DoubleClicked() {
+		if legacyDoubleClicked(row) {
 			a.showDDL(p, obj)
 		}
 		row.ContextMenu(func(m *ui.Menu) {
@@ -1097,7 +1097,7 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 		}
 		if a.tree.Selected == selKey {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			leaf.Background(s.Palette.Accent.Alpha(0.12))
+			leaf.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
 		}
 		leaf.Children(func() {
 			if open != nil {
@@ -1133,12 +1133,12 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 			// Ctrl+点击直接打开 DDL；双击的第二下跳过，避免一次双击发出两次请求。
 			// TODO(mygo 1.0): ClickModifiers is gone: in the element's .OnClick, ui.Current().Modifiers() returns the keys its click was made with
 			// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-			if leaf.ClickModifiers()&ui.Ctrl != 0 && !leaf.DoubleClicked() && ddl {
+			if legacyClickModifiers(leaf)&ui.Ctrl != 0 && !legacyDoubleClicked(leaf) && ddl {
 				a.showDDL(p, obj)
 			}
 		})
 		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-		if leaf.DoubleClicked() {
+		if legacyDoubleClicked(leaf) {
 			if objectIsRelation(obj.Kind) {
 				a.openViewerTab(p, obj)
 			} else if ddl {
@@ -1155,15 +1155,15 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 				})
 			}
 			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if ddl && m.Item(locales.TreeViewDDL()).Chosen() {
+			if ddl && legacyChosen(m.Item(locales.TreeViewDDL())) {
 				a.showDDL(p, obj)
 			}
 			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if obj.Kind == engine.ObjectTable && m.Item(locales.TreeViewStats()).Chosen() {
+			if obj.Kind == engine.ObjectTable && legacyChosen(m.Item(locales.TreeViewStats())) {
 				a.showStats(p, obj)
 			}
 			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if call := objectCallTemplate(p.Kind, obj); call != "" && m.Item(locales.TreeInsertCallTemplate()).Chosen() {
+			if call := objectCallTemplate(p.Kind, obj); call != "" && legacyChosen(m.Item(locales.TreeInsertCallTemplate())) {
 				a.insertSQLForConn(p, call, locales.TreePreviewConsole(obj.Name))
 			}
 			if obj.Kind == engine.ObjectSequence {
@@ -1489,9 +1489,9 @@ func (a *root) ddlPanel() {
 	if !a.modal.DDLOpen {
 		return
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.modal.DDLOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.modal.DDLOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.DDLOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.modal.DDLOpen, func() {
 		ui.Text(locales.TreeDDLTitle(a.modal.DDLTitle)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 		myeditor.View(a.ddlViewState()).Style(s.Width(s.Fill), s.Height(ddlPanelHeight-110))
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {

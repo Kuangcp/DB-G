@@ -78,7 +78,7 @@ func windowButtons(win titleWindow) {
 			key := windowDotKey{win: win, slot: i}
 			buttons[i].DrawOver(func(p *ui.Painter, r ui.Rect) {
 				now := p.Now()
-				h := buttons[i].Hovered()
+				h := legacyHovered(buttons[i])
 				target := float32(0)
 				if h {
 					target = 1
@@ -247,9 +247,9 @@ func (a *root) paletteEntry() {
 		Border), s.Background(s.Palette.
 		Background))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if b.Hovered() {
+	if legacyHovered(b) {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(s.Palette.SurfaceHover)
+		b.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	b.Children(func() {
 		ui.Icon(iconSearch).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
@@ -267,7 +267,7 @@ func (a *root) toggleAIChat() {
 	a.ai.Chat.open = !a.ai.Chat.open
 	if a.ai.Chat.open {
 		a.loadAIChat()
-		a.ai.Chat.scroll.Y = math.MaxFloat32
+		a.ai.Chat.scroll.ScrollTo(0, math.MaxFloat32)
 	} else {
 		a.cancelAIPrepare()
 		a.stopAI()

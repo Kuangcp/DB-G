@@ -26,7 +26,7 @@ type aiChatMessage struct {
 }
 
 // TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-// TODO(mygo 1.0): ui.Handle is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
+// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // aiChatState 是右侧 AI 面板的瞬态状态。
 type aiChatState struct {
 	open       bool
@@ -58,7 +58,7 @@ type aiChatState struct {
 	historyQuery  string
 	historyLimit  int
 	historyScroll ui.ScrollState
-	inputRef      ui.Handle
+	inputRef      ui.Element
 }
 
 // aiProviderFor 返回当前配置对应的 Provider；测试可注入。
@@ -318,7 +318,7 @@ func (a *root) startAIRequest(task, kind string, rep ai.PromptReport, note, disp
 	a.ai.Chat.cancel = cancel
 	a.ai.Chat.streaming = true
 	a.ai.Chat.started = time.Now()
-	a.ai.Chat.scroll.Y = math.MaxFloat32
+	a.ai.Chat.scroll.ScrollTo(0, math.MaxFloat32)
 	req := ai.Request{
 		Model:           model,
 		Messages:        msgs,
@@ -618,7 +618,7 @@ func (a *root) selectAIConversation(id string, saveCurrent bool) {
 	a.ai.Chat.store.ActiveID = id
 	a.ai.Chat.usage, a.ai.Chat.totalUsage = ai.Usage{}, ai.Usage{}
 	a.ai.Chat.usageCounted = false
-	a.ai.Chat.scroll.Y = math.MaxFloat32
+	a.ai.Chat.scroll.ScrollTo(0, math.MaxFloat32)
 	a.saveAIChat()
 }
 
@@ -637,7 +637,7 @@ func (a *root) newAIConversation() {
 	a.ai.Chat.lint = aiSQLReport{}
 	a.ai.Chat.usage, a.ai.Chat.totalUsage = ai.Usage{}, ai.Usage{}
 	a.ai.Chat.usageCounted = false
-	a.ai.Chat.scroll.Y = 0
+	a.ai.Chat.scroll.ScrollTo(0, 0)
 	a.saveAIChat()
 }
 

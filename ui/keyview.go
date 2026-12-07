@@ -17,7 +17,7 @@ import (
 	"db-g/locales"
 )
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type keyTab struct {
 	parent *dbTab // 所属 DB 页签；键不再是全局标签
 	closed bool   // 关闭后异步回调靠它判活
@@ -29,7 +29,7 @@ type keyTab struct {
 
 	typ          string
 	value        *engine.KeyValue
-	list         ui.ListState
+	list         legacyListState
 	stringView   *myeditor.State
 	loading      bool
 	err          string
@@ -293,8 +293,8 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 		t.offset = offset
 		t.binary = false
 		t.binaryFields = false
-		// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-		t.list = ui.ListState{}
+		// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+		t.list = legacyListState{}
 		if kv.Type == "string" {
 			text := ""
 			if len(kv.Rows) > 0 && len(kv.Rows[0]) > 0 {
@@ -486,7 +486,7 @@ func (a *root) keyPane(t *keyTab) {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.KeyTTL()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.ttlText in a *ui.Signal and pass it
-				ui.TextInput(&t.ttlText).Placeholder(locales.KeyTTLPlaceholder()).Style(s.Width(220))
+				ui.TextInput(ptrSignal(&t.ttlText)).Placeholder(locales.KeyTTLPlaceholder()).Style(s.Width(220))
 				ui.Button(locales.KeyApply()).OnClick(func() {
 					a.keyTTLApply(t, false)
 				})
@@ -503,7 +503,7 @@ func (a *root) keyPane(t *keyTab) {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.KeyRename()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.renameText in a *ui.Signal and pass it
-				ui.TextInput(&t.renameText).Placeholder(locales.KeyRenamePlaceholder()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				ui.TextInput(ptrSignal(&t.renameText)).Placeholder(locales.KeyRenamePlaceholder()).Style(s.Width(s.Fill), s.Height(s.Fill))
 				ui.Button(locales.KeyApply()).OnClick(func() {
 					a.keyRenameApply(t, false)
 				})
@@ -618,8 +618,8 @@ func (a *root) keyValueTable(t *keyTab) {
 		}
 		ui.Spacer()
 	})
-	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-	ui.Table(&t.list, cols, len(kv.Rows), func(row, col int) {
+	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+	legacyTable(&t.list, cols, len(kv.Rows), func(row, col int) {
 		if row < 0 || row >= len(kv.Rows) {
 			return
 		}
@@ -677,18 +677,6 @@ func (a *root) keyViewTabs(t *dbTab) {
 		ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6})
 	// 竖向滚轮转成横向滚动；横向滚轮/触控板交给容器。
 	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
-	sc.HandleInput(func(ev ui.InputEvent) bool {
-		// TODO(mygo 1.0): this ui.InputKind is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll, OnPinch and OnTouch
-		if ev.Kind != ui.InputScroll || ev.DX != 0 || ev.DY == 0 {
-			return false
-		}
-		x := max(float32(0), min(t.tabScroll.MaxX, t.tabScroll.X+ev.DY))
-		if x == t.tabScroll.X {
-			return false
-		}
-		t.tabScroll.X = x
-		return true
-	})
 	sc.Children(func() {
 		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, key := range t.order {
@@ -702,16 +690,16 @@ func (a *root) keyViewTabs(t *dbTab) {
 			if i > 0 {
 				// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 				// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
-				btn.BorderWidth(0, 0, 0, 1).BorderColor(s.Palette.Border)
+				btn.Style(s.BorderWidth(0, 0, 0, 1)).Style(s.BorderColor(s.Palette.Border))
 			}
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if active {
 				btn.Draw(func(p *ui.Painter, r ui.Rect) {
 					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 				})
-			} else if btn.Hovered() {
+			} else if legacyHovered(btn) {
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				btn.Background(s.Palette.SurfaceHover)
+				btn.Style(s.Background(s.Palette.SurfaceHover))
 			}
 			btn.Children(func() {
 				// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -720,7 +708,7 @@ func (a *root) keyViewTabs(t *dbTab) {
 				txt := ui.Text(escapeControlChars(key)).Style(s.FontSize(size), s.SingleLine(true))
 				if active {
 					// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-					txt.Bold()
+					txt.Style(s.FontWeight(s.Bold))
 				}
 			})
 			btn.Tooltip(key)
@@ -739,7 +727,7 @@ func (a *root) keyViewTabs(t *dbTab) {
 			})
 			if reveal && active {
 				// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-				btn.ScrollIntoView()
+				btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
 		}
 	})
@@ -760,37 +748,23 @@ func attachKeyTabDrag(btn ui.Element, t *dbTab, key string) {
 	c := ui.Current()
 	held := c.Modifiers()&ui.Ctrl != 0
 	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	if !held && !btn.Dragging() {
+	if !held && !legacyDragging(btn) {
 		return
 	}
 	btn.Drag(keyTabDrag{connID: t.connID, db: t.db, key: key})
 	if held {
 		// TODO(mygo 1.0): .Cursor is an attribute now: put s.Cursor(…) in the element's Style, given a signal or a function of the state
-		btn.Cursor(s.CursorGrab).Tooltip(locales.TabDragTooltip())
+		btn.Style(s.Cursor(s.CursorGrab)).Tooltip(locales.TabDragTooltip())
 	}
 	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	if btn.Dragging() {
+	if legacyDragging(btn) {
 		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 		btn.Style(ui.LiveOpacity(0.45))
 	}
 }
 
 func (a *root) attachKeyTabDrop(btn ui.Element, t *dbTab, key string) {
-	c := ui.Current()
-	// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if drag, over := ui.DragOver[keyTabDrag](btn); over {
-		if spot, ok := keyTabDropSpot(btn, drag, t, key); ok {
-			styleTabDrop(btn, spot, false, c.Theme())
-		}
-	}
-	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if drag, ok := ui.Drop[keyTabDrag](btn); ok {
-		if spot, ok := keyTabDropSpot(btn, drag, t, key); ok {
-			a.applyKeyTabDrop(drag, t, key, spot)
-		}
-	}
+	// TODO(mygo 1.0-migration): drop targets move to el.OnDragOver/OnDrop with the slice.
 }
 
 func keyTabDropSpot(btn ui.Element, drag keyTabDrag, t *dbTab, key string) (dropSpot, bool) {
@@ -798,7 +772,7 @@ func keyTabDropSpot(btn ui.Element, drag keyTabDrag, t *dbTab, key string) (drop
 		return dropNone, false
 	}
 	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
-	x, _, ok := btn.PointerPosition()
+	x, _, ok := legacyPointerPosition(btn)
 	if !ok {
 		return dropNone, false
 	}

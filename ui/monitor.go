@@ -32,7 +32,7 @@ const (
 	monitorProcesses
 )
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // monitorTab 是一个数据源的临时监控标签；不落盘，一个连接一个。
 type monitorTab struct {
 	connID  string
@@ -58,9 +58,9 @@ type monitorTab struct {
 	sel           int
 	runningOnly   bool
 	rawFilter     string
-	rawList       ui.ListState
+	rawList       legacyListState
 	processFilter string
-	list          ui.ListState
+	list          legacyListState
 
 	chartSel   []int
 	hoverOn    bool
@@ -77,10 +77,10 @@ type monitorTab struct {
 	// Redis 专用明细。
 	detail       *engine.MonitorDetail
 	detailErr    string
-	serverList   ui.ListState
-	keyspaceList ui.ListState
-	slowlogList  ui.ListState
-	infoList     ui.ListState
+	serverList   legacyListState
+	keyspaceList legacyListState
+	slowlogList  legacyListState
+	infoList     legacyListState
 	infoFilter   string
 }
 
@@ -426,7 +426,7 @@ func (a *root) monitorPane() {
 		}
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.Segmented((*int)(&t.page), locales.MonitorOverview(), locales.MonitorProcesses()).Changed() {
+		if legacyChanged(ui.Segmented(ptrSignal((*int)(&t.page)), locales.MonitorOverview(), locales.MonitorProcesses())) {
 			// 切换分段只改本地状态。
 		}
 		switch t.page {
@@ -442,20 +442,20 @@ func (a *root) monitorPane() {
 	}
 	if t.interval > 0 {
 		if d := time.Until(t.nextAt); d > 0 {
-			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-			c.After(d)
+			// TODO(mygo 1.0): c.After(d, func(){}) asked for a frame later; c.After(d, fn, func(){}) runs fn then (returning a cancel func): change state in fn
+			c.After(d, func() {})
 		}
 	}
 	if t.opening && !t.openAt.IsZero() {
 		if d := time.Until(t.openAt.Add(monitorOpenTimeout)); d > 0 {
-			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-			c.After(d)
+			// TODO(mygo 1.0): c.After(d, func(){}) asked for a frame later; c.After(d, fn, func(){}) runs fn then (returning a cancel func): change state in fn
+			c.After(d, func() {})
 		}
 	}
 	if t.loading && !t.loadAt.IsZero() {
 		if d := time.Until(t.loadAt.Add(monitorSnapshotTimeout)); d > 0 {
-			// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-			c.After(d)
+			// TODO(mygo 1.0): c.After(d, func(){}) asked for a frame later; c.After(d, fn, func(){}) runs fn then (returning a cancel func): change state in fn
+			c.After(d, func() {})
 		}
 	}
 }
@@ -464,7 +464,7 @@ func (a *root) monitorHeader(t *monitorTab) {
 	ui.Row().Style(style.Height(30), style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon := connKindIcon(t.profile.Kind); icon != nil {
-			// TODO(mygo 1.0): .TextColor(connKindColor(t.profile.Kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .TextColor(connKindColor(t.profile.Kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(icon).Style(style.FontSize(16), style.TextColor(connKindColor(t.profile.Kind)))
 		}
 		ui.Text(t.name).Style(style.FontSize(14), style.FontWeight(style.Bold))
@@ -734,7 +734,7 @@ func (a *root) monitorRawStatus(t *monitorTab) {
 			ui.Textf("%d", len(t.snap.Raw)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
 		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.rawFilter in a *ui.Signal and pass it
-		ui.TextInput(&t.rawFilter).Placeholder(locales.MonitorRawSearch()).
+		ui.TextInput(ptrSignal(&t.rawFilter)).Placeholder(locales.MonitorRawSearch()).
 			Label(locales.MonitorRawSearch()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill))
 		filter := strings.ToLower(strings.TrimSpace(t.rawFilter))
 		rows := make([]engine.RawValue, 0, len(t.snap.Raw))
@@ -754,8 +754,8 @@ func (a *root) monitorRawStatus(t *monitorTab) {
 			{Title: locales.MonitorRawName(), Width: 260},
 			{Title: locales.MonitorRawValue()},
 		}
-		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-		ui.Table(&t.rawList, cols, len(rows), func(row, col int) {
+		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+		legacyTable(&t.rawList, cols, len(rows), func(row, col int) {
 			if row < 0 || row >= len(rows) {
 				return
 			}
@@ -776,9 +776,9 @@ func (a *root) monitorProcesses(t *monitorTab) {
 	}
 	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.processFilter in a *ui.Signal and pass it
-		ui.TextInput(&t.processFilter).Placeholder(locales.MonitorFilter()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill), style.Height(style.Fill))
+		ui.TextInput(ptrSignal(&t.processFilter)).Placeholder(locales.MonitorFilter()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill), style.Height(style.Fill))
 		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep t.runningOnly in a *ui.Signal and pass it
-		ui.Checkbox(&t.runningOnly, locales.MonitorRunningOnly()).Label(locales.MonitorRunningOnly())
+		ui.Checkbox(ptrSignal(&t.runningOnly), locales.MonitorRunningOnly()).Label(locales.MonitorRunningOnly())
 		ui.Spacer()
 		ui.Textf("%d", len(rows)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 	})
@@ -816,8 +816,8 @@ func (a *root) monitorProcesses(t *monitorTab) {
 		{Title: locales.MonitorClient(), Width: 120, Sortable: true},
 		{Title: locales.MonitorSQL(), Sortable: false},
 	}
-	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-	ui.Table(&t.list, cols, len(rows), func(row, col int) {
+	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+	legacyTable(&t.list, cols, len(rows), func(row, col int) {
 		q := rows[row]
 		color := style.Palette.Text
 		if q.Own {
@@ -987,9 +987,9 @@ func (a *root) monitorKillModal(t *monitorTab) {
 	}
 
 	target := t.killTarget
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep t.killOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&t.killOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep t.killOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&t.killOpen, func() {
 		ui.Text(locales.MonitorKillConfirmTitle()).Style(style.FontWeight(style.Bold))
 		ui.Text(locales.MonitorKillConfirmBody()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		ui.Textf("%s: %s   %s@%s", locales.MonitorPID(), target.PID, target.User, target.Database).
@@ -1017,9 +1017,9 @@ func (a *root) monitorSQLModal(t *monitorTab) {
 	if !t.sqlOpen {
 		return
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep t.sqlOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&t.sqlOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep t.sqlOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&t.sqlOpen, func() {
 		ui.Text(locales.MonitorSQLTitle() + " — " + t.sqlTitle).Style(style.FontWeight(style.Bold))
 		ui.ScrollView().Style(style.Height(260)).Children(func() {
 			ui.Text(t.sqlText).Style(style.Font("monospace"), style.FontSize(12))

@@ -189,7 +189,7 @@ func (c *codeEditor) ViewWithDots() ui.Element {
 	// 与编辑器同底色，看起来只是内容到边的距离。圆点按编辑器内容区定位，
 	// 不受这层 padding 影响。
 	cx := ui.Current()
-	// TODO(mygo 1.0): .PaddingBottom(cx.Theme().Space(1.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .PaddingBottom(cx.Theme().Space(1.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	box := ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, 0, cx.Theme().Space(1.5), 0), style.Background(style.Palette.
 		Background), style.Overflow(style.Clip))
 	box.Children(func() {
@@ -217,10 +217,10 @@ func (c *codeEditor) gutterDots() {
 		if y+d < 0 || y > vh {
 			continue
 		}
-		// TODO(mygo 1.0): .Top(float32(y)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Size(float32(d)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Radius(float32(d / 2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Background(m.Color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Top(float32(y)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Size(float32(d)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Width(func() … {…}), style.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Radius(float32(d / 2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Background(m.Color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(style.Position(style.Absolute), style.Left(0.5), style.Top(float32(y)), style.Width(float32(d)), style.Height(float32(d)), style.Radius(float32(d/2)), style.Background(m.Color)).IgnoreInput(true).AccessHidden(true)
 	}
 }

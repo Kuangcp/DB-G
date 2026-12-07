@@ -56,11 +56,11 @@ func (a *root) palette() {
 			break
 		}
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.modal.PaletteOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.modal.PaletteOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.PaletteOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.modal.PaletteOpen, func() {
 		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.modal.PaletteQuery in a *ui.Signal and pass it
-		in := ui.TextInput(&a.modal.PaletteQuery).
+		in := ui.TextInput(ptrSignal(&a.modal.PaletteQuery)).
 			Placeholder(locales.PaletteSearchPlaceholder()).
 			Label(locales.PaletteOpen()).AutoFocus()
 		ui.ScrollView().Style(s.Grow(1)).Children(func() {
@@ -74,7 +74,7 @@ func (a *root) palette() {
 			a.paletteSection(locales.PaletteSectionSQL(), sql)
 		})
 		// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
-		if in.Submitted() && first != nil {
+		if legacySubmitted(in) && first != nil {
 			item := *first
 			a.modal.PaletteOpen = false
 			if item.run != nil {
@@ -99,9 +99,9 @@ func (a *root) paletteSection(title string, items []paletteItem) {
 		// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		row := ui.ButtonBase().Label(item.label).Style(s.Justify(s.Start), s.Gap(8), s.Padding(t.Space(1.25), t.Space(2)), s.Radius(t.Space(1)))
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if row.Hovered() {
+		if legacyHovered(row) {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			row.Background(s.Palette.SurfaceHover)
+			row.Style(s.Background(s.Palette.SurfaceHover))
 		}
 		row.Children(func() {
 			ui.Text(item.label).Style(s.FontSize(12.5), s.SingleLine(true))

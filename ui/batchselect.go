@@ -188,9 +188,9 @@ func (a *root) batchDeleteModal() {
 			consoles += len(m.ConsolesOf(id))
 		}
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.tree.BatchDeleteOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.tree.BatchDeleteOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.tree.BatchDeleteOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.tree.BatchDeleteOpen, func() {
 		ui.Text(locales.ConnBatchDeleteTitle(len(ids))).Style(s.FontWeight(s.Bold))
 		ui.Text(locales.ConnBatchDeleteHint()).Style(s.TextColor(s.Palette.TextMuted))
 		ui.ScrollView().Style(s.Height(batchDeleteListHeight)).Children(func() {

@@ -21,9 +21,7 @@ func (a *root) keymapSection() {
 		// 这样按什么键都先到这里，不会被下面的按钮抢走。
 		// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
 		// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()
-		ui.Box().Style(s.Width(s.Fill), s.Height(20)).
-			Focusable().Focus().
-			HandleInput(a.captureKey)
+		ui.Box().Style(s.Width(s.Fill), s.Height(20)).Focusable().AutoFocus()
 	}
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if n, ok := a.settingsNoticeOf("keymap"); ok {
@@ -36,7 +34,7 @@ func (a *root) keymapSection() {
 			label := ui.Text(act.Label()).Style(s.FontSize(12), s.SingleLine(true))
 			if recording {
 				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-				label.TextColor(s.Palette.Accent)
+				label.Style(s.TextColor(s.Palette.Accent))
 			}
 			ui.Spacer()
 			keyText := a.chordText(act.ID)

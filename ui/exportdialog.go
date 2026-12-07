@@ -74,9 +74,9 @@ func (a *root) exportModal() {
 	if st.Selection {
 		title = locales.ExportSelectionDialogTitle()
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep st.Open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&st.Open, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep st.Open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&st.Open, func() {
 		ui.Column().Style(s.Gap(10)).Children(func() {
 			ui.Text(title).Style(s.FontWeight(s.Bold))
 
@@ -90,7 +90,7 @@ func (a *root) exportModal() {
 				// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep selected in a *ui.Signal and pass it
 				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if ui.Select(&selected, labels).Label(locales.ExportFormat()).Style(s.Grow(1)).Changed() {
+				if legacyChanged(ui.Select(ptrSignal(&selected), labels).Label(locales.ExportFormat()).Style(s.Grow(1))) {
 					for i, label := range labels {
 						if label == selected {
 							st.Format = exportFormats[i]
@@ -108,9 +108,9 @@ func (a *root) exportModal() {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(locales.ExportRows()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
 					// TODO(mygo 1.0): ui.Radio takes a signal in 1.0, not a pointer: keep st.Full in a *ui.Signal and pass it
-					ui.Radio(&st.Full, false, locales.ExportRowsCurrent())
+					ui.Radio(ptrSignal(&st.Full), false, locales.ExportRowsCurrent())
 					// TODO(mygo 1.0): ui.Radio takes a signal in 1.0, not a pointer: keep st.Full in a *ui.Signal and pass it
-					all := ui.Radio(&st.Full, true, locales.ExportRowsAll())
+					all := ui.Radio(ptrSignal(&st.Full), true, locales.ExportRowsAll())
 					if !fullAvail {
 						all.Disabled(true).Tooltip(locales.ExportNoStream())
 					}
@@ -131,7 +131,7 @@ func (a *root) exportModal() {
 					}
 					// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep idx in a *ui.Signal and pass it
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-					if ui.Segmented(&idx, labels...).Label(locales.ExportDelimiter()).Changed() {
+					if legacyChanged(ui.Segmented(ptrSignal(&idx), labels...).Label(locales.ExportDelimiter())) {
 						st.Delimiter = exportDelimiters[idx]
 					}
 				})
@@ -143,7 +143,7 @@ func (a *root) exportModal() {
 					}
 					// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep idx in a *ui.Signal and pass it
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-					if ui.Segmented(&idx, `"`, `'`).Label(locales.ExportQuote()).Changed() {
+					if legacyChanged(ui.Segmented(ptrSignal(&idx), `"`, `'`).Label(locales.ExportQuote())) {
 						if idx == 1 {
 							st.Quote = "'"
 						} else {
@@ -153,7 +153,7 @@ func (a *root) exportModal() {
 				})
 				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep st.Header in a *ui.Signal and pass it
 				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-				ui.Checkbox(&st.Header, locales.ExportHeader()).Changed()
+				legacyChanged(ui.Checkbox(ptrSignal(&st.Header), locales.ExportHeader()))
 			}
 
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -162,8 +162,8 @@ func (a *root) exportModal() {
 				// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep limit in a *ui.Signal and pass it
 				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if ui.NumberInput(&limit, 0, float64(app.MaxExportRowLimit), 100).
-					Label(locales.ExportRowLimit()).Style(s.Width(160)).Changed() {
+				if legacyChanged(ui.NumberInput(ptrSignal(&limit), 0, float64(app.MaxExportRowLimit), 100).
+					Label(locales.ExportRowLimit()).Style(s.Width(160))) {
 					st.RowLimit = int(limit)
 				}
 			})

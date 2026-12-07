@@ -134,9 +134,9 @@ func (a *root) statsPanel() {
 		return
 	}
 	t := c.Theme()
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.modal.StatsOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.modal.StatsOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.StatsOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.modal.StatsOpen, func() {
 		ui.Text(locales.StatsTitle(a.modal.StatsTitle)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
@@ -157,18 +157,18 @@ func (a *root) statsPanel() {
 			// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			header := ui.ButtonBase().Label(locales.StatsSQL()).Style(s.Gap(6), s.Align(s.Center), s.Padding(t.Space(0.75), t.Space(1.5)), s.Radius(t.Space(1)), s.Width(s.Fill))
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			if header.Hovered() {
+			if legacyHovered(header) {
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				header.Background(s.Palette.SurfaceHover)
+				header.Style(s.Background(s.Palette.SurfaceHover))
 			}
 			header.Children(func() {
 				ic := ui.Icon(iconChevronDown).Style(s.FontSize(14))
 				if !a.modal.StatsSQLOpen {
 					// TODO(mygo 1.0): transforms are attributes in 1.0 (s.X, s.Y, s.Scale, s.Rotate…, or s.Pose(s.Transform{…})), animated with ui.Animate(…); ui.Transforms([]s.Transform{…}) composes them in the order given, as the calls did
-					ic.Rotate(-90)
+					ic.Style(s.Rotate(-90))
 				}
 				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-				ic.TextColor(s.Palette.TextMuted)
+				ic.Style(s.TextColor(s.Palette.TextMuted))
 				ui.Text(locales.StatsSQL())
 				ui.Spacer()
 				n := len(a.modal.Stats.SQL)
@@ -194,7 +194,7 @@ func (a *root) statsPanel() {
 			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.modal.Stats != nil && len(a.modal.Stats.SQL) > 0 &&
-				ui.Button(locales.HistoryCopySQL()).Tooltip(locales.StatsCopySQLTip()).Clicked() {
+				legacyClicked(ui.Button(locales.HistoryCopySQL()).Tooltip(locales.StatsCopySQLTip())) {
 				c.WriteClipboard(joinStatsSQL(a.modal.Stats))
 			}
 			// TODO(mygo 1.0): this handler changes a.modal.StatsOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function

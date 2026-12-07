@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	myeditor "github.com/egoist/mygo/ui/editor"
 
 	"db-g/app"
 	"db-g/locales"
@@ -123,8 +124,8 @@ func (a *root) fontSection() {
 		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep a.settings.FontPrefs.Editor.Size in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.NumberInput(&a.settings.FontPrefs.Editor.Size, app.MinFontSize, app.MaxFontSize, 1).
-			Label(locales.SettingsEditorFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr)).Changed() {
+		if legacyChanged(ui.NumberInput(ptrSignal(&a.settings.FontPrefs.Editor.Size), app.MinFontSize, app.MaxFontSize, 1).
+			Label(locales.SettingsEditorFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))) {
 			a.applyFontPrefs()
 		}
 		ui.Textf("%.0f pt", a.settings.FontPrefs.Editor.Size).Style(s.FontSize(12), s.TextColor(s.Palette.
@@ -134,8 +135,8 @@ func (a *root) fontSection() {
 	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.settings.FontPrefs.Editor.Family in a *ui.Signal and pass it
 	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if ui.TextInput(&a.settings.FontPrefs.Editor.Family).
-		Placeholder(locales.SettingsFontEditorPlaceholder()).Style(s.Radius(cr)).Changed() {
+	if legacyChanged(ui.TextInput(ptrSignal(&a.settings.FontPrefs.Editor.Family)).
+		Placeholder(locales.SettingsFontEditorPlaceholder()).Style(s.Radius(cr))) {
 		a.applyFontPrefs()
 	}
 	ui.Divider()
@@ -145,8 +146,8 @@ func (a *root) fontSection() {
 		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep a.settings.FontPrefs.Result.Size in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.NumberInput(&a.settings.FontPrefs.Result.Size, 0, app.MaxFontSize, 1).
-			Label(locales.SettingsResultFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr)).Changed() {
+		if legacyChanged(ui.NumberInput(ptrSignal(&a.settings.FontPrefs.Result.Size), 0, app.MaxFontSize, 1).
+			Label(locales.SettingsResultFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))) {
 			a.applyFontPrefs()
 		}
 		ui.Textf("%.0f pt", a.settings.FontPrefs.Result.Size).Style(s.FontSize(12), s.TextColor(s.Palette.
@@ -157,8 +158,8 @@ func (a *root) fontSection() {
 	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.settings.FontPrefs.Result.Family in a *ui.Signal and pass it
 	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if ui.TextInput(&a.settings.FontPrefs.Result.Family).
-		Placeholder(locales.SettingsFontResultPlaceholder()).Style(s.Radius(cr)).Changed() {
+	if legacyChanged(ui.TextInput(ptrSignal(&a.settings.FontPrefs.Result.Family)).
+		Placeholder(locales.SettingsFontResultPlaceholder()).Style(s.Radius(cr))) {
 		a.applyFontPrefs()
 	}
 	ui.Divider()
@@ -170,8 +171,8 @@ func (a *root) fontSection() {
 		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep a.settings.FontPrefs.TabSize in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.NumberInput(&a.settings.FontPrefs.TabSize, app.MinTabFontSize, app.MaxTabFontSize, 0.5).
-			Label(locales.SettingsTabFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr)).Changed() {
+		if legacyChanged(ui.NumberInput(ptrSignal(&a.settings.FontPrefs.TabSize), app.MinTabFontSize, app.MaxTabFontSize, 0.5).
+			Label(locales.SettingsTabFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))) {
 			a.applyFontPrefs()
 		}
 		ui.Textf("%.1f pt", a.settings.FontPrefs.TabSize).Style(s.FontSize(12), s.TextColor(s.Palette.
@@ -188,8 +189,8 @@ func (a *root) fontSection() {
 		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep size in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.NumberInput(&size, app.DefaultThemeFontSize, app.MaxThemeFontSize, 1).
-			Label(locales.SettingsUiFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr)).Changed() {
+		if legacyChanged(ui.NumberInput(ptrSignal(&size), app.DefaultThemeFontSize, app.MaxThemeFontSize, 1).
+			Label(locales.SettingsUiFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))) {
 			p := a.settings.ThemePrefs
 			p.FontSize = int(size)
 			a.setThemePrefs(p)
@@ -200,8 +201,8 @@ func (a *root) fontSection() {
 	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.settings.FontPrefs.UI in a *ui.Signal and pass it
 	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if ui.TextInput(&a.settings.FontPrefs.UI).
-		Placeholder(locales.SettingsFontUiPlaceholder()).Style(s.Radius(cr)).Changed() {
+	if legacyChanged(ui.TextInput(ptrSignal(&a.settings.FontPrefs.UI)).
+		Placeholder(locales.SettingsFontUiPlaceholder()).Style(s.Radius(cr))) {
 		a.applyFontPrefs()
 	}
 	a.settingsNoticeLine("font")
@@ -233,8 +234,8 @@ func (a *root) consolePrefsSection() {
 		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep secs in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.NumberInput(&secs, float64(app.MinConsoleSaveDelaySeconds), float64(app.MaxConsoleSaveDelaySeconds), 1).
-			Label(locales.SettingsSaveDelay()).Style(s.Width(settingsNumberWidth), s.Radius(cr)).Changed() {
+		if legacyChanged(ui.NumberInput(ptrSignal(&secs), float64(app.MinConsoleSaveDelaySeconds), float64(app.MaxConsoleSaveDelaySeconds), 1).
+			Label(locales.SettingsSaveDelay()).Style(s.Width(settingsNumberWidth), s.Radius(cr))) {
 			p := a.settings.ConsolePrefs
 			p.SaveDelaySeconds = int(secs)
 			a.setConsolePrefs(p)
@@ -285,8 +286,8 @@ func (a *root) resultSection() {
 		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep mb in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.NumberInput(&mb, float64(app.MinResultBudgetMB), float64(app.MaxResultBudgetMB), 1).
-			Label(locales.SettingsBudget()).Style(s.Width(settingsNumberWidth), s.Radius(cr)).Changed() {
+		if legacyChanged(ui.NumberInput(ptrSignal(&mb), float64(app.MinResultBudgetMB), float64(app.MaxResultBudgetMB), 1).
+			Label(locales.SettingsBudget()).Style(s.Width(settingsNumberWidth), s.Radius(cr))) {
 			p := a.settings.ResultPrefs
 			p.BudgetMB = int(mb)
 			a.setResultPrefs(p)
@@ -301,8 +302,8 @@ func (a *root) resultSection() {
 		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep size in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.NumberInput(&size, float64(app.MinResultPageSize), float64(app.MaxResultPageSize), 50).
-			Label(locales.SettingsRowsPerPage()).Style(s.Width(settingsNumberWidth), s.Radius(cr)).Changed() {
+		if legacyChanged(ui.NumberInput(ptrSignal(&size), float64(app.MinResultPageSize), float64(app.MaxResultPageSize), 50).
+			Label(locales.SettingsRowsPerPage()).Style(s.Width(settingsNumberWidth), s.Radius(cr))) {
 			p := a.settings.ResultPrefs
 			p.PageSize = int(size)
 			a.setResultPrefs(p)
@@ -347,8 +348,8 @@ func (a *root) logGroup() {
 	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.settings.LogPrefs.Debug in a *ui.Signal and pass it
 	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if ui.Checkbox(&a.settings.LogPrefs.Debug, locales.SettingsDebugLogs()).
-		Style(s.Radius(cr)).Changed() {
+	if legacyChanged(ui.Checkbox(ptrSignal(&a.settings.LogPrefs.Debug), locales.SettingsDebugLogs()).
+		Style(s.Radius(cr))) {
 		a.setLogPrefs(a.settings.LogPrefs.Debug)
 	}
 	ui.Text(locales.SettingsDebugLogsHint()).Style(s.FontSize(11), s.TextColor(s.Palette.
@@ -425,7 +426,7 @@ func (a *root) devSection() {
 // applyFontPrefs 把编辑区字体应用到编辑器，并把全部字体设置落盘。
 // 结果区/功能界面的字体由各自的渲染路径读取，不需要缓存副本。
 func (a *root) applyFontPrefs() {
-	a.code.state.Font = ui.Font{
+	a.code.state.Font = myeditor.Font{
 		Family: strings.TrimSpace(a.settings.FontPrefs.Editor.Family),
 		Size:   float32(a.settings.FontPrefs.Editor.Size),
 	}
@@ -444,11 +445,11 @@ func (a *root) applyFontPrefs() {
 func (a *root) withResultFont(el ui.Element) ui.Element {
 	if fam := strings.TrimSpace(a.settings.FontPrefs.Result.Family); fam != "" {
 		// TODO(mygo 1.0): .Font is an attribute now: put s.Font(…) in the element's Style, given a signal or a function of the state
-		el = el.Font(fam)
+		el = el.Style(s.Font(fam))
 	}
 	if a.settings.FontPrefs.Result.Size > 0 {
 		// TODO(mygo 1.0): .FontSize is an attribute now: put s.FontSize(…) in the element's Style, given a signal or a function of the state
-		el = el.FontSize(float32(a.settings.FontPrefs.Result.Size))
+		el = el.Style(s.FontSize(float32(a.settings.FontPrefs.Result.Size)))
 	}
 	return el
 }
@@ -619,13 +620,13 @@ func (a *root) paletteEditor(cr float32, prefs app.ThemePrefs) {
 			name := f.label()
 			ui.Text(name).Style(s.Width(68), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-			if ui.TextInput(f.light).Placeholder(locales.PaletteLightField(name)).Label(locales.PaletteLightField(name)).
-				Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).Changed() {
+			if legacyChanged(ui.TextInput(ptrSignal(f.light)).Placeholder(locales.PaletteLightField(name)).Label(locales.PaletteLightField(name)).
+				Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill))) {
 				changed = true
 			}
 			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-			if ui.TextInput(f.dark).Placeholder(locales.PaletteDarkField(name)).Label(locales.PaletteDarkField(name)).
-				Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).Changed() {
+			if legacyChanged(ui.TextInput(ptrSignal(f.dark)).Placeholder(locales.PaletteDarkField(name)).Label(locales.PaletteDarkField(name)).
+				Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill))) {
 				changed = true
 			}
 		})
@@ -667,9 +668,9 @@ func (a *root) appearanceSection() {
 	// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep lang in a *ui.Signal and pass it
 	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if ui.Segmented(&lang,
+	if legacyChanged(ui.Segmented(ptrSignal(&lang),
 		locales.LanguageSystem(), locales.LanguageChinese(), locales.LanguageEnglish()).
-		Style(s.Radius(cr)).Changed() {
+		Style(s.Radius(cr))) {
 		tag := []string{app.LocaleSystem, app.LocaleZhHans, app.LocaleEn}[lang]
 		a.setLocalePref(tag)
 	}
@@ -681,7 +682,7 @@ func (a *root) appearanceSection() {
 	// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep mode in a *ui.Signal and pass it
 	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if ui.Segmented(&mode, locales.LanguageSystem(), locales.SettingsModeLight(), locales.SettingsModeDark()).Style(s.Radius(cr)).Changed() {
+	if legacyChanged(ui.Segmented(ptrSignal(&mode), locales.LanguageSystem(), locales.SettingsModeLight(), locales.SettingsModeDark()).Style(s.Radius(cr))) {
 		prefs.Mode = themeMode(mode)
 		a.setThemePrefs(prefs)
 	}
@@ -696,7 +697,7 @@ func (a *root) appearanceSection() {
 	// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep scheme in a *ui.Signal and pass it
 	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if ui.Segmented(&scheme, schemeLabels...).Style(s.Radius(cr)).Changed() {
+	if legacyChanged(ui.Segmented(ptrSignal(&scheme), schemeLabels...).Style(s.Radius(cr))) {
 		prefs.Scheme = themeSchemeOptions[scheme].key
 		if prefs.Scheme == app.ThemeSchemeCustom {
 			a.loadPaletteDrafts(a.settings.ThemePrefs)
@@ -719,14 +720,14 @@ func (a *root) appearanceSection() {
 			sw := ui.ButtonBase().Label(locales.SettingsAccentLabel(opt.label())).Style(s.Width(20), s.Height(20), s.Radius(10))
 			if opt.value == "" {
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				sw.Background(s.Palette.Accent)
+				sw.Style(s.Background(s.Palette.Accent))
 			} else {
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				sw.Background(themeAccentPresets[opt.value])
+				sw.Style(s.Background(themeAccentPresets[opt.value]))
 			}
 			if opt.value == prefs.Accent {
 				// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
-				sw.Border(2, s.Palette.Text)
+				sw.Style(s.BorderWidth(2), s.BorderColor(s.Palette.Text))
 			}
 			// TODO(mygo 1.0): this handler changes prefs.Accent, a.settings.ThemeHex, a.settings.ThemeHexErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			sw.OnClick(func() {
@@ -739,8 +740,8 @@ func (a *root) appearanceSection() {
 		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.settings.ThemeHex in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.TextInput(&a.settings.ThemeHex).Placeholder("#rrggbb").Label(locales.SettingsCustomAccent()).
-			Style(s.Width(110), s.Radius(cr)).Changed() {
+		if legacyChanged(ui.TextInput(ptrSignal(&a.settings.ThemeHex)).Placeholder("#rrggbb").Label(locales.SettingsCustomAccent()).
+			Style(s.Width(110), s.Radius(cr))) {
 			want := strings.ToLower(strings.TrimSpace(a.settings.ThemeHex))
 			if want == "" {
 				a.settings.ThemeHexErr = ""
@@ -768,7 +769,7 @@ func (a *root) appearanceSection() {
 	// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep gpu in a *ui.Signal and pass it
 	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if ui.Checkbox(&gpu, locales.SettingsGpu()).Style(s.Radius(cr)).Changed() {
+	if legacyChanged(ui.Checkbox(ptrSignal(&gpu), locales.SettingsGpu()).Style(s.Radius(cr))) {
 		prefs.SoftwareRender = !gpu
 		a.setThemePrefs(prefs)
 	}
@@ -781,9 +782,9 @@ func (a *root) appearanceSection() {
 	// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep density in a *ui.Signal and pass it
 	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if ui.Segmented(&density,
+	if legacyChanged(ui.Segmented(ptrSignal(&density),
 		locales.SettingsDensityCompact(), locales.SettingsDensityNormal(), locales.SettingsDensityRoomy()).
-		Style(s.Radius(cr)).Changed() {
+		Style(s.Radius(cr))) {
 		prefs.Density = themeDensity(density)
 		a.setThemePrefs(prefs)
 	}
@@ -793,8 +794,8 @@ func (a *root) appearanceSection() {
 		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep radius in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if ui.NumberInput(&radius, app.MinThemeRadius, app.MaxThemeRadius, 1).Label(locales.SettingsRadius()).
-			Style(s.Width(90), s.Radius(cr)).Changed() {
+		if legacyChanged(ui.NumberInput(ptrSignal(&radius), app.MinThemeRadius, app.MaxThemeRadius, 1).Label(locales.SettingsRadius()).
+			Style(s.Width(90), s.Radius(cr))) {
 			prefs.Radius = int(radius)
 			a.setThemePrefs(prefs)
 		}

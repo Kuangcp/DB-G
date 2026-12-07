@@ -108,8 +108,8 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 			{Title: locales.MonitorRedisName(), Width: 260},
 			{Title: locales.MonitorRedisValue()},
 		}
-		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-		ui.Table(&t.serverList, cols, len(server), func(row, col int) {
+		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+		legacyTable(&t.serverList, cols, len(server), func(row, col int) {
 			if row < 0 || row >= len(server) {
 				return
 			}
@@ -143,9 +143,9 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 		} else if h > 260 {
 			h = 260
 		}
-		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
 		// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Table(&t.keyspaceList, cols, len(ks), func(row, col int) {
+		legacyTable(&t.keyspaceList, cols, len(ks), func(row, col int) {
 			if row < 0 || row >= len(ks) {
 				return
 			}
@@ -185,8 +185,8 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 			{Title: locales.MonitorRedisSlowClient(), Width: 160},
 			{Title: locales.MonitorRedisSlowCommand()},
 		}
-		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-		ui.Table(&t.slowlogList, cols, len(slow), func(row, col int) {
+		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+		legacyTable(&t.slowlogList, cols, len(slow), func(row, col int) {
 			if row < 0 || row >= len(slow) {
 				return
 			}
@@ -212,7 +212,7 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 	ui.Column().Style(s.Gap(4)).Children(func() {
 		ui.Text(locales.MonitorRedisInfo()).Style(s.FontSize(12), s.FontWeight(s.Bold))
 		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.infoFilter in a *ui.Signal and pass it
-		ui.TextInput(&t.infoFilter).Placeholder(locales.MonitorRedisFilter()).
+		ui.TextInput(ptrSignal(&t.infoFilter)).Placeholder(locales.MonitorRedisFilter()).
 			Style(s.Padding(3, 6), s.Radius(4), s.Width(s.Fill))
 		info := redisInfoRows(t.detail, t.infoFilter)
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -225,8 +225,8 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 			{Title: locales.MonitorRedisName(), Width: 240},
 			{Title: locales.MonitorRedisValue()},
 		}
-		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-		ui.Table(&t.infoList, cols, len(info), func(row, col int) {
+		// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+		legacyTable(&t.infoList, cols, len(info), func(row, col int) {
 			if row < 0 || row >= len(info) {
 				return
 			}

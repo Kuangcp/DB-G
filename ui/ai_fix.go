@@ -198,9 +198,9 @@ func (a *root) aiFixModal() {
 		return
 	}
 
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.ai.Fix.open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	m := ui.Modal(&a.ai.Fix.open, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.ai.Fix.open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	m := legacyModal(&a.ai.Fix.open, func() {
 		ui.Text(locales.AiFixTitle()).Style(style.FontWeight(style.Bold))
 		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
@@ -220,7 +220,7 @@ func (a *root) aiFixModal() {
 			showAILintButton(a, a.ai.Fix.lint)
 		}
 		if a.ai.Fix.diff != nil {
-			myeditor.DiffView(a.ai.Fix.diff).Grow(1).FillWidth()
+			myeditor.DiffView(a.ai.Fix.diff).Style(style.Grow(1)).Style(style.Width(style.Fill))
 		}
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.ai.Fix.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
@@ -240,7 +240,7 @@ func (a *root) aiFixModal() {
 		})
 	}).Style(style.Width(920), style.Height(620))
 	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
-	if m.Dismissed() {
+	if legacyDismissed(m) {
 		a.stopAIFix()
 	}
 }

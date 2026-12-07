@@ -274,7 +274,7 @@ func (a *root) dbTabPane(t *dbTab) {
 			a.keyViewTabs(t)
 		}
 		// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep t.treeWidth in a *ui.Signal and pass it
-		split := ui.Split(&t.treeWidth, func() {
+		split := ui.Split(ptrSignal(&t.treeWidth), func() {
 			ui.Column().Style(s.Height(s.Fill)).Children(func() {
 				a.keyspaceHeader(p, t.db, 0)
 				ui.ScrollView().Style(s.Grow(1)).Children(func() {
@@ -291,7 +291,7 @@ func (a *root) dbTabPane(t *dbTab) {
 			})
 		})
 		// TODO(mygo 1.0): .Fill is an attribute now: put s.Width(s.Fill), s.Height(s.Fill) in the element's Style, given a signal or a function of the state
-		split.Fill()
+		split.Style(s.Width(s.Fill), s.Height(s.Fill))
 	})
 }
 
@@ -304,16 +304,16 @@ func (a *root) dbTabButton(t *dbTab, first bool) ui.Element {
 	if !first {
 		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
-		btn.BorderWidth(0, 0, 0, 1).BorderColor(s.Palette.Border)
+		btn.Style(s.BorderWidth(0, 0, 0, 1)).Style(s.BorderColor(s.Palette.Border))
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if active {
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 		})
-	} else if btn.Hovered() {
+	} else if legacyHovered(btn) {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		btn.Background(s.Palette.SurfaceHover)
+		btn.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	btn.Children(func() {
 		// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -322,7 +322,7 @@ func (a *root) dbTabButton(t *dbTab, first bool) ui.Element {
 		txt := ui.Text(t.db).Style(s.FontSize(size), s.SingleLine(true))
 		if active {
 			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-			txt.Bold()
+			txt.Style(s.FontWeight(s.Bold))
 		}
 	})
 	btn.Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), t.db))
@@ -350,7 +350,7 @@ func (a *root) tabPanelDBRow(t *dbTab, collapsed bool) ui.Element {
 		txt := ui.Text(t.db).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
 		if active {
 			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-			txt.Bold()
+			txt.Style(s.FontWeight(s.Bold))
 		}
 	})
 	row.OnClick(func() {
@@ -440,14 +440,14 @@ func (a *root) keyCreatePane(t *dbTab, p app.ConnProfile) {
 	ui.Column().Style(s.Gap(4)).Children(func() {
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newKey in a *ui.Signal and pass it
-			ui.TextInput(&t.newKey).Placeholder(locales.KeyCreateName()).Style(s.Width(200))
+			ui.TextInput(ptrSignal(&t.newKey)).Placeholder(locales.KeyCreateName()).Style(s.Width(200))
 			// TODO(mygo 1.0): ui.SelectBase takes a signal in 1.0, not a pointer: keep t.newType in a *ui.Signal and pass it
-			sel := ui.SelectBase(&t.newType)
+			sel := ui.SelectBase(ptrSignal(&t.newType))
 			// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
-			sel.Trigger.Gap(4).Padding(4, 8).Radius(th.Radius).Border(1, s.Palette.Border).
+			sel.Trigger.Style(s.Gap(4)).Style(s.Padding(4, 8)).Style(s.Radius(th.Radius)).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border)).
 				Tooltip(locales.KeyCreateType()).Children(func() {
 				ui.Text(keyTypeLabel(t.newType)).Style(s.FontSize(12), s.SingleLine(true))
 				ui.Icon(iconChevronDown).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -458,14 +458,14 @@ func (a *root) keyCreatePane(t *dbTab, p app.ConnProfile) {
 				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 				// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-				panel.Padding(4).Radius(th.Radius).Background(s.Palette.Background).Border(1, s.Palette.Border).Width(160)
+				panel.Style(s.Padding(4)).Style(s.Radius(th.Radius)).Style(s.Background(s.Palette.Background)).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Width(160))
 				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, typ := range redisKeyCreateTypes {
 					// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-					it := sel.Item(typ).Padding(6, 10).Radius(controlRadius())
-					if it.Highlighted() {
-						it.Background(s.Palette.Accent.Alpha(0.12))
+					it := sel.Item(typ).Style(s.Padding(6, 10)).Style(s.Radius(controlRadius()))
+					if legacyHighlighted(it) {
+						it.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
 					}
 					it.Children(func() {
 						ui.Text(keyTypeLabel(typ)).Style(s.SingleLine(true))
@@ -476,20 +476,20 @@ func (a *root) keyCreatePane(t *dbTab, p app.ConnProfile) {
 			switch t.newType {
 			case "string", "list":
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newValue in a *ui.Signal and pass it
-				ui.TextInput(&t.newValue).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				ui.TextInput(ptrSignal(&t.newValue)).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "set":
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newValue in a *ui.Signal and pass it
-				ui.TextInput(&t.newValue).Placeholder(locales.KeyCreateMember()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				ui.TextInput(ptrSignal(&t.newValue)).Placeholder(locales.KeyCreateMember()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "hash", "stream":
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newField in a *ui.Signal and pass it
-				ui.TextInput(&t.newField).Placeholder(locales.KeyCreateField()).Style(s.Width(140))
+				ui.TextInput(ptrSignal(&t.newField)).Placeholder(locales.KeyCreateField()).Style(s.Width(140))
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newValue in a *ui.Signal and pass it
-				ui.TextInput(&t.newValue).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				ui.TextInput(ptrSignal(&t.newValue)).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "zset":
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newScore in a *ui.Signal and pass it
-				ui.TextInput(&t.newScore).Placeholder(locales.KeyCreateScore()).Style(s.Width(80))
+				ui.TextInput(ptrSignal(&t.newScore)).Placeholder(locales.KeyCreateScore()).Style(s.Width(80))
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.newField in a *ui.Signal and pass it
-				ui.TextInput(&t.newField).Placeholder(locales.KeyCreateMember()).Style(s.Width(140))
+				ui.TextInput(ptrSignal(&t.newField)).Placeholder(locales.KeyCreateMember()).Style(s.Width(140))
 			}
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if t.newSaving {
@@ -645,12 +645,12 @@ func (a *root) replModal() {
 	}
 
 	if t.replScrollToEnd {
-		t.replScroll.Y = math.MaxFloat32
+		t.replScroll.ScrollTo(0, math.MaxFloat32)
 		t.replScrollToEnd = false
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep t.replOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&t.replOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep t.replOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&t.replOpen, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Icon(iconTerminal).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
@@ -684,28 +684,11 @@ func (a *root) replModal() {
 				}
 			})
 			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.replInput in a *ui.Signal and pass it
-			in := ui.TextInput(&t.replInput).Placeholder(locales.ReplPlaceholder()).
-				Style(s.Font("monospace")).AutoFocus()
+			in := ui.TextInput(ptrSignal(&t.replInput))
+			in.Placeholder(locales.ReplPlaceholder()).Style(s.Font("monospace")).AutoFocus()
 			// TODO(mygo 1.0): .Fill is an attribute now: put s.Width(s.Fill), s.Height(s.Fill) in the element's Style, given a signal or a function of the state
-			in.Fill()
+			in.Style(s.Width(s.Fill), s.Height(s.Fill))
 			// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
-			in.HandleInput(func(ev ui.InputEvent) bool {
-				if ev.Kind != ui.InputKeyDown {
-					return false
-				}
-				switch ev.Key {
-				case ui.KeyUp:
-					a.replHistoryPrev(t)
-					return true
-				case ui.KeyDown:
-					a.replHistoryNext(t)
-					return true
-				case ui.KeyTab:
-					a.replComplete(t)
-					return true
-				}
-				return false
-			})
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if hints := a.replCompletionHints(t); hints != "" {
 				ui.Text(hints).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))

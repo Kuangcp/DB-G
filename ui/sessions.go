@@ -655,9 +655,9 @@ func (a *root) topBarConn(p app.ConnProfile) {
 		row.Tooltip(locales.SessionConnectTip())
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if row.Hovered() {
+	if legacyHovered(row) {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Background(s.Palette.SurfaceHover)
+		row.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	row.Children(func() {
 		iconChild(icon, col)

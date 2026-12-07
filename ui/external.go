@@ -370,9 +370,9 @@ func (a *root) externalResolveModal() {
 	if !ok {
 		return
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.external.ResolveOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.external.ResolveOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.external.ResolveOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.external.ResolveOpen, func() {
 		ui.Text(locales.ExtChangedTitle()).Style(s.FontWeight(s.Bold))
 		ui.Text(rec.FilePath).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.
 			TextMuted), s.SingleLine(true)).Tooltip(rec.FilePath)
@@ -414,9 +414,9 @@ func (a *root) externalResolveModal() {
 
 // externalPickerModal 让拖入的新文件选择数据源。
 func (a *root) externalPickerModal() {
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.external.PickOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.external.PickOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.external.PickOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.external.PickOpen, func() {
 		ui.Text(locales.ExtChooseDatasource()).Style(s.FontWeight(s.Bold))
 		names := make([]string, 0, len(a.external.PickPaths))
 		for _, p := range a.external.PickPaths {
@@ -596,9 +596,9 @@ func (a *root) consoleReloadModal() {
 		a.resumeReloadPause()
 		return
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.modal.ReloadConfirmOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.modal.ReloadConfirmOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.ReloadConfirmOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.modal.ReloadConfirmOpen, func() {
 		ui.Text(locales.ConsoleReloadTitle()).Style(s.FontWeight(s.Bold))
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if rec.External {

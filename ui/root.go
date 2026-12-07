@@ -822,7 +822,7 @@ func (a *root) drawShell() {
 			return
 		}
 		// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep a.sidebarWidth in a *ui.Signal and pass it
-		ui.Split(&a.sidebarWidth, func() {
+		ui.Split(ptrSignal(&a.sidebarWidth), func() {
 			a.sidebar()
 		}, func() {
 			a.mainPane()
@@ -839,11 +839,11 @@ func (a *root) mainPane() {
 		}
 		// TODO(mygo 1.0): ui.SplitPercent takes a signal in 1.0, not a pointer: keep a.ai.Chat.split in a *ui.Signal and pass it
 		// TODO(mygo 1.0): SplitReset is a split's .Reset in 1.0, called before Style
-		ui.SplitPercent(&a.ai.Chat.split, func() {
+		ui.SplitPercent(ptrSignal(&a.ai.Chat.split), func() {
 			a.consoleShell()
 		}, func() {
 			a.aiPanel()
-		}).Style(style.Width(style.Fill), style.Height(style.Fill)).SplitReset(68)
+		}).Reset(68).Style(style.Width(style.Fill), style.Height(style.Fill))
 		return
 	}
 	a.consoleShell()
@@ -906,11 +906,11 @@ func (a *root) tabPanelLayout() {
 func (a *root) tabPanelSplit(panel, content func()) {
 	c := ui.Current()
 	// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep a.settings.ConsolePrefs.TabPanelWidth in a *ui.Signal and pass it
-	split := ui.Split(&a.settings.ConsolePrefs.TabPanelWidth, panel, content)
-	// TODO(mygo 1.0): .Fill is an attribute now: put s.Width(s.Fill), s.Height(s.Fill) in the element's Style, given a signal or a function of the state
-	split.Fill()
+	split := ui.Split(ptrSignal(&a.settings.ConsolePrefs.TabPanelWidth), panel, content)
+	// TODO(mygo 1.0): .Fill is an attribute now: put style.Width(style.Fill), style.Height(style.Fill) in the element's Style, given a signal or a function of the state
+	split.Style(style.Width(style.Fill), style.Height(style.Fill))
 	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-	if split.Changed() {
+	if legacyChanged(split) {
 		a.rememberTabPanelWidth(c.Now())
 	}
 	a.tickTabPanelWidth()
@@ -970,9 +970,9 @@ func (a *root) editorResultsArea() {
 	// 编辑器 / 结果 分屏：按窗口高度取比例。
 	// TODO(mygo 1.0): ui.SplitVerticalPercent takes a signal in 1.0, not a pointer: keep a.editorPercent in a *ui.Signal and pass it
 	// TODO(mygo 1.0): SplitReset is a split's .Reset in 1.0, called before Style
-	ui.SplitVerticalPercent(&a.editorPercent, editor, func() {
+	ui.SplitVerticalPercent(ptrSignal(&a.editorPercent), editor, func() {
 		a.resultPane()
-	}).Style(style.Grow(1)).SplitReset(65)
+	}).Reset(65).Style(style.Grow(1))
 }
 
 // commandHistorySplit 在命令式控制台右侧挂命令历史面板。
@@ -984,17 +984,17 @@ func (a *root) commandHistorySplit(prefs *app.ConsolePrefs, work func()) {
 	box := ui.Column().Direction(ui.RightToLeft).Style(style.Grow(1), style.Width(style.Fill))
 	box.Children(func() {
 		// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep prefs.CmdHistoryWidth in a *ui.Signal and pass it
-		split := ui.Split(&prefs.CmdHistoryWidth, func() {
+		split := ui.Split(ptrSignal(&prefs.CmdHistoryWidth), func() {
 			a.commandHistoryPanel()
 		}, func() {
 			ui.Column().Direction(ui.LeftToRight).Style(style.Grow(1), style.Height(style.Fill)).Children(work)
 		})
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		if split.Changed() {
+		if legacyChanged(split) {
 			a.rememberCmdHistoryWidth(c.Now())
 		}
-		// TODO(mygo 1.0): .Fill is an attribute now: put s.Width(s.Fill), s.Height(s.Fill) in the element's Style, given a signal or a function of the state
-		split.Fill()
+		// TODO(mygo 1.0): .Fill is an attribute now: put style.Width(style.Fill), style.Height(style.Fill) in the element's Style, given a signal or a function of the state
+		split.Style(style.Width(style.Fill), style.Height(style.Fill))
 	})
 	a.tickCmdHistoryWidth()
 }

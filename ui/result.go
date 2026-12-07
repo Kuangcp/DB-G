@@ -151,7 +151,7 @@ func (a *root) resultPane() {
 						ui.Text(detail).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 					}
 					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-					if !rt.Canceling() && ui.Button(locales.ResultStop()).Clicked() {
+					if !rt.Canceling() && legacyClicked(ui.Button(locales.ResultStop())) {
 						a.stopActiveRuns()
 					}
 				})
@@ -260,15 +260,15 @@ func (a *root) stmtTabs() {
 				case rt.Err() != "":
 					state = locales.ResultStateFailed()
 				}
-				// TODO(mygo 1.0): .Radius(t.Space(1.25)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Radius(t.Space(1.25)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				btn := ui.ButtonBase().Label(label+" · "+state).Style(style.Gap(4), style.Padding(2, 7), style.Radius(t.Space(1.25)))
 				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if active {
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					btn.Background(style.Palette.Accent.Alpha(0.14))
-				} else if btn.Hovered() {
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					btn.Background(style.Palette.SurfaceHover)
+					// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
+					btn.Style(style.Background(style.Palette.Accent.Alpha(0.14)))
+				} else if legacyHovered(btn) {
+					// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
+					btn.Style(style.Background(style.Palette.SurfaceHover))
 				}
 				btn.Children(func() {
 					if run.pinned {
@@ -277,15 +277,15 @@ func (a *root) stmtTabs() {
 					txt := ui.Text(label).Style(style.FontSize(12))
 					switch {
 					case active:
-						// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-						// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-						txt.Bold().TextColor(style.Palette.Accent)
+						// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
+						// TODO(mygo 1.0): .Bold is an attribute now: put style.FontWeight(style.Bold) in the element's Style, given a signal or a function of the state
+						txt.Style(style.FontWeight(style.Bold)).Style(style.TextColor(style.Palette.Accent))
 					case rt.Err() != "":
-						// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-						txt.TextColor(style.Palette.Danger)
+						// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
+						txt.Style(style.TextColor(style.Palette.Danger))
 					default:
-						// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-						txt.TextColor(style.Palette.TextMuted)
+						// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
+						txt.Style(style.TextColor(style.Palette.TextMuted))
 					}
 					// 结束时用状态点代替文案：绿=成功，红=失败；未执行/执行中仍显示文字。
 					switch state {
@@ -369,8 +369,8 @@ func (a *root) openCellViewer(r *engine.QueryResult, row, col int) {
 	a.cellView.JSONOK = false
 	a.cellView.JSONRoot, a.cellView.JSONRows = nil, nil
 	a.cellView.JSONExpanded, a.cellView.JSONTruncated = nil, false
-	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-	a.cellView.JSONList = ui.ListState{}
+	// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
+	a.cellView.JSONList = legacyListState{}
 	a.cellView.FindOpen = false
 	a.cellView.FindQuery, a.cellView.FindLast = "", ""
 	a.cellView.FindHits, a.cellView.FindCur = nil, 0
@@ -481,7 +481,7 @@ func (a *root) cellModalGrip() {
 	col := style.Palette.TextMuted
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if grip.Hovered() || grip.Pressed() {
+	if legacyHovered(grip) || legacyPressed(grip) {
 		col = style.Palette.Accent
 	}
 	grip.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -491,9 +491,10 @@ func (a *root) cellModalGrip() {
 		p.StrokePath(&path, 1.5, col)
 	})
 	// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
-	if dx, dy, held := grip.Dragged(); held {
+	if dx, dy, held := legacyDragged(grip); held {
 		// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-		w, h := c.Size()
+		sz := c.Size().Get()
+		w, h := sz.Width, sz.Height
 		a.cellView.ModalW = min(max(a.cellView.ModalW+2*dx, cellModalMinW), w-40)
 		a.cellView.ModalH = min(max(a.cellView.ModalH+2*dy, cellModalMinH), h-40)
 	}
@@ -557,17 +558,18 @@ func (a *root) cellViewer() {
 	}
 	w, h := a.cellModalSize()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
-	if cw, ch := c.Size(); cw > 0 && ch > 0 {
+	if sz := c.Size().Get(); sz.Width > 0 && sz.Height > 0 {
+		cw, ch := sz.Width, sz.Height
 		t := c.Theme()
 		w = min(w, cw-t.Space(10))
 		h = min(h, ch-t.Space(10))
 		a.cellView.ModalW, a.cellView.ModalH = w, h
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.cellView.Open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): .Width(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	m := ui.Modal(&a.cellView.Open, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.cellView.Open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): .Width(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	m := legacyModal(&a.cellView.Open, func() {
 		a.viewerToolbar()
 		if a.cellView.JSONOK && a.cellView.FindOpen {
 			a.cellViewFindBar()
@@ -608,7 +610,7 @@ const (
 // 需要它回收的控件，那个按钮只会是个点开没内容的空壳。
 func (a *root) resultActions(fn func()) {
 	c := ui.Current()
-	// TODO(mygo 1.0): .Gap(c.Theme().Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Gap(c.Theme().Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Row().Style(style.Gap(c.Theme().Space(0.5)), style.Align(style.Center), style.NoShrink(true)).
 		FocusGroup(ui.Horizontal).Role(ui.RoleToolbar).Label(locales.ResultActions()).
 		Children(fn)
@@ -678,7 +680,7 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 				if a.exportState.Path != "" {
 					status.Tooltip(locales.ExportOpenFolderTip())
 					// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-					if status.DoubleClicked() {
+					if legacyDoubleClicked(status) {
 						a.openExportFolder()
 					}
 				}
@@ -709,7 +711,7 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 			}
 			idx := col - 1
 			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if idx < len(r.Columns) && m.Item(locales.CopyColumnName()).Chosen() {
+			if idx < len(r.Columns) && legacyChosen(m.Item(locales.CopyColumnName())) {
 				c.WriteClipboard(r.Columns[idx])
 			}
 			m.Item(locales.SortAsc()).OnClick(func() {
@@ -769,11 +771,11 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 					a.beginEditAt(r, -1-insIdx, dataCol)
 				})
 				// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-				if a.grid.plan.Nullable[dataCol] && m.Item(locales.SetNull()).Chosen() {
+				if a.grid.plan.Nullable[dataCol] && legacyChosen(m.Item(locales.SetNull())) {
 					a.setCellEdit(-1-insIdx, dataCol, nil)
 				}
 				// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-				if _, ok := a.editSet().Inserts[insIdx][dataCol]; ok && m.Item(locales.RestoreCell()).Chosen() {
+				if _, ok := a.editSet().Inserts[insIdx][dataCol]; ok && legacyChosen(m.Item(locales.RestoreCell())) {
 					a.editSet().ClearInsertCell(insIdx, dataCol)
 				}
 			}
@@ -786,10 +788,10 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		if row < 0 {
 			return
 		}
-		if it := a.menuShortcut(m.Item(locales.MenuCopy()), "copyCell"); it.Chosen() {
+		if it := a.menuShortcut(m.Item(locales.MenuCopy()), "copyCell"); legacyChosen(it) {
 			a.copyCurrentCell(r)
 		}
-		if it := a.menuShortcut(m.Item(locales.MenuPaste()), "pasteCells"); it.Chosen() {
+		if it := a.menuShortcut(m.Item(locales.MenuPaste()), "pasteCells"); legacyChosen(it) {
 			a.pasteCells(r)
 		}
 		m.Separator()
@@ -801,7 +803,7 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		m.Item(locales.CopyRow()).OnClick(func() {
 			c.WriteClipboard(rowsTSVFor(kind, r, []int{row}, dataCols(r), false))
 		})
-		if it := m.Item(locales.CopyRowInsert()); it.Chosen() {
+		if it := m.Item(locales.CopyRowInsert()); legacyChosen(it) {
 			if table, ok := a.rowTable(); ok {
 				c.WriteClipboard(insertSQLFor(kind, table, r.Columns, r.ColumnTypes, r.Rows[row]))
 			}
@@ -821,22 +823,22 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 				})
 			})
 			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if mode == gridConsole && m.Item(locales.ExportSelection()).Chosen() {
+			if mode == gridConsole && legacyChosen(m.Item(locales.ExportSelection())) {
 				a.openExportSelectionDialog(rows, cols)
 			}
 		}
 		// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-		if dataCol >= 0 && m.Item(locales.ViewFullContent()).Chosen() {
+		if dataCol >= 0 && legacyChosen(m.Item(locales.ViewFullContent())) {
 			a.openCellViewer(r, row, dataCol)
 		}
 		if a.grid.plan != nil && dataCol >= 0 {
-			if it := m.Item(locales.EditCellMenu()); it.Disabled(!a.grid.plan.Editable[dataCol]).Chosen() {
+			if it := m.Item(locales.EditCellMenu()); legacyChosen(it.Disabled(!a.grid.plan.Editable[dataCol])) {
 				a.edit.CellRow, a.edit.CellCol = row, dataCol
 				a.edit.CellText = editTextFor(kind, r, dataCol, a.editCellValue(row, dataCol))
 				a.edit.CellOpen = true
 			}
 			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-			if a.grid.plan.Editable[dataCol] && m.Item(locales.SetNull()).Chosen() {
+			if a.grid.plan.Editable[dataCol] && legacyChosen(m.Item(locales.SetNull())) {
 				a.setCellEdit(row, dataCol, nil)
 			}
 			if _, has := a.editSet().Cells[app.CellKey{Row: row, Col: dataCol}]; has {
@@ -851,15 +853,15 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 				m.Item(locales.RestoreRow()).OnClick(func() {
 					a.clearRowEdit(row)
 				})
-			} else if m.Item(locales.DeleteRow()).Chosen() {
+			} else if legacyChosen(m.Item(locales.DeleteRow())) {
 				a.deleteRow(row)
 			}
 		}
 	}
 
 	handledDouble := false
-	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-	tbl := a.withResultFont(ui.Table(&a.grid.state, cols, totalRows, func(row, col int) {
+	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+	tbl := a.withResultFont(legacyTable(&a.grid.state, cols, totalRows, func(row, col int) {
 		if row < 0 {
 			return
 		}
@@ -882,14 +884,14 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 			if !ok {
 				txt := ui.Text("").Style(style.SingleLine(true))
 				// TODO(mygo 1.0): RowDoubleClicked is gone: the collection's .OnActivate(func(item T) { … }) runs on a double click and on Enter
-				if txt.RowDoubleClicked() {
+				if legacyRowDoubleClicked(txt) {
 					handledDouble = true
 					a.beginEditAt(r, -1-insIdx, col-1)
 				}
 				return
 			}
 			txt := ui.Text(cellTextDisplay(v)).Style(style.SingleLine(true), style.TextColor(style.Palette.Success))
-			if txt.RowDoubleClicked() {
+			if legacyRowDoubleClicked(txt) {
 				handledDouble = true
 				a.beginEditAt(r, -1-insIdx, col-1)
 			}
@@ -919,22 +921,22 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		}
 		txt := ui.Text(cellTextFor(kind, r, col-1, v)).Style(style.SingleLine(true))
 		if editSet.Deletes[ri] {
-			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-			txt.TextColor(style.Palette.TextMuted)
+			// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
+			txt.Style(style.TextColor(style.Palette.TextMuted))
 			return
 		}
 		if _, dirty := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; dirty {
 			if a.grid.state.CellSelected(row, col) && a.grid.state.Emphasized() {
-				// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-				txt.TextColor(style.Palette.AccentText).Bold()
+				// TODO(mygo 1.0): .Bold is an attribute now: put style.FontWeight(style.Bold) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
+				txt.Style(style.TextColor(style.Palette.AccentText)).Style(style.FontWeight(style.Bold))
 			} else {
-				// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-				txt.TextColor(style.Palette.Accent).Bold()
+				// TODO(mygo 1.0): .Bold is an attribute now: put style.FontWeight(style.Bold) in the element's Style, given a signal or a function of the state
+				// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
+				txt.Style(style.TextColor(style.Palette.Accent)).Style(style.FontWeight(style.Bold))
 			}
 		}
-		if txt.RowDoubleClicked() {
+		if legacyRowDoubleClicked(txt) {
 			handledDouble = true
 			action := a.mouseActionFor(a.resultClickMods)
 			a.pointerDouble = false
@@ -947,7 +949,7 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		}
 	}).Key("resultGrid")).Style(style.Grow(1)).IgnoreInput(locked)
 	// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
-	if tbl.Submitted() && !handledDouble {
+	if legacySubmitted(tbl) && !handledDouble {
 		row := a.displayToResult(r, a.grid.row)
 		col := a.cursorDataCol(r)
 		// 双击落在行号列/空白处时，单元格的 RowDoubleClicked 不会置 handledDouble；
@@ -1338,16 +1340,16 @@ func (a *root) filterModal() {
 	if !a.grid.filterOpen {
 		return
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.grid.filterOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.grid.filterOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.grid.filterOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.grid.filterOpen, func() {
 		title := locales.FilterTitle()
 		if r := a.currentRuntime().Result(); r != nil && a.grid.filterCol >= 0 && a.grid.filterCol < len(r.Columns) {
 			title = locales.FilterTitleColumn(r.Columns[a.grid.filterCol])
 		}
 		ui.Text(title).Style(style.FontWeight(style.Bold))
 		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.grid.filterText in a *ui.Signal and pass it
-		ui.TextInput(&a.grid.filterText).Placeholder(locales.FilterPlaceholder()).AutoFocus()
+		ui.TextInput(ptrSignal(&a.grid.filterText)).Placeholder(locales.FilterPlaceholder()).AutoFocus()
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.grid.filterOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
@@ -1401,9 +1403,9 @@ func (a *root) exportCloseModal() {
 	if !a.exportState.CloseConfirm {
 		return
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.exportState.CloseConfirm in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.exportState.CloseConfirm, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.exportState.CloseConfirm in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.exportState.CloseConfirm, func() {
 		ui.Text(locales.ExportExitTitle()).Style(style.FontWeight(style.Bold))
 		ui.Text(locales.ExportExitHint()).Style(style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {

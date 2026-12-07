@@ -192,7 +192,7 @@ func (a *root) planPane() {
 					a.diagnosePlan()
 				})
 				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				if a.planAnalyzeSupported() && ui.Button(locales.PlanAnalyzeRerun()).Clicked() {
+				if a.planAnalyzeSupported() && legacyClicked(ui.Button(locales.PlanAnalyzeRerun())) {
 					ps.confirm = true
 				}
 			}
@@ -275,7 +275,7 @@ func planText(text, family string, size float32) ui.Element {
 	el := ui.Text(text).Style(s.FontSize(size))
 	if family != "" {
 		// TODO(mygo 1.0): .Font is an attribute now: put s.Font(…) in the element's Style, given a signal or a function of the state
-		el = el.Font(family)
+		el = el.Style(s.Font(family))
 	}
 	return el
 }
@@ -342,9 +342,9 @@ func (a *root) planConfirmModal() {
 	if !a.ai.Plan.confirm {
 		return
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.ai.Plan.confirm in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.ai.Plan.confirm, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.ai.Plan.confirm in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.ai.Plan.confirm, func() {
 		ui.Text(locales.PlanAnalyzeTitle()).Style(s.FontWeight(s.Bold))
 		ui.Text(locales.PlanAnalyzeHint()).
 			Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))

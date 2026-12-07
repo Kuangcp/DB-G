@@ -26,12 +26,12 @@ func iconButtonFlat(icon *ui.SVG, label string, col s.Color) ui.Element {
 	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	switch {
-	case b.Pressed():
+	case legacyPressed(b):
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(s.Palette.SurfacePressed)
-	case b.Hovered():
+		b.Style(s.Background(s.Palette.SurfacePressed))
+	case legacyHovered(b):
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(s.Palette.SurfaceHover)
+		b.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	return b
 }
@@ -46,9 +46,9 @@ func iconButtonPlain(icon *ui.SVG, label string, col s.Color) ui.Element {
 	b := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Padding(t.Space(0.5)), s.Radius(t.Space(1)))
 	b.Children(func() { iconChild(icon, col) })
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if b.Hovered() {
+	if legacyHovered(b) {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Background(s.Palette.SurfaceHover)
+		b.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	return b
 }
@@ -58,6 +58,6 @@ func iconChild(icon *ui.SVG, col s.Color) {
 	ic := ui.Icon(icon).Style(s.FontSize(16))
 	if col.A > 0 {
 		// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-		ic.TextColor(col)
+		ic.Style(s.TextColor(col))
 	}
 }

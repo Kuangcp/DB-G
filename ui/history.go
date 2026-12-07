@@ -25,9 +25,9 @@ func (a *root) historyPanel() {
 		entries = a.history.List(connID, 100)
 		path = a.history.Path(connID)
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.modal.HistoryOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.modal.HistoryOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.HistoryOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.modal.HistoryOpen, func() {
 		title := locales.HistoryTitle()
 		if commands {
 			title = locales.CmdHistoryTitle()

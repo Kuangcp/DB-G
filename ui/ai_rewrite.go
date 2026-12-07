@@ -239,9 +239,9 @@ func (a *root) aiRewriteModal() {
 		return
 	}
 
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep st.open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	m := ui.Modal(&st.open, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep st.open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	m := legacyModal(&st.open, func() {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text(locales.AiRewriteTitle()).Style(style.FontWeight(style.Bold))
 			ui.Spacer()
@@ -249,7 +249,7 @@ func (a *root) aiRewriteModal() {
 		})
 		ui.Text(locales.AiRewriteSendHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.instruction in a *ui.Signal and pass it
-		ui.TextArea(&st.instruction).
+		ui.TextArea(ptrSignal(&st.instruction)).
 			Lines(2, 4).
 			Placeholder(locales.AiRewritePlaceholder()).
 			OnTextKey(func(k ui.TextKey) bool {
@@ -263,7 +263,7 @@ func (a *root) aiRewriteModal() {
 
 		ui.Text(locales.AiOriginal()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.target in a *ui.Signal and pass it
-		ui.TextArea(&st.target).Lines(4, 8).ReadOnly(true).Style(style.Width(style.Fill))
+		ui.TextArea(ptrSignal(&st.target)).Lines(4, 8).ReadOnly(true).Style(style.Width(style.Fill))
 		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case st.loading:
@@ -284,7 +284,7 @@ func (a *root) aiRewriteModal() {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.diff != nil {
 			ui.Text(locales.AiDiff()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-			myeditor.DiffView(st.diff).Grow(1).FillWidth()
+			myeditor.DiffView(st.diff).Style(style.Grow(1)).Style(style.Width(style.Fill))
 		}
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes st.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
@@ -304,7 +304,7 @@ func (a *root) aiRewriteModal() {
 		})
 	}).Style(style.Width(920), style.Height(640))
 	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
-	if m.Dismissed() {
+	if legacyDismissed(m) {
 		a.stopAIRewrite()
 	}
 }

@@ -403,7 +403,8 @@ func (a *root) monitorLineChart(t *monitorTab, chartIndex int, spec monitorChart
 		}
 	}
 	chart.Plot(chart.Axes{Left: y.Ticks(3), Bottom: visible, Label: label}, func(area ui.Element) {
-		if chart.Select(area, &t.chartSel[chartIndex], xs, describe) {
+		chart.Select(area, chart.Selection{Index: ptrSignal(&t.chartSel[chartIndex]), Xs: func() []float32 { return xs }, Describe: describe})
+		{
 			if t.chartSel[chartIndex] >= 0 {
 				t.hoverOn = true
 				t.hoverOwner = chartIndex
@@ -416,13 +417,13 @@ func (a *root) monitorLineChart(t *monitorTab, chartIndex int, spec monitorChart
 		if t.hoverOn {
 			hoverF := x.At(t.hoverAt)
 			if hover := chart.Nearest(xs, hoverF); hover >= 0 {
-				chart.RuleX(hoverF, 1).Background(style.Palette.TextMuted)
+				chart.RuleX(hoverF, 1).Style(style.Background(style.Palette.TextMuted))
 				for si, series := range spec.Series {
 					if hover >= len(series.Values) || math.IsNaN(series.Values[hover]) {
 						continue
 					}
 					chart.Point(hoverF, y.At(series.Values[hover]), 6, 6).
-						Radius(3).Background(colors[si%len(colors)])
+						Style(style.Radius(3), style.Background(colors[si%len(colors)]))
 				}
 				align := style.Center
 				switch {
@@ -457,7 +458,7 @@ func (a *root) monitorLineChart(t *monitorTab, chartIndex int, spec monitorChart
 				p.StrokePath(chart.Line(r, xs, ys, chart.CurveMonotone), 2, color)
 			}
 		})
-	}).Height(monitorChartHeight).GapX(6).GapY(6)
+	}).Style(style.Height(monitorChartHeight), style.GapX(6), style.GapY(6))
 }
 
 // monitorTimeScale 用完整的时钟标签画横轴：跨度短时精确到秒，

@@ -15,9 +15,9 @@ func (a *root) SetAppIconPNG(png []byte) {
 
 // installModal 渲染「安装到应用列表 / 升级」确认弹窗。
 func (a *root) installModal() {
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.install.Open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.install.Open, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.install.Open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.install.Open, func() {
 		title := locales.InstallTitle()
 		action := locales.InstallAction()
 		switch {

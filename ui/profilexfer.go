@@ -224,9 +224,9 @@ func (a *root) bundlePassModal() {
 		}
 		a.confirmBundleExport(pass)
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.modal.BundleOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	m := ui.Modal(&a.modal.BundleOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.BundleOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	m := legacyModal(&a.modal.BundleOpen, func() {
 		ui.Text(title).Style(s.FontWeight(s.Bold))
 		ui.Text(hint).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		// 标题与描述之后留白，再把口令框放回正常单行高度。
@@ -234,15 +234,15 @@ func (a *root) bundlePassModal() {
 		ui.Box().Style(s.Height(t.Space(3)))
 		// TODO(mygo 1.0): .Height(t.Space(8)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(s.Height(t.Space(8))).Children(func() {
-			passwordField(&a.modal.BundlePass, &a.modal.BundleShow, controlRadius(), locales.BundlePassPlaceholder(), locales.BundlePassLabel()).
-				AutoFocus().
-				OnTextKey(func(k ui.TextKey) bool {
-					if k.Key == ui.KeyEnter && k.Mods == 0 {
-						submit()
-						return true
-					}
-					return false
-				})
+			pf := passwordField(&a.modal.BundlePass, &a.modal.BundleShow, controlRadius(), locales.BundlePassPlaceholder(), locales.BundlePassLabel())
+			pf.AutoFocus()
+			pf.OnTextKey(func(k ui.TextKey) bool {
+				if k.Key == ui.KeyEnter && k.Mods == 0 {
+					submit()
+					return true
+				}
+				return false
+			})
 		})
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.modal.BundleErr != "" {
@@ -260,7 +260,7 @@ func (a *root) bundlePassModal() {
 		})
 	}).Style(s.Width(560), s.Height(260))
 	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
-	if m.Dismissed() {
+	if legacyDismissed(m) {
 		a.modal.BundlePass, a.modal.BundleShow, a.modal.BundleErr = "", false, ""
 	}
 }

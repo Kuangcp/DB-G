@@ -16,7 +16,6 @@ import (
 //  2. 交给编辑器执行的动作（Cmd != NoCommand）这里不注册，由编辑器自己的
 //     keymap 处理（applyEditorBindings 已经把键位同步过去）。
 func (a *root) dispatchKeys() {
-	c := ui.Current()
 	editorFocused := a.code != nil && a.code.state.Focused()
 	aiInputFocused := a.ai.Chat.open && a.ai.Chat.inputRef.Focused()
 	for _, act := range keyActions {
@@ -30,18 +29,17 @@ func (a *root) dispatchKeys() {
 			continue
 		}
 		for _, ch := range a.settings.Chords[act.ID] {
-			// TODO(mygo 1.0): c.Shortcut is gone: use ui.Shortcut(mods, key, func() { … })
-			if !c.Shortcut(ch.Mods, ch.Key) {
-				continue
-			}
-			// AI 输入框里 Ctrl+Enter 等价于「发送」，不能触发编辑器执行，
-			// 否则会把焦点带回编辑器并弹出补全。
-			if aiInputFocused && act.ID == "exec" && ch.Key == ui.KeyEnter && ch.Mods&ui.Ctrl != 0 {
-				a.sendAI()
-			} else {
-				a.runKeyAction(act.ID)
-			}
-			break
+			ch := ch
+			id := act.ID
+			// TODO(mygo 1.0): the per-frame poll is a registration now; verify
+			// scope and dialog precedence when the shortcut slice lands.
+			ui.Shortcut(ch.Mods, ch.Key, func() {
+				if aiInputFocused && id == "exec" && ch.Key == ui.KeyEnter && ch.Mods&ui.Ctrl != 0 {
+					a.sendAI()
+				} else {
+					a.runKeyAction(id)
+				}
+			})
 		}
 	}
 }

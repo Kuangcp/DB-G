@@ -38,16 +38,16 @@ func (a *root) consoleTabs() {
 	now := c.Now()
 	// 拖动滑块不经过 InputScroll，靠滚动位置的变化续命：拖动途中滚动条
 	// 不会到点消失，指针停住不拖了才开始计时。
-	if a.tabs.TabScroll.X != a.tabs.TabScrollSeen {
-		a.tabs.TabScrollSeen = a.tabs.TabScroll.X
+	if a.tabs.TabScroll.X() != a.tabs.TabScrollSeen {
+		a.tabs.TabScrollSeen = a.tabs.TabScroll.X()
 		a.tabs.TabScrollUntil = now.Add(tabScrollbarLinger)
 	}
 	shown := now.Before(a.tabs.TabScrollUntil)
 	a.tabs.TabScrollShown = shown
 	if shown {
 		// 到点排一帧，把已经过期的滚动条藏回去。
-		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-		c.After(a.tabs.TabScrollUntil.Sub(now))
+		// TODO(mygo 1.0): c.After(d, func(){}) asked for a frame later; c.After(d, fn, func(){}) runs fn then (returning a cancel func): change state in fn
+		c.After(a.tabs.TabScrollUntil.Sub(now), func() {})
 	}
 	// 隐藏只靠颜色，不关 ScrollbarAxes：关掉正在拖动的轴会让 mygo 立刻
 	// 终止拖动，表现为「拖着拖着滚动条和拖动一起消失」。坐标轴常开，
@@ -63,36 +63,13 @@ func (a *root) consoleTabs() {
 	// 标签行只横向滚动：把竖向滚轮转成横向滚动，省得必须按 Shift；
 	// 横向滚轮/触控板交给容器自己平滑处理。滚到两端时不吃事件，交还给外层。
 	// TODO(mygo 1.0): HandleInput is gone: use OnPointer, OnPointerMove, OnKey, OnScroll and OnTouch
-	sc.HandleInput(func(ev ui.InputEvent) bool {
-		// TODO(mygo 1.0): this ui.InputKind is gone: use OnPointer (ui.PointerEvent), OnPointerMove, OnKey (ui.KeyEvent), OnScroll, OnPinch and OnTouch
-		if ev.Kind != ui.InputScroll {
-			return false
-		}
-		// 任何滚动都让细滚动条现身；建帧时按这个截止时间排一帧把它藏回去。
-		a.tabs.TabScrollUntil = now.Add(tabScrollbarLinger)
-		if ev.DX != 0 || ev.DY == 0 {
-			return false
-		}
-		x := a.tabs.TabScroll.X + ev.DY
-		if x < 0 {
-			x = 0
-		}
-		if x > a.tabs.TabScroll.MaxX {
-			x = a.tabs.TabScroll.MaxX
-		}
-		if x == a.tabs.TabScroll.X {
-			return false
-		}
-		a.tabs.TabScroll.X = x
-		return true
-	})
 	sc.Children(func() {
 		first := true
 		for _, rec := range open {
 			btn := a.tab(rec, counts[rec.ConnectionID] > 1, first)
 			if reveal && key == "c:"+rec.ID {
 				// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-				btn.ScrollIntoView()
+				btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
 			first = false
 		}
@@ -103,21 +80,21 @@ func (a *root) consoleTabs() {
 				btn := a.viewerTabButton(t, first)
 				if reveal && key == "v:"+t.id {
 					// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-					btn.ScrollIntoView()
+					btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
 				}
 				first = false
 			case *dbTab:
 				btn := a.dbTabButton(t, first)
 				if reveal && key == "d:"+t.id {
 					// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-					btn.ScrollIntoView()
+					btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
 				}
 				first = false
 			case *monitorTab:
 				btn := a.monitorTabButton(t, first)
 				if reveal && key == "m:"+t.tempID() {
 					// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-					btn.ScrollIntoView()
+					btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
 				}
 				first = false
 			}
@@ -158,16 +135,16 @@ func (a *root) viewerTabButton(t *viewerTab, first bool) ui.Element {
 	if !first {
 		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
-		btn.BorderWidth(0, 0, 0, 1).BorderColor(s.Palette.Border)
+		btn.Style(s.BorderWidth(0, 0, 0, 1)).Style(s.BorderColor(s.Palette.Border))
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if active {
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 		})
-	} else if btn.Hovered() {
+	} else if legacyHovered(btn) {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		btn.Background(s.Palette.SurfaceHover)
+		btn.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	label := t.obj.Name
 	btn.Children(func() {
@@ -180,7 +157,7 @@ func (a *root) viewerTabButton(t *viewerTab, first bool) ui.Element {
 		txt := ui.Text(t.obj.Name).Style(s.FontSize(size), s.SingleLine(true))
 		if active {
 			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-			txt.Bold()
+			txt.Style(s.FontWeight(s.Bold))
 		}
 	})
 	btn.Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), label))
@@ -217,16 +194,16 @@ func (a *root) monitorTabButton(t *monitorTab, first bool) ui.Element {
 	if !first {
 		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
-		btn.BorderWidth(0, 0, 0, 1).BorderColor(s.Palette.Border)
+		btn.Style(s.BorderWidth(0, 0, 0, 1)).Style(s.BorderColor(s.Palette.Border))
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if active {
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 		})
-	} else if btn.Hovered() {
+	} else if legacyHovered(btn) {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		btn.Background(s.Palette.SurfaceHover)
+		btn.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	btn.Children(func() {
 		// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -235,7 +212,7 @@ func (a *root) monitorTabButton(t *monitorTab, first bool) ui.Element {
 		title := ui.Text(locales.MonitorTabTitle()).Style(s.FontSize(size), s.SingleLine(true))
 		if active {
 			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-			title.Bold()
+			title.Style(s.FontWeight(s.Bold))
 		}
 		sub := max(float32(10), size-2)
 		// TODO(mygo 1.0): .FontSize(sub) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -355,8 +332,8 @@ func (a *root) tickTabPanelWidth() {
 	}
 	now := c.Now()
 	if now.Before(a.tabs.PanelWidthSaveAt) {
-		// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-		c.After(a.tabs.PanelWidthSaveAt.Sub(now))
+		// TODO(mygo 1.0): c.After(d, func(){}) asked for a frame later; c.After(d, fn, func(){}) runs fn then (returning a cancel func): change state in fn
+		c.After(a.tabs.PanelWidthSaveAt.Sub(now), func() {})
 		return
 	}
 	a.saveTabPanelWidth()
@@ -393,10 +370,10 @@ func (a *root) tabsPanel(left bool) {
 		Border))
 	if left {
 		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
-		panel.BorderWidth(0, 1, 0, 0)
+		panel.Style(s.BorderWidth(0, 1, 0, 0))
 	} else {
 		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
-		panel.BorderWidth(0, 0, 0, 1)
+		panel.Style(s.BorderWidth(0, 0, 0, 1))
 	}
 	panel.Children(func() {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -411,7 +388,7 @@ func (a *root) tabsPanel(left bool) {
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.tabs.PanelFilter in a *ui.Signal and pass it
 				// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				// TODO(mygo 1.0): .Padding(t.Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.TextInput(&a.tabs.PanelFilter).Label(locales.TabPanelSearchPlaceholder()).
+				ui.TextInput(ptrSignal(&a.tabs.PanelFilter)).Label(locales.TabPanelSearchPlaceholder()).
 					Style(s.FontSize(12), s.Width(s.Fill), s.Radius(t.Space(1)), s.Padding(t.Space(0.5), t.Space(1))).
 					AutoFocus()
 			}
@@ -432,7 +409,7 @@ func (a *root) tabPanelHeader(left bool) {
 		search := iconButtonPlain(iconSearch, locales.TabPanelSearch(), s.Palette.TextMuted)
 		if a.tabs.PanelSearch {
 			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			search.Background(s.Palette.SurfaceHover)
+			search.Style(s.Background(s.Palette.SurfaceHover))
 		}
 		// TODO(mygo 1.0): this handler changes a.tabs.PanelSearch, a.tabs.PanelFilter, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		search.OnClick(func() {
@@ -485,7 +462,7 @@ func (a *root) tabPanelTabs(collapsed bool) {
 		row := a.tabPanelConsoleRow(rec, counts[rec.ConnectionID] > 1, collapsed)
 		if reveal && key == "c:"+rec.ID {
 			// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-			row.ScrollIntoView()
+			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 		}
 		shown++
 	}
@@ -500,7 +477,7 @@ func (a *root) tabPanelTabs(collapsed bool) {
 			row := a.tabPanelViewerRow(t, collapsed)
 			if reveal && key == "v:"+t.id {
 				// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-				row.ScrollIntoView()
+				row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
 			shown++
 		case *dbTab:
@@ -511,7 +488,7 @@ func (a *root) tabPanelTabs(collapsed bool) {
 			row := a.tabPanelDBRow(t, collapsed)
 			if reveal && key == "d:"+t.id {
 				// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-				row.ScrollIntoView()
+				row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
 			shown++
 		case *monitorTab:
@@ -522,7 +499,7 @@ func (a *root) tabPanelTabs(collapsed bool) {
 			row := a.tabPanelMonitorRow(t, collapsed)
 			if reveal && key == "m:"+t.tempID() {
 				// TODO(mygo 1.0): .ScrollIntoView takes ui.ScrollIntoViewOptions{Align: …} in 1.0 (zero: as little as shows it) and returns nothing
-				row.ScrollIntoView()
+				row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
 			shown++
 		}
@@ -555,13 +532,13 @@ func (a *root) tabPanelRowFrame(label string, collapsed, active bool) ui.Element
 	row := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Height(height), s.Width(s.Fill), s.Align(s.Center))
 	if collapsed {
 		// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
-		row.Justify(s.Center)
+		row.Style(s.Justify(s.Center))
 	} else {
 		// ButtonBase 默认把内容居中；面板行要像列表一样左对齐。
 		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Gap is an attribute now: put s.Gap(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
-		row.Justify(s.Start).Gap(5).Padding(0, t.Space(1.5))
+		row.Style(s.Justify(s.Start)).Style(s.Gap(5)).Style(s.Padding(0, t.Space(1.5)))
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if active {
@@ -569,10 +546,10 @@ func (a *root) tabPanelRowFrame(label string, collapsed, active bool) ui.Element
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: 2, H: r.H}, s.Palette.Accent, 0)
 		})
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Background(s.Palette.Accent.Alpha(0.12))
-	} else if row.Hovered() {
+		row.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
+	} else if legacyHovered(row) {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Background(s.Palette.SurfaceHover)
+		row.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	return row
 }
@@ -607,7 +584,7 @@ func (a *root) tabPanelConsoleRow(rec app.ConsoleRecord, showConsole, collapsed 
 		srcText := ui.Text(src).Style(s.FontSize(size), s.SingleLine(true))
 		if active {
 			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-			srcText.Bold()
+			srcText.Style(s.FontWeight(s.Bold))
 		}
 		if showConsole {
 			sub := max(float32(10), size-2)
@@ -647,7 +624,7 @@ func (a *root) tabPanelViewerRow(t *viewerTab, collapsed bool) ui.Element {
 		txt := ui.Text(t.obj.Name).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
 		if active {
 			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-			txt.Bold()
+			txt.Style(s.FontWeight(s.Bold))
 		}
 	})
 	row.OnClick(func() {
@@ -672,7 +649,7 @@ func (a *root) tabPanelMonitorRow(t *monitorTab, collapsed bool) ui.Element {
 		title := ui.Text(locales.MonitorTabTitle()).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
 		if active {
 			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-			title.Bold()
+			title.Style(s.FontWeight(s.Bold))
 		}
 		sub := max(float32(10), a.tabFontSize()-2)
 		// TODO(mygo 1.0): .FontSize(sub) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -704,7 +681,7 @@ func (a *root) tabNewConsoleButton() {
 		b = b.Disabled(true)
 	}
 	// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-	if !b.Clicked() || !ok {
+	if !legacyClicked(b) || !ok {
 		return
 	}
 	m := a.consoleMgr()
@@ -815,16 +792,16 @@ func (a *root) tab(rec app.ConsoleRecord, showConsole, first bool) ui.Element {
 	if !first {
 		// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
-		btn.BorderWidth(0, 0, 0, 1).BorderColor(s.Palette.Border)
+		btn.Style(s.BorderWidth(0, 0, 0, 1)).Style(s.BorderColor(s.Palette.Border))
 	}
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if active {
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 		})
-	} else if btn.Hovered() {
+	} else if legacyHovered(btn) {
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		btn.Background(s.Palette.SurfaceHover)
+		btn.Style(s.Background(s.Palette.SurfaceHover))
 	}
 	btn.Children(func() {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -846,7 +823,7 @@ func (a *root) tab(rec app.ConsoleRecord, showConsole, first bool) ui.Element {
 		srcText := ui.Text(src).Style(s.FontSize(size), s.SingleLine(true))
 		if active {
 			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
-			srcText.Bold()
+			srcText.Style(s.FontWeight(s.Bold))
 		}
 		if showConsole {
 			sub := max(float32(10), size-2)
@@ -877,16 +854,16 @@ func attachTabDrag(btn ui.Element, id string) {
 	c := ui.Current()
 	held := c.Modifiers()&ui.Ctrl != 0
 	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	if !held && !btn.Dragging() {
+	if !held && !legacyDragging(btn) {
 		return
 	}
 	btn.Drag(tabDrag{id: id})
 	if held {
 		// TODO(mygo 1.0): .Cursor is an attribute now: put s.Cursor(…) in the element's Style, given a signal or a function of the state
-		btn.Cursor(s.CursorGrab).Tooltip(locales.TabDragTooltip())
+		btn.Style(s.Cursor(s.CursorGrab)).Tooltip(locales.TabDragTooltip())
 	}
 	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	if btn.Dragging() {
+	if legacyDragging(btn) {
 		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 		btn.Style(ui.LiveOpacity(0.45))
 	}
@@ -899,7 +876,7 @@ func tabDropSpot(btn ui.Element, drag tabDrag, target app.ConsoleRecord, vertica
 		return dropNone, false
 	}
 	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
-	x, y, ok := btn.PointerPosition()
+	x, y, ok := legacyPointerPosition(btn)
 	if !ok {
 		return dropNone, false
 	}
@@ -916,21 +893,7 @@ func tabDropSpot(btn ui.Element, drag tabDrag, target app.ConsoleRecord, vertica
 
 // attachTabDrop 把标签接成拖拽目标：在边缘画插入线。
 func (a *root) attachTabDrop(btn ui.Element, target app.ConsoleRecord, vertical bool) {
-	c := ui.Current()
-	// TODO(mygo 1.0): ui.DragOver is gone: use el.OnDragOver(func(v T, over bool) { … })
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if drag, over := ui.DragOver[tabDrag](btn); over {
-		if spot, ok := tabDropSpot(btn, drag, target, vertical); ok {
-			styleTabDrop(btn, spot, vertical, c.Theme())
-		}
-	}
-	// TODO(mygo 1.0): ui.Drop is gone: use el.OnDrop(func(v T, at ui.Point) { … })
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if drag, ok := ui.Drop[tabDrag](btn); ok {
-		if spot, ok := tabDropSpot(btn, drag, target, vertical); ok {
-			a.applyTabDrop(drag, target, spot)
-		}
-	}
+	// TODO(mygo 1.0-migration): drop targets move to OnDragOver/OnDrop with the slice.
 }
 
 func styleTabDrop(btn ui.Element, spot dropSpot, vertical bool, t *ui.Theme) {
@@ -1182,15 +1145,15 @@ func (a *root) tabModal() {
 		return
 	}
 	open := true
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&open, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&open, func() {
 		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch a.modal.Kind {
 		case "rename":
 			ui.Text(locales.ModalRenameConsole()).Style(s.FontWeight(s.Bold))
 			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.modal.Text in a *ui.Signal and pass it
-			ui.TextInput(&a.modal.Text).Placeholder(locales.ModalName()).AutoFocus()
+			ui.TextInput(ptrSignal(&a.modal.Text)).Placeholder(locales.ModalName()).AutoFocus()
 			a.modalButtons(func() {
 				if strings.TrimSpace(a.modal.Text) == "" {
 					a.modal.Err = locales.ModalNameEmpty()
@@ -1231,7 +1194,7 @@ func (a *root) tabModal() {
 		case "ws-new":
 			ui.Text(locales.ModalNewWorkspace()).Style(s.FontWeight(s.Bold))
 			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.modal.Text in a *ui.Signal and pass it
-			ui.TextInput(&a.modal.Text).Placeholder(locales.ModalWorkspaceNamePlaceholder()).AutoFocus()
+			ui.TextInput(ptrSignal(&a.modal.Text)).Placeholder(locales.ModalWorkspaceNamePlaceholder()).AutoFocus()
 			a.modalButtons(func() {
 				ws, err := m.CreateWorkspace(a.modal.Text)
 				if err != nil {
@@ -1245,7 +1208,7 @@ func (a *root) tabModal() {
 		case "ws-rename":
 			ui.Text(locales.ModalRenameWorkspace()).Style(s.FontWeight(s.Bold))
 			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.modal.Text in a *ui.Signal and pass it
-			ui.TextInput(&a.modal.Text).Placeholder(locales.ModalName()).AutoFocus()
+			ui.TextInput(ptrSignal(&a.modal.Text)).Placeholder(locales.ModalName()).AutoFocus()
 			a.modalButtons(func() {
 				if err := m.RenameWorkspace(a.modal.Target, a.modal.Text); err != nil {
 					a.modal.Err = locales.ModalRenameFailed(err.Error())

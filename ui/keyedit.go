@@ -626,15 +626,15 @@ func (a *root) keyStreamTools(t *keyTab) {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				ui.Text(locales.KeyStreamID()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.streamID in a *ui.Signal and pass it
-				ui.TextInput(&t.streamID).Placeholder(locales.KeyStreamIDPlaceholder()).Style(style.Width(220))
+				ui.TextInput(ptrSignal(&t.streamID)).Placeholder(locales.KeyStreamIDPlaceholder()).Style(style.Width(220))
 			})
 			for i := range t.streamRows {
 				r := &t.streamRows[i]
 				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.field in a *ui.Signal and pass it
-					ui.TextInput(&r.field).Placeholder(locales.KeyStreamField()).Style(style.Width(style.Fill), style.Height(style.Fill))
+					ui.TextInput(ptrSignal(&r.field)).Placeholder(locales.KeyStreamField()).Style(style.Width(style.Fill), style.Height(style.Fill))
 					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.value in a *ui.Signal and pass it
-					ui.TextInput(&r.value).Placeholder(locales.KeyStreamValue()).Style(style.Width(style.Fill), style.Height(style.Fill))
+					ui.TextInput(ptrSignal(&r.value)).Placeholder(locales.KeyStreamValue()).Style(style.Width(style.Fill), style.Height(style.Fill))
 					iconButtonPlain(iconTrash, locales.KeyStreamDeleteEntry(), style.Palette.Danger).OnClick(func() {
 						a.keyStreamRemoveRow(t, i)
 					})
@@ -928,12 +928,12 @@ func (a *root) keyListTools(t *keyTab) {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Text(locales.KeyListIndex()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.listInsertIndex in a *ui.Signal and pass it
-			ui.TextInput(&t.listInsertIndex).Placeholder(locales.KeyListIndexPlaceholder()).Style(style.Width(120))
+			ui.TextInput(ptrSignal(&t.listInsertIndex)).Placeholder(locales.KeyListIndexPlaceholder()).Style(style.Width(120))
 			// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep t.listInsertMode in a *ui.Signal and pass it
-			ui.Segmented(&t.listInsertMode, locales.KeyListBefore(), locales.KeyListAfter())
+			ui.Segmented(ptrSignal(&t.listInsertMode), locales.KeyListBefore(), locales.KeyListAfter())
 			ui.Text(locales.KeyListValue()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.listInsertValue in a *ui.Signal and pass it
-			ui.TextInput(&t.listInsertValue).Placeholder(locales.KeyListValuePlaceholder()).Style(style.Width(style.Fill), style.Height(style.Fill))
+			ui.TextInput(ptrSignal(&t.listInsertValue)).Placeholder(locales.KeyListValuePlaceholder()).Style(style.Width(style.Fill), style.Height(style.Fill))
 			ui.Button(locales.KeyApply()).OnClick(func() {
 				if t.edit != nil {
 					a.keyListAddPendingInsert(t)
@@ -1044,8 +1044,8 @@ func (a *root) keyEditTable(t *keyTab) {
 	case "list":
 		cols = []ui.TableColumn{{Title: "index", ID: "index", Width: 80}, {Title: "value", ID: "value", Width: 460}, {Title: "", ID: "del", Width: 36}}
 	}
-	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: ui.Table(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-	ui.Table(&t.list, cols, len(st.rows), func(row, col int) {
+	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
+	legacyTable(&t.list, cols, len(st.rows), func(row, col int) {
 		if row < 0 || row >= len(st.rows) {
 			return
 		}
@@ -1065,30 +1065,30 @@ func (a *root) keyEditTable(t *keyTab) {
 					ui.Text(escapeControlChars(r.field)).Style(style.SingleLine(true))
 				} else {
 					// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.field in a *ui.Signal and pass it
-					ui.TextInput(&r.field).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
+					ui.TextInput(ptrSignal(&r.field)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 				}
 			} else if r.valueBinary {
 				ui.Text(escapeControlChars(r.value)).Style(style.SingleLine(true))
 			} else {
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.value in a *ui.Signal and pass it
-				ui.TextInput(&r.value).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
+				ui.TextInput(ptrSignal(&r.value)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			}
 		case "set":
 			if r.fieldBinary {
 				ui.Text(escapeControlChars(r.field)).Style(style.SingleLine(true))
 			} else {
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.field in a *ui.Signal and pass it
-				ui.TextInput(&r.field).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
+				ui.TextInput(ptrSignal(&r.field)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			}
 		case "zset":
 			if col == 0 {
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.score in a *ui.Signal and pass it
-				ui.TextInput(&r.score).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
+				ui.TextInput(ptrSignal(&r.score)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			} else if r.fieldBinary {
 				ui.Text(escapeControlChars(r.field)).Style(style.SingleLine(true))
 			} else {
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.field in a *ui.Signal and pass it
-				ui.TextInput(&r.field).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
+				ui.TextInput(ptrSignal(&r.field)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			}
 		case "list":
 			if col == 0 {
@@ -1097,7 +1097,7 @@ func (a *root) keyEditTable(t *keyTab) {
 				ui.Text(escapeControlChars(r.value)).Style(style.SingleLine(true))
 			} else {
 				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep r.value in a *ui.Signal and pass it
-				ui.TextInput(&r.value).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
+				ui.TextInput(ptrSignal(&r.value)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			}
 		}
 	}).Key("keyedit:"+t.id).
@@ -1112,7 +1112,7 @@ func (a *root) keyEditTable(t *keyTab) {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if typ == "list" {
 			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.push in a *ui.Signal and pass it
-			ui.TextInput(&st.push).Placeholder(locales.KeyPushValue()).Style(style.Width(style.Fill), style.Height(style.Fill))
+			ui.TextInput(ptrSignal(&st.push)).Placeholder(locales.KeyPushValue()).Style(style.Width(style.Fill), style.Height(style.Fill))
 			ui.Button(locales.KeyPushLeft()).OnClick(func() {
 				a.keyPush(t, true, false)
 			})
@@ -1125,5 +1125,5 @@ func (a *root) keyEditTable(t *keyTab) {
 
 func (a *root) keyEditString(t *keyTab) {
 	// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep t.edit.value in a *ui.Signal and pass it
-	ui.TextArea(&t.edit.value).Lines(8, 24).Style(style.Grow(1), style.Width(style.Fill))
+	ui.TextArea(ptrSignal(&t.edit.value)).Lines(8, 24).Style(style.Grow(1), style.Width(style.Fill))
 }

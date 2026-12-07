@@ -225,9 +225,9 @@ func (a *root) aiDebugModal() {
 	if st.sel == -1 {
 		title = locales.AiPreviewDraft()
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep st.open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&st.open, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep st.open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&st.open, func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Text(title).Style(s.FontWeight(s.Bold))
 			ui.Text(locales.AiDebugHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
@@ -242,7 +242,7 @@ func (a *root) aiDebugModal() {
 			ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
 				check := func(label, tip string, value *bool, allowed bool) {
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-					if ui.Checkbox(value, label).Style(s.FontSize(11)).Disabled(!allowed).Tooltip(tip).Changed() {
+					if legacyChanged(ui.Checkbox(ptrSignal(value), label).Style(s.FontSize(11)).Disabled(!allowed).Tooltip(tip)) {
 						a.refreshAIPreview()
 					}
 				}
@@ -262,14 +262,14 @@ func (a *root) aiDebugModal() {
 				if st.draft != nil {
 					label := fmt.Sprintf("%s · ~%d tokens", locales.AiPreviewDraft(), st.draft.Tokens)
 					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-					if row := sideNavRow(label, nil, s.Transparent, st.sel == -1); row.Clicked() {
+					if row := sideNavRow(label, nil, s.Transparent, st.sel == -1); legacyClicked(row) {
 						a.selectAIDebug(-1)
 					}
 				}
 				for i, e := range st.entries {
 					label := fmt.Sprintf("%s · %s", e.Kind, e.At.Format("15:04:05"))
 					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-					if row := sideNavRow(label, nil, s.Transparent, i == st.sel); row.Clicked() {
+					if row := sideNavRow(label, nil, s.Transparent, i == st.sel); legacyClicked(row) {
 						a.selectAIDebug(i)
 					}
 				}
@@ -279,7 +279,7 @@ func (a *root) aiDebugModal() {
 			ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
 			ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Gap(6)).Children(func() {
 				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.body in a *ui.Signal and pass it
-				ui.TextArea(&st.body).Lines(20, 30).ReadOnly(true).Style(s.Grow(1), s.Width(s.Fill))
+				ui.TextArea(ptrSignal(&st.body)).Lines(20, 30).ReadOnly(true).Style(s.Grow(1), s.Width(s.Fill))
 				ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 					ui.Button(locales.AiDebugCopyAll()).OnClick(func() {
 						c.WriteClipboard(st.body)

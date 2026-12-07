@@ -30,9 +30,9 @@ func (a *root) guardModal() {
 	if a.modal.GuardBlocked {
 		title = blockedTitle
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.modal.GuardOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.modal.GuardOpen, func() {
+	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.GuardOpen in a *ui.Signal and pass it
+	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	legacyModal(&a.modal.GuardOpen, func() {
 		ui.Text(title).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
 		ui.Text(locales.GuardExplain()).
 			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
