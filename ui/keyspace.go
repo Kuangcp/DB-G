@@ -152,9 +152,9 @@ func (a *root) keyspaceHeader(p app.ConnProfile, schema string, depth int) {
 		})
 	})
 	if st.countKnown {
-		treeInfoRow(locales.KeyspaceApprox(int(st.count)), depth, style.Palette.TextMuted)
+		a.treeInfoRow(locales.KeyspaceApprox(int(st.count)), depth, style.Palette.TextMuted)
 	} else if st.countErr != "" {
-		treeInfoRow(st.countErr, depth, style.Palette.TextMuted)
+		a.treeInfoRow(st.countErr, depth, style.Palette.TextMuted)
 	}
 	if st.loading {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center), style.PaddingStart(float32(4+depth*folderIndent))).Children(func() {
@@ -163,7 +163,7 @@ func (a *root) keyspaceHeader(p app.ConnProfile, schema string, depth int) {
 		})
 	}
 	if st.err != "" {
-		treeInfoRow(st.err, depth, style.Palette.Danger)
+		a.treeInfoRow(st.err, depth, style.Palette.Danger)
 	}
 }
 
@@ -172,15 +172,15 @@ func (a *root) keyspaceTree(p app.ConnProfile, schema string, depth int) {
 	st := a.keyspaceFor(p.ID, schema)
 
 	if st.loaded && len(st.keys) == 0 && st.done && st.err == "" {
-		treeInfoRow(locales.KeyspaceEmpty(), depth, style.Palette.TextMuted)
+		a.treeInfoRow(locales.KeyspaceEmpty(), depth, style.Palette.TextMuted)
 	}
 	a.keyNodeRows(p, schema, st.root, depth, st.applied)
 	if len(st.keys) > keyspaceMaxKeys {
-		treeInfoRow(locales.KeyspaceTooMany(), depth, style.Palette.Warning)
+		a.treeInfoRow(locales.KeyspaceTooMany(), depth, style.Palette.Warning)
 		return
 	}
 	if st.loaded && !st.done && !st.loading {
-		row := treeRowBase(locales.KeyspaceLoadMore()).Style(style.PaddingStart(float32(4 + depth*folderIndent)))
+		row := a.treeRowBase(locales.KeyspaceLoadMore()).Style(style.PaddingStart(float32(4 + depth*folderIndent)))
 		row.Children(func() {
 			ui.Text(locales.KeyspaceLoadMore()).Style(style.SingleLine(true))
 			ui.Spacer()
@@ -212,7 +212,7 @@ func (a *root) keyNodeRows(p app.ConnProfile, schema string, n *keyNode, depth i
 		if *open {
 			icon = iconFolderOpen
 		}
-		row := treeGroupRow(name+"/", open, depth, icon, style.Palette.TextMuted, func() {
+		row := a.treeGroupRow(name+"/", open, depth, icon, style.Palette.TextMuted, func() {
 			ui.Text(strconv.Itoa(child.count)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		}, a.bumpTabs)
 		_ = row
@@ -295,7 +295,7 @@ func globMatch(pattern, s string) bool {
 func (a *root) keyRow(p app.ConnProfile, schema string, k engine.KeyInfo, depth int) {
 	c := ui.Current()
 	selKey := "key|" + p.ID + "|" + schema + "|" + k.Key
-	row := treeRowBase(k.Key).Style(style.PaddingStart(float32(4 + depth*folderIndent)))
+	row := a.treeRowBase(k.Key).Style(style.PaddingStart(float32(4 + depth*folderIndent)))
 	active := a.tree.Selected == selKey
 	if cur := a.activeKeyTab(); cur != nil && cur.connID == p.ID && cur.db == schema && cur.key == k.Key {
 		active = true

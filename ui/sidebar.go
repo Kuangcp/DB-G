@@ -75,7 +75,7 @@ func (a *root) sidebar() {
 		if len(a.store.List()) == 0 && len(a.store.Folders()) == 0 {
 			ui.Text(locales.SidebarStartHint()).Style(s.TextColor(s.Palette.TextMuted))
 		}
-		ui.ScrollView().Style(s.Grow(1)).ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: sidebarScrollbarWidth, ThumbWidth: sidebarScrollbarWidth}).Children(func() {
+		ui.ScrollView().TrackScroll(a.treeScroll).Style(s.Grow(1)).ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: sidebarScrollbarWidth, ThumbWidth: sidebarScrollbarWidth}).Children(func() {
 			ui.Dynamic(func() {
 				a.tabsVersion.Get()
 				a.connTree()
@@ -137,6 +137,15 @@ func (idx *connTreeIndex) folderWithin(rootID, id string) bool {
 func (a *root) connTree() {
 	if a.store == nil {
 		return
+	}
+	c := ui.Current()
+	rowH := treeRowHeight()
+	y := a.treeScroll.Y()
+	h := c.Size().Get().Height
+	a.treeWindow = treeWindowState{on: h > 0 && rowH > 0}
+	if a.treeWindow.on {
+		a.treeWindow.first = max(0, int(y/rowH)-treeWindowOver)
+		a.treeWindow.last = int((y+h)/rowH) + treeWindowOver
 	}
 	a.connBranch("", 0, a.treeIndex())
 }
@@ -238,14 +247,45 @@ const folderIndent = 14
 // sidebarScrollbarWidth 让侧栏滚动条贴住右边框，不占默认轨道的内缩。
 const sidebarScrollbarWidth float32 = 6
 
+// treeWindowState 是本帧数据源树的行窗口：滚动时只构建视口内的行，
+// 其余行用等高占位撑住滚动范围。
+type treeWindowState struct {
+	next  int  // 已排到的行号
+	first int  // 视口首行（含 overscan）
+	last  int  // 视口末行（含 overscan）
+	on    bool // connTree 本帧是否建立了窗口
+}
+
+const (
+	treeRowSpan       = 6   // 树行高度 = 主题间距 × 6（默认 24 DIP）
+	treeWindowMinRows = 200 // 小列表直接全建，窗口化不值得
+	treeWindowOver    = 8   // 视口上下各多建几行，滚动时不留白
+)
+
+// treeRowHeight 是所有树行统一的固定高度；窗口化的占位高度必须与之一致。
+// 紧凑密度或放大界面字号时，行高不能压到文字放不下。
+func treeRowHeight() float32 {
+	t := themeOf(ui.Current())
+	return max(t.Space(treeRowSpan), t.FontSize*1.3+t.Space(1.5))
+}
+
 // treeRowBase 是侧栏树/控制台的一行：没有按钮外观，悬停浅底，整行可点。
 // 有 Spacer 的行会铺满可用宽度。
-func treeRowBase(label string) ui.Element {
+func (a *root) treeRowBase(label string) ui.Element {
 	c := ui.Current()
 	t := themeOf(c)
-	row := ui.ButtonBase().Label(label).Style(s.Gap(6), s.Align(s.Center), s.Padding(t.Space(0.75), t.Space(1)), s.Radius(t.Space(1)), s.Width(s.Fill))
+	a.treeWindow.next++
+	row := ui.ButtonBase().Label(label).Style(s.Gap(6), s.Align(s.Center), s.Padding(t.Space(0.75), t.Space(1)), s.Radius(t.Space(1)), s.Width(s.Fill), s.Height(treeRowHeight()))
 	row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	return row
+}
+
+// treeSpacer 撑住被窗口跳过的行；高度按统一行高换算出精确占位。
+func treeSpacer(rows int) {
+	if rows <= 0 {
+		return
+	}
+	ui.Box().Style(s.Width(s.Fill), s.Height(float32(rows)*treeRowHeight()))
 }
 
 // treeArrow 是树行的展开箭头：统一 Lucide 描线，标签带名称，读屏和测试都能定位。
@@ -266,14 +306,14 @@ func treeArrow(label string, open bool) ui.Element {
 
 // treeGroupRow 是对象树里的可折叠分组行：箭头 + 图标 + 文案 + 可选尾部控件。
 // 整行可点，箭头也能单独展开/收起。
-func treeGroupRow(label string, open *bool, depth int, icon *ui.SVG, iconColor s.Color, trailing func(), onToggle func()) ui.Element {
+func (a *root) treeGroupRow(label string, open *bool, depth int, icon *ui.SVG, iconColor s.Color, trailing func(), onToggle func()) ui.Element {
 	toggle := func() {
 		*open = !*open
 		if onToggle != nil {
 			onToggle()
 		}
 	}
-	row := treeRowBase(label).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
+	row := a.treeRowBase(label).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 	row.Children(func() {
 		arrow := locales.FolderExpand(label)
 		if *open {
@@ -294,8 +334,9 @@ func treeGroupRow(label string, open *bool, depth int, icon *ui.SVG, iconColor s
 }
 
 // treeInfoRow 是树里的提示行（加载中/错误/已显示上限），不可折叠。
-func treeInfoRow(text string, depth int, color s.Color) {
-	ui.Text(text).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(color), s.PaddingStart(float32(4+depth*folderIndent)))
+func (a *root) treeInfoRow(text string, depth int, color s.Color) {
+	a.treeWindow.next++
+	ui.Text(text).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(color), s.PaddingStart(float32(4+depth*folderIndent)), s.Height(treeRowHeight()))
 }
 
 // treeDrag 是侧栏拖拽的值：kind 区分数据源和文件夹。
@@ -468,7 +509,7 @@ func (a *root) attachTreeDrop(row ui.Element, targetKind, targetID string, idx *
 func (a *root) folderRow(f app.ConnFolder, depth int, idx *connTreeIndex) {
 	collapsed := a.tree.FolderCollapsed[f.ID] && !a.objSearchActive()
 	selecting := a.tree.Selecting
-	row := treeRowBase(locales.FolderRow(f.Name)).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
+	row := a.treeRowBase(locales.FolderRow(f.Name)).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 	row.Children(func() {
 		var label string
 		if collapsed {
@@ -561,7 +602,7 @@ func (a *root) connRow(p app.ConnProfile, depth int, idx *connTreeIndex) {
 	live := a.connected(p.ID)
 	selecting := a.tree.Selecting
 	expanded := a.tree.Expand[p.ID] || a.objSearchActive()
-	row := treeRowBase(locales.ConnRow(p.Name)).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
+	row := a.treeRowBase(locales.ConnRow(p.Name)).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 	row.Children(func() {
 		if selecting {
 			on := ui.NewSignal(a.connSelected(p.ID))
@@ -735,7 +776,7 @@ func (a *root) consoleSection(p app.ConnProfile) {
 	}
 	recs := m.ConsolesOf(p.ID)
 	open := a.groupOpen(p.ID+"|consoles", true)
-	treeGroupRow(locales.ConsoleSection(), open, 0, iconTerminal, s.Palette.TextMuted, func() {
+	a.treeGroupRow(locales.ConsoleSection(), open, 0, iconTerminal, s.Palette.TextMuted, func() {
 		if !*open && len(recs) > 0 {
 			ui.Text(strconv.Itoa(len(recs))).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 		}
@@ -759,7 +800,7 @@ func (a *root) consoleSection(p app.ConnProfile) {
 
 // consoleRow 渲染一个控制台：已打开加粗，点击打开或激活，右键关闭/重命名/删除。
 func (a *root) consoleRow(rec app.ConsoleRecord, isOpen bool, depth int) {
-	row := treeRowBase(locales.ConsoleRow(rec.Name)).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
+	row := a.treeRowBase(locales.ConsoleRow(rec.Name)).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 	row.Children(func() {
 		dot := ui.Text("●")
 		if isOpen {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"db-g/app"
 	"db-g/engine"
@@ -42,11 +43,14 @@ func TestObjectTreeScrollPerf(t *testing.T) {
 	a := newPerfTree(t, 10, 5_000)
 	tt := newRootTester(a, 1400, 900)
 	tt.Frame()
-	perfCase(t, "tree", "scroll", 50_000, 20, func() {
+	res := perfCase(t, "tree", "scroll", 50_000, 20, func() {
 		tt.Scroll(140, 500, 0, 240)
 		tt.Frame()
 	})
 	perfNotes(t, "tree", "scroll", "10 conns x 5000 tables")
+	if res.P99 > 12*time.Millisecond {
+		t.Fatalf("tree scroll p99 = %v, want <= 12ms", res.P99)
+	}
 }
 
 func TestObjectTreeSearchPerf(t *testing.T) {

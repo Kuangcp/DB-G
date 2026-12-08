@@ -332,3 +332,32 @@ func TestObjectViewExpandsColumnsAndTriggers(t *testing.T) {
 		t.Fatalf("view must not show index/foreign-key groups: %q", tt.Texts())
 	}
 }
+
+// 大对象组只构建视口附近的行；滚到底部仍能落到最后一行并响应点击。
+func TestObjectTreeVirtualizesLargeGroups(t *testing.T) {
+	a := newPerfTree(t, 1, 1000)
+	tt := newRootTester(a, 1400, 900)
+	tt.Frame()
+	if !tt.HasText("table_00000") {
+		t.Fatalf("first rows missing: %q", tt.Texts())
+	}
+	if tt.HasText("table_00999") {
+		t.Fatal("far rows must not be built before scrolling")
+	}
+
+	tt.Scroll(140, 500, 0, 30_000)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("table_00999") {
+		t.Fatalf("last row must show after scrolling to the end: %q", tt.Texts())
+	}
+	if tt.HasText("table_00000") {
+		t.Fatal("top rows must not stay built after scrolling down")
+	}
+	if err := tt.Click("table_00998"); err != nil {
+		t.Fatal(err)
+	}
+	if a.tree.Selected == "" {
+		t.Fatal("virtualized row must still respond to clicks")
+	}
+}

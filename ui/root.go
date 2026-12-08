@@ -35,6 +35,7 @@ type root struct {
 	aiChatVersion   *ui.Signal[int]    // AI 会话内容（消息/流式/历史）变化时 bump
 	connVersion     *ui.Signal[int]    // 数据源连接/展开状态变化时 bump（只重建侧栏）
 	schemaVersion   *ui.Signal[int]    // 顶栏 schema 选择变化时 bump
+	treeScroll      *ui.ScrollState    // 数据源树的滚动位置
 
 	code                  *codeEditor
 	stmtOKColor           style.Color // 执行成功圆点（主题 Success）
@@ -74,8 +75,9 @@ type root struct {
 	frameStats            frameTimingState // 调试日志的帧构建耗时聚合
 	gitSync               syncState        // Git 同步：配置、密钥弹窗、发现项
 	tree                  treeState
-	deferred              []func()      // 下一帧帧首执行的动作（FIFO）
-	modals                modalRegistry // 每帧按顺序询问的弹窗
+	treeWindow            treeWindowState // 本帧数据源树的行窗口
+	deferred              []func()        // 下一帧帧首执行的动作（FIFO）
+	modals                modalRegistry   // 每帧按顺序询问的弹窗
 	dialogs               dialogFlagState
 
 	appIconPNG []byte       // 窗口图标；自举安装时写入图标目录
@@ -171,6 +173,7 @@ func newRoot(text string) *root {
 		aiLayoutVersion: ui.NewSignal(0),
 		aiChatVersion:   ui.NewSignal(0),
 		connVersion:     ui.NewSignal(0),
+		treeScroll:      ui.NewScrollState(),
 		schemaVersion:   ui.NewSignal(0),
 		tabs: consoleTabsState{
 			TabScroll:  ui.NewScrollState(),

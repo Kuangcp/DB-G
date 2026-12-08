@@ -463,15 +463,15 @@ func (a *root) loadGroupsIn(p app.ConnProfile, schema string) {
 func (a *root) objectGroups(p app.ConnProfile, depth int) {
 	base := objectTreeKey(p.ID, "")
 	if err := a.tree.Err[base]; err != "" {
-		treeInfoRow(err, depth, s.Palette.Danger)
+		a.treeInfoRow(err, depth, s.Palette.Danger)
 		return
 	}
 	if a.tree.MetaCacheLoading[p.ID] {
-		treeInfoRow(locales.TreeLoadingMeta(), depth, s.Palette.TextMuted)
+		a.treeInfoRow(locales.TreeLoadingMeta(), depth, s.Palette.TextMuted)
 		return
 	}
 	if a.connOpeningNow(p.ID) && !a.connected(p.ID) {
-		treeInfoRow(locales.SessionConnecting(), depth, s.Palette.TextMuted)
+		a.treeInfoRow(locales.SessionConnecting(), depth, s.Palette.TextMuted)
 	}
 	if a.tree.MetaCacheStale[p.ID] && a.connected(p.ID) {
 		a.refreshStaleMeta(p)
@@ -484,7 +484,7 @@ func (a *root) objectGroups(p app.ConnProfile, depth int) {
 	}
 	a.ensureObjectCounts(p, "")
 	if err := a.tree.Err[base]; err != "" {
-		treeInfoRow(err, depth, s.Palette.Danger)
+		a.treeInfoRow(err, depth, s.Palette.Danger)
 		return
 	}
 	a.kindGroups(p, "", depth)
@@ -508,7 +508,7 @@ func (a *root) schemaTree(p app.ConnProfile, lister engine.SchemaLister, depth i
 	if _, ok := a.tree.Schemas[p.ID]; !ok {
 		a.ensureSchemas(p)
 		if a.tree.SchemaLoading[p.ID] {
-			treeInfoRow(locales.TreeLoadingSchemas(), depth, s.Palette.TextMuted)
+			a.treeInfoRow(locales.TreeLoadingSchemas(), depth, s.Palette.TextMuted)
 			return
 		}
 		if lister == nil {
@@ -521,7 +521,7 @@ func (a *root) schemaTree(p app.ConnProfile, lister engine.SchemaLister, depth i
 		}
 		key := p.ID + "|" + schema
 		open := a.groupOpen(key+"|schema", false)
-		row := treeGroupRow(schema, open, depth, iconDatabase, s.Palette.TextMuted, nil, a.bumpTabs)
+		row := a.treeGroupRow(schema, open, depth, iconDatabase, s.Palette.TextMuted, nil, a.bumpTabs)
 		row.OnClick(func() {
 			a.setActiveSchema(p, schema)
 		})
@@ -538,13 +538,13 @@ func (a *root) schemaTree(p app.ConnProfile, lister engine.SchemaLister, depth i
 			continue
 		}
 		if keyspace {
-			treeInfoRow(locales.DbOpenTabHint(), depth+1, s.Palette.TextMuted)
+			a.treeInfoRow(locales.DbOpenTabHint(), depth+1, s.Palette.TextMuted)
 			continue
 		}
 		base := objectTreeKey(p.ID, schema)
 		a.ensureObjectCounts(p, schema)
 		if err := a.tree.Err[base]; err != "" {
-			treeInfoRow(err, depth+1, s.Palette.Danger)
+			a.treeInfoRow(err, depth+1, s.Palette.Danger)
 			continue
 		}
 		a.kindGroups(p, schema, depth+1)
@@ -842,15 +842,15 @@ func (a *root) tableGroups(p app.ConnProfile, schema, base string, o engine.DBOb
 		} else {
 			label += fmt.Sprintf(" (%d)", tableGroupCount(d, g.group))
 		}
-		treeGroupRow(label, open, depth, g.icon, g.color, nil, a.bumpTabs)
+		a.treeGroupRow(label, open, depth, g.icon, g.color, nil, a.bumpTabs)
 		if !*open {
 			continue
 		}
 		switch {
 		case d.loading:
-			treeInfoRow(locales.ViewerLoading(), depth+1, s.Palette.TextMuted)
+			a.treeInfoRow(locales.ViewerLoading(), depth+1, s.Palette.TextMuted)
 		case d.errs[g.group] != "":
-			treeInfoRow(d.errs[g.group], depth+1, s.Palette.Danger)
+			a.treeInfoRow(d.errs[g.group], depth+1, s.Palette.Danger)
 		default:
 			a.tableGroupLeaves(p, schema, o, g.group, d, depth+1)
 		}
@@ -886,7 +886,7 @@ func (a *root) tableGroupLeaves(p app.ConnProfile, schema string, o engine.DBObj
 	switch group {
 	case tableGroupColumns:
 		for _, col := range d.cols {
-			row := treeRowBase(col.Name).Style(s.PaddingStart(pad))
+			row := a.treeRowBase(col.Name).Style(s.PaddingStart(pad))
 			row.Children(func() {
 				ui.Icon(iconHash).Style(s.FontSize(13), s.TextColor(s.Palette.Accent))
 				ui.Text(col.Name).Style(s.SingleLine(true))
@@ -909,7 +909,7 @@ func (a *root) tableGroupLeaves(p app.ConnProfile, schema string, o engine.DBObj
 		ddl := objectKindSupportsDDL(p.Kind, engine.ObjectIndex)
 		for _, ix := range d.idx {
 			ix := ix
-			row := treeRowBase(ix.Name).Style(s.PaddingStart(pad))
+			row := a.treeRowBase(ix.Name).Style(s.PaddingStart(pad))
 			row.Children(func() {
 				ui.Icon(iconIndex).Style(s.FontSize(13), s.TextColor(objectKindColor(engine.ObjectIndex)))
 				ui.Text(ix.Name).Style(s.SingleLine(true))
@@ -938,7 +938,7 @@ func (a *root) tableGroupLeaves(p app.ConnProfile, schema string, o engine.DBObj
 			if fk.RefSchema != "" {
 				ref = fk.RefSchema + "." + ref
 			}
-			row := treeRowBase(fk.Column).Style(s.PaddingStart(pad))
+			row := a.treeRowBase(fk.Column).Style(s.PaddingStart(pad))
 			row.Children(func() {
 				ui.Icon(iconPlan).Style(s.FontSize(13), s.TextColor(s.Palette.Warning))
 				ui.Text(fk.Column).Style(s.SingleLine(true))
@@ -950,7 +950,7 @@ func (a *root) tableGroupLeaves(p app.ConnProfile, schema string, o engine.DBObj
 		ddl := objectKindSupportsDDL(p.Kind, engine.ObjectTrigger)
 		for _, tr := range d.trigs {
 			tr := tr
-			row := treeRowBase(tr.Name).Style(s.PaddingStart(pad))
+			row := a.treeRowBase(tr.Name).Style(s.PaddingStart(pad))
 			row.Children(func() {
 				ui.Icon(iconTrigger).Style(s.FontSize(13), s.TextColor(objectKindColor(engine.ObjectTrigger)))
 				ui.Text(tr.Name).Style(s.SingleLine(true))
@@ -1035,7 +1035,7 @@ func (a *root) kindGroups(p app.ConnProfile, schema string, depth int) {
 		}
 		open := a.groupOpen(base+"|"+kindKey(g.kind), false)
 		kind := g.kind
-		treeGroupRow(label, open, depth, g.icon, objectKindColor(g.kind), nil, a.bumpTabs)
+		a.treeGroupRow(label, open, depth, g.icon, objectKindColor(g.kind), nil, a.bumpTabs)
 		if !*open {
 			continue
 		}
@@ -1044,11 +1044,23 @@ func (a *root) kindGroups(p app.ConnProfile, schema string, depth int) {
 	}
 }
 
+// anyTableDetailOpen 报告该对象分组里是否有展开的表详情。展开详情时
+// 行高不再统一，窗口化需要把这些子行一起算进去，先退回全量渲染。
+func (a *root) anyTableDetailOpen(base string) bool {
+	prefix := base + "|table|"
+	for key, open := range a.tree.Open {
+		if open != nil && *open && strings.HasPrefix(key, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 // objectLeaves 渲染某组已加载的对象，以及加载中/失败/继续加载行。
 func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.ObjectKind, depth int) {
 	groupKey := objectGroupKey(base, kind)
 	if err := a.tree.Err[groupKey]; err != "" {
-		treeInfoRow(err, depth, s.Palette.Danger)
+		a.treeInfoRow(err, depth, s.Palette.Danger)
 		return
 	}
 	var objs []engine.DBObject
@@ -1066,10 +1078,21 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 		objs = kept
 	}
 	if !searching && !a.objSearchActive() && len(objs) == 0 && (a.tree.Loading[groupKey] || a.tree.Loading[base+"|all"] || a.tree.Loading[base+"|counts"]) {
-		treeInfoRow(locales.TreeLoading(), depth, s.Palette.TextMuted)
+		a.treeInfoRow(locales.TreeLoading(), depth, s.Palette.TextMuted)
 	}
 	ddl := objectKindSupportsDDL(p.Kind, kind)
-	for _, o := range objs {
+	virtual := a.treeWindow.on && len(objs) > treeWindowMinRows && !a.anyTableDetailOpen(base)
+	lo, hi := 0, len(objs)
+	if virtual {
+		start := a.treeWindow.next
+		lo = min(max(a.treeWindow.first-start, 0), len(objs))
+		hi = min(max(a.treeWindow.last+1-start, 0), len(objs))
+		treeSpacer(lo)
+	}
+	for i, o := range objs {
+		if virtual && (i < lo || i >= hi) {
+			continue
+		}
 		obj := o
 		selKey := base + "|" + kindKey(kind) + "|" + obj.Name
 		if obj.Owner != "" {
@@ -1090,7 +1113,7 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 		if obj.Kind == engine.ObjectIndex {
 			ix, ixLoaded = a.ensureIndexMeta(p, schema, obj)
 		}
-		leaf := treeRowBase(obj.Name).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
+		leaf := a.treeRowBase(obj.Name).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 		if tip := objectTooltip(obj); tip != "" {
 			leaf.Tooltip(tip)
 		} else if ixLoaded && ix.Predicate != "" {
@@ -1179,16 +1202,20 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 			a.tableGroups(p, schema, base, obj, depth+1)
 		}
 	}
+	if virtual {
+		treeSpacer(len(objs) - hi)
+		a.treeWindow.next += len(objs) - (hi - lo)
+	}
 	if searching {
 		return
 	}
 	if total, ok := a.treeCountOf(base, kind); ok && len(objs) < total {
 		if len(objs) >= objectMaxLoaded {
-			treeInfoRow(locales.TreeShownFirst(len(objs), total), depth, s.Palette.TextMuted)
+			a.treeInfoRow(locales.TreeShownFirst(len(objs), total), depth, s.Palette.TextMuted)
 			return
 		}
 		label := locales.TreeLoadMore(len(objs), total)
-		row := treeRowBase(label).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
+		row := a.treeRowBase(label).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 		row.Children(func() {
 			ui.Text(label).Style(s.SingleLine(true))
 			ui.Spacer()
