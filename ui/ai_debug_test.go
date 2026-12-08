@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"db-g/ai"
 )
 
@@ -58,7 +60,7 @@ func TestAIRecordsAllFeatures(t *testing.T) {
 	a.setSelection(len("select * from us"), len("select * from us"))
 	a.requestAICompletion()
 
-	a.ai.Rewrite = aiRewriteState{open: true, target: "select 1", start: 0, end: 8, version: a.code.Version()}
+	a.ai.Rewrite = aiRewriteState{open: ui.NewSignal(true), target: "select 1", start: 0, end: 8, version: a.code.Version()}
 	a.ai.Rewrite.instruction = "改成 2"
 	a.startAIRewrite()
 

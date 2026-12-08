@@ -19,7 +19,7 @@ func TestCtrlKOpensRewriteForSelection(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyK)
 	tt.Frame()
 
-	if !a.ai.Rewrite.open {
+	if !a.ai.Rewrite.open.Get() {
 		t.Fatal("Ctrl+K should open the rewrite modal")
 	}
 	if a.ai.Rewrite.target != sql {
@@ -68,7 +68,7 @@ func TestAIRewriteReplacesSelection(t *testing.T) {
 	if got := a.code.Text(); got != "SELECT id FROM users WHERE id = 1" {
 		t.Fatalf("editor: %q", got)
 	}
-	if a.ai.Rewrite.open {
+	if a.ai.Rewrite.open.Get() {
 		t.Fatal("modal should close after apply")
 	}
 	// 执行历史只记真实执行；这次改写不能混进去。
@@ -150,7 +150,7 @@ func TestAIRewriteFallsBackToStatement(t *testing.T) {
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyK)
 	tt.Frame()
-	if !a.ai.Rewrite.open || !strings.Contains(a.ai.Rewrite.target, "SELECT 2") {
+	if !a.ai.Rewrite.open.Get() || !strings.Contains(a.ai.Rewrite.target, "SELECT 2") {
 		t.Fatalf("rewrite state: %+v", a.ai.Rewrite)
 	}
 }

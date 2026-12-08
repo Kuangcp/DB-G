@@ -16,7 +16,7 @@ import (
 
 // aiRewriteState 是「AI 改写选中 SQL」弹窗的状态。
 type aiRewriteState struct {
-	open        bool
+	open        *ui.Signal[bool]
 	loading     bool
 	instruction string
 	target      string // 打开时选中的原文
@@ -45,10 +45,15 @@ func (a *root) openAIRewrite() {
 		}
 		start, end = st.Start, st.End
 	}
+	sig := a.ai.Rewrite.open
+	if sig == nil {
+		sig = ui.NewSignal(false)
+	}
 	a.ai.Rewrite = aiRewriteState{
-		open: true, target: text[start:end],
+		open: sig, target: text[start:end],
 		start: start, end: end, version: a.code.Version(),
 	}
+	sig.Set(true)
 }
 
 // startAIRewrite 发送一次改写请求；上下文与对话共用（同样的表结构、当前 SQL）。
@@ -229,19 +234,24 @@ func (a *root) applyAIRewrite(appendMode bool) {
 	} else {
 		a.code.Replace(st.start, st.end, st.result)
 	}
-	st.open = false
+	if st.open != nil {
+		st.open.Set(false)
+	}
 }
 
 // aiRewriteModal 是 Ctrl+K 打开的改写浮窗。
 func (a *root) aiRewriteModal() {
 	st := &a.ai.Rewrite
-	if !st.open {
+	if st.open == nil {
 		return
 	}
-
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep st.open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	m := legacyModal(&st.open, func() {
+	ui.Dialog(st.open, func(panel ui.Element) {
+		panel.Style(style.Width(920), style.Height(640))
+		ui.Watch(st.open.Get, func(v, _ bool) {
+			if !v {
+				a.stopAIRewrite()
+			}
+		})
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text(locales.AiRewriteTitle()).Style(style.FontWeight(style.Bold))
 			ui.Spacer()
@@ -287,10 +297,9 @@ func (a *root) aiRewriteModal() {
 			myeditor.DiffView(st.diff).Style(style.Grow(1)).Style(style.Width(style.Fill))
 		}
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes st.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.stopAIRewrite()
-				st.open = false
+				st.open.Set(false)
 			})
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.result != "" && !st.loading {
@@ -302,9 +311,5 @@ func (a *root) aiRewriteModal() {
 				})
 			}
 		})
-	}).Style(style.Width(920), style.Height(640))
-	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
-	if legacyDismissed(m) {
-		a.stopAIRewrite()
-	}
+	})
 }

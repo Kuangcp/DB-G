@@ -11,23 +11,29 @@ import (
 	"db-g/locales"
 )
 
+// openHistoryPanel 打开 SQL/命令历史面板。
+func (a *root) openHistoryPanel() {
+	if a.modal.HistoryOpen != nil {
+		a.modal.HistoryOpen.Set(true)
+	}
+}
+
 // historyPanel 渲染 SQL 历史面板：当前数据源最近 100 条，可插入光标或复制。
 // 完整记录在面板标题显示的 <connectionID>.jsonl 里。
 func (a *root) historyPanel() {
-	if !a.modal.HistoryOpen {
+	open := a.modal.HistoryOpen
+	if open == nil {
 		return
 	}
-	connID := a.activeConnID()
-	commands := a.commandConsole()
-	entries := []app.HistoryEntry(nil)
-	path := ""
-	if a.history != nil && connID != "" {
-		entries = a.history.List(connID, 100)
-		path = a.history.Path(connID)
-	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.HistoryOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.modal.HistoryOpen, func() {
+	ui.Dialog(open, func(panel ui.Element) {
+		connID := a.activeConnID()
+		commands := a.commandConsole()
+		entries := []app.HistoryEntry(nil)
+		path := ""
+		if a.history != nil && connID != "" {
+			entries = a.history.List(connID, 100)
+			path = a.history.Path(connID)
+		}
 		title := locales.HistoryTitle()
 		if commands {
 			title = locales.CmdHistoryTitle()
@@ -62,9 +68,8 @@ func (a *root) historyPanel() {
 			}
 		})
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.modal.HistoryOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.PrimaryButton(locales.CommonClose()).OnClick(func() {
-				a.modal.HistoryOpen = false
+				open.Set(false)
 			})
 		})
 	})
@@ -89,10 +94,11 @@ func (a *root) historyRow(e app.HistoryEntry) {
 		}
 		ui.Textf("%dms", e.DurMS).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		ui.Text(summary).Style(style.FontSize(12), style.SingleLine(true), style.Grow(1))
-		// TODO(mygo 1.0): this handler changes a.modal.HistoryOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		iconButtonPlain(iconInsert, locales.HistoryInsertAtCursor(), style.Transparent).OnClick(func() {
 			a.code.Insert(e.SQL)
-			a.modal.HistoryOpen = false
+			if a.modal.HistoryOpen != nil {
+				a.modal.HistoryOpen.Set(false)
+			}
 		})
 		copyLabel := locales.HistoryCopySQL()
 		if a.commandConsole() {

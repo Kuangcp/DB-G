@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
 	"db-g/app"
@@ -41,10 +42,10 @@ type modalState struct {
 	StatsSQLOpen  bool
 	StatsSQLState *myeditor.State // 统计 SQL 的只读高亮编辑器（惰性创建）
 
-	HistoryOpen bool
+	HistoryOpen *ui.Signal[bool]
 
-	PaletteOpen    bool
-	PaletteQuery   string
+	PaletteOpen    *ui.Signal[bool]
+	PaletteQuery   *ui.Signal[string]
 	PaletteJumpID  string
 	PaletteJumpSel [2]int
 

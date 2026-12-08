@@ -117,6 +117,12 @@ func newRoot(text string) *root {
 			MetaSaveSeq:      map[string]uint64{},
 			GroupStale:       map[string]bool{},
 		},
+		modal: modalState{
+			HistoryOpen:  ui.NewSignal(false),
+			PaletteOpen:  ui.NewSignal(false),
+			PaletteQuery: ui.NewSignal(""),
+		},
+		ai:       aiState{Rewrite: aiRewriteState{open: ui.NewSignal(false)}},
 		connForm: connFormState{Kind: "sqlite", TagColor: app.DefaultConnTagColor},
 		cellView: cellViewState{ModalW: cellModalDefaultW, ModalH: cellModalDefaultH, Wrap: true},
 		settings: settingsState{
@@ -879,7 +885,6 @@ func (a *root) frameStart() {
 	a.applyEditorLanguage()
 	a.pollExternalFiles(false)
 	a.drainDeferred()
-	a.applyPaletteJump()
 	a.dispatchKeys()
 }
 

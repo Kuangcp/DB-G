@@ -9,11 +9,11 @@
 ## 总体状态
 
 P0/P1 已完成；P2 的 **S4 结果/编辑、S5 表视图、S6 Redis、S7 监控已完成**。
-**S1 设置窗口与连接弹窗大部分完成；S2/S3 剩余少量交互；S8 AI、S9 同步/安装/导入导出尚未收尾。P3 测试与清理未完成。**
+**S1 设置窗口与连接弹窗大部分完成；S2 剩余少量交互；S3 已完成（命令面板 / 历史 / 快捷键）；S8 AI、S9 同步/安装/导入导出尚未收尾。P3 测试与清理未完成。**
 
 - `CGO_ENABLED=0 go build ./...`：通过
 - `go tool mygo vet .`：通过（无输出）
-- `go test ./ui`：**36 个失败**（其中 2 个 `*Perf` 被 `make test` 跳过，实际功能失败约 34 个）
+- `go test ./ui`：**30 个失败**（其中 2 个 `*Perf` 被 `make test` 跳过，实际功能失败 28 个）
 - 全量运行无 panic（本次修复了 AI 历史滚动状态未初始化导致的 nil panic）
 
 最近已恢复的重点区域：
@@ -27,15 +27,12 @@ P0/P1 已完成；P2 的 **S4 结果/编辑、S5 表视图、S6 Redis、S7 监�
 
 ## 剩余失败测试（按范围）
 
-### S3 命令面板 / 历史 / 快捷键
+### S3 命令面板 / 历史 / 快捷键（已完成 2026-12-08）
 
-- `TestPaletteShortcutAndActionSearch`
-- `TestPaletteSearchesSQLAndSwitchesConsole`
-- `TestHistoryPanelInsertAtCursor`
-- `TestAltDTogglesResults`
-- `TestCtrlKOpensRewriteForSelection`
-
-要点：命令面板条目与选中态仍是轮询/静态构建；历史面板插入光标、结果区显隐、Ctrl+K 需要事件与信号接线。
+`paletteOpen` / `paletteQuery` / `historyOpen` 改为 `*ui.Signal`，两个面板直接挂 `ui.Dialog`
+（打开信号持久化，不再依赖每帧重建）；命令面板结果列表用 `ui.Dynamic` 跟随查询；
+SQL 命中跳转在控制台激活后由 `deferUI` 应用；Alt+D 切换结果区补 `bumpLayout`；
+AI 改写弹窗的 `open` 改为信号并常驻注册。
 
 ### S1 连接/Toast/窗口杂项
 
@@ -111,12 +108,11 @@ P0/P1 已完成；P2 的 **S4 结果/编辑、S5 表视图、S6 Redis、S7 监�
 
 ## 建议顺序
 
-1. **S3**：命令面板 + 历史面板（5 个失败，改动集中）
-2. **S1/S2 杂项**：Toast、密码、拖拽、schema 切换（10 个左右）
-3. **对象树/DDL 边缘**：Ctrl 单击、DDL 复制、连接状态（4 个）
-4. **S9**：SQL dump/import、同步、自举安装（7 个）
-5. **S8 AI**：最后 4 个（需要面板整体信号化）
-6. **P3**：全量 `make ci`/`make test`、性能、手动验收、删除兼容桩、更新文档
+1. **S1/S2 杂项**：Toast、密码、拖拽、schema 切换（10 个左右）
+2. **对象树/DDL 边缘**：Ctrl 单击、DDL 复制、连接状态（4 个）
+3. **S9**：SQL dump/import、同步、自举安装（7 个）
+4. **S8 AI**：最后 4 个（需要面板整体信号化）
+5. **P3**：全量 `make ci`/`make test`、性能、手动验收、删除兼容桩、更新文档
 
 ## 估算
 

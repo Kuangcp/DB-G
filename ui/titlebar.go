@@ -212,9 +212,8 @@ func (a *root) topBar() {
 			iconButtonPlain(iconFolderOpen, locales.TopOpenSQLFile(), s.Palette.TextMuted).OnClick(func() {
 				a.pickOpenSQLFiles()
 			})
-			// TODO(mygo 1.0): this handler changes a.modal.HistoryOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			iconButtonPlain(iconHistory, locales.TopHistory(), s.Palette.TextMuted).OnClick(func() {
-				a.modal.HistoryOpen = true
+				a.openHistoryPanel()
 			})
 			aiColor := s.Palette.TextMuted
 			if a.ai.Chat.open {

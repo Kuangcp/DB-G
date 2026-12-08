@@ -28,60 +28,70 @@ type paletteItem struct {
 
 // openPalette 打开命令面板（标题栏搜索框或 Ctrl+P）。
 func (a *root) openPalette() {
-	a.modal.PaletteQuery = ""
-	a.modal.PaletteOpen = true
+	if a.modal.PaletteQuery != nil {
+		a.modal.PaletteQuery.Set("")
+	}
+	if a.modal.PaletteOpen != nil {
+		a.modal.PaletteOpen.Set(true)
+	}
 }
 
 // palette 渲染命令面板：搜索框 + 操作 / 控制台 / 控制台内 SQL 三段结果。
 func (a *root) palette() {
-	if !a.modal.PaletteOpen {
+	open, query := a.modal.PaletteOpen, a.modal.PaletteQuery
+	if open == nil || query == nil {
 		return
 	}
-
-	q := strings.ToLower(strings.TrimSpace(a.modal.PaletteQuery))
-	actions := a.paletteActions()
-	if q != "" {
-		actions = filterPalette(actions, q)
-	}
-	consoles := a.paletteConsoles()
-	if q != "" {
-		consoles = filterPalette(consoles, q)
-	}
-	sql := a.paletteSQL(q)
-	var first *paletteItem
-	for _, group := range [][]paletteItem{actions, consoles, sql} {
-		if len(group) > 0 {
-			it := group[0]
-			first = &it
-			break
-		}
-	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.PaletteOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.modal.PaletteOpen, func() {
-		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.modal.PaletteQuery in a *ui.Signal and pass it
-		in := ui.TextInput(ptrSignal(&a.modal.PaletteQuery)).
-			Placeholder(locales.PaletteSearchPlaceholder()).
-			Label(locales.PaletteOpen()).AutoFocus()
+	ui.Dialog(open, func(panel ui.Element) {
+		panel.Style(s.Width(paletteWidth), s.Height(paletteHeight))
+		in := ui.TextInput(query).
+			Placeholder(locales.PaletteSearchPlaceholder())
+		in.Label(locales.PaletteOpen()).AutoFocus()
 		ui.ScrollView().Style(s.Grow(1)).Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if len(actions) == 0 && len(consoles) == 0 && len(sql) == 0 {
-				ui.Text(locales.PaletteEmpty()).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(12))
+			ui.Dynamic(func() {
+				actions, consoles, sql := a.paletteMatches(query.Get())
+				if len(actions) == 0 && len(consoles) == 0 && len(sql) == 0 {
+					ui.Text(locales.PaletteEmpty()).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(12))
+					return
+				}
+				a.paletteSection(locales.PaletteSectionActions(), actions)
+				a.paletteSection(locales.PaletteSectionConsoles(), consoles)
+				a.paletteSection(locales.PaletteSectionSQL(), sql)
+			})
+		})
+		in.OnSubmit(func() {
+			item, ok := a.paletteFirst(query.Get())
+			if !ok {
 				return
 			}
-			a.paletteSection(locales.PaletteSectionActions(), actions)
-			a.paletteSection(locales.PaletteSectionConsoles(), consoles)
-			a.paletteSection(locales.PaletteSectionSQL(), sql)
-		})
-		// TODO(mygo 1.0): Submitted() is gone: run the code in .OnSubmit(func() { … })
-		if legacySubmitted(in) && first != nil {
-			item := *first
-			a.modal.PaletteOpen = false
+			open.Set(false)
 			if item.run != nil {
 				item.run()
 			}
+		})
+	})
+}
+
+// paletteMatches 按当前查询过滤三段结果；空查询只给操作与控制台。
+func (a *root) paletteMatches(raw string) (actions, consoles, sql []paletteItem) {
+	q := strings.ToLower(strings.TrimSpace(raw))
+	actions = a.paletteActions()
+	consoles = a.paletteConsoles()
+	if q == "" {
+		return actions, consoles, nil
+	}
+	return filterPalette(actions, q), filterPalette(consoles, q), a.paletteSQL(q)
+}
+
+// paletteFirst 返回三段里第一项，回车即执行。
+func (a *root) paletteFirst(raw string) (paletteItem, bool) {
+	actions, consoles, sql := a.paletteMatches(raw)
+	for _, group := range [][]paletteItem{actions, consoles, sql} {
+		if len(group) > 0 {
+			return group[0], true
 		}
-	}).Style(s.Width(paletteWidth), s.Height(paletteHeight))
+	}
+	return paletteItem{}, false
 }
 
 // paletteSection 渲染一段标题与它的行。
@@ -97,21 +107,18 @@ func (a *root) paletteSection(title string, items []paletteItem) {
 		item := item
 		// TODO(mygo 1.0): .Padding(t.Space(1.25)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		row := ui.ButtonBase().Label(item.label).Style(s.Justify(s.Start), s.Gap(8), s.Padding(t.Space(1.25), t.Space(2)), s.Radius(t.Space(1)))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if legacyHovered(row) {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			row.Style(s.Background(s.Palette.SurfaceHover))
-		}
+		row := ui.ButtonBase().Label(item.label).Style(s.Justify(s.Start), s.Gap(8), s.Padding(t.Space(1.25), t.Space(2)), s.Radius(t.Space(1)),
+			s.Hover(s.Background(s.Palette.SurfaceHover)))
 		row.Children(func() {
 			ui.Text(item.label).Style(s.FontSize(12.5), s.SingleLine(true))
 			if item.hint != "" {
 				ui.Text(item.hint).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1))
 			}
 		})
-		// TODO(mygo 1.0): this handler changes a.modal.PaletteOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		row.OnClick(func() {
-			a.modal.PaletteOpen = false
+			if a.modal.PaletteOpen != nil {
+				a.modal.PaletteOpen.Set(false)
+			}
 			if item.run != nil {
 				item.run()
 			}
@@ -140,7 +147,7 @@ func (a *root) paletteActions() []paletteItem {
 	extras := []paletteItem{
 		{label: locales.SidebarNewConn(), run: func() { a.openNewConnForm("") }},
 		{label: locales.TopOpenSQLFile(), run: a.pickOpenSQLFiles},
-		{label: locales.TopHistory(), run: func() { a.modal.HistoryOpen = true }},
+		{label: locales.TopHistory(), run: a.openHistoryPanel},
 		{label: locales.TopAIAssistant(), run: a.toggleAIChat},
 		{label: locales.SidebarReloadTree(), run: a.reloadTree},
 		{label: sidebarLabel, run: func() { a.sidebarHidden = !a.sidebarHidden }},
@@ -232,9 +239,10 @@ func (a *root) paletteSQL(q string) []paletteItem {
 				label: label,
 				hint:  fmt.Sprintf("%d: %s", i+1, snippet),
 				run: func() {
-					a.deferActivateConsole(id, "")
 					a.modal.PaletteJumpID = id
 					a.modal.PaletteJumpSel = [2]int{selStart, selEnd}
+					a.deferActivateConsole(id, "")
+					a.deferUI(a.applyPaletteJump)
 				},
 			})
 			if len(items) >= paletteMaxSQL {
