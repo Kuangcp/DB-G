@@ -56,7 +56,7 @@ func (a *root) aiLintModal() {
 			})
 		})
 		ui.Text(locales.AiSelfCheckSQL()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-		ui.TextArea(ptrSignal(&a.ai.LintReport.SQL)).Lines(8, 12).ReadOnly(true).Style(s.Width(s.Fill))
+		ui.TextArea(ui.NewSignal(a.ai.LintReport.SQL)).Lines(8, 12).ReadOnly(true).Style(s.Width(s.Fill))
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			ui.Button(locales.AiSelfCheckCopy()).OnClick(func() {
 				c.WriteClipboard(aiLintText(a.ai.LintReport))

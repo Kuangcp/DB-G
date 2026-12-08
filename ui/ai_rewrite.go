@@ -18,10 +18,10 @@ import (
 type aiRewriteState struct {
 	open        *ui.Signal[bool]
 	loading     bool
-	instruction string
-	target      string // 打开时选中的原文
-	start, end  int    // 原文在正文里的字节范围
-	version     uint64 // 打开时的正文版本，应用前校验
+	instruction *ui.Signal[string]
+	target      *ui.Signal[string] // 打开时选中的原文
+	start, end  int                // 原文在正文里的字节范围
+	version     uint64             // 打开时的正文版本，应用前校验
 	result      string
 	err         string
 	lint        aiSQLReport // 本地 SQL 自检
@@ -50,7 +50,7 @@ func (a *root) openAIRewrite() {
 		sig = ui.NewSignal(false)
 	}
 	a.ai.Rewrite = aiRewriteState{
-		open: sig, target: text[start:end],
+		open: sig, instruction: ui.NewSignal(""), target: ui.NewSignal(text[start:end]),
 		start: start, end: end, version: a.code.Version(),
 	}
 	sig.Set(true)
@@ -59,7 +59,7 @@ func (a *root) openAIRewrite() {
 // startAIRewrite 发送一次改写请求；上下文与对话共用（同样的表结构、当前 SQL）。
 func (a *root) startAIRewrite() {
 	st := &a.ai.Rewrite
-	instruction := strings.TrimSpace(st.instruction)
+	instruction := strings.TrimSpace(st.instruction.Peek())
 	if instruction == "" {
 		st.err = locales.AiRewriteNeedInstruction()
 		return
@@ -70,9 +70,9 @@ func (a *root) startAIRewrite() {
 		return
 	}
 	snap := a.aiSnapshot()
-	msgs, rep := ai.BuildRewrite(snap, st.target, instruction, a.aiBudget("rewrite", a.aiTaskMaxTokens("rewrite")))
+	msgs, rep := ai.BuildRewrite(snap, st.target.Peek(), instruction, a.aiBudget("rewrite", a.aiTaskMaxTokens("rewrite")))
 	a.recordAIRequest("rewrite", locales.AiKindRewrite(), a.aiTaskModel("fix"), rep,
-		aiContextNote(rep, locales.AiRewriteStats(len(st.target), len(instruction))), msgs)
+		aiContextNote(rep, locales.AiRewriteStats(len(st.target.Peek()), len(instruction))), msgs)
 	st.loading, st.err, st.result, st.lint, st.diff = true, "", "", aiSQLReport{}, nil
 	ctx, cancel := context.WithCancel(context.Background())
 	st.seq++
@@ -139,7 +139,7 @@ func (a *root) finishAIRewrite(seq uint64, raw string, err error) {
 	st.result = fixed
 	st.lint = a.aiSQLCheck(fixed)
 	lang := myeditor.LanguageFor("query.sql")
-	old := myeditor.NewBuffer(st.target)
+	old := myeditor.NewBuffer(st.target.Peek())
 	old.SetLanguage(lang)
 	next := myeditor.NewBuffer(fixed)
 	next.SetLanguage(lang)
@@ -150,14 +150,14 @@ func (a *root) finishAIRewrite(seq uint64, raw string, err error) {
 		ContextLines: 5,
 	}
 	a.recordAIRewriteConversation()
-	app.LogInfo("ai", "rewrite ready", "in_len", len(st.target), "out_len", len(fixed))
+	app.LogInfo("ai", "rewrite ready", "in_len", len(st.target.Peek()), "out_len", len(fixed))
 }
 
 // recordAIRewriteConversation 把这次 Ctrl+K 对话写进当前工作区的 AI 会话历史。
 // 执行历史只记真实执行，改写结果不混进去。
 func (a *root) recordAIRewriteConversation() {
 	st := &a.ai.Rewrite
-	instruction := strings.TrimSpace(st.instruction)
+	instruction := strings.TrimSpace(st.instruction.Peek())
 	if st.result == "" || instruction == "" {
 		return
 	}
@@ -173,7 +173,7 @@ func (a *root) recordAIRewriteConversation() {
 		CreatedAt:   now,
 		UpdatedAt:   now,
 		Messages: []app.AIMessageRecord{
-			{Role: "user", Text: rewriteConversationUser(st.target, instruction), Done: true, Time: now},
+			{Role: "user", Text: rewriteConversationUser(st.target.Peek(), instruction), Done: true, Time: now},
 			{Role: "assistant", Text: "```sql\n" + st.result + "\n```", Done: true, Time: now},
 		},
 	}
@@ -221,7 +221,7 @@ func (a *root) applyAIRewrite(appendMode bool) {
 	}
 	text := a.code.Text()
 	if a.code.Version() != st.version || st.start < 0 || st.end > len(text) ||
-		st.start > st.end || text[st.start:st.end] != st.target {
+		st.start > st.end || text[st.start:st.end] != st.target.Peek() {
 		st.err = locales.AiRewriteChanged()
 		return
 	}
@@ -258,7 +258,7 @@ func (a *root) aiRewriteModal() {
 			ui.Text(locales.AiRewriteHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
 		ui.Text(locales.AiRewriteSendHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		ui.TextArea(ptrSignal(&st.instruction)).
+		ui.TextArea(st.instruction).
 			Lines(2, 4).
 			Placeholder(locales.AiRewritePlaceholder()).
 			OnTextKey(func(k ui.TextKey) bool {
@@ -271,7 +271,7 @@ func (a *root) aiRewriteModal() {
 			AutoFocus()
 
 		ui.Text(locales.AiOriginal()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		ui.TextArea(ptrSignal(&st.target)).Lines(4, 8).ReadOnly(true).Style(style.Width(style.Fill))
+		ui.TextArea(st.target).Lines(4, 8).ReadOnly(true).Style(style.Width(style.Fill))
 		switch {
 		case st.loading:
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {

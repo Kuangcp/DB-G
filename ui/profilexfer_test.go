@@ -151,8 +151,8 @@ func TestSettingsBundlePassphrasePrompt(t *testing.T) {
 		t.Fatalf("空口令应报错并保留弹窗: %v", tt.Texts())
 	}
 	tt.Type("pw")
-	if a.modal.BundlePass != "pw" {
-		t.Fatalf("输入未进入口令框: %q", a.modal.BundlePass)
+	if a.modal.BundlePass.Get() != "pw" {
+		t.Fatalf("输入未进入口令框: %q", a.modal.BundlePass.Get())
 	}
 	if err := tt.Click(locales.BundleExportAction()); err != nil {
 		t.Fatal(err)

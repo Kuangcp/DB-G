@@ -106,7 +106,7 @@ func (a *root) openBundleExport() {
 	}
 	a.modal.BundleMode = "export"
 	a.modal.BundlePath = ""
-	a.modal.BundlePass = ""
+	a.modal.BundlePass.Set("")
 	a.modal.BundleShow = false
 	a.modal.BundleErr = ""
 	a.setDialogFlag(&a.modal.BundleOpen, true)
@@ -135,7 +135,7 @@ func (a *root) startBundleImport() {
 			a.setDialogFlag(&a.modal.BundleOpen, true)
 			a.modal.BundleMode = "import"
 			a.modal.BundlePath = paths[0]
-			a.modal.BundlePass = ""
+			a.modal.BundlePass.Set("")
 			a.modal.BundleShow = false
 			a.modal.BundleErr = ""
 			a.bumpSettings()
@@ -210,14 +210,15 @@ func (a *root) bundlePassModal() {
 		title, hint, action = locales.BundleImportTitle(), locales.BundleImportPassHint(), locales.BundleImportAction()
 	}
 	submit := func() {
-		if a.modal.BundlePass == "" {
+		if a.modal.BundlePass.Peek() == "" {
 			a.modal.BundleErr = locales.BundlePassEmpty()
 			a.bumpSettings()
 			return
 		}
-		mode, path, pass := a.modal.BundleMode, a.modal.BundlePath, a.modal.BundlePass
+		mode, path, pass := a.modal.BundleMode, a.modal.BundlePath, a.modal.BundlePass.Peek()
 		a.setDialogFlag(&a.modal.BundleOpen, false)
-		a.modal.BundlePass, a.modal.BundleShow, a.modal.BundleErr = "", false, ""
+		a.modal.BundlePass.Set("")
+		a.modal.BundleShow, a.modal.BundleErr = false, ""
 		a.bumpSettings()
 		if mode == "import" {
 			a.confirmBundleImport(path, pass)
@@ -232,7 +233,7 @@ func (a *root) bundlePassModal() {
 		// 标题与描述之后留白，再把口令框放回正常单行高度。
 		ui.Box().Style(s.Height(t.Space(3)))
 		ui.Box().Style(s.Height(t.Space(8))).Children(func() {
-			pf := passwordField(&a.modal.BundlePass, &a.modal.BundleShow, controlRadius(), locales.BundlePassPlaceholder(), locales.BundlePassLabel(), nil)
+			pf := passwordSignalField(a.modal.BundlePass, &a.modal.BundleShow, controlRadius(), locales.BundlePassPlaceholder(), locales.BundlePassLabel(), nil)
 			pf.AutoFocus()
 			pf.OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEnter && k.Mods == 0 {
@@ -257,7 +258,8 @@ func (a *root) bundlePassModal() {
 		})
 	})
 	a.onDialogClose(&a.modal.BundleOpen, func() {
-		a.modal.BundlePass, a.modal.BundleShow, a.modal.BundleErr = "", false, ""
+		a.modal.BundlePass.Set("")
+		a.modal.BundleShow, a.modal.BundleErr = false, ""
 	})
 }
 

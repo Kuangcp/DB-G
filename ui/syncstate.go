@@ -1,5 +1,7 @@
 package ui
 
+import "github.com/egoist/mygo/ui"
+
 import "db-g/app"
 
 // syncState 是 Git 同步设置、密钥弹窗与发现项的状态。
@@ -13,7 +15,7 @@ type syncState struct {
 	KeyKCV        string
 	KeyOpen       bool
 	KeyImportOnly bool
-	KeyInput      string
+	KeyInput      *ui.Signal[string]
 	KeyErr        string
 	KeyRepoKCV    string
 	PendingKind   string

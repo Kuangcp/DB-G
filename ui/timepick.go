@@ -42,21 +42,21 @@ func (a *root) inlinePickButton() {
 	}
 	b := ui.ButtonBase().Style(style.Position(style.Absolute), style.Right(0), style.Top(0), style.Bottom(0), style.Width(inlinePickButtonW), style.Radius(0)).Label(tip).Tooltip(tip).KeepFocus()
 	b.Children(func() { iconChild(iconEvent, style.Transparent) })
-	if a.edit.PickOpen {
+	if a.edit.PickOpen.Peek() {
 		b.Style(style.Background(style.Palette.SurfaceHover))
 	} else {
 		b.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 	}
 	b.OnClick(func() {
-		if a.edit.PickOpen {
-			a.edit.PickOpen = false
+		if a.edit.PickOpen.Peek() {
+			a.edit.PickOpen.Set(false)
 			a.bumpResult()
 			a.bumpResult()
 		} else {
 			// 重新打开时按输入框当前文本对齐，用户可能刚手改过日期。
 			shape := a.edit.PickShape
-			a.startInlinePick(a.edit.InlineText, shape)
-			a.edit.PickOpen = true
+			a.startInlinePick(a.edit.InlineText.Peek(), shape)
+			a.edit.PickOpen.Set(true)
 			a.bumpResult()
 		}
 	})
@@ -69,8 +69,8 @@ func (a *root) inlinePickButton() {
 func (a *root) timePickerPopover(anchor ui.Element) {
 	c := ui.Current()
 	t := themeOf(c)
-	ui.Popover(anchor, ptrSignal(&a.edit.PickOpen), func(panel ui.Element) {
-		pick := ptrSignal(&a.edit.PickTime)
+	ui.Popover(anchor, a.edit.PickOpen, func(panel ui.Element) {
+		pick := a.edit.PickTime
 		ui.Watch(func() time.Time { return pick.Get() }, func(t time.Time, _ time.Time) {
 			if t.Equal(a.edit.PickBase) {
 				return
@@ -83,14 +83,13 @@ func (a *root) timePickerPopover(anchor ui.Element) {
 		if a.edit.PickShape != app.TimeShapeDate {
 			ui.Row().Style(style.Gap(t.Space(2)), style.Align(style.Center)).Children(func() {
 				ui.TimeInput(pick).Label(locales.EditTimeOfDay())
-				secs := float64(a.edit.PickTime.Second())
-				secsSig := ptrSignal(&secs)
+				secsSig := ui.NewSignal(float64(a.edit.PickTime.Peek().Second()))
 				ui.NumberInput(secsSig, 0, 59, 1).Label(locales.EditSeconds())
 				ui.Text(locales.EditSeconds()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 				ui.Watch(func() float64 { return secsSig.Get() }, func(v, _ float64) {
-					y, mo, d := a.edit.PickTime.Date()
-					t := time.Date(y, mo, d, a.edit.PickTime.Hour(), a.edit.PickTime.Minute(),
-						int(v), a.edit.PickTime.Nanosecond(), a.edit.PickTime.Location())
+					y, mo, d := a.edit.PickTime.Peek().Date()
+					t := time.Date(y, mo, d, a.edit.PickTime.Peek().Hour(), a.edit.PickTime.Peek().Minute(),
+						int(v), a.edit.PickTime.Peek().Nanosecond(), a.edit.PickTime.Peek().Location())
 					a.applyInlinePickTime(t)
 				})
 			})
@@ -100,12 +99,12 @@ func (a *root) timePickerPopover(anchor ui.Element) {
 
 // applyInlinePickTime writes a chosen date/time back into the inline editor.
 func (a *root) applyInlinePickTime(t time.Time) {
-	a.edit.PickTime = t
+	a.edit.PickTime.Set(t)
 	if text, ok := app.TimeTextFor(a.gridKind(), a.columnDBType(a.edit.InlineCol), t); ok {
-		a.edit.InlineText = text
+		a.edit.InlineText.Set(text)
 	}
 	if a.edit.PickShape == app.TimeShapeDate {
-		a.commitCellEdit(a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineText)
+		a.commitCellEdit(a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineText.Peek())
 		a.stopInlineEdit()
 	}
 }
@@ -114,17 +113,19 @@ func (a *root) applyInlinePickTime(t time.Time) {
 // 时间，选择器只是可选的辅助途径，不改写原文本。
 func (a *root) startInlinePick(text string, shape app.TimeShape) {
 	a.edit.PickShape = shape
-	a.edit.PickOpen = false
+	a.edit.PickOpen.Set(false)
 	t, ok := app.ParseTimeText(a.columnDBType(a.edit.InlineCol), text)
 	if !ok {
 		t = time.Now()
 	}
-	a.edit.PickTime, a.edit.PickBase = t, t
+	a.edit.PickTime.Set(t)
+	a.edit.PickBase = t
 }
 
 // stopInlinePick 退出内联编辑时清掉选择器状态。
 func (a *root) stopInlinePick() {
-	a.edit.PickOpen = false
+	a.edit.PickOpen.Set(false)
 	a.edit.PickShape = app.TimeShapeNone
-	a.edit.PickTime, a.edit.PickBase = time.Time{}, time.Time{}
+	a.edit.PickTime.Set(time.Time{})
+	a.edit.PickBase = time.Time{}
 }

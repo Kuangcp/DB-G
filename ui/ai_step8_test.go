@@ -81,7 +81,7 @@ func TestAITaskModelsAndUsage(t *testing.T) {
 		{Kind: ai.EventDone},
 	}}
 	a.ai.TestProvider = p
-	a.ai.Chat.input = "hi"
+	a.ai.Chat.input.Set("hi")
 	a.sendAI()
 	if p.req.Model != "chat-model" || p.req.Temperature != 0.7 || p.req.MaxTokens != 2222 ||
 		p.req.ReasoningEffort != "low" {
@@ -95,7 +95,7 @@ func TestAITaskModelsAndUsage(t *testing.T) {
 		{Kind: ai.EventUsage, Usage: &ai.Usage{PromptTokens: 1, CompletionTokens: 2, TotalTokens: 3}},
 		{Kind: ai.EventDone},
 	}
-	a.ai.Chat.input = "again"
+	a.ai.Chat.input.Set("again")
 	a.sendAI()
 	if a.ai.Chat.totalUsage.TotalTokens != 10 {
 		t.Fatalf("session usage: %+v", a.ai.Chat.totalUsage)

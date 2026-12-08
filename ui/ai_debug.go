@@ -34,7 +34,7 @@ type aiDebugState struct {
 	draft          *aiDebugEntry // 发送前预览；发送后清空
 	previewOpts    aiEgressPolicy
 	previewAllowed aiEgressPolicy
-	body           string
+	body           *ui.Signal[string]
 }
 
 // recordAIRequest 记一条最近请求，并在调试日志开启时输出上下文预算报告。
@@ -140,7 +140,7 @@ func aiContextNote(rep ai.PromptReport, extra string) string {
 func (a *root) openAIDebug() {
 	a.setDialogFlag(&a.ai.Debug.open, true)
 	if len(a.ai.Debug.entries) == 0 {
-		a.ai.Debug.body = locales.AiDebugEmpty()
+		a.ai.Debug.body.Set(locales.AiDebugEmpty())
 		return
 	}
 	a.ai.Debug.sel = 0
@@ -149,7 +149,7 @@ func (a *root) openAIDebug() {
 
 // openAIPreview 组装“现在发送会发什么”的草稿，不改编辑器、不发请求。
 func (a *root) openAIPreview() {
-	q := strings.TrimSpace(a.ai.Chat.input)
+	q := strings.TrimSpace(a.ai.Chat.input.Peek())
 	allowed := a.aiEgressPolicy()
 	a.ai.Debug.previewAllowed = allowed
 	a.ai.Debug.previewOpts = allowed
@@ -159,7 +159,7 @@ func (a *root) openAIPreview() {
 // refreshAIPreview 在预览开关变化后重算草稿；旧的后台加载作废。
 func (a *root) refreshAIPreview() {
 	a.cancelAIPrepare()
-	a.startAIPreview(strings.TrimSpace(a.ai.Chat.input))
+	a.startAIPreview(strings.TrimSpace(a.ai.Chat.input.Peek()))
 }
 
 func (a *root) startAIPreview(q string) {
@@ -210,7 +210,7 @@ func (a *root) selectAIDebug(idx int) {
 	for i, m := range e.Messages {
 		fmt.Fprintf(&b, "\n===== [%d] %s · ~%d tokens =====\n%s\n", i+1, m.Role, ai.EstimateTokens(m.Content), m.Content)
 	}
-	st.body = b.String()
+	st.body.Set(b.String())
 }
 
 // aiDebugModal 展示最近请求的完整消息，用来核对上下文是否冗余或缺失。
@@ -234,7 +234,9 @@ func (a *root) aiDebugModal() {
 		if st.sel == -1 {
 			ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
 				check := func(label, tip string, value *bool, allowed bool) {
-					ui.Checkbox(ptrSignal(value), label).Style(s.FontSize(11)).Disabled(!allowed).Tooltip(tip).OnChange(func() {
+					sig := ui.NewSignal(*value)
+					ui.Checkbox(sig, label).Style(s.FontSize(11)).Disabled(!allowed).Tooltip(tip).OnChange(func() {
+						*value = sig.Peek()
 						a.refreshAIPreview()
 					})
 				}
@@ -266,10 +268,10 @@ func (a *root) aiDebugModal() {
 			})
 			ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
 			ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Gap(6)).Children(func() {
-				ui.TextArea(ptrSignal(&st.body)).Lines(20, 30).ReadOnly(true).Style(s.Grow(1), s.Width(s.Fill))
+				ui.TextArea(st.body).Lines(20, 30).ReadOnly(true).Style(s.Grow(1), s.Width(s.Fill))
 				ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 					ui.Button(locales.AiDebugCopyAll()).OnClick(func() {
-						c.WriteClipboard(st.body)
+						c.WriteClipboard(st.body.Peek())
 					})
 					ui.Button(locales.CommonClose()).OnClick(func() {
 						a.setDialogFlag(&st.open, false)

@@ -22,8 +22,8 @@ func TestCtrlKOpensRewriteForSelection(t *testing.T) {
 	if !a.ai.Rewrite.open.Get() {
 		t.Fatal("Ctrl+K should open the rewrite modal")
 	}
-	if a.ai.Rewrite.target != sql {
-		t.Fatalf("target: %q", a.ai.Rewrite.target)
+	if a.ai.Rewrite.target.Get() != sql {
+		t.Fatalf("target: %q", a.ai.Rewrite.target.Get())
 	}
 	if got := a.code.Text(); got != sql {
 		t.Fatalf("Ctrl+K must not cut to line end: %q", got)
@@ -49,7 +49,7 @@ func TestAIRewriteReplacesSelection(t *testing.T) {
 	a.ai.Prefs.Model = "fake"
 	a.ai.PrefsPath = filepath.Join(t.TempDir(), "ai.json")
 	a.history = app.OpenHistory(t.TempDir())
-	a.ai.Rewrite.instruction = "只查 id"
+	a.ai.Rewrite.instruction.Set("只查 id")
 	a.startAIRewrite()
 
 	if a.ai.Rewrite.loading || a.ai.Rewrite.err != "" || a.ai.Rewrite.diff == nil {
@@ -113,7 +113,7 @@ func TestAIRewriteAppendsAfterSelection(t *testing.T) {
 		{Kind: ai.EventDone},
 	}}
 	a.ai.Prefs.Model = "fake"
-	a.ai.Rewrite.instruction = "再来一条"
+	a.ai.Rewrite.instruction.Set("再来一条")
 	a.startAIRewrite()
 	a.applyAIRewrite(true)
 	if got := a.code.Text(); got != "SELECT 1;\nSELECT 2;" {
@@ -132,7 +132,7 @@ func TestAIRewriteRejectsStaleTarget(t *testing.T) {
 		{Kind: ai.EventDone},
 	}}
 	a.ai.Prefs.Model = "fake"
-	a.ai.Rewrite.instruction = "改成 2"
+	a.ai.Rewrite.instruction.Set("改成 2")
 	a.startAIRewrite()
 	a.setActiveText("SELECT 9;")
 	a.applyAIRewrite(false)
@@ -151,7 +151,7 @@ func TestAIRewriteFallsBackToStatement(t *testing.T) {
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyK)
 	tt.Frame()
-	if !a.ai.Rewrite.open.Get() || !strings.Contains(a.ai.Rewrite.target, "SELECT 2") {
+	if !a.ai.Rewrite.open.Get() || !strings.Contains(a.ai.Rewrite.target.Get(), "SELECT 2") {
 		t.Fatalf("rewrite state: %+v", a.ai.Rewrite)
 	}
 }

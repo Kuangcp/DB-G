@@ -88,7 +88,7 @@ func (a *root) aiPanel() {
 				ui.Text(st.err).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(st.err)
 			}
 		})
-		ui.TextArea(ptrSignal(&st.input)).
+		ui.TextArea(st.input).
 			Lines(1, 6).
 			Placeholder(locales.AiInputPlaceholder()).
 			OnTextKey(func(k ui.TextKey) bool {
@@ -109,7 +109,7 @@ func (a *root) aiPanel() {
 						a.bumpAIChat()
 					})
 				} else {
-					ui.PrimaryButton(locales.AiSend()).Disabled(st.input == "" || st.preparing).OnClick(func() {
+					ui.PrimaryButton(locales.AiSend()).Disabled(st.input.Peek() == "" || st.preparing).OnClick(func() {
 						a.sendAI()
 					})
 				}
@@ -212,7 +212,7 @@ func (a *root) aiHistoryList() {
 		}
 		return locales.AiNewConversation()
 	}
-	if q := strings.ToLower(strings.TrimSpace(st.historyQuery)); q != "" {
+	if q := strings.ToLower(strings.TrimSpace(st.historyQuery.Peek())); q != "" {
 		filtered := convs[:0]
 		for _, conv := range convs {
 			if strings.Contains(strings.ToLower(titleOf(conv)), q) {
@@ -233,7 +233,7 @@ func (a *root) aiHistoryList() {
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
 		ui.Text(locales.AiHistory()).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted))
-		ui.TextInput(ptrSignal(&st.historyQuery)).Placeholder(locales.AiSearchConversations()).Style(s.FontSize(11.5), s.Radius(t.Space(1))).OnChange(func() {
+		ui.TextInput(st.historyQuery).Placeholder(locales.AiSearchConversations()).Style(s.FontSize(11.5), s.Radius(t.Space(1))).OnChange(func() {
 			st.historyLimit = 20
 			st.historyScroll.ScrollTo(0, 0)
 		})

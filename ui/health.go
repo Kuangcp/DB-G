@@ -207,13 +207,15 @@ func (a *root) healthGroup() {
 	ui.Divider()
 	ui.Text(locales.SettingsHealthProbeTitle()).Style(s.FontWeight(s.Bold))
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.Checkbox(ptrSignal(&a.health.Prefs.ProbeOnStartup), locales.SettingsHealthProbeOnStartup()).OnChange(func() {
+		probe := ui.NewSignal(a.health.Prefs.ProbeOnStartup)
+		ui.Checkbox(probe, locales.SettingsHealthProbeOnStartup()).OnChange(func() {
+			a.health.Prefs.ProbeOnStartup = probe.Peek()
 			a.saveHealthPrefs()
 		})
-		count := float64(a.health.Prefs.ProbeCount)
-		ui.NumberInput(ptrSignal(&count), app.MinHealthProbeCount, app.MaxHealthProbeCount, 1).
+		count := ui.NewSignal(float64(a.health.Prefs.ProbeCount))
+		ui.NumberInput(count, app.MinHealthProbeCount, app.MaxHealthProbeCount, 1).
 			Label(locales.SettingsHealthProbeCount()).Style(s.Width(settingsNumberWidth), s.Radius(cr)).OnChange(func() {
-			a.health.Prefs.ProbeCount = int(count)
+			a.health.Prefs.ProbeCount = int(count.Peek())
 			a.saveHealthPrefs()
 		})
 		ui.Spacer()

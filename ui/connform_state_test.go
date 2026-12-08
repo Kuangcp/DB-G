@@ -9,8 +9,8 @@ func TestConnFormStateIsGrouped(t *testing.T) {
 	if !a.connForm.Open {
 		t.Fatal("form must be open")
 	}
-	if a.connForm.Kind != "sqlite" || a.connForm.Folder != "folder-1" {
-		t.Fatalf("kind/folder = %q/%q", a.connForm.Kind, a.connForm.Folder)
+	if a.connForm.Kind != "sqlite" || a.connForm.Folder.Get() != "folder-1" {
+		t.Fatalf("kind/folder = %q/%q", a.connForm.Kind, a.connForm.Folder.Get())
 	}
 	a.connForm.Name.Set("本地库")
 	a.connForm.Path.Set("/tmp/a.db")

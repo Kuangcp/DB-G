@@ -16,9 +16,9 @@ type connFormState struct {
 	ID       string
 	Err      string
 	Kind     string
-	ShowPass bool   // 密码框是否显示明文
-	Folder   string // 连接所属文件夹；空 = 根级
-	TLSOpen  bool   // TLS 配置区是否展开；新建/编辑时默认折叠
+	ShowPass bool               // 密码框是否显示明文
+	Folder   *ui.Signal[string] // 连接所属文件夹；空 = 根级
+	TLSOpen  bool               // TLS 配置区是否展开；新建/编辑时默认折叠
 
 	Name    *ui.Signal[string]
 	Path    *ui.Signal[string]
@@ -55,6 +55,7 @@ func newConnFormState() connFormState {
 		Kind:        "sqlite",
 		TagColor:    app.DefaultConnTagColor,
 		Name:        ui.NewSignal(""),
+		Folder:      ui.NewSignal(""),
 		Path:        ui.NewSignal(""),
 		Host:        ui.NewSignal(""),
 		Port:        ui.NewSignal(""),

@@ -737,7 +737,8 @@ func (a *root) beginEditAt(r *engine.QueryResult, row, col int) {
 // 日期/时间选择浮层，输入框照旧可以直接改文本。
 func (a *root) startInlineEdit(row, col int, text string) {
 	a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol = true, row, col
-	a.edit.InlineText, a.edit.InlineHadFocus = text, false
+	a.edit.InlineText.Set(text)
+	a.edit.InlineHadFocus = false
 	if shape := a.columnTimeShape(col); shape != app.TimeShapeNone {
 		a.startInlinePick(text, shape)
 	} else {
@@ -750,7 +751,8 @@ func (a *root) stopInlineEdit() {
 	defer a.bumpResult()
 	a.edit.InlineOn = false
 	a.edit.InlineRow, a.edit.InlineCol = -1, -1
-	a.edit.InlineText, a.edit.InlineHadFocus = "", false
+	a.edit.InlineText.Set("")
+	a.edit.InlineHadFocus = false
 	a.stopInlinePick()
 }
 
@@ -819,7 +821,7 @@ func (a *root) editCellValue(row, col int) any {
 // commitInlineEdit 把内联编辑写进待提交改动。
 func (a *root) commitInlineEdit() {
 	defer a.bumpResult()
-	a.commitCellEdit(a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineText)
+	a.commitCellEdit(a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineText.Peek())
 	a.stopInlineEdit()
 }
 
@@ -835,7 +837,7 @@ func (a *root) inlineCellEditor() {
 	if a.edit.PickShape != app.TimeShapeNone {
 		right = inlinePickButtonW
 	}
-	in := ui.TextInput(ptrSignal(&a.edit.InlineText))
+	in := ui.TextInput(a.edit.InlineText)
 	in.Style(style.Position(style.Absolute), style.Left(0), style.Right(right), style.Top(0), style.Bottom(0), style.Radius(0), style.Padding(0, padX))
 	if !a.edit.InlineHadFocus {
 		in.Focus()
@@ -855,7 +857,7 @@ func (a *root) inlineCellEditor() {
 		return false
 	})
 	in.OnFocusLeave(func() {
-		if !a.edit.PickOpen {
+		if !a.edit.PickOpen.Peek() {
 			a.commitInlineEdit()
 		}
 	})

@@ -141,7 +141,7 @@ func TestEditInsertRowCellsThroughUI(t *testing.T) {
 		t.Fatalf("add row should edit first non-pk column: ins=%d inline=%v row=%d col=%d",
 			ins, a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol)
 	}
-	a.edit.InlineText = "bob"
+	a.edit.InlineText.Set("bob")
 	a.commitInlineEdit()
 	if got, ok := a.editSet().Inserts[0][1]; !ok || got != "bob" {
 		t.Fatalf("insert name: %v %v", got, ok)
@@ -151,7 +151,7 @@ func TestEditInsertRowCellsThroughUI(t *testing.T) {
 	if !a.edit.InlineOn || a.edit.InlineRow != -1 || a.edit.InlineCol != 0 {
 		t.Fatalf("insert pk editor: %v %d %d", a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol)
 	}
-	a.edit.InlineText = "2"
+	a.edit.InlineText.Set("2")
 	a.commitInlineEdit()
 	if got, ok := a.editSet().Inserts[0][0]; !ok || got != int64(2) {
 		t.Fatalf("insert pk: %v %v", got, ok)
@@ -538,8 +538,8 @@ func TestEditingNullStartsWithEmptyText(t *testing.T) {
 		t.Fatalf("precondition: result=%v plan=%v reason=%q", r, a.grid.plan, a.grid.readonly)
 	}
 	a.beginEditAt(r, 0, 1)
-	if !a.edit.InlineOn || a.edit.InlineText != "" {
-		t.Fatalf("NULL cell must open an empty editor, got inline=%v text=%q", a.edit.InlineOn, a.edit.InlineText)
+	if !a.edit.InlineOn || a.edit.InlineText.Get() != "" {
+		t.Fatalf("NULL cell must open an empty editor, got inline=%v text=%q", a.edit.InlineOn, a.edit.InlineText.Get())
 	}
 	a.commitInlineEdit()
 	if _, ok := a.editSet().Cells[app.CellKey{Row: 0, Col: 1}]; ok {

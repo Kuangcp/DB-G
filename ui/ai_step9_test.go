@@ -31,7 +31,7 @@ func TestAIPreviewOneOffContextToggles(t *testing.T) {
 	a.ai.Prefs.AllowHistory = true
 	a.ai.Prefs.AllowErrorLogs = true
 	a.ai.Prefs.Model = "fake"
-	a.ai.Chat.input = "看一下"
+	a.ai.Chat.input.Set("看一下")
 	a.history = app.OpenHistory(t.TempDir())
 	if err := a.history.Add(app.HistoryEntry{ConnID: prof.ID, SQL: "select 1"}); err != nil {
 		t.Fatal(err)
@@ -45,7 +45,7 @@ func TestAIPreviewOneOffContextToggles(t *testing.T) {
 	}, "")
 
 	a.openAIPreview()
-	body := a.ai.Debug.body
+	body := a.ai.Debug.body.Get()
 	for _, want := range []string{"Current Result", "Sample", "Recent Queries", "Recent Errors", "DDL:"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("preview missing %q:\n%s", want, body)
@@ -54,7 +54,7 @@ func TestAIPreviewOneOffContextToggles(t *testing.T) {
 
 	a.ai.Debug.previewOpts = aiEgressPolicy{}
 	a.refreshAIPreview()
-	body = a.ai.Debug.body
+	body = a.ai.Debug.body.Get()
 	for _, gone := range []string{"Sample", "Recent Queries", "Recent Errors", "DDL:"} {
 		if strings.Contains(body, gone) {
 			t.Fatalf("one-off toggle leaked %q:\n%s", gone, body)
@@ -85,7 +85,7 @@ func TestAITokenCalibrationFromUsage(t *testing.T) {
 		{Kind: ai.EventDone},
 	}}
 	a.ai.TestProvider = p
-	a.ai.Chat.input = "hi"
+	a.ai.Chat.input.Set("hi")
 	a.sendAI()
 	if got := a.ai.TokenScale["cal-model"]; got <= 1 {
 		t.Fatalf("scale not calibrated: %v", got)

@@ -156,8 +156,10 @@ func (a *root) fontSection() {
 			TextMuted))
 	})
 	ui.Text(locales.SettingsFontFamilyEditor()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	ui.TextInput(ptrSignal(&a.settings.FontPrefs.Editor.Family)).
+	editorFamily := ui.NewSignal(a.settings.FontPrefs.Editor.Family)
+	ui.TextInput(editorFamily).
 		Placeholder(locales.SettingsFontEditorPlaceholder()).Style(s.Radius(cr)).OnChange(func() {
+		a.settings.FontPrefs.Editor.Family = editorFamily.Peek()
 		a.applyFontPrefs()
 	})
 	ui.Divider()
@@ -176,8 +178,10 @@ func (a *root) fontSection() {
 		ui.Text(locales.SettingsFollowUiFontSize()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 	ui.Text(locales.SettingsFontFamilyResult()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	ui.TextInput(ptrSignal(&a.settings.FontPrefs.Result.Family)).
+	resultFamily := ui.NewSignal(a.settings.FontPrefs.Result.Family)
+	ui.TextInput(resultFamily).
 		Placeholder(locales.SettingsFontResultPlaceholder()).Style(s.Radius(cr)).OnChange(func() {
+		a.settings.FontPrefs.Result.Family = resultFamily.Peek()
 		a.applyFontPrefs()
 	})
 	ui.Divider()
@@ -215,8 +219,10 @@ func (a *root) fontSection() {
 		ui.Text(locales.SettingsFollowTheme()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 	ui.Text(locales.SettingsFontFamilyUI()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	ui.TextInput(ptrSignal(&a.settings.FontPrefs.UI)).
+	uiFamily := ui.NewSignal(a.settings.FontPrefs.UI)
+	ui.TextInput(uiFamily).
 		Placeholder(locales.SettingsFontUiPlaceholder()).Style(s.Radius(cr)).OnChange(func() {
+		a.settings.FontPrefs.UI = uiFamily.Peek()
 		a.applyFontPrefs()
 	})
 	a.settingsNoticeLine("font")
@@ -653,12 +659,16 @@ func (a *root) paletteEditor(cr float32, prefs app.ThemePrefs) {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				name := f.label()
 				ui.Text(name).Style(s.Width(68), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-				ui.TextInput(ptrSignal(f.light)).Placeholder(locales.PaletteLightField(name)).Label(locales.PaletteLightField(name)).
+				light := ui.NewSignal(*f.light)
+				ui.TextInput(light).Placeholder(locales.PaletteLightField(name)).Label(locales.PaletteLightField(name)).
 					Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
+					*f.light = light.Peek()
 					changed = true
 				})
-				ui.TextInput(ptrSignal(f.dark)).Placeholder(locales.PaletteDarkField(name)).Label(locales.PaletteDarkField(name)).
+				dark := ui.NewSignal(*f.dark)
+				ui.TextInput(dark).Placeholder(locales.PaletteDarkField(name)).Label(locales.PaletteDarkField(name)).
 					Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
+					*f.dark = dark.Peek()
 					changed = true
 				})
 			})

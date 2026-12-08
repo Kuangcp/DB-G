@@ -62,7 +62,7 @@ func TestAIContextHydratesTablesAndColumns(t *testing.T) {
 		},
 	}
 	a.testSetSession(prof.ID, fake)
-	a.ai.Chat.input = "users 有哪些列"
+	a.ai.Chat.input.Set("users 有哪些列")
 
 	snap := a.chatSnapshot()
 	if len(snap.Tables) != 0 {

@@ -18,7 +18,7 @@ func TestAIRecordsRequestsForDebug(t *testing.T) {
 	}}
 	a.ai.Prefs.Model = "fake"
 	a.ai.Chat.open = true
-	a.ai.Chat.input = "查一下"
+	a.ai.Chat.input.Set("查一下")
 	a.sendAI()
 
 	if len(a.ai.Debug.entries) != 1 {
@@ -28,8 +28,8 @@ func TestAIRecordsRequestsForDebug(t *testing.T) {
 	if e.Kind != "对话" || e.Model != "fake" || e.Tokens == 0 {
 		t.Fatalf("debug entry: %+v", e)
 	}
-	if !strings.Contains(a.ai.Debug.body, "查一下") || !strings.Contains(a.ai.Debug.body, string(ai.RoleSystem)) {
-		t.Fatalf("debug body should contain both messages:\n%s", a.ai.Debug.body)
+	if !strings.Contains(a.ai.Debug.body.Get(), "查一下") || !strings.Contains(a.ai.Debug.body.Get(), string(ai.RoleSystem)) {
+		t.Fatalf("debug body should contain both messages:\n%s", a.ai.Debug.body.Get())
 	}
 
 	a.openAIDebug()
@@ -60,8 +60,8 @@ func TestAIRecordsAllFeatures(t *testing.T) {
 	a.setSelection(len("select * from us"), len("select * from us"))
 	a.requestAICompletion()
 
-	a.ai.Rewrite = aiRewriteState{open: ui.NewSignal(true), target: "select 1", start: 0, end: 8, version: a.code.Version()}
-	a.ai.Rewrite.instruction = "改成 2"
+	a.ai.Rewrite = aiRewriteState{open: ui.NewSignal(true), instruction: ui.NewSignal(""), target: ui.NewSignal("select 1"), start: 0, end: 8, version: a.code.Version()}
+	a.ai.Rewrite.instruction.Set("改成 2")
 	a.startAIRewrite()
 
 	kinds := make(map[string]bool)

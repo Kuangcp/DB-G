@@ -1105,7 +1105,8 @@ func (a *root) workspaceMenu(menu *ui.Menu) {
 
 // openModal 打开标签/工作区相关弹窗。
 func (a *root) openModal(kind, target, text string) {
-	a.modal.Kind, a.modal.Target, a.modal.Text, a.modal.Err = kind, target, text, ""
+	a.modal.Kind, a.modal.Target, a.modal.Err = kind, target, ""
+	a.modal.Text.Set(text)
 	// 弹窗注册表只在外壳重建时绘制；仅改字段不会让弹窗出现。
 	a.bumpTabs()
 }
@@ -1131,21 +1132,21 @@ func (a *root) tabModal() {
 		switch a.modal.Kind {
 		case "rename":
 			ui.Text(locales.ModalRenameConsole()).Style(s.FontWeight(s.Bold))
-			ui.TextInput(ptrSignal(&a.modal.Text)).Placeholder(locales.ModalName()).AutoFocus()
+			ui.TextInput(a.modal.Text).Placeholder(locales.ModalName()).AutoFocus()
 			a.modalButtons(func() {
-				if strings.TrimSpace(a.modal.Text) == "" {
+				if strings.TrimSpace(a.modal.Text.Peek()) == "" {
 					a.modal.Err = locales.ModalNameEmpty()
 					return
 				}
-				if err := m.Rename(a.modal.Target, a.modal.Text); err != nil {
+				if err := m.Rename(a.modal.Target, a.modal.Text.Peek()); err != nil {
 					a.modal.Err = locales.ModalRenameFailed(err.Error())
 					return
 				}
-				app.LogInfo("console", "rename", "id", a.modal.Target, "name", a.modal.Text)
+				app.LogInfo("console", "rename", "id", a.modal.Target, "name", a.modal.Text.Peek())
 				a.modal.Kind = ""
 			})
 		case "delete":
-			ui.Text(locales.ModalDeleteConsole(a.modal.Text)).Style(s.FontWeight(s.Bold))
+			ui.Text(locales.ModalDeleteConsole(a.modal.Text.Peek())).Style(s.FontWeight(s.Bold))
 			hint := locales.ModalDeleteConsoleHint()
 			if rec, ok := a.store.GetConsole(a.modal.Target); ok && rec.External {
 				hint = locales.ModalUnlinkConsoleHint()
@@ -1171,9 +1172,9 @@ func (a *root) tabModal() {
 			})
 		case "ws-new":
 			ui.Text(locales.ModalNewWorkspace()).Style(s.FontWeight(s.Bold))
-			ui.TextInput(ptrSignal(&a.modal.Text)).Placeholder(locales.ModalWorkspaceNamePlaceholder()).AutoFocus()
+			ui.TextInput(a.modal.Text).Placeholder(locales.ModalWorkspaceNamePlaceholder()).AutoFocus()
 			a.modalButtons(func() {
-				ws, err := m.CreateWorkspace(a.modal.Text)
+				ws, err := m.CreateWorkspace(a.modal.Text.Peek())
 				a.bumpTabs()
 				if err != nil {
 					a.modal.Err = locales.ModalNewWorkspaceFailed(err.Error())
@@ -1185,16 +1186,16 @@ func (a *root) tabModal() {
 			})
 		case "ws-rename":
 			ui.Text(locales.ModalRenameWorkspace()).Style(s.FontWeight(s.Bold))
-			ui.TextInput(ptrSignal(&a.modal.Text)).Placeholder(locales.ModalName()).AutoFocus()
+			ui.TextInput(a.modal.Text).Placeholder(locales.ModalName()).AutoFocus()
 			a.modalButtons(func() {
-				if err := m.RenameWorkspace(a.modal.Target, a.modal.Text); err != nil {
+				if err := m.RenameWorkspace(a.modal.Target, a.modal.Text.Peek()); err != nil {
 					a.modal.Err = locales.ModalRenameFailed(err.Error())
 					return
 				}
 				a.modal.Kind = ""
 			})
 		case "ws-delete":
-			ui.Text(locales.ModalDeleteWorkspace(a.modal.Text)).Style(s.FontWeight(s.Bold))
+			ui.Text(locales.ModalDeleteWorkspace(a.modal.Text.Peek())).Style(s.FontWeight(s.Bold))
 			ui.Text(locales.ModalDeleteWorkspaceHint()).Style(s.TextColor(s.Palette.TextMuted))
 			a.modalButtons(func() {
 				if err := m.DeleteWorkspace(a.modal.Target); err != nil {

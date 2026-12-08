@@ -10,10 +10,6 @@ import (
 // passwordField 是带眼睛按钮的单行密码框：眼睛叠在输入框内部右侧，
 // 点击在隐藏与明文之间切换。*show 为非零值时直接显示明文；
 // onToggle 在切换后调用，用来让所在表单按新的 *show 重建。
-func passwordField(value *string, show *bool, radius float32, placeholder, label string, onToggle func()) *ui.TextInputElement {
-	return passwordSignalField(ptrSignal(value), show, radius, placeholder, label, onToggle)
-}
-
 // passwordSignalField 是 passwordField 的信号版：字段已是信号时不再套桥接。
 func passwordSignalField(value *ui.Signal[string], show *bool, radius float32, placeholder, label string, onToggle func()) *ui.TextInputElement {
 	c := ui.Current()

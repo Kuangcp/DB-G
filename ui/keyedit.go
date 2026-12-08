@@ -444,8 +444,8 @@ func (a *root) keyTTLApply(t *keyTab, force bool) {
 	if !ok {
 		return
 	}
-	sec, err := strconv.Atoi(strings.TrimSpace(t.ttlText))
-	if t.ttlText != "" && (err != nil || sec < 0) {
+	sec, err := strconv.Atoi(strings.TrimSpace(t.ttlText.Peek()))
+	if t.ttlText.Peek() != "" && (err != nil || sec < 0) {
 		t.ttlErr = locales.KeyTTLInvalid()
 		return
 	}
@@ -470,7 +470,9 @@ func (a *root) keyTTLApply(t *keyTab, force bool) {
 			}
 			return
 		}
-		t.ttlOpen, t.ttlText, t.ttlErr = false, "", ""
+		t.ttlOpen = false
+		t.ttlText.Set("")
+		t.ttlErr = ""
 		t.conflict, t.conflictOp, t.err = false, "", ""
 		a.keyReload(t)
 	})
@@ -480,7 +482,7 @@ func (a *root) keyRenameApply(t *keyTab, force bool) {
 	if t.saving {
 		return
 	}
-	newKey := strings.TrimSpace(t.renameText)
+	newKey := strings.TrimSpace(t.renameText.Peek())
 	if newKey == "" {
 		return
 	}
@@ -510,7 +512,8 @@ func (a *root) keyRenameApply(t *keyTab, force bool) {
 			return
 		}
 		a.keyViewRenamed(t, newKey)
-		t.renameOpen, t.renameText = false, ""
+		t.renameOpen = false
+		t.renameText.Set("")
 		if p, ok := a.store.Get(t.connID); ok {
 			a.reloadKeyspace(p, t.db)
 		}

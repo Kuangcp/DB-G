@@ -29,7 +29,7 @@ type aiChatMessage struct {
 type aiChatState struct {
 	open       bool
 	split      *ui.Signal[float32] // 主区域占左右分屏的百分比；剩余给 AI 面板
-	input      string
+	input      *ui.Signal[string]
 	messages   []aiChatMessage
 	streaming  bool
 	cancel     context.CancelFunc
@@ -53,7 +53,7 @@ type aiChatState struct {
 	storePath     string
 	convID        string
 	showHistory   bool
-	historyQuery  string
+	historyQuery  *ui.Signal[string]
 	historyLimit  int
 	historyScroll *ui.ScrollState
 	inputRef      ui.Element
@@ -259,7 +259,7 @@ func (a *root) chatSnapshotWith(opts aiEgressPolicy) ai.ContextSnapshot {
 
 // sendAI 发送当前输入；服务端错误只写面板，不影响查询。
 func (a *root) sendAI() {
-	q := strings.TrimSpace(a.ai.Chat.input)
+	q := strings.TrimSpace(a.ai.Chat.input.Peek())
 	if q == "" || a.ai.Chat.streaming || a.ai.Chat.preparing {
 		return
 	}
@@ -278,7 +278,7 @@ func (a *root) sendAIChat(q string, snap ai.ContextSnapshot) {
 		a.bumpAIChat()
 		return
 	}
-	a.ai.Chat.input = ""
+	a.ai.Chat.input.Set("")
 	a.bumpAIChat()
 }
 

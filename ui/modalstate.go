@@ -15,12 +15,12 @@ type modalState struct {
 
 	Kind   string // "" / "rename" / "delete" / "ws-new" / "ws-rename" / "ws-delete"
 	Target string
-	Text   string
+	Text   *ui.Signal[string]
 	Err    string
 
 	FolderKind   string // "" / "new" / "rename" / "delete"
 	FolderTarget string
-	FolderText   string
+	FolderText   *ui.Signal[string]
 	FolderErr    string
 
 	ReloadConfirmOpen bool
@@ -59,7 +59,7 @@ type modalState struct {
 	BundleOpen bool
 	BundleMode string // "export" / "import"
 	BundlePath string // 导入文件
-	BundlePass string
+	BundlePass *ui.Signal[string]
 	BundleShow bool
 	BundleErr  string
 }

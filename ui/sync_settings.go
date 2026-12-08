@@ -27,25 +27,31 @@ func (a *root) syncSection() {
 	})
 
 	ui.Text(locales.SyncRepo()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	ui.TextInput(ptrSignal(&a.gitSync.Prefs.RepoURL)).
+	repo := ui.NewSignal(a.gitSync.Prefs.RepoURL)
+	ui.TextInput(repo).
 		Placeholder("git@github.com:me/db-g-sync.git").
 		Label(locales.SyncRepoLabel()).OnChange(func() {
+		a.gitSync.Prefs.RepoURL = repo.Peek()
 		a.saveSyncPrefs()
 	})
 	ui.Row().Style(s.Gap(8)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 			ui.Text(locales.SyncBranch()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			ui.TextInput(ptrSignal(&a.gitSync.Prefs.Branch)).
+			branch := ui.NewSignal(a.gitSync.Prefs.Branch)
+			ui.TextInput(branch).
 				Placeholder("main").
 				Label(locales.SyncBranchLabel()).OnChange(func() {
+				a.gitSync.Prefs.Branch = branch.Peek()
 				a.saveSyncPrefs()
 			})
 		})
 		ui.Column().Style(s.Grow(2), s.Gap(4)).Children(func() {
 			ui.Text(locales.SyncSSHKey()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			ui.TextInput(ptrSignal(&a.gitSync.Prefs.SSHKeyPath)).
+			sshKey := ui.NewSignal(a.gitSync.Prefs.SSHKeyPath)
+			ui.TextInput(sshKey).
 				Placeholder("~/.ssh/id_ed25519").
 				Label(locales.SyncSSHKeyLabel()).OnChange(func() {
+				a.gitSync.Prefs.SSHKeyPath = sshKey.Peek()
 				a.saveSyncPrefs()
 			})
 		})
@@ -256,7 +262,7 @@ func (a *root) openSyncKeyModal(importOnly bool) {
 	a.setDialogFlag(&a.gitSync.KeyOpen, true)
 	a.bumpSettings()
 	a.gitSync.KeyImportOnly = importOnly
-	a.gitSync.KeyInput = ""
+	a.gitSync.KeyInput.Set("")
 	a.gitSync.KeyErr = ""
 }
 
@@ -283,7 +289,7 @@ func (a *root) generateSyncKey() {
 
 func (a *root) importSyncKey() {
 	a.saveSyncPrefs()
-	key, err := sync.ParseKeyString(a.gitSync.KeyInput)
+	key, err := sync.ParseKeyString(a.gitSync.KeyInput.Peek())
 	if err != nil {
 		a.gitSync.KeyErr = err.Error()
 		return
@@ -300,7 +306,7 @@ func (a *root) importSyncKey() {
 	a.gitSync.KeyKCV = sync.KCV(key)
 	a.setDialogFlag(&a.gitSync.KeyOpen, false)
 	a.bumpSettings()
-	a.gitSync.KeyInput = ""
+	a.gitSync.KeyInput.Set("")
 	a.reloadSyncPrefs()
 	a.updateSettingsWindow()
 	a.gitSync.Result = locales.SyncKeyImported()
@@ -332,7 +338,7 @@ func (a *root) syncKeyModal() {
 		if a.gitSync.KeyRepoKCV != "" {
 			ui.Text(locales.SyncRepoKCV(a.gitSync.KeyRepoKCV)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
-		ui.TextInput(ptrSignal(&a.gitSync.KeyInput)).
+		ui.TextInput(a.gitSync.KeyInput).
 			Placeholder(locales.SyncKeyPlaceholder()).
 			Password(true).
 			OnTextKey(func(k ui.TextKey) bool {

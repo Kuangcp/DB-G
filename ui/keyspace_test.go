@@ -442,7 +442,7 @@ func TestKeyTTLAndRenameUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	tb.ttlText = "60"
+	tb.ttlText.Set("60")
 	if err := tt.Click("应用"); err != nil {
 		t.Fatal(err)
 	}
@@ -454,7 +454,7 @@ func TestKeyTTLAndRenameUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	tb.renameText = "k2"
+	tb.renameText.Set("k2")
 	if err := tt.Click("应用"); err != nil {
 		t.Fatal(err)
 	}

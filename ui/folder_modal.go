@@ -12,7 +12,8 @@ import (
 
 // openFolderModal 打开文件夹弹窗；new 用 target 作父文件夹，rename/delete 用 target 作文件夹 ID。
 func (a *root) openFolderModal(kind, target, text string) {
-	a.modal.FolderKind, a.modal.FolderTarget, a.modal.FolderText, a.modal.FolderErr = kind, target, text, ""
+	a.modal.FolderKind, a.modal.FolderTarget, a.modal.FolderErr = kind, target, ""
+	a.modal.FolderText.Set(text)
 	a.bumpConnState()
 }
 
@@ -57,17 +58,17 @@ func (a *root) folderModal() {
 				title = locales.FolderModalNewSub()
 			}
 			ui.Text(title).Style(s.FontWeight(s.Bold))
-			ui.TextInput(ptrSignal(&a.modal.FolderText)).Placeholder(locales.FolderNamePlaceholder()).
+			ui.TextInput(a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).
 				OnTextKey(func(k ui.TextKey) bool { return a.folderModalEnter(k) }).AutoFocus()
 
 		case "rename":
 			ui.Text(locales.FolderRename()).Style(s.FontWeight(s.Bold))
-			ui.TextInput(ptrSignal(&a.modal.FolderText)).Placeholder(locales.FolderNamePlaceholder()).
+			ui.TextInput(a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).
 				OnTextKey(func(k ui.TextKey) bool { return a.folderModalEnter(k) }).AutoFocus()
 
 		case "delete":
 			conns, folders := a.folderContentCounts(a.modal.FolderTarget)
-			ui.Text(locales.FolderDeleteTitle(a.modal.FolderText)).Style(s.FontWeight(s.Bold))
+			ui.Text(locales.FolderDeleteTitle(a.modal.FolderText.Peek())).Style(s.FontWeight(s.Bold))
 			ui.Text(locales.FolderDeleteHint(conns, folders)).
 				Style(s.TextColor(s.Palette.TextMuted))
 		}
@@ -112,7 +113,7 @@ func (a *root) folderModalEnter(k ui.TextKey) bool {
 // saveFolderModal 校验名称并新建/重命名文件夹；空名或存储错误只留在弹窗里。
 func (a *root) saveFolderModal() {
 	defer a.bumpConnState()
-	name := strings.TrimSpace(a.modal.FolderText)
+	name := strings.TrimSpace(a.modal.FolderText.Peek())
 	if name == "" {
 		a.modal.FolderErr = locales.ModalNameEmpty()
 		return
@@ -179,7 +180,7 @@ func (a *root) folderLabel(id string) string {
 func (a *root) folderSelect() {
 	c := ui.Current()
 	t := themeOf(c)
-	folderSig := ptrSignal(&a.connForm.Folder)
+	folderSig := a.connForm.Folder
 	sel := ui.SelectBase(folderSig)
 	sel.Trigger.Label(locales.ConnFormLocation()).Style(s.Gap(6), s.Padding(6, 10),
 		s.Radius(t.Space(2)), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).

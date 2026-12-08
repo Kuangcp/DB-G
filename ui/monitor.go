@@ -470,8 +470,10 @@ func (a *root) monitorPane() {
 			a.monitorOverview(t)
 			return
 		}
-		ui.Segmented(ptrSignal((*int)(&t.page)), locales.MonitorOverview(), locales.MonitorProcesses()).OnChange(func() {
-			// 切换分段只改本地状态。
+		page := ui.NewSignal(int(t.page))
+		ui.Segmented(page, locales.MonitorOverview(), locales.MonitorProcesses()).OnChange(func() {
+			t.page = monitorPage(page.Peek())
+			a.bumpTemp()
 		})
 		switch t.page {
 		case monitorOverview:

@@ -805,7 +805,7 @@ func TestSidebarRenameConsoleFlow(t *testing.T) {
 	if !tt.HasText("重命名控制台") {
 		t.Fatalf("rename modal missing: %q", tt.Texts())
 	}
-	a.modal.Text = "新名"
+	a.modal.Text.Set("新名")
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -1126,7 +1126,7 @@ func TestSidebarFolderCreateRenameDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.modal.FolderText = "生产"
+	a.modal.FolderText.Set("生产")
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -1154,7 +1154,7 @@ func TestSidebarFolderCreateRenameDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.modal.FolderText = "线上"
+	a.modal.FolderText.Set("线上")
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -1205,7 +1205,7 @@ func TestSidebarConnFormFolderSelect(t *testing.T) {
 	}
 	a.connForm.Name.Set("订单库")
 	a.connForm.Path.Set(path)
-	a.connForm.Folder = f.ID
+	a.connForm.Folder.Set(f.ID)
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -1244,8 +1244,8 @@ func TestConnFormFolderSelectChoosesFolder(t *testing.T) {
 		t.Fatalf("choose folder: %v (texts %q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if a.connForm.Folder != sub.ID {
-		t.Fatalf("folder select = %q, want %q", a.connForm.Folder, sub.ID)
+	if a.connForm.Folder.Get() != sub.ID {
+		t.Fatalf("folder select = %q, want %q", a.connForm.Folder.Get(), sub.ID)
 	}
 	p, err := a.connFormProfile()
 	if err != nil {
@@ -1580,7 +1580,7 @@ func TestSidebarFolderModalEnterSaves(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.modal.FolderText = "生产"
+	a.modal.FolderText.Set("生产")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -1596,7 +1596,7 @@ func TestSidebarFolderModalEnterSaves(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.modal.FolderText = "  "
+	a.modal.FolderText.Set("  ")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -1616,7 +1616,7 @@ func TestSidebarFolderModalEnterSaves(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.modal.FolderText = "线上"
+	a.modal.FolderText.Set("线上")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -1820,8 +1820,8 @@ func TestConnFormFolderSelectShowsChoice(t *testing.T) {
 		t.Fatalf("folder option: %v (%q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if a.connForm.Folder != child.ID {
-		t.Fatalf("folder = %q, want %q", a.connForm.Folder, child.ID)
+	if a.connForm.Folder.Get() != child.ID {
+		t.Fatalf("folder = %q, want %q", a.connForm.Folder.Get(), child.ID)
 	}
 	if !tt.HasText("父 / 子") {
 		t.Fatalf("trigger still shows old location: %q", tt.Texts())

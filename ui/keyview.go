@@ -43,10 +43,10 @@ type keyTab struct {
 	conflictOp string
 	saving     bool
 	ttlOpen    bool
-	ttlText    string
+	ttlText    *ui.Signal[string]
 	ttlErr     string
 	renameOpen bool
-	renameText string
+	renameText *ui.Signal[string]
 	deleteOpen bool
 
 	// stream 追加/删除条目的临时状态（内容仍走 KeyMutator，不混进通用编辑集）。
@@ -113,6 +113,8 @@ func (a *root) openKeyTab(p app.ConnProfile, db, key string) {
 			parent: parent, id: keyTabID(p.ID, db, key),
 			connID: p.ID, db: db, key: key, pageSize: keyspacePageSize,
 			streamID:        ui.NewSignal(""),
+			ttlText:         ui.NewSignal(""),
+			renameText:      ui.NewSignal(""),
 			listInsertIndex: ui.NewSignal(""),
 			listInsertValue: ui.NewSignal(""),
 			listInsertMode:  ui.NewSignal(0),
@@ -451,15 +453,15 @@ func (a *root) keyPane(t *keyTab) {
 					ui.Button(locales.KeyTTL()).OnClick(func() {
 						t.ttlOpen, t.ttlErr = !t.ttlOpen, ""
 						if t.ttlOpen && t.value.TTL > 0 {
-							t.ttlText = strconv.Itoa(int(t.value.TTL / time.Second))
+							t.ttlText.Set(strconv.Itoa(int(t.value.TTL / time.Second)))
 						} else {
-							t.ttlText = ""
+							t.ttlText.Set("")
 						}
 						a.bumpTemp()
 					})
 					ui.Button(locales.KeyRename()).OnClick(func() {
 						t.renameOpen = !t.renameOpen
-						t.renameText = t.key
+						t.renameText.Set(t.key)
 						a.bumpTemp()
 					})
 					ui.Button(locales.KeyDelete()).Style(s.TextColor(s.Palette.Danger)).OnClick(func() {
@@ -484,7 +486,7 @@ func (a *root) keyPane(t *keyTab) {
 		if t.ttlOpen {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.KeyTTL()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-				ui.TextInput(ptrSignal(&t.ttlText)).Placeholder(locales.KeyTTLPlaceholder()).Style(s.Width(220))
+				ui.TextInput(t.ttlText).Placeholder(locales.KeyTTLPlaceholder()).Style(s.Width(220))
 				ui.Button(locales.KeyApply()).OnClick(func() {
 					a.keyTTLApply(t, false)
 				})
@@ -500,7 +502,7 @@ func (a *root) keyPane(t *keyTab) {
 		if t.renameOpen {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.KeyRename()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-				ui.TextInput(ptrSignal(&t.renameText)).Placeholder(locales.KeyRenamePlaceholder()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				ui.TextInput(t.renameText).Placeholder(locales.KeyRenamePlaceholder()).Style(s.Width(s.Fill), s.Height(s.Fill))
 				ui.Button(locales.KeyApply()).OnClick(func() {
 					a.keyRenameApply(t, false)
 				})

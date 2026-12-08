@@ -405,7 +405,7 @@ func (a *root) applyConnURL() {
 // connFormProfile 把表单当前内容读成一份连接档案（只读，不落盘）：保存、测试连接
 // 和复制连接信息都用它，免得三处各读一遍表单。
 func (a *root) connFormProfile() (app.ConnProfile, error) {
-	p := app.ConnProfile{ID: a.connForm.ID, Name: a.connForm.Name.Get(), Kind: a.connForm.Kind, Path: a.connForm.Path.Get(), FolderID: a.connForm.Folder}
+	p := app.ConnProfile{ID: a.connForm.ID, Name: a.connForm.Name.Get(), Kind: a.connForm.Kind, Path: a.connForm.Path.Get(), FolderID: a.connForm.Folder.Peek()}
 	sec := 0
 	if t := strings.TrimSpace(a.connForm.Timeout.Get()); t != "" {
 		n, err := strconv.Atoi(t)
@@ -658,7 +658,7 @@ func (a *root) openNewConnForm(folderID string) {
 	a.connForm.TLSInsecure.Set(false)
 	a.connForm.Guard.Set(false)
 	a.connForm.AIStrict.Set(false)
-	a.connForm.Folder = folderID
+	a.connForm.Folder.Set(folderID)
 	a.resetConnTagForm()
 	a.resetConnTest()
 	a.connOpenSig.Set(true)

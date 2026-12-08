@@ -498,7 +498,7 @@ func (a *root) openConnEdit(p app.ConnProfile) {
 	a.connForm.Open, a.connForm.ID = true, p.ID
 	a.connForm.URL, a.connForm.URLErr = "", ""
 	a.fillConnForm(p)
-	a.connForm.Folder = p.FolderID
+	a.connForm.Folder.Set(p.FolderID)
 	a.resetConnTest()
 	a.connOpenSig.Set(true)
 	a.bumpConnForm()
