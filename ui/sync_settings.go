@@ -272,6 +272,8 @@ func (a *root) refreshAfterSync() {
 
 func (a *root) openSyncKeyModal(importOnly bool) {
 	a.gitSync.KeyOpen = true
+	a.bumpSettings()
+	a.bumpTabs()
 	a.gitSync.KeyImportOnly = importOnly
 	a.gitSync.KeyInput = ""
 	a.gitSync.KeyErr = ""
@@ -291,6 +293,8 @@ func (a *root) generateSyncKey() {
 	a.gitSync.KeySet = true
 	a.gitSync.KeyKCV = sync.KCV(key)
 	a.gitSync.KeyOpen = false
+	a.bumpSettings()
+	a.bumpTabs()
 	a.reloadSyncPrefs()
 	a.updateSettingsWindow()
 	a.gitSync.Result = locales.SyncKeyGenerated()
@@ -315,6 +319,8 @@ func (a *root) importSyncKey() {
 	a.gitSync.KeySet = true
 	a.gitSync.KeyKCV = sync.KCV(key)
 	a.gitSync.KeyOpen = false
+	a.bumpSettings()
+	a.bumpTabs()
 	a.gitSync.KeyInput = ""
 	a.reloadSyncPrefs()
 	a.updateSettingsWindow()
@@ -374,6 +380,7 @@ func (a *root) syncKeyModal() {
 			// TODO(mygo 1.0): this handler changes a.gitSync.KeyOpen, a.gitSync.PendingKind, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.gitSync.KeyOpen = false
+				a.bumpTabs()
 				a.gitSync.PendingKind = ""
 			})
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic

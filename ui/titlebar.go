@@ -4,7 +4,6 @@ import (
 	"errors"
 	"math"
 	"sync"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -69,54 +68,50 @@ func windowButtons(win titleWindow) {
 		actions[1].glyph, actions[1].label = windowGlyphRestore, locales.WindowRestore()
 	}
 	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-		buttons := make([]ui.Element, len(actions))
 		for i, act := range actions {
-			buttons[i] = windowDotButton(act.label, act.run)
-		}
-		for i := range buttons {
-			dot, ink, glyph := actions[i].dot, actions[i].ink, actions[i].glyph
+			dot, ink, glyph := act.dot, act.ink, act.glyph
 			key := windowDotKey{win: win, slot: i}
-			buttons[i].DrawOver(func(p *ui.Painter, r ui.Rect) {
-				now := p.Now()
-				h := legacyHovered(buttons[i])
-				target := float32(0)
-				if h {
-					target = 1
-				}
-				// 状态放在元素外：db-g 每帧重建视图，闭包里的变量会被重置，
-				// 动画就会反复从头开始（看起来一弹一弹）。
-				st := windowDotAnimFor(key)
-				if h != st.hovered {
-					st.hovered, st.from, st.since = h, st.cur, now
-					if h {
-						// 首帧就给出可见的放大，别等下一帧才开始动。
-						st.since = now.Add(-windowHoverDuration / 6)
-					}
-				}
-				if p.Preferences().ReduceMotion || now.Sub(st.since) >= windowHoverDuration {
-					st.cur = target
-				} else {
-					k := float32(now.Sub(st.since)) / float32(windowHoverDuration)
-					k = 1 - (1-k)*(1-k)*(1-k)*(1-k)*(1-k) // ease out quint：起步快、收尾稳
-					st.cur = st.from + (target-st.from)*k
-					p.AnimationFrame()
-				}
-				cx, cy := r.X+r.W/2, r.Y+r.H/2
-				size := windowDotSize * (1 + windowHoverGrow*st.cur)
-				p.Fill(ui.Rect{X: cx - size/2, Y: cy - size/2, W: size, H: size}, dot, size/2)
-				if st.cur > 0 {
-					paintWindowGlyph(p, glyph, cx, cy, ink.Alpha(st.cur))
-				}
-				if !h && st.cur == 0 {
-					windowDotAnims.Delete(key)
-				}
+			hs := windowDotHoverFor(key)
+			b := windowDotButton(act.label, act.run)
+			b.OnHover(func(in bool) { hs.Set(in) })
+			b.Children(func() {
+				// 圆点随悬停放大；只读悬停信号，1.0 的视图只构建一次也能跟随。
+				ui.Box().Style(
+					s.Width(func() float32 {
+						if hs.Get() {
+							return windowDotSize * (1 + windowHoverGrow)
+						}
+						return windowDotSize
+					}),
+					s.Height(func() float32 {
+						if hs.Get() {
+							return windowDotSize * (1 + windowHoverGrow)
+						}
+						return windowDotSize
+					}),
+					s.Radius(func() float32 {
+						if hs.Get() {
+							return windowDotSize * (1 + windowHoverGrow) / 2
+						}
+						return windowDotSize / 2
+					}),
+					s.Background(dot),
+				).Children(func() {
+					// 悬停才浮出符号；用 Draw 画细线，透明度由悬停信号驱动。
+					g := ui.Box().Style(s.Width(6), s.Height(6), s.Opacity(func() float32 {
+						if hs.Get() {
+							return 1
+						}
+						return 0
+					}))
+					g.Draw(func(p *ui.Painter, r ui.Rect) {
+						paintWindowGlyph(p, glyph, r.X+r.W/2, r.Y+r.H/2, ink)
+					})
+				})
 			})
 		}
 	})
 }
-
-// windowHoverDuration 是圆点悬停放大与图标淡入的时长。
-const windowHoverDuration = 100 * time.Millisecond
 
 // windowHoverGrow 是悬停时圆点放大的比例。
 const windowHoverGrow float32 = 0.5
@@ -128,22 +123,15 @@ type windowDotKey struct {
 	slot int
 }
 
-// windowDotState 是一颗圆点的悬停补间进度，跨帧保存在元素之外。
-type windowDotState struct {
-	hovered   bool
-	from, cur float32
-	since     time.Time
-}
+var windowDotHovers sync.Map // map[windowDotKey]*ui.Signal[bool]
 
-var windowDotAnims sync.Map // map[windowDotKey]*windowDotState
-
-func windowDotAnimFor(key windowDotKey) *windowDotState {
-	if v, ok := windowDotAnims.Load(key); ok {
-		return v.(*windowDotState)
+func windowDotHoverFor(key windowDotKey) *ui.Signal[bool] {
+	if v, ok := windowDotHovers.Load(key); ok {
+		return v.(*ui.Signal[bool])
 	}
-	st := &windowDotState{}
-	windowDotAnims.Store(key, st)
-	return st
+	sig := ui.NewSignal(false)
+	windowDotHovers.Store(key, sig)
+	return sig
 }
 
 // windowDotButton 是一颗圆点的可点区域：悬停浮图标由 windowButtons 统一画。
@@ -291,7 +279,12 @@ func (a *root) connBar() {
 				a.topBarConn(p)
 			}
 		}
-		a.schemaPicker()
+		ui.Dynamic(func() {
+			if a.schemaVersion != nil {
+				a.schemaVersion.Get()
+			}
+			a.schemaPicker()
+		})
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !a.tempActive() && a.consoleErr != "" {
 			// TODO(mygo 1.0): this handler changes a.consoleErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function

@@ -104,6 +104,7 @@ func (a *root) openSQLDump(p app.ConnProfile) {
 		return
 	}
 	st.Open = true
+	a.bumpTabs()
 	st.ConnID, st.ConnName, st.Kind = p.ID, p.Name, p.Kind
 	st.Mode = int(app.DumpBoth)
 	st.Schemas, st.Selected, st.SchemasLoad = nil, map[string]bool{}, false
@@ -135,6 +136,7 @@ func (a *root) openSQLImport(p app.ConnProfile) {
 		return
 	}
 	st.Open = true
+	a.bumpTabs()
 	st.ConnID, st.ConnName, st.Kind = p.ID, p.Name, p.Kind
 	st.Path, st.Encrypted, st.Passphrase, st.ShowPass = "", false, "", false
 	st.Schemas, st.Target, st.TargetLabels, st.SchemasLoad = nil, "", nil, false
@@ -374,6 +376,7 @@ func (a *root) sqlDumpModal() {
 				// TODO(mygo 1.0): this handler changes st.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(locales.CommonCancel()).Disabled(st.Busy).OnClick(func() {
 					st.Open = false
+					a.bumpTabs()
 				})
 				ui.PrimaryButton(locales.DumpStart()).
 					Disabled(st.Busy || st.SchemasLoad || !st.hasSelection() || p.ID == "").
@@ -572,6 +575,7 @@ func (a *root) sqlImportModal() {
 				// TODO(mygo 1.0): this handler changes st.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(locales.CommonCancel()).Disabled(st.Busy).OnClick(func() {
 					st.Open = false
+					a.bumpTabs()
 				})
 				ui.PrimaryButton(locales.ImportStart()).
 					Disabled(st.Busy || st.SchemasLoad || st.Path == "" || p.ID == "").OnClick(func() {

@@ -1445,9 +1445,13 @@ func (a *root) changePage(delta int) {
 			ps.Page = target
 			ps.HasMore = res.HasMore && !res.Truncated
 			if a.currentRuntimeID() == id {
-				a.grid.view.clear()
-				a.grid.row = 0
-				a.stopInlineEdit()
+				// 网格/内联编辑属于窗口 UI；headless 下这里可能跑在 Console
+				// 的 goroutine 里，写 reactive 信号会 panic（跨线程写）。
+				if a.hasWindow() {
+					a.grid.view.clear()
+					a.grid.row = 0
+					a.stopInlineEdit()
+				}
 				a.editSet().Clear()
 			}
 		}

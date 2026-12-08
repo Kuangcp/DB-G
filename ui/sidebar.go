@@ -768,15 +768,15 @@ func (a *root) consoleSection(p app.ConnProfile) {
 		if !*open && len(recs) > 0 {
 			ui.Text(strconv.Itoa(len(recs))).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 		}
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-		if legacyClicked(iconButtonPlain(iconPlus, locales.ConsoleNew(), s.Transparent)) {
+		add := iconButtonPlain(iconPlus, locales.ConsoleNew(), s.Transparent)
+		add.OnClick(func() {
 			rec, err := m.Create(p.ID, "")
 			if err != nil {
 				a.reportBackgroundError(locales.ConsoleCreateFailed(err.Error()))
 				return
 			}
 			a.deferActivateConsole(rec.ID, "")
-		}
+		})
 	}, a.bumpTabs)
 	if !*open {
 		return

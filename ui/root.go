@@ -31,6 +31,7 @@ type root struct {
 	aiLayoutVersion *ui.Signal[int]    // AI 面板开关/分屏变化时 bump
 	aiChatVersion   *ui.Signal[int]    // AI 会话内容（消息/流式/历史）变化时 bump
 	connVersion     *ui.Signal[int]    // 数据源连接/展开状态变化时 bump（只重建侧栏）
+	schemaVersion   *ui.Signal[int]    // 顶栏 schema 选择变化时 bump
 
 	code                  *codeEditor
 	stmtOKColor           style.Color // 执行成功圆点（主题 Success）
@@ -161,6 +162,7 @@ func newRoot(text string) *root {
 		aiLayoutVersion: ui.NewSignal(0),
 		aiChatVersion:   ui.NewSignal(0),
 		connVersion:     ui.NewSignal(0),
+		schemaVersion:   ui.NewSignal(0),
 		tabs: consoleTabsState{
 			TabScroll:  ui.NewScrollState(),
 			Consoles:   map[string]*app.Console{},
@@ -408,6 +410,13 @@ func (a *root) bumpEditor() {
 	}
 	if a.code != nil && a.code.dotsVersion != nil {
 		a.code.dotsVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// bumpSchema rebuilds the top bar's schema picker after a switch.
+func (a *root) bumpSchema() {
+	if a.schemaVersion != nil {
+		a.schemaVersion.Update(func(n int) int { return n + 1 })
 	}
 }
 

@@ -9,11 +9,11 @@
 ## 总体状态
 
 P0/P1 已完成；P2 的 **S4 结果/编辑、S5 表视图、S6 Redis、S7 监控已完成**。
-**S1/S2/S3、S8 AI、S9 与对象树/DDL 边缘的测试均已恢复；稳定功能失败清零。仅余测试隔离导致的偶发与性能门槛。**
+**全量功能测试全绿（含此前顺序相关的点击用例与跨线程 panic）；仅剩 2 个性能门槛与 P3 收尾项。**
 
 - `CGO_ENABLED=0 go build ./...`：通过
 - `go tool mygo vet .`：通过（无输出）
-- `go test ./ui`：**8 个失败** = 6 个测试隔离导致的顺序相关偶发 + 2 个 `*Perf`；无稳定功能失败
+- `go test ./ui`：**2 个失败**，均为 `*Perf`（`make test` 默认跳过）；功能用例全绿，连跑两次结果一致
 - 全量运行无 panic（本次修复了 AI 历史滚动状态未初始化导致的 nil panic）
 
 最近已恢复的重点区域：
@@ -80,14 +80,19 @@ AI 面板改为信号驱动：`aiLayoutVersion` 驱动主区分屏重建，`aiCh
 - `TestEditorScrollPerf`
 - `TestEditorSteadyFramePerf`
 
-### 偶发
+### 测试隔离（已完成 2026-12-08）
 
-- `TestPageNavigationAndCount`：`changePage` 的回调在 Console goroutine 里直接
-  `bumpResult`（reactive 信号跨线程写），全量跑偶发 panic；与 UI 切片无关，需单独修。
-- 点击类用例（`TestWindowButtonsTrafficLights`、`TestSidebarCreateConsoleWithoutConnection`、
-  `TestTopBarSchemaPickerSwitchesSchema`、`TestSQLFileMenuForSQLite`、`TestSQLImportModalForSQLite`、
-  `TestSyncImportKeyFromSettingsOpensModal`）在全量跑中随测试顺序时好时坏，单跑稳定失败；
-  属测试隔离/全局状态问题，需在 P3 统一处理。
+此前这批用例单跑稳定失败、全量跑时好时坏，根因都是旧轮询桩/缺失重建，与顺序无关：
+
+- `TestWindowButtonsTrafficLights`：圆点 hover 用 `legacyHovered`（恒 false）。改为
+  `OnHover` + 悬停信号驱动尺寸/符号透明度。
+- `TestSidebarCreateConsoleWithoutConnection`：控制台「+」用 `legacyClicked`。改 `OnClick`。
+- `TestTopBarSchemaPickerSwitchesSchema`：`SelectBase` 的选中在构建后没人读。改为 `Watch`
+  选中信号并切换，`schemaVersion` 只重建顶栏选择器。
+- `TestSQLFileMenuForSQLite` / `TestSQLImportModalForSQLite` / `TestSyncImportKeyFromSettingsOpensModal`：
+  弹窗打开只改普通 bool，overlay/设置页不重建。打开/关闭补 `bumpTabs`/`bumpSettings`。
+- `TestPageNavigationAndCount`：`changePage` 回调在 Console goroutine 里写 reactive 信号。
+  headless 下只在有窗口时重置网格/内联编辑，避免跨线程 `bumpResult`。
 
 ## 代码层剩余债务
 
@@ -104,7 +109,7 @@ AI 面板改为信号驱动：`aiLayoutVersion` 驱动主区分屏重建，`aiCh
 
 ## 建议顺序
 
-1. **P3**：测试隔离/全量偶发、`make ci`/`make test`、性能、手动验收、删除兼容桩、更新文档
+1. **P3**：性能门槛、手动验收、删除兼容桩、更新文档
 
 ## 估算
 

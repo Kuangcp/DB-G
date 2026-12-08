@@ -196,9 +196,16 @@ func (a *root) schemaPicker() {
 	if shown == "" {
 		shown = defaultSchemaFor(p, schemas)
 	}
-	sel := shown
-	// TODO(mygo 1.0): ui.SelectBase takes a signal in 1.0, not a pointer: keep sel in a *ui.Signal and pass it
-	parts := ui.SelectBase(ptrSignal(&sel))
+	sel := ui.NewSignal(shown)
+	parts := ui.SelectBase(sel)
+	// 选择变化直接切换：视图只构建一次，不能等到下一次构建再比较。
+	ui.Watch(sel.Get, func(v, prev string) {
+		if v == "" || prev == "" || v == prev || v == a.tree.ConnSchema[id] {
+			return
+		}
+		a.setActiveSchema(p, v)
+		a.bumpSchema()
+	})
 	// TODO(mygo 1.0): .Border is an attribute now: put style.BorderWidth(…), style.BorderColor(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Radius is an attribute now: put style.Radius(…) in the element's Style, given a signal or a function of the state
 	// TODO(mygo 1.0): .Padding is an attribute now: put style.Padding(…) in the element's Style, given a signal or a function of the state
@@ -232,9 +239,6 @@ func (a *root) schemaPicker() {
 			})
 		}
 	})
-	if sel != a.tree.ConnSchema[id] {
-		a.setActiveSchema(p, sel)
-	}
 }
 
 // completionScope 返回补全缓存的键与当前 schema：不同 schema 的表/列候选不能混用。
