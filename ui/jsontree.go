@@ -276,6 +276,7 @@ func (a *root) scrollToCellFind() {
 func (a *root) jsonRowsView() {
 	c := ui.Current()
 	t := themeOf(c)
+	ui.List(a.cellView.JSONRows, func(row jsonTreeRow) string {
 		return fmt.Sprintf("%s\x00%t", row.node.path, row.open)
 	}, func(row jsonTreeRow, lr ui.ListRow) {
 		node := row.node
@@ -306,6 +307,11 @@ func (a *root) jsonRowsView() {
 				a.withResultFont(ui.Text("root").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
 					TextMuted), style.NoShrink(true)))
 			} else {
+				// 键名不参与收缩，只让值占剩余宽度并在不够时省略。
+				a.withResultFont(ui.Text(cutRunes(node.key, 120)).Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
+					Accent), style.SingleLine(true), style.NoShrink(true)))
+				a.withResultFont(ui.Text(": ").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
+					TextMuted), style.NoShrink(true)))
 			}
 			a.withResultFont(ui.Text(cutRunes(node.summary, 600)).Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(jsonTreeValueColor(t, node.kind)), style.SingleLine(true), style.Grow(1)))
 		})
