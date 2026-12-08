@@ -15,7 +15,6 @@ func passwordField(value *string, show *bool, radius float32, placeholder, label
 	t := themeOf(c)
 	padX := t.Space(2.5)
 	var in *ui.TextInputElement
-	ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		in = ui.TextInput(ptrSignal(value))
 		in.Placeholder(placeholder)
 		in.Label(label)
