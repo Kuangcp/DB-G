@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	myeditor "github.com/egoist/mygo/ui/editor"
 
 	"db-g/app"
 	"db-g/engine"
@@ -448,15 +449,31 @@ func (a *root) refreshResult(onDone func()) {
 
 // editCellModal 渲染单元格编辑弹窗；尺寸与查看弹窗一致，长文本用多行编辑器。
 func (a *root) editCellModal() {
-	w, h := a.cellModalSize()
+	c := ui.Current()
 	ui.Dialog(a.dialogFlag(&a.edit.CellOpen), func(panel ui.Element) {
-		panel.Style(style.Width(w), style.Height(h))
+		// 与查看弹窗一样：面板尺寸走信号，拖拽手柄才能实时改大小。
+		panel.Style(
+			style.Width(func() float32 { a.cellViewVersion.Get(); return a.cellView.ModalW }),
+			style.Height(func() float32 { a.cellViewVersion.Get(); return a.cellView.ModalH }),
+			style.MinWidth(cellModalMinW), style.MinHeight(cellModalMinH),
+			style.MaxWidth(func() float32 {
+				sz := c.Size().Get()
+				return max(min(sz.Width-40, cellModalMaxW), cellModalMinW)
+			}),
+			style.MaxHeight(func() float32 {
+				sz := c.Size().Get()
+				return max(min(sz.Height-40, cellModalMaxH), cellModalMinH)
+			}),
+		)
 		pos := locales.EditRowPos(a.edit.CellRow + 1)
 		if a.edit.CellRow < 0 {
 			pos = locales.EditNewRowPos(-a.edit.CellRow)
 		}
 		ui.Text(locales.EditCellTitle(a.grid.plan.Columns[a.edit.CellCol], pos)).Style(style.FontWeight(style.Bold))
-		ui.TextArea(ptrSignal(&a.edit.CellText)).AutoFocus().Style(style.Grow(1))
+		// 用代码编辑器而不是 TextArea：它的滚动条可以按住拖动，长文本也能跟随光标。
+		if a.edit.CellEditor != nil {
+			a.cellEditorView(locales.EditCellTitle(a.grid.plan.Columns[a.edit.CellCol], pos))
+		}
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.edit.CellOpen, false)
@@ -466,12 +483,57 @@ func (a *root) editCellModal() {
 				a.setDialogFlag(&a.edit.CellOpen, false)
 			})
 			ui.PrimaryButton(locales.CommonSave()).OnClick(func() {
-				a.commitCellEdit(a.edit.CellRow, a.edit.CellCol, a.edit.CellText)
+				text := a.edit.CellText
+				if st := a.edit.CellEditor; st != nil && st.Buffer != nil {
+					text = st.Buffer.String()
+				}
+				a.commitCellEdit(a.edit.CellRow, a.edit.CellCol, text)
 				a.setDialogFlag(&a.edit.CellOpen, false)
 			})
 		})
 		a.cellModalGrip()
 	})
+}
+
+// cellEditorView 挂载编辑弹窗里的多行编辑器。弹窗层可能被重建，编辑器
+// State 和主编辑器一样每次重挂换一份，避免旧清理清空新挂载的 Context。
+func (a *root) cellEditorView(label string) ui.Element {
+	st := a.edit.CellEditor
+	var sels []myeditor.Selection
+	var scrollX float32
+	var scrollY float64
+	focused := false
+	if a.edit.CellEditorMounted {
+		old := st
+		_ = ui.Untrack(func() bool {
+			sels = old.Selections()
+			scrollX, scrollY = old.ScrollX(), old.ScrollY()
+			focused = old.Focused()
+			return true
+		})
+		st = cloneEditorState(old)
+		a.edit.CellEditor = st
+	}
+	a.edit.CellEditorMounted = true
+	ui.OnCleanup(func() {
+		if a.edit.CellEditor == st {
+			a.edit.CellEditorMounted = false
+		}
+	})
+	el := myeditor.View(st).Label(label).Style(style.Grow(1), style.Width(style.Fill)).AutoFocus()
+	if len(sels) > 0 || scrollX != 0 || scrollY != 0 || focused {
+		ui.Current().Post(func() {
+			if len(sels) > 0 {
+				st.SetSelections(sels...)
+			}
+			st.SetScrollX(scrollX)
+			st.SetScrollY(scrollY)
+			if focused {
+				el.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
+	}
+	return el
 }
 
 // previewModal 渲染提交预览。
@@ -654,6 +716,19 @@ func (a *root) beginEditAt(r *engine.QueryResult, row, col int) {
 	}
 	a.edit.CellRow, a.edit.CellCol, a.edit.CellText = row, col, text
 	a.fitCellModal(text, false)
+	// 编辑弹窗不用内容自适应出来的窄长比例，给一个更舒服的起点。
+	a.cellView.ModalW = max(a.cellView.ModalW, 900)
+	a.cellView.ModalH = max(a.cellView.ModalH, 560)
+	a.edit.CellEditorMounted = false
+	a.edit.CellEditor = &myeditor.State{
+		Buffer:          myeditor.NewBuffer(text),
+		LineNumbers:     myeditor.LineNumbersOff,
+		NoFolding:       true,
+		NoAutoClose:     true,
+		SoftWrap:        true,
+		NoIndentGuides:  true,
+		NoScrollPastEnd: true,
+	}
 	a.setDialogFlag(&a.edit.CellOpen, true)
 }
 

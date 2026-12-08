@@ -23,6 +23,7 @@ type root struct {
 	layoutVersion   *ui.Signal[int]    // 标签位置/折叠变化时 bump，驱动外壳重排
 	themeVersion    *ui.Signal[int]    // 主题/配色变化时 bump，驱动整棵视图重建
 	windowVersion   *ui.Signal[int]    // 原生窗口句柄接通/断开时 bump，标题栏窗口按钮据此显示
+	cellViewVersion *ui.Signal[int]    // 单元格查看/编辑弹窗内容或尺寸变化时 bump
 	resultVersion   *ui.Signal[int]    // 结果/网格变化时 bump，驱动结果区重建
 	settingsVersion *ui.Signal[int]    // 设置窗口内容变化时 bump
 	settingsScroll  *ui.ScrollState    // 设置窗口右侧滚动位置，重建时保留
@@ -157,6 +158,7 @@ func newRoot(text string) *root {
 		layoutVersion:   ui.NewSignal(0),
 		themeVersion:    ui.NewSignal(0),
 		windowVersion:   ui.NewSignal(0),
+		cellViewVersion: ui.NewSignal(0),
 		resultVersion:   ui.NewSignal(0),
 		settingsVersion: ui.NewSignal(0),
 		settingsScroll:  ui.NewScrollState(),
@@ -392,6 +394,12 @@ func (a *root) afterEditorInput(myeditor.InputEvent) bool {
 func (a *root) bumpConnForm() {
 	if a.connFormVer != nil {
 		a.connFormVer.Update(func(n int) int { return n + 1 })
+	}
+}
+
+func (a *root) bumpCellView() {
+	if a.cellViewVersion != nil {
+		a.cellViewVersion.Update(func(n int) int { return n + 1 })
 	}
 }
 

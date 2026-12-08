@@ -417,7 +417,6 @@ func (a *root) openCellViewer(r *engine.QueryResult, row, col int) {
 		}
 	}
 	a.setDialogFlag(&a.cellView.Open, true)
-	a.bumpResult()
 }
 
 // humanBytes 把字节数缩成 KB/MB，结果区的进度提示用。
@@ -546,7 +545,7 @@ func (a *root) cellModalGrip() {
 			sz := ui.Untrack(func() ui.Size { return c.Size().Get() })
 			a.cellView.ModalW = min(max(a.cellView.ModalW+2*dx, cellModalMinW), sz.Width-40)
 			a.cellView.ModalH = min(max(a.cellView.ModalH+2*dy, cellModalMinH), sz.Height-40)
-			a.bumpResult()
+			a.bumpCellView()
 		case ui.PointerRelease:
 			dragging = false
 		}
@@ -572,6 +571,7 @@ func (a *root) viewerToolbar() {
 				if a.cellView.FindOpen {
 					a.refreshCellFind()
 				}
+				a.bumpCellView()
 			})
 			iconButtonPlain(iconCollapseAll, locales.JsonCollapseAll(), style.Transparent).OnClick(func() {
 				a.expandAllJSON(false)
@@ -587,6 +587,7 @@ func (a *root) viewerToolbar() {
 			}
 			iconButtonPlain(iconWrapText, label, col).OnClick(func() {
 				a.cellView.Wrap = !a.cellView.Wrap
+				a.bumpCellView()
 			})
 		}
 		iconButtonPlain(iconCopy, locales.JsonCopyRaw(), style.Transparent).Tooltip(locales.JsonCopyRawTip()).OnClick(func() {
@@ -610,36 +611,58 @@ func (a *root) cellViewer() {
 		a.cellView.ModalW, a.cellView.ModalH = w, h
 	}
 	ui.Dialog(a.dialogFlag(&a.cellView.Open), func(panel ui.Element) {
+		// 尺寸随拖拽手柄变化；内容只在打开时建一次，所以用信号驱动面板
+		// 样式与工具条/正文，而不是重建整个弹窗。
+		panel.Style(
+			style.Width(func() float32 { a.cellViewVersion.Get(); return a.cellView.ModalW }),
+			style.Height(func() float32 { a.cellViewVersion.Get(); return a.cellView.ModalH }),
+			style.MinWidth(cellModalMinW), style.MinHeight(cellModalMinH),
+			style.MaxWidth(func() float32 {
+				sz := c.Size().Get()
+				return max(min(sz.Width-40, cellModalMaxW), cellModalMinW)
+			}),
+			style.MaxHeight(func() float32 {
+				sz := c.Size().Get()
+				return max(min(sz.Height-40, cellModalMaxH), cellModalMinH)
+			}),
+		)
 		ui.Shortcut(ui.Ctrl, ui.KeyF, func() {
 			if a.cellView.JSONOK {
 				a.cellView.FindOpen = true
 				a.refreshCellFind()
-				a.bumpResult()
+				a.bumpCellView()
 			}
 		})
-		a.viewerToolbar()
-		if a.cellView.JSONOK && a.cellView.FindOpen {
-			a.cellViewFindBar()
-		}
-		switch {
-		case a.cellView.JSONOK:
-			a.jsonRowsView()
-		case a.cellView.Wrap:
-			// 纵向滚动容器里再套一层 FillWidth，文本才会拿到视口宽度并折行。
-			ui.ScrollView().Style(style.Grow(1)).Children(func() {
-				ui.Column().Style(style.Width(style.Fill)).Children(func() {
-					a.withResultFont(ui.Text(a.cellView.Text).Style(style.Font("monospace"), style.FontSize(12)))
-				})
+		ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Dynamic(func() {
+				a.cellViewVersion.Get()
+				a.viewerToolbar()
 			})
-		default:
-			// 不折行：整行保留自然宽度，交给横向滚动查看。
-			ui.ScrollView().Style(style.Overflow(style.ScrollBoth), style.Grow(1)).Children(func() {
-				a.withResultFont(ui.Text(a.cellView.Text).Style(style.Font("monospace"), style.FontSize(12), style.NoWrap(true)))
+			ui.Dynamic(func() {
+				a.cellViewVersion.Get()
+				if a.cellView.JSONOK && a.cellView.FindOpen {
+					a.cellViewFindBar()
+				}
+				switch {
+				case a.cellView.JSONOK:
+					a.jsonRowsView()
+				case a.cellView.Wrap:
+					// 纵向滚动容器里再套一层 FillWidth，文本才会拿到视口宽度并折行。
+					ui.ScrollView().Style(style.Grow(1)).Children(func() {
+						ui.Column().Style(style.Width(style.Fill)).Children(func() {
+							a.withResultFont(ui.Text(a.cellView.Text).Style(style.Font("monospace"), style.FontSize(12)))
+						})
+					})
+				default:
+					// 不折行：整行保留自然宽度，交给横向滚动查看。
+					ui.ScrollView().Style(style.Overflow(style.ScrollBoth), style.Grow(1)).Children(func() {
+						a.withResultFont(ui.Text(a.cellView.Text).Style(style.Font("monospace"), style.FontSize(12), style.NoWrap(true)))
+					})
+				}
 			})
-		}
+		})
 		a.cellModalGrip()
 	})
-
 }
 
 const (

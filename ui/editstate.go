@@ -4,6 +4,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	myeditor "github.com/egoist/mygo/ui/editor"
+
 	"db-g/app"
 )
 
@@ -14,10 +16,12 @@ type editState struct {
 	Status    string
 	StatusSeq atomic.Uint64
 
-	CellOpen bool
-	CellRow  int
-	CellCol  int
-	CellText string
+	CellOpen          bool
+	CellRow           int
+	CellCol           int
+	CellText          string
+	CellEditor        *myeditor.State // 弹窗内多行编辑器：滚动条可拖动，正文在保存时读取
+	CellEditorMounted bool
 
 	InlineOn       bool
 	InlineRow      int

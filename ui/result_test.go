@@ -938,3 +938,60 @@ func TestExportDialogConfirmPersistsPrefs(t *testing.T) {
 		t.Fatalf("persisted prefs = %+v warn=%q", got, warn)
 	}
 }
+
+// 查看弹窗：长文本高度受窗口约束；右下角可拖拽改大小；Wrap 按钮即时生效。
+func TestCellViewerResizeAndWrap(t *testing.T) {
+	a := newTestRoot()
+	long := strings.Repeat("x", 200) + "\n" + strings.Repeat("short line\n", 600)
+	a.con.SetOutcome(&engine.QueryResult{IsQuery: true, Columns: []string{"body"}, Rows: [][]any{{long}}}, "")
+	tt := newRootTester(a, 1200, 900)
+	tt.Frame()
+	a.openCellViewer(a.con.Result(), 0, 0)
+	tt.Frame()
+	grip, ok := tt.Find(locales.CellViewerResize())
+	if !ok {
+		t.Fatalf("resize grip missing: %q", tt.Texts())
+	}
+	if bottom := grip.Y + grip.H; bottom > 880 {
+		t.Fatalf("viewer taller than window: bottom=%v", bottom)
+	}
+	w0, h0 := a.cellView.ModalW, a.cellView.ModalH
+	tt.Drag(ui.Point{X: grip.X + grip.W/2, Y: grip.Y + grip.H/2},
+		ui.Point{X: grip.X + grip.W/2 - 60, Y: grip.Y + grip.H/2 - 40})
+	tt.Frame()
+	if a.cellView.ModalW >= w0 || a.cellView.ModalH >= h0 {
+		t.Fatalf("grip did not resize: %vx%v -> %vx%v", w0, h0, a.cellView.ModalW, a.cellView.ModalH)
+	}
+}
+
+// 大 JSON 用虚拟列表：只挂载视口内的行，展开/折叠不阻塞。
+func TestCellViewerJSONVirtualRows(t *testing.T) {
+	a := newTestRoot()
+	var b strings.Builder
+	b.WriteString(`{`)
+	for i := 0; i < 1500; i++ {
+		if i > 0 {
+			b.WriteString(`,`)
+		}
+		fmt.Fprintf(&b, `"k%d":%d`, i, i)
+	}
+	b.WriteString(`}`)
+	a.con.SetOutcome(&engine.QueryResult{IsQuery: true, Columns: []string{"payload"}, Rows: [][]any{{b.String()}}}, "")
+	tt := newRootTester(a, 1000, 700)
+	tt.Frame()
+	a.openCellViewer(a.con.Result(), 0, 0)
+	tt.Frame()
+	if !a.cellView.JSONOK {
+		t.Fatal("JSON tree expected")
+	}
+	if n := len(tt.Texts()); n > 400 {
+		t.Fatalf("too many mounted JSON rows: %d texts", n)
+	}
+	if err := tt.Click(locales.JsonExpandAll()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if n := len(tt.Texts()); n > 400 {
+		t.Fatalf("expanded JSON should stay virtual: %d texts", n)
+	}
+}

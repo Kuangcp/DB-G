@@ -351,7 +351,15 @@ func TestCtrlDoubleClickLongCellOpensModal(t *testing.T) {
 	if !tt.HasText("编辑 name · 第 1 行") {
 		t.Fatalf("modal title missing: %q", tt.Texts())
 	}
-	a.edit.CellText = long + "改"
+	if a.cellView.ModalW < 900 || a.cellView.ModalH < 560 {
+		t.Fatalf("edit modal too narrow: %vx%v", a.cellView.ModalW, a.cellView.ModalH)
+	}
+	tt.Type("!")
+	tt.Frame()
+	if !strings.Contains(a.edit.CellEditor.Buffer.String(), "!") {
+		t.Fatal("typing did not reach the modal editor")
+	}
+	a.edit.CellEditor.Buffer.Reset(long + "改")
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
