@@ -1,6 +1,6 @@
 package ui
 
-// modalRegistry 是每帧按顺序询问「要不要画」的弹窗列表。
+// modalRegistry 是按顺序询问「要不要画」的弹窗列表；弹窗层重建时依次调用。
 // 新增弹窗只需在 newRoot 里注册（或测试里 add），不再改 view 的手写调用列表。
 type modalRegistry struct {
 	drawFns []func()
@@ -16,6 +16,7 @@ func (r *modalRegistry) add(fns ...func()) {
 }
 
 // draw 按注册顺序绘制当前激活的弹窗；没有激活的弹窗函数会自行早退。
+// 弹窗各自的打开状态是信号，因此不需要每帧轮询。
 func (r *modalRegistry) draw() {
 	for _, fn := range r.drawFns {
 		fn()
