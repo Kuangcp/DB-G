@@ -38,9 +38,9 @@ type keyListInsertDraft struct {
 }
 
 type keyEditState struct {
-	value   string
+	value   *ui.Signal[string]
 	rows    []keyEditRow
-	push    string
+	push    *ui.Signal[string]
 	inserts []keyListInsertDraft
 }
 
@@ -65,11 +65,11 @@ func (a *root) keyBeginEdit(t *keyTab) {
 	if !a.keyEditable(t) || !keyEditableType(t.value.Type) || t.binary {
 		return
 	}
-	st := &keyEditState{}
+	st := &keyEditState{value: ui.NewSignal(""), push: ui.NewSignal("")}
 	switch t.value.Type {
 	case "string":
 		if len(t.value.Rows) > 0 && len(t.value.Rows[0]) > 0 {
-			st.value = fmt.Sprint(t.value.Rows[0][0])
+			st.value.Set(fmt.Sprint(t.value.Rows[0][0]))
 		}
 	case "hash":
 		fi, vi := keyColumn(t.value, "field"), keyColumn(t.value, "value")
@@ -201,7 +201,7 @@ func (a *root) keyBuildEdit(t *keyTab, force bool) (engine.KeyEdit, error) {
 	switch t.value.Type {
 	case "string":
 		edit.Op = engine.KeyReplaceValue
-		edit.Value = t.edit.value
+		edit.Value = t.edit.value.Peek()
 	case "list":
 		edit.Op = engine.KeyListApply
 		deleted := map[int64]bool{}
@@ -354,7 +354,7 @@ func (a *root) keyToggleDelete(t *keyTab, i int) {
 }
 
 func (a *root) keyPush(t *keyTab, left bool, force bool) {
-	if t.saving || t.edit == nil || strings.TrimSpace(t.edit.push) == "" {
+	if t.saving || t.edit == nil || strings.TrimSpace(t.edit.push.Peek()) == "" {
 		return
 	}
 	sess := a.sessionFor(t.connID)
@@ -362,7 +362,7 @@ func (a *root) keyPush(t *keyTab, left bool, force bool) {
 	if !ok {
 		return
 	}
-	value := t.edit.push
+	value := t.edit.push.Peek()
 	edit := engine.KeyEdit{
 		Op: engine.KeyListPush, Left: left, Force: force,
 		Entries: []engine.KeyEntry{{Value: value}},
@@ -521,7 +521,7 @@ func (a *root) keyRenameApply(t *keyTab, force bool) {
 func (a *root) keyStreamBeginAdd(t *keyTab) {
 	defer a.bumpTemp()
 	t.streamOpen = true
-	t.streamID = ""
+	t.streamID.Set("")
 	t.streamRows = []keyEditRow{{}}
 	t.streamDelID = ""
 	t.err = ""
@@ -555,7 +555,7 @@ func (a *root) keyStreamAdd(t *keyTab, force bool) {
 		return
 	}
 	edit := engine.KeyEdit{
-		Op: engine.KeyStreamAdd, ID: strings.TrimSpace(t.streamID),
+		Op: engine.KeyStreamAdd, ID: strings.TrimSpace(t.streamID.Peek()),
 		Entries: entries, Expect: t.value.Fingerprint, Force: force,
 	}
 	t.saving = true
@@ -578,7 +578,8 @@ func (a *root) keyStreamAdd(t *keyTab, force bool) {
 			}
 			return
 		}
-		t.streamOpen, t.streamID, t.streamRows = false, "", nil
+		t.streamOpen, t.streamRows = false, nil
+		t.streamID.Set("")
 		t.conflict, t.conflictOp, t.err = false, "", ""
 		a.keyReload(t)
 	})
@@ -630,7 +631,7 @@ func (a *root) keyStreamTools(t *keyTab) {
 		ui.Column().Style(style.Gap(4)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				ui.Text(locales.KeyStreamID()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-				ui.TextInput(ptrSignal(&t.streamID)).Placeholder(locales.KeyStreamIDPlaceholder()).Style(style.Width(220))
+				ui.TextInput(t.streamID).Placeholder(locales.KeyStreamIDPlaceholder()).Style(style.Width(220))
 			})
 			for i := range t.streamRows {
 				r := &t.streamRows[i]
@@ -650,7 +651,8 @@ func (a *root) keyStreamTools(t *keyTab) {
 					a.keyStreamAdd(t, false)
 				})
 				ui.Button(locales.KeyCancel()).OnClick(func() {
-					t.streamOpen, t.streamID, t.streamRows = false, "", nil
+					t.streamOpen, t.streamRows = false, nil
+					t.streamID.Set("")
 				})
 			})
 		})
@@ -821,9 +823,9 @@ func (a *root) keyStreamGroupsSection(t *keyTab) {
 func (a *root) keyListBeginInsert(t *keyTab) {
 	defer a.bumpTemp()
 	t.listInsertOpen = true
-	t.listInsertIndex = ""
-	t.listInsertValue = ""
-	t.listInsertMode = 0
+	t.listInsertIndex.Set("")
+	t.listInsertValue.Set("")
+	t.listInsertMode.Set(0)
 	t.listDelOpen = false
 	t.err = ""
 }
@@ -871,7 +873,7 @@ func (a *root) keyListInsert(t *keyTab, force bool) {
 	if t.saving || t.edit != nil {
 		return
 	}
-	index, err := strconv.ParseInt(strings.TrimSpace(t.listInsertIndex), 10, 64)
+	index, err := strconv.ParseInt(strings.TrimSpace(t.listInsertIndex.Peek()), 10, 64)
 	if err != nil || index < 0 || (t.value.Total >= 0 && index >= t.value.Total) {
 		t.err = locales.KeyListIndexInvalid()
 		return
@@ -882,8 +884,8 @@ func (a *root) keyListInsert(t *keyTab, force bool) {
 		return
 	}
 	edit := engine.KeyEdit{
-		Op: engine.KeyListInsert, After: t.listInsertMode == 1,
-		Entries: []engine.KeyEntry{{Index: index, Value: t.listInsertValue}},
+		Op: engine.KeyListInsert, After: t.listInsertMode.Peek() == 1,
+		Entries: []engine.KeyEntry{{Index: index, Value: t.listInsertValue.Peek()}},
 		Expect:  t.value.Fingerprint, Force: force,
 	}
 	t.saving = true
@@ -906,7 +908,9 @@ func (a *root) keyListInsert(t *keyTab, force bool) {
 			}
 			return
 		}
-		t.listInsertOpen, t.listInsertIndex, t.listInsertValue = false, "", ""
+		t.listInsertOpen = false
+		t.listInsertIndex.Set("")
+		t.listInsertValue.Set("")
 		t.conflict, t.conflictOp, t.err = false, "", ""
 		a.keyReload(t)
 	})
@@ -921,10 +925,10 @@ func (a *root) keyListTools(t *keyTab) {
 	if t.listInsertOpen {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Text(locales.KeyListIndex()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-			ui.TextInput(ptrSignal(&t.listInsertIndex)).Placeholder(locales.KeyListIndexPlaceholder()).Style(style.Width(120))
-			ui.Segmented(ptrSignal(&t.listInsertMode), locales.KeyListBefore(), locales.KeyListAfter())
+			ui.TextInput(t.listInsertIndex).Placeholder(locales.KeyListIndexPlaceholder()).Style(style.Width(120))
+			ui.Segmented(t.listInsertMode, locales.KeyListBefore(), locales.KeyListAfter())
 			ui.Text(locales.KeyListValue()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-			ui.TextInput(ptrSignal(&t.listInsertValue)).Placeholder(locales.KeyListValuePlaceholder()).Style(style.Width(style.Fill), style.Height(style.Fill))
+			ui.TextInput(t.listInsertValue).Placeholder(locales.KeyListValuePlaceholder()).Style(style.Width(style.Fill), style.Height(style.Fill))
 			ui.Button(locales.KeyApply()).OnClick(func() {
 				if t.edit != nil {
 					a.keyListAddPendingInsert(t)
@@ -933,7 +937,9 @@ func (a *root) keyListTools(t *keyTab) {
 				}
 			})
 			ui.Button(locales.KeyCancel()).OnClick(func() {
-				t.listInsertOpen, t.listInsertIndex, t.listInsertValue = false, "", ""
+				t.listInsertOpen = false
+				t.listInsertIndex.Set("")
+				t.listInsertValue.Set("")
 			})
 		})
 	}
@@ -974,7 +980,7 @@ func (a *root) keyListAddPendingInsert(t *keyTab) {
 	if t.edit == nil {
 		return
 	}
-	index, err := strconv.ParseInt(strings.TrimSpace(t.listInsertIndex), 10, 64)
+	index, err := strconv.ParseInt(strings.TrimSpace(t.listInsertIndex.Peek()), 10, 64)
 	if err != nil || index < 0 || (t.value.Total >= 0 && index >= t.value.Total) {
 		t.err = locales.KeyListIndexInvalid()
 		return
@@ -986,9 +992,11 @@ func (a *root) keyListAddPendingInsert(t *keyTab) {
 		}
 	}
 	t.edit.inserts = append(t.edit.inserts, keyListInsertDraft{
-		index: index, value: t.listInsertValue, after: t.listInsertMode == 1,
+		index: index, value: t.listInsertValue.Peek(), after: t.listInsertMode.Peek() == 1,
 	})
-	t.listInsertOpen, t.listInsertIndex, t.listInsertValue = false, "", ""
+	t.listInsertOpen = false
+	t.listInsertIndex.Set("")
+	t.listInsertValue.Set("")
 	t.err = ""
 }
 
@@ -1094,7 +1102,7 @@ func (a *root) keyEditTable(t *keyTab) {
 			})
 		}
 		if typ == "list" {
-			ui.TextInput(ptrSignal(&st.push)).Placeholder(locales.KeyPushValue()).Style(style.Width(style.Fill), style.Height(style.Fill))
+			ui.TextInput(st.push).Placeholder(locales.KeyPushValue()).Style(style.Width(style.Fill), style.Height(style.Fill))
 			ui.Button(locales.KeyPushLeft()).OnClick(func() {
 				a.keyPush(t, true, false)
 			})
@@ -1106,5 +1114,5 @@ func (a *root) keyEditTable(t *keyTab) {
 }
 
 func (a *root) keyEditString(t *keyTab) {
-	ui.TextArea(ptrSignal(&t.edit.value)).Lines(8, 24).Style(style.Grow(1), style.Width(style.Fill))
+	ui.TextArea(t.edit.value).Lines(8, 24).Style(style.Grow(1), style.Width(style.Fill))
 }

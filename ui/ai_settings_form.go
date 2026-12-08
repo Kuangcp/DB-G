@@ -1,0 +1,125 @@
+package ui
+
+import (
+	"github.com/egoist/mygo/ui"
+
+	"db-g/ai"
+	"db-g/app"
+	"db-g/locales"
+)
+
+// aiSettingsForm 是 AI 设置分区里可编辑字段的信号视图模型。
+// 打开设置时从 a.ai.Prefs 装载，改动后写回并落盘。
+type aiSettingsForm struct {
+	BaseURL         *ui.Signal[string]
+	APIKey          *ui.Signal[string]
+	Model           *ui.Signal[string]
+	CompletionModel *ui.Signal[string]
+	FixModel        *ui.Signal[string]
+	ChatTemp        *ui.Signal[float64]
+	ChatMax         *ui.Signal[float64]
+	CompletionMax   *ui.Signal[float64]
+	FixMax          *ui.Signal[float64]
+	RewriteMax      *ui.Signal[float64]
+	ContextWindow   *ui.Signal[float64]
+	AllowHistory    *ui.Signal[bool]
+	AllowErrorLogs  *ui.Signal[bool]
+	AllowSampleRows *ui.Signal[bool]
+	AllowDDL        *ui.Signal[bool]
+	AITitle         *ui.Signal[bool]
+}
+
+func newAISettingsForm() *aiSettingsForm {
+	return &aiSettingsForm{
+		BaseURL:         ui.NewSignal(""),
+		APIKey:          ui.NewSignal(""),
+		Model:           ui.NewSignal(""),
+		CompletionModel: ui.NewSignal(""),
+		FixModel:        ui.NewSignal(""),
+		ChatTemp:        ui.NewSignal(0.2),
+		ChatMax:         ui.NewSignal(float64(4096)),
+		CompletionMax:   ui.NewSignal(float64(160)),
+		FixMax:          ui.NewSignal(float64(4096)),
+		RewriteMax:      ui.NewSignal(float64(1600)),
+		ContextWindow:   ui.NewSignal(float64(0)),
+		AllowHistory:    ui.NewSignal(false),
+		AllowErrorLogs:  ui.NewSignal(false),
+		AllowSampleRows: ui.NewSignal(false),
+		AllowDDL:        ui.NewSignal(false),
+		AITitle:         ui.NewSignal(false),
+	}
+}
+
+// load 用持久化偏好覆盖表单（打开设置时调用）。
+func (f *aiSettingsForm) load(p app.AIPrefs) {
+	p = app.NormalizeAIPrefs(p)
+	f.BaseURL.Set(p.BaseURL)
+	f.APIKey.Set(p.APIKey)
+	f.Model.Set(p.Model)
+	f.CompletionModel.Set(p.CompletionModel)
+	f.FixModel.Set(p.FixModel)
+	f.ChatTemp.Set(p.ChatTemperature)
+	f.ChatMax.Set(float64(p.ChatMaxTokens))
+	f.CompletionMax.Set(float64(p.CompletionMaxTokens))
+	f.FixMax.Set(float64(p.FixMaxTokens))
+	f.RewriteMax.Set(float64(p.RewriteMaxTokens))
+	win := p.ContextWindow
+	if win <= 0 {
+		win = ai.DefaultContextWindow
+	}
+	f.ContextWindow.Set(float64(win))
+	f.AllowHistory.Set(p.AllowHistory)
+	f.AllowErrorLogs.Set(p.AllowErrorLogs)
+	f.AllowSampleRows.Set(p.AllowSampleRows)
+	f.AllowDDL.Set(p.AllowDDL)
+	f.AITitle.Set(p.AITitle)
+}
+
+// write 把表单当前值写回持久化偏好（不落盘）。
+func (f *aiSettingsForm) write(p *app.AIPrefs) {
+	p.BaseURL = f.BaseURL.Peek()
+	p.APIKey = f.APIKey.Peek()
+	p.Model = f.Model.Peek()
+	p.CompletionModel = f.CompletionModel.Peek()
+	p.FixModel = f.FixModel.Peek()
+	p.ChatTemperature = f.ChatTemp.Peek()
+	p.ChatMaxTokens = int(f.ChatMax.Peek())
+	p.CompletionMaxTokens = int(f.CompletionMax.Peek())
+	p.FixMaxTokens = int(f.FixMax.Peek())
+	p.RewriteMaxTokens = int(f.RewriteMax.Peek())
+	p.ContextWindow = int(f.ContextWindow.Peek())
+	p.AllowHistory = f.AllowHistory.Peek()
+	p.AllowErrorLogs = f.AllowErrorLogs.Peek()
+	p.AllowSampleRows = f.AllowSampleRows.Peek()
+	p.AllowDDL = f.AllowDDL.Peek()
+	p.AITitle = f.AITitle.Peek()
+}
+
+// aiReasoningEfforts 是 reasoning_effort 的取值；界面用本地化标签展示。
+var aiReasoningEfforts = []string{"", "minimal", "low", "medium", "high", "max"}
+
+func aiReasoningLabels() []string {
+	return []string{
+		locales.AiReasoningAuto(), locales.AiReasoningMinimal(), locales.AiReasoningLow(),
+		locales.AiReasoningMedium(), locales.AiReasoningHigh(), locales.AiReasoningMax(),
+	}
+}
+
+func aiReasoningLabel(effort string) string {
+	labels := aiReasoningLabels()
+	for i, v := range aiReasoningEfforts {
+		if v == effort {
+			return labels[i]
+		}
+	}
+	return labels[0]
+}
+
+func aiReasoningEffort(label string) string {
+	for i, l := range aiReasoningLabels() {
+		if l == label {
+			return aiReasoningEfforts[i]
+		}
+	}
+	return ""
+}

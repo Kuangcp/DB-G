@@ -51,7 +51,7 @@ type keyTab struct {
 
 	// stream 追加/删除条目的临时状态（内容仍走 KeyMutator，不混进通用编辑集）。
 	streamOpen  bool
-	streamID    string
+	streamID    *ui.Signal[string]
 	streamRows  []keyEditRow
 	streamDelID string
 
@@ -59,9 +59,9 @@ type keyTab struct {
 	listDelOpen     bool
 	listDelIndex    int64
 	listInsertOpen  bool
-	listInsertIndex string
-	listInsertValue string
-	listInsertMode  int // 0 = 插到索引之前，1 = 之后
+	listInsertIndex *ui.Signal[string]
+	listInsertValue *ui.Signal[string]
+	listInsertMode  *ui.Signal[int] // 0 = 插到索引之前，1 = 之后
 
 	// stream 消费组 / pending 的懒加载状态。
 	groupsLoaded   bool
@@ -112,6 +112,10 @@ func (a *root) openKeyTab(p app.ConnProfile, db, key string) {
 		k = &keyTab{
 			parent: parent, id: keyTabID(p.ID, db, key),
 			connID: p.ID, db: db, key: key, pageSize: keyspacePageSize,
+			streamID:        ui.NewSignal(""),
+			listInsertIndex: ui.NewSignal(""),
+			listInsertValue: ui.NewSignal(""),
+			listInsertMode:  ui.NewSignal(0),
 		}
 		parent.keys[key] = k
 		parent.order = append(parent.order, key)

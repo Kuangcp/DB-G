@@ -8,6 +8,7 @@ import (
 // aiState 是 AI 助手/补全/修复/改写与执行计划的状态。
 type aiState struct {
 	Prefs     app.AIPrefs
+	Settings  *aiSettingsForm
 	ShowKey   bool   // API Key 是否显示明文（纯瞬态）
 	PrefsPath string // ai.json 的位置（空 = 不落盘）
 	// ReasoningLabel 是设置页「推理强度」下拉框的本地化文本；纯瞬态，

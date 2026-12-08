@@ -137,7 +137,7 @@ func newRoot(text string) *root {
 			PaletteOpen:  ui.NewSignal(false),
 			PaletteQuery: ui.NewSignal(""),
 		},
-		ai:       aiState{Rewrite: aiRewriteState{open: ui.NewSignal(false)}},
+		ai:       aiState{Settings: newAISettingsForm(), Rewrite: aiRewriteState{open: ui.NewSignal(false)}},
 		install:  installState{Open: ui.NewSignal(false), Ver: ui.NewSignal(0)},
 		connForm: newConnFormState(),
 		cellView: cellViewState{ModalW: cellModalDefaultW, ModalH: cellModalDefaultH, Wrap: true},
@@ -329,6 +329,7 @@ func newRootWithStore(storePath string) *root {
 		r.ai.Vault = vault
 		prefs, warn := app.LoadAIPrefs(r.ai.PrefsPath, vault)
 		r.ai.Prefs = prefs
+		r.ai.Settings.load(prefs)
 		r.ai.Warn = warn
 	}
 	r.store = app.LoadStore(storePath)

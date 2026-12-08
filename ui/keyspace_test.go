@@ -371,7 +371,7 @@ func TestKeyEditStringUI(t *testing.T) {
 	if tb.edit == nil {
 		t.Fatal("edit mode not entered")
 	}
-	tb.edit.value = "new"
+	tb.edit.value.Set("new")
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +484,7 @@ func TestKeyEditConflictForce(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	tb.edit.value = "new"
+	tb.edit.value.Set("new")
 	sess.editErr = engine.ErrKeyChanged
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -672,7 +672,9 @@ func TestListDeleteInsertUI(t *testing.T) {
 	}
 
 	a.keyListBeginInsert(tb)
-	tb.listInsertIndex, tb.listInsertValue, tb.listInsertMode = "1", "x", 0
+	tb.listInsertIndex.Set("1")
+	tb.listInsertValue.Set("x")
+	tb.listInsertMode.Set(0)
 	a.keyListInsert(tb, false)
 	if len(sess.mutated) != 1 || sess.mutated[0].Op != engine.KeyListInsert ||
 		sess.mutated[0].After || sess.mutated[0].Entries[0].Index != 1 {
@@ -692,7 +694,7 @@ func TestListDeleteInsertUI(t *testing.T) {
 	}
 
 	a.keyListBeginInsert(tb)
-	tb.listInsertIndex = "99"
+	tb.listInsertIndex.Set("99")
 	a.keyListInsert(tb, false)
 	if len(sess.mutated) != 2 || tb.err != "索引必须是列表范围内的非负整数" {
 		t.Fatalf("invalid insert accepted: %+v err=%q", sess.mutated, tb.err)
@@ -718,14 +720,17 @@ func TestListEditBatchUI(t *testing.T) {
 
 	// 插到已删除元素旁边要报错。
 	a.keyListBeginInsert(tb)
-	tb.listInsertIndex, tb.listInsertValue = "1", "bad"
+	tb.listInsertIndex.Set("1")
+	tb.listInsertValue.Set("bad")
 	a.keyListAddPendingInsert(tb)
 	if len(tb.edit.inserts) != 0 || tb.err != "不能插入到已标记删除的元素旁边" {
 		t.Fatalf("deleted target accepted: %+v err=%q", tb.edit.inserts, tb.err)
 	}
 
 	tb.err = ""
-	tb.listInsertIndex, tb.listInsertValue, tb.listInsertMode = "2", "x", 0
+	tb.listInsertIndex.Set("2")
+	tb.listInsertValue.Set("x")
+	tb.listInsertMode.Set(0)
 	a.keyListAddPendingInsert(tb)
 	if len(tb.edit.inserts) != 1 {
 		t.Fatalf("pending inserts = %+v", tb.edit.inserts)
