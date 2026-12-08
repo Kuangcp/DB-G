@@ -388,3 +388,28 @@ func TestEditorStopsAtLastLine(t *testing.T) {
 		t.Fatalf("末行会顶到外框: rect.H=%.2f viewH=%.2f", rect.H, st.ViewportHeight())
 	}
 }
+
+// 布局重建会重挂编辑器（Dynamic 先挂新树再清理旧树）：重挂后的滚动与
+// 输入必须落到新 State 上，不能踩到已被清理的旧编辑器上下文。
+func TestEditorSurvivesLayoutRebuild(t *testing.T) {
+	a, tt := focusEditor(t, strings.Join(slices.Repeat([]string{"SELECT 1;"}, 60), "\n"))
+	tt.Frame()
+	text := a.activeText()
+	a.bumpLayout()
+	tt.Frame()
+	rect, ok := tt.Find(locales.TopEditor())
+	if !ok {
+		t.Fatalf("editor missing after rebuild: %q", tt.Texts())
+	}
+	tt.Wheel(rect.X+rect.W/2, rect.Y+rect.H/2, 0, 400)
+	tt.Frame()
+	if got := a.code.state.ScrollY(); got <= 0 {
+		t.Fatalf("wheel did not scroll the remounted editor: %v", got)
+	}
+	tt.Type("x")
+	tt.Frame()
+	got := a.activeText()
+	if got == text || strings.ReplaceAll(got, "x", "") != text {
+		t.Fatalf("typing did not reach the remounted editor: %q", got)
+	}
+}

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"reflect"
 	"strings"
 	"unicode/utf8"
 
@@ -22,6 +23,7 @@ type codeEditor struct {
 	langKind    string                // 当前 Buffer 用的数据源类型（决定 SQL 方言高亮）
 	syntax      engine.ConsoleSyntax  // 当前控制台语法；命令式控制台不套 SQL 高亮
 	marks       []myeditor.GutterMark // 语句执行状态点；由编辑器自己画在最左侧，避开行号
+	mounted     bool                  // 当前 State 是否已经挂到过视图上
 }
 
 // newCodeEditor 创建编辑器封装；placeholder 在正文为空时显示。
@@ -182,7 +184,58 @@ func (c *codeEditor) ByteLen() int {
 // View 构建编辑器元素。
 func (c *codeEditor) View() ui.Element {
 	pad := ui.Current().Theme().Space(1.5)
-	return myeditor.View(c.state).Label(locales.TopEditor()).Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, 0, pad, 0))
+	st, sels := c.state, []myeditor.Selection(nil)
+	var scrollX float32
+	var scrollY float64
+	focused := false
+	// Dynamic 重建时先挂新编辑器、再清理旧编辑器；清理会把共享 State 的
+	// 上下文清空，之后滚动/输入就拿到 nil Context 崩溃。每次重挂换一份
+	// State，挂载后恢复光标、选区与滚动位置。
+	if c.mounted {
+		old := c.state
+		_ = ui.Untrack(func() bool {
+			sels = old.Selections()
+			scrollX, scrollY = old.ScrollX(), old.ScrollY()
+			focused = old.Focused()
+			return true
+		})
+		st = cloneEditorState(old)
+		c.state = st
+	}
+	c.mounted = true
+	ui.OnCleanup(func() {
+		if c.state == st {
+			c.mounted = false
+		}
+	})
+	el := myeditor.View(st).Label(locales.TopEditor()).Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, 0, pad, 0))
+	if len(sels) > 0 || scrollX != 0 || scrollY != 0 || focused {
+		ui.Current().Post(func() {
+			if len(sels) > 0 {
+				st.SetSelections(sels...)
+			}
+			st.SetScrollX(scrollX)
+			st.SetScrollY(scrollY)
+			if focused {
+				el.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
+	}
+	return el
+}
+
+// cloneEditorState 复制一份可独立挂载的编辑器 State：共享正文 Buffer 与
+// 所有导出配置，内部上下文留空，由挂载时的 init 重建。
+func cloneEditorState(src *myeditor.State) *myeditor.State {
+	dst := &myeditor.State{}
+	sv := reflect.ValueOf(src).Elem()
+	dv := reflect.ValueOf(dst).Elem()
+	for i := 0; i < sv.NumField(); i++ {
+		if dv.Field(i).CanSet() {
+			dv.Field(i).Set(sv.Field(i))
+		}
+	}
+	return dst
 }
 
 // ViewWithDots 在编辑器上叠加语句状态圆点。不用编辑器的 GutterMarks：
