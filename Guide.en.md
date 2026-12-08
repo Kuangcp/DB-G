@@ -542,6 +542,10 @@ The command palette searches actions, consoles and SQL inside consoles.
 
 ## 15. Install, release and updates
 
+- Pre-release automated checks: `make ci`, `make test`, `make perf`, `make build`, plus Linux
+  packaging and a temporary-HOME install/uninstall smoke of `packaging/install.sh`; recorded in
+  `docs/design/2026-12-08-manual-acceptance.md`. The GUI checklist that needs a real window is
+  in the same file.
 - Release builds use mygo: pushing a `v*` tag makes GitHub Actions build Linux/Windows (`ubuntu-latest`)
   and a universal macOS bundle (`macos-latest`) in parallel, sign the update archives and publish a
   Release. The app ships mygo's native update window, checks automatically, downloads, verifies
@@ -564,8 +568,10 @@ The command palette searches actions, consoles and SQL inside consoles.
 
 ## 16. Performance and known limits
 
-- The editor supports viewport layout for millions of lines; editor and result-grid benchmarks require a
-  100k-row frame p50 < 16ms.
+- The editor supports viewport layout for millions of lines. The headless gate is `make perf`
+  (`*Perf` in the `ui` package, 3 rounds, median; report under the config dir `perf/`). Current
+  100k-row p99: typing ~2ms, scroll ~0.5ms, steady frame ~80µs, first frame ~5ms; the 12k
+  first-frame budget is 8ms, other budgets live in `ui/perf_test.go`.
 - Objects load page by page with a 24-hour disk cache; the completion catalog is capped at 2000 entries;
   results are read by budget and page size.
 - Cells preview only the first 512 characters and cap at 1 MiB each; the result budget defaults to 8 MB

@@ -96,15 +96,22 @@ See [`Guide.en.md`](Guide.en.md) for full feature details, entry points and boun
 
 ## Build and test
 
-```bash
-export GO=$GOBIN/go1.27.3
-CGO_ENABLED=0 $GO run .     # interactive window (cgo is disabled everywhere: linking with cgo hits a .sframe issue here)
-CGO_ENABLED=0 $GO test -p 1 ./... # full suite (includes editor and result-grid benchmarks; -p 1 keeps parallel packages from starving the CPU and failing benchmarks)
-CGO_ENABLED=0 $GO test ./ui -run 'TestEditor.*Perf' -v   # editor benchmarks only
-$GO tool mygo vet .         # UI lifecycle checks
+The UI uses **mygo 1.0**'s signal model: the view is built once, state changes drive
+signals/`Dynamic`, and dialogs stay mounted behind an open signal. `CGO_ENABLED=0` is used
+everywhere (linking with cgo hits a `.sframe` issue here).
 
-make release                # builds Windows / Linux release binaries into dist/ (version from the git tag)
+```bash
+make run        # interactive window (development data dir db-g.dev)
+make build      # release binary ./db-g (-version)
+make ci         # gofmt + gen-check + go vet + mygo vet + i18n + short tests
+make test       # full functional suite (skips *Perf)
+make perf       # headless perf gate (3 rounds, 4 CPUs; report under the config dir perf/)
+make release    # packaging + signed update manifests into dist/ (needs MYGO_UPDATER_PRIVATE_KEY)
 ```
+
+Current headless p99 budgets are in `Guide.en.md` section 16; the migration plan and
+acceptance record live in `docs/superpowers/plans/2026-12-07-mygo-1.0-migration-plan.md` and
+`docs/design/2026-12-08-manual-acceptance.md`.
 
 "Settings" in the top bar opens a separate singleton settings window. Developer tools live at the end of
 the Debug section: editor info (lines/bytes/version) and the 3k/12k/100k demo presets (written to the
