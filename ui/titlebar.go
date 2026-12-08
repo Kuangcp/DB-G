@@ -265,6 +265,7 @@ func (a *root) paletteEntry() {
 // toggleAIChat 开关右侧 AI 面板；打开时载入会话并滚到底。
 func (a *root) toggleAIChat() {
 	a.ai.Chat.open = !a.ai.Chat.open
+	a.bumpAILayout()
 	if a.ai.Chat.open {
 		a.loadAIChat()
 		a.ai.Chat.scroll.ScrollTo(0, math.MaxFloat32)

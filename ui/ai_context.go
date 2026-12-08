@@ -472,12 +472,14 @@ func (a *root) prepareAIContext(question string, snap ai.ContextSnapshot, allowD
 	}
 	a.ai.Chat.preparing = true
 	a.ai.Chat.prepareSeq++
+	a.bumpAIChat()
 	seq := a.ai.Chat.prepareSeq
 	apply := func(got prepared) {
 		if seq != a.ai.Chat.prepareSeq {
 			return
 		}
 		a.ai.Chat.preparing = false
+		a.bumpAIChat()
 		now := time.Now()
 		if a.ai.DDL == nil {
 			a.ai.DDL = map[string]aiDDLEntry{}

@@ -372,6 +372,7 @@ func (a *root) diagnosePlan() {
 	planText := plan.Text(a.ai.Plan.nodes)
 	msgs, rep := ai.BuildPlan(snap, planText, a.ai.Plan.analyze, a.aiBudget("chat", a.aiTaskMaxTokens("chat")))
 	a.ai.Chat.open = true
+	a.bumpAILayout()
 	a.ai.Chat.lastCtx = aiContextNote(rep, locales.PlanContext())
 	if err := a.startAIRequest("plan", locales.TopExecPlan(), rep, aiContextNote(rep, locales.PlanTextBytes(len(planText))), locales.PlanDiagnoseAsk(), msgs); err != nil {
 		a.ai.Chat.err = err.Error()

@@ -28,6 +28,8 @@ type root struct {
 	connFormVer     *ui.Signal[int]    // 连接表单内容变化
 	connTagSig      *ui.Signal[string] // 标签输入框正文
 	editorVersion   *ui.Signal[int]    // 编辑器标记/语法变化时 bump
+	aiLayoutVersion *ui.Signal[int]    // AI 面板开关/分屏变化时 bump
+	aiChatVersion   *ui.Signal[int]    // AI 会话内容（消息/流式/历史）变化时 bump
 
 	code                  *codeEditor
 	stmtOKColor           style.Color // 执行成功圆点（主题 Success）
@@ -154,6 +156,8 @@ func newRoot(text string) *root {
 		connFormVer:     ui.NewSignal(0),
 		connTagSig:      ui.NewSignal(""),
 		editorVersion:   ui.NewSignal(0),
+		aiLayoutVersion: ui.NewSignal(0),
+		aiChatVersion:   ui.NewSignal(0),
 		tabs: consoleTabsState{
 			TabScroll:  ui.NewScrollState(),
 			Consoles:   map[string]*app.Console{},
@@ -402,6 +406,20 @@ func (a *root) bumpEditor() {
 	}
 	if a.code != nil && a.code.dotsVersion != nil {
 		a.code.dotsVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// bumpAILayout rebuilds the main pane with or without the AI panel.
+func (a *root) bumpAILayout() {
+	if a.aiLayoutVersion != nil {
+		a.aiLayoutVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// bumpAIChat refreshes the AI panel's conversation content.
+func (a *root) bumpAIChat() {
+	if a.aiChatVersion != nil {
+		a.aiChatVersion.Update(func(n int) int { return n + 1 })
 	}
 }
 
@@ -937,21 +955,25 @@ func (a *root) drawShell() {
 
 // mainPane 画侧栏右侧的主区域；AI 面板打开时与它左右分屏。
 func (a *root) mainPane() {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if a.ai.Chat.open {
-		if a.ai.Chat.split <= 0 || a.ai.Chat.split >= 100 {
-			a.ai.Chat.split = 68
+	ui.Dynamic(func() {
+		if a.aiLayoutVersion != nil {
+			a.aiLayoutVersion.Get()
 		}
-		// TODO(mygo 1.0): ui.SplitPercent takes a signal in 1.0, not a pointer: keep a.ai.Chat.split in a *ui.Signal and pass it
-		// TODO(mygo 1.0): SplitReset is a split's .Reset in 1.0, called before Style
-		ui.SplitPercent(ptrSignal(&a.ai.Chat.split), func() {
-			a.consoleShell()
-		}, func() {
-			a.aiPanel()
-		}).Reset(68).Style(style.Width(style.Fill), style.Height(style.Fill))
-		return
-	}
-	a.consoleShell()
+		if a.ai.Chat.open {
+			if a.ai.Chat.split <= 0 || a.ai.Chat.split >= 100 {
+				a.ai.Chat.split = 68
+			}
+			// TODO(mygo 1.0): ui.SplitPercent takes a signal in 1.0, not a pointer: keep a.ai.Chat.split in a *ui.Signal and pass it
+			// TODO(mygo 1.0): SplitReset is a split's .Reset in 1.0, called before Style
+			ui.SplitPercent(ptrSignal(&a.ai.Chat.split), func() {
+				a.consoleShell()
+			}, func() {
+				a.aiPanel()
+			}).Reset(68).Style(style.Width(style.Fill), style.Height(style.Fill))
+			return
+		}
+		a.consoleShell()
+	})
 }
 
 // consoleShell 画标题栏、标签行/标签面板与编辑器结果区。

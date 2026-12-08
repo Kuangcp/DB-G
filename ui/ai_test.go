@@ -205,14 +205,17 @@ func TestAIPanelWidthSurvivesHideShow(t *testing.T) {
 	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	a.ai.Chat.open = true
+	a.bumpAILayout()
 	tt.Frame()
 	first, ok := tt.Find("AI 面板")
 	if !ok || first.W < 200 {
 		t.Fatalf("AI panel width: %v ok=%v", first.W, ok)
 	}
 	a.ai.Chat.open = false
+	a.bumpAILayout()
 	tt.Frame()
 	a.ai.Chat.open = true
+	a.bumpAILayout()
 	tt.Frame()
 	second, ok := tt.Find("AI 面板")
 	if !ok || second.W < 200 {

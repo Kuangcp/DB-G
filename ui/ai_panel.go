@@ -17,84 +17,78 @@ import (
 // aiPanel 是右侧 AI 助手面板。
 func (a *root) aiPanel() {
 	st := &a.ai.Chat
-
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Surface), s.Padding(8), s.Gap(6)).Label(locales.AiPanelLabel()).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
-			iconChild(iconSparkles, s.Palette.Accent)
-			title := a.currentAIConversationTitle()
-			if title == "" {
-				title = locales.AiAssistant()
-			}
-			ui.Text(title).Style(s.FontWeight(s.Bold), s.SingleLine(true))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if a.ai.Prefs.Model != "" {
-				ui.Text(a.ai.Prefs.Model).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-			}
-			ui.Spacer()
-			// TODO(mygo 1.0): this handler changes st.showHistory, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-			iconButtonPlain(iconHistory, locales.AiHistory(), s.Palette.TextMuted).OnClick(func() {
-				st.showHistory = !st.showHistory
-			})
-			iconButtonPlain(iconPlus, locales.AiNewConversation(), s.Palette.TextMuted).OnClick(func() {
-				a.resetAIChat()
-			})
-			// TODO(mygo 1.0): this handler changes st.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-			iconButtonPlain(iconClose, locales.AiClosePanel(), s.Palette.TextMuted).OnClick(func() {
-				st.open = false
-			})
-		})
-		if st.showHistory {
-			a.aiHistoryList()
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if a.ai.Warn != "" {
-			ui.Text(a.ai.Warn).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.ai.Warn)
-		}
-		if st.scroll.Y() >= st.scroll.MaxY() {
-			st.scroll.ScrollTo(0, math.MaxFloat32)
-		}
-		ui.ScrollView().TrackScroll(st.scroll).Style(s.Grow(1)).Children(func() {
-			// 右侧留出滚动条宽度（6px 拇指 + 6px 轨道内边距），避免遮住回答文字。
-			ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 12, 0, 0)).Children(func() {
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if len(st.messages) == 0 {
-					ui.Text(locales.AiEmptyHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
-						TextMuted))
+		ui.Dynamic(func() {
+			a.aiChatVersion.Get()
+			ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
+				iconChild(iconSparkles, s.Palette.Accent)
+				title := a.currentAIConversationTitle()
+				if title == "" {
+					title = locales.AiAssistant()
 				}
-				for i := range st.messages {
-					a.aiMessage(&st.messages[i])
-				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if st.streaming {
-					ui.Text(locales.AiGenerating()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-				}
-			})
-		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if st.lastCtx != "" || len(a.ai.Debug.entries) > 0 {
-			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
-				if st.lastCtx != "" {
-					ui.Text(st.lastCtx).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				ui.Text(title).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+				if a.ai.Prefs.Model != "" {
+					ui.Text(a.ai.Prefs.Model).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				}
 				ui.Spacer()
-				ui.Button(locales.AiViewContext()).Style(s.FontSize(10.5)).OnClick(func() {
-					a.openAIDebug()
+				iconButtonPlain(iconHistory, locales.AiHistory(), s.Palette.TextMuted).OnClick(func() {
+					st.showHistory = !st.showHistory
+					a.bumpAIChat()
+				})
+				iconButtonPlain(iconPlus, locales.AiNewConversation(), s.Palette.TextMuted).OnClick(func() {
+					a.resetAIChat()
+				})
+				iconButtonPlain(iconClose, locales.AiClosePanel(), s.Palette.TextMuted).OnClick(func() {
+					st.open = false
+					a.bumpAILayout()
 				})
 			})
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if st.preparing {
-			ui.Text(locales.AiPreparingContext()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-		}
-		if !st.lint.Empty() {
-			showAILintButton(a, st.lint)
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if st.err != "" {
-			ui.Text(st.err).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(st.err)
-		}
+			if st.showHistory {
+				a.aiHistoryList()
+			}
+			if a.ai.Warn != "" {
+				ui.Text(a.ai.Warn).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.ai.Warn)
+			}
+			if st.scroll.Y() >= st.scroll.MaxY() {
+				st.scroll.ScrollTo(0, math.MaxFloat32)
+			}
+			ui.ScrollView().TrackScroll(st.scroll).Style(s.Grow(1)).Children(func() {
+				// 右侧留出滚动条宽度（6px 拇指 + 6px 轨道内边距），避免遮住回答文字。
+				ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Padding(0, 12, 0, 0)).Children(func() {
+					if len(st.messages) == 0 {
+						ui.Text(locales.AiEmptyHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
+							TextMuted))
+					}
+					for i := range st.messages {
+						a.aiMessage(&st.messages[i])
+					}
+					if st.streaming {
+						ui.Text(locales.AiGenerating()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					}
+				})
+			})
+			if st.lastCtx != "" || len(a.ai.Debug.entries) > 0 {
+				ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+					if st.lastCtx != "" {
+						ui.Text(st.lastCtx).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+					}
+					ui.Spacer()
+					ui.Button(locales.AiViewContext()).Style(s.FontSize(10.5)).OnClick(func() {
+						a.openAIDebug()
+					})
+				})
+			}
+			if st.preparing {
+				ui.Text(locales.AiPreparingContext()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			}
+			if !st.lint.Empty() {
+				showAILintButton(a, st.lint)
+			}
+			if st.err != "" {
+				ui.Text(st.err).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(st.err)
+			}
+		})
 		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.input in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Bind is gone: keep the element with .Ref(&el)
 		ui.TextArea(ptrSignal(&st.input)).
 			Lines(1, 6).
 			Placeholder(locales.AiInputPlaceholder()).
@@ -107,34 +101,35 @@ func (a *root) aiPanel() {
 			}).Label(locales.AiAskLabel()).
 			Ref(&st.inputRef)
 
-		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if st.streaming {
-				ui.Button(locales.AiStop()).OnClick(func() {
-					a.stopAI()
+		ui.Dynamic(func() {
+			a.aiChatVersion.Get()
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				if st.streaming {
+					ui.Button(locales.AiStop()).OnClick(func() {
+						a.stopAI()
+						a.bumpAIChat()
+					})
+				} else {
+					ui.PrimaryButton(locales.AiSend()).Disabled(st.input == "" || st.preparing).OnClick(func() {
+						a.sendAI()
+					})
+				}
+				ui.Button(locales.AiPreviewContext()).Style(s.FontSize(11)).Disabled(st.preparing).OnClick(func() {
+					a.openAIPreview()
 				})
-			} else if legacyClicked(ui.PrimaryButton(locales.AiSend()).Disabled(st.input == "" || st.preparing)) {
-				a.sendAI()
-			}
-			ui.Button(locales.AiPreviewContext()).Style(s.FontSize(11)).Disabled(st.preparing).OnClick(func() {
-				a.openAIPreview()
+				ui.Spacer()
+				if st.estimate > 0 {
+					ui.Text(locales.AiTokenEstimate(st.estimate)).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+				}
+				if st.usage.TotalTokens > 0 {
+					ui.Text(locales.AiTokenUsage(st.usage.PromptTokens, st.usage.CompletionTokens, st.usage.TotalTokens)).
+						Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+				}
+				if st.totalUsage.TotalTokens > 0 {
+					ui.Text(locales.AiTokenTotal(st.totalUsage.TotalTokens)).
+						Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+				}
 			})
-			ui.Spacer()
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if st.estimate > 0 {
-				ui.Text(locales.AiTokenEstimate(st.estimate)).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
-			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if st.usage.TotalTokens > 0 {
-				ui.Text(locales.AiTokenUsage(st.usage.PromptTokens, st.usage.CompletionTokens, st.usage.TotalTokens)).
-					Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
-			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if st.totalUsage.TotalTokens > 0 {
-				ui.Text(locales.AiTokenTotal(st.totalUsage.TotalTokens)).
-					Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
-			}
 		})
 	})
 }

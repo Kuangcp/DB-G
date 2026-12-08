@@ -95,6 +95,7 @@ func TestAIRewriteReplacesSelection(t *testing.T) {
 	a.ai.Chat.open = true
 	a.ai.Chat.showHistory = true
 	a.loadAIChat()
+	a.bumpAILayout()
 	tt.Frame()
 	if !tt.HasText("改写：只查 id") {
 		t.Fatalf("AI history missing rewrite: %q", tt.Texts())

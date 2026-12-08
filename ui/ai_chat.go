@@ -277,9 +277,11 @@ func (a *root) sendAIChat(q string, snap ai.ContextSnapshot) {
 	a.ai.Chat.lint = aiSQLReport{}
 	if err := a.startAIRequest("chat", locales.AiKindChat(), rep, aiContextNote(rep, ""), q, msgs); err != nil {
 		a.ai.Chat.err = err.Error()
+		a.bumpAIChat()
 		return
 	}
 	a.ai.Chat.input = ""
+	a.bumpAIChat()
 }
 
 // startAIRequest 追加一轮消息并发起流式请求；kind 只用于「最近 AI 请求」查看器。
@@ -318,6 +320,7 @@ func (a *root) startAIRequest(task, kind string, rep ai.PromptReport, note, disp
 	a.ai.Chat.cancel = cancel
 	a.ai.Chat.streaming = true
 	a.ai.Chat.started = time.Now()
+	a.bumpAIChat()
 	a.ai.Chat.scroll.ScrollTo(0, math.MaxFloat32)
 	req := ai.Request{
 		Model:           model,
@@ -438,6 +441,7 @@ func (a *root) applyAIEvent(seq uint64, ev ai.Event) {
 		a.ai.Chat.cancel = nil
 		a.saveAIChat()
 	}
+	a.bumpAIChat()
 }
 
 // updateAITokenScale 用 provider 实际 prompt tokens 校准估算倍率。
@@ -492,6 +496,7 @@ func (a *root) stopAI() {
 		a.ai.Chat.cancel = nil
 	}
 	a.ai.Chat.streaming = false
+	a.bumpAIChat()
 	if n := len(a.ai.Chat.messages); n > 0 {
 		msg := &a.ai.Chat.messages[n-1]
 		if msg.role == "assistant" && !msg.done {
@@ -509,12 +514,14 @@ func (a *root) cancelAIPrepare() {
 	}
 	a.ai.Chat.prepareSeq++
 	a.ai.Chat.preparing = false
+	a.bumpAIChat()
 }
 
 // resetAIChat 新建一段会话。
 func (a *root) resetAIChat() {
 	a.ai.Chat.showHistory = false
 	a.newAIConversation()
+	a.bumpAIChat()
 }
 
 // insertAISQL 把消息里第一个 SQL 代码块插入编辑器。
@@ -620,6 +627,7 @@ func (a *root) selectAIConversation(id string, saveCurrent bool) {
 	a.ai.Chat.usageCounted = false
 	a.ai.Chat.scroll.ScrollTo(0, math.MaxFloat32)
 	a.saveAIChat()
+	a.bumpAIChat()
 }
 
 // newAIConversation 新建会话并切换过去。
@@ -639,6 +647,7 @@ func (a *root) newAIConversation() {
 	a.ai.Chat.usageCounted = false
 	a.ai.Chat.scroll.ScrollTo(0, 0)
 	a.saveAIChat()
+	a.bumpAIChat()
 }
 
 // syncAIChat 把当前消息写回内存 store，并更新标题/时间。
