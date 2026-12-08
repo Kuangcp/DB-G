@@ -823,7 +823,12 @@ func (a *root) syncActiveBuffer() {
 		m.TouchVersion(a.tabs.ActiveConsole, ver)
 		a.refreshStmtMarks()
 	}
-	if s, e := a.code.CaretRunes(); [2]int{s, e} != a.tabs.LastCaret {
+	var caret [2]int
+	ui.Untrack(func() bool {
+		caret[0], caret[1] = a.code.CaretRunes()
+		return true
+	})
+	if s, e := caret[0], caret[1]; [2]int{s, e} != a.tabs.LastCaret {
 		a.tabs.LastCaret = [2]int{s, e}
 		m.SetCaret(a.tabs.ActiveConsole, s, e)
 	}

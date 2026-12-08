@@ -50,6 +50,7 @@ type monitorTab struct {
 	err      string
 	seq      uint64
 	nextAt   time.Time
+	wakeAt   time.Time // 已排定的唤醒；避免每次重建都新增一个定时器
 	interval time.Duration
 	failures int
 
@@ -366,6 +367,7 @@ func (a *root) monitorPane() {
 			t.nextAt = time.Now().Add(monitorBackoff(t.failures, t.interval))
 		}
 		app.LogWarn("monitor", "session open watchdog", "conn", t.name, "kind", t.profile.Kind)
+		a.deferUI(func() { a.bumpTabs() })
 	}
 	if t.loading && !t.loadAt.IsZero() && now.Sub(t.loadAt) > monitorSnapshotTimeout {
 		t.loading, t.loadAt = false, time.Time{}
@@ -376,6 +378,7 @@ func (a *root) monitorPane() {
 			t.nextAt = time.Now().Add(monitorBackoff(t.failures, t.interval))
 		}
 		app.LogWarn("monitor", "snapshot watchdog", "conn", t.name, "kind", t.profile.Kind)
+		a.deferUI(func() { a.bumpTabs() })
 	}
 	if t.session == nil && !t.opening && (t.openErr == "" || (!t.nextAt.IsZero() && now.After(t.nextAt))) {
 		a.ensureMonitorSession(t)
@@ -437,19 +440,34 @@ func (a *root) monitorPane() {
 	if t.session != nil && t.interval > 0 && !t.loading && !now.Before(t.nextAt) {
 		a.startMonitorRefresh(t)
 	}
-	if t.interval > 0 {
-		if d := time.Until(t.nextAt); d > 0 {
-			c.After(d, func() { a.bumpTabs() })
-		}
+	// 只保留一个最近的唤醒。面板会随标签页信号反复重建，若每次重建都
+	// 新增定时器，1 秒周期下会堆出成百上千个回调，互相 bump 形成风暴。
+	wake := time.Time{}
+	if t.interval > 0 && !t.nextAt.IsZero() {
+		wake = t.nextAt
 	}
 	if t.opening && !t.openAt.IsZero() {
-		if d := time.Until(t.openAt.Add(monitorOpenTimeout)); d > 0 {
-			c.After(d, func() { a.bumpTabs() })
+		if at := t.openAt.Add(monitorOpenTimeout); wake.IsZero() || at.Before(wake) {
+			wake = at
 		}
 	}
 	if t.loading && !t.loadAt.IsZero() {
-		if d := time.Until(t.loadAt.Add(monitorSnapshotTimeout)); d > 0 {
-			c.After(d, func() { a.bumpTabs() })
+		if at := t.loadAt.Add(monitorSnapshotTimeout); wake.IsZero() || at.Before(wake) {
+			wake = at
+		}
+	}
+	if !wake.IsZero() && (t.wakeAt.IsZero() || t.wakeAt.After(wake)) {
+		t.wakeAt = wake
+		if d := time.Until(wake); d > 0 {
+			c.After(d, func() {
+				t.wakeAt = time.Time{}
+				a.bumpTabs()
+			})
+		} else {
+			a.deferUI(func() {
+				t.wakeAt = time.Time{}
+				a.bumpTabs()
+			})
 		}
 	}
 }
@@ -469,11 +487,16 @@ func (a *root) monitorHeader(t *monitorTab) {
 				menu.Item(monitorIntervalLabel(d)).Checked(t.interval == d).OnClick(func() {
 					t.interval = d
 					t.failures = 0
+					t.wakeAt = time.Time{}
 					if d == 0 {
 						t.nextAt = time.Time{}
 					} else {
 						t.nextAt = time.Now().Add(d)
+						if t.session != nil && !t.loading {
+							a.startMonitorRefresh(t)
+						}
 					}
+					a.bumpTabs()
 				})
 			}
 		})

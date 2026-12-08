@@ -11,9 +11,13 @@ DEV_LDFLAGS := -X db-g/app.buildVersion=$(VERSION)
 RELEASE_FLAGS := -trimpath -buildvcs=false -tags mygo_noinspector
 RELEASE_LDFLAGS := -s -w -X db-g/app.buildVersion=$(VERSION) -X db-g/app.releaseBuild=1 -X github.com/egoist/mygo.production=1
 
-# 交互窗口（本机 cgo 链接有 .sframe 问题，统一关掉 cgo）
+# 交互窗口（本机 cgo 链接有 .sframe 问题，统一关掉 cgo）。
+# 用 systemd 用户 scope 加 cgroup 限额，避免监控/图表出 bug 时吃满内存；
+# 需要临时不限时：make run RUN_LIMIT=
+RUN_LIMIT ?= systemd-run --user --scope --quiet \
+	-p MemoryHigh=1536M -p MemoryMax=2G -p MemorySwapMax=1G
 run:
-	CGO_ENABLED=0 $(GO) run -ldflags "$(DEV_LDFLAGS)" .
+	$(RUN_LIMIT) env CGO_ENABLED=0 $(GO) run -ldflags "$(DEV_LDFLAGS)" .
 
 runTmp:
 	CGO_ENABLED=0 $(GO) run -ldflags "$(DEV_LDFLAGS)" . --config-path "$(D)"

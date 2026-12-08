@@ -413,3 +413,12 @@ func TestEditorSurvivesLayoutRebuild(t *testing.T) {
 		t.Fatalf("typing did not reach the remounted editor: %q", got)
 	}
 }
+
+// 帧构建不能顺手读会话/编辑器信号：它们只在构建时读一次，不会跟随更新。
+func TestEditorFrameHasNoUntrackedReads(t *testing.T) {
+	_, tt := focusEditor(t, "SELECT 1")
+	tt.Frame()
+	if reads := tt.Untracked(); len(reads) > 0 {
+		t.Fatalf("signals read outside bindings: %v", reads)
+	}
+}
