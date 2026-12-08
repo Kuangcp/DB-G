@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
+	"db-g/engine"
 	"db-g/locales"
 )
 
@@ -665,5 +666,60 @@ func TestCloseAllStopsOnExternalConflict(t *testing.T) {
 	a.drainDeferred()
 	if a.tabs.ActiveConsole != extID {
 		t.Fatalf("conflict console not activated: %q", a.tabs.ActiveConsole)
+	}
+}
+
+// 弹窗注册表只随外壳信号重绘：渲染后再打开工作区弹窗也必须出现。
+func TestWorkspaceModalOpensAfterFrame(t *testing.T) {
+	a := newConsoleRoot(t)
+	tt := newRootTester(a, 1200, 800)
+	tt.Frame()
+	a.openModal("ws-new", "", "")
+	tt.Frame()
+	if !tt.HasText(locales.ModalNewWorkspace()) {
+		t.Fatalf("new workspace modal missing: %q", tt.Texts())
+	}
+}
+
+// 切到空工作区时编辑区和结果区都要清空，旧结果不能留在屏幕上。
+func TestSwitchToEmptyWorkspaceClearsEditorAndResult(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "本地")
+	m := a.consoleMgr()
+	rec, err := m.Create(prof.ID, "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate A")
+	}
+	a.runtimeFor(rec.ID).SetOutcome(&engine.QueryResult{
+		IsQuery: true,
+		Columns: []string{"v"},
+		Rows:    [][]any{{"old-result"}},
+	}, "")
+	tt := newRootTester(a, 1200, 800)
+	tt.Frame()
+	if !tt.HasText("old-result") {
+		t.Fatalf("precondition: result missing: %q", tt.Texts())
+	}
+	blank, err := m.CreateWorkspace("blank")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.deferSwitchWorkspace(blank.ID)
+	tt.Frame()
+	tt.Frame()
+	if a.tabs.ActiveConsole != "" {
+		t.Fatalf("active console = %q", a.tabs.ActiveConsole)
+	}
+	if got := a.code.Text(); got != "" {
+		t.Fatalf("editor must be empty: %q", got)
+	}
+	if !a.grid.hidden.Peek() {
+		t.Fatal("result grid must be hidden on empty workspace")
+	}
+	if tt.HasText("old-result") {
+		t.Fatalf("old result still visible: %q", tt.Texts())
 	}
 }

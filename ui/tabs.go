@@ -1091,6 +1091,8 @@ func (a *root) afterActiveRemoved() {
 // clearEditorConsole 进入「无激活控制台」空态。
 func (a *root) clearEditorConsole() {
 	defer a.bumpTabs()
+	// 结果区也要重画到空态；否则切到空工作区后旧表格仍留在屏幕上。
+	defer a.bumpResult()
 	a.saveStmtRuns(a.tabs.ActiveConsole)
 	a.tabs.StmtRuns, a.tabs.ActiveStmt = nil, 0
 	a.tabs.ActiveConsole = ""
@@ -1127,6 +1129,8 @@ func (a *root) workspaceMenu(menu *ui.Menu) {
 // openModal 打开标签/工作区相关弹窗。
 func (a *root) openModal(kind, target, text string) {
 	a.modal.Kind, a.modal.Target, a.modal.Text, a.modal.Err = kind, target, text, ""
+	// 弹窗注册表只在外壳重建时绘制；仅改字段不会让弹窗出现。
+	a.bumpTabs()
 }
 
 // tabModal 渲染重命名/删除/工作区弹窗。
