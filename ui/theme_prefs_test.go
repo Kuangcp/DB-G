@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image"
 	"path/filepath"
 	"testing"
 
@@ -208,5 +209,47 @@ func TestAppearanceSchemeSwitch(t *testing.T) {
 	}
 	if !tt.HasText("自定义配色（颜色留空则沿用默认）") {
 		t.Fatalf("palette editor missing: %q", tt.Texts())
+	}
+}
+
+// 切换主题后主窗口必须按新配色重建，而不是等重启。
+func TestThemePrefsRebuildMainView(t *testing.T) {
+	a, tt := focusEditor(t, "SELECT 1")
+	tt.Frame()
+	r, ok := tt.Find("编辑器")
+	if !ok {
+		t.Fatalf("editor missing: %q", tt.Texts())
+	}
+	pt := image.Pt(int(r.X+10), int(r.Y+10))
+	before := tt.Image().At(pt.X, pt.Y)
+	a.setThemePrefs(app.ThemePrefs{Mode: app.ThemeModeDark})
+	tt.Frame()
+	tt.Frame()
+	after := tt.Image().At(pt.X, pt.Y)
+	if before == after {
+		t.Fatalf("theme change did not repaint main view at %v: %v", pt, before)
+	}
+	if a.settings.ThemePrefs.Mode != app.ThemeModeDark {
+		t.Fatalf("theme prefs not applied: %+v", a.settings.ThemePrefs)
+	}
+}
+
+// 在设置窗口切主题后，主窗口必须立即按新配色重画。
+func TestSettingsThemeSwitchRepaintsMain(t *testing.T) {
+	a := newTestRoot()
+	mainTT := newRootTester(a, 1200, 800)
+	mainTT.Frame()
+	before := mainTT.Image().At(600, 400)
+	st := openSettingsSection(t, a, "外观")
+	if err := st.Click("深色"); err != nil {
+		t.Fatal(err)
+	}
+	st.Frame()
+	mainTT.Frame()
+	if a.settings.ThemePrefs.Mode != app.ThemeModeDark {
+		t.Fatalf("theme mode = %q", a.settings.ThemePrefs.Mode)
+	}
+	if after := mainTT.Image().At(600, 400); after == before {
+		t.Fatalf("main view did not repaint after theme switch: %v", after)
 	}
 }

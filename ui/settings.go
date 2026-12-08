@@ -62,11 +62,13 @@ const settingsNavWidth float32 = 120
 func (a *root) settingsView() {
 	a.applyTheme()
 	ui.Dynamic(func() {
+		a.setWindowTheme()
 		a.settingsVersion.Get()
 		a.settingsViewBody()
 	})
 	// 同步密钥/敏感信息弹窗由设置页触发，必须在这里也渲染；主窗口此时可能在后面。
 	ui.Dynamic(func() {
+		a.setWindowTheme()
 		a.settingsVersion.Get()
 		a.syncKeyModal()
 		a.bundlePassModal()

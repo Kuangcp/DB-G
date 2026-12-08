@@ -16,15 +16,32 @@ import (
 // applyTheme 在帧首应用外观设置；跟随系统且无覆盖时不调 SetTheme。
 // 功能界面字体单独于 theme.json，设置后强制 SetTheme（只改字体，不动桌面主题）。
 func (a *root) applyTheme() {
+	a.refreshThemeMarks(a.setWindowTheme())
+}
+
+// setWindowTheme 只把当前窗口锁到设置解析出的主题；Dynamic 重建前调用，
+// 保证用新配色建树（SetTheme 本身不会重建已建好的视图）。
+func (a *root) setWindowTheme() *ui.Theme {
 	c := ui.Current()
-	t := resolveTheme(c.Theme(), a.settings.ThemePrefs, c.Preferences()).Theme
-	if fam := strings.TrimSpace(a.settings.FontPrefs.UI); fam != "" {
-		cp := *t
-		cp.Font = fam
-		t = &cp
+	// 主题/桌面偏好是信号：在 Dynamic 里读会被跟踪，SetTheme 又改主题，
+	// 会互相唤醒。这里只取一次值、不建立依赖；值没变就不 SetTheme。
+	pair := ui.Untrack(func() struct{ cur, next *ui.Theme } {
+		t := resolveTheme(c.Theme(), a.settings.ThemePrefs, c.Preferences()).Theme
+		if fam := strings.TrimSpace(a.settings.FontPrefs.UI); fam != "" {
+			cp := *t
+			cp.Font = fam
+			t = &cp
+		}
+		return struct{ cur, next *ui.Theme }{c.Theme(), t}
+	})
+	if pair.cur == nil || *pair.cur != *pair.next {
+		c.SetTheme(pair.next)
 	}
-	c.SetTheme(t)
-	// 语句状态圆点取主题色；主题变了才重算，避免每帧重写编辑器状态。
+	return pair.next
+}
+
+// refreshThemeMarks 在主题色变化时重算语句状态圆点，避免每帧重写编辑器状态。
+func (a *root) refreshThemeMarks(t *ui.Theme) {
 	if a.stmtOKColor != t.Success || a.stmtErrColor != t.Danger || a.stmtRunColor != t.Accent {
 		a.stmtOKColor, a.stmtErrColor, a.stmtRunColor = t.Success, t.Danger, t.Accent
 		a.refreshStmtMarks()
@@ -41,6 +58,9 @@ func (a *root) setThemePrefs(p app.ThemePrefs) {
 	defer a.bumpSettings()
 	prefs, warn := p.Normalize()
 	a.settings.ThemePrefs = prefs
+	// 主题色在构建视图时取值；已建好的树不会因为 SetTheme 自动重取。
+	// Dynamic 重建前会先 setWindowTheme，保证用新配色建树。
+	a.bumpTheme()
 	if strings.HasPrefix(prefs.Accent, "#") {
 		a.settings.ThemeHex = prefs.Accent
 	} else {
