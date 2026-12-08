@@ -35,13 +35,15 @@ type consoleTabsState struct {
 	PanelWidthSaveAt time.Time // 落盘延迟截止时间（拖动停下再写）
 	ShownTab         string    // 上次已经滚动到可视区的活动标签键（避免每帧抢滚动）
 
-	LastVer       map[string]uint64
-	LastCaret     [2]int
-	LastScroll    int                    // 当前控制台已记下的可视区首行（0 起）
-	StmtRuns      []stmtRun              // 当前控制台的结果 tab
-	NextTabNo     int                    // 结果编号分配器
-	RunsByConsole map[string]consoleRuns // consoleID → 最近一次的结果 tab
-	ActiveStmt    int
-	LastExecSQL   string                // 最近一次执行的语句（取更多/复制 INSERT 用）
-	PageStates    map[string]*pageState // runtimeID → 分页状态
+	LastVer         map[string]uint64
+	LastCaret       [2]int
+	LastCaretBytes  [2]int
+	CaretBytesValid bool
+	LastScroll      int                    // 当前控制台已记下的可视区首行（0 起）
+	StmtRuns        []stmtRun              // 当前控制台的结果 tab
+	NextTabNo       int                    // 结果编号分配器
+	RunsByConsole   map[string]consoleRuns // consoleID → 最近一次的结果 tab
+	ActiveStmt      int
+	LastExecSQL     string                // 最近一次执行的语句（取更多/复制 INSERT 用）
+	PageStates      map[string]*pageState // runtimeID → 分页状态
 }
