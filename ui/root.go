@@ -192,6 +192,8 @@ func newRoot(text string) *root {
 		},
 		external:    externalState{Files: map[string]*extFile{}},
 		exportState: newExportState(),
+		sqlDump:     newSQLDumpState(),
+		sqlImport:   newSQLImportState(),
 	}
 	a.con.SetOnDone(a.execDoneLogger(""))
 	a.con.SetPageSize(a.settings.ResultPrefs.PageSize)

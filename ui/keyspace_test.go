@@ -805,7 +805,10 @@ func TestCreateKeyUI(t *testing.T) {
 		t.Fatalf("create form missing: %v", tt.Texts())
 	}
 
-	tb.newKey, tb.newType, tb.newField, tb.newValue = "h1", "hash", "f", "v"
+	tb.newKey.Set("h1")
+	tb.newType.Set("hash")
+	tb.newField.Set("f")
+	tb.newValue.Set("v")
 	a.keyCreateSubmit(tb, p)
 	if sess.createdKey != "h1" || len(sess.created) != 1 ||
 		sess.created[0].Type != "hash" || sess.created[0].Field != "f" || sess.created[0].Value != "v" {
@@ -819,7 +822,10 @@ func TestCreateKeyUI(t *testing.T) {
 	}
 
 	a.keyCreateBegin(tb)
-	tb.newKey, tb.newType, tb.newField, tb.newScore = "z1", "zset", "m", "1.5"
+	tb.newKey.Set("z1")
+	tb.newType.Set("zset")
+	tb.newField.Set("m")
+	tb.newScore.Set("1.5")
 	a.keyCreateSubmit(tb, p)
 	if len(sess.created) != 2 || sess.created[1].Score != 1.5 {
 		t.Fatalf("zset create = %+v", sess.created)
@@ -833,7 +839,9 @@ func TestCreateKeyUI(t *testing.T) {
 
 	sess.createErr = engine.ErrKeyExists
 	a.keyCreateBegin(tb)
-	tb.newKey, tb.newType, tb.newValue = "dup", "string", "x"
+	tb.newKey.Set("dup")
+	tb.newType.Set("string")
+	tb.newValue.Set("x")
 	a.keyCreateSubmit(tb, p)
 	if tb.newErr != "键已存在" {
 		t.Fatalf("exists err = %q", tb.newErr)

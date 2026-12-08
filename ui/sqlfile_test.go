@@ -84,7 +84,7 @@ func TestSQLDumpHeadlessWritesFile(t *testing.T) {
 	p = a.store.List()[0]
 	a.openSQLDump(p)
 	out := filepath.Join(t.TempDir(), "dump.sql")
-	a.sqlDump.Path = out
+	a.sqlDump.Path.Set(out)
 	a.sqlDump.Selected[""] = true
 	a.startSQLDump(p)
 	if a.sqlDump.Busy {
@@ -115,7 +115,7 @@ func TestSQLImportHeadlessExecutesFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openSQLImport(p)
-	a.sqlImport.Path = sqlPath
+	a.sqlImport.Path.Set(sqlPath)
 	a.startSQLImport(p)
 	if a.sqlImport.Busy {
 		t.Fatal("headless import should finish synchronously")
@@ -158,7 +158,7 @@ func TestSQLDumpEncryptShowsPassphrase(t *testing.T) {
 	}
 	tt.ClickAt(cb.Bounds.X+cb.Bounds.W/2, cb.Bounds.Y+cb.Bounds.H/2)
 	tt.Frame()
-	if !a.sqlDump.Encrypt {
+	if !a.sqlDump.Encrypt.Get() {
 		t.Fatal("AES checkbox did not set Encrypt")
 	}
 	if !tt.HasText(locales.DumpPassphrase()) {
@@ -185,7 +185,7 @@ func TestSQLDumpEncryptShowsPassphrase(t *testing.T) {
 	if pf, ok := tt.AccessByRole(ui.RoleTextField, locales.DumpPassphrase()); !ok || !pf.Password {
 		t.Fatalf("passphrase not hidden again: %+v ok=%v", pf, ok)
 	}
-	a.sqlDump.Path = filepath.Join(t.TempDir(), "dump.sql")
+	a.sqlDump.Path.Set(filepath.Join(t.TempDir(), "dump.sql"))
 	a.sqlDump.Selected[""] = true
 	if err := tt.Click(locales.DumpStart()); err != nil {
 		t.Fatal(err)
@@ -244,7 +244,7 @@ func TestSQLDumpStructureOnly(t *testing.T) {
 		t.Fatalf("mode signal = %v", a.sqlDump.ModeSig)
 	}
 	out := filepath.Join(t.TempDir(), "structure.sql")
-	a.sqlDump.Path = out
+	a.sqlDump.Path.Set(out)
 	a.sqlDump.Selected[""] = true
 	a.startSQLDump(p)
 	if a.sqlDump.Busy || a.sqlDump.StatusErr {
@@ -275,7 +275,7 @@ func TestSQLDumpDefaultPathInHome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := filepath.Dir(a.sqlDump.Path); got != home {
+	if got := filepath.Dir(a.sqlDump.Path.Get()); got != home {
 		t.Fatalf("dump dir = %q, want %q", got, home)
 	}
 }

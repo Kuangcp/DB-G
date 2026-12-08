@@ -25,20 +25,20 @@ type dbTab struct {
 	connID string
 	db     string
 
-	keys      map[string]*keyTab // key → 子视图状态
-	order     []string           // 子标签的打开顺序
-	activeKey string             // 右侧当前键（"" = 空态）
-	treeWidth float32            // 左侧键树的宽度（Split）
-	tabScroll *ui.ScrollState    // 键子标签条的横向滚动
-	shownKey  string             // 上次已滚进可视区的活动键（避免每帧抢滚动）
+	keys      map[string]*keyTab  // key → 子视图状态
+	order     []string            // 子标签的打开顺序
+	activeKey string              // 右侧当前键（"" = 空态）
+	treeWidth *ui.Signal[float32] // 左侧键树的宽度（Split）
+	tabScroll *ui.ScrollState     // 键子标签条的横向滚动
+	shownKey  string              // 上次已滚进可视区的活动键（避免每帧抢滚动）
 
 	// 新建键表单（内联在 DB 头部下方）。
 	newOpen   bool
-	newKey    string
-	newType   string
-	newField  string
-	newValue  string
-	newScore  string
+	newKey    *ui.Signal[string]
+	newType   *ui.Signal[string]
+	newField  *ui.Signal[string]
+	newValue  *ui.Signal[string]
+	newScore  *ui.Signal[string]
 	newErr    string
 	newSaving bool
 
@@ -174,7 +174,12 @@ func (a *root) openDBTab(p app.ConnProfile, db string) {
 			tabScroll: ui.NewScrollState(), replScroll: ui.NewScrollState(),
 			id: id, connID: p.ID, db: db,
 			keys:      map[string]*keyTab{},
-			treeWidth: dbTreeWidthDefault,
+			treeWidth: ui.NewSignal(dbTreeWidthDefault),
+			newKey:    ui.NewSignal(""),
+			newType:   ui.NewSignal("string"),
+			newField:  ui.NewSignal(""),
+			newValue:  ui.NewSignal(""),
+			newScore:  ui.NewSignal("0"),
 		}
 		if a.replHistory != nil {
 			t.replHistory = a.replHistory.Load(p.ID, db)
@@ -259,10 +264,6 @@ func (a *root) dbTabPane(t *dbTab) {
 	if t.keys == nil {
 		t.keys = map[string]*keyTab{}
 	}
-	if t.treeWidth <= 0 {
-		t.treeWidth = dbTreeWidthDefault
-	}
-	t.treeWidth = max(dbTreeWidthMin, min(dbTreeWidthMax, t.treeWidth))
 
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -285,7 +286,7 @@ func (a *root) dbTabPane(t *dbTab) {
 		if len(t.order) > 0 {
 			a.keyViewTabs(t)
 		}
-		split := ui.Split(ptrSignal(&t.treeWidth), func() {
+		split := ui.Split(t.treeWidth, func() {
 			ui.Column().Style(s.Height(s.Fill)).Children(func() {
 				a.keyspaceHeader(p, t.db, 0)
 				ui.ScrollView().Style(s.Grow(1)).Children(func() {
@@ -334,30 +335,33 @@ var redisKeyCreateTypes = []string{"string", "hash", "list", "set", "zset", "str
 
 func (a *root) keyCreateBegin(t *dbTab) {
 	t.newOpen = true
-	t.newKey, t.newField, t.newValue, t.newErr = "", "", "", ""
-	t.newScore = "0"
-	t.newType = "string"
+	t.newKey.Set("")
+	t.newField.Set("")
+	t.newValue.Set("")
+	t.newErr = ""
+	t.newScore.Set("0")
+	t.newType.Set("string")
 }
 
 func (a *root) keyCreateSubmit(t *dbTab, p app.ConnProfile) {
 	if t.newSaving {
 		return
 	}
-	name := strings.TrimSpace(t.newKey)
+	name := strings.TrimSpace(t.newKey.Peek())
 	if name == "" {
 		t.newErr = locales.KeyCreateNameEmpty()
 		return
 	}
-	create := engine.KeyCreate{Type: t.newType, Field: t.newField, Value: t.newValue}
-	switch t.newType {
+	create := engine.KeyCreate{Type: t.newType.Peek(), Field: t.newField.Peek(), Value: t.newValue.Peek()}
+	switch t.newType.Peek() {
 	case "hash", "stream", "zset":
 		if strings.TrimSpace(create.Field) == "" {
 			t.newErr = locales.KeyCreateFieldRequired()
 			return
 		}
 	}
-	if t.newType == "zset" {
-		score, err := strconv.ParseFloat(strings.TrimSpace(t.newScore), 64)
+	if t.newType.Peek() == "zset" {
+		score, err := strconv.ParseFloat(strings.TrimSpace(t.newScore.Peek()), 64)
 		if err != nil {
 			t.newErr = locales.KeyCreateScoreInvalid()
 			return
@@ -391,7 +395,11 @@ func (a *root) keyCreateSubmit(t *dbTab, p app.ConnProfile) {
 			return
 		}
 		t.newOpen = false
-		t.newKey, t.newField, t.newValue, t.newScore, t.newErr = "", "", "", "0", ""
+		t.newKey.Set("")
+		t.newField.Set("")
+		t.newValue.Set("")
+		t.newScore.Set("0")
+		t.newErr = ""
 		a.reloadKeyspace(p, t.db)
 		a.openKeyTab(p, t.db, name)
 	})
@@ -405,11 +413,11 @@ func (a *root) keyCreatePane(t *dbTab, p app.ConnProfile) {
 	th := themeOf(c)
 	ui.Column().Style(s.Gap(4)).Children(func() {
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-			ui.TextInput(ptrSignal(&t.newKey)).Placeholder(locales.KeyCreateName()).Style(s.Width(200))
-			sel := ui.SelectBase(ptrSignal(&t.newType))
+			ui.TextInput(t.newKey).Placeholder(locales.KeyCreateName()).Style(s.Width(200))
+			sel := ui.SelectBase(t.newType)
 			sel.Trigger.Style(s.Gap(4)).Style(s.Padding(4, 8)).Style(s.Radius(th.Radius)).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border)).
 				Tooltip(locales.KeyCreateType()).Children(func() {
-				ui.Text(keyTypeLabel(t.newType)).Style(s.FontSize(12), s.SingleLine(true))
+				ui.Text(keyTypeLabel(t.newType.Peek())).Style(s.FontSize(12), s.SingleLine(true))
 				ui.Icon(iconChevronDown).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			})
 			sel.Popup(func(panel ui.Element) {
@@ -422,17 +430,17 @@ func (a *root) keyCreatePane(t *dbTab, p app.ConnProfile) {
 					})
 				}
 			})
-			switch t.newType {
+			switch t.newType.Peek() {
 			case "string", "list":
-				ui.TextInput(ptrSignal(&t.newValue)).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				ui.TextInput(t.newValue).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "set":
-				ui.TextInput(ptrSignal(&t.newValue)).Placeholder(locales.KeyCreateMember()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				ui.TextInput(t.newValue).Placeholder(locales.KeyCreateMember()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "hash", "stream":
-				ui.TextInput(ptrSignal(&t.newField)).Placeholder(locales.KeyCreateField()).Style(s.Width(140))
-				ui.TextInput(ptrSignal(&t.newValue)).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				ui.TextInput(t.newField).Placeholder(locales.KeyCreateField()).Style(s.Width(140))
+				ui.TextInput(t.newValue).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "zset":
-				ui.TextInput(ptrSignal(&t.newScore)).Placeholder(locales.KeyCreateScore()).Style(s.Width(80))
-				ui.TextInput(ptrSignal(&t.newField)).Placeholder(locales.KeyCreateMember()).Style(s.Width(140))
+				ui.TextInput(t.newScore).Placeholder(locales.KeyCreateScore()).Style(s.Width(80))
+				ui.TextInput(t.newField).Placeholder(locales.KeyCreateMember()).Style(s.Width(140))
 			}
 			if t.newSaving {
 				ui.Spinner()
