@@ -975,7 +975,7 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout).
 		OnActivate(func(row gridRow) {
 			pos, action := row.Pos, a.mouseActionFor(a.resultClickMods)
-			ui.Current().Post(func() { a.activateResultCell(r, pos, action) })
+			ui.Current().After(0, func() { a.activateResultCell(r, pos, action) })
 		})
 	if a.grid.state.HeaderMenu != nil {
 		header := a.grid.state.HeaderMenu
@@ -1073,7 +1073,7 @@ func (a *root) buildResultTable() {
 		SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout).
 		OnActivate(func(row gridRow) {
 			pos, action := row.Pos, a.mouseActionFor(a.resultClickMods)
-			ui.Current().Post(func() { a.activateResultCell(d.result, pos, action) })
+			ui.Current().After(0, func() { a.activateResultCell(d.result, pos, action) })
 		})
 	tbl.HeaderMenu(func(m *ui.Menu, col int) {
 		if header := a.grid.state.HeaderMenu; header != nil {
