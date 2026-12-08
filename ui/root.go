@@ -680,6 +680,7 @@ func (a *root) activateConsole(id string) bool {
 	m.SetTextSource(rec.ID, func() string { return a.code.Text() })
 	a.tabs.LastVer[rec.ID] = a.code.Version()
 	a.tabs.LastCaret = [2]int{start, end}
+	a.tabs.CaretBytesValid = false
 	// 还原上次的视口：记住的是可视区首行，而不是光标行——否则几百行的控制台
 	// 重启后会把光标那行顶到编辑器最上面，看起来像没记住位置。
 	line := m.Scroll(rec.ID)
@@ -823,14 +824,25 @@ func (a *root) syncActiveBuffer() {
 		m.TouchVersion(a.tabs.ActiveConsole, ver)
 		a.refreshStmtMarks()
 	}
-	var caret [2]int
+	// 逐帧只比较字节选区（廉价）；只有它变了才把整段正文拷出来换算 rune。
+	// 否则每次指针事件触发一帧都要 O(n) 扫全文，大控制台下右键菜单会明显延迟。
+	var sel [2]int
 	ui.Untrack(func() bool {
-		caret[0], caret[1] = a.code.CaretRunes()
+		sel[0], sel[1], _ = a.code.Selection()
 		return true
 	})
-	if s, e := caret[0], caret[1]; [2]int{s, e} != a.tabs.LastCaret {
-		a.tabs.LastCaret = [2]int{s, e}
-		m.SetCaret(a.tabs.ActiveConsole, s, e)
+	if !a.tabs.CaretBytesValid || sel != a.tabs.LastCaretBytes {
+		a.tabs.LastCaretBytes = sel
+		a.tabs.CaretBytesValid = true
+		var caret [2]int
+		ui.Untrack(func() bool {
+			caret[0], caret[1] = a.code.CaretRunes()
+			return true
+		})
+		if caret != a.tabs.LastCaret {
+			a.tabs.LastCaret = caret
+			m.SetCaret(a.tabs.ActiveConsole, caret[0], caret[1])
+		}
 	}
 	// 视口首行同样防抖落库：滚动时逐帧算，SetScroll 内部去重。
 	if line := firstVisibleLine(a.code.state); line != a.tabs.LastScroll {
