@@ -301,8 +301,8 @@ func TestObjectTableExpandsDetails(t *testing.T) {
 		t.Fatalf("index DDL menu: %v (%v)", err, tt.Menu())
 	}
 	tt.Frame()
-	if !a.modal.DDLOpen || !strings.Contains(a.modal.DDLText, "CREATE INDEX idx_users_name") {
-		t.Fatalf("index DDL not opened: open=%v text=%q", a.modal.DDLOpen, a.modal.DDLText)
+	if !a.modal.DDLOpen.Get() || !strings.Contains(a.modal.DDLText, "CREATE INDEX idx_users_name") {
+		t.Fatalf("index DDL not opened: open=%v text=%q", a.modal.DDLOpen.Get(), a.modal.DDLText)
 	}
 }
 

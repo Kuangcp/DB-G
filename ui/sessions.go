@@ -288,6 +288,7 @@ func (a *root) connectAsync(p app.ConnProfile, done func(error)) {
 	}
 	a.session.Opening[p.ID] = true
 	a.clearServerInfo(p.ID)
+	a.bumpConnState() // 侧栏圆点/「连接中…」立即跟随
 	app.LogInfo("conn", "open", "kind", p.Kind, "name", p.Name, "dsn", app.RedactDSN(p.Path))
 	cur := a.tree.ConnSchema[p.ID]
 	var (
@@ -338,6 +339,7 @@ func (a *root) finishConnect(p app.ConnProfile, sess engine.Session, probe connP
 	for _, w := range waiters {
 		w(err)
 	}
+	a.bumpConnState() // 连接完成/失败后刷新侧栏状态
 }
 
 // connOpeningNow 报告该数据源是否正在后台建连（侧栏画「连接中」）。

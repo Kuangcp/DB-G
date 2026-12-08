@@ -64,10 +64,11 @@ func TestSessionStateIsGrouped(t *testing.T) {
 func TestModalStateIsGrouped(t *testing.T) {
 	a := newRoot("")
 	a.modal.Kind = "rename"
-	a.modal.DDLOpen = true
+	a.setDDLOpen(true)
 	a.modal.GuardOpen = true
 	a.modal.PaletteJumpSel = [2]int{1, 3}
 	if a.modal.Kind != "rename" || !a.modal.DDLOpen || !a.modal.GuardOpen || a.modal.PaletteJumpSel != [2]int{1, 3} {
+	if a.modal.Kind != "rename" || !a.modal.DDLOpen.Get() || !a.modal.GuardOpen || a.modal.PaletteJumpSel != [2]int{1, 3} {
 		t.Fatal("modal state fields not grouped")
 	}
 }

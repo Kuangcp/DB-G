@@ -44,7 +44,7 @@ func TestEditorCtrlClickTableOpensDDL(t *testing.T) {
 	off := strings.Index(sql, "users") + 2 // 点在词中间也算整词
 	a.code.state.OnDefinition(off)
 	tt.Frame()
-	if !a.modal.DDLOpen {
+	if !a.modal.DDLOpen.Get() {
 		t.Fatal("Ctrl+点击表名应打开 DDL 弹窗")
 	}
 	if !strings.Contains(a.modal.DDLTitle, "users") {
@@ -83,13 +83,13 @@ func TestEditorCtrlClickNonTableDoesNothing(t *testing.T) {
 
 	a.code.state.OnDefinition(1) // "select" 中间
 	tt.Frame()
-	if a.modal.DDLOpen {
+	if a.modal.DDLOpen.Get() {
 		t.Fatalf("点关键字不该弹 DDL: %q", a.modal.DDLTitle)
 	}
 	a.code.state.OnDefinition(strings.Index(sql, "users"))
 	tt.Frame()
-	if !a.modal.DDLOpen || !strings.Contains(a.modal.DDLTitle, "users") {
-		t.Fatalf("点表名应弹 DDL: open=%v title=%q", a.modal.DDLOpen, a.modal.DDLTitle)
+	if !a.modal.DDLOpen.Get() || !strings.Contains(a.modal.DDLTitle, "users") {
+		t.Fatalf("点表名应弹 DDL: open=%v title=%q", a.modal.DDLOpen.Get(), a.modal.DDLTitle)
 	}
 }
 

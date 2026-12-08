@@ -30,6 +30,7 @@ type root struct {
 	editorVersion   *ui.Signal[int]    // 编辑器标记/语法变化时 bump
 	aiLayoutVersion *ui.Signal[int]    // AI 面板开关/分屏变化时 bump
 	aiChatVersion   *ui.Signal[int]    // AI 会话内容（消息/流式/历史）变化时 bump
+	connVersion     *ui.Signal[int]    // 数据源连接/展开状态变化时 bump（只重建侧栏）
 
 	code                  *codeEditor
 	stmtOKColor           style.Color // 执行成功圆点（主题 Success）
@@ -120,6 +121,7 @@ func newRoot(text string) *root {
 			GroupStale:       map[string]bool{},
 		},
 		modal: modalState{
+			DDLOpen:      ui.NewSignal(false),
 			HistoryOpen:  ui.NewSignal(false),
 			PaletteOpen:  ui.NewSignal(false),
 			PaletteQuery: ui.NewSignal(""),
@@ -158,6 +160,7 @@ func newRoot(text string) *root {
 		editorVersion:   ui.NewSignal(0),
 		aiLayoutVersion: ui.NewSignal(0),
 		aiChatVersion:   ui.NewSignal(0),
+		connVersion:     ui.NewSignal(0),
 		tabs: consoleTabsState{
 			TabScroll:  ui.NewScrollState(),
 			Consoles:   map[string]*app.Console{},
@@ -202,7 +205,6 @@ func newRoot(text string) *root {
 		a.sqlImportCloseModal,
 		a.historyPanel,
 		a.palette,
-		a.ddlPanel,
 		a.statsPanel,
 		a.aiLintModal,
 		a.editCellModal,
@@ -406,6 +408,14 @@ func (a *root) bumpEditor() {
 	}
 	if a.code != nil && a.code.dotsVersion != nil {
 		a.code.dotsVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// bumpConnState rebuilds the sidebar after a connection or tree state change,
+// leaving the editor pane (and its focus) untouched.
+func (a *root) bumpConnState() {
+	if a.connVersion != nil {
+		a.connVersion.Update(func(n int) int { return n + 1 })
 	}
 }
 
@@ -932,6 +942,9 @@ func (a *root) drawOverlays() {
 		a.modals.draw()
 		a.replModal()
 	})
+	// DDL 弹窗常驻：内容里的只读编辑器跨重建复用同一个 State，
+	// 放进上面的 Dynamic 会在重画时反复卸载/重挂，丢掉编辑器上下文。
+	a.ddlPanel()
 }
 
 // drawShell 画窗口外壳：侧栏与主区域；隐藏侧栏时主区域独占。
@@ -945,7 +958,12 @@ func (a *root) drawShell() {
 			}
 			// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep a.sidebarWidth in a *ui.Signal and pass it
 			ui.Split(ptrSignal(&a.sidebarWidth), func() {
-				a.sidebar()
+				ui.Dynamic(func() {
+					if a.connVersion != nil {
+						a.connVersion.Get()
+					}
+					a.sidebar()
+				})
 			}, func() {
 				a.mainPane()
 			}).Style(style.Width(style.Fill), style.Height(style.Fill))

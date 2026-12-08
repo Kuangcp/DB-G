@@ -27,7 +27,7 @@ type modalState struct {
 	ReloadConsoleID   string
 	ReloadPausedID    string
 
-	DDLOpen  bool
+	DDLOpen  *ui.Signal[bool]
 	DDLTitle string
 	DDLText  string
 	DDLState *myeditor.State // 只读高亮编辑器（惰性创建）

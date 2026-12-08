@@ -9,11 +9,11 @@
 ## 总体状态
 
 P0/P1 已完成；P2 的 **S4 结果/编辑、S5 表视图、S6 Redis、S7 监控已完成**。
-**S1/S2/S3、S8 AI、S9 自举安装的测试均已恢复；仅余对象树/DDL 边缘与测试隔离问题待 P3 处理。**
+**S1/S2/S3、S8 AI、S9 与对象树/DDL 边缘的测试均已恢复；稳定功能失败清零。仅余测试隔离导致的偶发与性能门槛。**
 
 - `CGO_ENABLED=0 go build ./...`：通过
 - `go tool mygo vet .`：通过（无输出）
-- `go test ./ui`：**11 个失败** = 3 个稳定功能失败（对象树/DDL 边缘）+ 6 个测试隔离导致的顺序相关偶发 + 2 个 `*Perf`，见「偶发」
+- `go test ./ui`：**8 个失败** = 6 个测试隔离导致的顺序相关偶发 + 2 个 `*Perf`；无稳定功能失败
 - 全量运行无 panic（本次修复了 AI 历史滚动状态未初始化导致的 nil panic）
 
 最近已恢复的重点区域：
@@ -54,15 +54,14 @@ Toast 改为在 UI 上下文里立即 `AddToast`（窗口构建前仍排队）�
 - `TestSidebarDragSortFolders`
 - `TestTopBarSchemaPickerSwitchesSchema`
 
-### 对象树 / DDL / 单元格边缘
+### 对象树 / DDL / 单元格边缘（已完成 2026-12-08）
 
-Ctrl 单击相关两项已随 Toast 遮挡修复恢复。剩余：
-
-- `TestDDLPanelFormatsAndSupportsPartialCopy`
-- `TestExpandConnDoesNotBlockWhileConnecting`
-- `TestListDeleteInsertUI`
-
-要点：DDL 编辑器部分选中复制仍为空；连接中状态行未随连接完成清理。
+- DDL 弹窗改为常驻 `ui.Dialog` + `DDLOpen` 信号，移出 overlay 的 `Dynamic`：只读编辑器
+  不再被反复卸载/重挂（此前 `ed.c` 被 cleanup 置空，复制写不进剪贴板、焦点切换还会 panic）。
+  只读视图的 Ctrl+C 由 `State.OnInput` 用当前上下文写选区（无选区写全文）。
+- 侧栏新增 `connVersion`，建连开始/完成、数据源展开只重建侧栏，不再 `bumpLayout`
+  （后者会重挂编辑器、丢焦点）。
+- Redis 列表删除确认按钮打开/取消时 `bumpTabs`，确认条能即时出现/消失。
 
 ### S8 AI（已完成 2026-12-08）
 
@@ -105,8 +104,7 @@ AI 面板改为信号驱动：`aiLayoutVersion` 驱动主区分屏重建，`aiCh
 
 ## 建议顺序
 
-1. **对象树/DDL 边缘**：DDL 复制、连接状态（3 个）
-2. **P3**：测试隔离/全量偶发、`make ci`/`make test`、性能、手动验收、删除兼容桩、更新文档
+1. **P3**：测试隔离/全量偶发、`make ci`/`make test`、性能、手动验收、删除兼容桩、更新文档
 
 ## 估算
 

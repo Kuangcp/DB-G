@@ -179,6 +179,7 @@ func (a *root) expandConnAndTree(p app.ConnProfile) {
 	}
 	a.loadMetaCache(p)
 	a.expandConn(p)
+	a.bumpConnState()
 }
 
 // expandConn 保证数据源连着：已经连着只 touch，不重连；没连就后台连，不阻塞这一帧。
@@ -202,6 +203,7 @@ func (a *root) toggleExpandConn(p app.ConnProfile) {
 		a.loadMetaCache(p)
 		a.expandConn(p)
 	}
+	a.bumpConnState()
 }
 
 // loadAllObjectKinds 是驱动不支持计数/分页时的兜底：一次拉全量。
@@ -1469,13 +1471,28 @@ func (a *root) ddlViewState() *myeditor.State {
 			NoActiveLine: true,
 			NoFolding:    true,
 		}
+		st := a.modal.DDLState
+		// 只读 DDL 视图的复制由应用兜底：myeditor 的复制写各自的窗口剪贴板，
+		// 在弹窗层次里不可靠；这里用当前上下文写选区（无选区时整段）。
+		st.OnInput = func(ev myeditor.InputEvent) bool {
+			if ev.Kind != myeditor.InputKeyDown || ev.Key != ui.KeyC || ev.Mods != ui.Ctrl {
+				return false
+			}
+			text := st.SelectedText()
+			if text == "" {
+				text = st.Buffer.String()
+			}
+			ui.Current().WriteClipboard(text)
+			return true
+		}
 	}
 	return a.modal.DDLState
 }
 
 // setDDL 把格式化后的 DDL 装进只读高亮视图并打开弹窗。
 func (a *root) setDDL(kind, title, ddl string) {
-	a.modal.DDLTitle, a.modal.DDLText, a.modal.DDLOpen = title, ddl, true
+	a.modal.DDLTitle, a.modal.DDLText = title, ddl
+	a.setDDLOpen(true)
 	text := app.FormatSQL(kind, ddl)
 	st := a.ddlViewState()
 	st.Buffer.Reset(text)
@@ -1485,7 +1502,8 @@ func (a *root) setDDL(kind, title, ddl string) {
 
 // setDDLNote 在弹窗里显示一行提示（不支持 / 读取失败），不做格式化。
 func (a *root) setDDLNote(title, msg string) {
-	a.modal.DDLTitle, a.modal.DDLText, a.modal.DDLOpen = title, msg, true
+	a.modal.DDLTitle, a.modal.DDLText = title, msg
+	a.setDDLOpen(true)
 	st := a.ddlViewState()
 	st.Buffer.Reset(msg)
 	st.SetScrollY(0)
@@ -1493,13 +1511,13 @@ func (a *root) setDDLNote(title, msg string) {
 
 // ddlPanel 渲染 DDL 弹窗：只读 SQL 编辑器支持高亮与部分选中复制。
 func (a *root) ddlPanel() {
-	c := ui.Current()
-	if !a.modal.DDLOpen {
+	open := a.modal.DDLOpen
+	if open == nil {
 		return
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.DDLOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.modal.DDLOpen, func() {
+	c := ui.Current()
+	ui.Dialog(open, func(panel ui.Element) {
+		panel.Style(s.Width(ddlPanelWidth), s.Height(ddlPanelHeight))
 		ui.Text(locales.TreeDDLTitle(a.modal.DDLTitle)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 		myeditor.View(a.ddlViewState()).Style(s.Width(s.Fill), s.Height(ddlPanelHeight-110)).AutoFocus()
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
@@ -1507,12 +1525,18 @@ func (a *root) ddlPanel() {
 				OnClick(func() {
 					c.WriteClipboard(a.modal.DDLState.Buffer.String())
 				})
-			// TODO(mygo 1.0): this handler changes a.modal.DDLOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.PrimaryButton(locales.CommonClose()).OnClick(func() {
-				a.modal.DDLOpen = false
+				open.Set(false)
 			})
 		})
-	}).Style(s.Width(ddlPanelWidth), s.Height(ddlPanelHeight))
+	})
+}
+
+// setDDLOpen 开关 DDL 弹窗；信号未初始化时（构造在 newRoot 之前）兜底为无操作。
+func (a *root) setDDLOpen(open bool) {
+	if a.modal.DDLOpen != nil {
+		a.modal.DDLOpen.Set(open)
+	}
 }
 
 // qualifiedName 按对象所在的 schema 生成引用名（跨 schema 预览/DDL 用）。

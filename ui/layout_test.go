@@ -231,7 +231,7 @@ func TestCtrlQShowsDDL(t *testing.T) {
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyQ)
 	tt.Frame()
-	if !a.modal.DDLOpen {
+	if !a.modal.DDLOpen.Get() {
 		t.Fatal("Ctrl+Q should open the DDL panel")
 	}
 	if !strings.Contains(a.modal.DDLTitle, "users") {
@@ -266,7 +266,7 @@ func TestCtrlQFromEditorCaret(t *testing.T) {
 	}
 	tt.Key(ui.Ctrl, ui.KeyQ)
 	tt.Frame()
-	if !a.modal.DDLOpen {
+	if !a.modal.DDLOpen.Get() {
 		t.Fatal("Ctrl+Q 应打开光标处对象的 DDL 弹窗")
 	}
 	if !strings.Contains(a.modal.DDLTitle, "users") {
@@ -305,7 +305,7 @@ func TestCtrlQFromEditorCaretOnView(t *testing.T) {
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyQ)
 	tt.Frame()
-	if !a.modal.DDLOpen {
+	if !a.modal.DDLOpen.Get() {
 		t.Fatal("Ctrl+Q should open the view DDL panel")
 	}
 	if !strings.Contains(strings.ToUpper(a.modal.DDLText), "CREATE VIEW") {
@@ -358,7 +358,7 @@ func TestCtrlQIgnoresNonTableWord(t *testing.T) {
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyQ)
 	tt.Frame()
-	if a.modal.DDLOpen {
+	if a.modal.DDLOpen.Get() {
 		t.Fatalf("光标在关键字上不该弹 DDL：%q", a.modal.DDLTitle)
 	}
 }

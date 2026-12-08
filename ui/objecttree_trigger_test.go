@@ -58,7 +58,7 @@ func TestObjectTreeListsTriggersAndOpensDDL(t *testing.T) {
 	}
 	tt.ClickAtWith(ui.Ctrl, rect.X+2, rect.Y+rect.H/2)
 	tt.Frame()
-	if !a.modal.DDLOpen || fake.ddlCalls != 1 {
-		t.Fatalf("Ctrl+click must open trigger DDL: open=%v calls=%d", a.modal.DDLOpen, fake.ddlCalls)
+	if !a.modal.DDLOpen.Get() || fake.ddlCalls != 1 {
+		t.Fatalf("Ctrl+click must open trigger DDL: open=%v calls=%d", a.modal.DDLOpen.Get(), fake.ddlCalls)
 	}
 }

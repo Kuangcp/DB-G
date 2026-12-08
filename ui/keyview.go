@@ -650,6 +650,7 @@ func (a *root) keyValueTable(t *keyTab) {
 					t.listDelIndex = cellInt(kv.Rows[row], 0)
 					t.listDelOpen = true
 					t.listInsertOpen = false
+					a.bumpTabs()
 				}
 			})
 			return

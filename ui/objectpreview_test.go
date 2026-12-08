@@ -172,8 +172,8 @@ func TestShowDDLOpensPanel(t *testing.T) {
 	tt.Frame()
 	a.showDDL(prof, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	tt.Frame()
-	if !a.modal.DDLOpen || !strings.Contains(strings.ToUpper(a.modal.DDLText), "CREATE TABLE") {
-		t.Fatalf("ddl: open=%v text=%q", a.modal.DDLOpen, a.modal.DDLText)
+	if !a.modal.DDLOpen.Get() || !strings.Contains(strings.ToUpper(a.modal.DDLText), "CREATE TABLE") {
+		t.Fatalf("ddl: open=%v text=%q", a.modal.DDLOpen.Get(), a.modal.DDLText)
 	}
 	if !tt.HasText("DDL：users") {
 		t.Fatalf("panel title missing: %q", tt.Texts())

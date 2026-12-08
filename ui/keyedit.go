@@ -965,6 +965,7 @@ func (a *root) keyListTools(t *keyTab) {
 			// TODO(mygo 1.0): this handler changes t.listDelOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.KeyCancel()).OnClick(func() {
 				t.listDelOpen = false
+				a.bumpTabs()
 			})
 		})
 	}

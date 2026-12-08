@@ -685,6 +685,7 @@ func TestListDeleteInsertUI(t *testing.T) {
 	}
 
 	tb.listDelOpen, tb.listDelIndex = true, 1
+	a.bumpTabs()
 	tt.Frame()
 	if !tt.HasText("删除索引 1 的元素？") {
 		t.Fatalf("list delete confirm missing: %v", tt.Texts())
