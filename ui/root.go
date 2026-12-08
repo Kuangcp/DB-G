@@ -46,13 +46,15 @@ type root struct {
 	grid                  *gridState                  // 当前展示的网格（控制台或表视图）
 	refreshing            map[*app.Console]*gridState // 正在刷新（而非执行新语句）的运行态 → 对应网格
 	resultClickMods       ui.Modifiers                // 结果表格最近一次指针按下/抬起时的修饰键
-	pointerDouble         bool                        // 最近一次指针事件是否是双击的第二次按下
-	pointerDown           bool                        // 指针是否仍按着（滚动条自动隐藏要避开拖动）
-	editorPercent         float32                     // 编辑器占上下的百分比（结果区在下方）
-	resultsHidden         bool                        // Alt+D 临时隐藏结果区
-	resultsMaximized      bool                        // 结果区临时占满控制台区域（盖住编辑器）
-	resultsIntroHidden    bool                        // 启动时默认隐藏结果区，首次执行后自动让位
-	sidebarHidden         bool                        // 临时隐藏左侧数据源面板（纯瞬态）
+	lastPointerX          float32                     // 最近一次指针按下位置（单元格命中用）
+	lastPointerY          float32
+	pointerDouble         bool    // 最近一次指针事件是否是双击的第二次按下
+	pointerDown           bool    // 指针是否仍按着（滚动条自动隐藏要避开拖动）
+	editorPercent         float32 // 编辑器占上下的百分比（结果区在下方）
+	resultsHidden         bool    // Alt+D 临时隐藏结果区
+	resultsMaximized      bool    // 结果区临时占满控制台区域（盖住编辑器）
+	resultsIntroHidden    bool    // 启动时默认隐藏结果区，首次执行后自动让位
+	sidebarHidden         bool    // 临时隐藏左侧数据源面板（纯瞬态）
 	selConn               app.ConnProfile
 	selObj                engine.DBObject
 	hasSelObj             bool
@@ -1212,6 +1214,9 @@ func (a *root) commandHistorySplit(prefs *app.ConsolePrefs, work func()) {
 func (a *root) observeInputMods(ev ui.InputEvent) {
 	switch ev.Kind {
 	case ui.InputPointerDown, ui.InputPointerUp:
+		if ev.Kind == ui.InputPointerDown {
+			a.lastPointerX, a.lastPointerY = ev.X, ev.Y
+		}
 		// Keep the modifiers of the gesture's first press: the platform's
 		// double-click event may carry none, and the action is chosen by
 		// the modifiers the user held when they started. A release comes

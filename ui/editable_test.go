@@ -313,6 +313,19 @@ func TestCtrlDoubleClickEditsShortCellInline(t *testing.T) {
 	if !tt.HasText("alice2") {
 		t.Fatalf("grid must show the pending value: %q", tt.Texts())
 	}
+	// 修改过的单元格被选中时底色是 Accent，文字必须用 AccentText，不能同色隐形。
+	if err := tt.Click("alice2"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	cell, ok := tt.Find("alice2")
+	if !ok {
+		t.Fatalf("pending cell missing: %q", tt.Texts())
+	}
+	th := a.resolvedThemeFor(ui.LightTheme(), ui.Preferences{}).Theme
+	if !rectHasColor(tt.Image(), cell, th.AccentText) {
+		t.Fatalf("selected dirty cell text lacks contrast %v: %v", th.AccentText, cell)
+	}
 }
 
 func TestCtrlDoubleClickLongCellOpensModal(t *testing.T) {
@@ -902,5 +915,8 @@ func TestCtrlDoubleClickUsesClickedRowAndColumn(t *testing.T) {
 	tt.HoldModifiers(0)
 	if !a.edit.InlineOn || a.edit.InlineRow != 1 || a.edit.InlineCol != 2 {
 		t.Fatalf("edited (%d,%d), want (1,2): inline=%v", a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineOn)
+	}
+	if a.grid.cells.Peek().Cursor != "b" || a.grid.chosen.PeekLen() != 1 || !a.grid.chosen.PeekHas(1) {
+		t.Fatalf("selection did not move to B: cursor=%q chosen=%v", a.grid.cells.Peek().Cursor, a.grid.chosen.PeekKeys())
 	}
 }

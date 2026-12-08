@@ -45,27 +45,29 @@ func (t *tableState) ScrollTo(row int, align style.Alignment) {
 }
 
 type gridState struct {
-	state      tableState
-	row        int
-	chosen     *my.Set[int]
-	cells      *my.Signal[my.ColumnRange]
-	table      *my.TableElement[gridRow, int]
-	layout     *my.Signal[my.TableLayout]
-	hscroll    *my.ScrollState
-	items      *my.Signal[[]gridRow]
-	tableSig   *my.Signal[string]
-	hidden     *my.Signal[bool]
-	tableGen   uint64
-	data       gridTableData
-	view       *resultView
-	last       *engine.QueryResult
-	widthsFor  *engine.QueryResult
-	widths     []float32
-	widthsCols []string // widths 对应的列名，刷新时据此判断能否沿用
-	keepWidths bool     // 本次刷新沿用刷新前的列宽，避免列横向跳动
-	editKey    string
-	plan       *app.EditPlan
-	readonly   string
+	state       tableState
+	row         int
+	chosen      *my.Set[int]
+	cells       *my.Signal[my.ColumnRange]
+	table       *my.TableElement[gridRow, int]
+	headerCells map[int]my.Element
+	headerIDs   map[int]string
+	layout      *my.Signal[my.TableLayout]
+	hscroll     *my.ScrollState
+	items       *my.Signal[[]gridRow]
+	tableSig    *my.Signal[string]
+	hidden      *my.Signal[bool]
+	tableGen    uint64
+	data        gridTableData
+	view        *resultView
+	last        *engine.QueryResult
+	widthsFor   *engine.QueryResult
+	widths      []float32
+	widthsCols  []string // widths 对应的列名，刷新时据此判断能否沿用
+	keepWidths  bool     // 本次刷新沿用刷新前的列宽，避免列横向跳动
+	editKey     string
+	plan        *app.EditPlan
+	readonly    string
 
 	filterOpen bool
 	filterCol  int
