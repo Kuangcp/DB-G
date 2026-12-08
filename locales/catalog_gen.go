@@ -4690,25 +4690,25 @@ func (msgs Messages) ResultShow() string {
 	return Catalog.Format(msgs.locale, "resultShow", nil)
 }
 
-// ConnMenuDump says "Dump SQL…"
+// ConnMenuDump says "Export…"
 // in the language the app shows.
 func ConnMenuDump() string {
 	return i18n.Say(func(l string) string { return In(l).ConnMenuDump() })
 }
 
-// ConnMenuDump says "Dump SQL…"
+// ConnMenuDump says "Export…"
 // in the language of msgs.
 func (msgs Messages) ConnMenuDump() string {
 	return Catalog.Format(msgs.locale, "connMenuDump", nil)
 }
 
-// ConnMenuImport says "Import SQL…"
+// ConnMenuImport says "Import…"
 // in the language the app shows.
 func ConnMenuImport() string {
 	return i18n.Say(func(l string) string { return In(l).ConnMenuImport() })
 }
 
-// ConnMenuImport says "Import SQL…"
+// ConnMenuImport says "Import…"
 // in the language of msgs.
 func (msgs Messages) ConnMenuImport() string {
 	return Catalog.Format(msgs.locale, "connMenuImport", nil)

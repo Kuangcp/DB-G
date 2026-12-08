@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 
@@ -595,6 +596,17 @@ func (a *root) connRow(p app.ConnProfile, depth int, idx *connTreeIndex) {
 	})
 	// 编辑 / 刷新元数据 / 复制 / 删除都是低频且易误触的操作：放右键菜单，不占行内位置。
 	row.ContextMenu(func(menu *ui.Menu) {
+		start := time.Now()
+		pressToBuild := time.Since(a.lastPointerDownAt)
+		defer func() {
+			fill := time.Since(start)
+			ui.Current().Post(func() {
+				app.LogDebug("ui", "conn context menu", "conn", p.Name,
+					"press_to_build_ms", pressToBuild.Milliseconds(),
+					"fill_ms", fill.Milliseconds(),
+					"to_post_ms", time.Since(start).Milliseconds())
+			})
+		}()
 		if meta, ok := engine.Meta(p.Kind); ok && meta.Monitor {
 			menu.Item(locales.MonitorMenuOpen()).OnClick(func() {
 				a.openMonitorTab(p)

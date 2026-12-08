@@ -46,6 +46,7 @@ type root struct {
 	grid                  *gridState                  // 当前展示的网格（控制台或表视图）
 	refreshing            map[*app.Console]*gridState // 正在刷新（而非执行新语句）的运行态 → 对应网格
 	resultClickMods       ui.Modifiers                // 结果表格最近一次指针按下/抬起时的修饰键
+	lastPointerDownAt     time.Time                   // 右键菜单延迟诊断用的最近按下时间
 	lastPointerX          float32                     // 最近一次指针按下位置（单元格命中用）
 	lastPointerY          float32
 	pointerDouble         bool    // 最近一次指针事件是否是双击的第二次按下
@@ -962,6 +963,9 @@ func rootView(a *root) func() {
 		}
 		start := time.Now()
 		a.guardView(func() { a.view() })
+		if d := time.Since(start); d > 16*time.Millisecond {
+			app.LogDebug("ui", "slow frame", "dur_ms", d.Milliseconds())
+		}
 		a.recordFrameBuild(time.Since(start))
 	}
 }
