@@ -353,6 +353,32 @@ func TestCtrlDoubleClickEditsShortCellInline(t *testing.T) {
 	}
 }
 
+// 选择焦点变化不会重建单元格内容；待提交文字的颜色必须自己跟着选择走，
+// 选中后从 Accent 换成 AccentText，否则同色看不见。
+func TestDirtyCellTextFollowsSelectionWithoutRebuild(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1, 'user')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	th := a.resolvedThemeFor(ui.LightTheme(), ui.Preferences{}).Theme
+	a.setCellEdit(0, 1, "user1")
+	tt.Frame()
+
+	// 只改表选择信号，不 bump result：单元格内容仍是旧节点。
+	a.grid.chosen.Set(0, true)
+	a.grid.cells.Set(ui.ColumnRange{Cursor: "name", Anchor: "name"})
+	tt.Frame()
+	cell, ok := tt.Find("user1")
+	if !ok {
+		t.Fatalf("pending cell missing: %q", tt.Texts())
+	}
+	if !rectHasColor(tt.Image(), cell, th.AccentText) {
+		t.Fatalf("selected dirty text lacks contrast %v: %v", th.AccentText, cell)
+	}
+}
+
 func TestCtrlDoubleClickLongCellOpensModal(t *testing.T) {
 	a := openForSelection(t)
 	long := strings.Repeat("长", inlineEditMaxRunes+1)

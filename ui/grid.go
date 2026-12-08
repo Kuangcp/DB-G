@@ -106,22 +106,36 @@ func (g *gridState) ensure() {
 	}
 }
 
+// cellSelected 报告某格是否在表选择块里。读取 selected 的响应式状态，
+// 单元格文字颜色可以跟着选择变化而不用重建整行。
 func (g *gridState) cellSelected(row, col int, id string) bool {
-	if g.chosen == nil || !g.chosen.PeekHas(row) {
+	if g.chosen == nil || !g.chosen.Has(row) {
 		return false
 	}
-	rng := g.cells.Peek()
+	rng := g.cells.Get()
 	if rng == (my.ColumnRange{}) {
 		rng = g.state.Cells
 	}
-	if rng.All {
+	if rng.All || id == "" {
 		return true
 	}
-	if id == "" {
-		return true
+	// 块选中间列的格子同样有 Accent 背景，不能只认锚点/光标两列。
+	lo, hi := -1, -1
+	for i, c := range g.data.cols {
+		switch c.ID {
+		case rng.Anchor:
+			lo = i
+		case rng.Cursor:
+			hi = i
+		}
 	}
-	ids := []string{rng.Anchor, rng.Cursor}
-	return ids[0] == id || ids[1] == id
+	if lo < 0 || hi < 0 {
+		return id == rng.Anchor || id == rng.Cursor
+	}
+	if lo > hi {
+		lo, hi = hi, lo
+	}
+	return col >= lo && col <= hi
 }
 
 func (g *gridState) emphasized() bool { return g.chosen != nil && g.chosen.PeekLen() > 0 }

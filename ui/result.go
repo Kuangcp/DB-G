@@ -969,13 +969,15 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 			return
 		}
 		if _, dirty := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; dirty {
-			// 选中格的底色是 Accent；默认用 Accent/AccentText 对比色，
-			// 不能沿用未选中时的 Accent 文字色，否则文字和底色同色。
-			if a.grid.cellSelected(pos, col, cols[col].ID) {
-				txt.Style(style.TextColor(accentText)).Style(style.FontWeight(style.Bold))
-			} else {
-				txt.Style(style.TextColor(accent)).Style(style.FontWeight(style.Bold))
-			}
+			// 选中格的底色是 Accent；颜色随选择实时解析，焦点/块选变化时
+			// 即使单元格内容不重建也能从 Accent 切成 AccentText。
+			colID := cols[col].ID
+			txt.Style(style.TextColor(func() style.Color {
+				if a.grid.cellSelected(pos, col, colID) {
+					return accentText
+				}
+				return accent
+			})).Style(style.FontWeight(style.Bold))
 		}
 	})
 	a.grid.headerCells, a.grid.headerIDs = map[int]ui.Element{}, map[int]string{}
@@ -1082,11 +1084,13 @@ func (a *root) buildResultTable() {
 			return
 		}
 		if _, dirty := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; dirty {
-			if a.grid.cellSelected(row.Pos, col, d.cols[col].ID) {
-				txt.Style(style.TextColor(themeOf(c).AccentText)).Style(style.FontWeight(style.Bold))
-			} else {
-				txt.Style(style.TextColor(themeOf(c).Accent)).Style(style.FontWeight(style.Bold))
-			}
+			colID := d.cols[col].ID
+			txt.Style(style.TextColor(func() style.Color {
+				if a.grid.cellSelected(row.Pos, col, colID) {
+					return themeOf(c).AccentText
+				}
+				return themeOf(c).Accent
+			})).Style(style.FontWeight(style.Bold))
 		}
 	})
 	a.grid.headerCells, a.grid.headerIDs = map[int]ui.Element{}, map[int]string{}
