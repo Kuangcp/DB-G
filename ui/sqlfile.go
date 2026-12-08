@@ -106,7 +106,7 @@ func (a *root) openSQLDump(p app.ConnProfile) {
 		return
 	}
 	a.setDialogFlag(&st.Open, true)
-	a.bumpTabs()
+	a.bumpOverlay()
 	st.ConnID, st.ConnName, st.Kind = p.ID, p.Name, p.Kind
 	st.Mode = int(app.DumpBoth)
 	st.ModeSig = ui.NewSignal(st.Mode)
@@ -143,7 +143,7 @@ func (a *root) openSQLImport(p app.ConnProfile) {
 		return
 	}
 	a.setDialogFlag(&st.Open, true)
-	a.bumpTabs()
+	a.bumpOverlay()
 	st.ConnID, st.ConnName, st.Kind = p.ID, p.Name, p.Kind
 	st.Path, st.Encrypted, st.Passphrase, st.ShowPass = "", false, "", false
 	st.Schemas, st.Target, st.TargetLabels, st.SchemasLoad = nil, "", nil, false
@@ -372,7 +372,7 @@ func (a *root) sqlDumpModal() {
 					}
 					ui.Button(locales.CommonCancel()).Disabled(st.Busy).OnClick(func() {
 						a.setDialogFlag(&st.Open, false)
-						a.bumpTabs()
+						a.bumpOverlay()
 					})
 					ui.PrimaryButton(locales.DumpStart()).
 						Disabled(st.Busy || st.SchemasLoad || !st.hasSelection() || p.ID == "").
@@ -571,7 +571,7 @@ func (a *root) sqlImportModal() {
 				ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 					ui.Button(locales.CommonCancel()).Disabled(st.Busy).OnClick(func() {
 						a.setDialogFlag(&st.Open, false)
-						a.bumpTabs()
+						a.bumpOverlay()
 					})
 					ui.PrimaryButton(locales.ImportStart()).
 						Disabled(st.Busy || st.SchemasLoad || st.Path == "" || p.ID == "").OnClick(func() {
@@ -676,8 +676,8 @@ func (a *root) startSQLImport(p app.ConnProfile) {
 				st.Status += " · " + locales.ImportWarnings(len(res.Warnings))
 			}
 			a.closeViewersOf(p.ID)
-			a.refreshConnMeta(p.ID)
 			a.tree.Expand[p.ID] = true
+			a.refreshConnMeta(p.ID)
 			a.bumpConnState()
 			app.LogInfo("import", "sql", "conn", p.Name, "kind", p.Kind, "statements", res.Statements,
 				"tables", res.Tables, "failed", res.Failed, "encrypted", st.Encrypted)

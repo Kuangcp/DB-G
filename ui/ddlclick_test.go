@@ -36,8 +36,8 @@ func newDDLClickRoot(t *testing.T) (*root, *ddlClickSession, *testRootTester) {
 		{Kind: engine.ObjectTable, Name: "users"},
 	}}}
 	a.testSetSession(stored.ID, fake)
-	a.tree.Expand[stored.ID] = true
-	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTable), true)
+	openTreeConnForTest(t, a, stored)
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
 	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	return a, fake, tt

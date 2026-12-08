@@ -121,7 +121,7 @@ func (a *root) keyspaceFor(connID, schema string) *keyspaceState {
 // DB 页签里头部固定、只让树滚动，所以拆成 keyspaceHeader/keyspaceTree。
 func (a *root) keyspaceBody(p app.ConnProfile, schema string, depth int) {
 	ui.Dynamic(func() {
-		a.tabsVersion.Get()
+		a.tempVersion.Get()
 		a.keyspaceHeader(p, schema, depth)
 		a.keyspaceTree(p, schema, depth)
 	})
@@ -214,7 +214,7 @@ func (a *root) keyNodeRows(p app.ConnProfile, schema string, n *keyNode, depth i
 		}
 		row := a.treeGroupRow(name+"/", open, depth, icon, style.Palette.TextMuted, func() {
 			ui.Text(strconv.Itoa(child.count)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		}, a.bumpTabs)
+		}, func() { a.bumpTemp() })
 		_ = row
 		if *open {
 			a.keyNodeRows(p, schema, child, depth+1, match)
@@ -435,7 +435,7 @@ func (a *root) loadKeyspace(p app.ConnProfile, schema string, reset bool) {
 		}
 		st.loading = false
 		st.loaded = true
-		defer a.bumpTabs()
+		defer a.bumpTemp()
 		if err != nil {
 			st.err = app.ErrorText(err)
 			return

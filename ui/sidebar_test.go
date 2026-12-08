@@ -284,8 +284,8 @@ func TestObjectTreeRendersLeaves(t *testing.T) {
 	a.testSetSession(stored.ID, treeFakeSession{objs: []engine.DBObject{
 		{Kind: engine.ObjectTable, Name: "users"},
 	}})
-	a.tree.Expand[stored.ID] = true
-	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTable), true)
+	openTreeConnForTest(t, a, stored)
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
 	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("users") {
@@ -309,7 +309,7 @@ func TestObjectTreeConsolesAndKindsAreSiblings(t *testing.T) {
 	if _, err := a.consoleMgr().Create(stored.ID, "查询"); err != nil {
 		t.Fatal(err)
 	}
-	a.tree.Expand[stored.ID] = true
+	openTreeConnForTest(t, a, stored)
 	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	// 控制台与表/视图分组是数据源下的同级项，不再套「数据库」虚拟文件夹。
@@ -354,8 +354,8 @@ func TestObjectTreeErrorLine(t *testing.T) {
 	}
 	stored := a.store.List()[0]
 	a.testSetSession(stored.ID, treeFakeSession{err: errors.New("枚举失败")})
-	a.tree.Expand[stored.ID] = true
-	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTable), true)
+	openTreeConnForTest(t, a, stored)
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
 	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("枚举失败") {
@@ -874,7 +874,7 @@ func TestSchemaTreeRendersSchemasThenObjects(t *testing.T) {
 	}
 	stored := a.store.List()[0]
 	a.testSetSession(stored.ID, treeSchemaFake{})
-	a.tree.Expand[stored.ID] = true
+	openTreeConnForTest(t, a, stored)
 	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	for _, want := range []string{"app", "public"} {
@@ -895,10 +895,10 @@ func TestSchemaTreeRendersSchemasThenObjects(t *testing.T) {
 		t.Fatalf("console and schema should be siblings: console x=%v schema x=%v", consoleRect.X, schemaRect.X)
 	}
 	// 展开 app schema → 出现它的表（测试里直接置展开态，再走两帧让懒加载完成）
-	*a.groupOpenPtr(stored.ID+"|app|schema", true) = true
+	openTreeSchemaForTest(t, a, stored, "app")
 	a.bumpTabs()
 	tt.Frame()
-	*a.groupOpenPtr(stored.ID+"|app|"+kindKey(engine.ObjectTable), true) = true
+	openTreeKindForTest(t, a, stored, "app", engine.ObjectTable)
 	a.bumpTabs()
 	tt.Frame()
 	tt.Frame()

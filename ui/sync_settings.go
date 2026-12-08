@@ -255,7 +255,6 @@ func (a *root) refreshAfterSync() {
 func (a *root) openSyncKeyModal(importOnly bool) {
 	a.setDialogFlag(&a.gitSync.KeyOpen, true)
 	a.bumpSettings()
-	a.bumpTabs()
 	a.gitSync.KeyImportOnly = importOnly
 	a.gitSync.KeyInput = ""
 	a.gitSync.KeyErr = ""
@@ -276,7 +275,6 @@ func (a *root) generateSyncKey() {
 	a.gitSync.KeyKCV = sync.KCV(key)
 	a.setDialogFlag(&a.gitSync.KeyOpen, false)
 	a.bumpSettings()
-	a.bumpTabs()
 	a.reloadSyncPrefs()
 	a.updateSettingsWindow()
 	a.gitSync.Result = locales.SyncKeyGenerated()
@@ -302,7 +300,6 @@ func (a *root) importSyncKey() {
 	a.gitSync.KeyKCV = sync.KCV(key)
 	a.setDialogFlag(&a.gitSync.KeyOpen, false)
 	a.bumpSettings()
-	a.bumpTabs()
 	a.gitSync.KeyInput = ""
 	a.reloadSyncPrefs()
 	a.updateSettingsWindow()
@@ -353,7 +350,7 @@ func (a *root) syncKeyModal() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.gitSync.KeyOpen, false)
-				a.bumpTabs()
+				a.bumpSettings()
 				a.gitSync.PendingKind = ""
 			})
 			if !a.gitSync.KeyImportOnly {

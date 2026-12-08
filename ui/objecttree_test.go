@@ -64,7 +64,7 @@ func TestObjectTreeLargeSchemaUsesCountsAndPages(t *testing.T) {
 	stored := a.store.List()[0]
 	sess := &pagedFakeSession{total: 60000}
 	a.testSetSession(stored.ID, sess)
-	a.tree.Expand[stored.ID] = true
+	openTreeConnForTest(t, a, stored)
 	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if sess.countCalls != 1 || sess.objectsCall != 0 || sess.pageCalls != 0 {
@@ -78,7 +78,7 @@ func TestObjectTreeLargeSchemaUsesCountsAndPages(t *testing.T) {
 	}
 
 	// 展开表分组：只拉第一页。
-	*a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTable), false) = true
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
 	a.bumpTabs()
 	tt.Frame()
 	objs := a.tree.Data[stored.ID][engine.ObjectTable]
@@ -263,8 +263,8 @@ func TestObjectTableExpandsDetails(t *testing.T) {
 	}
 	stored := a.store.List()[0]
 	a.testSetSession(stored.ID, tableDetailFakeSession{})
-	a.tree.Expand[stored.ID] = true
-	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTable), true)
+	openTreeConnForTest(t, a, stored)
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
 	tt := newRootTester(a, 1400, 900)
 	tt.Frame()
 	if !tt.HasText("users") {

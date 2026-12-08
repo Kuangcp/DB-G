@@ -102,7 +102,7 @@ func (a *root) newMonitorTab(p app.ConnProfile) *monitorTab {
 }
 
 func (a *root) monitorByID(id string) *monitorTab {
-	t, _ := a.tabs.TempTabs[id].(*monitorTab)
+	t, _ := a.tabs.tempTabOf(id).(*monitorTab)
 	return t
 }
 
@@ -244,7 +244,7 @@ func (a *root) ensureMonitorSession(t *monitorTab) {
 			}
 			return
 		}
-		defer a.bumpTabs()
+		defer a.bumpTemp()
 		t.opening = false
 		t.openAt = time.Time{}
 		if err != nil {
@@ -318,7 +318,7 @@ func (a *root) refreshMonitor(t *monitorTab) {
 		if a.monitorByID(monitorTabID(t.connID)) != t || t.seq != seq {
 			return
 		}
-		defer a.bumpTabs()
+		defer a.bumpTemp()
 		t.loading = false
 		t.loadAt = time.Time{}
 		if err != nil {
@@ -367,7 +367,7 @@ func (a *root) monitorPane() {
 			t.nextAt = time.Now().Add(monitorBackoff(t.failures, t.interval))
 		}
 		app.LogWarn("monitor", "session open watchdog", "conn", t.name, "kind", t.profile.Kind)
-		a.deferUI(func() { a.bumpTabs() })
+		a.deferUI(func() { a.bumpTemp() })
 	}
 	if t.loading && !t.loadAt.IsZero() && now.Sub(t.loadAt) > monitorSnapshotTimeout {
 		t.loading, t.loadAt = false, time.Time{}
@@ -378,7 +378,7 @@ func (a *root) monitorPane() {
 			t.nextAt = time.Now().Add(monitorBackoff(t.failures, t.interval))
 		}
 		app.LogWarn("monitor", "snapshot watchdog", "conn", t.name, "kind", t.profile.Kind)
-		a.deferUI(func() { a.bumpTabs() })
+		a.deferUI(func() { a.bumpTemp() })
 	}
 	if t.session == nil && !t.opening && (t.openErr == "" || (!t.nextAt.IsZero() && now.After(t.nextAt))) {
 		a.ensureMonitorSession(t)
@@ -461,12 +461,12 @@ func (a *root) monitorPane() {
 		if d := time.Until(wake); d > 0 {
 			c.After(d, func() {
 				t.wakeAt = time.Time{}
-				a.bumpTabs()
+				a.bumpTemp()
 			})
 		} else {
 			a.deferUI(func() {
 				t.wakeAt = time.Time{}
-				a.bumpTabs()
+				a.bumpTemp()
 			})
 		}
 	}
@@ -496,7 +496,7 @@ func (a *root) monitorHeader(t *monitorTab) {
 							a.startMonitorRefresh(t)
 						}
 					}
-					a.bumpTabs()
+					a.bumpTemp()
 				})
 			}
 		})

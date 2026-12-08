@@ -206,7 +206,7 @@ func (a *root) viewerByID(id string) *viewerTab {
 	if id == "" {
 		return nil
 	}
-	t, _ := a.tabs.TempTabs[id].(*viewerTab)
+	t, _ := a.tabs.tempTabOf(id).(*viewerTab)
 	return t
 }
 

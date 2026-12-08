@@ -36,8 +36,8 @@ func TestObjectTreeListsTriggersAndOpensDDL(t *testing.T) {
 		{Kind: engine.ObjectTrigger, Name: "users_audit", Owner: "users"},
 	}}}
 	a.testSetSession(stored.ID, fake)
-	a.tree.Expand[stored.ID] = true
-	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTrigger), true)
+	openTreeConnForTest(t, a, stored)
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTrigger)
 	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 

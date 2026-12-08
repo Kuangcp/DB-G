@@ -60,8 +60,8 @@ func TestMetaCacheStaleRefreshesCountsAndPage(t *testing.T) {
 	sess := &pagedFakeSession{total: 2}
 	a.testSetSession(p.ID, sess)
 	a.loadMetaCache(p)
-	a.tree.Expand[p.ID] = true
-	*a.groupOpenPtr(p.ID+"|"+kindKey(engine.ObjectTable), false) = true
+	openTreeConnForTest(t, a, p)
+	openTreeKindForTest(t, a, p, "", engine.ObjectTable)
 	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if tt.HasText("cached_old") {

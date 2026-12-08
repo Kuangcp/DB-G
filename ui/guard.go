@@ -56,14 +56,14 @@ func (a *root) guardModal() {
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.modal.GuardOpen, false)
 				a.modal.GuardSQL = ""
-				a.bumpTabs()
+				a.bumpOverlay()
 			})
 			if !a.modal.GuardBlocked {
 				ui.PrimaryButton(locales.GuardRunAnyway()).OnClick(func() {
 					sql := a.modal.GuardSQL
 					a.setDialogFlag(&a.modal.GuardOpen, false)
 					a.modal.GuardSQL = ""
-					a.bumpTabs()
+					a.bumpOverlay()
 					app.LogWarn("exec", "risky sql confirmed", "rules", guardRules(a.modal.GuardRisks))
 					if sql != "" {
 						a.runExplicitCommand(sql)

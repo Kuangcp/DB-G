@@ -147,7 +147,6 @@ func (a *root) rekeyRuntime(oldID, newID string) {
 // togglePin 切换当前结果 tab 的钉住状态（仅查询结果）。钉住后立即移到 pin 区最右并选中；
 // 新执行时 pinned 结果保留在最前，新结果追加到右侧。交互与 db-k 的 togglePin 一致。
 func (a *root) togglePin() {
-	defer a.bumpTabs()
 	defer a.bumpResult()
 	if len(a.tabs.StmtRuns) == 0 || a.tabs.ActiveStmt < 0 || a.tabs.ActiveStmt >= len(a.tabs.StmtRuns) {
 		return

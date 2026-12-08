@@ -13,68 +13,32 @@ import (
 
 // consoleTabs 渲染当前工作区的控制台标签，现在放在顶部标题栏里。
 // 标签行横向滚动：放不下就裁掉，滚轮/横向滚动看前后，不再折叠成 More 菜单。
-func (a *root) consoleTabs() {
-	ui.Dynamic(func() {
-		a.tabsVersion.Get()
-		a.consoleTabsNow()
-	})
-}
-
 func (a *root) consoleTabsNow() {
-	c := ui.Current()
-	m := a.consoleMgr()
-	var open []app.ConsoleRecord
-	if m != nil {
-		open = m.Open()
-	}
-	counts := map[string]int{}
-	for _, rec := range open {
-		counts[rec.ConnectionID]++
-	}
-	if len(open) == 0 && len(a.tabs.TempOrder) == 0 {
+	empty := a.tabs.Strip.Select(func(list *[]tabStripItem) bool { return len(*list) == 0 })
+	ui.Show(empty, func() {
 		ui.Text(locales.TabEmptyHint()).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(a.tabFontSize()), s.SingleLine(true))
 		ui.Spacer()
-		return
-	}
-	// 活动标签换了就把它滚进可视区；同一标签不重复抢用户手动滚动的位置。
-	key, reveal := a.activeTabReveal()
-	// 滚动条平时不出现：滚动时才亮起，停手 2 秒后消失（预留的空档还在，
-	// 标签位置不跳）。
-	now := c.Now()
-	// 拖动滑块不经过 InputScroll，靠滚动位置的变化续命：拖动途中滚动条
-	// 不会到点消失，指针停住不拖了才开始计时。
-	if a.tabs.TabScroll.X() != a.tabs.TabScrollSeen {
-		a.tabs.TabScrollSeen = a.tabs.TabScroll.X()
-		a.tabs.TabScrollUntil = now.Add(tabScrollbarLinger)
-	}
-	shown := now.Before(a.tabs.TabScrollUntil)
-	a.tabs.TabScrollShown = shown
-	// 隐藏只靠颜色，不关 ScrollbarAxes：关掉正在拖动的轴会让 mygo 立刻
-	// 终止拖动，表现为「拖着拖着滚动条和拖动一起消失」。坐标轴常开，
-	// 隐藏时画成全透明；颜色必须非零（零值 Color 会被当成「沿用主题」）。
-	barStyle := ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6}
-	if !shown {
-		invisible := s.RGBA(255, 255, 255, 0)
-		barStyle.Thumb, barStyle.Hover, barStyle.Active, barStyle.Track = invisible, invisible, invisible, invisible
-	}
-	sc := ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0), s.Padding(tabScrollRoom/2, 0)).TrackScroll(a.tabs.TabScroll).Label(locales.TabToolbarLabel()).
-		KeepScrollbars(shown).ScrollbarAxes(true, false).
-		ScrollbarStyle(barStyle)
-	if shown {
-		// 到点把滚动条藏回去：只改保留的元素，不重建标签子树，
-		// 否则正在拖动的滚动条会被中途换掉。
-		c.After(a.tabs.TabScrollUntil.Sub(now), func() {
-			if a.pointerDown || a.tabs.TabScrollHeld {
-				a.tabs.TabScrollUntil = c.Now().Add(tabScrollbarLinger)
-				c.After(tabScrollbarLinger, func() { a.bumpTabs() })
-				return
-			}
-			a.tabs.TabScrollShown = false
-		})
-	}
+	})
+	ui.Show(func() bool { return !empty.Get() }, func() { a.tabStrip() })
+}
 
-	// 标签行只横向滚动：把竖向滚轮转成横向滚动，省得必须按 Shift；
-	// 横向滚轮/触控板交给容器自己平滑处理。滚到两端时不吃事件，交还给外层。
+// tabStrip 是标签条本体：滚动容器与滚动条只建一次，行由 ForStore 按 Key 维护。
+func (a *root) tabStrip() {
+	c := ui.Current()
+	sc := ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0), s.Padding(tabScrollRoom/2, 0)).
+		TrackScroll(a.tabs.TabScroll).Label(locales.TabToolbarLabel()).
+		KeepScrollbars(false).ScrollbarAxes(true, false).
+		ScrollbarStyle(a.tabBarStyle(false))
+	ui.Watch(a.tabs.ScrollShown.Get, func(shown, _ bool) {
+		sc.KeepScrollbars(shown)
+		sc.ScrollbarStyle(a.tabBarStyle(shown))
+	})
+	ui.Watch(func() float32 { return a.tabs.TabScroll.X() }, func(x, prev float32) {
+		if x != prev {
+			a.showTabScrollbar(c)
+		}
+	})
+	// 竖直滚轮转成横向滚动；横向滚轮/触控板交给容器自己处理。
 	sc.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
@@ -95,69 +59,208 @@ func (a *root) consoleTabsNow() {
 			return false
 		}
 		a.tabs.TabScroll.ScrollTo(x, 0)
-		a.tabs.TabScrollUntil = c.Now().Add(tabScrollbarLinger)
-		a.bumpTabs()
+		a.showTabScrollbar(c)
 		return true
 	})
 	sc.Children(func() {
-		first := true
-		total := len(open) + len(a.tabs.TempOrder)
-		for i, rec := range open {
-			a.tab(rec, counts[rec.ConnectionID] > 1, first)
-			if reveal && key == "c:"+rec.ID {
-				a.tabs.ShownTab = key
-				if total > 1 {
-					a.tabs.TabScroll.ScrollTo(a.tabs.TabScroll.MaxX()*float32(i)/float32(total-1), 0)
-				}
-			}
-			first = false
-		}
-		// 表视图与键查看器是临时标签，排在控制台之后。
-		for _, id := range a.tabs.TempOrder {
-			switch t := a.tabs.TempTabs[id].(type) {
-			case *viewerTab:
-				btn := a.viewerTabButton(t, first)
-				if reveal && key == "v:"+t.id {
-					btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
-				}
-				first = false
-			case *dbTab:
-				btn := a.dbTabButton(t, first)
-				if reveal && key == "d:"+t.id {
-					c.Post(func() { c.Post(func() { a.revealTabInScroll(btn, sc, key, c) }) })
-				}
-				first = false
-			case *monitorTab:
-				btn := a.monitorTabButton(t, first)
-				if reveal && key == "m:"+t.tempID() {
-					c.Post(func() { c.Post(func() { a.revealTabInScroll(btn, sc, key, c) }) })
-				}
-				first = false
-			}
-		}
+		ui.ForStore(a.tabs.Strip, func(it tabStripItem) string { return it.Key }, a.tabStripRow)
 	})
 }
 
-// revealTabInScroll scrolls the tab strip just enough to show btn.
-func (a *root) revealTabInScroll(btn ui.Element, sc ui.Element, key string, c *ui.Context) {
-	if !btn.Valid() || !sc.Valid() {
-		return
+// tabBarStyle 返回标签行滚动条样式；隐藏时用透明色而不关坐标轴，
+// 避免拖动中的滚动条被中途终止。
+func (a *root) tabBarStyle(shown bool) ui.ScrollbarStyle {
+	bar := ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6}
+	if !shown {
+		invisible := s.RGBA(255, 255, 255, 0)
+		bar.Thumb, bar.Hover, bar.Active, bar.Track = invisible, invisible, invisible, invisible
 	}
-	a.tabs.ShownTab = key
-	r, view := btn.Bounds(), sc.Bounds()
-	x := a.tabs.TabScroll.X()
-	switch {
-	case r.X < view.X:
-		x -= view.X - r.X
-	case r.X+r.W > view.X+view.W:
-		x += r.X + r.W - (view.X + view.W)
-	}
-	x = max(float32(0), min(x, a.tabs.TabScroll.MaxX()))
-	if x == a.tabs.TabScroll.X() {
-		return
-	}
-	a.tabs.TabScroll.ScrollTo(x, 0)
+	return bar
+}
+
+// showTabScrollbar 让标签行滚动条现身，并安排 2 秒后隐藏。
+func (a *root) showTabScrollbar(c *ui.Context) {
+	a.tabs.TabScrollShown = true
 	a.tabs.TabScrollUntil = c.Now().Add(tabScrollbarLinger)
+	if !a.tabs.ScrollShown.Peek() {
+		a.tabs.ScrollShown.Set(true)
+	}
+	a.tabs.TabScrollHideSeq++
+	seq := a.tabs.TabScrollHideSeq
+	c.After(tabScrollbarLinger, func() { a.hideTabScrollbar(c, seq) })
+}
+
+// hideTabScrollbar 到点隐藏滚动条；拖动/指针按下时重新计时。
+func (a *root) hideTabScrollbar(c *ui.Context, seq uint64) {
+	if seq != a.tabs.TabScrollHideSeq {
+		return
+	}
+	if a.pointerDown || a.tabs.TabScrollHeld {
+		a.tabs.TabScrollUntil = c.Now().Add(tabScrollbarLinger)
+		a.tabs.TabScrollHideSeq++
+		next := a.tabs.TabScrollHideSeq
+		c.After(tabScrollbarLinger, func() { a.hideTabScrollbar(c, next) })
+		return
+	}
+	a.tabs.TabScrollShown = false
+	a.tabs.ScrollShown.Set(false)
+}
+
+// tabStripLabel 是标签的无障碍/文字标签：控制台名、临时标签名，带未保存与外部告警前缀。
+func tabStripLabel(it tabStripItem) string {
+	label := it.Title
+	if it.ShowSub && it.Sub != "" {
+		label += " / " + it.Sub
+	}
+	if it.Warn {
+		label = "⚠ " + label
+	}
+	if it.Dirty {
+		label = "● " + label
+	}
+	return label
+}
+
+// tabStripRow 是标签条的一行：行只建一次，标题/激活/脏标记通过 Store 的 Select 绑定。
+func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
+	c := ui.Current()
+	t := themeOf(c)
+	item := st.Peek()
+	size, height := a.tabFontSize(), a.tabContentHeight()
+	key, kind, id, connID := item.Key, item.Kind, item.ID, item.ConnID
+
+	first := st.Select(func(it *tabStripItem) bool { return it.First })
+	active := st.Select(func(it *tabStripItem) bool { return it.Active })
+	dirty := st.Select(func(it *tabStripItem) bool { return it.Dirty })
+	warn := st.Select(func(it *tabStripItem) bool { return it.Warn })
+	title := st.Select(func(it *tabStripItem) string { return it.Title })
+	sub := st.Select(func(it *tabStripItem) string { return it.Sub })
+	showSub := st.Select(func(it *tabStripItem) bool { return it.ShowSub })
+	label := st.Select(func(it *tabStripItem) string { return tabStripLabel(*it) })
+
+	btn := ui.ButtonBase().Label(label).Style(s.Gap(5), s.Height(height), s.Padding(2, 9))
+	btn.Style(s.Dynamic(func() s.Attr {
+		if first.Get() {
+			return s.BorderWidth(0)
+		}
+		return s.Of(s.BorderWidth(0, 0, 0, 1), s.BorderColor(t.Border))
+	}))
+	btn.Style(s.Hover(s.Background(t.SurfaceHover)))
+	// 上边线画出来而不是边框，切换时尺寸与文字位置不动；激活变化会由
+	// 标题/颜色绑定带回一次重绘。
+	btn.Draw(func(p *ui.Painter, r ui.Rect) {
+		if active.Peek() {
+			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, t.Accent, 0)
+		}
+	})
+	bold := ui.NewMemo(func() s.Weight {
+		if active.Get() {
+			return s.Bold
+		}
+		return s.Regular
+	})
+	titleCol := ui.NewMemo(func() s.Color {
+		if active.Get() {
+			return t.Text
+		}
+		return t.TextMuted
+	})
+	subCol := ui.NewMemo(func() s.Color {
+		if active.Get() {
+			return t.Text
+		}
+		return t.TextMuted
+	})
+
+	btn.Children(func() {
+		ui.Show(warn, func() {
+			ui.Text("⚠").Style(s.FontSize(10), s.TextColor(s.Palette.Danger)).Tooltip(locales.TabExtWarnTooltip())
+		})
+		ui.Show(dirty, func() {
+			ui.Text("●").Style(s.FontSize(10), s.TextColor(s.Palette.Accent))
+		})
+		switch kind {
+		case tabConsole:
+			if icon := connKindIcon(item.IconKind); icon != nil {
+				ui.Icon(icon).Style(s.FontSize(size), s.TextColor(connKindColor(item.IconKind)))
+			}
+			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
+			ui.Show(showSub, func() {
+				small := max(float32(10), size-2)
+				ui.Text("/").Style(s.FontSize(small), s.TextColor(s.Palette.TextMuted))
+				ui.Text(sub).Style(s.FontSize(small), s.SingleLine(true), s.TextColor(subCol))
+			})
+		case tabViewer:
+			if icon := objectKindIcon(item.ObjectKind); icon != nil {
+				ui.Icon(icon).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
+			}
+			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
+		case tabDB:
+			ui.Icon(iconDatabase).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
+			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
+		case tabMonitor:
+			ui.Icon(iconActivity).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
+			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
+			if item.ShowSub {
+				small := max(float32(10), size-2)
+				ui.Text("/").Style(s.FontSize(small), s.TextColor(s.Palette.TextMuted))
+				ui.Text(sub).Style(s.FontSize(small), s.SingleLine(true), s.TextColor(subCol))
+			}
+		}
+	})
+
+	switch kind {
+	case tabConsole:
+		if name := a.connName(connID); name != "" {
+			btn.Tooltip(name)
+		}
+		attachTabDrag(btn, id)
+		if rec, ok := a.store.GetConsole(id); ok {
+			a.attachTabDrop(btn, rec, false)
+			a.consoleTabMenu(btn, rec)
+		}
+	case tabViewer:
+		btn.Tooltip(locales.ViewerTabTooltip(a.connName(connID), item.Title))
+		if vt := a.viewerByID(id); vt != nil {
+			a.viewerTabMenu(btn, vt)
+		}
+	case tabDB:
+		btn.Tooltip(locales.ViewerTabTooltip(a.connName(connID), item.Title))
+		btn.ContextMenu(func(m *ui.Menu) {
+			m.Item(locales.CommonClose()).OnClick(func() { a.closeDBTab(id) })
+		})
+	case tabMonitor:
+		btn.Tooltip(locales.MonitorTabTooltip(item.Sub))
+		btn.ContextMenu(func(m *ui.Menu) {
+			m.Item(locales.TabMenuClose()).OnClick(func() { a.closeMonitorTab(connID) })
+		})
+	}
+
+	btn.OnClick(func() {
+		switch kind {
+		case tabConsole:
+			a.deferActivateConsole(id, "")
+		case tabViewer:
+			a.deferActivateViewer(id)
+		case tabDB:
+			a.activateDBTab(id)
+		case tabMonitor:
+			a.deferActivateMonitor(connID)
+		}
+	})
+	ui.Watch(active.Get, func(v, _ bool) {
+		if !v {
+			return
+		}
+		a.tabs.ShownTab = key
+		c.Post(func() {
+			c.Post(func() {
+				if btn.Valid() {
+					btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				}
+			})
+		})
+	})
 }
 
 // activeTabReveal 返回当前活动标签的键（"c:<id>"/"v:<id>"，空串 = 无活动标签），
@@ -181,40 +284,6 @@ func (a *root) activeTabReveal() (string, bool) {
 	return key, key != "" && key != a.tabs.ShownTab
 }
 
-// viewerTabButton 渲染一个表/视图浏览标签（图标 + 对象名，关闭/刷新走右键菜单）。
-func (a *root) viewerTabButton(t *viewerTab, first bool) ui.Element {
-	size := a.tabFontSize()
-	height := a.tabContentHeight()
-	active := a.tabs.ActiveTemp == t.id
-	btn := ui.ButtonBase().Label(t.obj.Name).Style(s.Gap(5), s.Height(height), s.Padding(2, 9))
-	if !first {
-		btn.Style(s.BorderWidth(0, 0, 0, 1)).Style(s.BorderColor(s.Palette.Border))
-	}
-	if active {
-		btn.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
-		})
-	} else {
-		btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
-	}
-	label := t.obj.Name
-	btn.Children(func() {
-		if icon := objectKindIcon(t.obj.Kind); icon != nil {
-			ui.Icon(icon).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
-		}
-		txt := ui.Text(t.obj.Name).Style(s.FontSize(size), s.SingleLine(true))
-		if active {
-			txt.Style(s.FontWeight(s.Bold))
-		}
-	})
-	btn.Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), label))
-	btn.OnClick(func() {
-		a.deferActivateViewer(t.id)
-	})
-	a.viewerTabMenu(btn, t)
-	return btn
-}
-
 // viewerTabMenu 是表/视图浏览标签的右键菜单（标签行与标签面板共用）。
 func (a *root) viewerTabMenu(btn ui.Element, t *viewerTab) {
 	btn.ContextMenu(func(menu *ui.Menu) {
@@ -231,57 +300,16 @@ func (a *root) viewerTabMenu(btn ui.Element, t *viewerTab) {
 	})
 }
 
-// monitorTabButton 渲染一个数据源监控标签。
-func (a *root) monitorTabButton(t *monitorTab, first bool) ui.Element {
-	size := a.tabFontSize()
-	height := a.tabContentHeight()
-	active := a.tabs.ActiveTemp == t.tempID()
-	btn := ui.ButtonBase().Label(locales.MonitorTabTooltip(t.name)).Style(s.Gap(5), s.Height(height), s.Padding(2, 9))
-	if !first {
-		btn.Style(s.BorderWidth(0, 0, 0, 1)).Style(s.BorderColor(s.Palette.Border))
-	}
-	if active {
-		btn.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
-		})
-	} else {
-		btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
-	}
-	btn.Children(func() {
-		ui.Icon(iconActivity).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
-		title := ui.Text(locales.MonitorTabTitle()).Style(s.FontSize(size), s.SingleLine(true))
-		if active {
-			title.Style(s.FontWeight(s.Bold))
-		}
-		sub := max(float32(10), size-2)
-		ui.Text("/").Style(s.FontSize(sub), s.TextColor(s.Palette.TextMuted))
-		nameColor := s.Palette.TextMuted
-		if active {
-			nameColor = s.Palette.Text
-		}
-		ui.Text(t.name).Style(s.FontSize(sub), s.TextColor(nameColor), s.SingleLine(true))
-	})
-	btn.Tooltip(locales.MonitorTabTooltip(t.name))
-	btn.OnClick(func() {
-		a.deferActivateMonitor(t.connID)
-	})
-	btn.ContextMenu(func(menu *ui.Menu) {
-		menu.Item(locales.TabMenuClose()).OnClick(func() {
-			a.closeMonitorTab(t.connID)
-		})
-	})
-	return btn
-}
-
 // tabsRow 是标题栏下的控制台标签行（标签之间用竖线分隔）。最左侧是标签设置，
 // 右侧留给当前数据源的新建控制台入口。超出可视区的标签靠横向滚动看，
 // 不再放右箭头提示（它随滚动出现/消失会改变可用宽度，滚到右边时一跳一跳）。
 func (a *root) tabsRow() {
-	ui.Dynamic(func() {
-		a.tabsVersion.Get()
-		ui.Row().Style(s.Align(s.Center), s.Width(s.Fill), s.Padding(0, 8), s.Gap(2)).Children(func() {
-			a.tabSettingsButton()
-			a.consoleTabsNow()
+	ui.Row().Style(s.Align(s.Center), s.Width(s.Fill), s.Padding(0, 8), s.Gap(2)).Children(func() {
+		a.tabSettingsButton()
+		a.consoleTabsNow()
+		// 只让右侧新建按钮跟随活动控制台；标签行本身由 Store 局部更新。
+		ui.Dynamic(func() {
+			a.tabsVersion.Get()
 			a.tabNewConsoleButton()
 		})
 	})
@@ -769,6 +797,10 @@ func (a *root) consoleTabLabel(rec app.ConsoleRecord, showConsole bool) string {
 // consoleTabMenu 是控制台标签的右键菜单（标签行与标签面板共用）。
 func (a *root) consoleTabMenu(btn ui.Element, rec app.ConsoleRecord) {
 	btn.ContextMenu(func(menu *ui.Menu) {
+		// 行会被 ForStore 保留：菜单打开时重新取当前名字，改名后右键仍是最新值。
+		if cur, ok := a.store.GetConsole(rec.ID); ok {
+			rec = cur
+		}
 		menu.Item(locales.TabMenuReload()).OnClick(func() {
 			a.requestReloadConsole(rec.ID)
 		})
@@ -787,66 +819,9 @@ func (a *root) consoleTabMenu(btn ui.Element, rec app.ConsoleRecord) {
 	})
 }
 
-// tab 是一个控制台标签：数据源名在前，控制台名在后且字号更小；
-// 当前工作区里这个数据源只打开一个控制台时，省略控制台名。
-// first 为真时不画左侧分隔线（行里第一个标签）。
-func (a *root) tab(rec app.ConsoleRecord, showConsole, first bool) ui.Element {
-	src, kind, dirty, warn := a.consoleTabState(rec)
-	label := a.consoleTabLabel(rec, showConsole)
-	active := rec.ID == a.tabs.ActiveConsole && !a.tempActive()
-	size := a.tabFontSize()
-	height := a.tabContentHeight()
-	// 简约标签：无边框无底色，标签之间一条竖分隔线（第一个没有）。
-	// 激活标签用 2px accent 上边线；上边线画出来而不是边框，切换时尺寸与文字位置不动。
-	btn := ui.ButtonBase().Label(label).Style(s.Gap(5), s.Height(height), s.Padding(2, 9))
-	if !first {
-		btn.Style(s.BorderWidth(0, 0, 0, 1)).Style(s.BorderColor(s.Palette.Border))
-	}
-	if active {
-		btn.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
-		})
-	} else {
-		btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
-	}
-	btn.Children(func() {
-		if warn {
-			ui.Text("⚠").Style(s.FontSize(10), s.TextColor(s.Palette.Danger)).
-				Tooltip(locales.TabExtWarnTooltip())
-		}
-		if dirty {
-			ui.Text("●").Style(s.FontSize(10), s.TextColor(s.Palette.Accent))
-		}
-		if icon := connKindIcon(kind); icon != nil {
-			ui.Icon(icon).Style(s.FontSize(size), s.TextColor(connKindColor(kind)))
-		}
-		srcText := ui.Text(src).Style(s.FontSize(size), s.SingleLine(true))
-		if active {
-			srcText.Style(s.FontWeight(s.Bold))
-		}
-		if showConsole {
-			sub := max(float32(10), size-2)
-			ui.Text("/").Style(s.FontSize(sub), s.TextColor(s.Palette.TextMuted))
-			col := s.Palette.TextMuted
-			if active {
-				col = s.Palette.Text
-			}
-			ui.Text(rec.Name).Style(s.FontSize(sub), s.TextColor(col), s.SingleLine(true))
-		}
-	})
-	btn.OnClick(func() {
-		a.deferActivateConsole(rec.ID, "")
-	})
-	attachTabDrag(btn, rec.ID)
-	a.attachTabDrop(btn, rec, false)
-	a.consoleTabMenu(btn, rec)
-	return btn
-}
-
 // tabDrag 是标签拖拽的值：控制台 id。
 type tabDrag struct{ id string }
 
-// attachTabDrag 只在按住 Ctrl 时把标签接成拖拽源，避免普通点击误拖（与侧栏树一致）。
 func attachTabDrag(btn ui.Element, id string) {
 	btn.DragFrom(func() any {
 		if ui.Current().Modifiers()&ui.Ctrl == 0 {

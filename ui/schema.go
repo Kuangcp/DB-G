@@ -87,6 +87,7 @@ func (a *root) ensureSchemas(p app.ConnProfile) {
 		if a.tree.ConnSchema[p.ID] == "" {
 			a.setActiveSchema(p, defaultSchemaFor(p, schemas))
 		}
+		a.ensureOpenSchemas(p)
 		a.saveMetaCache(p)
 	}
 	var (
@@ -115,19 +116,11 @@ func (a *root) setActiveSchema(p app.ConnProfile, schema string) {
 		a.session.Catalog.invalidate(p.ID)
 	}
 	// 展开对象树里对应的 schema 节点，用户能立刻看到该库下的对象。
-	key := p.ID + "|" + schema + "|schema"
-	if a.tree.Open == nil {
-		a.tree.Open = map[string]*bool{}
-	}
-	if pr, ok := a.tree.Open[key]; ok {
-		*pr = true
-	} else {
-		open := true
-		a.tree.Open[key] = &open
-	}
+	a.tree.setOpen(schemaNodeKey(p.ID, schema), true)
 	if a.tree.Err != nil {
 		delete(a.tree.Err, p.ID)
 	}
+	a.ensureSchemaTree(p, schema)
 	sess := a.sessionFor(p.ID)
 	sw, ok := sess.(engine.SchemaSwitcher)
 	if !ok {
@@ -183,7 +176,7 @@ func (a *root) schemaPicker() {
 	}
 	schemas := a.tree.Schemas[id]
 	if len(schemas) == 0 {
-		a.ensureSchemas(p)
+		// schema 列表在连接成功/侧栏展开时装载；视图只显示加载态。
 		if a.tree.SchemaLoading[id] {
 			ui.Text(locales.TreeLoadingSchemas()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		}

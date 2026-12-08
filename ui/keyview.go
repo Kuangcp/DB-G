@@ -126,7 +126,7 @@ func (a *root) activateKeyView(t *dbTab, k *keyTab) {
 	if t == nil || k == nil {
 		return
 	}
-	defer a.bumpTabs()
+	defer a.bumpTemp()
 	t.activeKey = k.key
 	if a.tabs.ActiveTemp != t.id {
 		a.activateDBTab(t.id)
@@ -149,7 +149,7 @@ func (a *root) closeKeyTab(t *keyTab) {
 	if t == nil || t.closed {
 		return
 	}
-	defer a.bumpTabs()
+	defer a.bumpTemp()
 	parent := t.parent
 	idx := -1
 	if parent != nil {
@@ -251,7 +251,7 @@ func (a *root) closeActiveTemp() {
 	a.setDialogFlag(&a.grid.filterOpen, false)
 }
 
-func (a *root) tempActive() bool { return a.tabs.ActiveTemp != "" }
+func (a *root) tempActive() bool { return a.tabs.tempActive() }
 
 func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 	if t.loading {
@@ -284,7 +284,7 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 		if !a.keyAlive(t) || seq != t.seq {
 			return
 		}
-		defer a.bumpTabs()
+		defer a.bumpTemp()
 		t.loading = false
 		if err != nil {
 			t.err = app.ErrorText(err)
@@ -451,16 +451,16 @@ func (a *root) keyPane(t *keyTab) {
 						} else {
 							t.ttlText = ""
 						}
-						a.bumpTabs()
+						a.bumpTemp()
 					})
 					ui.Button(locales.KeyRename()).OnClick(func() {
 						t.renameOpen = !t.renameOpen
 						t.renameText = t.key
-						a.bumpTabs()
+						a.bumpTemp()
 					})
 					ui.Button(locales.KeyDelete()).Style(s.TextColor(s.Palette.Danger)).OnClick(func() {
 						t.deleteOpen = true
-						a.bumpTabs()
+						a.bumpTemp()
 					})
 				}
 			})
@@ -486,7 +486,7 @@ func (a *root) keyPane(t *keyTab) {
 				})
 				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.ttlOpen, t.ttlErr = false, ""
-					a.bumpTabs()
+					a.bumpTemp()
 				})
 				if t.ttlErr != "" {
 					ui.Text(t.ttlErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true))
@@ -502,7 +502,7 @@ func (a *root) keyPane(t *keyTab) {
 				})
 				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.renameOpen = false
-					a.bumpTabs()
+					a.bumpTemp()
 				})
 			})
 		}
@@ -629,7 +629,7 @@ func (a *root) keyValueTable(t *keyTab) {
 					t.listDelIndex = cellInt(kv.Rows[row], 0)
 					t.listDelOpen = true
 					t.listInsertOpen = false
-					a.bumpTabs()
+					a.bumpTemp()
 				}
 			})
 			return

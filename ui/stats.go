@@ -32,7 +32,7 @@ func (a *root) showStats(p app.ConnProfile, o engine.DBObject) {
 	// 先把弹窗按「加载中」打开：建连/取数的网络等待都在后台，不卡界面。
 	a.setDialogFlag(&a.modal.StatsOpen, true)
 	a.modal.StatsLoading = true
-	a.bumpTabs()
+	a.bumpOverlay()
 	a.modal.StatsTitle, a.modal.StatsKind = o.Name, p.Kind
 	a.modal.Stats, a.modal.StatsErr, a.modal.StatsSQLOpen = nil, "", false
 	a.connectAsync(p, func(err error) {
@@ -80,7 +80,7 @@ func (a *root) loadStats(p app.ConnProfile, o engine.DBObject) {
 // setStats 把统计结果装进弹窗；SQL 默认折叠，但缓冲区先备好，复制不受折叠影响。
 func (a *root) setStats(stats *engine.ObjectStats) {
 	a.modal.Stats, a.modal.StatsErr, a.modal.StatsLoading = stats, "", false
-	a.bumpTabs()
+	a.bumpOverlay()
 	view := a.statsSQLView()
 	view.Buffer.SetLanguage(sqlLanguageForKind(a.modal.StatsKind))
 	view.Buffer.Reset(joinStatsSQL(stats))
@@ -89,7 +89,7 @@ func (a *root) setStats(stats *engine.ObjectStats) {
 // setStatsNote 在弹窗里显示一行提示（不支持 / 读取失败）。
 func (a *root) setStatsNote(msg string) {
 	a.modal.Stats, a.modal.StatsErr, a.modal.StatsLoading = nil, msg, false
-	a.bumpTabs()
+	a.bumpOverlay()
 }
 
 // statsSQLView 返回统计 SQL 的只读高亮视图（首次用时创建）。
@@ -173,7 +173,7 @@ func (a *root) statsPanel() {
 			})
 			header.OnClick(func() {
 				a.modal.StatsSQLOpen = !a.modal.StatsSQLOpen
-				a.bumpTabs()
+				a.bumpOverlay()
 			})
 			if a.modal.StatsSQLOpen {
 				myeditor.View(a.statsSQLView()).Style(s.Width(s.Fill), s.Height(150))
@@ -188,7 +188,7 @@ func (a *root) statsPanel() {
 			}
 			ui.PrimaryButton(locales.CommonClose()).OnClick(func() {
 				a.setDialogFlag(&a.modal.StatsOpen, false)
-				a.bumpTabs()
+				a.bumpOverlay()
 			})
 		})
 	})

@@ -154,7 +154,7 @@ func (t *dbTab) tempConnID() string { return t.connID }
 func dbTabID(connID, db string) string { return "db|" + connID + "|" + db }
 
 func (a *root) dbByID(id string) *dbTab {
-	t, _ := a.tabs.TempTabs[id].(*dbTab)
+	t, _ := a.tabs.tempTabOf(id).(*dbTab)
 	return t
 }
 
@@ -272,7 +272,7 @@ func (a *root) dbTabPane(t *dbTab) {
 			ui.Spacer()
 			iconButtonPlain(iconTerminal, locales.ReplOpen(), s.Palette.TextMuted).OnClick(func() {
 				a.setDialogFlag(&t.replOpen, true)
-				a.bumpTabs()
+				a.bumpOverlay()
 			})
 			iconButtonPlain(iconPlus, locales.KeyCreate(), s.Palette.TextMuted).OnClick(func() {
 				a.keyCreateBegin(t)
@@ -303,40 +303,6 @@ func (a *root) dbTabPane(t *dbTab) {
 		})
 		split.Style(s.Width(s.Fill), s.Height(s.Fill))
 	})
-}
-
-func (a *root) dbTabButton(t *dbTab, first bool) ui.Element {
-	size := a.tabFontSize()
-	height := a.tabContentHeight()
-	active := a.tabs.ActiveTemp == t.id
-	btn := ui.ButtonBase().Label(t.db).Style(s.Gap(5), s.Height(height), s.Padding(2, 9))
-	if !first {
-		btn.Style(s.BorderWidth(0, 0, 0, 1)).Style(s.BorderColor(s.Palette.Border))
-	}
-	if active {
-		btn.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
-		})
-	} else {
-		btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
-	}
-	btn.Children(func() {
-		ui.Icon(iconDatabase).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
-		txt := ui.Text(t.db).Style(s.FontSize(size), s.SingleLine(true))
-		if active {
-			txt.Style(s.FontWeight(s.Bold))
-		}
-	})
-	btn.Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), t.db))
-	btn.OnClick(func() {
-		a.activateDBTab(t.id)
-	})
-	btn.ContextMenu(func(m *ui.Menu) {
-		m.Item(locales.CommonClose()).OnClick(func() {
-			a.closeDBTab(t.id)
-		})
-	})
-	return btn
 }
 
 func (a *root) tabPanelDBRow(t *dbTab, collapsed bool) ui.Element {
@@ -574,7 +540,7 @@ func (a *root) replRun(t *dbTab, p app.ConnProfile) {
 		}
 	}
 	t.replAppend(replLine{text: "> " + escapeControlChars(cmd), kind: replInput})
-	a.bumpTabs()
+	a.bumpOverlay()
 	sess := a.sessionFor(t.connID)
 	if sess == nil {
 		t.replAppend(replLine{text: locales.ReplNotConnected(), kind: replError})
@@ -601,11 +567,11 @@ func (a *root) replRun(t *dbTab, p app.ConnProfile) {
 		}
 		if err != nil {
 			t.replAppend(replLine{text: "(error) " + app.ErrorText(err), kind: replError})
-			a.bumpTabs()
+			a.bumpOverlay()
 			return
 		}
 		t.replAppend(replFormatResult(res)...)
-		a.bumpTabs()
+		a.bumpOverlay()
 	})
 }
 
@@ -635,7 +601,7 @@ func (a *root) replModal() {
 				iconButtonPlain(iconTrash, locales.ReplClear(), s.Palette.TextMuted).OnClick(func() {
 					t.replLines = nil
 					t.replScrollToEnd = true
-					a.bumpTabs()
+					a.bumpOverlay()
 				})
 			})
 			ui.ScrollView().Style(s.Grow(1)).TrackScroll(t.replScroll).Children(func() {

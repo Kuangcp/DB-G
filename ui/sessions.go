@@ -236,7 +236,7 @@ func (a *root) applyProbe(p app.ConnProfile, probe connProbe) {
 // 打开失败会记进 sessionErr（侧栏圆点变红）。UI 路径请用 connectAsync，别在事件回调里直连。
 func (a *root) connect(p app.ConnProfile) error {
 	defer a.bumpResult()
-	defer a.bumpTabs()
+	defer a.bumpConnState()
 	if a.session.Sessions == nil {
 		a.session.Sessions = map[string]engine.Session{}
 	}
@@ -258,6 +258,9 @@ func (a *root) connect(p app.ConnProfile) error {
 	}
 	a.installSession(p, sess)
 	a.applyProbe(p, probe)
+	if a.tree.Expand[p.ID] {
+		a.ensureConnTree(p)
+	}
 	return nil
 }
 
@@ -333,6 +336,9 @@ func (a *root) finishConnect(p app.ConnProfile, sess engine.Session, probe connP
 	} else {
 		a.installSession(p, sess)
 		a.applyProbe(p, probe)
+		if a.tree.Expand[p.ID] {
+			a.ensureConnTree(p)
+		}
 	}
 	waiters := a.session.Waiters[p.ID]
 	delete(a.session.Waiters, p.ID)

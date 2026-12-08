@@ -36,6 +36,9 @@ func (a *root) loadMetaCache(p app.ConnProfile) {
 			return
 		}
 		a.applyMetaPayload(p, payload, stale)
+		if a.tree.Expand[p.ID] {
+			a.ensureConnTree(p)
+		}
 	}
 	var (
 		payload app.MetaCachePayload
@@ -263,6 +266,7 @@ func (a *root) refreshStaleMeta(p app.ConnProfile) {
 		}
 		// 全部计数查询都失败时不要把旧缓存标成新鲜；下次启动/重载再试。
 		if len(counts) > 0 {
+			a.ensureOpenSchemas(p)
 			a.saveMetaCache(p)
 		}
 	}
@@ -279,7 +283,7 @@ func (a *root) refreshStaleMeta(p app.ConnProfile) {
 
 // refreshConnMeta 手动/DDL 后刷新一个连接的元数据：目录、树、磁盘缓存、
 // AI 的 DDL 与外键缓存都失效；保留当前 schema 选择与树的展开状态，
-// 展开的分组会在下一帧按需重新加载。
+// 随后按展开状态立即重新装载。
 func (a *root) refreshConnMeta(connID string) {
 	if connID == "" {
 		return
@@ -294,6 +298,11 @@ func (a *root) refreshConnMeta(connID string) {
 	}
 	a.forgetAIDDL(connID)
 	a.forgetAIRelations(connID)
+	if a.tree.Expand[connID] {
+		if p, ok := a.store.Get(connID); ok {
+			a.ensureConnTree(p)
+		}
+	}
 	app.LogInfo("catalog", "metadata refreshed", "conn", connID)
 }
 
