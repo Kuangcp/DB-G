@@ -330,25 +330,15 @@ const (
 	treeDragFolder = "folder"
 )
 
-// attachTreeDrag 只在按住 Ctrl 时把行接成拖拽源，避免普通点击误拖；
-// 已经开始拖的行即使松开 Ctrl 也继续保留拖拽源，直到放手。
+// attachTreeDrag 只在按住 Ctrl 时把行接成拖拽源，避免普通点击误拖。
+// 是否按着 Ctrl 在拖拽真正开始时判断（视图体只构建一次，不能用构建时的修饰键）。
 func attachTreeDrag(row ui.Element, v treeDrag) {
-	c := ui.Current()
-	held := c.Modifiers()&ui.Ctrl != 0
-	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	if !held && !legacyDragging(row) {
-		return
-	}
-	row.Drag(v)
-	if held {
-		// TODO(mygo 1.0): .Cursor is an attribute now: put s.Cursor(…) in the element's Style, given a signal or a function of the state
-		row.Style(s.Cursor(s.CursorGrab)).Tooltip(locales.SidebarTreeDragTip())
-	}
-	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	if legacyDragging(row) {
-		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-		row.Style(ui.LiveOpacity(0.45))
-	}
+	row.Style(s.Cursor(s.CursorGrab)).Tooltip(locales.SidebarTreeDragTip()).DragFrom(func() any {
+		if ui.Current().Modifiers()&ui.Ctrl == 0 {
+			return nil
+		}
+		return v
+	})
 }
 
 type dropSpot uint8
@@ -361,7 +351,7 @@ const (
 )
 
 // treeDropSpot 根据指针在行内的位置决定插入到前面/后面，还是移入文件夹。
-func treeDropSpot(row ui.Element, targetKind, targetID string, drag treeDrag, idx *connTreeIndex) dropSpot {
+func treeDropSpot(targetKind, targetID string, drag treeDrag, idx *connTreeIndex, y, h float32) dropSpot {
 	switch drag.kind {
 	case treeDragFolder:
 		if targetKind != "folder" || idx.folderWithin(drag.id, targetID) {
@@ -374,12 +364,6 @@ func treeDropSpot(row ui.Element, targetKind, targetID string, drag treeDrag, id
 	default:
 		return dropNone
 	}
-	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
-	_, y, ok := legacyPointerPosition(row)
-	if !ok {
-		return dropNone
-	}
-	h := row.Bounds().H
 	if h <= 0 {
 		return dropNone
 	}
@@ -493,11 +477,17 @@ func (a *root) applyTreeDrop(drag treeDrag, targetKind, targetID string, spot dr
 		a.setFolderCollapsed(targetID, false) // 移入后展开，结果立即可见
 	}
 	app.LogInfo("conn", "tree moved", "kind", drag.kind, "id", drag.id, "parent", parent, "before", before)
+	a.bumpLayout()
 }
 
-// attachTreeDrop 把行接成拖拽目标：上下插入线，文件夹中间高亮表示移入。
+// attachTreeDrop 把行接成拖拽目标：按落点在行内的位置决定插入到前面/后面，
+// 或把文件夹拖进去。
 func (a *root) attachTreeDrop(row ui.Element, targetKind, targetID string, idx *connTreeIndex) {
-	// TODO(mygo 1.0-migration): drop targets move to el.OnDragOver/OnDrop with the slice.
+	row.OnDrop(func(drag treeDrag, at ui.Point) {
+		b := row.Bounds()
+		spot := treeDropSpot(targetKind, targetID, drag, idx, at.Y-b.Y, b.H)
+		a.applyTreeDrop(drag, targetKind, targetID, spot, idx)
+	})
 }
 
 func (a *root) folderRow(f app.ConnFolder, depth int, idx *connTreeIndex) {
@@ -1186,7 +1176,7 @@ func (a *root) connTLSSummary() string {
 // 点击在隐藏与明文之间切换（Password 只在隐藏时调用）。
 func (a *root) connPasswordInput(radius float32) {
 	passwordField(&a.connForm.Pass, &a.connForm.ShowPass, radius,
-		locales.ConnFormPassword(), locales.ConnFormPassword())
+		locales.ConnFormPassword(), locales.ConnFormPassword(), a.bumpConnForm)
 }
 
 // connKindRow 是左侧数据源类型的一行：走通用的侧边导航样式（无按钮外观、

@@ -343,7 +343,7 @@ func (a *root) sqlDumpModal() {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Text(locales.DumpPassphrase()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
 					passwordField(&st.Passphrase, &st.ShowPass, controlRadius(),
-						locales.DumpPassphrase(), locales.DumpPassphrase()).Disabled(st.Busy)
+						locales.DumpPassphrase(), locales.DumpPassphrase(), nil).Disabled(st.Busy)
 				})
 				ui.Text(locales.DumpPassphraseHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			}
@@ -527,7 +527,7 @@ func (a *root) sqlImportModal() {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Text(locales.DumpPassphrase()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
 					passwordField(&st.Passphrase, &st.ShowPass, controlRadius(),
-						locales.DumpPassphrase(), locales.DumpPassphrase()).Disabled(st.Busy)
+						locales.DumpPassphrase(), locales.DumpPassphrase(), nil).Disabled(st.Busy)
 				})
 			}
 

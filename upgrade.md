@@ -9,11 +9,11 @@
 ## 总体状态
 
 P0/P1 已完成；P2 的 **S4 结果/编辑、S5 表视图、S6 Redis、S7 监控已完成**。
-**S1 设置窗口与连接弹窗大部分完成；S2 剩余少量交互；S3 已完成（命令面板 / 历史 / 快捷键）；S8 AI、S9 同步/安装/导入导出尚未收尾。P3 测试与清理未完成。**
+**S1/S2/S3 的 Toast、密码显示、侧栏拖拽与命令面板均已恢复；S1 仍余模态注册表，S8 AI、S9 同步/安装/导入导出尚未收尾。P3 测试与清理未完成。**
 
 - `CGO_ENABLED=0 go build ./...`：通过
 - `go tool mygo vet .`：通过（无输出）
-- `go test ./ui`：**30 个失败**（其中 2 个 `*Perf` 被 `make test` 跳过，实际功能失败 28 个）
+- `go test ./ui`：**14 个失败**（其中 2 个 `*Perf` 被 `make test` 跳过，实际功能失败 12 个；`TestPageNavigationAndCount` 偶发，见下）
 - 全量运行无 panic（本次修复了 AI 历史滚动状态未初始化导致的 nil panic）
 
 最近已恢复的重点区域：
@@ -34,19 +34,20 @@ P0/P1 已完成；P2 的 **S4 结果/编辑、S5 表视图、S6 Redis、S7 监�
 SQL 命中跳转在控制台激活后由 `deferUI` 应用；Alt+D 切换结果区补 `bumpLayout`；
 AI 改写弹窗的 `open` 改为信号并常驻注册。
 
-### S1 连接/Toast/窗口杂项
+### S1 连接/Toast/窗口杂项（Toast/密码已完成 2026-12-08）
 
-- `TestConnPasswordEyeTogglesPlaintext`
-- `TestConnFailureShowsToastNotTopBar`
-- `TestToastCloseButtonDismisses`
-- `TestToastCopyButtonCopiesText`
-- `TestInfoToastIsCompactAndShort`
-- `TestWindowButtonsTrafficLights`
-- `TestViewDrawsRegisteredModals`
+Toast 改为在 UI 上下文里立即 `AddToast`（窗口构建前仍排队），视口只占底部一条、
+错误带复制/关闭按钮；密码框眼睛切换后 `bumpConnForm`/`bumpSettings` 重建。
+根因：自定义 Toast 视口铺满全屏，作为 `flagHovers` 的填充层挡住了窗口所有点击。
 
-要点：密码可见切换、Toast 队列/关闭/复制、标题栏窗口按钮、模态注册表随视图重建。
+剩余：
 
-### S2 侧栏剩余
+- `TestViewDrawsRegisteredModals`（模态注册表）
+
+### S2 侧栏（已完成 2026-12-08）
+
+拖拽改用 `DragFrom`（拖拽开始时判 Ctrl）+ `OnDrop`（按落点 y 计算插入/移入），
+成功移动后 `bumpLayout` 重绘。此前全部侧栏点击类失败也源于 Toast 视口遮挡。
 
 - `TestSidebarCreateConsoleWithoutConnection`
 - `TestSidebarDragFolderRequiresCtrl`
@@ -54,44 +55,42 @@ AI 改写弹窗的 `open` 改为信号并常驻注册。
 - `TestSidebarDragSortFolders`
 - `TestTopBarSchemaPickerSwitchesSchema`
 
-要点：无连接建控制台、拖拽排序/移入（`OnDragOver` / `OnDrop` 尚未迁移）、顶栏 schema 切换。
-
 ### 对象树 / DDL / 单元格边缘
 
-- `TestCtrlClickObjectOpensDDL`
-- `TestObjectTreeListsTriggersAndOpensDDL`
+Ctrl 单击相关两项已随 Toast 遮挡修复恢复。剩余：
+
 - `TestDDLPanelFormatsAndSupportsPartialCopy`
-- `TestCtrlDoubleClickEditsShortCellInline`（偶发，单独运行通过）
 - `TestExpandConnDoesNotBlockWhileConnecting`
 - `TestListDeleteInsertUI`
 
-要点：对象叶子 `OnPointer` 的 Ctrl 单击事件没有稳定送达（双击/菜单路径正常）；DDL 编辑器部分选中复制仍为空；连接中状态行未随连接完成清理。
+要点：DDL 编辑器部分选中复制仍为空；连接中状态行未随连接完成清理。
 
 ### S8 AI
 
 - `TestAIPanelAndSettings`
 - `TestAIPanelWidthSurvivesHideShow`
 - `TestAIRewriteReplacesSelection`
-- `TestAISettingsAPIKeyEye`
 
-要点：AI 面板 `Dynamic`/信号化、宽度持久化、重写替换选区、API Key 密码框。
+要点：AI 面板 `Dynamic`/信号化、宽度持久化、重写替换选区（API Key 密码框已恢复）。
 
 ### S9 同步 / 安装 / SQL 导入导出
 
-- `TestSyncImportKeyFromSettingsOpensModal`
 - `TestSelfInstallConfirmWritesIcon`
 - `TestSelfInstallIconOnlyWhenNeeded`
 - `TestSelfInstallRepairLabel`
 - `TestSelfInstallUpgradeLabelAndFailure`
-- `TestSQLFileMenuForSQLite`
-- `TestSQLImportModalForSQLite`
 
-要点：同步密钥弹窗、自举安装状态、SQL dump/import 弹窗的打开与按钮接线。
+要点：自举安装状态（同步密钥弹窗与 SQL dump/import 已随 Toast 遮挡修复恢复）。
 
 ### 性能（`make test` 默认跳过）
 
 - `TestEditorScrollPerf`
 - `TestEditorSteadyFramePerf`
+
+### 偶发
+
+- `TestPageNavigationAndCount`：`changePage` 的回调在 Console goroutine 里直接
+  `bumpResult`（reactive 信号跨线程写），全量跑偶发 panic；与 UI 切片无关，需单独修。
 
 ## 代码层剩余债务
 
@@ -108,10 +107,10 @@ AI 改写弹窗的 `open` 改为信号并常驻注册。
 
 ## 建议顺序
 
-1. **S1/S2 杂项**：Toast、密码、拖拽、schema 切换（10 个左右）
-2. **对象树/DDL 边缘**：Ctrl 单击、DDL 复制、连接状态（4 个）
-3. **S9**：SQL dump/import、同步、自举安装（7 个）
-4. **S8 AI**：最后 4 个（需要面板整体信号化）
+1. **对象树/DDL 边缘**：DDL 复制、连接状态（3 个）
+2. **S9**：自举安装（4 个）
+3. **S8 AI**：最后 3 个（需要面板整体信号化）
+4. **S1**：模态注册表（1 个）
 5. **P3**：全量 `make ci`/`make test`、性能、手动验收、删除兼容桩、更新文档
 
 ## 估算

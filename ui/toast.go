@@ -6,6 +6,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"db-g/locales"
 )
 
 // toastTimeout 是错误浮窗的展示时长：到点自动消失，悬停时暂停计时。
@@ -14,13 +16,13 @@ const toastTimeout = 4 * time.Second
 // toastInfoTimeout 是普通提示（如「已复制」）的展示时长：一闪而过。
 const toastInfoTimeout = 1500 * time.Millisecond
 
-// toastError 让下一帧在窗口底部弹出一条错误提示（自动消失）。
+// toastError 弹出一条错误提示（自动消失）。
 // 网络/建连这类发生在后台、且不属于当前控制台的错误走这里，不要占顶栏。
 func (a *root) toastError(msg string) {
 	a.pushToast(msg, "error", toastTimeout)
 }
 
-// toastInfo 让下一帧弹出一条普通提示：只有一行字、更矮、消失更快，
+// toastInfo 弹出一条普通提示：只有一行字、更矮、消失更快，
 // 不带复制/关闭按钮；错误才是需要细看和复制的那种。
 func (a *root) toastInfo(msg string) {
 	a.pushToast(msg, "info", toastInfoTimeout)
@@ -31,15 +33,32 @@ func (a *root) pushToast(msg, typ string, timeout time.Duration) {
 		return
 	}
 	a.toasts.Seq++
-	a.toasts.Queue = append(a.toasts.Queue, ui.Toast{
+	t := ui.Toast{
 		ID:      fmt.Sprintf("dbg-toast-%d", a.toasts.Seq),
 		Title:   msg,
 		Type:    typ,
 		Timeout: timeout,
-	})
+	}
+	// 视图起来之后直接交给视口；窗口构建前（启动阶段）先排队，
+	// 首帧由 flushToasts 交付。
+	if a.addToastNow(t) {
+		return
+	}
+	a.toasts.Queue = append(a.toasts.Queue, t)
 }
 
-// flushToasts 在帧首把排队的提示交给 mygo 的 toast 视口。
+// addToastNow 在当前窗口里立刻显示一条提示；不在 UI 上下文时返回 false。
+func (a *root) addToastNow(t ui.Toast) (ok bool) {
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	ui.Current().AddToast(t)
+	return true
+}
+
+// flushToasts 在首帧把窗口构建前排队的提示交给 mygo 的 toast 视口。
 func (a *root) flushToasts() {
 	c := ui.Current()
 	for _, t := range a.toasts.Queue {
@@ -48,19 +67,33 @@ func (a *root) flushToasts() {
 	a.toasts.Queue = nil
 }
 
-// toastViewport 是浮窗提示的视口：底部居中、单行、错误用 Danger 描边，
-// 右侧可点关闭；展示时长由 Toast.Timeout 决定（mygo 计时，悬停暂停）。
+// toastViewport 是浮窗提示的视口：底部居中、单行，错误用 Danger 描边并带
+// 复制/关闭按钮；展示时长由 Toast.Timeout 决定（mygo 计时，悬停暂停）。
 // 视口只在本函数里建一次，替代 mygo 的默认外观，颜色全部取主题。
 func (a *root) toastViewport() {
 	t := ui.Current().Theme()
 	ui.ToastViewportBase(func(viewport ui.Element) {
-		viewport.Style(s.Bottom(t.Space(6)), s.Align(s.Center), s.Gap(t.Space(2)))
+		// 只占底部一条：全屏填充会盖住整个窗口，挡住下面的点击。
+		viewport.Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(t.Space(6)),
+			s.Align(s.Center), s.Gap(t.Space(2)), s.Padding(0, 16))
 	}, func(parts ui.ToastParts) {
+		look := s.Of(s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 		if parts.Type == "error" {
-			parts.Root.Style(s.Background(s.Palette.Surface), s.BorderWidth(1),
-				s.BorderColor(s.Palette.Danger), s.Radius(t.Space(1.5)))
+			look = s.Of(s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Danger))
 		}
-		ui.Text(parts.Title).Style(s.FontSize(12), s.TextColor(s.Palette.Text), s.SingleLine(true))
-		parts.ActionButton()
+		parts.Root.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(t.Space(1.5)),
+			s.Padding(t.Space(1), t.Space(2)), s.Radius(t.Space(1.5)), s.MaxWidth(720), look)
+		ui.Text(parts.Title).Style(s.FontSize(12), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Grow(1))
+		if parts.Type == "error" {
+			iconButtonPlain(iconCopy, locales.CommonCopy(), s.Palette.TextMuted).OnClick(func() {
+				ui.Current().WriteClipboard(parts.Title)
+				a.toastInfo(locales.ViewerCopied())
+			})
+			iconButtonPlain(iconClose, locales.CommonClose(), s.Palette.TextMuted).OnClick(parts.Dismiss)
+		} else if parts.Action != "" {
+			parts.ActionButton().Children(func() {
+				ui.Text(parts.Action)
+			})
+		}
 	})
 }

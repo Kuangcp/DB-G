@@ -42,7 +42,7 @@ func (a *root) aiSection() {
 
 	ui.Text(locales.AiAPIKey()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-	if legacyChanged(passwordField(&a.ai.Prefs.APIKey, &a.ai.ShowKey, cr, "sk-…", "AI API Key")) {
+	if legacyChanged(passwordField(&a.ai.Prefs.APIKey, &a.ai.ShowKey, cr, "sk-…", "AI API Key", a.bumpSettings)) {
 		a.saveAIPrefs()
 		a.invalidateAIModels()
 	}
