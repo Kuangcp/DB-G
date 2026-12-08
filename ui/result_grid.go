@@ -100,7 +100,8 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 				a.grid.view.sortBy(r, -1, false)
 			})
 			m.Item(locales.FilterMenu()).OnClick(func() {
-				a.grid.filterOpen, a.grid.filterCol, a.grid.filterText = true, idx, a.grid.view.filters[idx]
+				a.grid.filterOpen, a.grid.filterCol = true, idx
+				a.grid.filterText.Set(a.grid.view.filters[idx])
 			})
 			if _, has := a.grid.view.filters[idx]; has {
 				m.Item(locales.FilterClearColumn()).OnClick(func() {

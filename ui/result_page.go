@@ -246,13 +246,13 @@ func (a *root) filterModal() {
 			title = locales.FilterTitleColumn(r.Columns[a.grid.filterCol])
 		}
 		ui.Text(title).Style(style.FontWeight(style.Bold))
-		ui.TextInput(ptrSignal(&a.grid.filterText)).Placeholder(locales.FilterPlaceholder()).AutoFocus()
+		ui.TextInput(a.grid.filterText).Placeholder(locales.FilterPlaceholder()).AutoFocus()
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.grid.filterOpen, false)
 			})
 			ui.PrimaryButton(locales.FilterApply()).OnClick(func() {
-				a.grid.view.setFilter(a.grid.filterCol, a.grid.filterText)
+				a.grid.view.setFilter(a.grid.filterCol, a.grid.filterText.Peek())
 				a.setDialogFlag(&a.grid.filterOpen, false)
 			})
 		})

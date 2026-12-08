@@ -169,7 +169,7 @@ func (a *root) cellViewFindBar() {
 	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Padding(4, 8), style.BorderColor(style.Palette.
 		Border), style.BorderWidth(0, 0, 1, 0)).Children(func() {
 		ui.Icon(iconSearch).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
-		q := ptrSignal(&a.cellView.FindQuery)
+		q := a.cellView.FindQuery
 		ui.Watch(func() string { return q.Get() }, func(_, _ string) {
 			a.refreshCellFind()
 		})
@@ -196,7 +196,7 @@ func (a *root) cellViewFindBar() {
 			a.refreshCellFind()
 		})
 		switch {
-		case strings.TrimSpace(a.cellView.FindQuery) == "":
+		case strings.TrimSpace(a.cellView.FindQuery.Peek()) == "":
 			ui.Text(locales.CellViewerFindHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		case len(a.cellView.FindHits) == 0:
 			ui.Text(locales.CellViewerFindNoMatch()).Style(style.FontSize(11), style.TextColor(style.Palette.Danger))
@@ -218,7 +218,7 @@ func (a *root) cellViewFindBar() {
 
 // refreshCellFind 重新计算匹配：展开命中节点的所有祖先，再重建可见行。
 func (a *root) refreshCellFind() {
-	q := strings.ToLower(strings.TrimSpace(a.cellView.FindQuery))
+	q := strings.ToLower(strings.TrimSpace(a.cellView.FindQuery.Peek()))
 	if q == a.cellView.FindLast {
 		return
 	}

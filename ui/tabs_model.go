@@ -63,7 +63,7 @@ type tabsModel struct {
 	Strip            *ui.Store[[]tabStripItem] // 标签条的行模型，ForStore 按 Key 保留行
 	ScrollShown      *ui.Signal[bool]          // 标签行滚动条可见性，Watch 更新实际滚动条
 	PanelSearch      bool                      // 左右布局的标签面板是否展开搜索框
-	PanelFilter      string                    // 标签面板的搜索关键字
+	PanelFilter      *ui.Signal[string]        // 标签面板的搜索关键字
 	PanelWidthDirty  bool                      // 分隔线拖动后宽度还没落盘
 	PanelWidthSaveAt time.Time                 // 落盘延迟截止时间（拖动停下再写）
 	ShownTab         string                    // 上次已经滚动到可视区的活动标签键（避免每帧抢滚动）

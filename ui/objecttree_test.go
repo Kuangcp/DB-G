@@ -148,7 +148,7 @@ func TestSidebarObjectSearch(t *testing.T) {
 	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 
-	a.tree.ObjSearch = "user"
+	a.tree.ObjSearch.Set("user")
 	a.bumpTabs()
 	tt.Frame()
 	if !tt.HasText("users") || !tt.HasText("user_stats") {
@@ -162,14 +162,14 @@ func TestSidebarObjectSearch(t *testing.T) {
 	}
 
 	// 数据源名命中：展示完整子树，不按对象名过滤。
-	a.tree.ObjSearch = "主"
+	a.tree.ObjSearch.Set("主")
 	a.bumpTabs()
 	tt.Frame()
 	if !tt.HasText("users") || !tt.HasText("orders") {
 		t.Fatalf("connection name match should show all its loaded objects: %q", tt.Texts())
 	}
 
-	a.tree.ObjSearch = ""
+	a.tree.ObjSearch.Set("")
 	a.bumpTabs()
 	tt.Frame()
 	for _, want := range []string{"orders", "inventory"} {

@@ -1647,8 +1647,8 @@ func TestSidebarConnDotClearsScrollbar(t *testing.T) {
 	if !ok {
 		t.Fatalf("connection dot missing: %q", tt.Texts())
 	}
-	if limit := a.sidebarWidth - sidebarScrollbarWidth; dot.X+dot.W > limit {
-		t.Fatalf("connection dot overlaps scrollbar: dot right=%v sidebar=%v", dot.X+dot.W, a.sidebarWidth)
+	if limit := a.sidebarWidth.Get() - sidebarScrollbarWidth; dot.X+dot.W > limit {
+		t.Fatalf("connection dot overlaps scrollbar: dot right=%v sidebar=%v", dot.X+dot.W, a.sidebarWidth.Get())
 	}
 }
 

@@ -51,17 +51,17 @@ type root struct {
 	resultClickMods       ui.Modifiers                // 结果表格最近一次指针按下/抬起时的修饰键
 	lastPointerX          float32                     // 最近一次指针按下位置（单元格命中用）
 	lastPointerY          float32
-	pointerDouble         bool    // 最近一次指针事件是否是双击的第二次按下
-	pointerDown           bool    // 指针是否仍按着（滚动条自动隐藏要避开拖动）
-	editorPercent         float32 // 编辑器占上下的百分比（结果区在下方）
-	resultsHidden         bool    // Alt+D 临时隐藏结果区
-	resultsMaximized      bool    // 结果区临时占满控制台区域（盖住编辑器）
-	resultsIntroHidden    bool    // 启动时默认隐藏结果区，首次执行后自动让位
-	sidebarHidden         bool    // 临时隐藏左侧数据源面板（纯瞬态）
+	pointerDouble         bool                // 最近一次指针事件是否是双击的第二次按下
+	pointerDown           bool                // 指针是否仍按着（滚动条自动隐藏要避开拖动）
+	editorPercent         *ui.Signal[float32] // 编辑器占上下的百分比（结果区在下方）
+	resultsHidden         bool                // Alt+D 临时隐藏结果区
+	resultsMaximized      bool                // 结果区临时占满控制台区域（盖住编辑器）
+	resultsIntroHidden    bool                // 启动时默认隐藏结果区，首次执行后自动让位
+	sidebarHidden         bool                // 临时隐藏左侧数据源面板（纯瞬态）
 	selConn               app.ConnProfile
 	selObj                engine.DBObject
 	hasSelObj             bool
-	sidebarWidth          float32
+	sidebarWidth          *ui.Signal[float32]
 	cmdHistoryWidthDirty  bool
 	cmdHistoryWidthSaveAt time.Time
 	cmdHistoryFilterSig   *ui.Signal[string]
@@ -109,8 +109,8 @@ func newRoot(text string) *root {
 	a := &root{
 		code:            newCodeEditor(locales.TabEmptyHint()),
 		con:             app.NewConsole(),
-		editorPercent:   65,
-		sidebarWidth:    280,
+		editorPercent:   ui.NewSignal(float32(65)),
+		sidebarWidth:    ui.NewSignal(float32(280)),
 		cmdHistoryStale: true,
 		tree: treeModel{
 			Expand:           map[string]bool{},
@@ -130,6 +130,7 @@ func newRoot(text string) *root {
 			MetaCacheStale:   map[string]bool{},
 			MetaSaveSeq:      map[string]uint64{},
 			GroupStale:       map[string]bool{},
+			ObjSearch:        ui.NewSignal(""),
 		},
 		modal: modalState{
 			DDLOpen:      ui.NewSignal(false),
@@ -137,10 +138,10 @@ func newRoot(text string) *root {
 			PaletteOpen:  ui.NewSignal(false),
 			PaletteQuery: ui.NewSignal(""),
 		},
-		ai:       aiState{Settings: newAISettingsForm(), Rewrite: aiRewriteState{open: ui.NewSignal(false)}},
+		ai:       aiState{Settings: newAISettingsForm(), Chat: aiChatState{split: ui.NewSignal(float32(68))}, Rewrite: aiRewriteState{open: ui.NewSignal(false)}},
 		install:  installState{Open: ui.NewSignal(false), Ver: ui.NewSignal(0)},
 		connForm: newConnFormState(),
-		cellView: cellViewState{ModalW: cellModalDefaultW, ModalH: cellModalDefaultH, Wrap: true},
+		cellView: cellViewState{ModalW: cellModalDefaultW, ModalH: cellModalDefaultH, Wrap: true, FindQuery: ui.NewSignal("")},
 		settings: settingsState{
 			Chords:        defaultChords(),
 			SnippetEdit:   newSnippetEditState(),
@@ -185,6 +186,7 @@ func newRoot(text string) *root {
 			TabScroll:   ui.NewScrollState(),
 			Strip:       ui.NewStore([]tabStripItem(nil)),
 			ScrollShown: ui.NewSignal(false),
+			PanelFilter: ui.NewSignal(""),
 			Consoles:    map[string]*app.Console{},
 			TempTabs:    map[string]tempTab{},
 			LastVer:     map[string]uint64{},

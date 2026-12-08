@@ -71,7 +71,7 @@ type gridState struct {
 
 	filterOpen bool
 	filterCol  int
-	filterText string
+	filterText *my.Signal[string]
 }
 
 // newGridState 返回一块空网格的状态。
@@ -103,6 +103,9 @@ func (g *gridState) ensure() {
 	}
 	if g.hidden == nil {
 		g.hidden = my.NewSignal(true)
+	}
+	if g.filterText == nil {
+		g.filterText = my.NewSignal("")
 	}
 }
 

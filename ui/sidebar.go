@@ -54,11 +54,11 @@ func (a *root) sidebar() {
 		}
 		// 侧栏整体不再留内边距；搜索行单独保留 4px 顶距，和控制台标签行垂直居中。
 		ui.Row().Style(s.Height(a.tabRowHeight()), s.Gap(4), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
-			search := ui.TextInput(ptrSignal(&a.tree.ObjSearch)).Placeholder(locales.SidebarSearchPlaceholder()).Label(locales.SidebarSearchObjects()).Style(s.Padding(themeOf(c).Space(1), themeOf(c).Space(2.5)), s.Width(s.Fill), s.Height(s.Fill))
+			search := ui.TextInput(a.tree.ObjSearch).Placeholder(locales.SidebarSearchPlaceholder()).Label(locales.SidebarSearchObjects()).Style(s.Padding(themeOf(c).Space(1), themeOf(c).Space(2.5)), s.Width(s.Fill), s.Height(s.Fill))
 			search.OnChange(func() { a.bumpConnState() })
-			if a.tree.ObjSearch != "" {
+			if a.tree.ObjSearch.Peek() != "" {
 				iconButtonPlain(iconClose, locales.SidebarClearSearch(), s.Transparent).OnClick(func() {
-					a.tree.ObjSearch = ""
+					a.tree.ObjSearch.Set("")
 				})
 			}
 		})
@@ -165,11 +165,11 @@ func (a *root) connBranch(parent string, depth int, idx *connTreeIndex) {
 }
 
 // objSearchActive 报告对象树搜索是否生效。
-func (a *root) objSearchActive() bool { return strings.TrimSpace(a.tree.ObjSearch) != "" }
+func (a *root) objSearchActive() bool { return strings.TrimSpace(a.tree.ObjSearch.Peek()) != "" }
 
 // objMatch 报告名字是否命中当前搜索词（大小写不敏感）。
 func (a *root) objMatch(name string) bool {
-	q := strings.ToLower(strings.TrimSpace(a.tree.ObjSearch))
+	q := strings.ToLower(strings.TrimSpace(a.tree.ObjSearch.Peek()))
 	return q != "" && strings.Contains(strings.ToLower(name), q)
 }
 

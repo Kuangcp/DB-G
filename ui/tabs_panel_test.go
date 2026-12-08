@@ -214,7 +214,7 @@ func TestTabPanelSearchFiltersRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.tabs.PanelFilter = "乙"
+	a.tabs.PanelFilter.Set("乙")
 	tt.Frame()
 	if _, ok := tt.Find("本地 / 甲"); ok {
 		t.Fatalf("过滤后不该显示不匹配的行: %v", tt.Texts())

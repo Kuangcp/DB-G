@@ -1099,7 +1099,7 @@ func TestReloadKeyspaceAppendsWildcard(t *testing.T) {
 	sess := &fakeKeySession{}
 	a, p := redisTestRoot(t, sess)
 	st := a.keyspaceFor(p.ID, "0")
-	st.match = "aaa:"
+	st.match.Set("aaa:")
 	a.reloadKeyspace(p, "0")
 	if st.applied != "aaa:*" {
 		t.Fatalf("applied=%q, want aaa:*", st.applied)
@@ -1108,7 +1108,7 @@ func TestReloadKeyspaceAppendsWildcard(t *testing.T) {
 		t.Fatalf("scan match=%q, want aaa:*", sess.lastMatch)
 	}
 
-	st.match = "bbb:*"
+	st.match.Set("bbb:*")
 	a.reloadKeyspace(p, "0")
 	if st.applied != "bbb:*" || sess.lastMatch != "bbb:*" {
 		t.Fatalf("显式 * 不应再追加: applied=%q scan=%q", st.applied, sess.lastMatch)

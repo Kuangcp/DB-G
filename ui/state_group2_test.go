@@ -87,8 +87,8 @@ func TestFilterStateLivesOnGrid(t *testing.T) {
 	a := newRoot("")
 	a.setDialogFlag(&a.grid.filterOpen, true)
 	a.grid.filterCol = 2
-	a.grid.filterText = "x"
-	if !a.grid.filterOpen || a.grid.filterCol != 2 || a.grid.filterText != "x" {
+	a.grid.filterText.Set("x")
+	if !a.grid.filterOpen || a.grid.filterCol != 2 || a.grid.filterText.Get() != "x" {
 		t.Fatal("filter state not on grid")
 	}
 }

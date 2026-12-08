@@ -352,7 +352,8 @@ func (a *root) setTabPosition(pos string) {
 	}
 	p.TabPosition = pos
 	a.flushTabPanelWidth()
-	a.tabs.PanelSearch, a.tabs.PanelFilter, a.tabs.ShownTab = false, "", ""
+	a.tabs.PanelSearch, a.tabs.ShownTab = false, ""
+	a.tabs.PanelFilter.Set("")
 	a.setConsolePrefs(p)
 	a.bumpLayout()
 	a.bumpTabs()
@@ -367,7 +368,8 @@ func (a *root) setTabPanelCollapsed(on bool) {
 	}
 	p.TabPanelCollapsed = on
 	if on {
-		a.tabs.PanelSearch, a.tabs.PanelFilter = false, ""
+		a.tabs.PanelSearch = false
+		a.tabs.PanelFilter.Set("")
 	}
 	a.setConsolePrefs(p)
 	a.bumpLayout()
@@ -459,7 +461,7 @@ func (a *root) tabsPanelNow(left bool) {
 		} else {
 			a.tabPanelHeader(left)
 			if a.tabs.PanelSearch {
-				ui.TextInput(ptrSignal(&a.tabs.PanelFilter)).Label(locales.TabPanelSearchPlaceholder()).
+				ui.TextInput(a.tabs.PanelFilter).Label(locales.TabPanelSearchPlaceholder()).
 					Style(s.FontSize(12), s.Width(s.Fill), s.Radius(t.Space(1)), s.Padding(t.Space(0.5), t.Space(1))).
 					AutoFocus()
 			}
@@ -483,7 +485,7 @@ func (a *root) tabPanelHeader(left bool) {
 		search.OnClick(func() {
 			a.tabs.PanelSearch = !a.tabs.PanelSearch
 			if !a.tabs.PanelSearch {
-				a.tabs.PanelFilter = ""
+				a.tabs.PanelFilter.Set("")
 			}
 		})
 		a.tabSettingsButton()
@@ -520,7 +522,7 @@ func (a *root) tabPanelTabs(collapsed bool) {
 		counts[rec.ConnectionID]++
 	}
 	key, reveal := a.activeTabReveal()
-	filter := strings.TrimSpace(a.tabs.PanelFilter)
+	filter := strings.TrimSpace(a.tabs.PanelFilter.Peek())
 	shown := 0
 	for _, rec := range open {
 		label := a.consoleTabLabel(rec, counts[rec.ConnectionID] > 1)

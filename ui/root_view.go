@@ -77,7 +77,7 @@ func (a *root) drawShell() {
 				a.mainPane()
 				return
 			}
-			ui.Split(ptrSignal(&a.sidebarWidth), func() {
+			ui.Split(a.sidebarWidth, func() {
 				ui.Dynamic(func() {
 					if a.connVersion != nil {
 						a.connVersion.Get()
@@ -98,10 +98,7 @@ func (a *root) mainPane() {
 			a.aiLayoutVersion.Get()
 		}
 		if a.ai.Chat.open {
-			if a.ai.Chat.split <= 0 || a.ai.Chat.split >= 100 {
-				a.ai.Chat.split = 68
-			}
-			ui.SplitPercent(ptrSignal(&a.ai.Chat.split), func() {
+			ui.SplitPercent(a.ai.Chat.split, func() {
 				a.consoleShell()
 			}, func() {
 				a.aiPanel()
@@ -260,7 +257,7 @@ func (a *root) editorResultsArea() {
 		return
 	}
 	// 编辑器 / 结果 分屏：按窗口高度取比例。
-	ui.SplitVerticalPercent(ptrSignal(&a.editorPercent), editor, func() {
+	ui.SplitVerticalPercent(a.editorPercent, editor, func() {
 		a.resultPane()
 	}).Reset(65).Style(style.Grow(1))
 }

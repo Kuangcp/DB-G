@@ -140,7 +140,7 @@ func TestBatchSelectSearchAllAndEscape(t *testing.T) {
 	addSidebarConn(t, a, "prod-a", "")
 	addSidebarConn(t, a, "prod-b", "")
 	addSidebarConn(t, a, "staging", "")
-	a.tree.ObjSearch = "prod"
+	a.tree.ObjSearch.Set("prod")
 	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.SidebarBatchSelect()); err != nil {

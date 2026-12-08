@@ -55,8 +55,8 @@ func (n *keyNode) insert(k engine.KeyInfo, sep string) {
 }
 
 type keyspaceState struct {
-	match   string // 输入框里的模式
-	applied string // 已提交给 SCAN 的模式
+	match   *ui.Signal[string] // 输入框里的模式
+	applied string             // 已提交给 SCAN 的模式
 	keys    map[string]engine.KeyInfo
 	root    *keyNode
 	cursor  string
@@ -73,7 +73,7 @@ type keyspaceState struct {
 }
 
 func newKeyspaceState() *keyspaceState {
-	return &keyspaceState{keys: map[string]engine.KeyInfo{}, root: newKeyNode("", "")}
+	return &keyspaceState{keys: map[string]engine.KeyInfo{}, root: newKeyNode("", ""), match: ui.NewSignal("")}
 }
 
 // keyspaceSep 返回 Redis 键名分隔符；空配置使用默认的冒号。
@@ -141,7 +141,7 @@ func (a *root) keyspaceHeader(p app.ConnProfile, schema string, depth int) {
 	}
 
 	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.PaddingStart(float32(4+depth*folderIndent))).Children(func() {
-		in := ui.TextInput(ptrSignal(&st.match))
+		in := ui.TextInput(st.match)
 		in.Placeholder(locales.KeyspacePattern())
 		in.Style(style.Radius(controlRadius()), style.Width(style.Fill), style.Height(style.Fill))
 		in.OnSubmit(func() {
@@ -393,7 +393,7 @@ func keyspaceMatchPattern(match string) string {
 
 func (a *root) reloadKeyspace(p app.ConnProfile, schema string) {
 	st := a.keyspaceFor(p.ID, schema)
-	st.applied = keyspaceMatchPattern(st.match)
+	st.applied = keyspaceMatchPattern(st.match.Peek())
 	st.seq++
 	st.keys = map[string]engine.KeyInfo{}
 	st.root = newKeyNode("", "")

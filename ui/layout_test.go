@@ -38,7 +38,7 @@ func TestEditorResultSplitIsProportional(t *testing.T) {
 	}
 	// 编辑器按设置比例分配“窗口变矮减少的高度”；标题栏/工具栏/常驻状态栏是固定 chrome。
 	got := (big.H - small.H) / float32(900-600)
-	want := a.editorPercent / 100
+	want := a.editorPercent.Get() / 100
 	if got < want-0.06 || got > want+0.06 {
 		t.Fatalf("editor keeps its share: shrunk %.3f want ~%.3f", got, want)
 	}

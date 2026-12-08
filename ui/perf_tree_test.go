@@ -61,7 +61,7 @@ func TestObjectTreeSearchPerf(t *testing.T) {
 	i := 0
 	perfCase(t, "tree", "search-typing", 50_000, 200, func() {
 		i++
-		a.tree.ObjSearch = fmt.Sprintf("table_%05d", i)
+		a.tree.ObjSearch.Set(fmt.Sprintf("table_%05d", i))
 		tt.Frame()
 	})
 	perfNotes(t, "tree", "search-typing", "ObjSearch set directly, excludes key handling")

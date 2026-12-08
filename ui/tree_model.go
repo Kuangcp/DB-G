@@ -3,6 +3,8 @@ package ui
 import (
 	"strings"
 
+	"github.com/egoist/mygo/ui"
+
 	"db-g/app"
 	"db-g/engine"
 )
@@ -25,8 +27,8 @@ type treeModel struct {
 	ConnSchema       map[string]string         // connID → 当前 schema/库（空 = 未选）
 	Err              map[string]string
 	Selected         string
-	ObjSearch        string          // 搜索词；非空时过滤连接/文件夹/已加载对象
-	FolderCollapsed  map[string]bool // folderID → 收起；缺省 = 展开
+	ObjSearch        *ui.Signal[string] // 搜索词；非空时过滤连接/文件夹/已加载对象
+	FolderCollapsed  map[string]bool    // folderID → 收起；缺省 = 展开
 	MetaCache        *app.MetaCache
 	MetaCacheTried   map[string]bool
 	MetaCacheLoading map[string]bool

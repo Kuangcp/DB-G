@@ -152,7 +152,8 @@ func (a *root) openCellViewer(r *engine.QueryResult, row, col int) {
 	a.cellView.JSONRoot, a.cellView.JSONRows = nil, nil
 	a.cellView.JSONExpanded, a.cellView.JSONTruncated = nil, false
 	a.cellView.FindOpen = false
-	a.cellView.FindQuery, a.cellView.FindLast = "", ""
+	a.cellView.FindQuery.Set("")
+	a.cellView.FindLast = ""
 	a.cellView.FindHits, a.cellView.FindCur = nil, 0
 	// 避免对超大文本做树解析（解析与节点量都随大小爆炸），超出就退回纯文本。
 	if isJSON && len(a.cellView.Text) <= 1<<20 {

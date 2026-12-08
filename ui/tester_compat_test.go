@@ -75,7 +75,7 @@ func tabsFingerprint(a *root) string {
 		b.WriteString(id)
 		b.WriteByte(';')
 	}
-	b.WriteString(a.tabs.PanelFilter)
+	b.WriteString(a.tabs.PanelFilter.Get())
 	b.WriteByte('/')
 	b.WriteString(fmt.Sprint(a.settings.FontPrefs.Result.Size, a.settings.FontPrefs.Result.Family))
 	b.WriteString(a.settings.ConsolePrefs.TabPosition)
@@ -87,7 +87,7 @@ func tabsFingerprint(a *root) string {
 	b.WriteString(fmt.Sprint(a.modal.ReloadConfirmOpen, a.modal.ReloadConsoleID))
 	b.WriteString(fmt.Sprint(a.exportState.Open, a.exportState.Busy, a.exportState.CloseConfirm, a.exportState.Rows.Load(), a.exportState.Status, a.exportState.Path))
 	b.WriteString(fmt.Sprint(a.cellView.Open, a.cellView.Wrap, a.cellView.FindOpen, a.cellView.Text, a.cellView.JSONOK,
-		a.cellView.ModalW, a.cellView.ModalH, a.cellView.FindQuery, len(a.cellView.FindHits), len(a.cellView.JSONRows), a.cellView.FindCur))
+		a.cellView.ModalW, a.cellView.ModalH, a.cellView.FindQuery.Get(), len(a.cellView.FindHits), len(a.cellView.JSONRows), a.cellView.FindCur))
 	rt := a.currentRuntime()
 	if rt != nil {
 		b.WriteString(fmt.Sprint(rt.Running(), rt.Err(), rt.Canceling(), rt.LastResult()))

@@ -1,5 +1,7 @@
 package ui
 
+import "github.com/egoist/mygo/ui"
+
 // cellViewState 是单元格查看/编辑弹窗与 JSON 树的状态。
 type cellViewState struct {
 	Open          bool
@@ -11,7 +13,7 @@ type cellViewState struct {
 	JSONExpanded  map[string]bool
 	JSONTruncated bool
 	FindOpen      bool
-	FindQuery     string
+	FindQuery     *ui.Signal[string]
 	FindHits      []*jsonTreeNode
 	FindCur       int
 	FindLast      string
