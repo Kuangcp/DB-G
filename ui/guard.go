@@ -12,7 +12,8 @@ import (
 
 // guardModal 展示高危 SQL 风险；硬阻断连接不提供“仍然执行”。
 func (a *root) guardModal() {
-	if !a.modal.GuardOpen {
+	open := a.dialogFlag(&a.modal.GuardOpen)
+	if !open.Get() {
 		a.modal.GuardSQL = ""
 		return
 	}
@@ -30,7 +31,7 @@ func (a *root) guardModal() {
 	if a.modal.GuardBlocked {
 		title = blockedTitle
 	}
-	ui.Dialog(a.dialogFlag(&a.modal.GuardOpen), func(panel ui.Element) {
+	ui.Dialog(open, func(panel ui.Element) {
 		ui.Text(title).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
 		ui.Text(locales.GuardExplain()).
 			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))

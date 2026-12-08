@@ -297,10 +297,10 @@ func (a *root) runSQL() {
 			if p, ok := a.store.Get(a.activeConnID()); ok {
 				blocked = p.GuardBlock
 			}
-			a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
+			a.modal.GuardBlocked, a.modal.GuardRisks = blocked, risks
 			a.modal.GuardCommand = false
-			a.bumpTabs()
 			a.modal.GuardSQL = ""
+			a.setDialogFlag(&a.modal.GuardOpen, true)
 			if blocked {
 				a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
 				app.LogWarn("exec", "risky sql blocked", "rule", risks[0].Rule)
@@ -312,10 +312,10 @@ func (a *root) runSQL() {
 		if p, ok := a.store.Get(a.activeConnID()); ok {
 			blocked = p.GuardBlock
 		}
-		a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
+		a.modal.GuardBlocked, a.modal.GuardRisks = blocked, risks
 		a.modal.GuardCommand = true
 		a.modal.GuardSQL = ""
-		a.bumpTabs()
+		a.setDialogFlag(&a.modal.GuardOpen, true)
 		if blocked {
 			a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
 			app.LogWarn("exec", "risky command blocked", "rule", risks[0].Rule)
@@ -402,10 +402,10 @@ func (a *root) runHistoryCommand(sql string) {
 		if p, ok := a.store.Get(a.activeConnID()); ok {
 			blocked = p.GuardBlock
 		}
-		a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
+		a.modal.GuardBlocked, a.modal.GuardRisks = blocked, risks
 		a.modal.GuardCommand = true
 		a.modal.GuardSQL = sql
-		a.bumpTabs()
+		a.setDialogFlag(&a.modal.GuardOpen, true)
 		if blocked {
 			a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
 			app.LogWarn("exec", "risky command blocked", "rule", risks[0].Rule)

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
+	"db-g/locales"
 )
 
 // openConnModal 打开新建连接弹窗，返回根状态和 tester。
@@ -198,8 +199,43 @@ func TestConnRowContextMenu(t *testing.T) {
 	if !a.connForm.DeleteOpen || a.connForm.Deleting != a.store.List()[0].ID {
 		t.Fatalf("删除应打开确认弹窗: open=%v id=%q", a.connForm.DeleteOpen, a.connForm.Deleting)
 	}
+	if !tt.HasText(locales.ConnDeleteTitle("本地")) {
+		t.Fatalf("删除弹窗必须立刻出现，不能等下一次点击: %v", tt.Texts())
+	}
 	if len(a.store.List()) != 1 {
 		t.Fatal("确认前不得删除连接")
+	}
+}
+
+// 删除确认走窗口内绘制菜单时，右键选项点击后必须立即重绘出弹窗。
+// 删除开关曾经只在弹窗函数里读普通 bool，菜单回调不触发侧栏重建，
+// 要等下一次无关点击两个弹窗才一起冒出来。
+func TestConnDeleteContextMenuShowsDialogImmediately(t *testing.T) {
+	a := newSidebarRoot(t)
+	src := app.ConnProfile{Name: "本地", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(src); err != nil {
+		t.Fatal(err)
+	}
+	tt := newRootTester(a, 1400, 800)
+	tt.SetSystemMenus(false)
+	tt.Frame()
+	if err := tt.RightClick("本地"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(locales.ConnMenuDelete()); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.HasText(locales.ConnDeleteTitle("本地")) {
+		t.Fatalf("删除弹窗未立即出现: %v", tt.Texts())
+	}
+	if err := tt.Click(locales.CommonCancel()); err != nil {
+		t.Fatal(err)
+	}
+	if a.connForm.DeleteOpen {
+		t.Fatal("取消后删除弹窗应关闭")
+	}
+	if len(a.store.List()) != 1 {
+		t.Fatal("取消后不得删除连接")
 	}
 }
 

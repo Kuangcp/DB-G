@@ -623,7 +623,9 @@ func (a *root) connRow(p app.ConnProfile, depth int, idx *connTreeIndex) {
 			a.duplicateConn(p)
 		})
 		menu.Item(locales.ConnMenuDelete()).Danger().OnClick(func() {
-			a.connForm.Deleting, a.connForm.DeleteOpen = p.ID, true
+			a.connForm.Deleting = p.ID
+			a.setDialogFlag(&a.connForm.DeleteOpen, true)
+			a.bumpTabs()
 		})
 	})
 	if selecting {
@@ -797,7 +799,10 @@ const (
 
 func (a *root) connModal() {
 	c := ui.Current()
-	if a.connForm.DeleteOpen {
+	// 删除确认弹窗的开关必须先订阅再分支：只在打开时才读普通 bool，
+	// 右键菜单改状态不会让侧栏重建，弹窗要等下一次无关点击才出现。
+	deleteOpen := a.dialogFlag(&a.connForm.DeleteOpen)
+	if deleteOpen.Get() {
 		a.deleteModal()
 		return
 	}
@@ -1248,7 +1253,8 @@ func (a *root) deleteModal() {
 			})
 			ui.Button(locales.ConnDeleteButton()).OnClick(func() {
 				a.removeConn(a.connForm.Deleting)
-				a.connForm.Deleting, a.connForm.DeleteOpen = "", false
+				a.connForm.Deleting = ""
+				a.setDialogFlag(&a.connForm.DeleteOpen, false)
 			})
 		})
 	})

@@ -486,7 +486,7 @@ func (a *root) startSQLDump(p app.ConnProfile) {
 		a.sqlFileUpdate(win, func() {
 			st.Busy = false
 			st.Cancel = nil
-			st.CloseConfirm = false
+			a.setDialogFlag(&st.CloseConfirm, false)
 			if err != nil {
 				st.Status, st.StatusErr = locales.DumpFailed(app.ErrorText(err)), true
 				app.LogError("export", "dump failed", "conn", p.Name, "err", err.Error())
@@ -649,7 +649,7 @@ func (a *root) startSQLImport(p app.ConnProfile) {
 		a.sqlFileUpdate(win, func() {
 			st.Busy = false
 			st.Cancel = nil
-			st.CloseConfirm = false
+			a.setDialogFlag(&st.CloseConfirm, false)
 			if err != nil {
 				var ie *app.ImportError
 				switch {
@@ -687,17 +687,19 @@ func (a *root) startSQLImport(p app.ConnProfile) {
 
 func (a *root) sqlDumpCloseModal() {
 	st := &a.sqlDump
-	if !st.CloseConfirm {
+	open := a.dialogFlag(&st.CloseConfirm)
+	if !open.Get() {
 		return
 	}
-	ui.Dialog(a.dialogFlag(&st.CloseConfirm), func(panel ui.Element) {
+	ui.Dialog(open, func(panel ui.Element) {
 		ui.Text(locales.DumpCloseConfirm()).Style(style.FontWeight(style.Bold))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			ui.Button(locales.DumpContinue()).OnClick(func() {
-				st.CloseConfirm = false
+				a.setDialogFlag(&st.CloseConfirm, false)
 			})
 			ui.Button(locales.DumpExitAnyway()).Style(style.TextColor(style.Palette.Danger)).OnClick(func() {
-				st.CloseConfirm, st.Busy = false, false
+				a.setDialogFlag(&st.CloseConfirm, false)
+				st.Busy = false
 				if st.Cancel != nil {
 					st.Cancel()
 				}
@@ -711,17 +713,19 @@ func (a *root) sqlDumpCloseModal() {
 
 func (a *root) sqlImportCloseModal() {
 	st := &a.sqlImport
-	if !st.CloseConfirm {
+	open := a.dialogFlag(&st.CloseConfirm)
+	if !open.Get() {
 		return
 	}
-	ui.Dialog(a.dialogFlag(&st.CloseConfirm), func(panel ui.Element) {
+	ui.Dialog(open, func(panel ui.Element) {
 		ui.Text(locales.ImportCloseConfirm()).Style(style.FontWeight(style.Bold))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			ui.Button(locales.ImportContinue()).OnClick(func() {
-				st.CloseConfirm = false
+				a.setDialogFlag(&st.CloseConfirm, false)
 			})
 			ui.Button(locales.ImportExitAnyway()).Style(style.TextColor(style.Palette.Danger)).OnClick(func() {
-				st.CloseConfirm, st.Busy = false, false
+				a.setDialogFlag(&st.CloseConfirm, false)
+				st.Busy = false
 				if st.Cancel != nil {
 					st.Cancel()
 				}

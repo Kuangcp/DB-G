@@ -190,7 +190,7 @@ func (a *root) planPane() {
 				})
 				if a.planAnalyzeSupported() {
 					ui.Button(locales.PlanAnalyzeRerun()).OnClick(func() {
-						ps.confirm = true
+						a.setDialogFlag(&ps.confirm, true)
 					})
 				}
 			}
@@ -333,10 +333,11 @@ func (a *root) planNode(n plan.PlanNode, depth int, maxCost float64) {
 
 // planConfirmModal 是 EXPLAIN ANALYZE 的每次确认。
 func (a *root) planConfirmModal() {
-	if !a.ai.Plan.confirm {
+	open := a.dialogFlag(&a.ai.Plan.confirm)
+	if !open.Get() {
 		return
 	}
-	ui.Dialog(a.dialogFlag(&a.ai.Plan.confirm), func(panel ui.Element) {
+	ui.Dialog(open, func(panel ui.Element) {
 		ui.Text(locales.PlanAnalyzeTitle()).Style(s.FontWeight(s.Bold))
 		ui.Text(locales.PlanAnalyzeHint()).
 			Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -344,10 +345,10 @@ func (a *root) planConfirmModal() {
 		ui.Spacer()
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.ai.Plan.confirm = false
+				a.setDialogFlag(&a.ai.Plan.confirm, false)
 			})
 			ui.PrimaryButton(locales.PlanRunAnalyze()).OnClick(func() {
-				a.ai.Plan.confirm = false
+				a.setDialogFlag(&a.ai.Plan.confirm, false)
 				a.runExplain(true)
 			})
 		})

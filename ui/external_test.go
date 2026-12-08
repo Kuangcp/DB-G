@@ -74,6 +74,9 @@ func TestConsoleReloadConfirmsDirtyChanges(t *testing.T) {
 	if !a.modal.ReloadConfirmOpen {
 		t.Fatal("未保存改动应先弹确认")
 	}
+	if !tt.HasText(locales.ConsoleReloadTitle()) {
+		t.Fatalf("确认弹窗必须立刻出现: %q", tt.Texts())
+	}
 	if got := a.code.Text(); got != "local edit\n" {
 		t.Fatalf("确认前不应改动正文: %q", got)
 	}

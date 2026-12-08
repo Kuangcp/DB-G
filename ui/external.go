@@ -365,11 +365,12 @@ func (a *root) externalBanner() {
 
 // externalResolveModal 在执行/保存被外部改动挡住时弹出。
 func (a *root) externalResolveModal() {
+	open := a.dialogFlag(&a.external.ResolveOpen)
 	rec, st, ok := a.activeExternal()
 	if !ok {
 		return
 	}
-	ui.Dialog(a.dialogFlag(&a.external.ResolveOpen), func(panel ui.Element) {
+	ui.Dialog(open, func(panel ui.Element) {
 		ui.Text(locales.ExtChangedTitle()).Style(s.FontWeight(s.Bold))
 		ui.Text(rec.FilePath).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.
 			TextMuted), s.SingleLine(true)).Tooltip(rec.FilePath)
@@ -576,7 +577,8 @@ func (a *root) reloadConsoleFromDisk(id string) {
 
 // consoleReloadModal 是「重新加载」覆盖未保存改动前的确认。
 func (a *root) consoleReloadModal() {
-	if !a.modal.ReloadConfirmOpen {
+	open := a.dialogFlag(&a.modal.ReloadConfirmOpen)
+	if !open.Get() {
 		a.resumeReloadPause()
 		return
 	}
@@ -587,7 +589,7 @@ func (a *root) consoleReloadModal() {
 		a.resumeReloadPause()
 		return
 	}
-	ui.Dialog(a.dialogFlag(&a.modal.ReloadConfirmOpen), func(panel ui.Element) {
+	ui.Dialog(open, func(panel ui.Element) {
 		ui.Text(locales.ConsoleReloadTitle()).Style(s.FontWeight(s.Bold))
 		if rec.External {
 			ui.Text(rec.FilePath).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.

@@ -45,3 +45,30 @@ func TestRunSQLBlocksRiskyStatementOnConnection(t *testing.T) {
 		t.Fatalf("blocked modal: %q", tt.Texts())
 	}
 }
+
+// 关闭后再次触发高危 SQL，确认弹窗必须重新出现（开关信号不能停在旧的 false）。
+func TestGuardModalReopensAfterClose(t *testing.T) {
+	a := newConsoleRoot(t)
+	seedConsoleConn(t, a, "本地")
+	a.setActiveText("update users set name = 'x'")
+	tt := newRootTester(a, 1200, 800)
+	tt.Frame()
+
+	a.runSQL()
+	tt.Frame()
+	if !tt.HasText("高危 SQL 提醒") {
+		t.Fatalf("首次运行应弹确认: %q", tt.Texts())
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatal(err)
+	}
+	if a.modal.GuardOpen {
+		t.Fatal("取消后应关闭")
+	}
+
+	a.runSQL()
+	tt.Frame()
+	if !tt.HasText("高危 SQL 提醒") {
+		t.Fatalf("再次运行必须立刻重新弹确认: %q", tt.Texts())
+	}
+}

@@ -869,14 +869,14 @@ func (a *root) Attach(win *mygo.Window) {
 		if a.sqlDump.Busy {
 			e.PreventDefault()
 			if !a.sqlDump.CloseConfirm {
-				a.safeUpdate(win, func() { a.sqlDump.CloseConfirm = true })
+				a.safeUpdate(win, func() { a.setDialogFlag(&a.sqlDump.CloseConfirm, true) })
 			}
 			return
 		}
 		if a.sqlImport.Busy {
 			e.PreventDefault()
 			if !a.sqlImport.CloseConfirm {
-				a.safeUpdate(win, func() { a.sqlImport.CloseConfirm = true })
+				a.safeUpdate(win, func() { a.setDialogFlag(&a.sqlImport.CloseConfirm, true) })
 			}
 			return
 		}
