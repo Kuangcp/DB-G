@@ -101,7 +101,7 @@ func (a *root) switchConnKind(kind string) {
 	old := a.connForm.Kind
 	a.connForm.Kind = kind
 	a.connProto = 0
-	port := strings.TrimSpace(a.connForm.Port)
+	port := strings.TrimSpace(a.connForm.Port.Get())
 	if port == "" || port == strconv.Itoa(defaultPort(old)) {
 		var p int
 		if meta := kindMeta(kind); len(meta.Protocols) > 0 {
@@ -110,9 +110,9 @@ func (a *root) switchConnKind(kind string) {
 			p = defaultPort(kind)
 		}
 		if p > 0 {
-			a.connForm.Port = strconv.Itoa(p)
+			a.connForm.Port.Set(strconv.Itoa(p))
 		} else {
-			a.connForm.Port = ""
+			a.connForm.Port.Set("")
 		}
 	}
 	a.connForm.Err = ""

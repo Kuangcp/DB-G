@@ -139,10 +139,11 @@ func newRoot(text string) *root {
 		},
 		ai:       aiState{Rewrite: aiRewriteState{open: ui.NewSignal(false)}},
 		install:  installState{Open: ui.NewSignal(false), Ver: ui.NewSignal(0)},
-		connForm: connFormState{Kind: "sqlite", TagColor: app.DefaultConnTagColor},
+		connForm: newConnFormState(),
 		cellView: cellViewState{ModalW: cellModalDefaultW, ModalH: cellModalDefaultH, Wrap: true},
 		settings: settingsState{
 			Chords:        defaultChords(),
+			SnippetEdit:   newSnippetEditState(),
 			MouseBindings: defaultMouseBindings(),
 			FontPrefs:     app.DefaultFontPrefs(),
 			ResultPrefs:   app.DefaultResultPrefs(),
@@ -189,7 +190,8 @@ func newRoot(text string) *root {
 			LastVer:     map[string]uint64{},
 			PageStates:  map[string]*pageState{},
 		},
-		external: externalState{Files: map[string]*extFile{}},
+		external:    externalState{Files: map[string]*extFile{}},
+		exportState: newExportState(),
 	}
 	a.con.SetOnDone(a.execDoneLogger(""))
 	a.con.SetPageSize(a.settings.ResultPrefs.PageSize)

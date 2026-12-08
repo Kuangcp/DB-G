@@ -54,21 +54,18 @@ func (a *root) resetExportDialog(selection bool, rows, cols []int) {
 	st.Selection = selection
 	st.SelRows = rows
 	st.SelCols = cols
-	st.Full = false
-	st.Format = p.Format
-	st.Delimiter = p.Delimiter
-	st.Quote = p.Quote
-	st.Header = p.Header
-	st.RowLimit = p.RowLimit
+	st.Full.Set(false)
+	st.Format.Set(p.Format)
+	st.Delimiter.Set(p.Delimiter)
+	st.Quote.Set(p.Quote)
+	st.Header.Set(p.Header)
+	st.RowLimit.Set(p.RowLimit)
 }
 
 // exportModal 是结果导出的设置弹窗：格式、范围与各格式的参数。
 func (a *root) exportModal() {
 	st := &a.exportState
 	fullAvail := a.canStream()
-	if st.Open && !st.Selection && !fullAvail && st.Full {
-		st.Full = false
-	}
 	title := locales.ExportDialogTitle()
 	if st.Selection {
 		title = locales.ExportSelectionDialogTitle()
@@ -83,11 +80,11 @@ func (a *root) exportModal() {
 				for i, label := range exportFormatLabels {
 					labels[i] = label()
 				}
-				selected := labels[exportFormatIndex(st.Format)]
-				ui.Select(ptrSignal(&selected), labels).Label(locales.ExportFormat()).Style(s.Grow(1)).OnChange(func() {
+				selected := ui.NewSignal(labels[exportFormatIndex(st.Format.Peek())])
+				ui.Select(selected, labels).Label(locales.ExportFormat()).Style(s.Grow(1)).OnChange(func() {
 					for i, label := range labels {
-						if label == selected {
-							st.Format = exportFormats[i]
+						if label == selected.Peek() {
+							st.Format.Set(exportFormats[i])
 							break
 						}
 					}
@@ -100,52 +97,53 @@ func (a *root) exportModal() {
 			} else {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(locales.ExportRows()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
-					ui.Radio(ptrSignal(&st.Full), false, locales.ExportRowsCurrent())
-					all := ui.Radio(ptrSignal(&st.Full), true, locales.ExportRowsAll())
+					ui.Radio(st.Full, false, locales.ExportRowsCurrent())
+					all := ui.Radio(st.Full, true, locales.ExportRowsAll())
 					if !fullAvail {
 						all.Disabled(true).Tooltip(locales.ExportNoStream())
 					}
 				})
-				if st.Full {
+				if st.Full.Peek() && fullAvail {
 					ui.Text(locales.ExportFullHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				}
 			}
 
-			if st.Format == app.ExportFormatCSV {
+			if st.Format.Peek() == app.ExportFormatCSV {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(locales.ExportDelimiter()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
-					idx := exportDelimiterIndex(st.Delimiter)
+					idx := ui.NewSignal(exportDelimiterIndex(st.Delimiter.Peek()))
 					labels := make([]string, len(exportDelimiterLabels))
 					for i, label := range exportDelimiterLabels {
 						labels[i] = label()
 					}
-					ui.Segmented(ptrSignal(&idx), labels...).Label(locales.ExportDelimiter()).OnChange(func() {
-						st.Delimiter = exportDelimiters[idx]
+					ui.Segmented(idx, labels...).Label(locales.ExportDelimiter()).OnChange(func() {
+						st.Delimiter.Set(exportDelimiters[idx.Peek()])
 					})
 				})
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(locales.ExportQuote()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
-					idx := 0
-					if st.Quote == "'" {
-						idx = 1
+					quoteIdx := 0
+					if st.Quote.Peek() == "'" {
+						quoteIdx = 1
 					}
-					ui.Segmented(ptrSignal(&idx), `"`, `'`).Label(locales.ExportQuote()).OnChange(func() {
-						if idx == 1 {
-							st.Quote = "'"
+					idx := ui.NewSignal(quoteIdx)
+					ui.Segmented(idx, `"`, `'`).Label(locales.ExportQuote()).OnChange(func() {
+						if idx.Peek() == 1 {
+							st.Quote.Set("'")
 						} else {
-							st.Quote = `"`
+							st.Quote.Set(`"`)
 						}
 					})
 				})
-				ui.Checkbox(ptrSignal(&st.Header), locales.ExportHeader())
+				ui.Checkbox(st.Header, locales.ExportHeader())
 			}
 
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.ExportRowLimit()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
-				limit := float64(st.RowLimit)
-				ui.NumberInput(ptrSignal(&limit), 0, float64(app.MaxExportRowLimit), 100).
+				limit := ui.NewSignal(float64(st.RowLimit.Peek()))
+				ui.NumberInput(limit, 0, float64(app.MaxExportRowLimit), 100).
 					Label(locales.ExportRowLimit()).Style(s.Width(160)).OnChange(func() {
-					st.RowLimit = int(limit)
+					st.RowLimit.Set(int(limit.Peek()))
 				})
 			})
 			ui.Text(locales.ExportRowLimitHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
@@ -166,15 +164,15 @@ func (a *root) exportModal() {
 // confirmExportDialog 保存设置并进入系统的保存文件对话框。
 func (a *root) confirmExportDialog() {
 	st := &a.exportState
-	if !st.Selection && st.Full && !a.canStream() {
-		st.Full = false
+	if !st.Selection && st.Full.Peek() && !a.canStream() {
+		st.Full.Set(false)
 	}
 	p := app.NormalizeExportPrefs(app.ExportPrefs{
-		Format:    st.Format,
-		Delimiter: st.Delimiter,
-		Quote:     st.Quote,
-		Header:    st.Header,
-		RowLimit:  st.RowLimit,
+		Format:    st.Format.Peek(),
+		Delimiter: st.Delimiter.Peek(),
+		Quote:     st.Quote.Peek(),
+		Header:    st.Header.Peek(),
+		RowLimit:  st.RowLimit.Peek(),
 	})
 	a.settings.ExportPrefs = p
 	if a.settings.ExportPrefsPath != "" {
@@ -185,10 +183,10 @@ func (a *root) confirmExportDialog() {
 	opts := p.Options()
 	a.setDialogFlag(&st.Open, false)
 	if st.Selection {
-		a.pickExportSelection(st.Format, st.SelRows, st.SelCols, opts)
+		a.pickExportSelection(st.Format.Peek(), st.SelRows, st.SelCols, opts)
 		return
 	}
-	a.pickExport(st.Format, st.Full, opts)
+	a.pickExport(st.Format.Peek(), st.Full.Peek(), opts)
 }
 
 func exportFormatIndex(format string) int {

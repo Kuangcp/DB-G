@@ -106,11 +106,11 @@ func TestSnippetSettingsEditRow(t *testing.T) {
 	if !a.settings.SnippetEdit.Open || a.settings.SnippetEdit.Index != 0 {
 		t.Fatalf("row click did not open the editor: %+v", a.settings.SnippetEdit)
 	}
-	if a.settings.SnippetEdit.Key != "ccount" || a.settings.SnippetEdit.Body != "select count(*) from " {
+	if a.settings.SnippetEdit.Key.Get() != "ccount" || a.settings.SnippetEdit.Body.Get() != "select count(*) from " {
 		t.Fatalf("editor not prefilled: %+v", a.settings.SnippetEdit)
 	}
 	// 输入交互由新增用例覆盖；这里改正文并保存，验证更新落盘。
-	a.settings.SnippetEdit.Body = "select count(*) "
+	a.settings.SnippetEdit.Body.Set("select count(*) ")
 	if err := tt.Click(locales.CommonSave()); err != nil {
 		t.Fatal(err)
 	}

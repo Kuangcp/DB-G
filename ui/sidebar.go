@@ -464,24 +464,31 @@ func (a *root) connRow(p app.ConnProfile, depth int, idx *connTreeIndex) {
 // fillConnForm 用档案覆盖弹窗的连接字段（不动 ID、文件夹、打开状态与测试状态）。
 // 编辑已有连接和「导入」分享配置都走这里。
 func (a *root) fillConnForm(p app.ConnProfile) {
-	a.connForm.Name, a.connForm.Path, a.connForm.Err = p.Name, p.Path, ""
+	a.connForm.Name.Set(p.Name)
+	a.connForm.Path.Set(p.Path)
+	a.connForm.Err = ""
 	a.connForm.Kind = p.Kind
-	a.connForm.Host, a.connForm.User, a.connForm.Pass, a.connForm.DB = p.Host, p.User, p.Password, p.Database
+	a.connForm.Host.Set(p.Host)
+	a.connForm.User.Set(p.User)
+	a.connForm.Pass.Set(p.Password)
+	a.connForm.DB.Set(p.Database)
 	a.connForm.ShowPass = false
-	a.connForm.Port = ""
+	a.connForm.Port.Set("")
 	if p.Port > 0 {
-		a.connForm.Port = strconv.Itoa(p.Port)
+		a.connForm.Port.Set(strconv.Itoa(p.Port))
 	}
-	a.connForm.Params = p.Params
-	a.connForm.KeySep = p.KeySep
+	a.connForm.Params.Set(p.Params)
+	a.connForm.KeySep.Set(p.KeySep)
 	a.connForm.TLSOpen = false
-	a.connForm.TLS, a.connForm.TLSCA, a.connForm.TLSInsecure = p.TLS, p.TLSCA, p.TLSInsecure
-	a.connForm.Timeout = ""
+	a.connForm.TLS.Set(p.TLS)
+	a.connForm.TLSCA.Set(p.TLSCA)
+	a.connForm.TLSInsecure.Set(p.TLSInsecure)
+	a.connForm.Timeout.Set("")
 	if p.QueryTimeout > 0 {
-		a.connForm.Timeout = strconv.Itoa(p.QueryTimeout)
+		a.connForm.Timeout.Set(strconv.Itoa(p.QueryTimeout))
 	}
-	a.connForm.Guard = p.GuardBlock
-	a.connForm.AIStrict = p.AIContextStrict
+	a.connForm.Guard.Set(p.GuardBlock)
+	a.connForm.AIStrict.Set(p.AIContextStrict)
 	a.connProto = connProtoIndexFor(p.Kind, p.Protocol)
 	a.setConnTagForm(p.Tags)
 }

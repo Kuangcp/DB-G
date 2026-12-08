@@ -24,12 +24,19 @@ func TestConnFormExportImportRoundTrip(t *testing.T) {
 	a, tt := openConnModal(t)
 	a.connForm.ID = "local-id"
 	a.connForm.Kind = "postgres"
-	a.connForm.Name, a.connForm.Host, a.connForm.Port = "分享库", "db.example", "5433"
-	a.connForm.User, a.connForm.Pass, a.connForm.DB = "u", "p@ss", "app"
-	a.connForm.Params = "sslmode=require"
-	a.connForm.TLS, a.connForm.TLSCA, a.connForm.TLSInsecure = true, "/etc/ca.pem", true
-	a.connForm.Timeout = "12"
-	a.connForm.Guard, a.connForm.AIStrict = true, true
+	a.connForm.Name.Set("分享库")
+	a.connForm.Host.Set("db.example")
+	a.connForm.Port.Set("5433")
+	a.connForm.User.Set("u")
+	a.connForm.Pass.Set("p@ss")
+	a.connForm.DB.Set("app")
+	a.connForm.Params.Set("sslmode=require")
+	a.connForm.TLS.Set(true)
+	a.connForm.TLSCA.Set("/etc/ca.pem")
+	a.connForm.TLSInsecure.Set(true)
+	a.connForm.Timeout.Set("12")
+	a.connForm.Guard.Set(true)
+	a.connForm.AIStrict.Set(true)
 	a.connForm.Tags = []connTagDraft{{label: "prod", color: "red"}}
 	tt.Frame()
 	chooseConnMore(t, tt, locales.ConnFormExport())
@@ -39,16 +46,19 @@ func TestConnFormExportImportRoundTrip(t *testing.T) {
 		t.Fatalf("剪贴板不是可解析的分享配置: %v\n%s", err, raw)
 	}
 
-	a.connForm.Kind, a.connForm.Name, a.connForm.Host, a.connForm.Pass = "mysql", "改坏了", "x", "x"
+	a.connForm.Kind = "mysql"
+	a.connForm.Name.Set("改坏了")
+	a.connForm.Host.Set("x")
+	a.connForm.Pass.Set("x")
 	a.connForm.Tags = nil
 	tt.Frame()
 	chooseConnMore(t, tt, locales.ConnFormImport())
 	tt.Frame()
-	if a.connForm.Name != "分享库" || a.connForm.Kind != "postgres" || a.connForm.Host != "db.example" ||
-		a.connForm.Port != "5433" || a.connForm.User != "u" || a.connForm.Pass != "p@ss" ||
-		a.connForm.DB != "app" || a.connForm.Params != "sslmode=require" || !a.connForm.TLS ||
-		a.connForm.TLSCA != "/etc/ca.pem" || !a.connForm.TLSInsecure || a.connForm.Timeout != "12" ||
-		!a.connForm.Guard || !a.connForm.AIStrict {
+	if a.connForm.Name.Get() != "分享库" || a.connForm.Kind != "postgres" || a.connForm.Host.Get() != "db.example" ||
+		a.connForm.Port.Get() != "5433" || a.connForm.User.Get() != "u" || a.connForm.Pass.Get() != "p@ss" ||
+		a.connForm.DB.Get() != "app" || a.connForm.Params.Get() != "sslmode=require" || !a.connForm.TLS.Get() ||
+		a.connForm.TLSCA.Get() != "/etc/ca.pem" || !a.connForm.TLSInsecure.Get() || a.connForm.Timeout.Get() != "12" ||
+		!a.connForm.Guard.Get() || !a.connForm.AIStrict.Get() {
 		t.Fatalf("导入未还原字段: %+v", a.connForm)
 	}
 	if len(a.connForm.Tags) != 1 || a.connForm.Tags[0].label != "prod" {
@@ -65,13 +75,14 @@ func TestConnFormExportImportRoundTrip(t *testing.T) {
 // 剪贴板不是分享配置时只提示，不覆盖已填字段。
 func TestConnFormImportInvalidKeepsFields(t *testing.T) {
 	a, tt := openConnModal(t)
-	a.connForm.Kind, a.connForm.Host = "postgres", "keep.example"
+	a.connForm.Kind = "postgres"
+	a.connForm.Host.Set("keep.example")
 	tt.Frame()
 	tt.SetClipboard("hello")
 	chooseConnMore(t, tt, locales.ConnFormImport())
 	tt.Frame()
-	if a.connForm.Kind != "postgres" || a.connForm.Host != "keep.example" {
-		t.Fatalf("失败不应改表单: kind=%q host=%q", a.connForm.Kind, a.connForm.Host)
+	if a.connForm.Kind != "postgres" || a.connForm.Host.Get() != "keep.example" {
+		t.Fatalf("失败不应改表单: kind=%q host=%q", a.connForm.Kind, a.connForm.Host.Get())
 	}
 	if !a.connForm.TestErr || a.connForm.TestMsg != locales.ConnFormImportInvalid() {
 		t.Fatalf("导入失败反馈: msg=%q err=%v", a.connForm.TestMsg, a.connForm.TestErr)

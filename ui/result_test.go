@@ -337,7 +337,7 @@ func TestExportIconOpensDialog(t *testing.T) {
 	if !a.exportState.Open {
 		t.Fatal("export dialog must stay open")
 	}
-	if got := &a.exportState; got.Format != "csv" || got.Delimiter != "," || got.Quote != `"` || !got.Header || got.RowLimit != 0 || got.Selection {
+	if got := &a.exportState; got.Format.Get() != "csv" || got.Delimiter.Get() != "," || got.Quote.Get() != `"` || !got.Header.Get() || got.RowLimit.Get() != 0 || got.Selection {
 		t.Fatalf("default export state: %+v", got)
 	}
 }
@@ -346,7 +346,7 @@ func TestExportDialogUsesSavedPrefsAndSelection(t *testing.T) {
 	a := newTestRoot()
 	a.settings.ExportPrefs = app.ExportPrefs{Format: "jsonl", Delimiter: ";", Quote: "'", Header: false, RowLimit: 25}
 	a.openExportDialog()
-	if got := &a.exportState; got.Format != "jsonl" || got.Delimiter != ";" || got.Quote != "'" || got.Header || got.RowLimit != 25 {
+	if got := &a.exportState; got.Format.Get() != "jsonl" || got.Delimiter.Get() != ";" || got.Quote.Get() != "'" || got.Header.Get() || got.RowLimit.Get() != 25 {
 		t.Fatalf("saved prefs not applied: %+v", got)
 	}
 	a.openExportSelectionDialog([]int{0, 2}, []int{0, 1})
@@ -697,8 +697,8 @@ func TestExportBusyIndicator(t *testing.T) {
 		Rows:    [][]any{{int64(1)}},
 	}, "")
 	a.exportState.Busy = true
-	a.exportState.Full = true
-	a.exportState.Format = "csv"
+	a.exportState.Full.Set(true)
+	a.exportState.Format.Set("csv")
 	a.exportState.Rows.Store(1234)
 	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
@@ -920,11 +920,11 @@ func TestExportDialogConfirmPersistsPrefs(t *testing.T) {
 	a.con.SetOutcome(resultWith([]string{"id"}, []any{int64(1)}), "")
 	a.openExportDialog()
 	st := &a.exportState
-	st.Format = "jsonl"
-	st.Delimiter = ";"
-	st.Quote = "'"
-	st.Header = false
-	st.RowLimit = 40
+	st.Format.Set("jsonl")
+	st.Delimiter.Set(";")
+	st.Quote.Set("'")
+	st.Header.Set(false)
+	st.RowLimit.Set(40)
 	a.confirmExportDialog()
 	if st.Open {
 		t.Fatal("confirm must close the dialog")

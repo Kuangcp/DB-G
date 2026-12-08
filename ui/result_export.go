@@ -78,8 +78,8 @@ func (a *root) pickExport(format string, full bool, opt app.ExportOptions) {
 			a.exportState.Status = ""
 			a.exportState.Path = ""
 			a.exportState.Busy = true
-			a.exportState.Full = full
-			a.exportState.Format = format
+			a.exportState.Full.Set(full)
+			a.exportState.Format.Set(format)
 			a.exportState.Rows.Store(0)
 			a.setDialogFlag(&a.exportState.CloseConfirm, false)
 		})
@@ -130,8 +130,8 @@ func (a *root) pickExportSelection(format string, rows, cols []int, opt app.Expo
 			a.exportState.Status = ""
 			a.exportState.Path = ""
 			a.exportState.Busy = true
-			a.exportState.Full = false
-			a.exportState.Format = format
+			a.exportState.Full.Set(false)
+			a.exportState.Format.Set(format)
 			a.exportState.Rows.Store(0)
 			a.setDialogFlag(&a.exportState.CloseConfirm, false)
 		})

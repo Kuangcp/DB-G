@@ -78,8 +78,8 @@ func TestConnFormSavesTags(t *testing.T) {
 	if diff := swatch.Bounds.X - colLeft; diff < -1 || diff > 1 {
 		t.Fatalf("「标签」文字应已移除，色点应贴着左缘: swatch.x=%v column.x=%v", swatch.Bounds.X, colLeft)
 	}
-	a.connForm.Name = "带标签的库"
-	a.connForm.Path = path
+	a.connForm.Name.Set("带标签的库")
+	a.connForm.Path.Set(path)
 	a.connForm.Tags = []connTagDraft{
 		{label: "  生产  ", color: "red"},
 		{label: "只读", color: "violet"},

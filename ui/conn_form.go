@@ -58,7 +58,7 @@ func (a *root) connModal() {
 						ui.Text(locales.ConnFormTitle(kindLabel(a.connForm.Kind))).Style(s.FontWeight(s.Bold))
 					})
 					nameInput := func() ui.Element {
-						return ui.TextInput(ptrSignal(&a.connForm.Name)).Placeholder(locales.ConnFormName()).
+						return ui.TextInput(a.connForm.Name).Placeholder(locales.ConnFormName()).
 							Label(locales.ConnFormName()).Style(s.Radius(radius)).AutoFocus()
 					}
 					if a.store != nil && len(a.store.Folders()) > 0 {
@@ -82,14 +82,14 @@ func (a *root) connModal() {
 							if meta.DatabaseIndex {
 								ph = locales.ConnFormDatabaseIndex()
 							}
-							ui.TextInput(ptrSignal(&a.connForm.DB)).Placeholder(ph).Style(s.Radius(radius))
+							ui.TextInput(a.connForm.DB).Placeholder(ph).Style(s.Radius(radius))
 						}
 						ui.Row().Style(s.Gap(6)).Children(func() {
-							ui.TextInput(ptrSignal(&a.connForm.Host)).Placeholder(locales.ConnFormHost()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
-							ui.TextInput(ptrSignal(&a.connForm.Port)).Placeholder(locales.ConnFormPort()).Style(s.Radius(radius))
+							ui.TextInput(a.connForm.Host).Placeholder(locales.ConnFormHost()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
+							ui.TextInput(a.connForm.Port).Placeholder(locales.ConnFormPort()).Style(s.Radius(radius))
 						})
 						ui.Row().Style(s.Gap(6)).Children(func() {
-							ui.TextInput(ptrSignal(&a.connForm.User)).Placeholder(locales.ConnFormUser()).Style(s.Radius(radius), s.Grow(1), s.Height(s.Fill))
+							ui.TextInput(a.connForm.User).Placeholder(locales.ConnFormUser()).Style(s.Radius(radius), s.Grow(1), s.Height(s.Fill))
 							a.connPasswordInput(radius)
 						})
 						if len(meta.Protocols) > 0 {
@@ -108,22 +108,22 @@ func (a *root) connModal() {
 							})
 						}
 						if a.connForm.Kind == "redis" {
-							ui.TextInput(ptrSignal(&a.connForm.KeySep)).Placeholder(locales.ConnFormKeySep()).
+							ui.TextInput(a.connForm.KeySep).Placeholder(locales.ConnFormKeySep()).
 								Tooltip(locales.ConnFormKeySepTip()).Style(s.Radius(radius))
 						}
 						// TLS 是通用的：MySQL/PostgreSQL/rqlite/Redis 用开关；ClickHouse 的 https
 						// 协议本身就隐含 TLS，所以只保留 CA / 跳过校验。
 						a.connTLSSection(radius, a.connForm.Kind != "clickhouse")
-						ui.TextInput(ptrSignal(&a.connForm.Params)).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
+						ui.TextInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
 					} else {
 						ui.Row().Style(s.Gap(6)).Children(func() {
-							ui.TextInput(ptrSignal(&a.connForm.Path)).Placeholder(locales.ConnFormSqlitePath()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
+							ui.TextInput(a.connForm.Path).Placeholder(locales.ConnFormSqlitePath()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
 							ui.Button(locales.ConnFormBrowse()).Style(s.Radius(radius)).OnClick(func() {
 								a.browsePath()
 							})
 						})
 					}
-					ui.TextInput(ptrSignal(&a.connForm.Timeout)).
+					ui.TextInput(a.connForm.Timeout).
 						Placeholder(locales.ConnFormTimeout()).Style(s.Radius(radius))
 					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 						full := len(a.connForm.Tags) >= app.MaxConnTags
@@ -181,8 +181,8 @@ func (a *root) connModal() {
 							})
 						}
 					})
-					ui.Checkbox(ptrSignal(&a.connForm.Guard), locales.ConnFormBlockGuard())
-					ui.Checkbox(ptrSignal(&a.connForm.AIStrict), locales.ConnFormAIStrict()).Tooltip(locales.ConnFormAIStrictTip())
+					ui.Checkbox(a.connForm.Guard, locales.ConnFormBlockGuard())
+					ui.Checkbox(a.connForm.AIStrict, locales.ConnFormAIStrict()).Tooltip(locales.ConnFormAIStrictTip())
 
 					if a.connForm.Err != "" {
 						ui.Text(a.connForm.Err).Style(s.TextColor(s.Palette.Danger))
@@ -275,13 +275,13 @@ func (a *root) connTLSSection(radius float32, showTLS bool) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(8), s.Padding(0, 0, 0, t.Space(4))).Children(func() {
 		ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
 			if showTLS {
-				ui.Checkbox(ptrSignal(&a.connForm.TLS), locales.ConnFormSSL()).Tooltip(locales.ConnFormSSLTip())
+				ui.Checkbox(a.connForm.TLS, locales.ConnFormSSL()).Tooltip(locales.ConnFormSSLTip())
 			}
-			ui.Checkbox(ptrSignal(&a.connForm.TLSInsecure), locales.ConnFormSSLInsecure()).
+			ui.Checkbox(a.connForm.TLSInsecure, locales.ConnFormSSLInsecure()).
 				Tooltip(locales.ConnFormSSLInsecureTip())
 			ui.Spacer()
 		})
-		ui.TextInput(ptrSignal(&a.connForm.TLSCA)).
+		ui.TextInput(a.connForm.TLSCA).
 			Placeholder(locales.ConnFormSSLCAPlaceholder()).Style(s.Radius(radius))
 	})
 }
@@ -289,9 +289,9 @@ func (a *root) connTLSSection(radius float32, showTLS bool) {
 // connTLSSummary 是折叠后的简短状态，避免展开才能看出是否配置过 TLS。
 func (a *root) connTLSSummary() string {
 	switch {
-	case a.connForm.TLS:
+	case a.connForm.TLS.Peek():
 		return locales.ConnFormSSLEnabled()
-	case a.connForm.TLSCA != "" || a.connForm.TLSInsecure:
+	case a.connForm.TLSCA.Peek() != "" || a.connForm.TLSInsecure.Peek():
 		return locales.ConnFormSSLConfigured()
 	}
 	return ""
@@ -300,7 +300,7 @@ func (a *root) connTLSSummary() string {
 // connPasswordInput 是连接密码框：眼睛按钮叠在输入框内部右侧，
 // 点击在隐藏与明文之间切换（Password 只在隐藏时调用）。
 func (a *root) connPasswordInput(radius float32) {
-	passwordField(&a.connForm.Pass, &a.connForm.ShowPass, radius,
+	passwordSignalField(a.connForm.Pass, &a.connForm.ShowPass, radius,
 		locales.ConnFormPassword(), locales.ConnFormPassword(), a.bumpConnForm)
 }
 
@@ -364,32 +364,38 @@ func (a *root) applyConnURL() {
 	a.connForm.URLErr = ""
 	a.connForm.Err = ""
 	a.connForm.Kind = p.Kind
-	a.connForm.Host, a.connForm.User, a.connForm.Pass, a.connForm.DB = p.Host, p.User, p.Password, p.Database
-	a.connForm.Path = p.Path
-	a.connForm.Params = p.Params
-	a.connForm.KeySep = ""
-	a.connForm.TLS = p.TLS
+	a.connForm.Host.Set(p.Host)
+	a.connForm.User.Set(p.User)
+	a.connForm.Pass.Set(p.Password)
+	a.connForm.DB.Set(p.Database)
+	a.connForm.Path.Set(p.Path)
+	a.connForm.Params.Set(p.Params)
+	a.connForm.KeySep.Set("")
+	a.connForm.TLS.Set(p.TLS)
 	a.connProto = 0
 	if meta := kindMeta(p.Kind); len(meta.Protocols) > 0 {
 		a.connProto = connProtoIndexFor(p.Kind, p.Protocol)
 	}
-	a.connForm.Port = ""
+	a.connForm.Port.Set("")
 	switch {
 	case p.Port > 0:
-		a.connForm.Port = strconv.Itoa(p.Port)
+		a.connForm.Port.Set(strconv.Itoa(p.Port))
 	case len(kindMeta(p.Kind).Protocols) > 0:
-		a.connForm.Port = strconv.Itoa(connProtoPortFor(p.Kind, a.connProto))
+		a.connForm.Port.Set(strconv.Itoa(connProtoPortFor(p.Kind, a.connProto)))
 	case p.Kind != "sqlite":
 		if port := defaultPort(p.Kind); port > 0 {
-			a.connForm.Port = strconv.Itoa(port)
+			a.connForm.Port.Set(strconv.Itoa(port))
 		}
 	}
 	if p.Kind == "sqlite" {
-		a.connForm.Host, a.connForm.User, a.connForm.Pass, a.connForm.DB = "", "", "", ""
-		a.connForm.Params = ""
+		a.connForm.Host.Set("")
+		a.connForm.User.Set("")
+		a.connForm.Pass.Set("")
+		a.connForm.DB.Set("")
+		a.connForm.Params.Set("")
 	}
-	if strings.TrimSpace(a.connForm.Name) == "" && p.Name != "" {
-		a.connForm.Name = p.Name
+	if strings.TrimSpace(a.connForm.Name.Get()) == "" && p.Name != "" {
+		a.connForm.Name.Set(p.Name)
 	}
 	a.connForm.ShowPass = false
 	a.resetConnTest()
@@ -399,9 +405,9 @@ func (a *root) applyConnURL() {
 // connFormProfile 把表单当前内容读成一份连接档案（只读，不落盘）：保存、测试连接
 // 和复制连接信息都用它，免得三处各读一遍表单。
 func (a *root) connFormProfile() (app.ConnProfile, error) {
-	p := app.ConnProfile{ID: a.connForm.ID, Name: a.connForm.Name, Kind: a.connForm.Kind, Path: a.connForm.Path, FolderID: a.connForm.Folder}
+	p := app.ConnProfile{ID: a.connForm.ID, Name: a.connForm.Name.Get(), Kind: a.connForm.Kind, Path: a.connForm.Path.Get(), FolderID: a.connForm.Folder}
 	sec := 0
-	if t := strings.TrimSpace(a.connForm.Timeout); t != "" {
+	if t := strings.TrimSpace(a.connForm.Timeout.Get()); t != "" {
 		n, err := strconv.Atoi(t)
 		if err != nil {
 			return p, errQueryTimeout()
@@ -412,13 +418,13 @@ func (a *root) connFormProfile() (app.ConnProfile, error) {
 		sec = n
 	}
 	p.QueryTimeout = sec
-	p.GuardBlock = a.connForm.Guard
-	p.AIContextStrict = a.connForm.AIStrict
+	p.GuardBlock = a.connForm.Guard.Get()
+	p.AIContextStrict = a.connForm.AIStrict.Get()
 	p.Tags = a.connTagFormList()
 	if a.connForm.Kind == "sqlite" {
 		return p, nil
 	}
-	portText := a.connForm.Port
+	portText := a.connForm.Port.Get()
 	if portText == "" {
 		portText = strconv.Itoa(defaultPort(a.connForm.Kind))
 	}
@@ -426,21 +432,21 @@ func (a *root) connFormProfile() (app.ConnProfile, error) {
 	if err != nil {
 		return p, errPort()
 	}
-	p.Host = a.connForm.Host
+	p.Host = a.connForm.Host.Get()
 	p.Port = port
-	p.User = a.connForm.User
-	p.Password = a.connForm.Pass
-	p.Database = a.connForm.DB
+	p.User = a.connForm.User.Get()
+	p.Password = a.connForm.Pass.Get()
+	p.Database = a.connForm.DB.Get()
 	if kindMeta(a.connForm.Kind).NoDatabase {
 		p.Database = ""
 	}
-	p.Params = strings.TrimSpace(a.connForm.Params)
+	p.Params = strings.TrimSpace(a.connForm.Params.Get())
 	if a.connForm.Kind == "redis" {
-		p.KeySep = strings.TrimSpace(a.connForm.KeySep)
+		p.KeySep = strings.TrimSpace(a.connForm.KeySep.Get())
 	}
-	p.TLS = a.connForm.TLS
-	p.TLSCA = strings.TrimSpace(a.connForm.TLSCA)
-	p.TLSInsecure = a.connForm.TLSInsecure
+	p.TLS = a.connForm.TLS.Get()
+	p.TLSCA = strings.TrimSpace(a.connForm.TLSCA.Get())
+	p.TLSInsecure = a.connForm.TLSInsecure.Get()
 	if meta := kindMeta(a.connForm.Kind); len(meta.Protocols) > 0 {
 		p.Protocol = connProtoNameFor(a.connForm.Kind, a.connProto)
 		if a.connForm.Kind == "clickhouse" && p.Protocol == "https" {
@@ -521,7 +527,7 @@ func (a *root) applyConnProto() {
 	if len(meta.Protocols) == 0 {
 		return
 	}
-	port := strings.TrimSpace(a.connForm.Port)
+	port := strings.TrimSpace(a.connForm.Port.Get())
 	old := false
 	ports := []int{meta.DefaultPort}
 	for _, p := range meta.ProtocolPorts {
@@ -534,7 +540,7 @@ func (a *root) applyConnProto() {
 		}
 	}
 	if old {
-		a.connForm.Port = strconv.Itoa(connProtoPortFor(kind, a.connProto))
+		a.connForm.Port.Set(strconv.Itoa(connProtoPortFor(kind, a.connProto)))
 	}
 	a.connForm.Err = ""
 	a.resetConnTest()
@@ -621,7 +627,7 @@ func (a *root) browsePath() {
 		if err != nil || len(paths) == 0 {
 			return
 		}
-		a.safeUpdate(win, func() { a.connForm.Path = paths[0] })
+		a.safeUpdate(win, func() { a.connForm.Path.Set(paths[0]) })
 	}()
 }
 
@@ -632,16 +638,26 @@ func defaultPort(kind string) int {
 
 // openNewConnForm 重置新建连接表单；folderID 为空表示根级。
 func (a *root) openNewConnForm(folderID string) {
-	a.connForm.Open, a.connForm.ID, a.connForm.Name, a.connForm.Path, a.connForm.Err = true, "", "", "", ""
+	a.connForm.Open, a.connForm.ID, a.connForm.Err = true, "", ""
 	a.connForm.URL, a.connForm.URLErr = "", ""
-	a.connForm.Kind, a.connForm.Host, a.connForm.Port = "sqlite", "", ""
-	a.connForm.User, a.connForm.Pass, a.connForm.DB = "", "", ""
+	a.connForm.Kind = "sqlite"
+	a.connForm.Name.Set("")
+	a.connForm.Path.Set("")
+	a.connForm.Host.Set("")
+	a.connForm.Port.Set("")
+	a.connForm.User.Set("")
+	a.connForm.Pass.Set("")
+	a.connForm.DB.Set("")
 	a.connForm.ShowPass = false
-	a.connForm.Params, a.connForm.Timeout, a.connProto = "", "", 0
+	a.connForm.Params.Set("")
+	a.connForm.Timeout.Set("")
+	a.connProto = 0
 	a.connForm.TLSOpen = false
-	a.connForm.TLS, a.connForm.TLSCA, a.connForm.TLSInsecure = false, "", false
-	a.connForm.Guard = false
-	a.connForm.AIStrict = false
+	a.connForm.TLS.Set(false)
+	a.connForm.TLSCA.Set("")
+	a.connForm.TLSInsecure.Set(false)
+	a.connForm.Guard.Set(false)
+	a.connForm.AIStrict.Set(false)
 	a.connForm.Folder = folderID
 	a.resetConnTagForm()
 	a.resetConnTest()

@@ -70,8 +70,8 @@ func TestSidebarCreateConnFlow(t *testing.T) {
 	if !a.connForm.Open {
 		t.Fatal("modal must open")
 	}
-	a.connForm.Name = "本地库"
-	a.connForm.Path = path
+	a.connForm.Name.Set("本地库")
+	a.connForm.Path.Set(path)
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -97,8 +97,8 @@ func TestSidebarCreateConnOpensDefaultConsole(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.connForm.Name = "本地库"
-	a.connForm.Path = path
+	a.connForm.Name.Set("本地库")
+	a.connForm.Path.Set(path)
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -152,8 +152,8 @@ func TestSidebarCreateConnValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.connForm.Name = "无路径"
-	a.connForm.Path = filepath.Join(t.TempDir(), "missing.db")
+	a.connForm.Name.Set("无路径")
+	a.connForm.Path.Set(filepath.Join(t.TempDir(), "missing.db"))
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -653,12 +653,12 @@ func TestSidebarMySQLConnFlow(t *testing.T) {
 	if a.connForm.Kind != "mysql" {
 		t.Fatalf("kind toggle: %q", a.connForm.Kind)
 	}
-	a.connForm.Name = "远程库"
-	a.connForm.DB = "app"
-	a.connForm.Host = "10.0.0.1"
-	a.connForm.Port = "3306"
-	a.connForm.User = "root"
-	a.connForm.Pass = "secret"
+	a.connForm.Name.Set("远程库")
+	a.connForm.DB.Set("app")
+	a.connForm.Host.Set("10.0.0.1")
+	a.connForm.Port.Set("3306")
+	a.connForm.User.Set("root")
+	a.connForm.Pass.Set("secret")
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -682,8 +682,8 @@ func TestSidebarMySQLConnFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.connForm.Open || a.connForm.Kind != "mysql" || a.connForm.Host != "10.0.0.1" || a.connForm.Port != "3306" || a.connForm.Pass != "secret" {
-		t.Fatalf("edit refill: kind=%q host=%q port=%q pass=%q", a.connForm.Kind, a.connForm.Host, a.connForm.Port, a.connForm.Pass)
+	if !a.connForm.Open || a.connForm.Kind != "mysql" || a.connForm.Host.Get() != "10.0.0.1" || a.connForm.Port.Get() != "3306" || a.connForm.Pass.Get() != "secret" {
+		t.Fatalf("edit refill: kind=%q host=%q port=%q pass=%q", a.connForm.Kind, a.connForm.Host.Get(), a.connForm.Port.Get(), a.connForm.Pass.Get())
 	}
 }
 
@@ -937,8 +937,8 @@ func TestConnFormLeftRightNav(t *testing.T) {
 	if a.connForm.Kind != "postgres" {
 		t.Fatalf("kind: %q", a.connForm.Kind)
 	}
-	if a.connForm.Port != "5432" {
-		t.Fatalf("default port must follow the kind: %q", a.connForm.Port)
+	if a.connForm.Port.Get() != "5432" {
+		t.Fatalf("default port must follow the kind: %q", a.connForm.Port.Get())
 	}
 	if !tt.HasText("PostgreSQL 连接") {
 		t.Fatalf("right pane title missing: %q", tt.Texts())
@@ -948,8 +948,8 @@ func TestConnFormLeftRightNav(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.connForm.Port != "9000" {
-		t.Fatalf("clickhouse default port: %q", a.connForm.Port)
+	if a.connForm.Port.Get() != "9000" {
+		t.Fatalf("clickhouse default port: %q", a.connForm.Port.Get())
 	}
 }
 
@@ -1203,8 +1203,8 @@ func TestSidebarConnFormFolderSelect(t *testing.T) {
 	if _, ok := tt.Find(locales.ConnFormLocation()); !ok {
 		t.Fatalf("folder select missing in conn form: %q", tt.Texts())
 	}
-	a.connForm.Name = "订单库"
-	a.connForm.Path = path
+	a.connForm.Name.Set("订单库")
+	a.connForm.Path.Set(path)
 	a.connForm.Folder = f.ID
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
@@ -1418,7 +1418,7 @@ func TestConnPasswordEyeTogglesPlaintext(t *testing.T) {
 	a := newSidebarRoot(t)
 	a.openNewConnForm("")
 	a.connForm.Kind = "mysql"
-	a.connForm.Pass = "s3cret"
+	a.connForm.Pass.Set("s3cret")
 	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
 	if a.connForm.ShowPass {
@@ -1498,8 +1498,8 @@ func TestConnFormTLSFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.connForm.Kind != "rqlite" || a.connForm.Port != "4001" {
-		t.Fatalf("rqlite form: kind=%q port=%q", a.connForm.Kind, a.connForm.Port)
+	if a.connForm.Kind != "rqlite" || a.connForm.Port.Get() != "4001" {
+		t.Fatalf("rqlite form: kind=%q port=%q", a.connForm.Kind, a.connForm.Port.Get())
 	}
 	if tt.HasText(locales.ConnFormDatabase()) {
 		t.Fatal("rqlite has a single database; DB input must be hidden")
@@ -1512,12 +1512,12 @@ func TestConnFormTLSFields(t *testing.T) {
 func TestConnFormTLSProfile(t *testing.T) {
 	a := newSidebarRoot(t)
 	a.connForm.Kind = "rqlite"
-	a.connForm.Name = "dev"
-	a.connForm.Host = "localhost"
-	a.connForm.Port = "4001"
-	a.connForm.TLS = true
-	a.connForm.TLSCA = "/tmp/ca.pem"
-	a.connForm.TLSInsecure = true
+	a.connForm.Name.Set("dev")
+	a.connForm.Host.Set("localhost")
+	a.connForm.Port.Set("4001")
+	a.connForm.TLS.Set(true)
+	a.connForm.TLSCA.Set("/tmp/ca.pem")
+	a.connForm.TLSInsecure.Set(true)
 	p, err := a.connFormProfile()
 	if err != nil {
 		t.Fatal(err)

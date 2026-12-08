@@ -12,8 +12,8 @@ func TestConnFormStateIsGrouped(t *testing.T) {
 	if a.connForm.Kind != "sqlite" || a.connForm.Folder != "folder-1" {
 		t.Fatalf("kind/folder = %q/%q", a.connForm.Kind, a.connForm.Folder)
 	}
-	a.connForm.Name = "本地库"
-	a.connForm.Path = "/tmp/a.db"
+	a.connForm.Name.Set("本地库")
+	a.connForm.Path.Set("/tmp/a.db")
 	if p, err := a.connFormProfile(); err != nil || p.Name != "本地库" || p.Path != "/tmp/a.db" {
 		t.Fatalf("profile = %+v err=%v", p, err)
 	}

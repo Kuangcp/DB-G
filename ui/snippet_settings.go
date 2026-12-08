@@ -15,10 +15,14 @@ import (
 type snippetEditState struct {
 	Open          bool
 	Index         int // -1 = 新增
-	Key           string
-	Body          string
+	Key           *ui.Signal[string]
+	Body          *ui.Signal[string]
 	ConfirmDelete bool
 	Err           string
+}
+
+func newSnippetEditState() snippetEditState {
+	return snippetEditState{Key: ui.NewSignal(""), Body: ui.NewSignal("")}
 }
 
 // snippetSection 是设置窗口的「片段」分区：列出已配置的 key 与内容预览，
@@ -81,7 +85,7 @@ func (a *root) snippetEditorModal() {
 		ui.Text(locales.SnippetsEditorHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
 		ui.Text(locales.SnippetsKeyLabel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		ui.TextInput(ptrSignal(&st.Key)).
+		ui.TextInput(st.Key).
 			Placeholder(locales.SnippetsKeyPlaceholder()).
 			Label(locales.SnippetsKeyLabel()).
 			AutoFocus().OnChange(func() {
@@ -90,7 +94,7 @@ func (a *root) snippetEditorModal() {
 		})
 
 		ui.Text(locales.SnippetsValueLabel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		ui.TextArea(ptrSignal(&st.Body)).
+		ui.TextArea(st.Body).
 			Lines(10, 18).
 			Placeholder(locales.SnippetsValuePlaceholder()).Style(s.Grow(1), s.Width(s.Fill)).
 			Label(locales.SnippetsValueLabel()).OnChange(func() {
@@ -137,12 +141,12 @@ func (a *root) openSnippetEditor(idx int) {
 	st.Err = ""
 	if idx >= 0 && idx < len(items) {
 		st.Index = idx
-		st.Key = items[idx].Key
-		st.Body = items[idx].Body
+		st.Key.Set(items[idx].Key)
+		st.Body.Set(items[idx].Body)
 	} else {
 		st.Index = -1
-		st.Key = ""
-		st.Body = ""
+		st.Key.Set("")
+		st.Body.Set("")
 	}
 	a.setDialogFlag(&st.Open, true)
 }
@@ -152,7 +156,7 @@ func (a *root) saveSnippetEdit() {
 	defer a.bumpSettings()
 	st := &a.settings.SnippetEdit
 	items := a.settings.Snippets.Items
-	sn, err := app.ValidateSnippet(items, st.Key, st.Body, st.Index)
+	sn, err := app.ValidateSnippet(items, st.Key.Get(), st.Body.Get(), st.Index)
 	if err != nil {
 		st.Err = err.Error()
 		return

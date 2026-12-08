@@ -39,9 +39,9 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 			})
 			if a.exportState.Busy {
 				ui.Spinner()
-				label := locales.ExportRunning(strings.ToUpper(a.exportState.Format))
-				if a.exportState.Full {
-					label = locales.ExportFullRunning(strings.ToUpper(a.exportState.Format))
+				label := locales.ExportRunning(strings.ToUpper(a.exportState.Format.Peek()))
+				if a.exportState.Full.Peek() {
+					label = locales.ExportFullRunning(strings.ToUpper(a.exportState.Format.Peek()))
 				}
 				if n := a.exportState.Rows.Load(); n > 0 {
 					label += locales.ExportWritten(int(n))

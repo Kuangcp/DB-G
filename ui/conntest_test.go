@@ -26,7 +26,8 @@ func openConnModal(t *testing.T) (*root, *testRootTester) {
 
 func TestConnFormTestConnectionOK(t *testing.T) {
 	a, tt := openConnModal(t)
-	a.connForm.Kind, a.connForm.Path = "sqlite", seedConnFile(t)
+	a.connForm.Kind = "sqlite"
+	a.connForm.Path.Set(seedConnFile(t))
 	a.bumpConnForm()
 	tt.Frame()
 	if err := tt.Click("测试"); err != nil {
@@ -43,7 +44,8 @@ func TestConnFormTestConnectionOK(t *testing.T) {
 
 func TestConnFormTestConnectionFails(t *testing.T) {
 	a, tt := openConnModal(t)
-	a.connForm.Kind, a.connForm.Path = "sqlite", filepath.Join(t.TempDir(), "missing.db")
+	a.connForm.Kind = "sqlite"
+	a.connForm.Path.Set(filepath.Join(t.TempDir(), "missing.db"))
 	a.bumpConnForm()
 	tt.Frame()
 	if err := tt.Click("测试"); err != nil {
@@ -95,15 +97,15 @@ func TestConnFormButtonsFit(t *testing.T) {
 // 点弹窗外、按 Escape 都不能关掉连接弹窗，只有 X 或保存能关。
 func TestConnFormIgnoresBackdropAndEscape(t *testing.T) {
 	a, tt := openConnModal(t)
-	a.connForm.Name = "保留"
+	a.connForm.Name.Set("保留")
 	tt.Frame()
 	tt.ClickAt(5, 5)
 	tt.Frame()
 	if !a.connForm.Open {
 		t.Fatal("点弹窗外关掉了连接弹窗")
 	}
-	if a.connForm.Name != "保留" {
-		t.Fatalf("关弹窗外后表单被清空: %q", a.connForm.Name)
+	if a.connForm.Name.Get() != "保留" {
+		t.Fatalf("关弹窗外后表单被清空: %q", a.connForm.Name.Get())
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
@@ -242,7 +244,8 @@ func TestConnDeleteContextMenuShowsDialogImmediately(t *testing.T) {
 // 「测试」进行中按钮变成「取消测试」，点了能自己取消。
 func TestCancelConnTest(t *testing.T) {
 	a, tt := openConnModal(t)
-	a.connForm.TestBusy, a.connForm.TestMsg = true, "测试中…"
+	a.connForm.TestBusy = true
+	a.connForm.TestMsg = "测试中…"
 	a.bumpConnForm()
 	tt.Frame()
 	if !tt.HasText("取消测试") {
@@ -262,12 +265,12 @@ func TestCancelConnTest(t *testing.T) {
 // 连接弹窗的查询超时：解析、校验、落盘与执行侧换算。
 func TestConnFormQueryTimeout(t *testing.T) {
 	a, tt := openConnModal(t)
-	a.connForm.Timeout = "120"
+	a.connForm.Timeout.Set("120")
 	p, err := a.connFormProfile()
 	if err != nil || p.QueryTimeout != 120 {
 		t.Fatalf("profile: %+v err=%v", p, err)
 	}
-	a.connForm.Timeout = "abc"
+	a.connForm.Timeout.Set("abc")
 	if _, err := a.connFormProfile(); err == nil {
 		t.Fatal("non-numeric timeout must fail")
 	}
@@ -277,9 +280,10 @@ func TestConnFormQueryTimeout(t *testing.T) {
 	if a.connForm.Err == "" || !a.connForm.Open {
 		t.Fatalf("invalid timeout must keep the form open with an error: %q", a.connForm.Err)
 	}
-	a.connForm.Timeout = "3600"
-	a.connForm.Kind, a.connForm.Path = "sqlite", seedConnFile(t)
-	a.connForm.Name = "本地"
+	a.connForm.Timeout.Set("3600")
+	a.connForm.Kind = "sqlite"
+	a.connForm.Path.Set(seedConnFile(t))
+	a.connForm.Name.Set("本地")
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -317,9 +321,9 @@ func TestConnTestProbeUsesPingForCommands(t *testing.T) {
 func TestConnFormProfileKeySep(t *testing.T) {
 	a, _ := openConnModal(t)
 	a.connForm.Kind = "redis"
-	a.connForm.Host = "127.0.0.1"
-	a.connForm.Port = "6379"
-	a.connForm.KeySep = "/"
+	a.connForm.Host.Set("127.0.0.1")
+	a.connForm.Port.Set("6379")
+	a.connForm.KeySep.Set("/")
 	p, err := a.connFormProfile()
 	if err != nil {
 		t.Fatal(err)
@@ -327,7 +331,8 @@ func TestConnFormProfileKeySep(t *testing.T) {
 	if p.KeySep != "/" {
 		t.Fatalf("KeySep = %q", p.KeySep)
 	}
-	a.connForm.Kind, a.connForm.KeySep = "postgres", "/"
+	a.connForm.Kind = "postgres"
+	a.connForm.KeySep.Set("/")
 	p, err = a.connFormProfile()
 	if err != nil {
 		t.Fatal(err)
