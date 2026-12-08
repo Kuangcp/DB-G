@@ -134,7 +134,7 @@ func joinStatsSQL(stats *engine.ObjectStats) string {
 // statsPanel 渲染统计弹窗：常用指标 + 数据源特有项 + 可折叠、可复制的统计 SQL。
 func (a *root) statsPanel() {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	ui.Dialog(a.dialogFlag(&a.modal.StatsOpen), func(panel ui.Element) {
 		ui.Text(locales.StatsTitle(a.modal.StatsTitle)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 		switch {
@@ -223,7 +223,7 @@ func (a *root) statsBody() {
 // statsKV 是统计面板里的一行：左侧固定宽度的弱化标签 + 右侧值。
 func statsKV(label, value, tip string) {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Padding(t.Space(0.5), t.Space(0.5))).Children(func() {
 		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(150), s.SingleLine(true))
 		if value != "" {

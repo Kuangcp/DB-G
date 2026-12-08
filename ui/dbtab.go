@@ -436,7 +436,7 @@ func (a *root) keyCreatePane(t *dbTab, p app.ConnProfile) {
 	if !t.newOpen {
 		return
 	}
-	th := c.Theme()
+	th := themeOf(c)
 	ui.Column().Style(s.Gap(4)).Children(func() {
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.TextInput(ptrSignal(&t.newKey)).Placeholder(locales.KeyCreateName()).Style(s.Width(200))

@@ -627,7 +627,7 @@ func (a *root) gridRuntimeResult(t *viewerTab) *engine.QueryResult {
 // viewerDataToolbar 是数据页的第一行：WHERE、排序、刷新、复制 SQL、带去控制台、翻页。
 func (a *root) viewerDataToolbar(t *viewerTab, r *engine.QueryResult) {
 	c := ui.Current()
-	th := c.Theme()
+	th := themeOf(c)
 	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 		box := ui.Row().Style(style.Gap(6), style.Grow(1), style.Padding(3, 6), style.Radius(th.Radius), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.
 			Border))
@@ -757,7 +757,7 @@ func (a *root) viewerWhereField(t *viewerTab, r *engine.QueryResult) {
 	})
 
 	cb.Popup(func(panel ui.Element) {
-		th := c.Theme()
+		th := themeOf(c)
 		panel.Style(style.Padding(4), style.Radius(th.Radius), style.Background(style.Palette.Background),
 			style.BorderWidth(1), style.BorderColor(style.Palette.Border))
 		ui.Dynamic(func() {

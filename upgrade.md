@@ -2,7 +2,7 @@
 
 - 更新日期：2026-12-08
 - 分支：`mygo-v1`
-- 基线依赖：`github.com/egoist/mygo v1.0.0-beta.4`
+- 基线依赖：`github.com/egoist/mygo v1.0.0-beta.6`
 - 设计/计划：`docs/superpowers/specs/2026-12-07-mygo-1.0-migration-design.md`、
   `docs/superpowers/plans/2026-12-07-mygo-1.0-migration-plan.md`
 - 验收记录：`docs/design/2026-12-08-manual-acceptance.md`

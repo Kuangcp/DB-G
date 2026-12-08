@@ -563,7 +563,7 @@ func objectKindIcon(k engine.ObjectKind) *ui.SVG {
 // 得到，亮色/深色主题下都能看清。
 func objectKindColor(k engine.ObjectKind) s.Color {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	switch k {
 	case engine.ObjectTable:
 		return s.Palette.Accent

@@ -68,7 +68,7 @@ func (a *root) inlinePickButton() {
 // 其余靠点击别处或 Esc(此时的 Esc 取消整次内联编辑)关闭。
 func (a *root) timePickerPopover(anchor ui.Element) {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	ui.Popover(anchor, ptrSignal(&a.edit.PickOpen), func(panel ui.Element) {
 		pick := ptrSignal(&a.edit.PickTime)
 		ui.Watch(func() time.Time { return pick.Get() }, func(t time.Time, _ time.Time) {

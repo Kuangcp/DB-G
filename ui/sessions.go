@@ -621,7 +621,7 @@ func (a *root) connDotColor(connID string, t *ui.Theme) s.Color {
 // connDot 画数据源状态点；建连中/失败时 Tooltip 给原因。
 func (a *root) connDot(connID string) {
 	c := ui.Current()
-	dot := ui.Text("●").Style(s.TextColor(a.connDotColor(connID, c.Theme())))
+	dot := ui.Text("●").Style(s.TextColor(a.connDotColor(connID, themeOf(c))))
 	if a.connOpeningNow(connID) {
 		dot.Tooltip(locales.SessionConnecting())
 	} else if msg := a.connErrOf(connID); msg != "" {
@@ -634,7 +634,7 @@ func (a *root) connDot(connID string) {
 // 单击在连接/断开之间切换；断开只关会话并保留已加载的树（下次展开时按 stale 重拉首页）。
 func (a *root) topBarConn(p app.ConnProfile) {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	icon, col := iconUnplug, s.Palette.TextMuted
 	errMsg := a.connErrOf(p.ID)
 	opening := a.connOpeningNow(p.ID)

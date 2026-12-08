@@ -271,7 +271,7 @@ func (a *root) scrollToCellFind() {
 // jsonRowsView 是 JSON 查看器的虚拟列表：每行一个节点，折叠只改行列表。
 func (a *root) jsonRowsView() {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	ui.Column().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
 		for i := range a.cellView.JSONRows {
 			row := a.cellView.JSONRows[i]

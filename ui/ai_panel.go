@@ -135,7 +135,7 @@ func (a *root) aiPanel() {
 
 func (a *root) aiMessage(m *aiChatMessage) {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	if m.role == "user" {
 		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
 			ui.Column().Style(s.MaxWidth(s.Percent(82)), s.Padding(5, 10), s.Radius(t.Space(1.5)), s.Background(s.Palette.
@@ -192,7 +192,7 @@ func (a *root) currentAIConversationTitle() string {
 func (a *root) aiHistoryList() {
 	c := ui.Current()
 	st := &a.ai.Chat
-	t := c.Theme()
+	t := themeOf(c)
 	convs := append([]app.AIConversation(nil), st.store.Conversations...)
 	sort.SliceStable(convs, func(i, j int) bool {
 		if convs[i].UpdatedAt != convs[j].UpdatedAt {

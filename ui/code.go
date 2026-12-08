@@ -183,7 +183,7 @@ func (c *codeEditor) ByteLen() int {
 
 // View 构建编辑器元素。
 func (c *codeEditor) View() ui.Element {
-	pad := ui.Current().Theme().Space(1.5)
+	pad := themeOf(ui.Current()).Space(1.5)
 	st, sels := c.state, []myeditor.Selection(nil)
 	var scrollX float32
 	var scrollY float64

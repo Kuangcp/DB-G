@@ -204,7 +204,7 @@ func (a *root) confirmBundleImport(path, passphrase string) {
 // bundlePassModal 输入 AES 口令；导出与导入共用同一个弹窗。
 func (a *root) bundlePassModal() {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	title, hint, action := locales.BundleExportTitle(), locales.BundlePassHint(), locales.BundleExportAction()
 	if a.modal.BundleMode == "import" {
 		title, hint, action = locales.BundleImportTitle(), locales.BundleImportPassHint(), locales.BundleImportAction()

@@ -187,7 +187,7 @@ func (a *root) monitorChartHeader(spec monitorChartSpec) {
 
 func (a *root) monitorChartLegend(spec monitorChartSpec) {
 	c := ui.Current()
-	th := c.Theme()
+	th := themeOf(c)
 	ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 		for i, series := range spec.Series {
 			ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(monitorSeriesColor(i, th)))
@@ -352,7 +352,7 @@ func monitorChartSpecs(t *monitorTab) []monitorChartSpec {
 
 func (a *root) monitorLineChart(t *monitorTab, chartIndex int, spec monitorChartSpec, from, to time.Time) {
 	c := ui.Current()
-	th := c.Theme()
+	th := themeOf(c)
 	samples := spec.Samples
 	if len(samples) < 2 || len(spec.Series) == 0 {
 		return

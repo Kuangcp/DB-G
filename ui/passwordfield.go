@@ -12,7 +12,7 @@ import (
 // onToggle 在切换后调用，用来让所在表单按新的 *show 重建。
 func passwordField(value *string, show *bool, radius float32, placeholder, label string, onToggle func()) *ui.TextInputElement {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	padX := t.Space(2.5)
 	var in *ui.TextInputElement
 	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {

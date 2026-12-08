@@ -184,7 +184,7 @@ func (a *root) batchDeleteModal() {
 	if a.store == nil {
 		return
 	}
-	t := c.Theme()
+	t := themeOf(c)
 	ids := a.tree.BatchDeleteIDs
 	consoles := 0
 	if m := a.consoleMgr(); m != nil {

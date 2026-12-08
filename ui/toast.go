@@ -71,7 +71,7 @@ func (a *root) flushToasts() {
 // 复制/关闭按钮；展示时长由 Toast.Timeout 决定（mygo 计时，悬停暂停）。
 // 视口只在本函数里建一次，替代 mygo 的默认外观，颜色全部取主题。
 func (a *root) toastViewport() {
-	t := ui.Current().Theme()
+	t := themeOf(ui.Current())
 	ui.ToastViewportBase(func(viewport ui.Element) {
 		// 只占底部一条：全屏填充会盖住整个窗口，挡住下面的点击。
 		viewport.Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(t.Space(6)),

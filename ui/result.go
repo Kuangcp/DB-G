@@ -286,7 +286,7 @@ const (
 // 点击切换当前展示的结果；钉住的结果带图钉标记（对照 db-k 的 ResultChip）。
 func (a *root) stmtTabs() {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX)).Children(func() {
 		ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 			for i := range a.tabs.StmtRuns {
@@ -604,7 +604,7 @@ func (a *root) cellViewer() {
 	w, h := a.cellModalSize()
 	if sz := ui.Untrack(func() ui.Size { return c.Size().Get() }); sz.Width > 0 && sz.Height > 0 {
 		cw, ch := sz.Width, sz.Height
-		t := c.Theme()
+		t := themeOf(c)
 		w = min(w, cw-t.Space(10))
 		h = min(h, ch-t.Space(10))
 		a.cellView.ModalW, a.cellView.ModalH = w, h
@@ -652,7 +652,7 @@ const (
 // 需要它回收的控件，那个按钮只会是个点开没内容的空壳。
 func (a *root) resultActions(fn func()) {
 	c := ui.Current()
-	ui.Row().Style(style.Gap(c.Theme().Space(0.5)), style.Align(style.Center), style.NoShrink(true)).
+	ui.Row().Style(style.Gap(themeOf(c).Space(0.5)), style.Align(style.Center), style.NoShrink(true)).
 		FocusGroup(ui.Horizontal).Role(ui.RoleToolbar).Label(locales.ResultActions()).
 		Children(fn)
 }
@@ -881,8 +881,8 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 	}
 	locked := a.isRefreshing(a.gridRuntime())
 	c := ui.Current()
-	accentText := c.Theme().AccentText
-	accent := c.Theme().Accent
+	accentText := themeOf(c).AccentText
+	accent := themeOf(c).Accent
 	kind := a.gridKind()
 	a.grid.ensure()
 	savedX := a.grid.hscroll.X()
@@ -1066,9 +1066,9 @@ func (a *root) buildResultTable() {
 		}
 		if _, dirty := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; dirty {
 			if a.grid.cellSelected(row.Pos, col, d.cols[col].ID) && a.grid.emphasized() {
-				txt.Style(style.TextColor(c.Theme().AccentText)).Style(style.FontWeight(style.Bold))
+				txt.Style(style.TextColor(themeOf(c).AccentText)).Style(style.FontWeight(style.Bold))
 			} else {
-				txt.Style(style.TextColor(c.Theme().Accent)).Style(style.FontWeight(style.Bold))
+				txt.Style(style.TextColor(themeOf(c).Accent)).Style(style.FontWeight(style.Bold))
 			}
 		}
 	})

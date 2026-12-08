@@ -753,7 +753,7 @@ func (a *root) inlineCellEditor() {
 	// 水平内边距与 table 单元格一致（减去输入框 1px 边框），文字不跳位。
 	// 时间列在右侧留一条给日历按钮，输入框仍然铺满其余部分。
 	c := ui.Current()
-	padX := max(c.Theme().Space(2.5)-1, 0)
+	padX := max(themeOf(c).Space(2.5)-1, 0)
 	right := float32(0)
 	if a.edit.PickShape != app.TimeShapeNone {
 		right = inlinePickButtonW

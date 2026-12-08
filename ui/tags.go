@@ -196,7 +196,7 @@ func defaultTagColor(i int) string {
 // tagChip 是只读标签胶囊：彩色圆点 + 标签名，底色取同色低透明度。
 func tagChip(tag app.ConnTag) {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	col := tagColor(t, tag.Color)
 	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Padding(1, 7), style.Radius(t.Space(1)), style.Background(col.Alpha(0.16))).
 		Children(func() {
@@ -208,7 +208,7 @@ func tagChip(tag app.ConnTag) {
 // editTagChip 是连接弹窗里的可删除标签胶囊：右侧 × 移除标签。
 func editTagChip(tag connTagDraft, remove func()) {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	col := tagColor(t, tag.color)
 	ui.Row().Style(style.Gap(3), style.Align(style.Center), style.NoShrink(true), style.Padding(1, 5), style.Radius(t.Space(1)), style.Background(col.Alpha(0.16))).
 		Children(func() {

@@ -225,7 +225,7 @@ func (a *root) topBar() {
 // 用窄条，不学搜索框占掉大半个顶栏。
 func (a *root) paletteEntry() {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	b := ui.ButtonBase().Label(locales.PaletteOpen()).Style(s.Height(t.Space(8)), s.Width(t.Space(80)), s.Padding(0, t.Space(3)), s.Radius(t.Space(2)), s.BorderWidth(1), s.BorderColor(s.Palette.
 		Border), s.Background(s.Palette.
 		Background))

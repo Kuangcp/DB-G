@@ -18,7 +18,7 @@ func iconButton(icon *ui.SVG, label string, col s.Color) ui.Element {
 // 按下加深，横向留工具条的手感，纵向半格（图标 16，按钮高 20）。
 func iconButtonFlat(icon *ui.SVG, label string, col s.Color) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	b := ui.ButtonBase().Label(label).Tooltip(label).
 		Style(s.Padding(t.Space(0.5), t.Space(2.5)), s.Radius(t.Radius))
 	b.Children(func() { iconChild(icon, col) })
@@ -30,7 +30,7 @@ func iconButtonFlat(icon *ui.SVG, label string, col s.Color) ui.Element {
 // 按钮这类不必一直占视觉重量的地方用。
 func iconButtonPlain(icon *ui.SVG, label string, col s.Color) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	b := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Padding(t.Space(0.5)), s.Radius(t.Space(1)))
 	b.Children(func() { iconChild(icon, col) })
 	b.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))

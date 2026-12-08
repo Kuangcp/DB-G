@@ -189,7 +189,7 @@ func (a *root) schemaPicker() {
 		}
 		return
 	}
-	t := c.Theme()
+	t := themeOf(c)
 	cur := a.tree.ConnSchema[id]
 	shown := cur
 	if shown == "" {

@@ -100,7 +100,7 @@ func (a *root) paletteSection(title string, items []paletteItem) {
 	if len(items) == 0 {
 		return
 	}
-	t := c.Theme()
+	t := themeOf(c)
 	ui.Text(title).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Padding(t.Space(1), t.Space(2)))
 	for _, item := range items {
 		item := item

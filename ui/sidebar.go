@@ -58,7 +58,7 @@ func (a *root) sidebar() {
 		}
 		// 侧栏整体不再留内边距；搜索行单独保留 4px 顶距，和控制台标签行垂直居中。
 		ui.Row().Style(s.Height(a.tabRowHeight()), s.Gap(4), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
-			search := ui.TextInput(ptrSignal(&a.tree.ObjSearch)).Placeholder(locales.SidebarSearchPlaceholder()).Label(locales.SidebarSearchObjects()).Style(s.Padding(c.Theme().Space(1), c.Theme().Space(2.5)), s.Width(s.Fill), s.Height(s.Fill))
+			search := ui.TextInput(ptrSignal(&a.tree.ObjSearch)).Placeholder(locales.SidebarSearchPlaceholder()).Label(locales.SidebarSearchObjects()).Style(s.Padding(themeOf(c).Space(1), themeOf(c).Space(2.5)), s.Width(s.Fill), s.Height(s.Fill))
 			search.OnChange(func() { a.bumpTabs() })
 			if a.tree.ObjSearch != "" {
 				iconButtonPlain(iconClose, locales.SidebarClearSearch(), s.Transparent).OnClick(func() {
@@ -242,7 +242,7 @@ const sidebarScrollbarWidth float32 = 6
 // 有 Spacer 的行会铺满可用宽度。
 func treeRowBase(label string) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	row := ui.ButtonBase().Label(label).Style(s.Gap(6), s.Align(s.Center), s.Padding(t.Space(0.75), t.Space(1)), s.Radius(t.Space(1)), s.Width(s.Fill))
 	row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	return row
@@ -251,7 +251,7 @@ func treeRowBase(label string) ui.Element {
 // treeArrow 是树行的展开箭头：统一 Lucide 描线，标签带名称，读屏和测试都能定位。
 func treeArrow(label string, open bool) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	b := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Padding(t.Space(0.5)), s.Radius(t.Space(1)))
 	b.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
@@ -591,7 +591,7 @@ func (a *root) connRow(p app.ConnProfile, depth int, idx *connTreeIndex) {
 		ui.Spacer()
 		a.connDot(p.ID)
 		// 滚动条贴右边框（6 DIP），这里只留 1 DIP 间隙，状态点不再被压住。
-		ui.Box().Style(s.Width(c.Theme().Space(0.75)))
+		ui.Box().Style(s.Width(themeOf(c).Space(0.75)))
 	})
 	// 编辑 / 刷新元数据 / 复制 / 删除都是低频且易误触的操作：放右键菜单，不占行内位置。
 	row.ContextMenu(func(menu *ui.Menu) {
@@ -808,7 +808,7 @@ func (a *root) connModal() {
 		ui.Dynamic(func() {
 			a.connFormVer.Get()
 			a.connForm.Open = a.connOpenSig.Peek()
-			t := c.Theme()
+			t := themeOf(c)
 			sz := ui.Untrack(func() ui.Size { return c.Size().Get() })
 			winW, winH := sz.Width, sz.Height
 			backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.4)))
@@ -901,7 +901,7 @@ func (a *root) connModal() {
 					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 						full := len(a.connForm.Tags) >= app.MaxConnTags
 						// 色点+输入框自解释，不再画「标签」文字。
-						swatch := ui.Button("●").Style(s.FontSize(13), s.TextColor(tagColor(c.Theme(), a.connForm.TagColor)), s.Radius(radius), s.Padding(2, 8)).Disabled(full)
+						swatch := ui.Button("●").Style(s.FontSize(13), s.TextColor(tagColor(themeOf(c), a.connForm.TagColor)), s.Radius(radius), s.Padding(2, 8)).Disabled(full)
 						swatch.Label(locales.ConnFormTagColor(tagColorLabel(a.connForm.TagColor)))
 						swatch.Tooltip(locales.ConnFormTagColor(tagColorLabel(a.connForm.TagColor)))
 						swatch.OnClick(func() {
@@ -916,7 +916,7 @@ func (a *root) connModal() {
 						cb.Input.Placeholder(placeholder).Style(s.Radius(radius)).Style(s.Width(s.Fill), s.Height(s.Fill)).
 							Label(locales.ConnFormAddTag()).Tooltip(locales.ConnFormTagsMax()).Disabled(full)
 						cb.Popup(func(panel ui.Element) {
-							theme := c.Theme()
+							theme := themeOf(c)
 							panel.Style(s.Padding(4)).Style(s.Radius(radius)).Style(s.Background(s.Palette.Background)).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 							suggestions := a.tagSuggestions()
 							if len(suggestions) == 0 {
@@ -1019,7 +1019,7 @@ func (a *root) connModal() {
 // connTLSSection 是默认折叠的 TLS 配置区：折叠时只占一行，展开后才显示开关与 CA。
 func (a *root) connTLSSection(radius float32, showTLS bool) {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	header := ui.ButtonBase().Label(locales.ConnFormSSLSection()).Style(s.Gap(6), s.Align(s.Center), s.Padding(t.Space(0.75), t.Space(1)), s.Radius(t.Space(1)), s.Width(s.Fill))
 	header.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	header.Children(func() {
@@ -1740,7 +1740,7 @@ func (a *root) folderLabel(id string) string {
 // folderSelect 是连接弹窗里的文件夹选择器：直接绑定 folder ID，避免标签映射。
 func (a *root) folderSelect() {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	sel := ui.SelectBase(ptrSignal(&a.connForm.Folder))
 	sel.Trigger.Label(locales.ConnFormLocation()).Style(s.Gap(6), s.Padding(6, 10),
 		s.Radius(t.Space(2)), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).

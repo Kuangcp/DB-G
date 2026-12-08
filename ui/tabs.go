@@ -409,7 +409,7 @@ func (a *root) tabsPanel(left bool) {
 
 func (a *root) tabsPanelNow(left bool) {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	collapsed := a.tabPanelCollapsed()
 	width := a.settings.ConsolePrefs.TabPanelWidth
 	if collapsed {
@@ -445,7 +445,7 @@ func (a *root) tabsPanelNow(left bool) {
 // tabPanelHeader 是展开态面板顶部的一行控制图标。
 func (a *root) tabPanelHeader(left bool) {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	ui.Row().Style(s.Width(s.Fill), s.Gap(1), s.Align(s.Center), s.Padding(t.Space(0.5), 0)).Children(func() {
 		a.tabNewConsoleButton()
 		search := iconButtonPlain(iconSearch, locales.TabPanelSearch(), s.Palette.TextMuted)
@@ -561,7 +561,7 @@ func tabMatchesFilter(filter, label string) bool {
 // tabPanelRowFrame 是面板行共用的底子：整行按钮、激活左侧 accent 条/浅底、悬停浮底。
 func (a *root) tabPanelRowFrame(label string, collapsed, active bool) ui.Element {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	height := max(t.Space(7), a.tabFontSize()*1.6+6)
 	row := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Height(height), s.Width(s.Fill), s.Align(s.Center))
 	if collapsed {
@@ -717,7 +717,7 @@ const tabScrollbarLinger = 2 * time.Second
 // tabRowHeight 是控制台标签行的高度（含滚动条空档）；侧栏搜索框行按同一高度对齐。
 func (a *root) tabRowHeight() float32 {
 	c := ui.Current()
-	t := c.Theme()
+	t := themeOf(c)
 	return max(t.Space(6.5), a.tabFontSize()*1.7+4) + tabScrollRoom
 }
 

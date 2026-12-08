@@ -261,7 +261,7 @@ func (a *root) planFont() (string, float32) {
 	family := strings.TrimSpace(a.settings.FontPrefs.Result.Family)
 	size := float32(a.settings.FontPrefs.Result.Size)
 	if size <= 0 {
-		size = c.Theme().FontSize
+		size = themeOf(c).FontSize
 	}
 	return family, size
 }

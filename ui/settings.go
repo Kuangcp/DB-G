@@ -795,7 +795,7 @@ func (a *root) appearanceSection() {
 
 	// 预览：直接使用当前主题（改动已经是全局的）。
 	ui.Text(locales.SettingsPreview()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	ui.Box().Style(s.Width(s.Fill), s.Padding(12), s.Radius(c.Theme().Radius), s.Background(s.Palette.
+	ui.Box().Style(s.Width(s.Fill), s.Padding(12), s.Radius(themeOf(c).Radius), s.Background(s.Palette.
 		Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
 		Border)).Children(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -805,7 +805,7 @@ func (a *root) appearanceSection() {
 			ui.Text(locales.PaletteMutedText()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		})
 		ui.Row().Style(s.Gap(6)).Children(func() {
-			ui.Text(locales.SettingsSelectedRow()).Style(s.Padding(4, 8), s.Radius(c.Theme().Radius), s.Background(s.Palette.
+			ui.Text(locales.SettingsSelectedRow()).Style(s.Padding(4, 8), s.Radius(themeOf(c).Radius), s.Background(s.Palette.
 				Accent), s.TextColor(s.Palette.
 				AccentText))
 			ui.Text(locales.SettingsNormalRow()).Style(s.Padding(4, 8), s.TextColor(s.Palette.Text))

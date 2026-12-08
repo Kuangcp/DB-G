@@ -229,3 +229,9 @@ func themeLuminance(c s.Color) float32 {
 	}
 	return 0.2126*lin(c.R) + 0.7152*lin(c.G) + 0.0722*lin(c.B)
 }
+
+// themeOf 读取窗口主题但不建立依赖：1.0 视图只建一次，主题变化由
+// themeVersion 显式驱动重建，避免 Dynamic 因 SetTheme 自我唤醒。
+func themeOf(c *ui.Context) *ui.Theme {
+	return ui.Untrack(func() *ui.Theme { return c.Theme() })
+}
