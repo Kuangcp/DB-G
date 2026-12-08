@@ -1171,7 +1171,22 @@ func (a *root) consoleWorkArea() {
 func (a *root) editorResultsArea() {
 	editor := func() {
 		a.externalBanner()
-		a.code.ViewWithDots()
+		ui.Box().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
+			ed := a.code.ViewWithDots()
+			if a.tabsVersion != nil {
+				ed.Hidden(func() bool {
+					a.tabsVersion.Get()
+					return a.emptyWorkspaceNoConsole()
+				})
+			}
+			if a.tabsVersion != nil {
+				// 空工作区没有控制台：用不透明空态盖住编辑器，旧正文不可见。
+				ui.Show(func() bool {
+					a.tabsVersion.Get()
+					return a.emptyWorkspaceNoConsole()
+				}, func() { a.emptyEditorPane() })
+			}
+		})
 	}
 	if a.resultsHidden {
 		ui.Column().Style(style.Grow(1)).Children(editor)
@@ -1185,6 +1200,26 @@ func (a *root) editorResultsArea() {
 	ui.SplitVerticalPercent(ptrSignal(&a.editorPercent), editor, func() {
 		a.resultPane()
 	}).Reset(65).Style(style.Grow(1))
+}
+
+// emptyWorkspaceNoConsole 报告当前是「存在工作区但没有任何控制台」。
+func (a *root) emptyWorkspaceNoConsole() bool {
+	m := a.consoleMgr()
+	if m == nil {
+		return false
+	}
+	if _, ok := m.ActiveWorkspace(); !ok {
+		return false
+	}
+	return len(m.Open()) == 0
+}
+
+// emptyEditorPane 是无激活控制台时的编辑区占位。
+func (a *root) emptyEditorPane() {
+	ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Bottom(0),
+		style.Background(style.Palette.Background), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
+		ui.Text(locales.TabEmptyHint()).Style(style.FontSize(12.5), style.TextColor(style.Palette.TextMuted))
+	})
 }
 
 // commandHistorySplit 在命令式控制台右侧挂命令历史面板。

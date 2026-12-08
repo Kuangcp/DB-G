@@ -693,6 +693,7 @@ func TestSwitchToEmptyWorkspaceClearsEditorAndResult(t *testing.T) {
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate A")
 	}
+	a.setActiveText("SELECT OLD_CONSOLE_BODY")
 	a.runtimeFor(rec.ID).SetOutcome(&engine.QueryResult{
 		IsQuery: true,
 		Columns: []string{"v"},
@@ -721,5 +722,8 @@ func TestSwitchToEmptyWorkspaceClearsEditorAndResult(t *testing.T) {
 	}
 	if tt.HasText("old-result") {
 		t.Fatalf("old result still visible: %q", tt.Texts())
+	}
+	if tt.HasText("SELECT OLD_CONSOLE_BODY") {
+		t.Fatalf("old editor body still visible: %q", tt.Texts())
 	}
 }
