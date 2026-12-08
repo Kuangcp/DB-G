@@ -19,7 +19,7 @@ runTmp:
 	CGO_ENABLED=0 $(GO) run -ldflags "$(DEV_LDFLAGS)" . --config-path "$(D)"
 
 
-# 分发物就是这个静态二进制，不做 AppImage/Deb/安装器
+# 分发物就是这个不依赖 cgo 的二进制（mygo 平台层仍动态加载 libc），不做 AppImage/Deb/安装器
 build:
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build $(RELEASE_FLAGS) -ldflags "$(RELEASE_LDFLAGS)"
 

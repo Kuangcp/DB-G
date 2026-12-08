@@ -9,7 +9,7 @@
 ## 总体状态
 
 P0/P1 已完成；P2 的 **S4 结果/编辑、S5 表视图、S6 Redis、S7 监控已完成**。
-**全量测试全绿（含性能基准）；`ui/compat.go` 已删除，`legacy*` 调用清零。P3 仅剩手动验收与文档收尾。**
+**自动化验收全部通过（ci/test/perf/build/打包/安装脚本）；`ui/compat.go` 已删除，`legacy*` 与迁移 TODO 清零。仅剩真实窗口的 GUI 手动清单。**
 
 - `CGO_ENABLED=0 go build ./...`：通过
 - `go tool mygo vet .`：通过（无输出）
@@ -113,7 +113,7 @@ AI 面板改为信号驱动：`aiLayoutVersion` 驱动主区分屏重建，`aiCh
 
 ## 建议顺序
 
-1. **P3**：手动验收与文档收尾（兼容桩已清零）
+1. **P3**：真实窗口 GUI 手动验收（清单见 `docs/design/2026-12-08-manual-acceptance.md`）
 
 ## 估算
 
