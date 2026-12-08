@@ -24,7 +24,7 @@ func (f *ddlClickSession) ObjectDDLIn(context.Context, string, engine.DBObject) 
 	return "CREATE TABLE users (id INTEGER PRIMARY KEY);", nil
 }
 
-func newDDLClickRoot(t *testing.T) (*root, *ddlClickSession, *legacyTester) {
+func newDDLClickRoot(t *testing.T) (*root, *ddlClickSession, *testRootTester) {
 	t.Helper()
 	a := newSidebarRoot(t)
 	p := app.ConnProfile{Name: "lib", Kind: "sqlite", Path: seedConnFile(t)}

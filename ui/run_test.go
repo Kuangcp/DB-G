@@ -114,7 +114,7 @@ func TestRunErrorEndToEnd(t *testing.T) {
 	}
 }
 
-func waitRerun(t *testing.T, a *root, tt *legacyTester) {
+func waitRerun(t *testing.T, a *root, tt *testRootTester) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {

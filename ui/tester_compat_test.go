@@ -13,7 +13,7 @@ import (
 
 func errNoMatch(s string) error { return fmt.Errorf("no element matching %q", s) }
 
-type legacyTester struct {
+type testRootTester struct {
 	*my.Tester
 	root        *root
 	last        string
@@ -22,26 +22,26 @@ type legacyTester struct {
 	lastClick   my.Point
 }
 
-func newTester(view func(), w, h float32) *legacyTester {
-	return &legacyTester{Tester: my.NewTester(view, w, h)}
+func newTester(view func(), w, h float32) *testRootTester {
+	return &testRootTester{Tester: my.NewTester(view, w, h)}
 }
 
 // newRootTester mounts a root view and lets tests see changes made directly
 // on the console manager between frames.
-func newRootTesterTheme(a *root, w, h float32) (*legacyTester, *my.Theme) {
+func newRootTesterTheme(a *root, w, h float32) (*testRootTester, *my.Theme) {
 	var th *my.Theme
-	tt := &legacyTester{Tester: my.NewTester(func() {
+	tt := &testRootTester{Tester: my.NewTester(func() {
 		th = my.Current().Theme()
 		rootView(a)()
 	}, w, h), root: a}
 	return tt, th
 }
 
-func newRootTester(a *root, w, h float32) *legacyTester {
-	return &legacyTester{Tester: my.NewTester(rootView(a), w, h), root: a}
+func newRootTester(a *root, w, h float32) *testRootTester {
+	return &testRootTester{Tester: my.NewTester(rootView(a), w, h), root: a}
 }
 
-func (t *legacyTester) sync() {
+func (t *testRootTester) sync() {
 	if t.root == nil {
 		return
 	}
@@ -102,25 +102,25 @@ func tabsFingerprint(a *root) string {
 	return b.String()
 }
 
-func (t *legacyTester) Frame() {
+func (t *testRootTester) Frame() {
 	t.sync()
 	t.Tester.Frame()
 }
 
-func (t *legacyTester) Advance(d time.Duration) {
+func (t *testRootTester) Advance(d time.Duration) {
 	t.sync()
 	t.Tester.Advance(d)
 }
 
-func newTesterWith(view func(), w, h float32, o my.TesterOptions) *legacyTester {
-	return &legacyTester{Tester: my.NewTesterWith(view, w, h, o)}
+func newTesterWith(view func(), w, h float32, o my.TesterOptions) *testRootTester {
+	return &testRootTester{Tester: my.NewTesterWith(view, w, h, o)}
 }
 
-func (t *legacyTester) ClickAt(x, y float32) {
+func (t *testRootTester) ClickAt(x, y float32) {
 	t.clickAt(0, x, y)
 }
 
-func (t *legacyTester) clickAt(mods my.Modifiers, x, y float32) {
+func (t *testRootTester) clickAt(mods my.Modifiers, x, y float32) {
 	p := my.Point{X: x, Y: y}
 	now := time.Now()
 	if !t.lastClickAt.IsZero() && now.Sub(t.lastClickAt) < 500*time.Millisecond &&
@@ -135,7 +135,7 @@ func (t *legacyTester) clickAt(mods my.Modifiers, x, y float32) {
 	t.Tester.Release(p)
 }
 
-func (t *legacyTester) ClickAtWith(mods my.Modifiers, x, y float32) {
+func (t *testRootTester) ClickAtWith(mods my.Modifiers, x, y float32) {
 	t.clickAt(mods, x, y)
 }
 
@@ -146,7 +146,7 @@ func abs32(v float32) float32 {
 	return v
 }
 
-func (t *legacyTester) ClickWith(mods my.Modifiers, s string) error {
+func (t *testRootTester) ClickWith(mods my.Modifiers, s string) error {
 	r, ok := t.Find(s)
 	if !ok {
 		return errNoMatch(s)
@@ -157,24 +157,24 @@ func (t *legacyTester) ClickWith(mods my.Modifiers, s string) error {
 	return nil
 }
 
-func (t *legacyTester) Move(x, y float32) { t.Tester.MoveTo(my.Point{X: x, Y: y}) }
+func (t *testRootTester) Move(x, y float32) { t.Tester.MoveTo(my.Point{X: x, Y: y}) }
 
-func (t *legacyTester) HoldModifiers(mods my.Modifiers) {
+func (t *testRootTester) HoldModifiers(mods my.Modifiers) {
 	t.held = mods
 	t.Tester.HoldModifiers(mods)
 }
 
-func (t *legacyTester) Press(x, y float32) {
+func (t *testRootTester) Press(x, y float32) {
 	t.Tester.Press(my.Point{X: x, Y: y}, t.held)
 }
 
-func (t *legacyTester) Release(x, y float32) { t.Tester.Release(my.Point{X: x, Y: y}) }
+func (t *testRootTester) Release(x, y float32) { t.Tester.Release(my.Point{X: x, Y: y}) }
 
-func (t *legacyTester) KeyDown(k my.Key) { t.Tester.KeyPress(0, k) }
+func (t *testRootTester) KeyDown(k my.Key) { t.Tester.KeyPress(0, k) }
 
-func (t *legacyTester) KeyUp(k my.Key) { t.Tester.KeyUp(0, k) }
+func (t *testRootTester) KeyUp(k my.Key) { t.Tester.KeyUp(0, k) }
 
-func (t *legacyTester) TypeKey(mods my.Modifiers, k my.Key, text string) {
+func (t *testRootTester) TypeKey(mods my.Modifiers, k my.Key, text string) {
 	if text != "" {
 		t.Tester.Type(text)
 		return
@@ -182,10 +182,10 @@ func (t *legacyTester) TypeKey(mods my.Modifiers, k my.Key, text string) {
 	t.Tester.KeyPress(mods, k)
 }
 
-func (t *legacyTester) SetSize(w, h float32) { t.Tester.Resize(w, h) }
+func (t *testRootTester) SetSize(w, h float32) { t.Tester.Resize(w, h) }
 
-func (t *legacyTester) Scroll(x, y, dx, dy float32) { t.Tester.Scroll(my.Point{X: x, Y: y}, dx, dy) }
+func (t *testRootTester) Scroll(x, y, dx, dy float32) { t.Tester.Scroll(my.Point{X: x, Y: y}, dx, dy) }
 
-func (t *legacyTester) Wheel(x, y, dx, dy float32) {
+func (t *testRootTester) Wheel(x, y, dx, dy float32) {
 	t.Tester.Wheel(my.Point{X: x, Y: y}, dx, dy, false, 0)
 }

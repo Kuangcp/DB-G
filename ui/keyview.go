@@ -17,7 +17,6 @@ import (
 	"db-g/locales"
 )
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type keyTab struct {
 	parent *dbTab // 所属 DB 页签；键不再是全局标签
 	closed bool   // 关闭后异步回调靠它判活
@@ -29,7 +28,6 @@ type keyTab struct {
 
 	typ          string
 	value        *engine.KeyValue
-	list         legacyListState
 	stringView   *myeditor.State
 	loading      bool
 	err          string
@@ -249,7 +247,8 @@ func (a *root) closeActiveTemp() {
 	}
 	a.grid = a.tabs.ConsoleGrid
 	a.stopInlineEdit()
-	a.edit.CellOpen, a.edit.PreviewOpen, a.grid.filterOpen = false, false, false
+	a.edit.CellOpen, a.edit.PreviewOpen = false, false
+	a.setDialogFlag(&a.grid.filterOpen, false)
 }
 
 func (a *root) tempActive() bool { return a.tabs.ActiveTemp != "" }
@@ -296,8 +295,6 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 		t.offset = offset
 		t.binary = false
 		t.binaryFields = false
-		// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-		t.list = legacyListState{}
 		if kv.Type == "string" {
 			text := ""
 			if len(kv.Rows) > 0 && len(kv.Rows[0]) > 0 {
@@ -709,9 +706,8 @@ func (a *root) keyViewTabs(t *dbTab) {
 				btn.Draw(func(p *ui.Painter, r ui.Rect) {
 					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 				})
-			} else if legacyHovered(btn) {
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				btn.Style(s.Background(s.Palette.SurfaceHover))
+			} else {
+				btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 			}
 			btn.Children(func() {
 				// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -757,37 +753,28 @@ type keyTabDrag struct {
 
 // attachKeyTabDrag 与控制台标签一致：按住 Ctrl 才开始拖，避免单击误拖。
 func attachKeyTabDrag(btn ui.Element, t *dbTab, key string) {
-	c := ui.Current()
-	held := c.Modifiers()&ui.Ctrl != 0
-	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	if !held && !legacyDragging(btn) {
-		return
-	}
-	btn.Drag(keyTabDrag{connID: t.connID, db: t.db, key: key})
-	if held {
-		// TODO(mygo 1.0): .Cursor is an attribute now: put s.Cursor(…) in the element's Style, given a signal or a function of the state
-		btn.Style(s.Cursor(s.CursorGrab)).Tooltip(locales.TabDragTooltip())
-	}
-	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	if legacyDragging(btn) {
-		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-		btn.Style(ui.LiveOpacity(0.45))
-	}
+	btn.Style(s.Cursor(s.CursorGrab)).Tooltip(locales.TabDragTooltip()).DragFrom(func() any {
+		if ui.Current().Modifiers()&ui.Ctrl == 0 {
+			return nil
+		}
+		return keyTabDrag{connID: t.connID, db: t.db, key: key}
+	})
 }
 
 func (a *root) attachKeyTabDrop(btn ui.Element, t *dbTab, key string) {
-	// TODO(mygo 1.0-migration): drop targets move to el.OnDragOver/OnDrop with the slice.
+	btn.OnDrop(func(drag keyTabDrag, at ui.Point) {
+		spot, ok := keyTabDropSpot(btn, drag, t, key, at)
+		if ok {
+			a.applyKeyTabDrop(drag, t, key, spot)
+		}
+	})
 }
 
-func keyTabDropSpot(btn ui.Element, drag keyTabDrag, t *dbTab, key string) (dropSpot, bool) {
+func keyTabDropSpot(btn ui.Element, drag keyTabDrag, t *dbTab, key string, at ui.Point) (dropSpot, bool) {
 	if drag.connID != t.connID || drag.db != t.db || drag.key == key {
 		return dropNone, false
 	}
-	// TODO(mygo 1.0): PointerPosition is gone: .OnPointerMove(func(x, y float32) { … }), or X and Y of .OnPointer's ui.PointerEvent
-	x, _, ok := legacyPointerPosition(btn)
-	if !ok {
-		return dropNone, false
-	}
+	x := at.X - btn.Bounds().X
 	if x < btn.Bounds().W/2 {
 		return dropBefore, true
 	}

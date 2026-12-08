@@ -256,10 +256,7 @@ func treeRowBase(label string) ui.Element {
 	// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	row := ui.ButtonBase().Label(label).Style(s.Gap(6), s.Align(s.Center), s.Padding(t.Space(0.75), t.Space(1)), s.Radius(t.Space(1)), s.Width(s.Fill))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if legacyHovered(row) {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Style(s.Background(s.Palette.SurfaceHover))
-	}
+	row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	return row
 }
 
@@ -271,10 +268,7 @@ func treeArrow(label string, open bool) ui.Element {
 	// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	b := ui.ButtonBase().Label(label).Tooltip(label).Style(s.Padding(t.Space(0.5)), s.Radius(t.Space(1)))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if legacyHovered(b) {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(s.Background(s.Palette.SurfaceHover))
-	}
+	b.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
 		ic := ui.Icon(iconChevronDown).Style(s.FontSize(14))
 		if !open {
@@ -1000,9 +994,7 @@ func (a *root) connModal() {
 								// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 								// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 								item := cb.Item(tag.Label).Style(s.Padding(3, 8)).Style(s.Radius(radius))
-								if legacyHighlighted(item) {
-									item.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
-								}
+								item.Style(s.Hover(s.Background(s.Palette.Accent.Alpha(0.12))))
 								item.Children(func() {
 									ui.Text("●").Style(s.FontSize(8), s.TextColor(tagColor(theme, tag.Color)))
 									ui.Text(tag.Label).Style(s.FontSize(12), s.SingleLine(true))
@@ -1112,10 +1104,7 @@ func (a *root) connTLSSection(radius float32, showTLS bool) {
 	// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	header := ui.ButtonBase().Label(locales.ConnFormSSLSection()).Style(s.Gap(6), s.Align(s.Center), s.Padding(t.Space(0.75), t.Space(1)), s.Radius(t.Space(1)), s.Width(s.Fill))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if legacyHovered(header) {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		header.Style(s.Background(s.Palette.SurfaceHover))
-	}
+	header.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	header.Children(func() {
 		ic := ui.Icon(iconChevronDown).Style(s.FontSize(14))
 		if !a.connForm.TLSOpen {
@@ -1331,9 +1320,7 @@ func (a *root) deleteModal() {
 			name = p.Name
 		}
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.connForm.DeleteOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.connForm.DeleteOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.connForm.DeleteOpen), func(panel ui.Element) {
 		ui.Text(locales.ConnDeleteTitle(name)).Style(s.FontWeight(s.Bold))
 		ui.Text(locales.ConnDeleteHint()).Style(s.TextColor(s.Palette.TextMuted))
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -1346,7 +1333,7 @@ func (a *root) deleteModal() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.connForm.DeleteOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.connForm.DeleteOpen = false
+				a.setDialogFlag(&a.connForm.DeleteOpen, false)
 			})
 			// TODO(mygo 1.0): this handler changes a.connForm.Deleting, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.ConnDeleteButton()).OnClick(func() {
@@ -1708,10 +1695,14 @@ func (a *root) folderModal() {
 		a.modal.FolderKind = ""
 		return
 	}
-	open := true
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&open, func() {
+	open := ui.NewSignal(true)
+	ui.Watch(open.Get, func(v, _ bool) {
+		if !v {
+			a.modal.FolderKind = ""
+			a.bumpTabs()
+		}
+	})
+	ui.Dialog(open, func(panel ui.Element) {
 		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch a.modal.FolderKind {
 		case "new":
@@ -1766,9 +1757,6 @@ func (a *root) folderModal() {
 			})
 		})
 	})
-	if !open {
-		a.modal.FolderKind = ""
-	}
 }
 
 // folderModalEnter 让新建/重命名文件夹的输入框按 Enter 直接保存。
@@ -1876,9 +1864,7 @@ func (a *root) folderSelect() {
 			// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 			it := sel.Item(id).Style(s.Padding(6, 10)).Style(s.Radius(t.Space(0.5)))
-			if legacyHighlighted(it) {
-				it.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
-			}
+			it.Style(s.Hover(s.Background(s.Palette.Accent.Alpha(0.12))))
 			it.Children(func() { ui.Text(label).Style(s.SingleLine(true)) })
 		}
 		item("", locales.FolderRoot())

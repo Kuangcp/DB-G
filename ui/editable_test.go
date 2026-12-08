@@ -11,7 +11,7 @@ import (
 	"db-g/locales"
 )
 
-func runEditQuery(t *testing.T, a *root, sql string) *legacyTester {
+func runEditQuery(t *testing.T, a *root, sql string) *testRootTester {
 	t.Helper()
 	a.setActiveText(sql)
 	a.setSelection(0, len([]rune(sql)))
@@ -634,7 +634,7 @@ func TestCommitSuccessStatusShownInResultToolbar(t *testing.T) {
 }
 
 // 双击预览/编辑的手势可配置：互换后普通双击编辑，Ctrl+双击预览。
-func swapCellGestures(t *testing.T) (*root, *legacyTester, ui.Rect) {
+func swapCellGestures(t *testing.T) (*root, *testRootTester, ui.Rect) {
 	t.Helper()
 	a := openForSelection(t)
 	a.history = app.OpenHistory(t.TempDir())

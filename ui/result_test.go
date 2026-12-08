@@ -398,7 +398,7 @@ func TestResultCellSelectionAndCopy(t *testing.T) {
 	if got := a.grid.state.Cells.Cursor; got != "name" {
 		t.Fatalf("column cursor: %q", got)
 	}
-	if !a.grid.sel.Has(1) {
+	if !a.grid.chosen.Has(1) {
 		t.Fatal("the clicked row is not chosen")
 	}
 	if a.grid.state.CellsStyle.Cell == (style.Color{}) || a.grid.state.CellsStyle.Row == (style.Color{}) {

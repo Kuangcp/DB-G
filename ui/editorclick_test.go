@@ -9,7 +9,7 @@ import (
 )
 
 // editorDDLRoot 准备一个连着 sqlite 的控制台，正文可选；返回 root 与 tester。
-func editorDDLRoot(t *testing.T, sql string) (*root, *legacyTester) {
+func editorDDLRoot(t *testing.T, sql string) (*root, *testRootTester) {
 	t.Helper()
 	a := newConsoleRoot(t)
 	prof := seedConsoleConn(t, a, "本地")

@@ -176,7 +176,7 @@ func TestExternalConflictAndResolve(t *testing.T) {
 	if _, still := a.externalRecord(a.tabs.ActiveConsole); !still {
 		t.Fatal("冲突未处理时不应关闭标签")
 	}
-	a.external.ResolveOpen = false
+	a.setDialogFlag(&a.external.ResolveOpen, false)
 	a.reloadExternal()
 	if got := a.code.Text(); got != "outside edit\n" {
 		t.Fatalf("重新加载: %q", got)

@@ -9,7 +9,7 @@
 ## 总体状态
 
 P0/P1 已完成；P2 的 **S4 结果/编辑、S5 表视图、S6 Redis、S7 监控已完成**。
-**全量测试全绿（含性能基准）；P3 仅剩手动验收、删除兼容桩与文档收尾。**
+**全量测试全绿（含性能基准）；`ui/compat.go` 已删除，`legacy*` 调用清零。P3 仅剩手动验收与文档收尾。**
 
 - `CGO_ENABLED=0 go build ./...`：通过
 - `go tool mygo vet .`：通过（无输出）
@@ -104,24 +104,21 @@ AI 面板改为信号驱动：`aiLayoutVersion` 驱动主区分屏重建，`aiCh
 
 ## 代码层剩余债务
 
-- `TODO(mygo 1.0…)`：约 **961 处**（含逐字段迁移提示，不等于 961 个功能缺口）
-- 兼容桩调用仍较多：
-  - `legacyChanged` 43
-  - `legacyModal` 36
-  - `legacyHovered` 24
-  - `legacyClicked` 8
-  - `legacyDragging` 7
-  - `legacyTable` 5
-- 主要集中：连接弹窗细项、侧栏拖拽、AI 面板、同步/安装、Toasts。
-- 仍需在 P3 删除 `ui/compat.go` 中的兼容桩与迁移期注释。
+- `ui/compat.go` 已删除，仓库内 `legacy*` 调用为 0（`grep -r legacy --include='*.go' .` 仅剩 app 测试里的旧数据变量名）。
+- `ptrSignal` 等按值绑定的桥接保留在 `ui/signalbridge.go`：字段仍是普通值（持久化/测试直接读写），
+  控件用信号绑定；弹窗的 bool 开关经 `ui/dialogflags.go` 的 `dialogFlag` 绑定持久打开信号，
+  用户 Esc/点背景关闭会回写 bool 并跑关闭回调。
+- 结果网格的原生 `ui.Set` 选择已替代旧 selection；监控/键编辑的 `legacyTable` 已换成 `ui.Table`。
+- 仍有约 **780 处** `TODO(mygo 1.0…)` 逐字段迁移提示（多为 `ptrSignal` 可后续换成字段级信号），
+  属于可选重构，不影响行为与测试。
 
 ## 建议顺序
 
-1. **P3**：手动验收、删除兼容桩、更新文档
+1. **P3**：手动验收与文档收尾（兼容桩已清零）
 
 ## 估算
 
-剩余功能与测试约 **12–18 人日**（单人 2–3 周），主要不确定性在 AI 面板与侧栏拖拽；若只要求 `make test` 全绿且不含性能/手动验收，约 **8–12 人日**。
+代码迁移与测试恢复已完成；剩余为手动验收与发布前检查（约 0.5–1 人日）。
 
 ## 完成判定
 

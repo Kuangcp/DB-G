@@ -15,7 +15,7 @@ import (
 )
 
 // openSettingsSection 打开设置窗口并切到指定分区。
-func openSettingsSection(t *testing.T, a *root, label string) *legacyTester {
+func openSettingsSection(t *testing.T, a *root, label string) *testRootTester {
 	t.Helper()
 	tt := newTester(a.settingsView, 720, 520)
 	tt.Frame()
@@ -380,7 +380,7 @@ func TestSettingsTitleBarControls(t *testing.T) {
 }
 
 // clickNumberPlus 点指定数字输入框右侧的 +；同页有多个 Increase 时按输入框位置定位。
-func clickNumberPlus(t *testing.T, tt *legacyTester, label string) {
+func clickNumberPlus(t *testing.T, tt *testRootTester, label string) {
 	t.Helper()
 	r, ok := tt.Find(label)
 	if !ok {
@@ -391,7 +391,7 @@ func clickNumberPlus(t *testing.T, tt *legacyTester, label string) {
 }
 
 // clickRestoreAtTitle 点标题行右端的「恢复默认」；同页有两个时按标题的纵向位置定位。
-func clickRestoreAtTitle(t *testing.T, tt *legacyTester, title string) {
+func clickRestoreAtTitle(t *testing.T, tt *testRootTester, title string) {
 	t.Helper()
 	heading, ok := tt.Find(title)
 	if !ok {

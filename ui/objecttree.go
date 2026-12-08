@@ -865,16 +865,16 @@ func (a *root) tableGroupLeaves(p app.ConnProfile, schema string, o engine.DBObj
 		if !ddl {
 			return
 		}
-		// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-		// TODO(mygo 1.0): ClickModifiers is gone: in the element's .OnClick, ui.Current().Modifiers() returns the keys its click was made with
-		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-		if legacyClicked(row) && legacyClickModifiers(row)&ui.Ctrl != 0 && !legacyDoubleClicked(row) {
-			a.showDDL(p, obj)
-		}
-		// TODO(mygo 1.0): DoubleClicked() is gone: use .OnPointer and the event's click count
-		if legacyDoubleClicked(row) {
-			a.showDDL(p, obj)
-		}
+		row.OnClick(func() {
+			if ui.Current().Modifiers()&ui.Ctrl != 0 {
+				a.showDDL(p, obj)
+			}
+		})
+		row.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerRelease && ev.Button == 0 && ev.Clicks >= 2 {
+				a.showDDL(p, obj)
+			}
+		})
 		row.ContextMenu(func(m *ui.Menu) {
 			m.Item(locales.TreeViewDDL()).OnClick(func() {
 				a.showDDL(p, obj)

@@ -12,7 +12,7 @@ import (
 )
 
 // focusEditor 打开一个控制台、把编辑器聚焦。
-func focusEditor(t *testing.T, text string) (*root, *legacyTester) {
+func focusEditor(t *testing.T, text string) (*root, *testRootTester) {
 	t.Helper()
 	a := newConsoleRoot(t)
 	prof := seedConsoleConn(t, a, "本地")

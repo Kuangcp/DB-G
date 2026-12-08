@@ -227,9 +227,7 @@ func (a *root) schemaPicker() {
 			// TODO(mygo 1.0): .Radius is an attribute now: put style.Radius(…) in the element's Style, given a signal or a function of the state
 			// TODO(mygo 1.0): .Padding is an attribute now: put style.Padding(…) in the element's Style, given a signal or a function of the state
 			it := parts.Item(s).Style(style.Padding(6, 10)).Style(style.Radius(t.Space(0.5)))
-			if legacyHighlighted(it) {
-				it.Style(style.Background(style.Palette.Accent.Alpha(0.12)))
-			}
+			it.Style(style.Hover(style.Background(style.Palette.Accent.Alpha(0.12))))
 			it.Children(func() {
 				label := ui.Text(schemaLabel(p.Kind, p.Database, s)).Style(style.SingleLine(true))
 				if s == shown {

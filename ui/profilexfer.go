@@ -109,7 +109,7 @@ func (a *root) openBundleExport() {
 	a.modal.BundlePass = ""
 	a.modal.BundleShow = false
 	a.modal.BundleErr = ""
-	a.modal.BundleOpen = true
+	a.setDialogFlag(&a.modal.BundleOpen, true)
 	a.bumpSettings()
 }
 
@@ -132,7 +132,7 @@ func (a *root) startBundleImport() {
 			return
 		}
 		a.safeUpdate(win, func() {
-			a.modal.BundleOpen = true
+			a.setDialogFlag(&a.modal.BundleOpen, true)
 			a.modal.BundleMode = "import"
 			a.modal.BundlePath = paths[0]
 			a.modal.BundlePass = ""
@@ -204,9 +204,6 @@ func (a *root) confirmBundleImport(path, passphrase string) {
 // bundlePassModal 输入 AES 口令；导出与导入共用同一个弹窗。
 func (a *root) bundlePassModal() {
 	c := ui.Current()
-	if !a.modal.BundleOpen {
-		return
-	}
 	t := c.Theme()
 	title, hint, action := locales.BundleExportTitle(), locales.BundlePassHint(), locales.BundleExportAction()
 	if a.modal.BundleMode == "import" {
@@ -219,7 +216,7 @@ func (a *root) bundlePassModal() {
 			return
 		}
 		mode, path, pass := a.modal.BundleMode, a.modal.BundlePath, a.modal.BundlePass
-		a.modal.BundleOpen = false
+		a.setDialogFlag(&a.modal.BundleOpen, false)
 		a.modal.BundlePass, a.modal.BundleShow, a.modal.BundleErr = "", false, ""
 		a.bumpSettings()
 		if mode == "import" {
@@ -228,9 +225,8 @@ func (a *root) bundlePassModal() {
 		}
 		a.confirmBundleExport(pass)
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.BundleOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	m := legacyModal(&a.modal.BundleOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.modal.BundleOpen), func(panel ui.Element) {
+		panel.Style(s.Width(560), s.Height(260))
 		ui.Text(title).Style(s.FontWeight(s.Bold))
 		ui.Text(hint).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		// 标题与描述之后留白，再把口令框放回正常单行高度。
@@ -256,18 +252,17 @@ func (a *root) bundlePassModal() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.modal.BundleOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.modal.BundleOpen = false
+				a.setDialogFlag(&a.modal.BundleOpen, false)
 				a.bumpSettings()
 			})
 			ui.PrimaryButton(action).OnClick(func() {
 				submit()
 			})
 		})
-	}).Style(s.Width(560), s.Height(260))
-	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
-	if legacyDismissed(m) {
+	})
+	a.onDialogClose(&a.modal.BundleOpen, func() {
 		a.modal.BundlePass, a.modal.BundleShow, a.modal.BundleErr = "", false, ""
-	}
+	})
 }
 
 // pickImportDataGrip 选择 DataGrip 项目的 .idea 目录，解析后导入数据源与 SQL 控制台。

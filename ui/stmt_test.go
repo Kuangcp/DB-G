@@ -9,7 +9,7 @@ import (
 )
 
 // waitStmts 等到「已开始的语句都跑完，且至少 started 条已开始」。
-func waitStmts(t *testing.T, a *root, tt *legacyTester, started int) {
+func waitStmts(t *testing.T, a *root, tt *testRootTester, started int) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {

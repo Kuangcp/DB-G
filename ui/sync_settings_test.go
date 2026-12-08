@@ -86,7 +86,7 @@ func TestSyncFindingsModalCancelKeepsNothing(t *testing.T) {
 		Path: "db-g/consoles/a.sql", Line: 3, Rule: "assignment", Severity: "medium",
 		Preview: "password = 'ab***yz'", Fingerprint: "fp1",
 	}}
-	a.gitSync.FindingsOpen = true
+	a.setDialogFlag(&a.gitSync.FindingsOpen, true)
 	tt := newRootTester(a, 1100, 760)
 	tt.Frame()
 	for _, want := range []string{"提交前发现疑似明文凭据", "ab***yz", "取消提交", "仍然提交"} {

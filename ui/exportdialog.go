@@ -50,7 +50,7 @@ func (a *root) openExportSelectionDialog(rows, cols []int) {
 func (a *root) resetExportDialog(selection bool, rows, cols []int) {
 	p := app.NormalizeExportPrefs(a.settings.ExportPrefs)
 	st := &a.exportState
-	st.Open = true
+	a.setDialogFlag(&st.Open, true)
 	st.Selection = selection
 	st.SelRows = rows
 	st.SelCols = cols
@@ -65,20 +65,15 @@ func (a *root) resetExportDialog(selection bool, rows, cols []int) {
 // exportModal 是结果导出的设置弹窗：格式、范围与各格式的参数。
 func (a *root) exportModal() {
 	st := &a.exportState
-	if !st.Open {
-		return
-	}
 	fullAvail := a.canStream()
-	if !st.Selection && !fullAvail && st.Full {
+	if st.Open && !st.Selection && !fullAvail && st.Full {
 		st.Full = false
 	}
 	title := locales.ExportDialogTitle()
 	if st.Selection {
 		title = locales.ExportSelectionDialogTitle()
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep st.Open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&st.Open, func() {
+	ui.Dialog(a.dialogFlag(&st.Open), func(panel ui.Element) {
 		ui.Column().Style(s.Gap(10)).Children(func() {
 			ui.Text(title).Style(s.FontWeight(s.Bold))
 
@@ -92,14 +87,14 @@ func (a *root) exportModal() {
 				// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep selected in a *ui.Signal and pass it
 				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if legacyChanged(ui.Select(ptrSignal(&selected), labels).Label(locales.ExportFormat()).Style(s.Grow(1))) {
+				ui.Select(ptrSignal(&selected), labels).Label(locales.ExportFormat()).Style(s.Grow(1)).OnChange(func() {
 					for i, label := range labels {
 						if label == selected {
 							st.Format = exportFormats[i]
 							break
 						}
 					}
-				}
+				})
 			})
 
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -133,9 +128,9 @@ func (a *root) exportModal() {
 					}
 					// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep idx in a *ui.Signal and pass it
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-					if legacyChanged(ui.Segmented(ptrSignal(&idx), labels...).Label(locales.ExportDelimiter())) {
+					ui.Segmented(ptrSignal(&idx), labels...).Label(locales.ExportDelimiter()).OnChange(func() {
 						st.Delimiter = exportDelimiters[idx]
-					}
+					})
 				})
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(locales.ExportQuote()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
@@ -145,17 +140,17 @@ func (a *root) exportModal() {
 					}
 					// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep idx in a *ui.Signal and pass it
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-					if legacyChanged(ui.Segmented(ptrSignal(&idx), `"`, `'`).Label(locales.ExportQuote())) {
+					ui.Segmented(ptrSignal(&idx), `"`, `'`).Label(locales.ExportQuote()).OnChange(func() {
 						if idx == 1 {
 							st.Quote = "'"
 						} else {
 							st.Quote = `"`
 						}
-					}
+					})
 				})
 				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep st.Header in a *ui.Signal and pass it
 				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-				legacyChanged(ui.Checkbox(ptrSignal(&st.Header), locales.ExportHeader()))
+				ui.Checkbox(ptrSignal(&st.Header), locales.ExportHeader())
 			}
 
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -164,10 +159,10 @@ func (a *root) exportModal() {
 				// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep limit in a *ui.Signal and pass it
 				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if legacyChanged(ui.NumberInput(ptrSignal(&limit), 0, float64(app.MaxExportRowLimit), 100).
-					Label(locales.ExportRowLimit()).Style(s.Width(160))) {
+				ui.NumberInput(ptrSignal(&limit), 0, float64(app.MaxExportRowLimit), 100).
+					Label(locales.ExportRowLimit()).Style(s.Width(160)).OnChange(func() {
 					st.RowLimit = int(limit)
-				}
+				})
 			})
 			ui.Text(locales.ExportRowLimitHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
@@ -175,22 +170,19 @@ func (a *root) exportModal() {
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 				// TODO(mygo 1.0): this handler changes st.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(locales.CommonCancel()).OnClick(func() {
-					st.Open = false
+					a.setDialogFlag(&st.Open, false)
 				})
 				ui.PrimaryButton(locales.ExportAction()).OnClick(func() {
 					a.confirmExportDialog()
 				})
 			})
 		})
-	}).Style(s.Width(exportDialogWidth), s.Height(exportDialogHeight))
+	})
 }
 
 // confirmExportDialog 保存设置并进入系统的保存文件对话框。
 func (a *root) confirmExportDialog() {
 	st := &a.exportState
-	if !st.Open {
-		return
-	}
 	if !st.Selection && st.Full && !a.canStream() {
 		st.Full = false
 	}
@@ -208,7 +200,7 @@ func (a *root) confirmExportDialog() {
 		}
 	}
 	opts := p.Options()
-	st.Open = false
+	a.setDialogFlag(&st.Open, false)
 	if st.Selection {
 		a.pickExportSelection(st.Format, st.SelRows, st.SelCols, opts)
 		return

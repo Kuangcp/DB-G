@@ -1207,7 +1207,7 @@ func TestConnFormFolderSelectChoosesFolder(t *testing.T) {
 }
 
 // dragRow 按住 Ctrl 从 from 拖到 to 的指定纵向位置（相对文本矩形）。
-func dragRowCtrl(tt *legacyTester, from, to ui.Rect, toY float32) {
+func dragRowCtrl(tt *testRootTester, from, to ui.Rect, toY float32) {
 	tt.HoldModifiers(ui.Ctrl)
 	tt.Frame()
 	sx, sy := from.X+from.W/2, from.Y+from.H/2

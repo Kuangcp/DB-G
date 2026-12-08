@@ -17,7 +17,7 @@ func showAILintButton(a *root, rep aiSQLReport) {
 	// TODO(mygo 1.0): this handler changes a.ai.LintReport, a.ai.LintOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	ui.Button(text).Style(s.FontSize(10.5), s.TextColor(color)).Tooltip(rep.Summary()).OnClick(func() {
 		a.ai.LintReport = rep
-		a.ai.LintOpen = true
+		a.setDialogFlag(&a.ai.LintOpen, true)
 	})
 }
 
@@ -34,13 +34,8 @@ func aiLintText(rep aiSQLReport) string {
 // aiLintModal 展示最近一次 AI SQL 自检的完整问题与原文。
 func (a *root) aiLintModal() {
 	c := ui.Current()
-	if !a.ai.LintOpen {
-		return
-	}
 
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.ai.LintOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.ai.LintOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.ai.LintOpen), func(panel ui.Element) {
 		ui.Text(locales.AiSelfCheckTitle()).Style(s.FontWeight(s.Bold))
 		ui.ScrollView().Style(s.Height(190)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
@@ -72,8 +67,8 @@ func (a *root) aiLintModal() {
 			})
 			// TODO(mygo 1.0): this handler changes a.ai.LintOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.PrimaryButton(locales.CommonClose()).OnClick(func() {
-				a.ai.LintOpen = false
+				a.setDialogFlag(&a.ai.LintOpen, false)
 			})
 		})
-	}).Style(s.Width(680), s.Height(500))
+	})
 }

@@ -147,7 +147,7 @@ func TestInfoToastIsCompactAndShort(t *testing.T) {
 }
 
 // countLabels 数一帧里同名标签出现几次。
-func countLabels(tt *legacyTester, text string) int {
+func countLabels(tt *testRootTester, text string) int {
 	n := 0
 	for _, s := range tt.Texts() {
 		if s == text {

@@ -30,9 +30,7 @@ func (a *root) guardModal() {
 	if a.modal.GuardBlocked {
 		title = blockedTitle
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.GuardOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.modal.GuardOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.modal.GuardOpen), func(panel ui.Element) {
 		ui.Text(title).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
 		ui.Text(locales.GuardExplain()).
 			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
@@ -58,7 +56,7 @@ func (a *root) guardModal() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.modal.GuardOpen, a.modal.GuardSQL, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.modal.GuardOpen = false
+				a.setDialogFlag(&a.modal.GuardOpen, false)
 				a.modal.GuardSQL = ""
 				a.bumpTabs()
 			})
@@ -66,7 +64,7 @@ func (a *root) guardModal() {
 			if !a.modal.GuardBlocked {
 				ui.PrimaryButton(locales.GuardRunAnyway()).OnClick(func() {
 					sql := a.modal.GuardSQL
-					a.modal.GuardOpen = false
+					a.setDialogFlag(&a.modal.GuardOpen, false)
 					a.modal.GuardSQL = ""
 					a.bumpTabs()
 					app.LogWarn("exec", "risky sql confirmed", "rules", guardRules(a.modal.GuardRisks))
@@ -78,7 +76,7 @@ func (a *root) guardModal() {
 				})
 			}
 		})
-	}).Style(s.Width(560), s.Height(300))
+	})
 }
 
 func guardRules(risks []app.SQLRisk) string {

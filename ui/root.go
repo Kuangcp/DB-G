@@ -71,6 +71,7 @@ type root struct {
 	tree                  treeState
 	deferred              []func()      // 下一帧帧首执行的动作（FIFO）
 	modals                modalRegistry // 每帧按顺序询问的弹窗
+	dialogs               dialogFlagState
 
 	appIconPNG []byte       // 窗口图标；自举安装时写入图标目录
 	install    installState // 自举安装/升级（仅发布构建）
@@ -318,7 +319,7 @@ func newRootWithStore(storePath string) *root {
 	r.history = app.OpenHistory(paths.HistoryDir())
 	r.replHistory = app.OpenReplHistory(paths.ReplHistory())
 	if err := r.history.MigrateLegacy(filepath.Join(filepath.Dir(storePath), "history.jsonl")); err != nil {
-		app.LogWarn("history", "legacy migration failed", "err", err.Error())
+		app.LogWarn("history", "old format migration failed", "err", err.Error())
 	}
 	files := app.ConsoleFiles{Dir: r.store.ConsolesDir(), Store: r.store}
 	files.Migrate()
@@ -834,7 +835,7 @@ func (a *root) Attach(win *mygo.Window) {
 		if a.exportState.Busy {
 			e.PreventDefault()
 			if !a.exportState.CloseConfirm {
-				a.safeUpdate(win, func() { a.exportState.CloseConfirm = true })
+				a.safeUpdate(win, func() { a.setDialogFlag(&a.exportState.CloseConfirm, true) })
 			}
 			return
 		}
@@ -842,7 +843,7 @@ func (a *root) Attach(win *mygo.Window) {
 		if id := a.firstBlockedExternal(); id != "" {
 			e.PreventDefault()
 			a.deferActivateConsole(id, "")
-			a.external.ResolveOpen = true
+			a.setDialogFlag(&a.external.ResolveOpen, true)
 			return
 		}
 		a.FlushAll()
@@ -1159,9 +1160,9 @@ func (a *root) commandHistorySplit(prefs *app.ConsolePrefs, work func()) {
 			ui.Column().Direction(ui.LeftToRight).Style(style.Grow(1), style.Height(style.Fill)).Children(work)
 		})
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		if legacyChanged(split) {
+		split.OnChange(func() {
 			a.rememberCmdHistoryWidth(c.Now())
-		}
+		})
 		// TODO(mygo 1.0): .Fill is an attribute now: put style.Width(style.Fill), style.Height(style.Fill) in the element's Style, given a signal or a function of the state
 		split.Style(style.Width(style.Fill), style.Height(style.Fill))
 	})

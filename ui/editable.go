@@ -39,8 +39,8 @@ func (a *root) discardEditState(id string) {
 	a.grid.plan = nil
 	a.grid.readonly = ""
 	a.stopInlineEdit()
-	a.edit.CellOpen = false
-	a.edit.PreviewOpen = false
+	a.setDialogFlag(&a.edit.CellOpen, false)
+	a.setDialogFlag(&a.edit.PreviewOpen, false)
 }
 
 // ensureEditState 在结果变化时重算可编辑计划（只读原因也一并算出）。
@@ -358,7 +358,7 @@ func (a *root) commitEdits() {
 		return
 	}
 	a.edit.PreviewLines = lines
-	a.edit.PreviewOpen = true
+	a.setDialogFlag(&a.edit.PreviewOpen, true)
 }
 
 // setEditStatus 在结果工具条显示一条短状态，3 秒后自动消失。
@@ -384,7 +384,7 @@ func (a *root) setEditStatus(msg string) {
 
 // applyConfirmedEdits 在确认后执行（有窗口时后台 + Update）。
 func (a *root) applyConfirmedEdits() {
-	a.edit.PreviewOpen = false
+	a.setDialogFlag(&a.edit.PreviewOpen, false)
 	if a.grid.plan == nil || a.editSet().Count() == 0 {
 		return
 	}
@@ -448,15 +448,11 @@ func (a *root) refreshResult(onDone func()) {
 
 // editCellModal 渲染单元格编辑弹窗；尺寸与查看弹窗一致，长文本用多行编辑器。
 func (a *root) editCellModal() {
-	if !a.edit.CellOpen {
-		return
-	}
 	w, h := a.cellModalSize()
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.edit.CellOpen in a *ui.Signal and pass it
 	// TODO(mygo 1.0): .Width(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.edit.CellOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.edit.CellOpen), func(panel ui.Element) {
+		panel.Style(style.Width(w), style.Height(h))
 		pos := locales.EditRowPos(a.edit.CellRow + 1)
 		if a.edit.CellRow < 0 {
 			pos = locales.EditNewRowPos(-a.edit.CellRow)
@@ -467,29 +463,24 @@ func (a *root) editCellModal() {
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.edit.CellOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.edit.CellOpen = false
+				a.setDialogFlag(&a.edit.CellOpen, false)
 			})
 			ui.Button(locales.SetNull()).OnClick(func() {
 				a.setCellEdit(a.edit.CellRow, a.edit.CellCol, nil)
-				a.edit.CellOpen = false
+				a.setDialogFlag(&a.edit.CellOpen, false)
 			})
 			ui.PrimaryButton(locales.CommonSave()).OnClick(func() {
 				a.commitCellEdit(a.edit.CellRow, a.edit.CellCol, a.edit.CellText)
-				a.edit.CellOpen = false
+				a.setDialogFlag(&a.edit.CellOpen, false)
 			})
 		})
 		a.cellModalGrip()
-	}).Style(style.Width(w), style.Height(h))
+	})
 }
 
 // previewModal 渲染提交预览。
 func (a *root) previewModal() {
-	if !a.edit.PreviewOpen {
-		return
-	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.edit.PreviewOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.edit.PreviewOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.edit.PreviewOpen), func(panel ui.Element) {
 		ui.Text(locales.EditPreviewTitle(len(a.edit.PreviewLines))).Style(style.FontWeight(style.Bold))
 		ui.ScrollView().Style(style.Overflow(style.ScrollBoth), style.Height(320)).Children(func() {
 			ui.Text(strings.Join(a.edit.PreviewLines, "\n")).Style(style.Font("monospace"), style.FontSize(12))
@@ -497,7 +488,7 @@ func (a *root) previewModal() {
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.edit.PreviewOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.edit.PreviewOpen = false
+				a.setDialogFlag(&a.edit.PreviewOpen, false)
 			})
 			ui.PrimaryButton(locales.EditConfirmCommit()).OnClick(func() {
 				a.applyConfirmedEdits()
@@ -670,7 +661,7 @@ func (a *root) beginEditAt(r *engine.QueryResult, row, col int) {
 	}
 	a.edit.CellRow, a.edit.CellCol, a.edit.CellText = row, col, text
 	a.fitCellModal(text, false)
-	a.edit.CellOpen = true
+	a.setDialogFlag(&a.edit.CellOpen, true)
 }
 
 // startInlineEdit 进入表格内联编辑（短内容）。时间列的单元格另外准备一个

@@ -38,7 +38,7 @@ func tabBox(r ui.Rect) ui.Rect {
 }
 
 // newTabRoot 建一个有两个控制台、第一个已激活的根状态。
-func newTabRoot(t *testing.T) (*root, *legacyTester, s.Color) {
+func newTabRoot(t *testing.T) (*root, *testRootTester, s.Color) {
 	t.Helper()
 	a := newConsoleRoot(t)
 	prof := seedConsoleConn(t, a, "本地")

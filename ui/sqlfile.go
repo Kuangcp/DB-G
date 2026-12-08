@@ -103,7 +103,7 @@ func (a *root) openSQLDump(p app.ConnProfile) {
 	if st.Busy {
 		return
 	}
-	st.Open = true
+	a.setDialogFlag(&st.Open, true)
 	a.bumpTabs()
 	st.ConnID, st.ConnName, st.Kind = p.ID, p.Name, p.Kind
 	st.Mode = int(app.DumpBoth)
@@ -135,7 +135,7 @@ func (a *root) openSQLImport(p app.ConnProfile) {
 	if st.Busy {
 		return
 	}
-	st.Open = true
+	a.setDialogFlag(&st.Open, true)
 	a.bumpTabs()
 	st.ConnID, st.ConnName, st.Kind = p.ID, p.Name, p.Kind
 	st.Path, st.Encrypted, st.Passphrase, st.ShowPass = "", false, "", false
@@ -268,14 +268,12 @@ func (a *root) pickSQLImportPath() {
 }
 
 func (a *root) sqlDumpModal() {
-	st := &a.sqlDump
-	if !st.Open {
+	if a.store == nil {
 		return
 	}
+	st := &a.sqlDump
 	p, _ := a.store.Get(st.ConnID)
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep st.Open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&st.Open, func() {
+	ui.Dialog(a.dialogFlag(&st.Open), func(panel ui.Element) {
 		ui.Column().Style(style.Gap(10)).Children(func() {
 			ui.Text(locales.DumpTitle(st.ConnName)).Style(style.FontWeight(style.Bold), style.SingleLine(true))
 
@@ -294,9 +292,9 @@ func (a *root) sqlDumpModal() {
 								v := st.Selected[s]
 								// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep v in a *ui.Signal and pass it
 								// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-								if legacyChanged(ui.Checkbox(ptrSignal(&v), dumpSchemaLabel(s)).Disabled(st.Busy)) {
+								ui.Checkbox(ptrSignal(&v), dumpSchemaLabel(s)).Disabled(st.Busy).OnChange(func() {
 									st.Selected[s] = v
-								}
+								})
 							}
 						})
 					})
@@ -322,10 +320,10 @@ func (a *root) sqlDumpModal() {
 				// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep mode in a *ui.Signal and pass it
 				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-				if legacyChanged(ui.Segmented(ptrSignal(&mode), locales.DumpModeStructure(), locales.DumpModeData(), locales.DumpModeBoth()).
-					Disabled(st.Busy)) {
+				ui.Segmented(ptrSignal(&mode), locales.DumpModeStructure(), locales.DumpModeData(), locales.DumpModeBoth()).
+					Disabled(st.Busy).OnChange(func() {
 					st.Mode = mode
-				}
+				})
 			})
 
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -339,7 +337,7 @@ func (a *root) sqlDumpModal() {
 
 			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep st.Encrypt in a *ui.Signal and pass it
 			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-			legacyChanged(ui.Checkbox(ptrSignal(&st.Encrypt), locales.DumpEncrypt()).Disabled(st.Busy))
+			ui.Checkbox(ptrSignal(&st.Encrypt), locales.DumpEncrypt()).Disabled(st.Busy)
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.Encrypt {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -375,7 +373,7 @@ func (a *root) sqlDumpModal() {
 				}
 				// TODO(mygo 1.0): this handler changes st.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(locales.CommonCancel()).Disabled(st.Busy).OnClick(func() {
-					st.Open = false
+					a.setDialogFlag(&st.Open, false)
 					a.bumpTabs()
 				})
 				ui.PrimaryButton(locales.DumpStart()).
@@ -385,7 +383,7 @@ func (a *root) sqlDumpModal() {
 					})
 			})
 		})
-	}).Style(style.Width(640), style.Height(520))
+	})
 }
 
 func (s *sqlDumpState) hasSelection() bool {
@@ -497,14 +495,12 @@ func (a *root) startSQLDump(p app.ConnProfile) {
 }
 
 func (a *root) sqlImportModal() {
-	st := &a.sqlImport
-	if !st.Open {
+	if a.store == nil {
 		return
 	}
+	st := &a.sqlImport
 	p, _ := a.store.Get(st.ConnID)
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep st.Open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&st.Open, func() {
+	ui.Dialog(a.dialogFlag(&st.Open), func(panel ui.Element) {
 		ui.Column().Style(style.Gap(10)).Children(func() {
 			ui.Text(locales.ImportTitle(st.ConnName)).Style(style.FontWeight(style.Bold), style.SingleLine(true))
 
@@ -546,20 +542,20 @@ func (a *root) sqlImportModal() {
 					selLabel := dumpSchemaLabel(selected)
 					// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep selLabel in a *ui.Signal and pass it
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-					if legacyChanged(ui.Select(ptrSignal(&selLabel), labels).Label(locales.ImportTarget()).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(st.Busy)) {
+					ui.Select(ptrSignal(&selLabel), labels).Label(locales.ImportTarget()).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(st.Busy).OnChange(func() {
 						for i, label := range labels {
 							if label == selLabel {
 								st.Target = st.Schemas[i]
 								break
 							}
 						}
-					}
+					})
 				})
 			}
 
 			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep st.ContinueOnErr in a *ui.Signal and pass it
 			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-			legacyChanged(ui.Checkbox(ptrSignal(&st.ContinueOnErr), locales.ImportContinueOnError()).Disabled(st.Busy))
+			ui.Checkbox(ptrSignal(&st.ContinueOnErr), locales.ImportContinueOnError()).Disabled(st.Busy)
 			ui.Text(locales.ImportWarning()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -574,7 +570,7 @@ func (a *root) sqlImportModal() {
 			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 				// TODO(mygo 1.0): this handler changes st.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(locales.CommonCancel()).Disabled(st.Busy).OnClick(func() {
-					st.Open = false
+					a.setDialogFlag(&st.Open, false)
 					a.bumpTabs()
 				})
 				ui.PrimaryButton(locales.ImportStart()).
@@ -583,7 +579,7 @@ func (a *root) sqlImportModal() {
 				})
 			})
 		})
-	}).Style(style.Width(640), style.Height(480))
+	})
 }
 
 func (a *root) startSQLImport(p app.ConnProfile) {
@@ -691,9 +687,7 @@ func (a *root) sqlDumpCloseModal() {
 	if !st.CloseConfirm {
 		return
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep st.CloseConfirm in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&st.CloseConfirm, func() {
+	ui.Dialog(a.dialogFlag(&st.CloseConfirm), func(panel ui.Element) {
 		ui.Text(locales.DumpCloseConfirm()).Style(style.FontWeight(style.Bold))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes st.CloseConfirm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
@@ -719,9 +713,7 @@ func (a *root) sqlImportCloseModal() {
 	if !st.CloseConfirm {
 		return
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep st.CloseConfirm in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&st.CloseConfirm, func() {
+	ui.Dialog(a.dialogFlag(&st.CloseConfirm), func(panel ui.Element) {
 		ui.Text(locales.ImportCloseConfirm()).Style(style.FontWeight(style.Bold))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes st.CloseConfirm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function

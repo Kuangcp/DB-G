@@ -11,7 +11,7 @@ import (
 )
 
 // openConnModal 打开新建连接弹窗，返回根状态和 tester。
-func openConnModal(t *testing.T) (*root, *legacyTester) {
+func openConnModal(t *testing.T) (*root, *testRootTester) {
 	t.Helper()
 	a := newSidebarRoot(t)
 	tt := newRootTester(a, 1400, 800)

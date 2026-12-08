@@ -1055,8 +1055,11 @@ func (a *root) keyEditTable(t *keyTab) {
 	case "list":
 		cols = []ui.TableColumn{{Title: "index", ID: "index", Width: 80}, {Title: "value", ID: "value", Width: 460}, {Title: "", ID: "del", Width: 36}}
 	}
-	// TODO(mygo 1.0): ui.Table takes the items and a key in 1.0, not a *ListState: legacyTable(items, key, columns, func(it T, col int) { … }); selection is .Select or .SelectMany
-	legacyTable(&t.list, cols, len(st.rows), func(row, col int) {
+	items := make([]int, len(st.rows))
+	for i := range items {
+		items[i] = i
+	}
+	ui.Table(items, func(i int) int { return i }, cols, func(row, col int) {
 		if row < 0 || row >= len(st.rows) {
 			return
 		}

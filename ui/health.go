@@ -211,18 +211,18 @@ func (a *root) healthGroup() {
 		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.health.Prefs.ProbeOnStartup in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if legacyChanged(ui.Checkbox(ptrSignal(&a.health.Prefs.ProbeOnStartup), locales.SettingsHealthProbeOnStartup())) {
+		ui.Checkbox(ptrSignal(&a.health.Prefs.ProbeOnStartup), locales.SettingsHealthProbeOnStartup()).OnChange(func() {
 			a.saveHealthPrefs()
-		}
+		})
 		count := float64(a.health.Prefs.ProbeCount)
 		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep count in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if legacyChanged(ui.NumberInput(ptrSignal(&count), app.MinHealthProbeCount, app.MaxHealthProbeCount, 1).
-			Label(locales.SettingsHealthProbeCount()).Style(s.Width(settingsNumberWidth), s.Radius(cr))) {
+		ui.NumberInput(ptrSignal(&count), app.MinHealthProbeCount, app.MaxHealthProbeCount, 1).
+			Label(locales.SettingsHealthProbeCount()).Style(s.Width(settingsNumberWidth), s.Radius(cr)).OnChange(func() {
 			a.health.Prefs.ProbeCount = int(count)
 			a.saveHealthPrefs()
-		}
+		})
 		ui.Spacer()
 		ui.Button(locales.SettingsHealthProbeAll()).Style(s.Radius(cr)).OnClick(func() {
 			a.probeAllConnections()

@@ -235,10 +235,7 @@ func (a *root) paletteEntry() {
 		Border), s.Background(s.Palette.
 		Background))
 	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if legacyHovered(b) {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		b.Style(s.Background(s.Palette.SurfaceHover))
-	}
+	b.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
 		ui.Icon(iconSearch).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
 		ui.Text(locales.PaletteSearchPlaceholder()).Style(s.FontSize(12.5), s.TextColor(s.Palette.

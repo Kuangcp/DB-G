@@ -472,7 +472,7 @@ func TestTabBarCreatesConsoleFromActiveDatasource(t *testing.T) {
 }
 
 // dragTabCtrl 按住 Ctrl 从一个标签拖到另一个标签的指定横向位置（相对文本矩形）。
-func dragTabCtrl(tt *legacyTester, from, to ui.Rect, toX float32) {
+func dragTabCtrl(tt *testRootTester, from, to ui.Rect, toX float32) {
 	tt.HoldModifiers(ui.Ctrl)
 	tt.Frame()
 	sx, sy := from.X+from.W/2, from.Y+from.H/2

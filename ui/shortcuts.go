@@ -185,7 +185,7 @@ func (a *root) runKeyAction(id string) {
 		}
 	case "cancelSelection":
 		if a.tree.BatchDeleteOpen {
-			a.tree.BatchDeleteOpen = false
+			a.setDialogFlag(&a.tree.BatchDeleteOpen, false)
 			return
 		}
 		a.exitSelectionMode()

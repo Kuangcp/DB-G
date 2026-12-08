@@ -157,7 +157,7 @@ func (a *root) applyAIFix(run bool) {
 		a.ai.Fix.err = locales.AiSourceChanged()
 		return
 	}
-	a.ai.Fix.open = false
+	a.setDialogFlag(&a.ai.Fix.open, false)
 	if run {
 		a.deferUI(a.runSQL)
 	}
@@ -194,13 +194,10 @@ func (a *root) replaceStatement(original, fixed string) bool {
 
 // aiFixModal 展示修复 diff 并确认应用。
 func (a *root) aiFixModal() {
-	if !a.ai.Fix.open {
-		return
-	}
 
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.ai.Fix.open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	m := legacyModal(&a.ai.Fix.open, func() {
+	open := a.dialogFlag(&a.ai.Fix.open)
+	ui.Dialog(open, func(panel ui.Element) {
+		panel.Style(style.Width(920), style.Height(620))
 		ui.Text(locales.AiFixTitle()).Style(style.FontWeight(style.Bold))
 		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
@@ -226,7 +223,7 @@ func (a *root) aiFixModal() {
 			// TODO(mygo 1.0): this handler changes a.ai.Fix.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.stopAIFix()
-				a.ai.Fix.open = false
+				a.setDialogFlag(&a.ai.Fix.open, false)
 			})
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.ai.Fix.fixed != "" {
@@ -238,9 +235,6 @@ func (a *root) aiFixModal() {
 				})
 			}
 		})
-	}).Style(style.Width(920), style.Height(620))
-	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
-	if legacyDismissed(m) {
-		a.stopAIFix()
-	}
+	})
+	a.onDialogClose(&a.ai.Fix.open, a.stopAIFix)
 }

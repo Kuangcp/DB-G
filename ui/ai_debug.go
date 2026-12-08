@@ -138,7 +138,7 @@ func aiContextNote(rep ai.PromptReport, extra string) string {
 
 // openAIDebug 打开最近请求查看器；有请求时默认看最新一条。
 func (a *root) openAIDebug() {
-	a.ai.Debug.open = true
+	a.setDialogFlag(&a.ai.Debug.open, true)
 	if len(a.ai.Debug.entries) == 0 {
 		a.ai.Debug.body = locales.AiDebugEmpty()
 		return
@@ -179,7 +179,7 @@ func (a *root) showAIPreview(q string, snap ai.ContextSnapshot) {
 		Kind: locales.AiPreviewDraft(), Model: a.aiModelName(), Note: note,
 		At: time.Now(), Messages: msgs, Tokens: rep.Tokens,
 	}
-	a.ai.Debug.open = true
+	a.setDialogFlag(&a.ai.Debug.open, true)
 	a.selectAIDebug(-1)
 }
 
@@ -217,17 +217,12 @@ func (a *root) selectAIDebug(idx int) {
 func (a *root) aiDebugModal() {
 	c := ui.Current()
 	st := &a.ai.Debug
-	if !st.open {
-		return
-	}
 
 	title := locales.AiDebugTitle()
 	if st.sel == -1 {
 		title = locales.AiPreviewDraft()
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep st.open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&st.open, func() {
+	ui.Dialog(a.dialogFlag(&st.open), func(panel ui.Element) {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Text(title).Style(s.FontWeight(s.Bold))
 			ui.Text(locales.AiDebugHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
@@ -242,9 +237,9 @@ func (a *root) aiDebugModal() {
 			ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
 				check := func(label, tip string, value *bool, allowed bool) {
 					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-					if legacyChanged(ui.Checkbox(ptrSignal(value), label).Style(s.FontSize(11)).Disabled(!allowed).Tooltip(tip)) {
+					ui.Checkbox(ptrSignal(value), label).Style(s.FontSize(11)).Disabled(!allowed).Tooltip(tip).OnChange(func() {
 						a.refreshAIPreview()
-					}
+					})
 				}
 				check(locales.AiCtxDDL(), locales.AiAllowDDL(), &st.previewOpts.ddl, st.previewAllowed.ddl)
 				check(locales.AiCtxSamples(), locales.AiAllowSamples(), &st.previewOpts.samples, st.previewAllowed.samples)
@@ -261,17 +256,13 @@ func (a *root) aiDebugModal() {
 			ui.Column().Style(s.Width(220), s.Height(s.Fill)).Children(func() {
 				if st.draft != nil {
 					label := fmt.Sprintf("%s · ~%d tokens", locales.AiPreviewDraft(), st.draft.Tokens)
-					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-					if row := sideNavRow(label, nil, s.Transparent, st.sel == -1); legacyClicked(row) {
-						a.selectAIDebug(-1)
-					}
+					row := sideNavRow(label, nil, s.Transparent, st.sel == -1)
+					row.OnClick(func() { a.selectAIDebug(-1) })
 				}
 				for i, e := range st.entries {
 					label := fmt.Sprintf("%s · %s", e.Kind, e.At.Format("15:04:05"))
-					// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-					if row := sideNavRow(label, nil, s.Transparent, i == st.sel); legacyClicked(row) {
-						a.selectAIDebug(i)
-					}
+					row := sideNavRow(label, nil, s.Transparent, i == st.sel)
+					row.OnClick(func() { a.selectAIDebug(i) })
 				}
 				ui.Spacer()
 				ui.Text(locales.AiDebugTokenHint()).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
@@ -286,10 +277,10 @@ func (a *root) aiDebugModal() {
 					})
 					// TODO(mygo 1.0): this handler changes st.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					ui.Button(locales.CommonClose()).OnClick(func() {
-						st.open = false
+						a.setDialogFlag(&st.open, false)
 					})
 				})
 			})
 		})
-	}).Style(s.Width(900), s.Height(640))
+	})
 }

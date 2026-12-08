@@ -41,7 +41,6 @@ type viewerQuery struct {
 	sql      string // 当前结果对应的 SQL（编辑计划用）
 }
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // viewerTab 是一个临时的表/视图浏览标签：不落盘，应用退出即丢。
 // 同一个 (connID, schema, name, kind) 只有一个标签，重复双击只激活已有标签。
 type viewerTab struct {
@@ -60,12 +59,10 @@ type viewerTab struct {
 	seq   uint64 // 请求轮次：刷新/翻页后旧结果作废
 
 	cols        []engine.Column
-	colsState   legacyListState
 	colsErr     string
 	colsLoading bool
 
 	idx        []engine.Index
-	idxState   legacyListState
 	idxErr     string
 	idxLoading bool
 
@@ -132,7 +129,8 @@ func (a *root) activateViewer(id string) {
 	}
 	a.grid = t.grid
 	a.stopInlineEdit()
-	a.edit.CellOpen, a.edit.PreviewOpen, a.grid.filterOpen = false, false, false
+	a.edit.CellOpen, a.edit.PreviewOpen = false, false
+	a.setDialogFlag(&a.grid.filterOpen, false)
 	a.touchConsoleMRU(viewerRuntimeID(id))
 	a.ensureViewerPage(t)
 }
@@ -148,7 +146,8 @@ func (a *root) leaveViewer() {
 	}
 	a.grid = a.tabs.ConsoleGrid
 	a.stopInlineEdit()
-	a.edit.CellOpen, a.edit.PreviewOpen, a.grid.filterOpen = false, false, false
+	a.edit.CellOpen, a.edit.PreviewOpen = false, false
+	a.setDialogFlag(&a.grid.filterOpen, false)
 }
 
 // closeViewerTab 关闭一个表视图标签；关的是当前标签时回落到控制台。
@@ -665,35 +664,32 @@ func (a *root) viewerDataToolbar(t *viewerTab, r *engine.QueryResult) {
 		}
 		ui.Button(sortLabel).Style(style.FontSize(12)).Menu(func(m *ui.Menu) {
 			for _, name := range r.Columns {
+				name := name
 				label := name
-				desc := false
-				if len(t.query.sortBy) > 0 && t.query.sortBy[0].Column == name {
-					desc = t.query.sortBy[0].Descending
+				same := len(t.query.sortBy) > 0 && t.query.sortBy[0].Column == name
+				desc := same && t.query.sortBy[0].Descending
+				if same {
 					if desc {
 						label += " ↓"
 					} else {
 						label += " ↑"
 					}
 				}
-				// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
-				if !legacyChosen(m.Item(label)) {
-					continue
-				}
-				switch {
-				case len(t.query.sortBy) > 0 && t.query.sortBy[0].Column == name && !desc:
-					t.query.sortBy = []ui.SortOrder{{Column: name, Descending: true}}
-				case len(t.query.sortBy) > 0 && t.query.sortBy[0].Column == name && desc:
-					t.query.sortBy = nil
-				default:
-					t.query.sortBy = []ui.SortOrder{{Column: name}}
-				}
-				t.query.offset = 0
-				a.viewerReload(t, nil)
-				return
+				m.Item(label).OnClick(func() {
+					switch {
+					case same && !desc:
+						t.query.sortBy = []ui.SortOrder{{Column: name, Descending: true}}
+					case same && desc:
+						t.query.sortBy = nil
+					default:
+						t.query.sortBy = []ui.SortOrder{{Column: name}}
+					}
+					t.query.offset = 0
+					a.viewerReload(t, nil)
+				})
 			}
 			if len(t.query.sortBy) > 0 {
 				m.Separator()
-				// TODO(mygo 1.0): this handler changes t.query.sortBy, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				m.Item(locales.ViewerSortClear()).OnClick(func() {
 					t.query.sortBy = nil
 					t.query.offset = 0

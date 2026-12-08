@@ -22,7 +22,7 @@ func topBarTestRoot(t *testing.T) (*root, app.ConnProfile) {
 	return a, prof
 }
 
-func clickLabel(t *testing.T, tt *legacyTester, label string) {
+func clickLabel(t *testing.T, tt *testRootTester, label string) {
 	t.Helper()
 	r, ok := tt.Find(label)
 	if !ok {

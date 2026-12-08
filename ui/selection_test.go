@@ -18,7 +18,7 @@ func openForSelection(t *testing.T) *root {
 	return a
 }
 
-func pollResult(t *testing.T, a *root, tt *legacyTester) {
+func pollResult(t *testing.T, a *root, tt *testRootTester) {
 	t.Helper()
 	for range 200 {
 		if a.con.Result() != nil || a.con.Err() != "" {

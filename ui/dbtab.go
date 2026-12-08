@@ -211,7 +211,8 @@ func (a *root) activateDBTab(id string) {
 	}
 	a.tabs.ActiveTemp = id
 	a.stopInlineEdit()
-	a.edit.CellOpen, a.edit.PreviewOpen, a.grid.filterOpen = false, false, false
+	a.edit.CellOpen, a.edit.PreviewOpen = false, false
+	a.setDialogFlag(&a.grid.filterOpen, false)
 	if a.tabs.ConsoleGrid == nil {
 		a.tabs.ConsoleGrid = newGridState()
 	}
@@ -273,7 +274,7 @@ func (a *root) dbTabPane(t *dbTab) {
 			ui.Spacer()
 			// TODO(mygo 1.0): this handler changes t.replOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			iconButtonPlain(iconTerminal, locales.ReplOpen(), s.Palette.TextMuted).OnClick(func() {
-				t.replOpen = true
+				a.setDialogFlag(&t.replOpen, true)
 				a.bumpTabs()
 			})
 			iconButtonPlain(iconPlus, locales.KeyCreate(), s.Palette.TextMuted).OnClick(func() {
@@ -325,9 +326,8 @@ func (a *root) dbTabButton(t *dbTab, first bool) ui.Element {
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 		})
-	} else if legacyHovered(btn) {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		btn.Style(s.Background(s.Palette.SurfaceHover))
+	} else {
+		btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	}
 	btn.Children(func() {
 		// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -478,9 +478,7 @@ func (a *root) keyCreatePane(t *dbTab, p app.ConnProfile) {
 					// TODO(mygo 1.0): .Radius is an attribute now: put s.Radius(…) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
 					it := sel.Item(typ).Style(s.Padding(6, 10)).Style(s.Radius(controlRadius()))
-					if legacyHighlighted(it) {
-						it.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
-					}
+					it.Style(s.Hover(s.Background(s.Palette.Accent.Alpha(0.12))))
 					it.Children(func() {
 						ui.Text(keyTypeLabel(typ)).Style(s.SingleLine(true))
 					})
@@ -657,7 +655,7 @@ func (a *root) replModal() {
 	}
 	p, ok := a.store.Get(t.connID)
 	if !ok {
-		t.replOpen = false
+		a.setDialogFlag(&t.replOpen, false)
 		return
 	}
 
@@ -665,9 +663,7 @@ func (a *root) replModal() {
 		t.replScroll.ScrollTo(0, math.MaxFloat32)
 		t.replScrollToEnd = false
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep t.replOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&t.replOpen, func() {
+	ui.Dialog(a.dialogFlag(&t.replOpen), func(panel ui.Element) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Icon(iconTerminal).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
@@ -735,7 +731,7 @@ func (a *root) replModal() {
 				a.replRun(t, p)
 			})
 		})
-	}).Style(s.Width(760), s.Height(520))
+	})
 }
 
 // replCommandSpecs 返回当前会话的 Redis 命令目录。

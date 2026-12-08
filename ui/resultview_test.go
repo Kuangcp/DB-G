@@ -146,7 +146,7 @@ func TestPageNavigationAndCount(t *testing.T) {
 	}
 }
 
-func waitPage(t *testing.T, a *root, tt *legacyTester, done func() bool) {
+func waitPage(t *testing.T, a *root, tt *testRootTester, done func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {

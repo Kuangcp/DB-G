@@ -33,7 +33,7 @@ func setupPanelRoot(t *testing.T, names ...string) (*root, *app.ConsoleManager, 
 }
 
 // panelDivider 找到离 want 最近的 splitter：窗口里还有侧栏分隔线。
-func panelDivider(tt *legacyTester, want float32) (ui.Rect, bool) {
+func panelDivider(tt *testRootTester, want float32) (ui.Rect, bool) {
 	var best ui.Rect
 	found := false
 	for _, n := range tt.AccessAll() {
@@ -298,7 +298,7 @@ func TestTabPanelRowLeftAlignedAndResizable(t *testing.T) {
 }
 
 // dragTabCtrlVertical 按住 Ctrl 把一行拖到另一行的下半部分（插到后面）。
-func dragTabCtrlVertical(tt *legacyTester, from, to ui.Rect) {
+func dragTabCtrlVertical(tt *testRootTester, from, to ui.Rect) {
 	tt.HoldModifiers(ui.Ctrl)
 	tt.Frame()
 	sx, sy := from.X+from.W/2, from.Y+from.H/2

@@ -191,9 +191,10 @@ func (a *root) planPane() {
 				ui.Button(locales.PlanAIDiagnose()).OnClick(func() {
 					a.diagnosePlan()
 				})
-				// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … })
-				if a.planAnalyzeSupported() && legacyClicked(ui.Button(locales.PlanAnalyzeRerun())) {
-					ps.confirm = true
+				if a.planAnalyzeSupported() {
+					ui.Button(locales.PlanAnalyzeRerun()).OnClick(func() {
+						ps.confirm = true
+					})
 				}
 			}
 			// TODO(mygo 1.0): this handler changes ps.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
@@ -342,9 +343,7 @@ func (a *root) planConfirmModal() {
 	if !a.ai.Plan.confirm {
 		return
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.ai.Plan.confirm in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.ai.Plan.confirm, func() {
+	ui.Dialog(a.dialogFlag(&a.ai.Plan.confirm), func(panel ui.Element) {
 		ui.Text(locales.PlanAnalyzeTitle()).Style(s.FontWeight(s.Bold))
 		ui.Text(locales.PlanAnalyzeHint()).
 			Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
@@ -360,7 +359,7 @@ func (a *root) planConfirmModal() {
 				a.runExplain(true)
 			})
 		})
-	}).Style(s.Width(560), s.Height(240))
+	})
 }
 
 // diagnosePlan 把计划树发给 AI 面板诊断。

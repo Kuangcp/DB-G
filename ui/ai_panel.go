@@ -39,7 +39,7 @@ func (a *root) aiPanel() {
 					a.resetAIChat()
 				})
 				iconButtonPlain(iconClose, locales.AiClosePanel(), s.Palette.TextMuted).OnClick(func() {
-					st.open = false
+					a.setDialogFlag(&st.open, false)
 					a.bumpAILayout()
 				})
 			})
@@ -243,10 +243,10 @@ func (a *root) aiHistoryList() {
 		// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if legacyChanged(ui.TextInput(ptrSignal(&st.historyQuery)).Placeholder(locales.AiSearchConversations()).Style(s.FontSize(11.5), s.Radius(t.Space(1)))) {
+		ui.TextInput(ptrSignal(&st.historyQuery)).Placeholder(locales.AiSearchConversations()).Style(s.FontSize(11.5), s.Radius(t.Space(1))).OnChange(func() {
 			st.historyLimit = 20
 			st.historyScroll.ScrollTo(0, 0)
-		}
+		})
 		ui.ScrollView().TrackScroll(st.historyScroll).Style(s.Width(s.Fill), s.Height(180)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(1), s.Padding(0, 12, 0, 0)).Children(func() {
 				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -267,9 +267,8 @@ func (a *root) aiHistoryList() {
 					if conv.ID == st.convID {
 						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 						btn.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
-					} else if legacyHovered(btn) {
-						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-						btn.Style(s.Background(s.Palette.SurfaceHover))
+					} else {
+						btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 					}
 					btn.Children(func() {
 						txt := ui.Text(label).Style(s.FontSize(11.5), s.SingleLine(true))

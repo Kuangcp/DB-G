@@ -5,7 +5,7 @@ import (
 )
 
 // setAndRun 设置整段正文并全选后执行（多语句时按分号切分）。
-func setAndRun(t *testing.T, a *root, tt *legacyTester, sql string, want int) {
+func setAndRun(t *testing.T, a *root, tt *testRootTester, sql string, want int) {
 	t.Helper()
 	a.setActiveText(sql)
 	a.setSelection(0, len([]rune(sql)))

@@ -30,33 +30,33 @@ func (a *root) syncSection() {
 	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.gitSync.Prefs.RepoURL in a *ui.Signal and pass it
 	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if legacyChanged(ui.TextInput(ptrSignal(&a.gitSync.Prefs.RepoURL)).
+	ui.TextInput(ptrSignal(&a.gitSync.Prefs.RepoURL)).
 		Placeholder("git@github.com:me/db-g-sync.git").
-		Label(locales.SyncRepoLabel())) {
+		Label(locales.SyncRepoLabel()).OnChange(func() {
 		a.saveSyncPrefs()
-	}
+	})
 	ui.Row().Style(s.Gap(8)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 			ui.Text(locales.SyncBranch()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.gitSync.Prefs.Branch in a *ui.Signal and pass it
 			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if legacyChanged(ui.TextInput(ptrSignal(&a.gitSync.Prefs.Branch)).
+			ui.TextInput(ptrSignal(&a.gitSync.Prefs.Branch)).
 				Placeholder("main").
-				Label(locales.SyncBranchLabel())) {
+				Label(locales.SyncBranchLabel()).OnChange(func() {
 				a.saveSyncPrefs()
-			}
+			})
 		})
 		ui.Column().Style(s.Grow(2), s.Gap(4)).Children(func() {
 			ui.Text(locales.SyncSSHKey()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.gitSync.Prefs.SSHKeyPath in a *ui.Signal and pass it
 			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if legacyChanged(ui.TextInput(ptrSignal(&a.gitSync.Prefs.SSHKeyPath)).
+			ui.TextInput(ptrSignal(&a.gitSync.Prefs.SSHKeyPath)).
 				Placeholder("~/.ssh/id_ed25519").
-				Label(locales.SyncSSHKeyLabel())) {
+				Label(locales.SyncSSHKeyLabel()).OnChange(func() {
 				a.saveSyncPrefs()
-			}
+			})
 		})
 	})
 	workTree := app.SyncWorkTree(a.gitSync.PrefsPath)
@@ -228,7 +228,7 @@ func (a *root) finishSync(res app.SyncOutcome) {
 		a.openSyncKeyModal(res.RepoHasKCV)
 	case len(res.Findings) > 0:
 		a.gitSync.Findings = res.Findings
-		a.gitSync.FindingsOpen = true
+		a.setDialogFlag(&a.gitSync.FindingsOpen, true)
 	case res.OK:
 		a.gitSync.Warn = ""
 		a.gitSync.PendingKind = ""
@@ -271,7 +271,7 @@ func (a *root) refreshAfterSync() {
 }
 
 func (a *root) openSyncKeyModal(importOnly bool) {
-	a.gitSync.KeyOpen = true
+	a.setDialogFlag(&a.gitSync.KeyOpen, true)
 	a.bumpSettings()
 	a.bumpTabs()
 	a.gitSync.KeyImportOnly = importOnly
@@ -292,7 +292,7 @@ func (a *root) generateSyncKey() {
 	}
 	a.gitSync.KeySet = true
 	a.gitSync.KeyKCV = sync.KCV(key)
-	a.gitSync.KeyOpen = false
+	a.setDialogFlag(&a.gitSync.KeyOpen, false)
 	a.bumpSettings()
 	a.bumpTabs()
 	a.reloadSyncPrefs()
@@ -318,7 +318,7 @@ func (a *root) importSyncKey() {
 	}
 	a.gitSync.KeySet = true
 	a.gitSync.KeyKCV = sync.KCV(key)
-	a.gitSync.KeyOpen = false
+	a.setDialogFlag(&a.gitSync.KeyOpen, false)
 	a.bumpSettings()
 	a.bumpTabs()
 	a.gitSync.KeyInput = ""
@@ -339,13 +339,9 @@ func (a *root) rerunSync() {
 
 // syncKeyModal 是缺失/导入同步密钥时的弹窗。
 func (a *root) syncKeyModal() {
-	if !a.gitSync.KeyOpen {
-		return
-	}
 
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.gitSync.KeyOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	m := legacyModal(&a.gitSync.KeyOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.gitSync.KeyOpen), func(panel ui.Element) {
+		panel.Style(s.Width(620), s.Height(300))
 		ui.Text(locales.SyncKeyTitle()).Style(s.FontWeight(s.Bold))
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.gitSync.KeyImportOnly {
@@ -379,7 +375,7 @@ func (a *root) syncKeyModal() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.gitSync.KeyOpen, a.gitSync.PendingKind, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.gitSync.KeyOpen = false
+				a.setDialogFlag(&a.gitSync.KeyOpen, false)
 				a.bumpTabs()
 				a.gitSync.PendingKind = ""
 			})
@@ -393,22 +389,14 @@ func (a *root) syncKeyModal() {
 				a.importSyncKey()
 			})
 		})
-	}).Style(s.Width(620), s.Height(300))
-	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
-	if legacyDismissed(m) {
-		a.gitSync.PendingKind = ""
-	}
+	})
+	a.onDialogClose(&a.gitSync.KeyOpen, func() { a.gitSync.PendingKind = "" })
 }
 
 // syncFindingsModal 展示即将提交的 SQL 中疑似明文凭据，二次确认后才继续。
 func (a *root) syncFindingsModal() {
-	if !a.gitSync.FindingsOpen {
-		return
-	}
 
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.gitSync.FindingsOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.gitSync.FindingsOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.gitSync.FindingsOpen), func(panel ui.Element) {
 		ui.Text(locales.SyncFindingsTitle()).Style(s.FontWeight(s.Bold))
 		ui.Text(locales.SyncFindingsHint()).
 			Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
@@ -426,13 +414,11 @@ func (a *root) syncFindingsModal() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.gitSync.FindingsOpen, a.gitSync.Findings, a.gitSync.PendingKind, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.SyncCancelCommit()).OnClick(func() {
-				a.gitSync.FindingsOpen = false
+				a.setDialogFlag(&a.gitSync.FindingsOpen, false)
 				a.gitSync.Findings = nil
 				a.gitSync.PendingKind = ""
 			})
-			// TODO(mygo 1.0): Clicked() is gone: run the code in .OnClick(func() { … }) (left as it is: the if has an init, an else, or leaves the function)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-			if legacyClicked(ui.PrimaryButton(locales.SyncCommitAnyway())) {
+			ui.PrimaryButton(locales.SyncCommitAnyway()).OnClick(func() {
 				ids := make([]string, 0, len(a.gitSync.Findings))
 				for _, f := range a.gitSync.Findings {
 					ids = append(ids, f.Fingerprint)
@@ -442,12 +428,12 @@ func (a *root) syncFindingsModal() {
 					return
 				}
 				a.reloadSyncPrefs()
-				a.gitSync.FindingsOpen = false
+				a.setDialogFlag(&a.gitSync.FindingsOpen, false)
 				a.gitSync.Findings = nil
 				a.rerunSync()
-			}
+			})
 		})
-	}).Style(s.Width(820), s.Height(520))
+	})
 }
 
 func secretRuleLabel(f app.SecretFinding) string {

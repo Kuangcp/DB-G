@@ -202,9 +202,8 @@ func (a *root) viewerTabButton(t *viewerTab, first bool) ui.Element {
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 		})
-	} else if legacyHovered(btn) {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		btn.Style(s.Background(s.Palette.SurfaceHover))
+	} else {
+		btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	}
 	label := t.obj.Name
 	btn.Children(func() {
@@ -261,9 +260,8 @@ func (a *root) monitorTabButton(t *monitorTab, first bool) ui.Element {
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 		})
-	} else if legacyHovered(btn) {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		btn.Style(s.Background(s.Palette.SurfaceHover))
+	} else {
+		btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	}
 	btn.Children(func() {
 		// TODO(mygo 1.0): .FontSize(size) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontSize(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -623,9 +621,8 @@ func (a *root) tabPanelRowFrame(label string, collapsed, active bool) ui.Element
 		})
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		row.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
-	} else if legacyHovered(row) {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row.Style(s.Background(s.Palette.SurfaceHover))
+	} else {
+		row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	}
 	return row
 }
@@ -874,9 +871,8 @@ func (a *root) tab(rec app.ConsoleRecord, showConsole, first bool) ui.Element {
 		btn.Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 		})
-	} else if legacyHovered(btn) {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		btn.Style(s.Background(s.Palette.SurfaceHover))
+	} else {
+		btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	}
 	btn.Children(func() {
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
@@ -926,22 +922,12 @@ type tabDrag struct{ id string }
 
 // attachTabDrag 只在按住 Ctrl 时把标签接成拖拽源，避免普通点击误拖（与侧栏树一致）。
 func attachTabDrag(btn ui.Element, id string) {
-	c := ui.Current()
-	held := c.Modifiers()&ui.Ctrl != 0
-	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	if !held && !legacyDragging(btn) {
-		return
-	}
-	btn.Drag(tabDrag{id: id})
-	if held {
-		// TODO(mygo 1.0): .Cursor is an attribute now: put s.Cursor(…) in the element's Style, given a signal or a function of the state
-		btn.Style(s.Cursor(s.CursorGrab)).Tooltip(locales.TabDragTooltip())
-	}
-	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	if legacyDragging(btn) {
-		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-		btn.Style(ui.LiveOpacity(0.45))
-	}
+	btn.Style(s.Cursor(s.CursorGrab)).Tooltip(locales.TabDragTooltip()).DragFrom(func() any {
+		if ui.Current().Modifiers()&ui.Ctrl == 0 {
+			return nil
+		}
+		return tabDrag{id: id}
+	})
 }
 
 // tabDropSpot 根据指针在标签内的位置决定插到前面还是后面：横向标签看 X，
@@ -1115,7 +1101,7 @@ func (a *root) closeAllConsoles() {
 	for _, rec := range open {
 		if a.externalHasLocalChanges(rec.ID) {
 			a.deferActivateConsole(rec.ID, "")
-			a.external.ResolveOpen = true
+			a.setDialogFlag(&a.external.ResolveOpen, true)
 			a.external.Msg = locales.TabExtUnresolved()
 			return
 		}
@@ -1146,7 +1132,7 @@ func (a *root) closeConsole(id string) {
 	}
 	if a.externalHasLocalChanges(id) {
 		a.deferActivateConsole(id, "")
-		a.external.ResolveOpen = true
+		a.setDialogFlag(&a.external.ResolveOpen, true)
 		a.external.Msg = locales.TabExtUnresolved()
 		return
 	}
@@ -1227,10 +1213,14 @@ func (a *root) tabModal() {
 		a.modal.Kind = ""
 		return
 	}
-	open := true
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&open, func() {
+	open := ui.NewSignal(true)
+	ui.Watch(open.Get, func(v, _ bool) {
+		if !v {
+			a.modal.Kind = ""
+			a.bumpTabs()
+		}
+	})
+	ui.Dialog(open, func(panel ui.Element) {
 		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch a.modal.Kind {
 		case "rename":
@@ -1321,9 +1311,6 @@ func (a *root) tabModal() {
 			ui.Text(a.modal.Err).Style(s.TextColor(s.Palette.Danger))
 		}
 	})
-	if !open {
-		a.modal.Kind = ""
-	}
 }
 
 // modalButtons 渲染「取消 / 保存」两个按钮，保存时执行 save。
@@ -1332,9 +1319,11 @@ func (a *root) modalButtons(save func()) {
 		// TODO(mygo 1.0): this handler changes a.modal.Kind, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		ui.Button(locales.CommonCancel()).OnClick(func() {
 			a.modal.Kind = ""
+			a.bumpTabs()
 		})
 		ui.PrimaryButton(locales.CommonSave()).OnClick(func() {
 			save()
+			a.bumpTabs()
 		})
 	})
 }

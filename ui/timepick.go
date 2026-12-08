@@ -42,10 +42,10 @@ func (a *root) inlinePickButton() {
 	}
 	b := ui.ButtonBase().Style(style.Position(style.Absolute), style.Right(0), style.Top(0), style.Bottom(0), style.Width(inlinePickButtonW), style.Radius(0)).Label(tip).Tooltip(tip).KeepFocus()
 	b.Children(func() { iconChild(iconEvent, style.Transparent) })
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	if legacyHovered(b) || a.edit.PickOpen {
-		// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
+	if a.edit.PickOpen {
 		b.Style(style.Background(style.Palette.SurfaceHover))
+	} else {
+		b.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 	}
 	// TODO(mygo 1.0): this handler changes a.edit.PickOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	b.OnClick(func() {

@@ -17,7 +17,7 @@ func TestAILintModalShowsRisksAndIssues(t *testing.T) {
 		t.Fatalf("expected both risk and issue: %+v", rep)
 	}
 	a.ai.LintReport = rep
-	a.ai.LintOpen = true
+	a.setDialogFlag(&a.ai.LintOpen, true)
 	tt := newRootTester(a, 1200, 800)
 	tt.Frame()
 	for _, want := range []string{"SQL 自检", "检查的 SQL", "missing_t"} {

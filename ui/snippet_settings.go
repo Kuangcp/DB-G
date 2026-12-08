@@ -47,10 +47,7 @@ func (a *root) snippetSection() {
 		row := ui.ButtonBase().Label(it.Key).Style(s.Padding(8, 6), s.Gap(10), s.Justify(s.Start), s.Align(s.Center), s.BorderColor(s.Palette.
 			Border), s.BorderWidth(0, 0, 1, 0))
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		if legacyHovered(row) {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-			row.Style(s.Background(s.Palette.SurfaceHover))
-		}
+		row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 		row.Children(func() {
 			// TODO(mygo 1.0): .Width(keyWidth) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(it.Key).Style(s.Font("monospace"), s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true), s.Width(keyWidth)).Tooltip(it.Key)
@@ -78,17 +75,13 @@ func snippetKeyWidth() float32 {
 // snippetEditorModal 是片段的增改删弹窗；列点行或「添加片段」打开。
 func (a *root) snippetEditorModal() {
 	st := &a.settings.SnippetEdit
-	if !st.Open {
-		return
-	}
 
 	title := locales.SnippetsNewTitle()
 	if st.Index >= 0 {
 		title = locales.SnippetsEditTitle()
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep st.Open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	m := legacyModal(&st.Open, func() {
+	ui.Dialog(a.dialogFlag(&st.Open), func(panel ui.Element) {
+		panel.Style(s.Width(640), s.Height(420))
 		ui.Text(title).Style(s.FontWeight(s.Bold))
 		ui.Text(locales.SnippetsEditorHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
@@ -96,25 +89,25 @@ func (a *root) snippetEditorModal() {
 		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.Key in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if legacyChanged(ui.TextInput(ptrSignal(&st.Key)).
+		ui.TextInput(ptrSignal(&st.Key)).
 			Placeholder(locales.SnippetsKeyPlaceholder()).
 			Label(locales.SnippetsKeyLabel()).
-			AutoFocus()) {
+			AutoFocus().OnChange(func() {
 			st.ConfirmDelete = false
 			st.Err = ""
-		}
+		})
 
 		ui.Text(locales.SnippetsValueLabel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.Body in a *ui.Signal and pass it
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if legacyChanged(ui.TextArea(ptrSignal(&st.Body)).
+		ui.TextArea(ptrSignal(&st.Body)).
 			Lines(10, 18).
 			Placeholder(locales.SnippetsValuePlaceholder()).Style(s.Grow(1), s.Width(s.Fill)).
-			Label(locales.SnippetsValueLabel())) {
+			Label(locales.SnippetsValueLabel()).OnChange(func() {
 			st.ConfirmDelete = false
 			st.Err = ""
-		}
+		})
 
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.Err != "" {
@@ -140,18 +133,14 @@ func (a *root) snippetEditorModal() {
 			ui.Spacer()
 			// TODO(mygo 1.0): this handler changes st.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
-				st.Open = false
+				a.setDialogFlag(&st.Open, false)
 				a.bumpSettings()
 			})
 			ui.PrimaryButton(locales.CommonSave()).OnClick(func() {
 				a.saveSnippetEdit()
 			})
 		})
-	}).Style(s.Width(640), s.Height(420))
-	// TODO(mygo 1.0): Dismissed() is gone: overlays close by their open signal
-	if legacyDismissed(m) {
-		st.Open = false
-	}
+	})
 }
 
 // openSnippetEditor 打开新增（idx < 0）或编辑已有片段。
@@ -170,7 +159,7 @@ func (a *root) openSnippetEditor(idx int) {
 		st.Key = ""
 		st.Body = ""
 	}
-	st.Open = true
+	a.setDialogFlag(&st.Open, true)
 }
 
 // saveSnippetEdit 校验并保存当前弹窗内容；失败留在弹窗里显示原因。
@@ -195,7 +184,7 @@ func (a *root) saveSnippetEdit() {
 		a.reportSettingsResult("snippet", msg, true)
 		return
 	}
-	st.Open = false
+	a.setDialogFlag(&st.Open, false)
 }
 
 // deleteSnippetEdit 删除当前编辑的片段（二次确认由弹窗按钮负责）。
@@ -204,7 +193,7 @@ func (a *root) deleteSnippetEdit() {
 	st := &a.settings.SnippetEdit
 	items := a.settings.Snippets.Items
 	if st.Index < 0 || st.Index >= len(items) {
-		st.Open = false
+		a.setDialogFlag(&st.Open, false)
 		return
 	}
 	next := make([]app.Snippet, 0, len(items)-1)
@@ -216,7 +205,7 @@ func (a *root) deleteSnippetEdit() {
 		a.reportSettingsResult("snippet", msg, true)
 		return
 	}
-	st.Open = false
+	a.setDialogFlag(&st.Open, false)
 }
 
 // persistSnippets 归一化后更新内存并落盘；路径为空（测试）时只更新内存。

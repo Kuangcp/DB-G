@@ -29,7 +29,7 @@ func (a *root) exitSelectionMode() {
 	defer a.bumpTabs()
 	a.tree.Selecting = false
 	a.tree.SelectedConns = nil
-	a.tree.BatchDeleteOpen = false
+	a.setDialogFlag(&a.tree.BatchDeleteOpen, false)
 	a.tree.BatchDeleteIDs = nil
 }
 
@@ -174,7 +174,7 @@ func (a *root) openBatchDelete() {
 		return
 	}
 	a.tree.BatchDeleteIDs = ids
-	a.tree.BatchDeleteOpen = true
+	a.setDialogFlag(&a.tree.BatchDeleteOpen, true)
 	a.bumpTabs()
 }
 
@@ -182,7 +182,7 @@ func (a *root) openBatchDelete() {
 // 并把会一并删掉的控制台数量标红。
 func (a *root) batchDeleteModal() {
 	c := ui.Current()
-	if !a.tree.BatchDeleteOpen || a.store == nil {
+	if a.store == nil {
 		return
 	}
 	t := c.Theme()
@@ -193,9 +193,7 @@ func (a *root) batchDeleteModal() {
 			consoles += len(m.ConsolesOf(id))
 		}
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.tree.BatchDeleteOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.tree.BatchDeleteOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.tree.BatchDeleteOpen), func(panel ui.Element) {
 		ui.Text(locales.ConnBatchDeleteTitle(len(ids))).Style(s.FontWeight(s.Bold))
 		ui.Text(locales.ConnBatchDeleteHint()).Style(s.TextColor(s.Palette.TextMuted))
 		ui.ScrollView().Style(s.Height(batchDeleteListHeight)).Children(func() {
@@ -222,18 +220,18 @@ func (a *root) batchDeleteModal() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.tree.BatchDeleteOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.tree.BatchDeleteOpen = false
+				a.setDialogFlag(&a.tree.BatchDeleteOpen, false)
 				a.bumpTabs()
 			})
 			ui.Button(locales.ConnBatchDeleteButton(len(ids))).OnClick(func() {
-				a.tree.BatchDeleteOpen = false
+				a.setDialogFlag(&a.tree.BatchDeleteOpen, false)
 				a.bumpTabs()
 				if a.removeConns(ids) {
 					a.exitSelectionMode()
 				}
 			})
 		})
-	}).Style(s.Width(batchDeleteWidth), s.Height(batchDeleteHeight))
+	})
 }
 
 // connLastUsedLabel 是确认框里的「上次使用」；从未连过的显示专用文案。

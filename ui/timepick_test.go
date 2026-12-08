@@ -11,7 +11,7 @@ import (
 )
 
 // timePickFixture 建一张带时间列的表并跑查询，返回测试器与结果。
-func timePickFixture(t *testing.T, ddl, insert, query string) (*root, *legacyTester, string) {
+func timePickFixture(t *testing.T, ddl, insert, query string) (*root, *testRootTester, string) {
 	t.Helper()
 	a := openForSelection(t)
 	a.history = app.OpenHistory(t.TempDir())
@@ -31,7 +31,7 @@ func timePickFixture(t *testing.T, ddl, insert, query string) (*root, *legacyTes
 }
 
 // popupBox 返回浮层面板的可见框。
-func popupBox(t *testing.T, tt *legacyTester) ui.Rect {
+func popupBox(t *testing.T, tt *testRootTester) ui.Rect {
 	t.Helper()
 	for _, n := range tt.AccessAll() {
 		if n.Role == ui.RolePopup {

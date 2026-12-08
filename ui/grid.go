@@ -11,7 +11,6 @@ import (
 	"db-g/engine"
 )
 
-// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // TODO(mygo 1.0): ui.Selection is gone: a multiple selection is a *ui.Set[K] (ui.NewSet[K]()) given to the collection's .SelectMany, one row a *ui.Signal[K] given to .Select
 // gridState 是一块结果网格的界面状态。控制台与每个表视图标签各自持有一份，
 // 切换标签只换 root.grid 指针，不再逐字段 stash/load。
@@ -31,9 +30,23 @@ type gridTableData struct {
 	locked  bool
 }
 
+// tableState 是结果/表视图表格的持久配置：菜单、单元格范围与滚动入口。
+type tableState struct {
+	scrollTo   func(int, style.Alignment)
+	Cells      my.ColumnRange
+	HeaderMenu func(*my.Menu, int)
+	CellMenu   func(*my.Menu, int, int)
+	CellsStyle my.CellsStyle
+}
+
+func (t *tableState) ScrollTo(row int, align style.Alignment) {
+	if t.scrollTo != nil {
+		t.scrollTo(row, align)
+	}
+}
+
 type gridState struct {
-	state      legacyListState
-	sel        legacySelection[int]
+	state      tableState
 	row        int
 	chosen     *my.Set[int]
 	cells      *my.Signal[my.ColumnRange]
@@ -71,6 +84,7 @@ func (g *gridState) ensure() {
 	if g.chosen == nil {
 		g.chosen = my.NewSet[int]()
 	}
+
 	if g.cells == nil {
 		g.cells = my.NewSignal(my.ColumnRange{})
 	}

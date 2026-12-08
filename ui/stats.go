@@ -30,7 +30,8 @@ func (a *root) showStats(p app.ConnProfile, o engine.DBObject) {
 		return
 	}
 	// 先把弹窗按「加载中」打开：建连/取数的网络等待都在后台，不卡界面。
-	a.modal.StatsOpen, a.modal.StatsLoading = true, true
+	a.setDialogFlag(&a.modal.StatsOpen, true)
+	a.modal.StatsLoading = true
 	a.bumpTabs()
 	a.modal.StatsTitle, a.modal.StatsKind = o.Name, p.Kind
 	a.modal.Stats, a.modal.StatsErr, a.modal.StatsSQLOpen = nil, "", false
@@ -133,13 +134,8 @@ func joinStatsSQL(stats *engine.ObjectStats) string {
 // statsPanel 渲染统计弹窗：常用指标 + 数据源特有项 + 可折叠、可复制的统计 SQL。
 func (a *root) statsPanel() {
 	c := ui.Current()
-	if !a.modal.StatsOpen {
-		return
-	}
 	t := c.Theme()
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.StatsOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.modal.StatsOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.modal.StatsOpen), func(panel ui.Element) {
 		ui.Text(locales.StatsTitle(a.modal.StatsTitle)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
@@ -160,10 +156,7 @@ func (a *root) statsPanel() {
 			// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			header := ui.ButtonBase().Label(locales.StatsSQL()).Style(s.Gap(6), s.Align(s.Center), s.Padding(t.Space(0.75), t.Space(1.5)), s.Radius(t.Space(1)), s.Width(s.Fill))
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-			if legacyHovered(header) {
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-				header.Style(s.Background(s.Palette.SurfaceHover))
-			}
+			header.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 			header.Children(func() {
 				ic := ui.Icon(iconChevronDown).Style(s.FontSize(14))
 				if !a.modal.StatsSQLOpen {
@@ -204,11 +197,11 @@ func (a *root) statsPanel() {
 			}
 			// TODO(mygo 1.0): this handler changes a.modal.StatsOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.PrimaryButton(locales.CommonClose()).OnClick(func() {
-				a.modal.StatsOpen = false
+				a.setDialogFlag(&a.modal.StatsOpen, false)
 				a.bumpTabs()
 			})
 		})
-	}).Style(s.Width(statsPanelWidth), s.Height(statsPanelHeight))
+	})
 }
 
 // statsBody 渲染通用指标与数据源特有统计。

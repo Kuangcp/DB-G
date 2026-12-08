@@ -249,7 +249,7 @@ func (a *root) handleDroppedFiles(paths []string) {
 			a.win.Focus()
 		}
 		a.external.PickPaths = pending
-		a.external.PickOpen = true
+		a.setDialogFlag(&a.external.PickOpen, true)
 	}
 }
 
@@ -316,7 +316,7 @@ func (a *root) bindExternal(connID string) {
 		app.LogInfo("external", "bind sql file", "console", rec.ID, "conn", connID, "path", path)
 		last = rec.ID
 	}
-	a.external.PickOpen = false
+	a.setDialogFlag(&a.external.PickOpen, false)
 	a.external.PickPaths = nil
 	if last != "" {
 		if !a.activateConsole(last) {
@@ -370,9 +370,7 @@ func (a *root) externalResolveModal() {
 	if !ok {
 		return
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.external.ResolveOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.external.ResolveOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.external.ResolveOpen), func(panel ui.Element) {
 		ui.Text(locales.ExtChangedTitle()).Style(s.FontWeight(s.Bold))
 		ui.Text(rec.FilePath).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.
 			TextMuted), s.SingleLine(true)).Tooltip(rec.FilePath)
@@ -382,41 +380,39 @@ func (a *root) externalResolveModal() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.external.ResolveOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.external.ResolveOpen = false
+				a.setDialogFlag(&a.external.ResolveOpen, false)
 			})
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.missing {
 				ui.PrimaryButton(locales.ExtSaveAs()).OnClick(func() {
-					a.external.ResolveOpen = false
+					a.setDialogFlag(&a.external.ResolveOpen, false)
 					a.pickExternalSaveAs()
 				})
 				ui.Button(locales.ExtRecreate()).OnClick(func() {
-					a.external.ResolveOpen = false
+					a.setDialogFlag(&a.external.ResolveOpen, false)
 					a.recreateExternal()
 				})
 				return
 			}
 			ui.Button(locales.ExtReload()).OnClick(func() {
-				a.external.ResolveOpen = false
+				a.setDialogFlag(&a.external.ResolveOpen, false)
 				a.reloadExternal()
 			})
 			ui.Button(locales.ExtKeepLocal()).OnClick(func() {
-				a.external.ResolveOpen = false
+				a.setDialogFlag(&a.external.ResolveOpen, false)
 				a.keepLocalExternal()
 			})
 			ui.PrimaryButton(locales.ExtSaveAs()).OnClick(func() {
-				a.external.ResolveOpen = false
+				a.setDialogFlag(&a.external.ResolveOpen, false)
 				a.pickExternalSaveAs()
 			})
 		})
-	}).Style(s.Width(620), s.Height(240))
+	})
 }
 
 // externalPickerModal 让拖入的新文件选择数据源。
 func (a *root) externalPickerModal() {
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.external.PickOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.external.PickOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.external.PickOpen), func(panel ui.Element) {
 		ui.Text(locales.ExtChooseDatasource()).Style(s.FontWeight(s.Bold))
 		names := make([]string, 0, len(a.external.PickPaths))
 		for _, p := range a.external.PickPaths {
@@ -442,11 +438,11 @@ func (a *root) externalPickerModal() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.external.PickOpen, a.external.PickPaths, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.external.PickOpen = false
+				a.setDialogFlag(&a.external.PickOpen, false)
 				a.external.PickPaths = nil
 			})
 		})
-	}).Style(s.Width(520), s.Height(340))
+	})
 }
 
 // pickExternalSaveAs 弹保存框，把当前缓冲写到新文件并改绑控制台。
@@ -539,7 +535,7 @@ func (a *root) requestReloadConsole(id string) {
 		m.SetSavePaused(id, true)
 		a.modal.ReloadPausedID = id
 		a.modal.ReloadConsoleID = id
-		a.modal.ReloadConfirmOpen = true
+		a.setDialogFlag(&a.modal.ReloadConfirmOpen, true)
 		return
 	}
 	a.reloadConsoleFromDisk(id)
@@ -592,13 +588,11 @@ func (a *root) consoleReloadModal() {
 	id := a.modal.ReloadConsoleID
 	rec, ok := a.store.GetConsole(id)
 	if !ok {
-		a.modal.ReloadConfirmOpen = false
+		a.setDialogFlag(&a.modal.ReloadConfirmOpen, false)
 		a.resumeReloadPause()
 		return
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.modal.ReloadConfirmOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.modal.ReloadConfirmOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.modal.ReloadConfirmOpen), func(panel ui.Element) {
 		ui.Text(locales.ConsoleReloadTitle()).Style(s.FontWeight(s.Bold))
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if rec.External {
@@ -610,16 +604,16 @@ func (a *root) consoleReloadModal() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.modal.ReloadConfirmOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.modal.ReloadConfirmOpen = false
+				a.setDialogFlag(&a.modal.ReloadConfirmOpen, false)
 			})
 			// TODO(mygo 1.0): this handler changes a.modal.ReloadPausedID, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.PrimaryButton(locales.ExtReload()).OnClick(func() {
-				a.modal.ReloadConfirmOpen = false
+				a.setDialogFlag(&a.modal.ReloadConfirmOpen, false)
 				a.modal.ReloadPausedID = ""
 				a.reloadConsoleFromDisk(id)
 			})
 		})
-	}).Style(s.Width(560), s.Height(220))
+	})
 }
 
 // resumeReloadPause 在确认弹窗取消/关闭后恢复自动写盘；外部文件仍冲突或缺失时保持暂停。
@@ -717,7 +711,7 @@ func (a *root) externalBlocked() bool {
 	if !st.conflict && !st.missing {
 		return false
 	}
-	a.external.ResolveOpen = true
+	a.setDialogFlag(&a.external.ResolveOpen, true)
 	return true
 }
 

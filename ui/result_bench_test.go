@@ -9,7 +9,7 @@ import (
 )
 
 // newPerfResultGrid 构建 rows×cols 的结果网格并预热 5 帧。
-func newPerfResultGrid(t *testing.T, rows, cols int) *legacyTester {
+func newPerfResultGrid(t *testing.T, rows, cols int) *testRootTester {
 	t.Helper()
 	labels := make([]any, cols)
 	for j := range labels {

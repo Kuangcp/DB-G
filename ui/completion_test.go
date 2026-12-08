@@ -120,7 +120,7 @@ func TestOpenConnInvalidatesCatalog(t *testing.T) {
 	}
 }
 
-func typeText(tt *legacyTester, s string) {
+func typeText(tt *testRootTester, s string) {
 	for _, ch := range s {
 		tt.TypeKey(0, 0, string(ch))
 	}

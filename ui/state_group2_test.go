@@ -43,7 +43,7 @@ func TestAIStateIsGrouped(t *testing.T) {
 func TestEditStateIsGrouped(t *testing.T) {
 	a := newRoot("")
 	a.edit.Busy = true
-	a.edit.CellOpen = true
+	a.setDialogFlag(&a.edit.CellOpen, true)
 	a.edit.Status = "saved"
 	a.edit.PreviewLines = []string{"UPDATE t SET x=1"}
 	if !a.edit.Busy || !a.edit.CellOpen || a.edit.Status != "saved" || len(a.edit.PreviewLines) != 1 {
@@ -65,7 +65,7 @@ func TestModalStateIsGrouped(t *testing.T) {
 	a := newRoot("")
 	a.modal.Kind = "rename"
 	a.setDDLOpen(true)
-	a.modal.GuardOpen = true
+	a.setDialogFlag(&a.modal.GuardOpen, true)
 	a.modal.PaletteJumpSel = [2]int{1, 3}
 	if a.modal.Kind != "rename" || !a.modal.DDLOpen.Get() || !a.modal.GuardOpen || a.modal.PaletteJumpSel != [2]int{1, 3} {
 		t.Fatal("modal state fields not grouped")
@@ -74,7 +74,7 @@ func TestModalStateIsGrouped(t *testing.T) {
 
 func TestConnFormStateIncludesDeleteAndTest(t *testing.T) {
 	a := newRoot("")
-	a.connForm.DeleteOpen = true
+	a.setDialogFlag(&a.connForm.DeleteOpen, true)
 	a.connForm.Deleting = "c1"
 	a.connForm.TestBusy = true
 	a.connForm.TestSeq = 4
@@ -85,7 +85,7 @@ func TestConnFormStateIncludesDeleteAndTest(t *testing.T) {
 
 func TestFilterStateLivesOnGrid(t *testing.T) {
 	a := newRoot("")
-	a.grid.filterOpen = true
+	a.setDialogFlag(&a.grid.filterOpen, true)
 	a.grid.filterCol = 2
 	a.grid.filterText = "x"
 	if !a.grid.filterOpen || a.grid.filterCol != 2 || a.grid.filterText != "x" {
@@ -96,7 +96,7 @@ func TestFilterStateLivesOnGrid(t *testing.T) {
 func TestExternalAndToastStateIsGrouped(t *testing.T) {
 	a := newRoot("")
 	a.external.Msg = "saved"
-	a.external.PickOpen = true
+	a.setDialogFlag(&a.external.PickOpen, true)
 	a.toasts.Seq = 3
 	if a.external.Msg != "saved" || !a.external.PickOpen || a.toasts.Seq != 3 {
 		t.Fatal("external/toast state not grouped")
