@@ -964,18 +964,31 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 			return
 		}
 		if _, dirty := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; dirty {
-			if a.grid.cellSelected(pos, col, cols[col].ID) && a.grid.emphasized() {
+			// 选中格的底色是 Accent；默认用 Accent/AccentText 对比色，
+			// 不能沿用未选中时的 Accent 文字色，否则文字和底色同色。
+			if a.grid.cellSelected(pos, col, cols[col].ID) {
 				txt.Style(style.TextColor(accentText)).Style(style.FontWeight(style.Bold))
 			} else {
 				txt.Style(style.TextColor(accent)).Style(style.FontWeight(style.Bold))
 			}
 		}
 	})
+	a.grid.headerCells, a.grid.headerIDs = map[int]ui.Element{}, map[int]string{}
+	tbl.HeaderCell(func(cell ui.Element, col int) {
+		a.grid.headerCells[col] = cell
+		if col < len(cols) {
+			a.grid.headerIDs[col] = cols[col].ID
+		}
+	})
 	tbl.CellsStyle(a.grid.state.CellsStyle).
 		SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout).
 		OnActivate(func(row gridRow) {
 			pos, action := row.Pos, a.mouseActionFor(a.resultClickMods)
-			ui.Current().After(0, func() { a.activateResultCell(r, pos, action) })
+			pointerCol := -1
+			if a.pointerDouble {
+				pointerCol = a.pointerColumn(r)
+			}
+			ui.Current().After(0, func() { a.activateResultCell(r, pos, pointerCol, action) })
 		})
 	if a.grid.state.HeaderMenu != nil {
 		header := a.grid.state.HeaderMenu
@@ -1062,18 +1075,29 @@ func (a *root) buildResultTable() {
 			return
 		}
 		if _, dirty := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; dirty {
-			if a.grid.cellSelected(row.Pos, col, d.cols[col].ID) && a.grid.emphasized() {
+			if a.grid.cellSelected(row.Pos, col, d.cols[col].ID) {
 				txt.Style(style.TextColor(themeOf(c).AccentText)).Style(style.FontWeight(style.Bold))
 			} else {
 				txt.Style(style.TextColor(themeOf(c).Accent)).Style(style.FontWeight(style.Bold))
 			}
 		}
 	})
+	a.grid.headerCells, a.grid.headerIDs = map[int]ui.Element{}, map[int]string{}
+	tbl.HeaderCell(func(cell ui.Element, col int) {
+		a.grid.headerCells[col] = cell
+		if col < len(d.cols) {
+			a.grid.headerIDs[col] = d.cols[col].ID
+		}
+	})
 	tbl.CellsStyle(a.grid.state.CellsStyle).
 		SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout).
 		OnActivate(func(row gridRow) {
 			pos, action := row.Pos, a.mouseActionFor(a.resultClickMods)
-			ui.Current().After(0, func() { a.activateResultCell(d.result, pos, action) })
+			pointerCol := -1
+			if a.pointerDouble {
+				pointerCol = a.pointerColumn(d.result)
+			}
+			ui.Current().After(0, func() { a.activateResultCell(d.result, pos, pointerCol, action) })
 		})
 	tbl.HeaderMenu(func(m *ui.Menu, col int) {
 		if header := a.grid.state.HeaderMenu; header != nil {
@@ -1112,19 +1136,51 @@ func (a *root) pinButton() {
 	})
 }
 
+// pointerColumn 用表头单元格的实际边界找指针下的数据列。Ctrl+双击时
+// 表格不会移动 CellSelect，只能按指针位置定位，避免沿用旧列。
+func (a *root) pointerColumn(r *engine.QueryResult) int {
+	for col, cell := range a.grid.headerCells {
+		b := cell.Bounds()
+		if a.lastPointerX < b.X || a.lastPointerX > b.X+b.W {
+			continue
+		}
+		id := a.grid.headerIDs[col]
+		if id == "#" || id == "" {
+			return -1
+		}
+		for i, name := range r.Columns {
+			if name == id {
+				return i
+			}
+		}
+		return -1
+	}
+	return -1
+}
+
 // activateResultCell 在双击/Enter 激活后按当前单元格选择打开预览或编辑。
 // 表格的 CellSelect 在 OnActivate 之后才刷新，直接读会拿到上一个单元格；
 // 因此延后到本轮事件处理完再取列。
-func (a *root) activateResultCell(r *engine.QueryResult, pos int, action string) {
+func (a *root) activateResultCell(r *engine.QueryResult, pos int, pointerCol int, action string) {
 	if r == nil || pos < 0 || pos >= len(r.Rows) {
 		return
 	}
-	col := -1
-	if id := a.grid.cells.Peek().Cursor; id != "" && id != "#" {
-		for j, name := range r.Columns {
-			if name == id {
-				col = j
-				break
+	if pointerCol >= 0 && pointerCol < len(r.Columns) {
+		// Ctrl+双击不会移动表格选择；进入编辑前把选择落到被双击的单元格，
+		// 原单元格的焦点高亮随之消失。
+		a.grid.chosen.Clear()
+		a.grid.chosen.Add(pos)
+		id := r.Columns[pointerCol]
+		a.grid.cells.Set(ui.ColumnRange{Anchor: id, Cursor: id})
+	}
+	col := pointerCol
+	if col < 0 {
+		if id := a.grid.cells.Peek().Cursor; id != "" && id != "#" {
+			for j, name := range r.Columns {
+				if name == id {
+					col = j
+					break
+				}
 			}
 		}
 	}
