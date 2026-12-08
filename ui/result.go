@@ -70,7 +70,7 @@ func (a *root) resultSelection(r *engine.QueryResult) (rows, cols []int, multi b
 		return nil, nil, false
 	}
 	chosen := make(map[int]bool)
-	for k := range a.grid.sel.All() {
+	for _, k := range a.grid.chosen.PeekKeys() {
 		chosen[k] = true
 	}
 	for i, ri := range a.grid.view.apply(r) {
@@ -313,9 +313,8 @@ func (a *root) stmtTabs() {
 				if active {
 					// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
 					btn.Style(style.Background(style.Palette.Accent.Alpha(0.14)))
-				} else if legacyHovered(btn) {
-					// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
-					btn.Style(style.Background(style.Palette.SurfaceHover))
+				} else {
+					btn.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 				}
 				btn.Children(func() {
 					if run.pinned {
@@ -418,8 +417,6 @@ func (a *root) openCellViewer(r *engine.QueryResult, row, col int) {
 	a.cellView.JSONOK = false
 	a.cellView.JSONRoot, a.cellView.JSONRows = nil, nil
 	a.cellView.JSONExpanded, a.cellView.JSONTruncated = nil, false
-	// TODO(mygo 1.0): legacyListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-	a.cellView.JSONList = legacyListState{}
 	a.cellView.FindOpen = false
 	a.cellView.FindQuery, a.cellView.FindLast = "", ""
 	a.cellView.FindHits, a.cellView.FindCur = nil, 0
@@ -431,7 +428,7 @@ func (a *root) openCellViewer(r *engine.QueryResult, row, col int) {
 			a.cellView.JSONOK = true
 		}
 	}
-	a.cellView.Open = true
+	a.setDialogFlag(&a.cellView.Open, true)
 	a.bumpResult()
 }
 
@@ -521,6 +518,14 @@ func (a *root) fitCellModal(text string, isJSON bool) {
 	a.cellView.ModalW, a.cellView.ModalH = w, h
 }
 
+// paintCellModalGrip 画右下角的调整大小手柄。
+func paintCellModalGrip(p *ui.Painter, r ui.Rect, col style.Color) {
+	var path ui.Path
+	path.MoveTo(r.X+r.W-4, r.Y+r.H-11).LineTo(r.X+r.W-11, r.Y+r.H-4)
+	path.MoveTo(r.X+r.W-4, r.Y+r.H-6).LineTo(r.X+r.W-6, r.Y+r.H-4)
+	p.StrokePath(&path, 1.5, col)
+}
+
 // cellModalGrip 是弹窗右下角的拖拽调整大小手柄。面板在窗口里居中，
 // 所以右下角要跟住指针，宽高按两倍增量变化。
 func (a *root) cellModalGrip() {
@@ -528,17 +533,15 @@ func (a *root) cellModalGrip() {
 	a.cellModalSize()
 	grip := ui.Box().Style(style.Position(style.Absolute), style.Right(2), style.Bottom(2), style.Width(18), style.Height(18), style.Cursor(style.CursorResizeNWSE)).
 		Label(locales.CellViewerResize()).Tooltip(locales.CellViewerResizeTip())
-	col := style.Palette.TextMuted
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Pressed() is gone: style the press with s.Pressed(…), or use .OnPointer
-	if legacyHovered(grip) || legacyPressed(grip) {
-		col = style.Palette.Accent
-	}
 	grip.Draw(func(p *ui.Painter, r ui.Rect) {
-		var path ui.Path
-		path.MoveTo(r.X+r.W-4, r.Y+r.H-11).LineTo(r.X+r.W-11, r.Y+r.H-4)
-		path.MoveTo(r.X+r.W-4, r.Y+r.H-6).LineTo(r.X+r.W-6, r.Y+r.H-4)
-		p.StrokePath(&path, 1.5, col)
+		paintCellModalGrip(p, r, style.Palette.TextMuted)
+	})
+	// 悬停时叠加 accent 手柄：只读视图体里靠 s.Hover 响应，不轮询指针状态。
+	grip.Children(func() {
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Top(0), style.Bottom(0),
+			style.Opacity(0), style.Hover(style.Opacity(1))).Draw(func(p *ui.Painter, r ui.Rect) {
+			paintCellModalGrip(p, r, style.Palette.Accent)
+		})
 	})
 	var dragging bool
 	var lastX, lastY float32
@@ -607,7 +610,7 @@ func (a *root) viewerToolbar() {
 		})
 		// TODO(mygo 1.0): this handler changes a.cellView.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		iconButtonPlain(iconClose, locales.CommonClose(), style.Transparent).OnClick(func() {
-			a.cellView.Open = false
+			a.setDialogFlag(&a.cellView.Open, false)
 		})
 	})
 }
@@ -615,9 +618,6 @@ func (a *root) viewerToolbar() {
 // cellViewer 渲染长文本查看弹窗；JSON 时画可展开/折叠的树。
 func (a *root) cellViewer() {
 	c := ui.Current()
-	if !a.cellView.Open {
-		return
-	}
 	w, h := a.cellModalSize()
 	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	if sz := ui.Untrack(func() ui.Size { return c.Size().Get() }); sz.Width > 0 && sz.Height > 0 {
@@ -627,11 +627,9 @@ func (a *root) cellViewer() {
 		h = min(h, ch-t.Space(10))
 		a.cellView.ModalW, a.cellView.ModalH = w, h
 	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.cellView.Open in a *ui.Signal and pass it
 	// TODO(mygo 1.0): .Width(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.cellView.Open, func() {
+	ui.Dialog(a.dialogFlag(&a.cellView.Open), func(panel ui.Element) {
 		ui.Shortcut(ui.Ctrl, ui.KeyF, func() {
 			if a.cellView.JSONOK {
 				a.cellView.FindOpen = true
@@ -661,7 +659,7 @@ func (a *root) cellViewer() {
 			})
 		}
 		a.cellModalGrip()
-	}).Style(style.Width(w), style.Height(h))
+	})
 	// TODO(mygo 1.0): an element's shortcuts are .OnShortcut(mods, key, fn) in 1.0, or .OnKey(func(ev ui.KeyEvent) bool { … }) returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
 
 }
@@ -784,9 +782,6 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 		}
 	}
 
-	a.grid.state.Selection = &a.grid.sel
-	a.grid.state.CellSelect = true
-	a.grid.state.Selected = &a.grid.row
 	a.grid.state.CellsStyle = ui.CellsStyle{
 		Cell:     style.Palette.Accent,
 		CellText: style.Palette.AccentText,
@@ -864,7 +859,7 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 			m.Item(locales.EditCellMenu()).Disabled(!a.grid.plan.Editable[dataCol]).OnClick(func() {
 				a.edit.CellRow, a.edit.CellCol = row, dataCol
 				a.edit.CellText = editTextFor(kind, r, dataCol, a.editCellValue(row, dataCol))
-				a.edit.CellOpen = true
+				a.setDialogFlag(&a.edit.CellOpen, true)
 			})
 			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 			if a.grid.plan.Editable[dataCol] {
@@ -896,7 +891,7 @@ func (a *root) resetGridSelection(r *engine.QueryResult) {
 	}
 	a.grid.last = r
 	a.grid.view.clear()
-	a.grid.sel.Clear()
+	a.grid.chosen.Clear()
 	a.stopInlineEdit()
 	a.grid.state.Cells = ui.ColumnRange{}
 	a.grid.cells.Set(ui.ColumnRange{})
@@ -1043,10 +1038,6 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 	a.grid.state.scrollTo = func(row int, align style.Alignment) { tbl.Rows.ScrollTo(row, align) }
 	ui.Effect(func() {
 		keys := a.grid.chosen.Keys()
-		a.grid.sel.keys = map[int]bool{}
-		for _, k := range keys {
-			a.grid.sel.keys[k] = true
-		}
 		if len(keys) == 1 {
 			a.grid.row = keys[0]
 		}
@@ -1170,10 +1161,6 @@ func (a *root) buildResultTable() {
 	a.grid.state.scrollTo = func(row int, align style.Alignment) { tbl.Rows.ScrollTo(row, align) }
 	ui.Effect(func() {
 		keys := a.grid.chosen.Keys()
-		a.grid.sel.keys = map[int]bool{}
-		for _, k := range keys {
-			a.grid.sel.keys[k] = true
-		}
 		if len(keys) == 1 {
 			a.grid.row = keys[0]
 		}
@@ -1549,12 +1536,7 @@ func countResult(res *engine.QueryResult) (int64, bool) {
 
 // filterModal 渲染每列筛选输入。
 func (a *root) filterModal() {
-	if !a.grid.filterOpen {
-		return
-	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.grid.filterOpen in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.grid.filterOpen, func() {
+	ui.Dialog(a.dialogFlag(&a.grid.filterOpen), func(panel ui.Element) {
 		title := locales.FilterTitle()
 		if r := a.currentRuntime().Result(); r != nil && a.grid.filterCol >= 0 && a.grid.filterCol < len(r.Columns) {
 			title = locales.FilterTitleColumn(r.Columns[a.grid.filterCol])
@@ -1565,11 +1547,11 @@ func (a *root) filterModal() {
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.grid.filterOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.grid.filterOpen = false
+				a.setDialogFlag(&a.grid.filterOpen, false)
 			})
 			ui.PrimaryButton(locales.FilterApply()).OnClick(func() {
 				a.grid.view.setFilter(a.grid.filterCol, a.grid.filterText)
-				a.grid.filterOpen = false
+				a.setDialogFlag(&a.grid.filterOpen, false)
 			})
 		})
 	})
@@ -1612,22 +1594,17 @@ func (a *root) canStream() bool {
 
 // exportCloseModal 在导出进行中阻止关窗时给用户选择。
 func (a *root) exportCloseModal() {
-	if !a.exportState.CloseConfirm {
-		return
-	}
-	// TODO(mygo 1.0): legacyModal takes a signal in 1.0, not a pointer: keep a.exportState.CloseConfirm in a *ui.Signal and pass it
-	// TODO(mygo 1.0): legacyModal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	legacyModal(&a.exportState.CloseConfirm, func() {
+	ui.Dialog(a.dialogFlag(&a.exportState.CloseConfirm), func(panel ui.Element) {
 		ui.Text(locales.ExportExitTitle()).Style(style.FontWeight(style.Bold))
 		ui.Text(locales.ExportExitHint()).Style(style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
 			// TODO(mygo 1.0): this handler changes a.exportState.CloseConfirm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.ExportContinue()).OnClick(func() {
-				a.exportState.CloseConfirm = false
+				a.setDialogFlag(&a.exportState.CloseConfirm, false)
 			})
 			// TODO(mygo 1.0): this handler changes a.exportState.Busy, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.ExportExitAnyway()).Style(style.TextColor(style.Palette.Danger)).OnClick(func() {
-				a.exportState.CloseConfirm = false
+				a.setDialogFlag(&a.exportState.CloseConfirm, false)
 				a.exportState.Busy = false
 				if a.hasWindow() {
 					a.win.Close()
@@ -1682,7 +1659,7 @@ func (a *root) pickExport(format string, full bool, opt app.ExportOptions) {
 			a.exportState.Full = full
 			a.exportState.Format = format
 			a.exportState.Rows.Store(0)
-			a.exportState.CloseConfirm = false
+			a.setDialogFlag(&a.exportState.CloseConfirm, false)
 		})
 		var progress func(int)
 		if full {
@@ -1694,7 +1671,7 @@ func (a *root) pickExport(format string, full bool, opt app.ExportOptions) {
 		n, err := a.exportToProgress(path, format, full, opt, progress)
 		a.safeUpdate(win, func() {
 			a.exportState.Busy = false
-			a.exportState.CloseConfirm = false
+			a.setDialogFlag(&a.exportState.CloseConfirm, false)
 			if err != nil {
 				a.exportState.Path = ""
 				a.exportState.Status = locales.ExportFailed(err.Error())
@@ -1734,12 +1711,12 @@ func (a *root) pickExportSelection(format string, rows, cols []int, opt app.Expo
 			a.exportState.Full = false
 			a.exportState.Format = format
 			a.exportState.Rows.Store(0)
-			a.exportState.CloseConfirm = false
+			a.setDialogFlag(&a.exportState.CloseConfirm, false)
 		})
 		n, err := a.exportSelectionTo(path, format, rows, cols, opt)
 		a.safeUpdate(win, func() {
 			a.exportState.Busy = false
-			a.exportState.CloseConfirm = false
+			a.setDialogFlag(&a.exportState.CloseConfirm, false)
 			if err != nil {
 				a.exportState.Path = ""
 				a.exportState.Status = locales.ExportFailed(err.Error())

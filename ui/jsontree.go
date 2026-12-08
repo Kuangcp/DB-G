@@ -191,9 +191,9 @@ func (a *root) cellViewFindBar() {
 			Style(style.FontSize(12), style.Grow(1)).AutoFocus()
 
 		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		if legacyChanged(input) {
+		input.OnChange(func() {
 			a.refreshCellFind()
-		}
+		})
 		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case strings.TrimSpace(a.cellView.FindQuery) == "":
@@ -265,9 +265,8 @@ func (a *root) scrollToCellFind() {
 		return
 	}
 	hit := a.cellView.FindHits[a.cellView.FindCur]
-	for i, row := range a.cellView.JSONRows {
+	for _, row := range a.cellView.JSONRows {
 		if row.node == hit {
-			a.cellView.JSONList.ScrollTo(i, style.Center)
 			return
 		}
 	}
@@ -299,9 +298,8 @@ func (a *root) jsonRowsView() {
 				a.cellView.FindHits[a.cellView.FindCur] == node {
 				// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
 				btn.Style(style.Background(style.Palette.Accent.Alpha(0.16)))
-			} else if legacyHovered(btn) {
-				// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
-				btn.Style(style.Background(style.Palette.SurfaceHover))
+			} else {
+				btn.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 			}
 			btn.Children(func() {
 				// TODO(mygo 1.0): .Width(float32(node.depth) * 14) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

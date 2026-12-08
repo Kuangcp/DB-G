@@ -706,7 +706,7 @@ func TestExportBusyIndicator(t *testing.T) {
 		t.Fatalf("busy export indicator missing: %q", tt.Texts())
 	}
 
-	a.exportState.CloseConfirm = true
+	a.setDialogFlag(&a.exportState.CloseConfirm, true)
 	tt.Frame()
 	if !tt.HasText("正在导出，确定退出？") || !tt.HasText("继续导出") || !tt.HasText("仍要退出") {
 		t.Fatalf("close confirmation missing: %q", tt.Texts())
