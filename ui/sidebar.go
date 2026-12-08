@@ -678,6 +678,8 @@ func (a *root) openConnEdit(p app.ConnProfile) {
 	a.fillConnForm(p)
 	a.connForm.Folder = p.FolderID
 	a.resetConnTest()
+	a.connOpenSig.Set(true)
+	a.bumpConnForm()
 }
 
 // duplicateConn 在同文件夹下复制一份数据源：名称自动取未被占用的「副本：X」，
@@ -1741,11 +1743,12 @@ func (a *root) folderLabel(id string) string {
 func (a *root) folderSelect() {
 	c := ui.Current()
 	t := themeOf(c)
-	sel := ui.SelectBase(ptrSignal(&a.connForm.Folder))
+	folderSig := ptrSignal(&a.connForm.Folder)
+	sel := ui.SelectBase(folderSig)
 	sel.Trigger.Label(locales.ConnFormLocation()).Style(s.Gap(6), s.Padding(6, 10),
 		s.Radius(t.Space(2)), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).
 		Children(func() {
-			ui.Text(a.folderLabel(a.connForm.Folder)).Style(s.SingleLine(true))
+			ui.Text(func() string { return a.folderLabel(folderSig.Get()) }).Style(s.SingleLine(true))
 			ui.Icon(iconChevronDown).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 		})
 	sel.Popup(func(panel ui.Element) {

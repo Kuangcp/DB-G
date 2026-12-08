@@ -1373,6 +1373,18 @@ func TestConnPasswordEyeTogglesPlaintext(t *testing.T) {
 	if a.connForm.ShowPass {
 		t.Fatal("密码默认应隐藏")
 	}
+	eye, ok := tt.Find(locales.ConnFormShowPassword())
+	if !ok {
+		t.Fatalf("eye button missing: %q", tt.Texts())
+	}
+	pw, ok := tt.AccessByRole(ui.RoleTextField, locales.ConnFormPassword())
+	if !ok {
+		t.Fatalf("password field missing: %q", tt.Texts())
+	}
+	if eye.Y < pw.Bounds.Y || eye.Y+eye.H > pw.Bounds.Y+pw.Bounds.H ||
+		eye.X < pw.Bounds.X || eye.X+eye.W > pw.Bounds.X+pw.Bounds.W {
+		t.Fatalf("eye not inside password field: eye=%v field=%v", eye, pw.Bounds)
+	}
 	if err := tt.Click(locales.ConnFormShowPassword()); err != nil {
 		t.Fatalf("密码框右侧应有显示密码按钮: %v", err)
 	}
@@ -1713,5 +1725,54 @@ func TestConnFormTLSContentIndented(t *testing.T) {
 	}
 	if caX-colLeft < 4 {
 		t.Fatalf("TLS 内容应比表单左缘缩进: ca.x=%v column.x=%v", caX, colLeft)
+	}
+}
+
+func TestConnFormFolderSelectShowsChoice(t *testing.T) {
+	a := newSidebarRoot(t)
+	parent, err := a.store.AddFolder("父", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := a.store.AddFolder("子", parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+	if err := tt.Click("新建连接"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	loc, ok := tt.AccessByRole(ui.RolePopUpButton, locales.ConnFormLocation())
+	if !ok {
+		t.Fatalf("location select missing: %q", tt.Texts())
+	}
+	tt.ClickAt(loc.Bounds.X+loc.Bounds.W/2, loc.Bounds.Y+loc.Bounds.H/2)
+	tt.Frame()
+	if err := tt.Click("父 / 子"); err != nil {
+		t.Fatalf("folder option: %v (%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if a.connForm.Folder != child.ID {
+		t.Fatalf("folder = %q, want %q", a.connForm.Folder, child.ID)
+	}
+	if !tt.HasText("父 / 子") {
+		t.Fatalf("trigger still shows old location: %q", tt.Texts())
+	}
+}
+
+func TestConnEditModalOpens(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := seedConsoleConn(t, a, "订单库")
+	a.openConnEdit(p)
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+	if !a.connOpenSig.Peek() {
+		t.Fatal("edit modal signal not set")
+	}
+	want := locales.ConnFormTitle(kindLabel(p.Kind))
+	if !tt.HasText(want) {
+		t.Fatalf("edit modal missing %q: %q", want, tt.Texts())
 	}
 }

@@ -15,7 +15,7 @@ func passwordField(value *string, show *bool, radius float32, placeholder, label
 	t := themeOf(c)
 	padX := t.Space(2.5)
 	var in *ui.TextInputElement
-	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+	ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		in = ui.TextInput(ptrSignal(value))
 		in.Placeholder(placeholder)
 		in.Label(label)
@@ -25,7 +25,9 @@ func passwordField(value *string, show *bool, radius float32, placeholder, label
 		if *show {
 			icon, tip = iconEyeOff, locales.ConnFormHidePassword()
 		}
-		eye := iconButtonPlain(icon, tip, s.Palette.TextMuted).Style(s.Right(6))
+		eye := iconButtonPlain(icon, tip, s.Palette.TextMuted).Style(
+			s.Position(s.Absolute), s.Right(0), s.Top(0), s.Bottom(0), s.Width(26), s.Radius(radius),
+			s.Justify(s.Center), s.Align(s.Center))
 		eye.OnClick(func() {
 			*show = !*show
 			if onToggle != nil {
