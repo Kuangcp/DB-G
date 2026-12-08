@@ -839,3 +839,34 @@ func TestInlineEditorFollowsResultFont(t *testing.T) {
 		t.Fatalf("inline input must use the 20pt result font, caret height = %v", caret.H)
 	}
 }
+
+// Ctrl+双击另一个可编辑单元格时，应以被双击的单元格为准，而不是上一次选中格。
+func TestCtrlDoubleClickUsesClickedCell(t *testing.T) {
+	a := openForSelection(t)
+	if _, err := a.testSession(t).RunStatement(t.Context(), "CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO t (id, a, b) VALUES (1, 'alpha', 'beta')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, a, b FROM t")
+	first, ok := tt.Find("alpha")
+	if !ok {
+		t.Fatalf("first cell missing: %q", tt.Texts())
+	}
+	tt.ClickAt(first.X+2, first.Y+2)
+	tt.Frame()
+	second, ok := tt.Find("beta")
+	if !ok {
+		t.Fatalf("second cell missing: %q", tt.Texts())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	tt.ClickAtWith(ui.Ctrl, second.X+2, second.Y+2)
+	tt.ClickAtWith(ui.Ctrl, second.X+2, second.Y+2)
+	tt.Frame()
+	tt.Frame()
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn || a.edit.InlineRow != 0 || a.edit.InlineCol != 2 {
+		t.Fatalf("edited (%d,%d), want (0,2): inline=%v", a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineOn)
+	}
+}

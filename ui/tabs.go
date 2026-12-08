@@ -848,7 +848,7 @@ type tabDrag struct{ id string }
 
 // attachTabDrag 只在按住 Ctrl 时把标签接成拖拽源，避免普通点击误拖（与侧栏树一致）。
 func attachTabDrag(btn ui.Element, id string) {
-	btn.Style(s.Cursor(s.CursorGrab)).Tooltip(locales.TabDragTooltip()).DragFrom(func() any {
+	btn.DragFrom(func() any {
 		if ui.Current().Modifiers()&ui.Ctrl == 0 {
 			return nil
 		}

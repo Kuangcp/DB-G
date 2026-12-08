@@ -27,8 +27,12 @@ func TestMonitorMenuOpensTab(t *testing.T) {
 		t.Fatalf("monitor not opened: %+v", a.tabs.TempOrder)
 	}
 	tt.Frame()
+	tt.Frame()
 	if !tt.HasText("监控") {
 		t.Fatalf("monitor tab missing: %q", tt.Texts())
+	}
+	if tt.HasText(locales.MonitorConnecting()) {
+		t.Fatalf("monitor stuck connecting: %q", tt.Texts())
 	}
 }
 

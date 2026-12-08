@@ -243,6 +243,7 @@ func (a *root) ensureMonitorSession(t *monitorTab) {
 			}
 			return
 		}
+		defer a.bumpTabs()
 		t.opening = false
 		t.openAt = time.Time{}
 		if err != nil {
@@ -316,6 +317,7 @@ func (a *root) refreshMonitor(t *monitorTab) {
 		if a.monitorByID(monitorTabID(t.connID)) != t || t.seq != seq {
 			return
 		}
+		defer a.bumpTabs()
 		t.loading = false
 		t.loadAt = time.Time{}
 		if err != nil {
@@ -437,17 +439,17 @@ func (a *root) monitorPane() {
 	}
 	if t.interval > 0 {
 		if d := time.Until(t.nextAt); d > 0 {
-			c.After(d, func() {})
+			c.After(d, func() { a.bumpTabs() })
 		}
 	}
 	if t.opening && !t.openAt.IsZero() {
 		if d := time.Until(t.openAt.Add(monitorOpenTimeout)); d > 0 {
-			c.After(d, func() {})
+			c.After(d, func() { a.bumpTabs() })
 		}
 	}
 	if t.loading && !t.loadAt.IsZero() {
 		if d := time.Until(t.loadAt.Add(monitorSnapshotTimeout)); d > 0 {
-			c.After(d, func() {})
+			c.After(d, func() { a.bumpTabs() })
 		}
 	}
 }

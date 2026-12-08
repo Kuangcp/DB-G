@@ -1798,18 +1798,6 @@ func (msgs Messages) TabMenuDelete() string {
 	return Catalog.Format(msgs.locale, "tabMenuDelete", nil)
 }
 
-// TabDragTooltip says "Hold Ctrl and drag to reorder consoles"
-// in the language the app shows.
-func TabDragTooltip() string {
-	return i18n.Say(func(l string) string { return In(l).TabDragTooltip() })
-}
-
-// TabDragTooltip says "Hold Ctrl and drag to reorder consoles"
-// in the language of msgs.
-func (msgs Messages) TabDragTooltip() string {
-	return Catalog.Format(msgs.locale, "tabDragTooltip", nil)
-}
-
 // TabExtUnresolved says "This file has unresolved external changes; handle them first"
 // in the language the app shows.
 func TabExtUnresolved() string {
@@ -11852,18 +11840,6 @@ func ConnInfoParams() string {
 // in the language of msgs.
 func (msgs Messages) ConnInfoParams() string {
 	return Catalog.Format(msgs.locale, "connInfoParams", nil)
-}
-
-// SidebarTreeDragTip says "Hold Ctrl and drag to reorder; drop between folders to move inside"
-// in the language the app shows.
-func SidebarTreeDragTip() string {
-	return i18n.Say(func(l string) string { return In(l).SidebarTreeDragTip() })
-}
-
-// SidebarTreeDragTip says "Hold Ctrl and drag to reorder; drop between folders to move inside"
-// in the language of msgs.
-func (msgs Messages) SidebarTreeDragTip() string {
-	return Catalog.Format(msgs.locale, "sidebarTreeDragTip", nil)
 }
 
 // KeymapSaveFailed says "Failed to save shortcuts: {err}"

@@ -725,7 +725,7 @@ type keyTabDrag struct {
 
 // attachKeyTabDrag 与控制台标签一致：按住 Ctrl 才开始拖，避免单击误拖。
 func attachKeyTabDrag(btn ui.Element, t *dbTab, key string) {
-	btn.Style(s.Cursor(s.CursorGrab)).Tooltip(locales.TabDragTooltip()).DragFrom(func() any {
+	btn.DragFrom(func() any {
 		if ui.Current().Modifiers()&ui.Ctrl == 0 {
 			return nil
 		}

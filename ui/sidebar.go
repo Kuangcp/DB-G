@@ -309,7 +309,7 @@ const (
 // attachTreeDrag 只在按住 Ctrl 时把行接成拖拽源，避免普通点击误拖。
 // 是否按着 Ctrl 在拖拽真正开始时判断（视图体只构建一次，不能用构建时的修饰键）。
 func attachTreeDrag(row ui.Element, v treeDrag) {
-	row.Style(s.Cursor(s.CursorGrab)).Tooltip(locales.SidebarTreeDragTip()).DragFrom(func() any {
+	row.DragFrom(func() any {
 		if ui.Current().Modifiers()&ui.Ctrl == 0 {
 			return nil
 		}

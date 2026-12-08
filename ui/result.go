@@ -974,34 +974,8 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 	tbl.CellsStyle(a.grid.state.CellsStyle).
 		SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout).
 		OnActivate(func(row gridRow) {
-			col := -1
-			if id := a.grid.cells.Peek().Cursor; id != "" && id != "#" {
-				for j, name := range r.Columns {
-					if name == id {
-						col = j
-						break
-					}
-				}
-			}
-			if col < 0 {
-				col = a.cursorDataCol(r)
-			}
-			if col < 0 || a.grid.plan == nil || col >= len(a.grid.plan.Editable) || !a.grid.plan.Editable[col] {
-				for j, ok := range a.grid.plan.Editable {
-					if ok {
-						col = j
-						break
-					}
-				}
-			}
-			if col < 0 {
-				col = 0
-			}
-			if a.mouseActionFor(a.resultClickMods) == mouseCellPreview {
-				a.openCellViewer(r, row.Pos, col)
-				return
-			}
-			a.beginEditAt(r, row.Pos, col)
+			pos, action := row.Pos, a.mouseActionFor(a.resultClickMods)
+			ui.Current().Post(func() { a.activateResultCell(r, pos, action) })
 		})
 	if a.grid.state.HeaderMenu != nil {
 		header := a.grid.state.HeaderMenu
@@ -1098,34 +1072,8 @@ func (a *root) buildResultTable() {
 	tbl.CellsStyle(a.grid.state.CellsStyle).
 		SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout).
 		OnActivate(func(row gridRow) {
-			col := -1
-			if id := a.grid.cells.Peek().Cursor; id != "" && id != "#" {
-				for j, name := range d.result.Columns {
-					if name == id {
-						col = j
-						break
-					}
-				}
-			}
-			if col < 0 {
-				col = a.cursorDataCol(d.result)
-			}
-			if col < 0 || a.grid.plan == nil || col >= len(a.grid.plan.Editable) || !a.grid.plan.Editable[col] {
-				for j, ok := range a.grid.plan.Editable {
-					if ok {
-						col = j
-						break
-					}
-				}
-			}
-			if col < 0 {
-				col = 0
-			}
-			if a.mouseActionFor(a.resultClickMods) == mouseCellPreview {
-				a.openCellViewer(d.result, row.Pos, col)
-				return
-			}
-			a.beginEditAt(d.result, row.Pos, col)
+			pos, action := row.Pos, a.mouseActionFor(a.resultClickMods)
+			ui.Current().Post(func() { a.activateResultCell(d.result, pos, action) })
 		})
 	tbl.HeaderMenu(func(m *ui.Menu, col int) {
 		if header := a.grid.state.HeaderMenu; header != nil {
@@ -1162,6 +1110,45 @@ func (a *root) pinButton() {
 	iconButtonPlain(iconPin, label, col).OnClick(func() {
 		a.togglePin()
 	})
+}
+
+// activateResultCell 在双击/Enter 激活后按当前单元格选择打开预览或编辑。
+// 表格的 CellSelect 在 OnActivate 之后才刷新，直接读会拿到上一个单元格；
+// 因此延后到本轮事件处理完再取列。
+func (a *root) activateResultCell(r *engine.QueryResult, pos int, action string) {
+	if r == nil || pos < 0 || pos >= len(r.Rows) {
+		return
+	}
+	col := -1
+	if id := a.grid.cells.Peek().Cursor; id != "" && id != "#" {
+		for j, name := range r.Columns {
+			if name == id {
+				col = j
+				break
+			}
+		}
+	}
+	if col < 0 {
+		col = a.cursorDataCol(r)
+	}
+	if col < 0 || a.grid.plan == nil || col >= len(a.grid.plan.Editable) || !a.grid.plan.Editable[col] {
+		if a.grid.plan != nil {
+			for j, ok := range a.grid.plan.Editable {
+				if ok {
+					col = j
+					break
+				}
+			}
+		}
+	}
+	if col < 0 {
+		col = 0
+	}
+	if action == mouseCellPreview {
+		a.openCellViewer(r, pos, col)
+		return
+	}
+	a.beginEditAt(r, pos, col)
 }
 
 func cellText(v any) string {
