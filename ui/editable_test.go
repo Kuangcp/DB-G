@@ -870,3 +870,37 @@ func TestCtrlDoubleClickUsesClickedCell(t *testing.T) {
 		t.Fatalf("edited (%d,%d), want (0,2): inline=%v", a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineOn)
 	}
 }
+
+// Ctrl+双击另一行另一列时，行和列都必须取被双击的单元格。
+func TestCtrlDoubleClickUsesClickedRowAndColumn(t *testing.T) {
+	a := openForSelection(t)
+	sess := a.testSession(t)
+	for _, q := range []string{
+		"CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b TEXT)",
+		"INSERT INTO t (id, a, b) VALUES (1, 'alpha', 'beta'), (2, 'gamma', 'delta')",
+	} {
+		if _, err := sess.RunStatement(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt := runEditQuery(t, a, "SELECT id, a, b FROM t")
+	first, ok := tt.Find("alpha")
+	if !ok {
+		t.Fatalf("first cell missing: %q", tt.Texts())
+	}
+	tt.ClickAt(first.X+2, first.Y+2)
+	tt.Frame()
+	second, ok := tt.Find("delta")
+	if !ok {
+		t.Fatalf("second cell missing: %q", tt.Texts())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	tt.ClickAtWith(ui.Ctrl, second.X+2, second.Y+2)
+	tt.ClickAtWith(ui.Ctrl, second.X+2, second.Y+2)
+	tt.Frame()
+	tt.Frame()
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn || a.edit.InlineRow != 1 || a.edit.InlineCol != 2 {
+		t.Fatalf("edited (%d,%d), want (1,2): inline=%v", a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineOn)
+	}
+}
