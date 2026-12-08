@@ -77,6 +77,7 @@ func windowButtons(win titleWindow) {
 			b.Children(func() {
 				// 圆点随悬停放大；只读悬停信号，1.0 的视图只构建一次也能跟随。
 				ui.Box().Style(
+					s.Justify(s.Center), s.Align(s.Center),
 					s.Width(func() float32 {
 						if hs.Get() {
 							return windowDotSize * (1 + windowHoverGrow)

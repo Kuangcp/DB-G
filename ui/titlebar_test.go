@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/png"
+	"math"
 	"testing"
 	"time"
 
@@ -104,6 +105,12 @@ func TestWindowButtonsTrafficLights(t *testing.T) {
 	if !rectHasColor(img, minimize, windowInkMinimize) {
 		t.Fatal("hovered dot should show its glyph")
 	}
+	// 图标必须落在圆点中央，不能缩在左上角。
+	if cx, cy, ok := inkCenter(img, minimize, windowInkMinimize); !ok {
+		t.Fatal("glyph pixels missing")
+	} else if math.Abs(float64(cx-(minimize.X+minimize.W/2))) > 1.5 || math.Abs(float64(cy-(minimize.Y+minimize.H/2))) > 1.5 {
+		t.Fatalf("glyph off center: at (%.1f,%.1f), box %v", cx, cy, minimize)
+	}
 	if w := colorWidth(img, minimize, windowDotMinimize); w <= idle {
 		t.Fatalf("hovered dot should grow: %d -> %d", idle, w)
 	}
@@ -116,6 +123,25 @@ func TestWindowButtonsTrafficLights(t *testing.T) {
 			t.Fatalf("%s should keep its glyph hidden", label)
 		}
 	}
+}
+
+// inkCenter 返回矩形里指定颜色像素的几何中心。
+func inkCenter(img *image.RGBA, r ui.Rect, want s.Color) (float32, float32, bool) {
+	minX, minY, maxX, maxY := 1<<30, 1<<30, -1, -1
+	for y := max(0, int(r.Y)); y < int(r.Y+r.H) && y < img.Bounds().Dy(); y++ {
+		for x := max(0, int(r.X)); x < int(r.X+r.W) && x < img.Bounds().Dx(); x++ {
+			c := img.RGBAAt(x, y)
+			if c.R != want.R || c.G != want.G || c.B != want.B {
+				continue
+			}
+			minX, minY = min(minX, x), min(minY, y)
+			maxX, maxY = max(maxX, x), max(maxY, y)
+		}
+	}
+	if maxX < 0 {
+		return 0, 0, false
+	}
+	return float32(minX+maxX) / 2, float32(minY+maxY) / 2, true
 }
 
 // colorWidth 返回矩形里指定颜色的横向跨度，用来量圆点直径。
