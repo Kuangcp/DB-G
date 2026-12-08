@@ -187,7 +187,6 @@ func (a *root) healthGroup() {
 		})
 	})
 	ui.Text(locales.SettingsHealthHint()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, it := range a.health.Report.Items {
 		color := s.Palette.Success
 		switch it.State {
@@ -208,16 +207,10 @@ func (a *root) healthGroup() {
 	ui.Divider()
 	ui.Text(locales.SettingsHealthProbeTitle()).Style(s.FontWeight(s.Bold))
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep a.health.Prefs.ProbeOnStartup in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		ui.Checkbox(ptrSignal(&a.health.Prefs.ProbeOnStartup), locales.SettingsHealthProbeOnStartup()).OnChange(func() {
 			a.saveHealthPrefs()
 		})
 		count := float64(a.health.Prefs.ProbeCount)
-		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep count in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		ui.NumberInput(ptrSignal(&count), app.MinHealthProbeCount, app.MaxHealthProbeCount, 1).
 			Label(locales.SettingsHealthProbeCount()).Style(s.Width(settingsNumberWidth), s.Radius(cr)).OnChange(func() {
 			a.health.Prefs.ProbeCount = int(count)
@@ -228,7 +221,6 @@ func (a *root) healthGroup() {
 			a.probeAllConnections()
 		})
 	})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.store != nil {
 		for _, p := range a.store.List() {
 			row := ui.Row().Style(s.Gap(8), s.Align(s.Center))
@@ -246,7 +238,6 @@ func (a *root) healthGroup() {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Text(locales.SettingsHealthRecentErrors()).Style(s.FontWeight(s.Bold))
 		ui.Spacer()
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(a.recentLogErrors(1)) > 0 {
 			ui.Button(locales.SettingsHealthCopyAll()).Style(s.Radius(cr)).OnClick(func() {
 				all := a.recentLogErrors(20)
@@ -260,11 +251,9 @@ func (a *root) healthGroup() {
 		}
 	})
 	entries := a.recentLogErrors(10)
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(entries) == 0 {
 		ui.Text(locales.SettingsHealthNoErrors()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	}
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, e := range entries {
 		label := e.Time.Format("15:04:05") + " [" + e.Tag + "] " + e.Message
 		row := ui.Button(label).Style(s.Radius(cr), s.FontSize(11), s.SingleLine(true)).Tooltip(e.Raw)

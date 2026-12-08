@@ -224,17 +224,12 @@ func (c *codeEditor) gutterDots() {
 	d := lh * 0.35
 	scroll := c.state.ScrollY()
 	vh := c.state.ViewportHeight()
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, m := range c.marks {
 		y := c.state.LineTop(m.Line) - scroll + (lh-d)/2
 		if y+d < 0 {
 			_ = vh
 			continue
 		}
-		// TODO(mygo 1.0): .Top(float32(y)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Top(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Size(float32(d)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Width(func() … {…}), style.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Radius(float32(d / 2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Background(m.Color) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(style.Position(style.Absolute), style.Left(0.5), style.Top(float32(y)), style.Width(float32(d)), style.Height(float32(d)), style.Radius(float32(d/2)), style.Background(m.Color)).IgnoreInput(true).AccessHidden(true)
 	}
 }

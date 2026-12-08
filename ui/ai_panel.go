@@ -88,7 +88,6 @@ func (a *root) aiPanel() {
 				ui.Text(st.err).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(st.err)
 			}
 		})
-		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.input in a *ui.Signal and pass it
 		ui.TextArea(ptrSignal(&st.input)).
 			Lines(1, 6).
 			Placeholder(locales.AiInputPlaceholder()).
@@ -137,11 +136,8 @@ func (a *root) aiPanel() {
 func (a *root) aiMessage(m *aiChatMessage) {
 	c := ui.Current()
 	t := c.Theme()
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if m.role == "user" {
 		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
-			// TODO(mygo 1.0): .Radius(t.Space(1.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Background(s.Palette.Accent.Alpha(0.14)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Column().Style(s.MaxWidth(s.Percent(82)), s.Padding(5, 10), s.Radius(t.Space(1.5)), s.Background(s.Palette.
 				Accent.Alpha(0.14))).Children(func() {
 				ui.Text(m.text).Style(s.FontSize(12.5), s.TextColor(s.Palette.Text)).Selectable()
@@ -158,11 +154,9 @@ func (a *root) aiMessage(m *aiChatMessage) {
 				markdown.Stream(m.text, true, &a.ai.Chat.md).Style(s.Width(s.Fill))
 			}
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if m.err != "" {
 			ui.Text(m.err).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(m.err)
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if m.done && m.text != "" {
 			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
 				iconButtonPlain(iconCopy, locales.AiCopy(), s.Palette.TextMuted).OnClick(func() {
@@ -239,17 +233,12 @@ func (a *root) aiHistoryList() {
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
 		ui.Text(locales.AiHistory()).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted))
-		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.historyQuery in a *ui.Signal and pass it
-		// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		ui.TextInput(ptrSignal(&st.historyQuery)).Placeholder(locales.AiSearchConversations()).Style(s.FontSize(11.5), s.Radius(t.Space(1))).OnChange(func() {
 			st.historyLimit = 20
 			st.historyScroll.ScrollTo(0, 0)
 		})
 		ui.ScrollView().TrackScroll(st.historyScroll).Style(s.Width(s.Fill), s.Height(180)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(1), s.Padding(0, 12, 0, 0)).Children(func() {
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(convs) == 0 {
 					ui.Text(locales.AiNoMatches()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					return
@@ -258,14 +247,10 @@ func (a *root) aiHistoryList() {
 				if limit > len(convs) {
 					limit = len(convs)
 				}
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, conv := range convs[:limit] {
 					label := titleOf(conv)
-					// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					btn := ui.ButtonBase().Label(label).Style(s.Justify(s.Start), s.Padding(3, 6), s.Radius(t.Space(1)))
-					// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 					if conv.ID == st.convID {
-						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 						btn.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
 					} else {
 						btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
@@ -273,19 +258,15 @@ func (a *root) aiHistoryList() {
 					btn.Children(func() {
 						txt := ui.Text(label).Style(s.FontSize(11.5), s.SingleLine(true))
 						if conv.ID == st.convID {
-							// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
-							// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 							txt.Style(s.FontWeight(s.Bold)).Style(s.TextColor(s.Palette.Accent))
 						}
 					})
-					// TODO(mygo 1.0): this handler changes st.showHistory, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					btn.OnClick(func() {
 						a.stopAI()
 						a.selectAIConversation(conv.ID, true)
 						st.showHistory = false
 					})
 				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if limit < len(convs) {
 					ui.Text(locales.AiLoadMoreHint()).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 				}

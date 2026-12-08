@@ -155,7 +155,6 @@ func (a *root) selectionToolbar() {
 	iconButtonPlain(iconCheck, locales.SidebarSelectAll(), s.Palette.Text).OnClick(func() {
 		a.selectAllVisible()
 	})
-	// TODO(mygo 1.0): this handler changes a.tree.SelectedConns, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	iconButtonPlain(iconMinus, locales.SidebarClearSelection(), s.Palette.Text).OnClick(func() {
 		a.tree.SelectedConns = map[string]bool{}
 	})
@@ -197,15 +196,12 @@ func (a *root) batchDeleteModal() {
 		ui.Text(locales.ConnBatchDeleteTitle(len(ids))).Style(s.FontWeight(s.Bold))
 		ui.Text(locales.ConnBatchDeleteHint()).Style(s.TextColor(s.Palette.TextMuted))
 		ui.ScrollView().Style(s.Height(batchDeleteListHeight)).Children(func() {
-			// TODO(mygo 1.0): .Gap(t.Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Column().Style(s.Gap(t.Space(0.5))).Children(func() {
-				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for _, id := range ids {
 					p, ok := a.store.Get(id)
 					if !ok {
 						continue
 					}
-					// TODO(mygo 1.0): .Gap(t.Space(2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(t.Space(2))).Children(func() {
 						ui.Text(p.Name).Style(s.SingleLine(true))
 						ui.Spacer()
@@ -218,7 +214,6 @@ func (a *root) batchDeleteModal() {
 			ui.Text(locales.ConnBatchDeleteConsoles(consoles)).Style(s.TextColor(s.Palette.Danger))
 		}
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.tree.BatchDeleteOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.tree.BatchDeleteOpen, false)
 				a.bumpTabs()

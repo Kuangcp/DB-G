@@ -258,7 +258,6 @@ func (a *root) aiRewriteModal() {
 			ui.Text(locales.AiRewriteHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
 		ui.Text(locales.AiRewriteSendHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.instruction in a *ui.Signal and pass it
 		ui.TextArea(ptrSignal(&st.instruction)).
 			Lines(2, 4).
 			Placeholder(locales.AiRewritePlaceholder()).
@@ -272,9 +271,7 @@ func (a *root) aiRewriteModal() {
 			AutoFocus()
 
 		ui.Text(locales.AiOriginal()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.target in a *ui.Signal and pass it
 		ui.TextArea(ptrSignal(&st.target)).Lines(4, 8).ReadOnly(true).Style(style.Width(style.Fill))
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case st.loading:
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -291,7 +288,6 @@ func (a *root) aiRewriteModal() {
 		if !st.lint.Empty() {
 			showAILintButton(a, st.lint)
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.diff != nil {
 			ui.Text(locales.AiDiff()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			myeditor.DiffView(st.diff).Style(style.Grow(1)).Style(style.Width(style.Fill))
@@ -301,7 +297,6 @@ func (a *root) aiRewriteModal() {
 				a.stopAIRewrite()
 				st.open.Set(false)
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.result != "" && !st.loading {
 				ui.Button(locales.AiAppendAfter()).OnClick(func() {
 					a.applyAIRewrite(true)

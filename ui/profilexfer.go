@@ -230,9 +230,7 @@ func (a *root) bundlePassModal() {
 		ui.Text(title).Style(s.FontWeight(s.Bold))
 		ui.Text(hint).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		// 标题与描述之后留白，再把口令框放回正常单行高度。
-		// TODO(mygo 1.0): .Height(t.Space(3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(s.Height(t.Space(3)))
-		// TODO(mygo 1.0): .Height(t.Space(8)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(s.Height(t.Space(8))).Children(func() {
 			pf := passwordField(&a.modal.BundlePass, &a.modal.BundleShow, controlRadius(), locales.BundlePassPlaceholder(), locales.BundlePassLabel(), nil)
 			pf.AutoFocus()
@@ -244,13 +242,11 @@ func (a *root) bundlePassModal() {
 				return false
 			})
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.modal.BundleErr != "" {
 			ui.Text(a.modal.BundleErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true))
 		}
 		ui.Spacer()
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.modal.BundleOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.modal.BundleOpen, false)
 				a.bumpSettings()

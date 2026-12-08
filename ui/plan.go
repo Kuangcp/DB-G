@@ -171,11 +171,9 @@ func (a *root) planPane() {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Text(locales.TopExecPlan()).Style(s.FontWeight(s.Bold))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if ps.kind != "" {
 				ui.Badge(ps.kind)
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if ps.analyze {
 				ui.Badge("ANALYZE")
 			}
@@ -186,7 +184,6 @@ func (a *root) planPane() {
 					a.toastInfo(locales.ViewerCopied())
 				})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !ps.loading && len(ps.nodes) > 0 {
 				ui.Button(locales.PlanAIDiagnose()).OnClick(func() {
 					a.diagnosePlan()
@@ -197,12 +194,10 @@ func (a *root) planPane() {
 					})
 				}
 			}
-			// TODO(mygo 1.0): this handler changes ps.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonClose()).OnClick(func() {
 				ps.open = false
 			})
 		})
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case ps.loading:
 			ui.Row().Style(s.Gap(8)).Children(func() {
@@ -213,7 +208,6 @@ func (a *root) planPane() {
 			ui.Text(locales.PlanParseFailed()).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
 			a.withResultFont(ui.Text(ps.err).Style(s.TextColor(s.Palette.Danger), s.Font("monospace")))
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(ps.nodes) > 0 {
 			maxCost := planMaxCost(ps.nodes)
 			ui.ScrollView().Style(s.Grow(1)).Children(func() {
@@ -275,7 +269,6 @@ func (a *root) planFont() (string, float32) {
 func planText(text, family string, size float32) ui.Element {
 	el := ui.Text(text).Style(s.FontSize(size))
 	if family != "" {
-		// TODO(mygo 1.0): .Font is an attribute now: put s.Font(…) in the element's Style, given a signal or a function of the state
 		el = el.Style(s.Font(family))
 	}
 	return el
@@ -350,7 +343,6 @@ func (a *root) planConfirmModal() {
 		ui.Text(a.ai.Plan.sql).Style(s.Font("monospace"), s.FontSize(11), s.SingleLine(true)).Tooltip(a.ai.Plan.sql)
 		ui.Spacer()
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.ai.Plan.confirm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.ai.Plan.confirm = false
 			})

@@ -9,8 +9,6 @@ import (
 
 func sideNavRow(label string, icon *ui.SVG, iconColor s.Color, selected bool) ui.Element {
 	row := ui.ButtonBase().Label(label).Style(s.Padding(10, 10), s.Gap(10), s.Justify(s.Start), s.Align(s.Center))
-	// TODO(mygo 1.0): .BorderColor is an attribute now: put s.BorderColor(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .BorderWidth is an attribute now: put s.BorderWidth(…) in the element's Style, given a signal or a function of the state
 	row.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(s.Palette.Border))
 	if selected {
 		row.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
@@ -18,20 +16,16 @@ func sideNavRow(label string, icon *ui.SVG, iconColor s.Color, selected bool) ui
 		row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	}
 	row.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if icon != nil {
 			ic := ui.Icon(icon).Style(s.FontSize(16))
 			if iconColor.A > 0 {
-				// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 				ic.Style(s.TextColor(iconColor))
 			}
 		}
 		txt := ui.Text(label).Style(s.SingleLine(true))
 		if selected {
-			// TODO(mygo 1.0): .Bold is an attribute now: put s.FontWeight(s.Bold) in the element's Style, given a signal or a function of the state
 			txt.Style(s.FontWeight(s.Bold))
 		} else {
-			// TODO(mygo 1.0): .TextColor is an attribute now: put s.TextColor(…) in the element's Style, given a signal or a function of the state
 			txt.Style(s.TextColor(s.Palette.TextMuted))
 		}
 	})

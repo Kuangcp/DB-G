@@ -141,7 +141,6 @@ func (a *root) keyspaceHeader(p app.ConnProfile, schema string, depth int) {
 	}
 
 	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.PaddingStart(float32(4+depth*folderIndent))).Children(func() {
-		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.match in a *ui.Signal and pass it
 		in := ui.TextInput(ptrSignal(&st.match))
 		in.Placeholder(locales.KeyspacePattern())
 		in.Style(style.Radius(controlRadius()), style.Width(style.Fill), style.Height(style.Fill))
@@ -157,7 +156,6 @@ func (a *root) keyspaceHeader(p app.ConnProfile, schema string, depth int) {
 	} else if st.countErr != "" {
 		treeInfoRow(st.countErr, depth, style.Palette.TextMuted)
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if st.loading {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center), style.PaddingStart(float32(4+depth*folderIndent))).Children(func() {
 			ui.Spinner()
@@ -181,7 +179,6 @@ func (a *root) keyspaceTree(p app.ConnProfile, schema string, depth int) {
 		treeInfoRow(locales.KeyspaceTooMany(), depth, style.Palette.Warning)
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if st.loaded && !st.done && !st.loading {
 		row := treeRowBase(locales.KeyspaceLoadMore()).Style(style.PaddingStart(float32(4 + depth*folderIndent)))
 		row.Children(func() {
@@ -201,7 +198,6 @@ func (a *root) keyNodeRows(p app.ConnProfile, schema string, n *keyNode, depth i
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, name := range names {
 		child := n.folders[name]
 		if a.searchFiltersObjects(p) && !a.keyNodeMatches(child) {
@@ -305,7 +301,6 @@ func (a *root) keyRow(p app.ConnProfile, schema string, k engine.KeyInfo, depth 
 		active = true
 	}
 	if active {
-		// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
 		row.Style(style.Background(style.Palette.Accent.Alpha(0.12)))
 	}
 	row.Children(func() {

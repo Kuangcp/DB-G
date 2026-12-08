@@ -28,7 +28,6 @@ func (a *root) exportConnForm() {
 // importConnForm 从剪贴板读取 db-g 连接配置并覆盖当前表单；失败不改动已填字段。
 func (a *root) importConnForm() {
 	c := ui.Current()
-	// TODO(mygo 1.0): c.ReadClipboard is gone: c.Clipboard().Text() (Data for other formats)
 	p, err := app.ParseConnProfileExport(c.Clipboard().Text())
 	if err == nil {
 		if _, ok := defaultKindMeta(p.Kind); !ok {

@@ -20,7 +20,6 @@ func (a *root) editorToolButtons(commands bool) {
 			if prefs.CmdHistoryOpen {
 				color = s.Palette.Accent
 			}
-			// TODO(mygo 1.0): this handler changes prefs.CmdHistoryOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			iconButtonPlain(iconHistory, locales.CmdHistoryOpen(), color).OnClick(func() {
 				prefs.CmdHistoryOpen = !prefs.CmdHistoryOpen
 				a.saveCommandHistoryPrefs()

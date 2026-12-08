@@ -187,7 +187,6 @@ func (a *root) topBar() {
 		Surface)).DragWindow()
 	bar.Children(func() {
 		if a.sidebarHidden {
-			// TODO(mygo 1.0): this handler changes a.sidebarHidden, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			iconButtonPlain(iconSidebar, locales.SidebarShow(), s.Palette.TextMuted).OnClick(func() {
 				a.sidebarHidden = false
 				a.bumpLayout()
@@ -227,14 +226,9 @@ func (a *root) topBar() {
 func (a *root) paletteEntry() {
 	c := ui.Current()
 	t := c.Theme()
-	// TODO(mygo 1.0): .Height(t.Space(8)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Width(t.Space(80)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Padding(t.Space(3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Radius(t.Space(2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	b := ui.ButtonBase().Label(locales.PaletteOpen()).Style(s.Height(t.Space(8)), s.Width(t.Space(80)), s.Padding(0, t.Space(3)), s.Radius(t.Space(2)), s.BorderWidth(1), s.BorderColor(s.Palette.
 		Border), s.Background(s.Palette.
 		Background))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	b.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	b.Children(func() {
 		ui.Icon(iconSearch).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
@@ -282,9 +276,7 @@ func (a *root) connBar() {
 			}
 			a.schemaPicker()
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !a.tempActive() && a.consoleErr != "" {
-			// TODO(mygo 1.0): this handler changes a.consoleErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(a.consoleErr).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true)).OnClick(func() {
 				a.consoleErr = ""
 			})
@@ -297,9 +289,7 @@ func (a *root) connBar() {
 				a.toastInfo(locales.HealthCopiedDiagnostic())
 			})
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !a.tempActive() && a.external.Msg != "" {
-			// TODO(mygo 1.0): this handler changes a.external.Msg, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(a.external.Msg).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).OnClick(func() {
 				a.external.Msg = ""
 			})
@@ -329,7 +319,6 @@ func (a *root) connBar() {
 			}
 		})
 		// 表视图/键查看器只读浏览，执行/计划/编辑工具不适用，整组隐藏。
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !a.tempActive() {
 			ui.Toolbar(func() {
 				iconButton(iconPlay, locales.TopExec(), s.Palette.Success).

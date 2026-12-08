@@ -47,19 +47,16 @@ func (a *root) commandHistoryPanelNow() {
 			ui.Text(locales.CmdHistoryTitle()).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 			ui.Textf("%d", len(shown)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			ui.Spacer()
-			// TODO(mygo 1.0): this handler changes a.settings.ConsolePrefs.CmdHistoryOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			iconButtonPlain(iconClose, locales.CommonClose(), s.Palette.TextMuted).OnClick(func() {
 				a.settings.ConsolePrefs.CmdHistoryOpen = false
 				a.saveCommandHistoryPrefs()
 			})
 		})
 		ui.TextInput(a.cmdHistoryFilterSig).Placeholder(locales.CmdHistoryFilter()).Style(s.Width(s.Fill))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if connID == "" {
 			ui.Text(locales.HistoryNoDatasource()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(shown) == 0 {
 			ui.Text(locales.CmdHistoryEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return
@@ -123,7 +120,6 @@ func (a *root) tickCmdHistoryWidthAt(c *ui.Context) {
 	}
 	now := c.Now()
 	if now.Before(a.cmdHistoryWidthSaveAt) {
-		// TODO(mygo 1.0): c.After(d, func(){}) asked for a frame later; c.After(d, fn, func(){}) runs fn then (returning a cancel func): change state in fn
 		c.After(a.cmdHistoryWidthSaveAt.Sub(now), func() { a.tickCmdHistoryWidthAt(c) })
 		return
 	}

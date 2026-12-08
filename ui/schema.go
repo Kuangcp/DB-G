@@ -182,7 +182,6 @@ func (a *root) schemaPicker() {
 		return
 	}
 	schemas := a.tree.Schemas[id]
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(schemas) == 0 {
 		a.ensureSchemas(p)
 		if a.tree.SchemaLoading[id] {
@@ -206,32 +205,19 @@ func (a *root) schemaPicker() {
 		a.setActiveSchema(p, v)
 		a.bumpSchema()
 	})
-	// TODO(mygo 1.0): .Border is an attribute now: put style.BorderWidth(…), style.BorderColor(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Radius is an attribute now: put style.Radius(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Padding is an attribute now: put style.Padding(…) in the element's Style, given a signal or a function of the state
-	// TODO(mygo 1.0): .Gap is an attribute now: put style.Gap(…) in the element's Style, given a signal or a function of the state
 	parts.Trigger.Style(style.Gap(4)).Style(style.Padding(4, 8)).Style(style.Radius(t.Space(1.5))).Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border)).
 		Tooltip(locales.SchemaSwitchTip()).Children(func() {
 		ui.Text(schemaLabel(p.Kind, p.Database, shown)).Style(style.FontSize(12), style.SingleLine(true))
 		ui.Icon(iconChevronDown).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 	})
 	parts.Popup(func(panel ui.Element) {
-		// TODO(mygo 1.0): .Width is an attribute now: put style.Width(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Border is an attribute now: put style.BorderWidth(…), style.BorderColor(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Radius is an attribute now: put style.Radius(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Padding is an attribute now: put style.Padding(…) in the element's Style, given a signal or a function of the state
 		panel.Style(style.Padding(4)).Style(style.Radius(t.Space(1))).Style(style.Background(style.Palette.Background)).Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Width(280))
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, s := range schemas {
-			// TODO(mygo 1.0): .Radius is an attribute now: put style.Radius(…) in the element's Style, given a signal or a function of the state
-			// TODO(mygo 1.0): .Padding is an attribute now: put style.Padding(…) in the element's Style, given a signal or a function of the state
 			it := parts.Item(s).Style(style.Padding(6, 10)).Style(style.Radius(t.Space(0.5)))
 			it.Style(style.Hover(style.Background(style.Palette.Accent.Alpha(0.12))))
 			it.Children(func() {
 				label := ui.Text(schemaLabel(p.Kind, p.Database, s)).Style(style.SingleLine(true))
 				if s == shown {
-					// TODO(mygo 1.0): .Bold is an attribute now: put style.FontWeight(style.Bold) in the element's Style, given a signal or a function of the state
 					label.Style(style.FontWeight(style.Bold))
 				}
 			})

@@ -449,8 +449,6 @@ func (a *root) refreshResult(onDone func()) {
 // editCellModal 渲染单元格编辑弹窗；尺寸与查看弹窗一致，长文本用多行编辑器。
 func (a *root) editCellModal() {
 	w, h := a.cellModalSize()
-	// TODO(mygo 1.0): .Width(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Dialog(a.dialogFlag(&a.edit.CellOpen), func(panel ui.Element) {
 		panel.Style(style.Width(w), style.Height(h))
 		pos := locales.EditRowPos(a.edit.CellRow + 1)
@@ -458,10 +456,8 @@ func (a *root) editCellModal() {
 			pos = locales.EditNewRowPos(-a.edit.CellRow)
 		}
 		ui.Text(locales.EditCellTitle(a.grid.plan.Columns[a.edit.CellCol], pos)).Style(style.FontWeight(style.Bold))
-		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep a.edit.CellText in a *ui.Signal and pass it
 		ui.TextArea(ptrSignal(&a.edit.CellText)).AutoFocus().Style(style.Grow(1))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.edit.CellOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.edit.CellOpen, false)
 			})
@@ -486,7 +482,6 @@ func (a *root) previewModal() {
 			ui.Text(strings.Join(a.edit.PreviewLines, "\n")).Style(style.Font("monospace"), style.FontSize(12))
 		})
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.edit.PreviewOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.edit.PreviewOpen, false)
 			})
@@ -568,7 +563,6 @@ func (a *root) editToolbar(r *engine.QueryResult) {
 	es := a.editSet()
 	n := es.Count()
 	editable := a.grid.plan != nil
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if editable {
 		iconButtonPlain(iconSquarePen, locales.EditCurrentCell(), style.Transparent).OnClick(func() {
 			a.beginEditCurrent(r)
@@ -582,7 +576,6 @@ func (a *root) editToolbar(r *engine.QueryResult) {
 		})
 		// 没有待提交改动时撤销/提交没有意义：只在真正改过数据后出现。
 		if n > 0 {
-			// TODO(mygo 1.0): this handler changes a.grid.editKey, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			iconButtonPlain(iconUndo, locales.EditUndoChanges(), style.Transparent).OnClick(func() {
 				a.editSet().Clear()
 				a.grid.editKey = ""
@@ -765,8 +758,6 @@ func (a *root) inlineCellEditor() {
 	if a.edit.PickShape != app.TimeShapeNone {
 		right = inlinePickButtonW
 	}
-	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.edit.InlineText in a *ui.Signal and pass it
-	// TODO(mygo 1.0): .Padding(padX) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	in := ui.TextInput(ptrSignal(&a.edit.InlineText))
 	in.Style(style.Position(style.Absolute), style.Left(0), style.Right(right), style.Top(0), style.Bottom(0), style.Radius(0), style.Padding(0, padX))
 	if !a.edit.InlineHadFocus {

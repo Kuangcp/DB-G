@@ -621,7 +621,6 @@ func (a *root) connDotColor(connID string, t *ui.Theme) s.Color {
 // connDot 画数据源状态点；建连中/失败时 Tooltip 给原因。
 func (a *root) connDot(connID string) {
 	c := ui.Current()
-	// TODO(mygo 1.0): .TextColor(a.connDotColor(connID, c.Theme())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	dot := ui.Text("●").Style(s.TextColor(a.connDotColor(connID, c.Theme())))
 	if a.connOpeningNow(connID) {
 		dot.Tooltip(locales.SessionConnecting())
@@ -647,8 +646,6 @@ func (a *root) topBarConn(p app.ConnProfile) {
 	case a.connected(p.ID):
 		icon, col = iconPlug, s.Palette.Success
 	}
-	// TODO(mygo 1.0): .Padding(t.Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	row := ui.ButtonBase().Label(locales.SessionDatasource(p.Name)).Style(s.Gap(4), s.Align(s.Center), s.Padding(t.Space(0.5), t.Space(0.75)), s.Radius(t.Space(1)))
 	switch {
 	case opening:
@@ -658,7 +655,6 @@ func (a *root) topBarConn(p app.ConnProfile) {
 	default:
 		row.Tooltip(locales.SessionConnectTip())
 	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	row.Children(func() {
 		iconChild(icon, col)

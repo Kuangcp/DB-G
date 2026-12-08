@@ -25,8 +25,6 @@ type aiChatMessage struct {
 	err  string
 }
 
-// TODO(mygo 1.0): a ui.ScrollState is made with ui.NewScrollState() and bound with .TrackScroll(state); read its X(), Y(), MaxX() and MaxY(), and scroll with state.ScrollTo(x, y) (math.MaxFloat32 is the end)
-// TODO(mygo 1.0): ui.Element is gone: an ui.Element lasts as long as the element; keep it with .Ref(&el)
 // aiChatState 是右侧 AI 面板的瞬态状态。
 type aiChatState struct {
 	open       bool

@@ -966,7 +966,6 @@ func (a *root) drawShell() {
 				a.mainPane()
 				return
 			}
-			// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep a.sidebarWidth in a *ui.Signal and pass it
 			ui.Split(ptrSignal(&a.sidebarWidth), func() {
 				ui.Dynamic(func() {
 					if a.connVersion != nil {
@@ -991,8 +990,6 @@ func (a *root) mainPane() {
 			if a.ai.Chat.split <= 0 || a.ai.Chat.split >= 100 {
 				a.ai.Chat.split = 68
 			}
-			// TODO(mygo 1.0): ui.SplitPercent takes a signal in 1.0, not a pointer: keep a.ai.Chat.split in a *ui.Signal and pass it
-			// TODO(mygo 1.0): SplitReset is a split's .Reset in 1.0, called before Style
 			ui.SplitPercent(ptrSignal(&a.ai.Chat.split), func() {
 				a.consoleShell()
 			}, func() {
@@ -1037,7 +1034,6 @@ func (a *root) tabPanelLayout() {
 		})
 	}
 	// 折叠时是固定宽度的图标条，不需要分隔线。
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.tabPanelCollapsed() {
 		ui.Row().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
 			if left {
@@ -1128,7 +1124,6 @@ func (a *root) editorResultsArea() {
 		a.externalBanner()
 		a.code.ViewWithDots()
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.resultsHidden {
 		ui.Column().Style(style.Grow(1)).Children(editor)
 		return
@@ -1138,8 +1133,6 @@ func (a *root) editorResultsArea() {
 		return
 	}
 	// 编辑器 / 结果 分屏：按窗口高度取比例。
-	// TODO(mygo 1.0): ui.SplitVerticalPercent takes a signal in 1.0, not a pointer: keep a.editorPercent in a *ui.Signal and pass it
-	// TODO(mygo 1.0): SplitReset is a split's .Reset in 1.0, called before Style
 	ui.SplitVerticalPercent(ptrSignal(&a.editorPercent), editor, func() {
 		a.resultPane()
 	}).Reset(65).Style(style.Grow(1))
@@ -1153,17 +1146,14 @@ func (a *root) commandHistorySplit(prefs *app.ConsolePrefs, work func()) {
 	// 落到右边，分隔线与拖动方向自然镜像。
 	box := ui.Column().Direction(ui.RightToLeft).Style(style.Grow(1), style.Width(style.Fill))
 	box.Children(func() {
-		// TODO(mygo 1.0): ui.Split takes a signal in 1.0, not a pointer: keep prefs.CmdHistoryWidth in a *ui.Signal and pass it
 		split := ui.Split(ptrSignal(&prefs.CmdHistoryWidth), func() {
 			a.commandHistoryPanel()
 		}, func() {
 			ui.Column().Direction(ui.LeftToRight).Style(style.Grow(1), style.Height(style.Fill)).Children(work)
 		})
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		split.OnChange(func() {
 			a.rememberCmdHistoryWidth(c.Now())
 		})
-		// TODO(mygo 1.0): .Fill is an attribute now: put style.Width(style.Fill), style.Height(style.Fill) in the element's Style, given a signal or a function of the state
 		split.Style(style.Width(style.Fill), style.Height(style.Fill))
 	})
 	a.tickCmdHistoryWidth()

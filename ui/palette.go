@@ -101,12 +101,9 @@ func (a *root) paletteSection(title string, items []paletteItem) {
 		return
 	}
 	t := c.Theme()
-	// TODO(mygo 1.0): .Padding(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Text(title).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Padding(t.Space(1), t.Space(2)))
 	for _, item := range items {
 		item := item
-		// TODO(mygo 1.0): .Padding(t.Space(1.25)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Padding(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Radius(t.Space(1)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		row := ui.ButtonBase().Label(item.label).Style(s.Justify(s.Start), s.Gap(8), s.Padding(t.Space(1.25), t.Space(2)), s.Radius(t.Space(1)),
 			s.Hover(s.Background(s.Palette.SurfaceHover)))
 		row.Children(func() {

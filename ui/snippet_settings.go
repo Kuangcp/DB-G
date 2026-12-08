@@ -35,21 +35,17 @@ func (a *root) snippetSection() {
 	ui.Text(locales.SnippetsHint()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	a.settingsNoticeLine("snippet")
 	items := a.settings.Snippets.Items
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(items) == 0 {
 		ui.Text(locales.SnippetsEmpty()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		return
 	}
 	keyWidth := snippetKeyWidth()
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for i := range items {
 		it := items[i]
 		row := ui.ButtonBase().Label(it.Key).Style(s.Padding(8, 6), s.Gap(10), s.Justify(s.Start), s.Align(s.Center), s.BorderColor(s.Palette.
 			Border), s.BorderWidth(0, 0, 1, 0))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 		row.Children(func() {
-			// TODO(mygo 1.0): .Width(keyWidth) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(it.Key).Style(s.Font("monospace"), s.FontSize(14), s.FontWeight(s.Bold), s.SingleLine(true), s.Width(keyWidth)).Tooltip(it.Key)
 			ui.Text(snippetPreview(it.Body)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1)).Tooltip(it.Body)
 		})
@@ -67,7 +63,6 @@ const snippetKeyColumns = 12
 func snippetKeyWidth() float32 {
 	c := ui.Current()
 	_ = c
-	// TODO(mygo 1.0-migration): measure with ui.ShapeText when the settings slice lands.
 	w := float32(snippetKeyColumns) * 8.4
 	return w
 }
@@ -86,9 +81,6 @@ func (a *root) snippetEditorModal() {
 		ui.Text(locales.SnippetsEditorHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
 		ui.Text(locales.SnippetsKeyLabel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.Key in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		ui.TextInput(ptrSignal(&st.Key)).
 			Placeholder(locales.SnippetsKeyPlaceholder()).
 			Label(locales.SnippetsKeyLabel()).
@@ -98,9 +90,6 @@ func (a *root) snippetEditorModal() {
 		})
 
 		ui.Text(locales.SnippetsValueLabel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.Body in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		ui.TextArea(ptrSignal(&st.Body)).
 			Lines(10, 18).
 			Placeholder(locales.SnippetsValuePlaceholder()).Style(s.Grow(1), s.Width(s.Fill)).
@@ -109,18 +98,15 @@ func (a *root) snippetEditorModal() {
 			st.Err = ""
 		})
 
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.Err != "" {
 			ui.Text(st.Err).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(st.Err)
 		}
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.Index >= 0 {
 				label := locales.SnippetsDelete()
 				if st.ConfirmDelete {
 					label = locales.SnippetsDeleteConfirm()
 				}
-				// TODO(mygo 1.0): this handler changes st.ConfirmDelete, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(label).Style(s.TextColor(s.Palette.Danger)).OnClick(func() {
 					if st.ConfirmDelete {
 						a.deleteSnippetEdit()
@@ -131,7 +117,6 @@ func (a *root) snippetEditorModal() {
 				})
 			}
 			ui.Spacer()
-			// TODO(mygo 1.0): this handler changes st.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&st.Open, false)
 				a.bumpSettings()

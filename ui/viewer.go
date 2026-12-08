@@ -519,7 +519,6 @@ func (a *root) viewerPane() {
 					a.ensureViewerPage(t)
 				})
 			ui.Spacer()
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if icon := objectKindIcon(t.obj.Kind); icon != nil {
 				ui.Icon(icon).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
 			}
@@ -558,14 +557,12 @@ func (a *root) connName(connID string) string {
 
 // viewerDataPage 渲染数据页。
 func (a *root) viewerDataPage(t *viewerTab) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if t.query.loading && (t.rt == nil || !t.rt.Running()) {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Spinner()
 			ui.Text(locales.ViewerLoading()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		})
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if t.rt != nil && t.rt.Running() {
 		rows, bytes := t.rt.Progress()
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -583,7 +580,6 @@ func (a *root) viewerDataPage(t *viewerTab) {
 			})
 		})
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if t.query.err != "" {
 		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 			ui.Text(t.query.err).Style(style.TextColor(style.Palette.Danger), style.SingleLine(true)).Tooltip(t.query.err)
@@ -593,7 +589,6 @@ func (a *root) viewerDataPage(t *viewerTab) {
 		})
 	}
 	r := a.gridRuntimeResult(t)
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if r == nil {
 		if !t.query.loading && t.query.err == "" {
 			ui.Text(locales.ResultRunHint()).Style(style.TextColor(style.Palette.TextMuted))
@@ -604,11 +599,9 @@ func (a *root) viewerDataPage(t *viewerTab) {
 	a.viewerDataToolbar(t, r)
 	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 		a.resultActions(func() { a.editToolbar(r) })
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.edit.Status != "" {
 			ui.Text(a.edit.Status).Style(style.FontSize(12), style.TextColor(style.Palette.Success), style.SingleLine(true))
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if r.Truncated {
 			ui.Badge(locales.ResultTruncated(a.settings.ResultPrefs.BudgetMB))
 		}
@@ -643,7 +636,6 @@ func (a *root) viewerDataToolbar(t *viewerTab, r *engine.QueryResult) {
 			ui.Text("WHERE").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
 			a.viewerWhereField(t, r)
 			if t.query.where != "" {
-				// TODO(mygo 1.0): this handler changes t.query.where, t.query.whereIn, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				iconButtonPlain(iconClose, locales.ViewerClearWhere(), style.Transparent).OnClick(func() {
 					t.query.where, t.query.whereIn = "", ""
 					t.query.offset = 0
@@ -716,7 +708,6 @@ func (a *root) viewerDataToolbar(t *viewerTab, r *engine.QueryResult) {
 			}
 		})
 		ui.Divider()
-		// TODO(mygo 1.0): this handler changes t.query.offset, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		iconButtonFlat(iconChevronLeft, locales.PagingPrev(), style.Transparent).
 			Disabled(t.query.loading || t.query.offset <= 0).OnClick(func() {
 			t.query.offset = max(t.query.offset-a.settings.ResultPrefs.PageSize, 0)
@@ -892,7 +883,6 @@ func (a *root) viewerStructurePage(t *viewerTab) {
 
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6)).Children(func() {
 		ui.Text(locales.ViewerFieldsTitle()).Style(style.FontSize(12), style.FontWeight(style.Bold))
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case t.colsErr != "":
 			ui.Text(t.colsErr).Style(style.TextColor(style.Palette.TextMuted), style.Padding(4))
@@ -941,7 +931,6 @@ func (a *root) viewerStructurePage(t *viewerTab) {
 		}
 
 		ui.Text(locales.ViewerIndexesTitle()).Style(style.FontSize(12), style.FontWeight(style.Bold))
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case t.idxErr != "":
 			ui.Text(t.idxErr).Style(style.TextColor(style.Palette.TextMuted), style.Padding(4))
@@ -1012,7 +1001,6 @@ func (a *root) viewerDDLPage(t *viewerTab) {
 		})
 		ui.Spacer()
 	})
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case t.ddlErr != "":
 		ui.Text(t.ddlErr).Style(style.TextColor(style.Palette.TextMuted), style.Padding(4))

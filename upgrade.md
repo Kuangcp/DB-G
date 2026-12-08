@@ -109,8 +109,7 @@ AI 面板改为信号驱动：`aiLayoutVersion` 驱动主区分屏重建，`aiCh
   控件用信号绑定；弹窗的 bool 开关经 `ui/dialogflags.go` 的 `dialogFlag` 绑定持久打开信号，
   用户 Esc/点背景关闭会回写 bool 并跑关闭回调。
 - 结果网格的原生 `ui.Set` 选择已替代旧 selection；监控/键编辑的 `legacyTable` 已换成 `ui.Table`。
-- 仍有约 **780 处** `TODO(mygo 1.0…)` 逐字段迁移提示（多为 `ptrSignal` 可后续换成字段级信号），
-  属于可选重构，不影响行为与测试。
+- 迁移期 `TODO(mygo 1.0…)` 注释已清零（56 个文件、784 行，纯注释删除，行为不变）。
 
 ## 建议顺序
 

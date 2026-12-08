@@ -199,7 +199,6 @@ func (a *root) aiFixModal() {
 	ui.Dialog(open, func(panel ui.Element) {
 		panel.Style(style.Width(920), style.Height(620))
 		ui.Text(locales.AiFixTitle()).Style(style.FontWeight(style.Bold))
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case a.ai.Fix.loading:
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -220,12 +219,10 @@ func (a *root) aiFixModal() {
 			myeditor.DiffView(a.ai.Fix.diff).Style(style.Grow(1)).Style(style.Width(style.Fill))
 		}
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.ai.Fix.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.stopAIFix()
 				a.setDialogFlag(&a.ai.Fix.open, false)
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.ai.Fix.fixed != "" {
 				ui.Button(locales.AiApplyFix()).OnClick(func() {
 					a.applyAIFix(false)

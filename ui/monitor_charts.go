@@ -108,7 +108,6 @@ func (a *root) monitorCharts(t *monitorTab) {
 	}
 
 	ui.Row().Style(style.Gap(12), style.Width(style.Fill), style.Padding(0, 14, 0, 14)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, spec := range specs {
 			i, spec := i, spec
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(func() {
@@ -136,7 +135,6 @@ func (a *root) monitorPlaceholderCharts(t *monitorTab) {
 		}
 	}
 	ui.Row().Style(style.Gap(12), style.Width(style.Fill), style.Padding(0, 14, 0, 14)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, title := range titles {
 			title := title
 			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(func() {
@@ -192,7 +190,6 @@ func (a *root) monitorChartLegend(spec monitorChartSpec) {
 	th := c.Theme()
 	ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 		for i, series := range spec.Series {
-			// TODO(mygo 1.0): .Background(monitorSeriesColor(i, th)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(monitorSeriesColor(i, th)))
 			ui.Text(series.Name+" "+monitorSeriesLast(series, spec.Format)).Style(style.FontSize(10), style.TextColor(style.Palette.
 				TextMuted), style.SingleLine(true))

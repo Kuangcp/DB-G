@@ -84,9 +84,6 @@ func (a *root) exportModal() {
 					labels[i] = label()
 				}
 				selected := labels[exportFormatIndex(st.Format)]
-				// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep selected in a *ui.Signal and pass it
-				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				ui.Select(ptrSignal(&selected), labels).Label(locales.ExportFormat()).Style(s.Grow(1)).OnChange(func() {
 					for i, label := range labels {
 						if label == selected {
@@ -97,16 +94,13 @@ func (a *root) exportModal() {
 				})
 			})
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.Selection {
 				ui.Text(locales.ExportSelectionSummary(len(st.SelRows), len(st.SelCols))).
 					Style(s.TextColor(s.Palette.TextMuted))
 			} else {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(locales.ExportRows()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
-					// TODO(mygo 1.0): ui.Radio takes a signal in 1.0, not a pointer: keep st.Full in a *ui.Signal and pass it
 					ui.Radio(ptrSignal(&st.Full), false, locales.ExportRowsCurrent())
-					// TODO(mygo 1.0): ui.Radio takes a signal in 1.0, not a pointer: keep st.Full in a *ui.Signal and pass it
 					all := ui.Radio(ptrSignal(&st.Full), true, locales.ExportRowsAll())
 					if !fullAvail {
 						all.Disabled(true).Tooltip(locales.ExportNoStream())
@@ -117,7 +111,6 @@ func (a *root) exportModal() {
 				}
 			}
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.Format == app.ExportFormatCSV {
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 					ui.Text(locales.ExportDelimiter()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
@@ -126,8 +119,6 @@ func (a *root) exportModal() {
 					for i, label := range exportDelimiterLabels {
 						labels[i] = label()
 					}
-					// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep idx in a *ui.Signal and pass it
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					ui.Segmented(ptrSignal(&idx), labels...).Label(locales.ExportDelimiter()).OnChange(func() {
 						st.Delimiter = exportDelimiters[idx]
 					})
@@ -138,8 +129,6 @@ func (a *root) exportModal() {
 					if st.Quote == "'" {
 						idx = 1
 					}
-					// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep idx in a *ui.Signal and pass it
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					ui.Segmented(ptrSignal(&idx), `"`, `'`).Label(locales.ExportQuote()).OnChange(func() {
 						if idx == 1 {
 							st.Quote = "'"
@@ -148,17 +137,12 @@ func (a *root) exportModal() {
 						}
 					})
 				})
-				// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep st.Header in a *ui.Signal and pass it
-				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 				ui.Checkbox(ptrSignal(&st.Header), locales.ExportHeader())
 			}
 
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.ExportRowLimit()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
 				limit := float64(st.RowLimit)
-				// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep limit in a *ui.Signal and pass it
-				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				ui.NumberInput(ptrSignal(&limit), 0, float64(app.MaxExportRowLimit), 100).
 					Label(locales.ExportRowLimit()).Style(s.Width(160)).OnChange(func() {
 					st.RowLimit = int(limit)
@@ -168,7 +152,6 @@ func (a *root) exportModal() {
 
 			ui.Spacer()
 			ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-				// TODO(mygo 1.0): this handler changes st.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(locales.CommonCancel()).OnClick(func() {
 					a.setDialogFlag(&st.Open, false)
 				})

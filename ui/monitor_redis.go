@@ -83,14 +83,12 @@ const redisTableRightGap float32 = 12
 
 // monitorRedisPanels 渲染 ARDM 风格的 Redis 服务信息、键空间与 INFO 表。
 func (a *root) monitorRedisPanels(t *monitorTab) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if t.detailErr != "" {
 		ui.Text(t.detailErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(t.detailErr)
 	}
 	if t.detail == nil {
 		return
 	}
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, warn := range t.detail.Warnings {
 		ui.Text(warn).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(warn)
 	}
@@ -99,7 +97,6 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 	ui.Column().Style(s.Gap(4), s.Margin(6, 0, 0, 0)).Children(func() {
 		ui.Text(locales.MonitorRedisServer()).Style(s.FontSize(12), s.FontWeight(s.Bold))
 		server := redisServerRows(t.detail)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(server) == 0 {
 			ui.Text(locales.MonitorRedisEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return
@@ -129,7 +126,6 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 	ui.Column().Style(s.Gap(4)).Children(func() {
 		ui.Text(locales.MonitorRedisKeyspace()).Style(s.FontSize(12), s.FontWeight(s.Bold))
 		ks := t.detail.Keyspaces
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(ks) == 0 {
 			ui.Text(locales.MonitorRedisEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return
@@ -178,7 +174,6 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 	ui.Column().Style(s.Gap(4)).Children(func() {
 		ui.Text(locales.MonitorRedisSlowlog()).Style(s.FontSize(12), s.FontWeight(s.Bold))
 		slow := t.detail.Slowlog
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(slow) == 0 {
 			ui.Text(locales.MonitorRedisEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return
@@ -219,11 +214,9 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 	// 完整 INFO：过滤框保持单行高度，表格给足空间并在内部滚动。
 	ui.Column().Style(s.Gap(4)).Children(func() {
 		ui.Text(locales.MonitorRedisInfo()).Style(s.FontSize(12), s.FontWeight(s.Bold))
-		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep t.infoFilter in a *ui.Signal and pass it
 		ui.TextInput(ptrSignal(&t.infoFilter)).Placeholder(locales.MonitorRedisFilter()).
 			Style(s.Padding(3, 6), s.Radius(4), s.Width(s.Fill))
 		info := redisInfoRows(t.detail, t.infoFilter)
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(info) == 0 {
 			ui.Text(locales.MonitorRedisEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return

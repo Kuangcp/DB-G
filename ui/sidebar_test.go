@@ -936,7 +936,6 @@ func TestAliasKindIconsPaint(t *testing.T) {
 		icon := connKindIcon(kind)
 		tt := newTester(func() {
 			ui.Column().Style(style.Width(96), style.Height(96), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
-				// TODO(mygo 1.0): .TextColor(col) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(icon).Style(style.FontSize(64), style.TextColor(col))
 			})
 		}, 96, 96)

@@ -167,7 +167,6 @@ func (a *root) cellViewFindBar() {
 	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Padding(4, 8), style.BorderColor(style.Palette.
 		Border), style.BorderWidth(0, 0, 1, 0)).Children(func() {
 		ui.Icon(iconSearch).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
-		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.cellView.FindQuery in a *ui.Signal and pass it
 		q := ptrSignal(&a.cellView.FindQuery)
 		ui.Watch(func() string { return q.Get() }, func(_, _ string) {
 			a.refreshCellFind()
@@ -190,11 +189,9 @@ func (a *root) cellViewFindBar() {
 			}).Label(locales.CellViewerFind()).
 			Style(style.FontSize(12), style.Grow(1)).AutoFocus()
 
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 		input.OnChange(func() {
 			a.refreshCellFind()
 		})
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case strings.TrimSpace(a.cellView.FindQuery) == "":
 			ui.Text(locales.CellViewerFindHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
@@ -210,7 +207,6 @@ func (a *root) cellViewFindBar() {
 		iconButtonPlain(iconChevronRight, locales.CellViewerFindNext(), style.Transparent).OnClick(func() {
 			a.cellViewFindStep(1)
 		})
-		// TODO(mygo 1.0): this handler changes a.cellView.FindOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		iconButtonPlain(iconClose, locales.CommonClose(), style.Transparent).OnClick(func() {
 			a.cellView.FindOpen = false
 		})
@@ -293,18 +289,14 @@ func (a *root) jsonRowsView() {
 				}
 			}
 			btn := ui.ButtonBase().Label(label).Style(style.Justify(style.Start), style.Padding(1, 4), style.Radius(3))
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if a.cellView.FindOpen && a.cellView.FindCur < len(a.cellView.FindHits) &&
 				a.cellView.FindHits[a.cellView.FindCur] == node {
-				// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
 				btn.Style(style.Background(style.Palette.Accent.Alpha(0.16)))
 			} else {
 				btn.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 			}
 			btn.Children(func() {
-				// TODO(mygo 1.0): .Width(float32(node.depth) * 14) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Box().Style(style.Width(float32(node.depth) * 14))
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(node.children) > 0 {
 					icon := iconChevronRight
 					if row.open {
@@ -314,7 +306,6 @@ func (a *root) jsonRowsView() {
 				} else {
 					ui.Box().Style(style.Width(14))
 				}
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if root {
 					a.withResultFont(ui.Text("root").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
 						TextMuted), style.NoShrink(true)))
@@ -325,7 +316,6 @@ func (a *root) jsonRowsView() {
 					a.withResultFont(ui.Text(": ").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
 						TextMuted), style.NoShrink(true)))
 				}
-				// TODO(mygo 1.0): .TextColor(jsonTreeValueColor(t, node.kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				a.withResultFont(ui.Text(cutRunes(node.summary, 600)).Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(jsonTreeValueColor(t, node.kind)), style.SingleLine(true), style.Grow(1)))
 			})
 			btn.OnClick(func() {

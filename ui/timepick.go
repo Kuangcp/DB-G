@@ -47,7 +47,6 @@ func (a *root) inlinePickButton() {
 	} else {
 		b.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
 	}
-	// TODO(mygo 1.0): this handler changes a.edit.PickOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	b.OnClick(func() {
 		if a.edit.PickOpen {
 			a.edit.PickOpen = false
@@ -70,7 +69,6 @@ func (a *root) inlinePickButton() {
 func (a *root) timePickerPopover(anchor ui.Element) {
 	c := ui.Current()
 	t := c.Theme()
-	// TODO(mygo 1.0): ui.Popover takes a signal in 1.0, not a pointer: keep a.edit.PickOpen in a *ui.Signal and pass it
 	ui.Popover(anchor, ptrSignal(&a.edit.PickOpen), func(panel ui.Element) {
 		pick := ptrSignal(&a.edit.PickTime)
 		ui.Watch(func() time.Time { return pick.Get() }, func(t time.Time, _ time.Time) {
@@ -82,11 +80,8 @@ func (a *root) timePickerPopover(anchor ui.Element) {
 		if a.edit.PickShape != app.TimeShapeTime {
 			ui.Calendar(pick)
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.edit.PickShape != app.TimeShapeDate {
-			// TODO(mygo 1.0): .Gap(t.Space(2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Row().Style(style.Gap(t.Space(2)), style.Align(style.Center)).Children(func() {
-				// TODO(mygo 1.0): ui.TimeInput takes a signal in 1.0, not a pointer: keep a.edit.PickTime in a *ui.Signal and pass it
 				ui.TimeInput(pick).Label(locales.EditTimeOfDay())
 				secs := float64(a.edit.PickTime.Second())
 				secsSig := ptrSignal(&secs)

@@ -1,6 +1,5 @@
 package ui
 
-// TODO(mygo 1.0-migration): old Tester call shapes used by the test suite,
 // kept compiling until each slice restores its tests against the new API.
 
 import (

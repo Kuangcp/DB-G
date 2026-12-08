@@ -62,7 +62,6 @@ func (a *root) resultFooterNow() {
 	ui.Box().Style(s.Height(1), s.Width(s.Fill), s.Background(s.Palette.Border))
 	ui.Row().Style(s.Width(s.Fill), s.Height(resultFooterHeight-1), s.Align(s.Center), s.Gap(10), s.Padding(2, 0)).Children(func() {
 		connID := a.activeConnID()
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if connID == "" {
 			ui.Text(locales.FooterNoDatasource()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return
@@ -79,12 +78,10 @@ func (a *root) resultFooterNow() {
 				database = filepath.Base(p.Path)
 			}
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if database != "" {
 			ui.Text(locales.FooterDatabase()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			ui.Text(database).Style(s.FontSize(11.5), s.SingleLine(true))
 		}
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case info.Version != "":
 			ui.Text(locales.FooterVersion()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
@@ -99,11 +96,9 @@ func (a *root) resultFooterNow() {
 			tagChip(tag)
 		}
 		ui.Spacer()
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if timing := a.runtimeTiming(); timing != "" {
 			ui.Text(timing).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !a.connected(connID) {
 			ui.Text(locales.FooterNotConnected()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}

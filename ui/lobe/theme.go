@@ -21,7 +21,6 @@ func Mix(c, o s.Color, t float32) s.Color {
 		v := (float64(x)*ca*(1-float64(t)) + float64(y)*oa*float64(t)) / a
 		return uint8(math.Round(v))
 	}
-	// TODO(mygo 1.0): style.Color{…} literals are ignored by style attributes in 1.0 (unexported set flag): use s.RGB, s.RGBA or s.Hex
 	return s.Color{R: ch(c.R, o.R), G: ch(c.G, o.G), B: ch(c.B, o.B), A: uint8(math.Round(a * 255))}
 }
 

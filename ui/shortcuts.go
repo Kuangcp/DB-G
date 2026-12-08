@@ -31,7 +31,6 @@ func (a *root) dispatchKeys() {
 		for _, ch := range a.settings.Chords[act.ID] {
 			ch := ch
 			id := act.ID
-			// TODO(mygo 1.0): the per-frame poll is a registration now; verify
 			// scope and dialog precedence when the shortcut slice lands.
 			ui.Shortcut(ch.Mods, ch.Key, func() {
 				if act := actionByIDOrNil(id); act != nil && act.Active != nil && !act.Active(a) {

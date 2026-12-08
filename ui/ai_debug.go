@@ -227,16 +227,13 @@ func (a *root) aiDebugModal() {
 			ui.Text(title).Style(s.FontWeight(s.Bold))
 			ui.Text(locales.AiDebugHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if len(st.entries) == 0 && st.draft == nil {
 			ui.Spacer()
 			return
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.sel == -1 {
 			ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
 				check := func(label, tip string, value *bool, allowed bool) {
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					ui.Checkbox(ptrSignal(value), label).Style(s.FontSize(11)).Disabled(!allowed).Tooltip(tip).OnChange(func() {
 						a.refreshAIPreview()
 					})
@@ -269,13 +266,11 @@ func (a *root) aiDebugModal() {
 			})
 			ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
 			ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Gap(6)).Children(func() {
-				// TODO(mygo 1.0): ui.TextArea takes a signal in 1.0, not a pointer: keep st.body in a *ui.Signal and pass it
 				ui.TextArea(ptrSignal(&st.body)).Lines(20, 30).ReadOnly(true).Style(s.Grow(1), s.Width(s.Fill))
 				ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 					ui.Button(locales.AiDebugCopyAll()).OnClick(func() {
 						c.WriteClipboard(st.body)
 					})
-					// TODO(mygo 1.0): this handler changes st.open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					ui.Button(locales.CommonClose()).OnClick(func() {
 						a.setDialogFlag(&st.open, false)
 					})

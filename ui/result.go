@@ -242,7 +242,6 @@ const (
 // 「隐藏结果区」一致，点击把结果区恢复为普通分屏。
 func (a *root) resultRestoreButton() {
 	ui.Row().Style(style.Position(style.Absolute), style.Right(resultRestoreRight), style.Bottom(resultFooterHeight+resultRestoreBottom)).Children(func() {
-		// TODO(mygo 1.0): this handler changes a.resultsHidden, a.resultsMaximized, a.resultsIntroHidden, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		iconButtonPlain(iconPanelClose, locales.ResultShow(), style.Transparent).OnClick(func() {
 			a.resultsHidden = false
 			a.resultsMaximized = false
@@ -260,13 +259,11 @@ func (a *root) resultDockButtons() {
 	if a.resultsMaximized {
 		icon, label = iconMinimize, locales.ResultRestore()
 	}
-	// TODO(mygo 1.0): this handler changes a.resultsMaximized, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	iconButtonPlain(icon, label, style.Transparent).OnClick(func() {
 		a.resultsMaximized = !a.resultsMaximized
 		a.bumpLayout()
 		a.bumpResult()
 	})
-	// TODO(mygo 1.0): this handler changes a.resultsHidden, a.resultsIntroHidden, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	iconButtonPlain(iconPanelClose, locales.ResultHide(), style.Transparent).OnClick(func() {
 		a.resultsHidden = true
 		a.resultsMaximized = false
@@ -292,7 +289,6 @@ func (a *root) stmtTabs() {
 	t := c.Theme()
 	ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX)).Children(func() {
 		ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
-			// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			for i := range a.tabs.StmtRuns {
 				run := a.tabs.StmtRuns[i]
 				rt := a.runtimeFor(run.runtimeID)
@@ -307,11 +303,8 @@ func (a *root) stmtTabs() {
 				case rt.Err() != "":
 					state = locales.ResultStateFailed()
 				}
-				// TODO(mygo 1.0): .Radius(t.Space(1.25)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				btn := ui.ButtonBase().Label(label+" · "+state).Style(style.Gap(4), style.Padding(2, 7), style.Radius(t.Space(1.25)))
-				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 				if active {
-					// TODO(mygo 1.0): .Background is an attribute now: put style.Background(…) in the element's Style, given a signal or a function of the state
 					btn.Style(style.Background(style.Palette.Accent.Alpha(0.14)))
 				} else {
 					btn.Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
@@ -327,14 +320,10 @@ func (a *root) stmtTabs() {
 					txt := ui.Text(label).Style(style.FontSize(12))
 					switch {
 					case active:
-						// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
-						// TODO(mygo 1.0): .Bold is an attribute now: put style.FontWeight(style.Bold) in the element's Style, given a signal or a function of the state
 						txt.Style(style.FontWeight(style.Bold)).Style(style.TextColor(style.Palette.Accent))
 					case rt.Err() != "":
-						// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
 						txt.Style(style.TextColor(style.Palette.Danger))
 					default:
-						// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
 						txt.Style(style.TextColor(style.Palette.TextMuted))
 					}
 					// 结束时用状态点代替文案：绿=成功，红=失败。
@@ -348,7 +337,6 @@ func (a *root) stmtTabs() {
 						ui.Text("●").Style(style.FontSize(10), style.TextColor(style.Palette.Success))
 					}
 				})
-				// TODO(mygo 1.0): this handler changes a.tabs.ActiveStmt, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				btn.OnClick(func() {
 					a.tabs.ActiveStmt = i
 					a.refreshStmtMarks()
@@ -570,18 +558,15 @@ func (a *root) viewerToolbar() {
 	c := ui.Current()
 	ui.Row().Style(style.Align(style.Center), style.Gap(4)).Children(func() {
 		ui.Text(a.cellView.Title).Style(style.FontWeight(style.Bold), style.SingleLine(true))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.cellView.TimeZone != "" {
 			ui.Text(a.cellView.TimeZone).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.cellView.JSONOK && a.cellView.JSONTruncated {
 			ui.Text(locales.JsonTooManyNodes(maxJSONTreeRows)).
 				Style(style.FontSize(11), style.TextColor(style.Palette.Warning), style.SingleLine(true))
 		}
 		ui.Spacer()
 		if a.cellView.JSONOK {
-			// TODO(mygo 1.0): this handler changes a.cellView.FindOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			iconButtonPlain(iconSearch, locales.CellViewerFind(), style.Transparent).OnClick(func() {
 				a.cellView.FindOpen = !a.cellView.FindOpen
 				if a.cellView.FindOpen {
@@ -600,7 +585,6 @@ func (a *root) viewerToolbar() {
 			if !a.cellView.Wrap {
 				label, col = locales.JsonWrapOff(), style.Transparent
 			}
-			// TODO(mygo 1.0): this handler changes a.cellView.Wrap, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			iconButtonPlain(iconWrapText, label, col).OnClick(func() {
 				a.cellView.Wrap = !a.cellView.Wrap
 			})
@@ -608,7 +592,6 @@ func (a *root) viewerToolbar() {
 		iconButtonPlain(iconCopy, locales.JsonCopyRaw(), style.Transparent).Tooltip(locales.JsonCopyRawTip()).OnClick(func() {
 			c.WriteClipboard(a.cellView.Text)
 		})
-		// TODO(mygo 1.0): this handler changes a.cellView.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		iconButtonPlain(iconClose, locales.CommonClose(), style.Transparent).OnClick(func() {
 			a.setDialogFlag(&a.cellView.Open, false)
 		})
@@ -619,7 +602,6 @@ func (a *root) viewerToolbar() {
 func (a *root) cellViewer() {
 	c := ui.Current()
 	w, h := a.cellModalSize()
-	// TODO(mygo 1.0): c.Size() returns a ui.Reader[ui.Size] (.Get().Width, .Get().Height) in 1.0: read it with Get in a binding to follow it
 	if sz := ui.Untrack(func() ui.Size { return c.Size().Get() }); sz.Width > 0 && sz.Height > 0 {
 		cw, ch := sz.Width, sz.Height
 		t := c.Theme()
@@ -627,8 +609,6 @@ func (a *root) cellViewer() {
 		h = min(h, ch-t.Space(10))
 		a.cellView.ModalW, a.cellView.ModalH = w, h
 	}
-	// TODO(mygo 1.0): .Width(w) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Height(h) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Height(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Dialog(a.dialogFlag(&a.cellView.Open), func(panel ui.Element) {
 		ui.Shortcut(ui.Ctrl, ui.KeyF, func() {
 			if a.cellView.JSONOK {
@@ -641,7 +621,6 @@ func (a *root) cellViewer() {
 		if a.cellView.JSONOK && a.cellView.FindOpen {
 			a.cellViewFindBar()
 		}
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case a.cellView.JSONOK:
 			a.jsonRowsView()
@@ -660,7 +639,6 @@ func (a *root) cellViewer() {
 		}
 		a.cellModalGrip()
 	})
-	// TODO(mygo 1.0): an element's shortcuts are .OnShortcut(mods, key, fn) in 1.0, or .OnKey(func(ev ui.KeyEvent) bool { … }) returning whether it took the key; window-wide, ui.Shortcut(mods, key, fn)
 
 }
 
@@ -674,7 +652,6 @@ const (
 // 需要它回收的控件，那个按钮只会是个点开没内容的空壳。
 func (a *root) resultActions(fn func()) {
 	c := ui.Current()
-	// TODO(mygo 1.0): .Gap(c.Theme().Space(0.5)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, style.Gap(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Row().Style(style.Gap(c.Theme().Space(0.5)), style.Align(style.Center), style.NoShrink(true)).
 		FocusGroup(ui.Horizontal).Role(ui.RoleToolbar).Label(locales.ResultActions()).
 		Children(fn)
@@ -703,7 +680,6 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 			iconButtonPlain(iconDownload, locales.ExportMenu(), style.Transparent).Disabled(a.exportState.Busy).OnClick(func() {
 				a.openExportDialog()
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.exportState.Busy {
 				ui.Spinner()
 				label := locales.ExportRunning(strings.ToUpper(a.exportState.Format))
@@ -731,17 +707,14 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 						a.exportState.LastClick = now
 					})
 				}
-				// TODO(mygo 1.0): this handler changes a.exportState.Status, a.exportState.Path, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				iconButtonPlain(iconClose, locales.ExportClearTip(), style.Transparent).OnClick(func() {
 					a.exportState.Status = ""
 					a.exportState.Path = ""
 				})
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.edit.Status != "" {
 				ui.Text(a.edit.Status).Style(style.FontSize(12), style.TextColor(style.Palette.Success), style.SingleLine(true))
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if n := len(a.grid.view.filters); n > 0 {
 				ui.Text(locales.FilterColumns(n)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			}
@@ -757,7 +730,6 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 				return
 			}
 			idx := col - 1
-			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 			if idx < len(r.Columns) {
 				m.Item(locales.CopyColumnName()).OnClick(func() { c.WriteClipboard(r.Columns[idx]) })
 			}
@@ -770,7 +742,6 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 			m.Item(locales.SortClear()).OnClick(func() {
 				a.grid.view.sortBy(r, -1, false)
 			})
-			// TODO(mygo 1.0): this handler changes a.grid.filterOpen, a.grid.filterCol, a.grid.filterText, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			m.Item(locales.FilterMenu()).OnClick(func() {
 				a.grid.filterOpen, a.grid.filterCol, a.grid.filterText = true, idx, a.grid.view.filters[idx]
 			})
@@ -800,11 +771,9 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 				m.Item(locales.EditCellMenu()).OnClick(func() {
 					a.beginEditAt(r, -1-insIdx, dataCol)
 				})
-				// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 				if a.grid.plan.Nullable[dataCol] {
 					m.Item(locales.SetNull()).OnClick(func() { a.setCellEdit(-1-insIdx, dataCol, nil) })
 				}
-				// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 				if _, ok := a.editSet().Inserts[insIdx][dataCol]; ok {
 					m.Item(locales.RestoreCell()).OnClick(func() { a.editSet().ClearInsertCell(insIdx, dataCol) })
 				}
@@ -846,12 +815,10 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 					c.WriteClipboard(blockCSV(kind, r, rows, cols, false))
 				})
 			})
-			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 			if mode == gridConsole {
 				m.Item(locales.ExportSelection()).OnClick(func() { a.openExportSelectionDialog(rows, cols) })
 			}
 		}
-		// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 		if dataCol >= 0 {
 			m.Item(locales.ViewFullContent()).OnClick(func() { a.openCellViewer(r, row, dataCol) })
 		}
@@ -861,7 +828,6 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 				a.edit.CellText = editTextFor(kind, r, dataCol, a.editCellValue(row, dataCol))
 				a.setDialogFlag(&a.edit.CellOpen, true)
 			})
-			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 			if a.grid.plan.Editable[dataCol] {
 				m.Item(locales.SetNull()).OnClick(func() { a.setCellEdit(row, dataCol, nil) })
 			}
@@ -872,7 +838,6 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 			}
 		}
 		if a.grid.plan != nil {
-			// TODO(mygo 1.0): Chosen() is gone: run the code in .OnClick(func() { … })
 			if a.editSet().Deletes[row] {
 				m.Item(locales.RestoreRow()).OnClick(func() {
 					a.clearRowEdit(row)
@@ -928,7 +893,6 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 	tbl := ui.Table(items, func(row gridRow) int { return row.Pos }, cols, func(row gridRow, col int) {
 		pos := row.Pos
 		// 新增行渲染在数据行之后。
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if pos >= len(displayRows) {
 			insIdx := pos - len(displayRows)
 			if insIdx >= len(editSet.Inserts) {
@@ -953,7 +917,6 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		ri := displayRows[pos]
 		if col == 0 {
 			label := strconv.Itoa(ri + 1)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if editSet.Deletes[ri] {
 				ui.Text("−" + label).Style(style.TextColor(style.Palette.Danger))
 				return
@@ -974,18 +937,13 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		}
 		txt := a.withResultFont(ui.Text(cellTextFor(kind, r, col-1, v)).Style(style.SingleLine(true)))
 		if editSet.Deletes[ri] {
-			// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
 			txt.Style(style.TextColor(style.Palette.TextMuted))
 			return
 		}
 		if _, dirty := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; dirty {
 			if a.grid.cellSelected(pos, col, cols[col].ID) && a.grid.emphasized() {
-				// TODO(mygo 1.0): .Bold is an attribute now: put style.FontWeight(style.Bold) in the element's Style, given a signal or a function of the state
-				// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
 				txt.Style(style.TextColor(accentText)).Style(style.FontWeight(style.Bold))
 			} else {
-				// TODO(mygo 1.0): .Bold is an attribute now: put style.FontWeight(style.Bold) in the element's Style, given a signal or a function of the state
-				// TODO(mygo 1.0): .TextColor is an attribute now: put style.TextColor(…) in the element's Style, given a signal or a function of the state
 				txt.Style(style.TextColor(accent)).Style(style.FontWeight(style.Bold))
 			}
 		}
@@ -1316,7 +1274,6 @@ func (a *root) pageToolbar(r *engine.QueryResult) {
 	busy := a.pageBusy(ps)
 	dirty := a.editSet().Count() > 0
 	disabled := busy || dirty
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if ps.Loading {
 		ui.Spinner()
 		ui.Text(locales.PagingLoading()).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
@@ -1334,12 +1291,10 @@ func (a *root) pageToolbar(r *engine.QueryResult) {
 	if ps.TotalKnown && ps.Total > 0 {
 		pages = (ps.Total + int64(ps.Size) - 1) / int64(ps.Size)
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if ps.TotalKnown {
 		ui.Text(locales.PagingPages(int(pages))).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	}
 	ui.Text(locales.PagingPerPage(ps.Size)).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if ps.CountLoading {
 		ui.Spinner()
 		ui.Text(locales.PagingCounting()).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
@@ -1542,10 +1497,8 @@ func (a *root) filterModal() {
 			title = locales.FilterTitleColumn(r.Columns[a.grid.filterCol])
 		}
 		ui.Text(title).Style(style.FontWeight(style.Bold))
-		// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.grid.filterText in a *ui.Signal and pass it
 		ui.TextInput(ptrSignal(&a.grid.filterText)).Placeholder(locales.FilterPlaceholder()).AutoFocus()
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.grid.filterOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.grid.filterOpen, false)
 			})
@@ -1598,11 +1551,9 @@ func (a *root) exportCloseModal() {
 		ui.Text(locales.ExportExitTitle()).Style(style.FontWeight(style.Bold))
 		ui.Text(locales.ExportExitHint()).Style(style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.exportState.CloseConfirm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.ExportContinue()).OnClick(func() {
 				a.setDialogFlag(&a.exportState.CloseConfirm, false)
 			})
-			// TODO(mygo 1.0): this handler changes a.exportState.Busy, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.ExportExitAnyway()).Style(style.TextColor(style.Palette.Danger)).OnClick(func() {
 				a.setDialogFlag(&a.exportState.CloseConfirm, false)
 				a.exportState.Busy = false

@@ -89,7 +89,6 @@ func (a *root) settingsViewBody() {
 			ui.Column().Style(s.Width(settingsNavWidth), s.Height(s.Fill)).Children(func() {
 				for i, sec := range sections {
 					row := sideNavRow(sec.label, nil, s.Transparent, i == a.settings.Section).Style(s.Padding(10, 10, 10, 16))
-					// TODO(mygo 1.0): this handler changes a.settings.Section, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					row.OnClick(func() {
 						a.settings.Section = i
 						a.bumpSettings()
@@ -131,7 +130,6 @@ func (a *root) fontSection() {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Text(locales.SettingsFontTitle()).Style(s.FontWeight(s.Bold))
 		ui.Spacer()
-		// TODO(mygo 1.0): this handler changes a.settings.FontPrefs, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		ui.Button(locales.SettingsRestoreDefaults()).Style(s.Radius(cr)).OnClick(func() {
 			a.settings.FontPrefs = app.DefaultFontPrefs()
 			a.applyFontPrefs()
@@ -156,9 +154,6 @@ func (a *root) fontSection() {
 			TextMuted))
 	})
 	ui.Text(locales.SettingsFontFamilyEditor()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.settings.FontPrefs.Editor.Family in a *ui.Signal and pass it
-	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	ui.TextInput(ptrSignal(&a.settings.FontPrefs.Editor.Family)).
 		Placeholder(locales.SettingsFontEditorPlaceholder()).Style(s.Radius(cr)).OnChange(func() {
 		a.applyFontPrefs()
@@ -167,9 +162,6 @@ func (a *root) fontSection() {
 
 	ui.Text(locales.SettingsResultsArea()).Style(s.FontWeight(s.Bold))
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep a.settings.FontPrefs.Result.Size in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		resultSize := ui.NewSignal(a.settings.FontPrefs.Result.Size)
 		bindChange(resultSize, func(v float64) {
 			a.settings.FontPrefs.Result.Size = v
@@ -182,9 +174,6 @@ func (a *root) fontSection() {
 		ui.Text(locales.SettingsFollowUiFontSize()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 	ui.Text(locales.SettingsFontFamilyResult()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.settings.FontPrefs.Result.Family in a *ui.Signal and pass it
-	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	ui.TextInput(ptrSignal(&a.settings.FontPrefs.Result.Family)).
 		Placeholder(locales.SettingsFontResultPlaceholder()).Style(s.Radius(cr)).OnChange(func() {
 		a.applyFontPrefs()
@@ -195,9 +184,6 @@ func (a *root) fontSection() {
 	ui.Text(locales.SettingsConsoleTabsHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
 		TextMuted))
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep a.settings.FontPrefs.TabSize in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		tabSize := ui.NewSignal(a.settings.FontPrefs.TabSize)
 		bindChange(tabSize, func(v float64) {
 			a.settings.FontPrefs.TabSize = v
@@ -216,9 +202,6 @@ func (a *root) fontSection() {
 		TextMuted))
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		size := float64(a.settings.ThemePrefs.FontSize)
-		// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep size in a *ui.Signal and pass it
-		// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		uiSize := ui.NewSignal(size)
 		bindChange(uiSize, func(v float64) {
 			p := a.settings.ThemePrefs
@@ -230,9 +213,6 @@ func (a *root) fontSection() {
 		ui.Text(locales.SettingsFollowTheme()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 	ui.Text(locales.SettingsFontFamilyUI()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep a.settings.FontPrefs.UI in a *ui.Signal and pass it
-	// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	ui.TextInput(ptrSignal(&a.settings.FontPrefs.UI)).
 		Placeholder(locales.SettingsFontUiPlaceholder()).Style(s.Radius(cr)).OnChange(func() {
 		a.applyFontPrefs()
@@ -441,11 +421,9 @@ func (a *root) devSection() {
 			a.refreshCompletions()
 		})
 	})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if disabled {
 		ui.Text(locales.SettingsNoActiveConsole()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.consoleErr != "" {
 		ui.Text(a.consoleErr).Style(s.TextColor(s.Palette.Danger), s.FontSize(12))
 	}
@@ -473,11 +451,9 @@ func (a *root) applyFontPrefs() {
 // withResultFont 给结果区的元素套上结果区字体；字号 0 时保留继承的字号。
 func (a *root) withResultFont(el ui.Element) ui.Element {
 	if fam := strings.TrimSpace(a.settings.FontPrefs.Result.Family); fam != "" {
-		// TODO(mygo 1.0): .Font is an attribute now: put s.Font(…) in the element's Style, given a signal or a function of the state
 		el = el.Style(s.Font(fam))
 	}
 	if a.settings.FontPrefs.Result.Size > 0 {
-		// TODO(mygo 1.0): .FontSize is an attribute now: put s.FontSize(…) in the element's Style, given a signal or a function of the state
 		el = el.Style(s.FontSize(float32(a.settings.FontPrefs.Result.Size)))
 	}
 	return el
@@ -646,18 +622,15 @@ func (a *root) paletteEditor(cr float32, prefs app.ThemePrefs) {
 		{locales.PaletteMutedText, &a.settings.PaletteLight.TextMuted, &a.settings.PaletteDark.TextMuted},
 	}
 	changed := false
-	// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	for _, f := range fields {
 		f := f
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			name := f.label()
 			ui.Text(name).Style(s.Width(68), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			ui.TextInput(ptrSignal(f.light)).Placeholder(locales.PaletteLightField(name)).Label(locales.PaletteLightField(name)).
 				Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
 				changed = true
 			})
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			ui.TextInput(ptrSignal(f.dark)).Placeholder(locales.PaletteDarkField(name)).Label(locales.PaletteDarkField(name)).
 				Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
 				changed = true
@@ -667,11 +640,9 @@ func (a *root) paletteEditor(cr float32, prefs app.ThemePrefs) {
 	if changed {
 		a.applyPaletteDrafts(prefs)
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.settings.PaletteErr != "" {
 		ui.Text(a.settings.PaletteErr).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.SingleLine(true))
 	}
-	// TODO(mygo 1.0): this handler changes a.settings.PaletteLight, a.settings.PaletteDark, a.settings.PaletteErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 	ui.Button(locales.SettingsResetPalette()).Style(s.Radius(cr)).OnClick(func() {
 		a.settings.PaletteLight, a.settings.PaletteDark = defaultCustomPalettes()
 		a.settings.PaletteErr = ""
@@ -743,22 +714,17 @@ func (a *root) appearanceSection() {
 	// 强调色
 	ui.Text(locales.SettingsAccent()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, opt := range themeAccentOptions {
 			opt := opt
 			sw := ui.ButtonBase().Label(locales.SettingsAccentLabel(opt.label())).Style(s.Width(20), s.Height(20), s.Radius(10))
 			if opt.value == "" {
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				sw.Style(s.Background(s.Palette.Accent))
 			} else {
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				sw.Style(s.Background(themeAccentPresets[opt.value]))
 			}
 			if opt.value == prefs.Accent {
-				// TODO(mygo 1.0): .Border is an attribute now: put s.BorderWidth(…), s.BorderColor(…) in the element's Style, given a signal or a function of the state
 				sw.Style(s.BorderWidth(2), s.BorderColor(s.Palette.Text))
 			}
-			// TODO(mygo 1.0): this handler changes prefs.Accent, a.settings.ThemeHex, a.settings.ThemeHexErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			sw.OnClick(func() {
 				prefs.Accent = opt.value
 				a.settings.ThemeHex = ""
@@ -788,7 +754,6 @@ func (a *root) appearanceSection() {
 			Style(s.Width(110), s.Radius(cr))
 		ui.Text(locales.SettingsApplies()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.settings.ThemeHexErr != "" {
 		ui.Text(a.settings.ThemeHexErr).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.SingleLine(true))
 	}
@@ -828,7 +793,6 @@ func (a *root) appearanceSection() {
 
 	// 预览：直接使用当前主题（改动已经是全局的）。
 	ui.Text(locales.SettingsPreview()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	// TODO(mygo 1.0): .Radius(c.Theme().Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Box().Style(s.Width(s.Fill), s.Padding(12), s.Radius(c.Theme().Radius), s.Background(s.Palette.
 		Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
 		Border)).Children(func() {
@@ -839,7 +803,6 @@ func (a *root) appearanceSection() {
 			ui.Text(locales.PaletteMutedText()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		})
 		ui.Row().Style(s.Gap(6)).Children(func() {
-			// TODO(mygo 1.0): .Radius(c.Theme().Radius) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Radius(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(locales.SettingsSelectedRow()).Style(s.Padding(4, 8), s.Radius(c.Theme().Radius), s.Background(s.Palette.
 				Accent), s.TextColor(s.Palette.
 				AccentText))
@@ -848,7 +811,6 @@ func (a *root) appearanceSection() {
 	})
 
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		// TODO(mygo 1.0): this handler changes a.settings.PaletteLoaded, a.settings.PaletteErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 		ui.Button(locales.SettingsRestoreDefaults()).Style(s.Radius(cr)).OnClick(func() {
 			a.settings.ThemeHex, a.settings.ThemeHexErr = "", ""
 			a.settings.PaletteLoaded, a.settings.PaletteErr = false, ""

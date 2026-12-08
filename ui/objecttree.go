@@ -677,7 +677,6 @@ func (a *root) ensureIndexMeta(p app.ConnProfile, schema string, o engine.DBObje
 
 // indexRowChildren 渲染一条索引的详细信息：名称 + 字段 + 唯一/主键 + 类型。
 func indexRowChildren(name string, ix engine.Index, loaded bool) {
-	// TODO(mygo 1.0): .TextColor(objectKindColor(engine.ObjectIndex)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Icon(iconIndex).Style(s.FontSize(13), s.TextColor(objectKindColor(engine.ObjectIndex)))
 	ui.Text(name).Style(s.SingleLine(true))
 	ui.Spacer()
@@ -886,7 +885,6 @@ func (a *root) tableGroupLeaves(p app.ConnProfile, schema string, o engine.DBObj
 	}
 	switch group {
 	case tableGroupColumns:
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, col := range d.cols {
 			row := treeRowBase(col.Name).Style(s.PaddingStart(pad))
 			row.Children(func() {
@@ -909,12 +907,10 @@ func (a *root) tableGroupLeaves(p app.ConnProfile, schema string, o engine.DBObj
 		}
 	case tableGroupIndexes:
 		ddl := objectKindSupportsDDL(p.Kind, engine.ObjectIndex)
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, ix := range d.idx {
 			ix := ix
 			row := treeRowBase(ix.Name).Style(s.PaddingStart(pad))
 			row.Children(func() {
-				// TODO(mygo 1.0): .TextColor(objectKindColor(engine.ObjectIndex)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(iconIndex).Style(s.FontSize(13), s.TextColor(objectKindColor(engine.ObjectIndex)))
 				ui.Text(ix.Name).Style(s.SingleLine(true))
 				ui.Spacer()
@@ -937,7 +933,6 @@ func (a *root) tableGroupLeaves(p app.ConnProfile, schema string, o engine.DBObj
 			ddlRow(row, engine.DBObject{Kind: engine.ObjectIndex, Name: ix.Name, Schema: schema, Owner: o.Name}, ddl)
 		}
 	case tableGroupForeignKeys:
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, fk := range d.fks {
 			ref := fk.RefTable + "." + fk.RefColumn
 			if fk.RefSchema != "" {
@@ -953,12 +948,10 @@ func (a *root) tableGroupLeaves(p app.ConnProfile, schema string, o engine.DBObj
 		}
 	case tableGroupTriggers:
 		ddl := objectKindSupportsDDL(p.Kind, engine.ObjectTrigger)
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, tr := range d.trigs {
 			tr := tr
 			row := treeRowBase(tr.Name).Style(s.PaddingStart(pad))
 			row.Children(func() {
-				// TODO(mygo 1.0): .TextColor(objectKindColor(engine.ObjectTrigger)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(iconTrigger).Style(s.FontSize(13), s.TextColor(objectKindColor(engine.ObjectTrigger)))
 				ui.Text(tr.Name).Style(s.SingleLine(true))
 				ui.Spacer()
@@ -1104,7 +1097,6 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 			leaf.Tooltip(ix.Predicate)
 		}
 		if a.tree.Selected == selKey {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			leaf.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
 		}
 		leaf.Children(func() {
@@ -1113,7 +1105,6 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 				if *open {
 					arrow = locales.FolderCollapse(obj.Name)
 				}
-				// TODO(mygo 1.0): this handler changes *open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				treeArrow(arrow, *open).OnClick(func() {
 					*open = !*open
 					a.bumpTabs()
@@ -1123,14 +1114,11 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 				indexRowChildren(obj.Name, ix, ixLoaded)
 				return
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if icon := objectKindIcon(obj.Kind); icon != nil {
-				// TODO(mygo 1.0): .TextColor(objectKindColor(obj.Kind)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(icon).Style(s.FontSize(15), s.TextColor(objectKindColor(obj.Kind)))
 			}
 			ui.Text(obj.Name).Style(s.SingleLine(true))
 			ui.Spacer()
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if detail := objectDetail(obj); detail != "" {
 				ui.Text(detail).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			}
@@ -1194,7 +1182,6 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 	if searching {
 		return
 	}
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if total, ok := a.treeCountOf(base, kind); ok && len(objs) < total {
 		if len(objs) >= objectMaxLoaded {
 			treeInfoRow(locales.TreeShownFirst(len(objs), total), depth, s.Palette.TextMuted)

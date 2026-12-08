@@ -278,7 +278,6 @@ func (a *root) sqlDumpModal() {
 			ui.Text(locales.DumpTitle(st.ConnName)).Style(style.FontWeight(style.Bold), style.SingleLine(true))
 
 			// SQLite/rqlite 只有一个隐含库，不占一行放一个无意义的复选框。
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if !(len(st.Schemas) == 1 && st.Schemas[0] == "") {
 				ui.Text(locales.DumpScope()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 				if st.SchemasLoad {
@@ -290,8 +289,6 @@ func (a *root) sqlDumpModal() {
 						ui.Column().Style(style.Gap(2)).Children(func() {
 							for _, s := range st.Schemas {
 								v := st.Selected[s]
-								// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep v in a *ui.Signal and pass it
-								// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 								ui.Checkbox(ptrSignal(&v), dumpSchemaLabel(s)).Disabled(st.Busy).OnChange(func() {
 									st.Selected[s] = v
 								})
@@ -299,7 +296,6 @@ func (a *root) sqlDumpModal() {
 						})
 					})
 					ui.Row().Style(style.Gap(8)).Children(func() {
-						// TODO(mygo 1.0): this handler changes st.Selected[s], which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 						ui.Button(locales.DumpScopeAll()).Disabled(st.Busy).OnClick(func() {
 							for _, s := range st.Schemas {
 								st.Selected[s] = true
@@ -317,9 +313,6 @@ func (a *root) sqlDumpModal() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Text(locales.DumpContent()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
 				mode := st.Mode
-				// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep mode in a *ui.Signal and pass it
-				// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				ui.Segmented(ptrSignal(&mode), locales.DumpModeStructure(), locales.DumpModeData(), locales.DumpModeBoth()).
 					Disabled(st.Busy).OnChange(func() {
 					st.Mode = mode
@@ -328,17 +321,13 @@ func (a *root) sqlDumpModal() {
 
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Text(locales.DumpFile()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
-				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.Path in a *ui.Signal and pass it
 				ui.TextInput(ptrSignal(&st.Path)).Label(locales.DumpFile()).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(st.Busy)
 				ui.Button(locales.DumpBrowse()).Disabled(st.Busy).OnClick(func() {
 					a.pickSQLDumpPath()
 				})
 			})
 
-			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep st.Encrypt in a *ui.Signal and pass it
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			ui.Checkbox(ptrSignal(&st.Encrypt), locales.DumpEncrypt()).Disabled(st.Busy)
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.Encrypt {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Text(locales.DumpPassphrase()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
@@ -348,7 +337,6 @@ func (a *root) sqlDumpModal() {
 				ui.Text(locales.DumpPassphraseHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			}
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.Status != "" {
 				color := style.Palette.TextMuted
 				if st.StatusErr {
@@ -358,9 +346,7 @@ func (a *root) sqlDumpModal() {
 			}
 			ui.Spacer()
 			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if st.ResultPath != "" && !st.Busy {
-					// TODO(mygo 1.0): this handler changes st.Status, st.StatusErr, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 					ui.Button(locales.DumpOpenFolder()).OnClick(func() {
 						reveal := app.RevealPath
 						if a.revealPath != nil {
@@ -371,7 +357,6 @@ func (a *root) sqlDumpModal() {
 						}
 					})
 				}
-				// TODO(mygo 1.0): this handler changes st.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(locales.CommonCancel()).Disabled(st.Busy).OnClick(func() {
 					a.setDialogFlag(&st.Open, false)
 					a.bumpTabs()
@@ -506,13 +491,11 @@ func (a *root) sqlImportModal() {
 
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Text(locales.DumpFile()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
-				// TODO(mygo 1.0): ui.TextInput takes a signal in 1.0, not a pointer: keep st.Path in a *ui.Signal and pass it
 				ui.TextInput(ptrSignal(&st.Path)).Label(locales.DumpFile()).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(st.Busy)
 				ui.Button(locales.DumpBrowse()).Disabled(st.Busy).OnClick(func() {
 					a.pickSQLImportPath()
 				})
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.Path != "" {
 				kind := locales.ImportKindPlain()
 				if st.Encrypted {
@@ -521,7 +504,6 @@ func (a *root) sqlImportModal() {
 				ui.Text(kind).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			}
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.Encrypted {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Text(locales.DumpPassphrase()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
@@ -530,7 +512,6 @@ func (a *root) sqlImportModal() {
 				})
 			}
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(st.Schemas) > 1 {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Text(locales.ImportTarget()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
@@ -540,8 +521,6 @@ func (a *root) sqlImportModal() {
 					}
 					labels := st.TargetLabels
 					selLabel := dumpSchemaLabel(selected)
-					// TODO(mygo 1.0): ui.Select takes a signal in 1.0, not a pointer: keep selLabel in a *ui.Signal and pass it
-					// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 					ui.Select(ptrSignal(&selLabel), labels).Label(locales.ImportTarget()).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(st.Busy).OnChange(func() {
 						for i, label := range labels {
 							if label == selLabel {
@@ -553,12 +532,9 @@ func (a *root) sqlImportModal() {
 				})
 			}
 
-			// TODO(mygo 1.0): ui.Checkbox takes a signal in 1.0, not a pointer: keep st.ContinueOnErr in a *ui.Signal and pass it
-			// TODO(mygo 1.0): Changed() is gone: .OnChange(fn) runs after the user changes the widget's value; ui.Watch or ui.Effect on its signal follow the app's writes too
 			ui.Checkbox(ptrSignal(&st.ContinueOnErr), locales.ImportContinueOnError()).Disabled(st.Busy)
 			ui.Text(locales.ImportWarning()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.Status != "" {
 				color := style.Palette.TextMuted
 				if st.StatusErr {
@@ -568,7 +544,6 @@ func (a *root) sqlImportModal() {
 			}
 			ui.Spacer()
 			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-				// TODO(mygo 1.0): this handler changes st.Open, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 				ui.Button(locales.CommonCancel()).Disabled(st.Busy).OnClick(func() {
 					a.setDialogFlag(&st.Open, false)
 					a.bumpTabs()
@@ -690,11 +665,9 @@ func (a *root) sqlDumpCloseModal() {
 	ui.Dialog(a.dialogFlag(&st.CloseConfirm), func(panel ui.Element) {
 		ui.Text(locales.DumpCloseConfirm()).Style(style.FontWeight(style.Bold))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes st.CloseConfirm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.DumpContinue()).OnClick(func() {
 				st.CloseConfirm = false
 			})
-			// TODO(mygo 1.0): this handler changes st.Busy, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.DumpExitAnyway()).Style(style.TextColor(style.Palette.Danger)).OnClick(func() {
 				st.CloseConfirm, st.Busy = false, false
 				if st.Cancel != nil {
@@ -716,11 +689,9 @@ func (a *root) sqlImportCloseModal() {
 	ui.Dialog(a.dialogFlag(&st.CloseConfirm), func(panel ui.Element) {
 		ui.Text(locales.ImportCloseConfirm()).Style(style.FontWeight(style.Bold))
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes st.CloseConfirm, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.ImportContinue()).OnClick(func() {
 				st.CloseConfirm = false
 			})
-			// TODO(mygo 1.0): this handler changes st.Busy, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.ImportExitAnyway()).Style(style.TextColor(style.Palette.Danger)).OnClick(func() {
 				st.CloseConfirm, st.Busy = false, false
 				if st.Cancel != nil {

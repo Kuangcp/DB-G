@@ -345,7 +345,6 @@ func (a *root) externalBanner() {
 			ui.Text(msg).Style(s.FontSize(12), s.TextColor(col), s.SingleLine(true))
 		}
 		ui.Spacer()
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if st.missing {
 			ui.Button(locales.ExtRecreate()).OnClick(func() {
 				a.recreateExternal()
@@ -378,11 +377,9 @@ func (a *root) externalResolveModal() {
 			Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		ui.Spacer()
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.external.ResolveOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.external.ResolveOpen, false)
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if st.missing {
 				ui.PrimaryButton(locales.ExtSaveAs()).OnClick(func() {
 					a.setDialogFlag(&a.external.ResolveOpen, false)
@@ -424,7 +421,6 @@ func (a *root) externalPickerModal() {
 			if a.store == nil {
 				return
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(a.store.List()) == 0 {
 				ui.Text(locales.ExtNoDatasources()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			}
@@ -436,7 +432,6 @@ func (a *root) externalPickerModal() {
 		})
 		ui.Spacer()
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.external.PickOpen, a.external.PickPaths, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.external.PickOpen, false)
 				a.external.PickPaths = nil
@@ -594,7 +589,6 @@ func (a *root) consoleReloadModal() {
 	}
 	ui.Dialog(a.dialogFlag(&a.modal.ReloadConfirmOpen), func(panel ui.Element) {
 		ui.Text(locales.ConsoleReloadTitle()).Style(s.FontWeight(s.Bold))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if rec.External {
 			ui.Text(rec.FilePath).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.
 				TextMuted), s.SingleLine(true)).Tooltip(rec.FilePath)
@@ -602,11 +596,9 @@ func (a *root) consoleReloadModal() {
 		ui.Text(locales.ConsoleReloadBody()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		ui.Spacer()
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
-			// TODO(mygo 1.0): this handler changes a.modal.ReloadConfirmOpen, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.modal.ReloadConfirmOpen, false)
 			})
-			// TODO(mygo 1.0): this handler changes a.modal.ReloadPausedID, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
 			ui.PrimaryButton(locales.ExtReload()).OnClick(func() {
 				a.setDialogFlag(&a.modal.ReloadConfirmOpen, false)
 				a.modal.ReloadPausedID = ""
