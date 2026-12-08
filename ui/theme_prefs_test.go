@@ -157,7 +157,7 @@ func TestResolveThemeSchemesAndCustomPalette(t *testing.T) {
 		t.Fatalf("ocean dark palette: bg=%v surface=%v", ocean.Theme.Background, ocean.Theme.Surface)
 	}
 	light := resolveTheme(ui.DarkTheme(), app.ThemePrefs{Mode: app.ThemeModeLight, Scheme: app.ThemeSchemeForest}, ui.Preferences{})
-	if light.Theme.Background != s.Hex("#eef5ef") || light.Theme.Border != s.Hex("#d2e3d5") {
+	if light.Theme.Background != s.Hex("#eef5ef") || light.Theme.Border != s.Hex("#cfe0d3") {
 		t.Fatalf("forest light palette: %+v", light.Theme)
 	}
 
@@ -183,13 +183,205 @@ func TestResolveThemeSchemesAndCustomPalette(t *testing.T) {
 	}
 }
 
+func TestLoadPaletteDraftsSeedsFromScheme(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.loadPaletteDrafts(app.ThemePrefs{Scheme: app.ThemeSchemeOcean})
+	if want := schemePalette(app.ThemePrefs{Scheme: app.ThemeSchemeOcean}, false); a.settings.PaletteLight != want {
+		t.Fatalf("light draft = %+v want %+v", a.settings.PaletteLight, want)
+	}
+	if want := schemePalette(app.ThemePrefs{Scheme: app.ThemeSchemeOcean}, true); a.settings.PaletteDark != want {
+		t.Fatalf("dark draft = %+v want %+v", a.settings.PaletteDark, want)
+	}
+
+	custom := app.ThemePalette{Background: "#010203", Surface: "#040506"}
+	a.loadPaletteDrafts(app.ThemePrefs{
+		Scheme: app.ThemeSchemeWarm, CustomLight: custom, CustomDark: custom,
+	})
+	if a.settings.PaletteLight != custom || a.settings.PaletteDark != custom {
+		t.Fatalf("existing custom palette must be preserved: %+v %+v",
+			a.settings.PaletteLight, a.settings.PaletteDark)
+	}
+}
+
+func TestThemeAccentCatalog(t *testing.T) {
+	for _, opt := range themeAccentOptions {
+		if opt.value == "" {
+			continue
+		}
+		if _, ok := themeAccentPresets[opt.value]; !ok {
+			t.Errorf("accent %q has no color", opt.value)
+		}
+		got, warn := (app.ThemePrefs{Accent: opt.value}).Normalize()
+		if got.Accent != opt.value || len(warn) != 0 {
+			t.Errorf("accent %q: normalized %q warn=%v", opt.value, got.Accent, warn)
+		}
+	}
+	for name := range themeAccentPresets {
+		found := false
+		for _, opt := range themeAccentOptions {
+			if opt.value == name {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("accent color %q is not selectable", name)
+		}
+	}
+}
+
+func TestThemeSchemeCatalog(t *testing.T) {
+	for _, opt := range themeSchemeOptions {
+		if opt.key == app.ThemeSchemeCustom {
+			continue
+		}
+		if _, ok := themeSchemePalettes[opt.key]; !ok {
+			t.Errorf("scheme %q has no palette", opt.key)
+		}
+	}
+	for key := range themeSchemePalettes {
+		found := false
+		for _, opt := range themeSchemeOptions {
+			if opt.key == key {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("palette %q is not selectable", key)
+		}
+	}
+}
+
+func TestThemeSchemeAccentPrecedence(t *testing.T) {
+	ocean := resolveTheme(ui.LightTheme(), app.ThemePrefs{Mode: app.ThemeModeDark, Scheme: app.ThemeSchemeOcean}, ui.Preferences{})
+	if ocean.Theme.Accent != s.Hex("#38bdf8") {
+		t.Fatalf("ocean dark accent = %v", ocean.Theme.Accent)
+	}
+	warm := resolveTheme(ui.DarkTheme(), app.ThemePrefs{Mode: app.ThemeModeLight, Scheme: app.ThemeSchemeWarm}, ui.Preferences{})
+	if warm.Theme.Accent != s.Hex("#b45309") {
+		t.Fatalf("warm light accent = %v", warm.Theme.Accent)
+	}
+	// 用户显式强调色优先于配色方案的建议色。
+	explicit := resolveTheme(ui.LightTheme(), app.ThemePrefs{
+		Mode: app.ThemeModeDark, Scheme: app.ThemeSchemeOcean, Accent: "violet",
+	}, ui.Preferences{})
+	if explicit.Theme.Accent != themeAccentPresets["violet"] {
+		t.Fatalf("explicit accent must win: %v", explicit.Theme.Accent)
+	}
+	// 默认方案没有建议色：桌面强调色仍然生效。
+	desk := ui.Preferences{Accent: s.Hex("#ff8800")}
+	plain := resolveTheme(ui.LightTheme(), app.ThemePrefs{Mode: app.ThemeModeDark}, desk)
+	if plain.Theme.Accent != desk.Accent {
+		t.Fatalf("default scheme must keep desktop accent: %v", plain.Theme.Accent)
+	}
+}
+
+func TestThemePaletteDerivesFullColors(t *testing.T) {
+	light := resolveTheme(ui.DarkTheme(), app.ThemePrefs{
+		Mode: app.ThemeModeLight, Scheme: app.ThemeSchemeCustom,
+		CustomLight: app.ThemePalette{
+			Background: "#ffffff", Surface: "#ffffff", Border: "#e3e3e3",
+			Text: "#1f1f1f", TextMuted: "#666666",
+		},
+	}, ui.Preferences{}).Theme
+	if light.SurfaceHover == light.Surface || light.SurfacePressed == light.SurfaceHover {
+		t.Fatalf("light hover/pressed not derived: %v %v %v", light.Surface, light.SurfaceHover, light.SurfacePressed)
+	}
+	if themeLuminance(light.SurfaceHover) >= themeLuminance(light.Surface) ||
+		themeLuminance(light.SurfacePressed) >= themeLuminance(light.SurfaceHover) {
+		t.Fatalf("light hover/pressed must darken: %v -> %v -> %v",
+			light.Surface, light.SurfaceHover, light.SurfacePressed)
+	}
+	if light.BorderStrong == light.Border {
+		t.Fatal("strong border not derived")
+	}
+	if light.Scrollbar.A == 0 {
+		t.Fatal("scrollbar not derived")
+	}
+
+	dark := resolveTheme(ui.LightTheme(), app.ThemePrefs{
+		Mode: app.ThemeModeDark, Scheme: app.ThemeSchemeCustom,
+		CustomDark: app.ThemePalette{
+			Background: "#1a1a1a", Surface: "#242424", Border: "#343434",
+			Text: "#e6e6e6", TextMuted: "#b4b4b4",
+		},
+	}, ui.Preferences{}).Theme
+	if themeLuminance(dark.SurfaceHover) <= themeLuminance(dark.Surface) ||
+		themeLuminance(dark.SurfacePressed) <= themeLuminance(dark.SurfaceHover) {
+		t.Fatalf("dark hover/pressed must lighten: %v -> %v -> %v",
+			dark.Surface, dark.SurfaceHover, dark.SurfacePressed)
+	}
+}
+
+func TestThemePaletteExplicitAndSemanticColors(t *testing.T) {
+	got := resolveTheme(ui.DarkTheme(), app.ThemePrefs{
+		Mode: app.ThemeModeLight, Scheme: app.ThemeSchemeCustom,
+		CustomLight: app.ThemePalette{
+			Surface: "#ffffff", SurfaceHover: "#112233", SurfacePressed: "#223344",
+			Border: "#e3e3e3", BorderStrong: "#334455",
+			Text: "#1f1f1f", Danger: "#010203", Warning: "#040506", Success: "#070809",
+		},
+	}, ui.Preferences{}).Theme
+	if got.SurfaceHover != s.Hex("#112233") || got.SurfacePressed != s.Hex("#223344") ||
+		got.BorderStrong != s.Hex("#334455") || got.Danger != s.Hex("#010203") ||
+		got.Warning != s.Hex("#040506") || got.Success != s.Hex("#070809") {
+		t.Fatalf("explicit palette fields not applied: %+v", got)
+	}
+}
+
+// themeContrast 返回 WCAG 对比度（1–21）。
+func themeContrast(a, b s.Color) float32 {
+	la, lb := themeLuminance(a), themeLuminance(b)
+	if la < lb {
+		la, lb = lb, la
+	}
+	return (la + 0.05) / (lb + 0.05)
+}
+
+func TestThemeSchemeContrast(t *testing.T) {
+	for key := range themeSchemePalettes {
+		for _, mode := range []string{app.ThemeModeLight, app.ThemeModeDark} {
+			th := resolveTheme(ui.LightTheme(), app.ThemePrefs{Mode: mode, Scheme: key}, ui.Preferences{}).Theme
+			checks := []struct {
+				name string
+				got  float32
+			}{
+				{"text/background", themeContrast(th.Text, th.Background)},
+				{"muted/background", themeContrast(th.TextMuted, th.Background)},
+				{"muted/surface", themeContrast(th.TextMuted, th.Surface)},
+				{"accent text/accent", themeContrast(th.AccentText, th.Accent)},
+			}
+			for _, c := range checks {
+				if c.got < 4.5 {
+					t.Errorf("%s/%s %s contrast %.2f < 4.5", key, mode, c.name, c.got)
+				}
+			}
+		}
+	}
+}
+
+func TestThemeSchemeStrongBorderContrast(t *testing.T) {
+	for key := range themeSchemePalettes {
+		for _, mode := range []string{app.ThemeModeLight, app.ThemeModeDark} {
+			th := resolveTheme(ui.LightTheme(), app.ThemePrefs{Mode: mode, Scheme: key}, ui.Preferences{}).Theme
+			if got := themeContrast(th.BorderStrong, th.Surface); got < 3 {
+				t.Errorf("%s/%s strong border contrast %.2f < 3", key, mode, got)
+			}
+		}
+	}
+}
+
 func TestAppearanceSchemeSwitch(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.settings.ThemePath = filepath.Join(t.TempDir(), "theme.json")
 	tt := openSettingsSection(t, a, "外观")
 	tt.SetSize(720, 900)
 	tt.Frame()
-	for _, want := range []string{"配色方案", "默认", "海洋", "森林", "暖阳", "自定义"} {
+	for _, want := range []string{
+		"配色方案", "默认", "海洋", "森林", "暖阳",
+		"石墨", "午夜", "薰衣草", "樱花", "薄荷", "高对比", "自定义",
+	} {
 		if !tt.HasText(want) {
 			t.Fatalf("scheme option %q missing: %q", want, tt.Texts())
 		}
@@ -200,12 +392,31 @@ func TestAppearanceSchemeSwitch(t *testing.T) {
 	if a.settings.ThemePrefs.Scheme != app.ThemeSchemeOcean {
 		t.Fatalf("scheme = %q", a.settings.ThemePrefs.Scheme)
 	}
+	tt.Frame()
+	if err := tt.Click("石墨"); err != nil {
+		t.Fatal(err)
+	}
+	if a.settings.ThemePrefs.Scheme != app.ThemeSchemeSlate {
+		t.Fatalf("scheme = %q", a.settings.ThemePrefs.Scheme)
+	}
+	tt.Frame()
 	if err := tt.Click("自定义"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if a.settings.ThemePrefs.Scheme != app.ThemeSchemeCustom || !a.settings.PaletteLoaded {
 		t.Fatalf("custom scheme: %+v loaded=%v", a.settings.ThemePrefs, a.settings.PaletteLoaded)
+	}
+	if want := schemePalette(app.ThemePrefs{Scheme: app.ThemeSchemeSlate}, false); a.settings.PaletteLight != want {
+		t.Fatalf("custom draft should start from slate: %+v want %+v", a.settings.PaletteLight, want)
+	}
+	if want := schemePalette(app.ThemePrefs{Scheme: app.ThemeSchemeSlate}, false); a.settings.ThemePrefs.CustomLight != want {
+		t.Fatalf("custom palette not applied from slate: %+v want %+v", a.settings.ThemePrefs.CustomLight, want)
+	}
+	for _, want := range []string{"基础", "文字", "状态色", "错误", "警告", "成功"} {
+		if !tt.HasText(want) {
+			t.Fatalf("palette group %q missing: %q", want, tt.Texts())
+		}
 	}
 	if !tt.HasText("自定义配色（颜色留空则沿用默认）") {
 		t.Fatalf("palette editor missing: %q", tt.Texts())

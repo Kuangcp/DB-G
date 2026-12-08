@@ -11,13 +11,20 @@ import (
 	"db-g/locales"
 )
 
-// ThemePalette 是一套自定义配色的中性色覆盖；空字段表示沿用 Lobe 主题。
+// ThemePalette 是一套自定义配色的颜色覆盖；空字段表示沿用 Lobe 主题
+// 或由基础色推导（SurfaceHover/SurfacePressed/BorderStrong/Scrollbar）。
 type ThemePalette struct {
-	Background string `json:"background,omitempty"`
-	Surface    string `json:"surface,omitempty"`
-	Border     string `json:"border,omitempty"`
-	Text       string `json:"text,omitempty"`
-	TextMuted  string `json:"textMuted,omitempty"`
+	Background     string `json:"background,omitempty"`
+	Surface        string `json:"surface,omitempty"`
+	SurfaceHover   string `json:"surfaceHover,omitempty"`
+	SurfacePressed string `json:"surfacePressed,omitempty"`
+	Border         string `json:"border,omitempty"`
+	BorderStrong   string `json:"borderStrong,omitempty"`
+	Text           string `json:"text,omitempty"`
+	TextMuted      string `json:"textMuted,omitempty"`
+	Danger         string `json:"danger,omitempty"`
+	Warning        string `json:"warning,omitempty"`
+	Success        string `json:"success,omitempty"`
 }
 
 // ThemePrefs 是外观设置：模式、配色方案、强调色、间距密度、圆角与界面字号。
@@ -42,11 +49,17 @@ const (
 	ThemeModeLight  = "light"
 	ThemeModeDark   = "dark"
 
-	ThemeSchemeDefault = "default"
-	ThemeSchemeOcean   = "ocean"
-	ThemeSchemeForest  = "forest"
-	ThemeSchemeWarm    = "warm"
-	ThemeSchemeCustom  = "custom"
+	ThemeSchemeDefault  = "default"
+	ThemeSchemeOcean    = "ocean"
+	ThemeSchemeForest   = "forest"
+	ThemeSchemeWarm     = "warm"
+	ThemeSchemeSlate    = "slate"
+	ThemeSchemeMidnight = "midnight"
+	ThemeSchemeLavender = "lavender"
+	ThemeSchemeSakura   = "sakura"
+	ThemeSchemeMint     = "mint"
+	ThemeSchemeContrast = "contrast"
+	ThemeSchemeCustom   = "custom"
 
 	ThemeDensityCompact = "compact"
 	ThemeDensityNormal  = "normal"
@@ -82,14 +95,19 @@ var accentHexPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 // accentPresets 是内置强调色名；"default"/空串表示主题或桌面的强调色。
 var accentPresets = map[string]bool{
-	"": true, "default": true, "blue": true, "violet": true,
-	"green": true, "orange": true, "rose": true,
+	"": true, "default": true, "blue": true, "indigo": true,
+	"violet": true, "rose": true, "pink": true, "orange": true,
+	"amber": true, "green": true, "teal": true,
 }
 
 // themeSchemes 是内置配色方案；custom 使用 ThemePrefs.CustomLight/CustomDark。
 var themeSchemes = map[string]bool{
 	ThemeSchemeDefault: true, ThemeSchemeOcean: true,
-	ThemeSchemeForest: true, ThemeSchemeWarm: true, ThemeSchemeCustom: true,
+	ThemeSchemeForest: true, ThemeSchemeWarm: true,
+	ThemeSchemeSlate: true, ThemeSchemeMidnight: true,
+	ThemeSchemeLavender: true, ThemeSchemeSakura: true,
+	ThemeSchemeMint: true, ThemeSchemeContrast: true,
+	ThemeSchemeCustom: true,
 }
 
 // ValidThemePaletteColor 报告调色板颜色是否合法；空串表示沿用主题默认。
@@ -113,11 +131,17 @@ func NormalizeThemePalette(p ThemePalette, label string) (ThemePalette, []string
 		return v
 	}
 	return ThemePalette{
-		Background: norm(p.Background, locales.AppPaletteBackground()),
-		Surface:    norm(p.Surface, locales.AppPaletteSurface()),
-		Border:     norm(p.Border, locales.AppPaletteBorder()),
-		Text:       norm(p.Text, locales.AppPaletteText()),
-		TextMuted:  norm(p.TextMuted, locales.AppPaletteMutedText()),
+		Background:     norm(p.Background, locales.AppPaletteBackground()),
+		Surface:        norm(p.Surface, locales.AppPaletteSurface()),
+		SurfaceHover:   norm(p.SurfaceHover, locales.AppPaletteSurfaceHover()),
+		SurfacePressed: norm(p.SurfacePressed, locales.AppPaletteSurfacePressed()),
+		Border:         norm(p.Border, locales.AppPaletteBorder()),
+		BorderStrong:   norm(p.BorderStrong, locales.AppPaletteBorderStrong()),
+		Text:           norm(p.Text, locales.AppPaletteText()),
+		TextMuted:      norm(p.TextMuted, locales.AppPaletteMutedText()),
+		Danger:         norm(p.Danger, locales.AppPaletteDanger()),
+		Warning:        norm(p.Warning, locales.AppPaletteWarning()),
+		Success:        norm(p.Success, locales.AppPaletteSuccess()),
 	}, warn
 }
 

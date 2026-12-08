@@ -6778,6 +6778,18 @@ func (msgs Messages) ThemeBlue() string {
 	return Catalog.Format(msgs.locale, "themeBlue", nil)
 }
 
+// ThemeIndigo says "Indigo"
+// in the language the app shows.
+func ThemeIndigo() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeIndigo() })
+}
+
+// ThemeIndigo says "Indigo"
+// in the language of msgs.
+func (msgs Messages) ThemeIndigo() string {
+	return Catalog.Format(msgs.locale, "themeIndigo", nil)
+}
+
 // ThemeViolet says "Violet"
 // in the language the app shows.
 func ThemeViolet() string {
@@ -6790,16 +6802,28 @@ func (msgs Messages) ThemeViolet() string {
 	return Catalog.Format(msgs.locale, "themeViolet", nil)
 }
 
-// ThemeGreen says "Green"
+// ThemeRose says "Rose"
 // in the language the app shows.
-func ThemeGreen() string {
-	return i18n.Say(func(l string) string { return In(l).ThemeGreen() })
+func ThemeRose() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeRose() })
 }
 
-// ThemeGreen says "Green"
+// ThemeRose says "Rose"
 // in the language of msgs.
-func (msgs Messages) ThemeGreen() string {
-	return Catalog.Format(msgs.locale, "themeGreen", nil)
+func (msgs Messages) ThemeRose() string {
+	return Catalog.Format(msgs.locale, "themeRose", nil)
+}
+
+// ThemePink says "Pink"
+// in the language the app shows.
+func ThemePink() string {
+	return i18n.Say(func(l string) string { return In(l).ThemePink() })
+}
+
+// ThemePink says "Pink"
+// in the language of msgs.
+func (msgs Messages) ThemePink() string {
+	return Catalog.Format(msgs.locale, "themePink", nil)
 }
 
 // ThemeOrange says "Orange"
@@ -6814,16 +6838,40 @@ func (msgs Messages) ThemeOrange() string {
 	return Catalog.Format(msgs.locale, "themeOrange", nil)
 }
 
-// ThemeRose says "Rose"
+// ThemeAmber says "Amber"
 // in the language the app shows.
-func ThemeRose() string {
-	return i18n.Say(func(l string) string { return In(l).ThemeRose() })
+func ThemeAmber() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeAmber() })
 }
 
-// ThemeRose says "Rose"
+// ThemeAmber says "Amber"
 // in the language of msgs.
-func (msgs Messages) ThemeRose() string {
-	return Catalog.Format(msgs.locale, "themeRose", nil)
+func (msgs Messages) ThemeAmber() string {
+	return Catalog.Format(msgs.locale, "themeAmber", nil)
+}
+
+// ThemeGreen says "Green"
+// in the language the app shows.
+func ThemeGreen() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeGreen() })
+}
+
+// ThemeGreen says "Green"
+// in the language of msgs.
+func (msgs Messages) ThemeGreen() string {
+	return Catalog.Format(msgs.locale, "themeGreen", nil)
+}
+
+// ThemeTeal says "Teal"
+// in the language the app shows.
+func ThemeTeal() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeTeal() })
+}
+
+// ThemeTeal says "Teal"
+// in the language of msgs.
+func (msgs Messages) ThemeTeal() string {
+	return Catalog.Format(msgs.locale, "themeTeal", nil)
 }
 
 // ThemeSchemeDefault says "Default"
@@ -6872,6 +6920,78 @@ func ThemeSchemeWarm() string {
 // in the language of msgs.
 func (msgs Messages) ThemeSchemeWarm() string {
 	return Catalog.Format(msgs.locale, "themeSchemeWarm", nil)
+}
+
+// ThemeSchemeSlate says "Slate"
+// in the language the app shows.
+func ThemeSchemeSlate() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeSchemeSlate() })
+}
+
+// ThemeSchemeSlate says "Slate"
+// in the language of msgs.
+func (msgs Messages) ThemeSchemeSlate() string {
+	return Catalog.Format(msgs.locale, "themeSchemeSlate", nil)
+}
+
+// ThemeSchemeMidnight says "Midnight"
+// in the language the app shows.
+func ThemeSchemeMidnight() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeSchemeMidnight() })
+}
+
+// ThemeSchemeMidnight says "Midnight"
+// in the language of msgs.
+func (msgs Messages) ThemeSchemeMidnight() string {
+	return Catalog.Format(msgs.locale, "themeSchemeMidnight", nil)
+}
+
+// ThemeSchemeLavender says "Lavender"
+// in the language the app shows.
+func ThemeSchemeLavender() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeSchemeLavender() })
+}
+
+// ThemeSchemeLavender says "Lavender"
+// in the language of msgs.
+func (msgs Messages) ThemeSchemeLavender() string {
+	return Catalog.Format(msgs.locale, "themeSchemeLavender", nil)
+}
+
+// ThemeSchemeSakura says "Sakura"
+// in the language the app shows.
+func ThemeSchemeSakura() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeSchemeSakura() })
+}
+
+// ThemeSchemeSakura says "Sakura"
+// in the language of msgs.
+func (msgs Messages) ThemeSchemeSakura() string {
+	return Catalog.Format(msgs.locale, "themeSchemeSakura", nil)
+}
+
+// ThemeSchemeMint says "Mint"
+// in the language the app shows.
+func ThemeSchemeMint() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeSchemeMint() })
+}
+
+// ThemeSchemeMint says "Mint"
+// in the language of msgs.
+func (msgs Messages) ThemeSchemeMint() string {
+	return Catalog.Format(msgs.locale, "themeSchemeMint", nil)
+}
+
+// ThemeSchemeContrast says "High Contrast"
+// in the language the app shows.
+func ThemeSchemeContrast() string {
+	return i18n.Say(func(l string) string { return In(l).ThemeSchemeContrast() })
+}
+
+// ThemeSchemeContrast says "High Contrast"
+// in the language of msgs.
+func (msgs Messages) ThemeSchemeContrast() string {
+	return Catalog.Format(msgs.locale, "themeSchemeContrast", nil)
 }
 
 // ThemeSchemeCustom says "Custom"
@@ -7762,6 +7882,42 @@ func (msgs Messages) SettingsCustomPalette() string {
 	return Catalog.Format(msgs.locale, "settingsCustomPalette", nil)
 }
 
+// SettingsPaletteBasics says "Basics"
+// in the language the app shows.
+func SettingsPaletteBasics() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsPaletteBasics() })
+}
+
+// SettingsPaletteBasics says "Basics"
+// in the language of msgs.
+func (msgs Messages) SettingsPaletteBasics() string {
+	return Catalog.Format(msgs.locale, "settingsPaletteBasics", nil)
+}
+
+// SettingsPaletteTextGroup says "Text"
+// in the language the app shows.
+func SettingsPaletteTextGroup() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsPaletteTextGroup() })
+}
+
+// SettingsPaletteTextGroup says "Text"
+// in the language of msgs.
+func (msgs Messages) SettingsPaletteTextGroup() string {
+	return Catalog.Format(msgs.locale, "settingsPaletteTextGroup", nil)
+}
+
+// SettingsPaletteStatus says "Status colors"
+// in the language the app shows.
+func SettingsPaletteStatus() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsPaletteStatus() })
+}
+
+// SettingsPaletteStatus says "Status colors"
+// in the language of msgs.
+func (msgs Messages) SettingsPaletteStatus() string {
+	return Catalog.Format(msgs.locale, "settingsPaletteStatus", nil)
+}
+
 // PaletteBackground says "Background"
 // in the language the app shows.
 func PaletteBackground() string {
@@ -7820,6 +7976,42 @@ func PaletteMutedText() string {
 // in the language of msgs.
 func (msgs Messages) PaletteMutedText() string {
 	return Catalog.Format(msgs.locale, "paletteMutedText", nil)
+}
+
+// PaletteDanger says "Danger"
+// in the language the app shows.
+func PaletteDanger() string {
+	return i18n.Say(func(l string) string { return In(l).PaletteDanger() })
+}
+
+// PaletteDanger says "Danger"
+// in the language of msgs.
+func (msgs Messages) PaletteDanger() string {
+	return Catalog.Format(msgs.locale, "paletteDanger", nil)
+}
+
+// PaletteWarning says "Warning"
+// in the language the app shows.
+func PaletteWarning() string {
+	return i18n.Say(func(l string) string { return In(l).PaletteWarning() })
+}
+
+// PaletteWarning says "Warning"
+// in the language of msgs.
+func (msgs Messages) PaletteWarning() string {
+	return Catalog.Format(msgs.locale, "paletteWarning", nil)
+}
+
+// PaletteSuccess says "Success"
+// in the language the app shows.
+func PaletteSuccess() string {
+	return i18n.Say(func(l string) string { return In(l).PaletteSuccess() })
+}
+
+// PaletteSuccess says "Success"
+// in the language of msgs.
+func (msgs Messages) PaletteSuccess() string {
+	return Catalog.Format(msgs.locale, "paletteSuccess", nil)
 }
 
 // PaletteLightField says "Light {label}"
@@ -16416,6 +16608,30 @@ func (msgs Messages) AppPaletteSurface() string {
 	return Catalog.Format(msgs.locale, "appPaletteSurface", nil)
 }
 
+// AppPaletteSurfaceHover says "Surface hover"
+// in the language the app shows.
+func AppPaletteSurfaceHover() string {
+	return i18n.Say(func(l string) string { return In(l).AppPaletteSurfaceHover() })
+}
+
+// AppPaletteSurfaceHover says "Surface hover"
+// in the language of msgs.
+func (msgs Messages) AppPaletteSurfaceHover() string {
+	return Catalog.Format(msgs.locale, "appPaletteSurfaceHover", nil)
+}
+
+// AppPaletteSurfacePressed says "Surface pressed"
+// in the language the app shows.
+func AppPaletteSurfacePressed() string {
+	return i18n.Say(func(l string) string { return In(l).AppPaletteSurfacePressed() })
+}
+
+// AppPaletteSurfacePressed says "Surface pressed"
+// in the language of msgs.
+func (msgs Messages) AppPaletteSurfacePressed() string {
+	return Catalog.Format(msgs.locale, "appPaletteSurfacePressed", nil)
+}
+
 // AppPaletteBorder says "Border"
 // in the language the app shows.
 func AppPaletteBorder() string {
@@ -16426,6 +16642,18 @@ func AppPaletteBorder() string {
 // in the language of msgs.
 func (msgs Messages) AppPaletteBorder() string {
 	return Catalog.Format(msgs.locale, "appPaletteBorder", nil)
+}
+
+// AppPaletteBorderStrong says "Strong border"
+// in the language the app shows.
+func AppPaletteBorderStrong() string {
+	return i18n.Say(func(l string) string { return In(l).AppPaletteBorderStrong() })
+}
+
+// AppPaletteBorderStrong says "Strong border"
+// in the language of msgs.
+func (msgs Messages) AppPaletteBorderStrong() string {
+	return Catalog.Format(msgs.locale, "appPaletteBorderStrong", nil)
 }
 
 // AppPaletteText says "Text"
@@ -16450,6 +16678,42 @@ func AppPaletteMutedText() string {
 // in the language of msgs.
 func (msgs Messages) AppPaletteMutedText() string {
 	return Catalog.Format(msgs.locale, "appPaletteMutedText", nil)
+}
+
+// AppPaletteDanger says "Danger"
+// in the language the app shows.
+func AppPaletteDanger() string {
+	return i18n.Say(func(l string) string { return In(l).AppPaletteDanger() })
+}
+
+// AppPaletteDanger says "Danger"
+// in the language of msgs.
+func (msgs Messages) AppPaletteDanger() string {
+	return Catalog.Format(msgs.locale, "appPaletteDanger", nil)
+}
+
+// AppPaletteWarning says "Warning"
+// in the language the app shows.
+func AppPaletteWarning() string {
+	return i18n.Say(func(l string) string { return In(l).AppPaletteWarning() })
+}
+
+// AppPaletteWarning says "Warning"
+// in the language of msgs.
+func (msgs Messages) AppPaletteWarning() string {
+	return Catalog.Format(msgs.locale, "appPaletteWarning", nil)
+}
+
+// AppPaletteSuccess says "Success"
+// in the language the app shows.
+func AppPaletteSuccess() string {
+	return i18n.Say(func(l string) string { return In(l).AppPaletteSuccess() })
+}
+
+// AppPaletteSuccess says "Success"
+// in the language of msgs.
+func (msgs Messages) AppPaletteSuccess() string {
+	return Catalog.Format(msgs.locale, "appPaletteSuccess", nil)
 }
 
 // AppFontReadFailed says "Failed to read font settings: {err}"

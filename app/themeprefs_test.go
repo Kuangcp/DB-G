@@ -142,13 +142,62 @@ func TestThemePrefsSchemeAndPalette(t *testing.T) {
 	}
 }
 
+func TestThemePrefsPaletteExtendedFields(t *testing.T) {
+	got, warn := (ThemePrefs{
+		Scheme: ThemeSchemeCustom,
+		CustomLight: ThemePalette{
+			SurfaceHover:   " #AABBCC ",
+			SurfacePressed: "#AABBCC",
+			BorderStrong:   "#AABBCC",
+			Danger:         "#AABBCC",
+			Warning:        "bad",
+			Success:        "#AABBCC",
+		},
+	}).Normalize()
+	if len(warn) != 1 {
+		t.Fatalf("warnings: %v", warn)
+	}
+	p := got.CustomLight
+	if p.SurfaceHover != "#aabbcc" || p.SurfacePressed != "#aabbcc" ||
+		p.BorderStrong != "#aabbcc" || p.Danger != "#aabbcc" ||
+		p.Success != "#aabbcc" || p.Warning != "" {
+		t.Fatalf("palette fields = %+v", p)
+	}
+}
+
+func TestThemePrefsOldPaletteImport(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old-theme.json")
+	raw := `{"app":"db-g","version":2,"mode":"dark","scheme":"custom",` +
+		`"customDark":{"background":"#101820","surface":"#182430","border":"#2c3e50","text":"#f0f4f8","textMuted":"#8fa3b8"}}`
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, warn, err := ImportThemePrefs(path)
+	if err != nil || len(warn) != 0 {
+		t.Fatalf("import: %+v warn=%v err=%v", got, warn, err)
+	}
+	if got.Scheme != ThemeSchemeCustom || got.CustomDark.Surface != "#182430" {
+		t.Fatalf("old palette not imported: %+v", got)
+	}
+	if got.CustomDark.SurfaceHover != "" || got.CustomDark.BorderStrong != "" {
+		t.Fatalf("new fields must stay empty for old files: %+v", got.CustomDark)
+	}
+}
+
 func TestThemePrefsPaletteExportImport(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "theme.json")
 	want := ThemePrefs{
 		Mode: ThemeModeDark, Scheme: ThemeSchemeCustom, Density: ThemeDensityNormal,
-		Radius:      6,
-		CustomLight: ThemePalette{Background: "#eef4fb", Surface: "#ffffff", Border: "#d3e2f2"},
-		CustomDark:  ThemePalette{Background: "#0f1822", Surface: "#172433", Border: "#2a3d52"},
+		Radius: 6,
+		CustomLight: ThemePalette{
+			Background: "#eef4fb", Surface: "#ffffff", Border: "#d3e2f2",
+			SurfaceHover: "#e6f0f8", BorderStrong: "#8fb3d1", Danger: "#b91c1c",
+		},
+		CustomDark: ThemePalette{
+			Background: "#0f1822", Surface: "#172433", Border: "#2a3d52",
+			SurfacePressed: "#26384c", Text: "#e6f0fa", TextMuted: "#9fb2c6",
+			Warning: "#f59e0b", Success: "#22c55e",
+		},
 	}
 	if err := ExportThemePrefs(path, want); err != nil {
 		t.Fatal(err)

@@ -564,10 +564,14 @@ type themeAccentOption struct {
 var themeAccentOptions = []themeAccentOption{
 	{locales.ThemeDefault, ""},
 	{locales.ThemeBlue, "blue"},
+	{locales.ThemeIndigo, "indigo"},
 	{locales.ThemeViolet, "violet"},
-	{locales.ThemeGreen, "green"},
-	{locales.ThemeOrange, "orange"},
 	{locales.ThemeRose, "rose"},
+	{locales.ThemePink, "pink"},
+	{locales.ThemeOrange, "orange"},
+	{locales.ThemeAmber, "amber"},
+	{locales.ThemeGreen, "green"},
+	{locales.ThemeTeal, "teal"},
 }
 
 // modeIndex 把设置里的模式换成 Segmented 的下标。
@@ -614,34 +618,50 @@ func themeDensity(idx int) string {
 	return app.ThemeDensityNormal
 }
 
-// paletteEditor 是自定义配色的五组颜色输入；留空沿用默认。
+// paletteEditor 是自定义配色的分组颜色输入；留空沿用默认或由基础色派生。
 func (a *root) paletteEditor(cr float32, prefs app.ThemePrefs) {
 	ui.Text(locales.SettingsCustomPalette()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	fields := []struct {
+	type field struct {
 		label       func() string
 		light, dark *string
+	}
+	groups := []struct {
+		title  func() string
+		fields []field
 	}{
-		{locales.PaletteBackground, &a.settings.PaletteLight.Background, &a.settings.PaletteDark.Background},
-		{locales.PaletteSurface, &a.settings.PaletteLight.Surface, &a.settings.PaletteDark.Surface},
-		{locales.PaletteBorder, &a.settings.PaletteLight.Border, &a.settings.PaletteDark.Border},
-		{locales.PaletteText, &a.settings.PaletteLight.Text, &a.settings.PaletteDark.Text},
-		{locales.PaletteMutedText, &a.settings.PaletteLight.TextMuted, &a.settings.PaletteDark.TextMuted},
+		{locales.SettingsPaletteBasics, []field{
+			{locales.PaletteBackground, &a.settings.PaletteLight.Background, &a.settings.PaletteDark.Background},
+			{locales.PaletteSurface, &a.settings.PaletteLight.Surface, &a.settings.PaletteDark.Surface},
+			{locales.PaletteBorder, &a.settings.PaletteLight.Border, &a.settings.PaletteDark.Border},
+		}},
+		{locales.SettingsPaletteTextGroup, []field{
+			{locales.PaletteText, &a.settings.PaletteLight.Text, &a.settings.PaletteDark.Text},
+			{locales.PaletteMutedText, &a.settings.PaletteLight.TextMuted, &a.settings.PaletteDark.TextMuted},
+		}},
+		{locales.SettingsPaletteStatus, []field{
+			{locales.PaletteDanger, &a.settings.PaletteLight.Danger, &a.settings.PaletteDark.Danger},
+			{locales.PaletteWarning, &a.settings.PaletteLight.Warning, &a.settings.PaletteDark.Warning},
+			{locales.PaletteSuccess, &a.settings.PaletteLight.Success, &a.settings.PaletteDark.Success},
+		}},
 	}
 	changed := false
-	for _, f := range fields {
-		f := f
-		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-			name := f.label()
-			ui.Text(name).Style(s.Width(68), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-			ui.TextInput(ptrSignal(f.light)).Placeholder(locales.PaletteLightField(name)).Label(locales.PaletteLightField(name)).
-				Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
-				changed = true
+	for _, g := range groups {
+		ui.Text(g.title()).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text))
+		for _, f := range g.fields {
+			f := f
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				name := f.label()
+				ui.Text(name).Style(s.Width(68), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				ui.TextInput(ptrSignal(f.light)).Placeholder(locales.PaletteLightField(name)).Label(locales.PaletteLightField(name)).
+					Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
+					changed = true
+				})
+				ui.TextInput(ptrSignal(f.dark)).Placeholder(locales.PaletteDarkField(name)).Label(locales.PaletteDarkField(name)).
+					Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
+					changed = true
+				})
 			})
-			ui.TextInput(ptrSignal(f.dark)).Placeholder(locales.PaletteDarkField(name)).Label(locales.PaletteDarkField(name)).
-				Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
-				changed = true
-			})
-		})
+		}
 	}
 	if changed {
 		a.applyPaletteDrafts(prefs)
@@ -656,7 +676,62 @@ func (a *root) paletteEditor(cr float32, prefs app.ThemePrefs) {
 	})
 }
 
-// appearanceSection 是外观设置：模式 / 强调色 / 密度 / 圆角 / 界面字号 + 预览。
+// schemeGallery 画配色方案卡片墙：每张卡片用该方案自己的颜色预览，
+// 当前深浅模式决定取浅色还是深色一档。
+func (a *root) schemeGallery(cr float32, prefs app.ThemePrefs) {
+	dark := themeOf(ui.Current()).Dark
+	baseAccent := lobeUITheme(dark).Accent
+	ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+		for _, opt := range themeSchemeOptions {
+			opt := opt
+			preview := prefs
+			preview.Scheme = opt.key
+			pal := schemePalette(preview, dark)
+			accent := baseAccent
+			if c, ok := themeAccentPresets[prefs.Accent]; ok {
+				accent = c
+			} else if strings.HasPrefix(prefs.Accent, "#") {
+				accent = s.Hex(prefs.Accent)
+			}
+			if hex := schemeAccent(preview, dark); hex != "" && prefs.Accent == "" {
+				accent = s.Hex(hex)
+			}
+			selected := prefs.Scheme == opt.key
+
+			card := ui.ButtonBase().Label(opt.label()).Style(
+				s.Width(118), s.Height(48), s.Padding(6, 7), s.Gap(4), s.Radius(cr),
+				s.Background(s.Hex(pal.Background)),
+				s.BorderWidth(1), s.BorderColor(s.Hex(pal.Border)),
+			)
+			if selected {
+				card.Style(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
+			} else {
+				card.Style(s.Hover(s.BorderColor(s.Hex(pal.TextMuted))))
+			}
+			card.OnClick(func() {
+				prefs.Scheme = opt.key
+				if prefs.Scheme == app.ThemeSchemeCustom {
+					a.loadPaletteDrafts(a.settings.ThemePrefs)
+					prefs.CustomLight, prefs.CustomDark = a.settings.PaletteLight, a.settings.PaletteDark
+				}
+				a.setThemePrefs(prefs)
+			})
+			card.Children(func() {
+				ui.Row().Style(s.Gap(4)).Children(func() {
+					for _, color := range []s.Color{
+						s.Hex(pal.Surface), s.Hex(pal.Border), s.Hex(pal.TextMuted), accent,
+					} {
+						ui.Box().Style(s.Width(10), s.Height(10), s.Radius(3),
+							s.Background(color), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+					}
+				})
+				ui.Text(opt.label()).Style(s.FontSize(12), s.TextColor(s.Hex(pal.Text)), s.SingleLine(true))
+			})
+		}
+	})
+}
+
+// appearanceSection 是外观设置：模式 / 配色方案 / 强调色 / 密度 / 圆角 / 界面字号 + 预览。
 func (a *root) appearanceSection() {
 	c := ui.Current()
 	cr := controlRadius()
@@ -696,20 +771,7 @@ func (a *root) appearanceSection() {
 
 	// 配色方案
 	ui.Text(locales.SettingsScheme()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	schemeLabels := make([]string, len(themeSchemeOptions))
-	for i, opt := range themeSchemeOptions {
-		schemeLabels[i] = opt.label()
-	}
-	scheme := themeSchemeIndex(prefs.Scheme)
-	schemeSig := ui.NewSignal(scheme)
-	bindChange(schemeSig, func(v int) {
-		prefs.Scheme = themeSchemeOptions[v].key
-		if prefs.Scheme == app.ThemeSchemeCustom {
-			a.loadPaletteDrafts(a.settings.ThemePrefs)
-		}
-		a.setThemePrefs(prefs)
-	})
-	ui.Segmented(schemeSig, schemeLabels...).Style(s.Radius(cr))
+	a.schemeGallery(cr, prefs)
 	if prefs.Scheme == app.ThemeSchemeCustom {
 		if !a.settings.PaletteLoaded {
 			a.loadPaletteDrafts(prefs)
@@ -719,7 +781,7 @@ func (a *root) appearanceSection() {
 
 	// 强调色
 	ui.Text(locales.SettingsAccent()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		for _, opt := range themeAccentOptions {
 			opt := opt
 			sw := ui.ButtonBase().Label(locales.SettingsAccentLabel(opt.label())).Style(s.Width(20), s.Height(20), s.Radius(10))

@@ -292,6 +292,8 @@ func TestAppearanceSectionControls(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.settings.ThemePath = filepath.Join(t.TempDir(), "theme.json")
 	tt := openSettingsSection(t, a, "外观")
+	tt.SetSize(720, 900)
+	tt.Frame()
 	for _, want := range []string{"跟随系统", "浅色", "深色", "强调色", "密度", "预览", "恢复默认", "导出主题…", "导入主题…", "启用 GPU 渲染"} {
 		if !tt.HasText(want) {
 			t.Fatalf("appearance section missing %q: %q", want, tt.Texts())
@@ -311,6 +313,12 @@ func TestAppearanceSectionControls(t *testing.T) {
 		t.Fatal(err)
 	}
 	if a.settings.ThemePrefs.Accent != "violet" {
+		t.Fatalf("accent: %+v", a.settings.ThemePrefs)
+	}
+	if err := tt.Click("强调色：青绿"); err != nil {
+		t.Fatal(err)
+	}
+	if a.settings.ThemePrefs.Accent != "teal" {
 		t.Fatalf("accent: %+v", a.settings.ThemePrefs)
 	}
 	if err := tt.Click("紧凑"); err != nil {

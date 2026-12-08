@@ -121,10 +121,14 @@ type resolvedTheme struct {
 // themeAccentPresets 是内置强调色（浅/深色共用，派生 hover/pressed）。
 var themeAccentPresets = map[string]s.Color{
 	"blue":   s.Hex("#2563eb"),
+	"indigo": s.Hex("#4f46e5"),
 	"violet": s.Hex("#7c3aed"),
-	"green":  s.Hex("#16a34a"),
-	"orange": s.Hex("#ea580c"),
 	"rose":   s.Hex("#e11d48"),
+	"pink":   s.Hex("#be185d"),
+	"orange": s.Hex("#ea580c"),
+	"amber":  s.Hex("#d97706"),
+	"green":  s.Hex("#16a34a"),
+	"teal":   s.Hex("#0f766e"),
 }
 
 // resolveTheme 按外观设置算出这一帧要用的主题。
@@ -151,7 +155,7 @@ func resolveTheme(base *ui.Theme, p app.ThemePrefs, desk ui.Preferences) resolve
 		}
 		t.FontSize *= scale
 	}
-	if color, ok := themeAccent(prefs.Accent, &t, desk); ok {
+	if color, ok := themeAccent(prefs.Accent, schemeAccent(prefs, dark), &t, desk); ok {
 		applyThemeAccent(&t, color)
 	}
 	t.Radius = float32(prefs.Radius)
@@ -177,14 +181,17 @@ func lobeUITheme(dark bool) ui.Theme {
 	return *tokens.Theme()
 }
 
-// themeAccent 返回要用的强调色：设置里的预设/自定义优先；"默认"时优先用
-// 桌面强调色，桌面没有则返回 false（保留主题自带的强调色）。
-func themeAccent(name string, t *ui.Theme, desk ui.Preferences) (s.Color, bool) {
+// themeAccent 返回要用的强调色：用户显式预设/自定义 hex 优先；没有时用
+// 配色方案建议色，其次桌面强调色；都没有则返回 false（保留主题自带的强调色）。
+func themeAccent(name, scheme string, t *ui.Theme, desk ui.Preferences) (s.Color, bool) {
 	if c, ok := themeAccentPresets[name]; ok {
 		return c, true
 	}
 	if strings.HasPrefix(name, "#") {
 		return s.Hex(name), true
+	}
+	if scheme != "" {
+		return s.Hex(scheme), true
 	}
 	if desk.Accent.A != 0 {
 		return desk.Accent, true
@@ -210,7 +217,10 @@ func themeAccentPalette(accent s.Color, dark bool) (hover, pressed, text s.Color
 		hover = accent.MixOklab(black, 0.14)
 		pressed = accent.MixOklab(black, 0.24)
 	}
-	if themeLuminance(accent) > 0.55 {
+	// 取黑/白中对比度更高的一方；固定亮度阈值会把天蓝、薄荷这类
+	// 中亮强调色配成低对比的白字。
+	l := themeLuminance(accent)
+	if (l+0.05)/0.05 > 1.05/(l+0.05) {
 		text = s.Hex("#111827")
 	} else {
 		text = s.Hex("#ffffff")
