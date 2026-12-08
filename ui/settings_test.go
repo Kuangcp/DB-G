@@ -620,3 +620,20 @@ func TestTitleBarCopyDiagnostic(t *testing.T) {
 		t.Fatalf("diagnostic clipboard = %q", got)
 	}
 }
+
+// 设置窗口在句柄接通前先建视图时，标题栏按钮要随后补画。
+func TestSettingsTitleBarButtonsAfterAttach(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.settings.Win = nil
+	tt := newTester(a.settingsView, 760, 600)
+	tt.Frame()
+	if tt.HasText("最小化") {
+		t.Fatalf("buttons shown before a window: %q", tt.Texts())
+	}
+	a.settings.Win = &fakeSettingsWin{}
+	a.bumpWindow()
+	tt.Frame()
+	if !tt.HasText("最小化") {
+		t.Fatalf("buttons missing after attach: %q", tt.Texts())
+	}
+}

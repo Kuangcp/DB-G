@@ -521,6 +521,7 @@ func (a *root) openSettings() {
 		BackgroundColor: WindowBackgroundColor(a.settings.ThemePrefs),
 		Content:         ui.View(func() { a.guardView(func() { a.settingsView() }) }),
 	})
+	a.bumpWindow()
 }
 
 // maybeOpenSettings 消费 headless 的「打开设置」请求。
@@ -539,7 +540,10 @@ func (a *root) maybeOpenSettings() {
 func (a *root) newSettingsWindow(opts mygo.WindowOptions) settingsWin {
 	win := mygo.NewWindow(opts)
 	win.OnClose(func(*mygo.CloseEvent) {
-		a.safeUpdate(win, func() { a.settings.Win = nil })
+		a.safeUpdate(win, func() {
+			a.settings.Win = nil
+			a.bumpWindow()
+		})
 	})
 	return win
 }

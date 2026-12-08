@@ -22,6 +22,7 @@ type root struct {
 	tabsVersion     *ui.Signal[int]    // 标签/工作区模型变化时 bump，驱动标签子树重建
 	layoutVersion   *ui.Signal[int]    // 标签位置/折叠变化时 bump，驱动外壳重排
 	themeVersion    *ui.Signal[int]    // 主题/配色变化时 bump，驱动整棵视图重建
+	windowVersion   *ui.Signal[int]    // 原生窗口句柄接通/断开时 bump，标题栏窗口按钮据此显示
 	resultVersion   *ui.Signal[int]    // 结果/网格变化时 bump，驱动结果区重建
 	settingsVersion *ui.Signal[int]    // 设置窗口内容变化时 bump
 	settingsScroll  *ui.ScrollState    // 设置窗口右侧滚动位置，重建时保留
@@ -155,6 +156,7 @@ func newRoot(text string) *root {
 		tabsVersion:     ui.NewSignal(0),
 		layoutVersion:   ui.NewSignal(0),
 		themeVersion:    ui.NewSignal(0),
+		windowVersion:   ui.NewSignal(0),
 		resultVersion:   ui.NewSignal(0),
 		settingsVersion: ui.NewSignal(0),
 		settingsScroll:  ui.NewScrollState(),
@@ -390,6 +392,12 @@ func (a *root) afterEditorInput(myeditor.InputEvent) bool {
 func (a *root) bumpConnForm() {
 	if a.connFormVer != nil {
 		a.connFormVer.Update(func(n int) int { return n + 1 })
+	}
+}
+
+func (a *root) bumpWindow() {
+	if a.windowVersion != nil {
+		a.windowVersion.Update(func(n int) int { return n + 1 })
 	}
 }
 
@@ -821,6 +829,8 @@ func (a *root) syncActiveBuffer() {
 // Attach 在窗口创建后接通主线程回投与原生窗口句柄。
 func (a *root) Attach(win *mygo.Window) {
 	a.win = win
+	// 首帧视图可能早于窗口句柄接通；标题栏的窗口按钮靠这个信号补画。
+	a.bumpWindow()
 	win.OnFileDrop(func(e *mygo.FileDropEvent) { a.handleDroppedFiles(e.Paths) })
 	win.OnFocus(func() { a.pollExternalFiles(true) })
 	win.OnClose(func(e *mygo.CloseEvent) {

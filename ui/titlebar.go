@@ -173,9 +173,12 @@ func (a *root) settingsTitleBar() {
 		ui.Text(app.DisplayName).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		ui.Spacer()
 		ui.Box().Style(s.Width(6))
-		if a.settings.Win != nil {
-			windowButtons(a.settings.Win)
-		}
+		ui.Dynamic(func() {
+			a.windowVersion.Get()
+			if a.settings.Win != nil {
+				windowButtons(a.settings.Win)
+			}
+		})
 	})
 }
 
@@ -215,9 +218,12 @@ func (a *root) topBar() {
 		})
 		// 应用操作与窗口控制之间留一点空白，避免误点关闭。
 		ui.Box().Style(s.Width(6))
-		if a.hasWindow() {
-			windowButtons(a.win)
-		}
+		ui.Dynamic(func() {
+			a.windowVersion.Get()
+			if a.hasWindow() {
+				windowButtons(a.win)
+			}
+		})
 	})
 }
 
