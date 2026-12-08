@@ -860,7 +860,17 @@ func (a *root) Attach(win *mygo.Window) {
 	// 首帧视图可能早于窗口句柄接通；标题栏的窗口按钮靠这个信号补画。
 	a.bumpWindow()
 	win.OnFileDrop(func(e *mygo.FileDropEvent) { a.handleDroppedFiles(e.Paths) })
-	win.OnFocus(func() { a.pollExternalFiles(true) })
+	win.OnFocus(func() {
+		// 窗口重新获得焦点时先让当前事件处理完，再做外部文件轮询。
+		// 否则右键/点击会等磁盘扫描结束才继续，表现为「切窗回来第一下特别卡」。
+		a.deferUI(func() {
+			start := time.Now()
+			a.pollExternalFiles(true)
+			if d := time.Since(start); d > 5*time.Millisecond {
+				app.LogDebug("ui", "focus poll slow", "dur_ms", d.Milliseconds())
+			}
+		})
+	})
 	win.OnClose(func(e *mygo.CloseEvent) {
 		// 整库导出/导入尚未完成时先确认，避免用户顺手关窗把文件/事务中断。
 		if a.sqlDump.Busy {
