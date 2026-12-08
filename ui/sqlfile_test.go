@@ -164,6 +164,27 @@ func TestSQLDumpEncryptShowsPassphrase(t *testing.T) {
 	if !tt.HasText(locales.DumpPassphrase()) {
 		t.Fatalf("passphrase field missing after AES: %q", tt.Texts())
 	}
+	pf, ok := tt.AccessByRole(ui.RoleTextField, locales.DumpPassphrase())
+	if !ok || !pf.Password {
+		t.Fatalf("passphrase field not password: %+v ok=%v", pf, ok)
+	}
+	if err := tt.Click(locales.ConnFormShowPassword()); err != nil {
+		t.Fatalf("show passphrase: %v", err)
+	}
+	tt.Frame()
+	if pf, ok := tt.AccessByRole(ui.RoleTextField, locales.DumpPassphrase()); !ok || pf.Password {
+		t.Fatalf("passphrase not shown: %+v ok=%v", pf, ok)
+	}
+	if !a.sqlDump.ShowPass {
+		t.Fatal("ShowPass must be set")
+	}
+	if err := tt.Click(locales.ConnFormHidePassword()); err != nil {
+		t.Fatalf("hide passphrase: %v", err)
+	}
+	tt.Frame()
+	if pf, ok := tt.AccessByRole(ui.RoleTextField, locales.DumpPassphrase()); !ok || !pf.Password {
+		t.Fatalf("passphrase not hidden again: %+v ok=%v", pf, ok)
+	}
 	a.sqlDump.Path = filepath.Join(t.TempDir(), "dump.sql")
 	a.sqlDump.Selected[""] = true
 	if err := tt.Click(locales.DumpStart()); err != nil {
@@ -238,5 +259,23 @@ func TestSQLDumpStructureOnly(t *testing.T) {
 	}
 	if !strings.Contains(strings.ToUpper(string(data)), "CREATE TABLE") {
 		t.Fatalf("structure missing:\n%s", data)
+	}
+}
+
+// 导出文件默认放在用户主目录。
+func TestSQLDumpDefaultPathInHome(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "本地", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	p = a.store.List()[0]
+	a.openSQLDump(p)
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := filepath.Dir(a.sqlDump.Path); got != home {
+		t.Fatalf("dump dir = %q, want %q", got, home)
 	}
 }

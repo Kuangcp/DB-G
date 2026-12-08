@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -110,7 +111,11 @@ func (a *root) openSQLDump(p app.ConnProfile) {
 	st.Mode = int(app.DumpBoth)
 	st.ModeSig = ui.NewSignal(st.Mode)
 	st.Schemas, st.Selected, st.SchemasLoad = nil, map[string]bool{}, false
-	st.Path = dumpFileName(p.Name)
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		home = "."
+	}
+	st.Path = filepath.Join(home, dumpFileName(p.Name))
 	st.Encrypt, st.Passphrase, st.ShowPass = false, "", false
 	st.Status, st.StatusErr, st.CloseConfirm, st.Cancel = "", false, false, nil
 	st.ResultPath, st.Tables, st.Rows = "", 0, 0
@@ -229,7 +234,7 @@ func (a *root) pickSQLDumpPath() {
 	}
 	go func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Parent: win, Title: locales.DumpTitle(st.ConnName), DefaultPath: filepath.Base(st.Path),
+			Parent: win, Title: locales.DumpTitle(st.ConnName), DefaultPath: st.Path,
 		})
 		if err != nil || path == "" {
 			return
@@ -340,7 +345,7 @@ func (a *root) sqlDumpModal() {
 					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 						ui.Text(locales.DumpPassphrase()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
 						passwordField(&st.Passphrase, &st.ShowPass, controlRadius(),
-							locales.DumpPassphrase(), locales.DumpPassphrase(), nil).Disabled(st.Busy)
+							locales.DumpPassphrase(), locales.DumpPassphrase(), func() { a.bumpResult() }).Disabled(st.Busy)
 					})
 					ui.Text(locales.DumpPassphraseHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 				})
@@ -528,7 +533,7 @@ func (a *root) sqlImportModal() {
 					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 						ui.Text(locales.DumpPassphrase()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
 						passwordField(&st.Passphrase, &st.ShowPass, controlRadius(),
-							locales.DumpPassphrase(), locales.DumpPassphrase(), nil).Disabled(st.Busy)
+							locales.DumpPassphrase(), locales.DumpPassphrase(), func() { a.bumpResult() }).Disabled(st.Busy)
 					})
 				}
 
