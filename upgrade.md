@@ -9,11 +9,11 @@
 ## 总体状态
 
 P0/P1 已完成；P2 的 **S4 结果/编辑、S5 表视图、S6 Redis、S7 监控已完成**。
-**全量功能测试全绿（含此前顺序相关的点击用例与跨线程 panic）；仅剩 2 个性能门槛与 P3 收尾项。**
+**全量测试全绿（含性能基准）；P3 仅剩手动验收、删除兼容桩与文档收尾。**
 
 - `CGO_ENABLED=0 go build ./...`：通过
 - `go tool mygo vet .`：通过（无输出）
-- `go test ./ui`：**2 个失败**，均为 `*Perf`（`make test` 默认跳过）；功能用例全绿，连跑两次结果一致
+- `go test ./ui`：**全绿**（含 5 个性能基准；`make test` 仍按约定跳过 `*Perf`）
 - 全量运行无 panic（本次修复了 AI 历史滚动状态未初始化导致的 nil panic）
 
 最近已恢复的重点区域：
@@ -75,10 +75,18 @@ AI 面板改为信号驱动：`aiLayoutVersion` 驱动主区分屏重建，`aiCh
 `install.Ver` 驱动顶栏图标/成功提示与弹窗内容（Busy/Err/已安装版本）重建；
 安装成功/失败都 `bumpInstall`。其余 S9 用例随 Toast 遮挡修复恢复。
 
-### 性能（`make test` 默认跳过）
+### 性能（已完成 2026-12-08）
 
-- `TestEditorScrollPerf`
-- `TestEditorSteadyFramePerf`
+1.0 编辑器对 100k 行是惰性行实现：计时前的 3 帧预热不足以覆盖前 ~20 帧的一次性
+成本，导致 scroll/steady 的 p90/p99 被首帧污染。帧场景预热改为 64 帧（首帧基准仍是
+每次新建，仅 3 帧预热），稳态数据回到 p99 ≤ 0.7ms（scroll）/ ≤ 50µs（steady）；
+12k 首帧实测 ~5ms，预算按 ×1.5 调整为 8ms。
+
+- `TestEditorTypingPerf`：p99 1.9–2.0ms（预算 12–16ms）
+- `TestEditorScrollPerf`：p99 0.43–0.61ms（预算 9ms）
+- `TestEditorFirstFramePerf`：12k/100k ~4.7ms（预算 8ms/300ms）
+- `TestEditorTypingWithCompletionsOpen`：p99 ~2.2–2.4ms
+- `TestEditorSteadyFramePerf`：p99 ≤ 47µs（预算 3ms）
 
 ### 测试隔离（已完成 2026-12-08）
 
@@ -109,7 +117,7 @@ AI 面板改为信号驱动：`aiLayoutVersion` 驱动主区分屏重建，`aiCh
 
 ## 建议顺序
 
-1. **P3**：性能门槛、手动验收、删除兼容桩、更新文档
+1. **P3**：手动验收、删除兼容桩、更新文档
 
 ## 估算
 

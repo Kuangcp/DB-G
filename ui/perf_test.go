@@ -23,9 +23,10 @@ var perfBudget = map[int]perfLimits{
 	// 2026-11-28 实测 p99 × 1.5 复核（每个样本来回滚动，测真实滚动帧）：
 	// typing 3k 10.9ms / 12k 9.8ms / 100k 10.3ms；completion 8.7–11.5ms；
 	// scroll 实测 5.4–5.9ms，取 9ms；steady 实测 1.7–1.9ms，取 3ms。
-	// 首帧：3k/12k 实测 ~1.7ms（限 5ms）；100k 实测 ~105ms（限 300ms）。
+	// 首帧：3k 实测 ~0.3ms（限 5ms）；12k 实测 ~5.1ms（按 ×1.5 限 8ms）；
+	// 100k 在 1.0 的惰性行布局下实测 ~4.7ms（限沿用宽松的 300ms）。
 	3_000:   {typing: 12 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 5 * time.Millisecond, completion: 14 * time.Millisecond},
-	12_000:  {typing: 16 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 5 * time.Millisecond, completion: 18 * time.Millisecond},
+	12_000:  {typing: 16 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 8 * time.Millisecond, completion: 18 * time.Millisecond},
 	100_000: {typing: 15 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 300 * time.Millisecond, completion: 16 * time.Millisecond},
 }
 

@@ -95,6 +95,9 @@ func TestWriteToReportsError(t *testing.T) {
 	}
 }
 
+// perfWarmFrames 是帧场景的预热帧数：覆盖 100k 行编辑器的行实现与滚动缓存。
+const perfWarmFrames = 64
+
 // perfReport 非空表示本轮带 DBG_PERF / DBG_PERF_OUT 跑，所有 perfCase 都会写进它。
 var perfReport *metrics.Report
 
@@ -134,23 +137,30 @@ func perfCase(t *testing.T, suite, name string, size, samples int, fn func()) pe
 // perfCaseUnit 同 perfCase，但可指定 unit（"frame" 或 "op"）。
 func perfCaseUnit(t *testing.T, suite, name, unit string, size, samples int, fn func()) perfResult {
 	t.Helper()
-	return perfSample(t, suite, name, unit, size, samples, func() func() { return fn })
+	warm := 3
+	if unit == "frame" {
+		warm = perfWarmFrames
+	}
+	return perfSample(t, suite, name, unit, size, samples, warm, func() func() { return fn })
 }
 
 // perfCaseSetup 在每个样本前调用 setup 准备一次新状态（不计时），只对返回的 step 计时。
 // 用于 first-frame 这类不能在同一实例上重复预热的一次性成本。
 func perfCaseSetup(t *testing.T, suite, name string, size, samples int, setup func() func()) perfResult {
 	t.Helper()
-	return perfSample(t, suite, name, "frame", size, samples, setup)
+	// 每个样本都是新编辑器：预热少量即可，64 次重建会让 100k 首帧基准跑十几秒。
+	return perfSample(t, suite, name, "frame", size, samples, 3, setup)
 }
 
-func perfSample(t *testing.T, suite, name, unit string, size, samples int, prepare func() func()) perfResult {
+func perfSample(t *testing.T, suite, name, unit string, size, samples int, warm int, prepare func() func()) perfResult {
 	t.Helper()
 	if samples <= 0 {
 		samples = 1
 	}
 	// 预热：把运行时代码路径、分配器与页缓存先走热，再开始计时。
-	for range 3 {
+	// 帧场景还要把编辑器的行缓存/滚动区域热起来（100k 行前 ~20 帧是行实现的
+	// 一次性成本，不能算进稳态手感预算）。
+	for range warm {
 		prepare()()
 	}
 	times := make([]time.Duration, samples)
