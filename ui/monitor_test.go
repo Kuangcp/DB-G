@@ -251,15 +251,16 @@ func TestMonitorProcessFilter(t *testing.T) {
 	a := newConsoleRoot(t)
 	p := seedConsoleConn(t, a, "本地")
 	tb := a.newMonitorTab(p)
-	tb.snap = &engine.MonitorSnapshot{Queries: []engine.QueryStat{
+	tb.setSnapshot(&engine.MonitorSnapshot{Queries: []engine.QueryStat{
 		{PID: "1", SQL: "select a", Running: true},
 		{PID: "2", SQL: "select b", Running: false},
-	}}
-	tb.runningOnly = true
+	}})
+	tb.runningSig.Set(true)
 	if got := a.monitorVisibleQueries(tb); len(got) != 1 || got[0].PID != "1" {
 		t.Fatalf("running filter = %+v", got)
 	}
-	tb.runningOnly, tb.processFilter = false, "select b"
+	tb.runningSig.Set(false)
+	tb.processSig.Set("select b")
 	if got := a.monitorVisibleQueries(tb); len(got) != 1 || got[0].PID != "2" {
 		t.Fatalf("search filter = %+v", got)
 	}
@@ -491,7 +492,7 @@ func TestRedisMonitorPanels(t *testing.T) {
 		Connections: &engine.ConnStat{Total: 3, Max: 100},
 		Memory:      &engine.MemStat{Used: 2048},
 	}
-	tb.detail = &engine.MonitorDetail{
+	tb.setDetail(&engine.MonitorDetail{
 		Info: []engine.InfoSection{
 			{Name: "Server", Values: []engine.RawValue{
 				{Name: "redis_version", Value: "7.2.0"},
@@ -506,7 +507,7 @@ func TestRedisMonitorPanels(t *testing.T) {
 			ID: 7, At: time.Unix(1700000000, 0), Duration: 2 * time.Millisecond,
 			Args: []string{"GET", "user:1"}, Client: "127.0.0.1:5555",
 		}},
-	}
+	})
 	id := monitorTabID(added.ID)
 	a.tabs.TempTabs[id] = tb
 	a.tabs.TempOrder = append(a.tabs.TempOrder, id)
@@ -619,14 +620,14 @@ func TestMonitorRawStatusTable(t *testing.T) {
 	p := seedConsoleConn(t, a, "本地")
 	p.Kind = "sqlite"
 	tb := a.newMonitorTab(p)
-	tb.snap = &engine.MonitorSnapshot{
+	tb.setSnapshot(&engine.MonitorSnapshot{
 		CapturedAt: time.Now(),
 		Raw: []engine.RawValue{
 			{Name: "file_size", Value: "16384"},
 			{Name: "page_count", Value: "4"},
 			{Name: "journal_mode", Value: "delete"},
 		},
-	}
+	})
 	tb.session = &fakeMonitorSession{snap: tb.snap}
 	tb.samples = []monitorSample{monitorSampleFromSnapshot(tb.snap)}
 	tb.interval, tb.nextAt = 0, time.Time{}

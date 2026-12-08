@@ -54,12 +54,13 @@ type monitorTab struct {
 	interval time.Duration
 	failures int
 
-	page          monitorPage
-	sel           *ui.Signal[int]
-	runningOnly   bool
-	rawFilter     string
-	rawSig        *ui.Signal[string]
-	processFilter string
+	page       monitorPage
+	sel        *ui.Signal[int]
+	processSig *ui.Signal[string]
+	runningSig *ui.Signal[bool]
+	rawSig     *ui.Signal[string]
+	procRows   *rowStore[engine.QueryStat]
+	redisRaw   *rowStore[engine.RawValue]
 
 	chartSel   []int
 	chartSigs  []*ui.Signal[int]
@@ -76,9 +77,13 @@ type monitorTab struct {
 	sqlText    string
 
 	// Redis 专用明细。
-	detail     *engine.MonitorDetail
-	detailErr  string
-	infoFilter string
+	detail        *engine.MonitorDetail
+	detailErr     string
+	infoSig       *ui.Signal[string]
+	redisServer   *rowStore[redisMonitorRow]
+	redisKeyspace *rowStore[engine.KeyspaceStat]
+	redisSlow     *rowStore[engine.SlowlogEntry]
+	redisInfo     *rowStore[redisMonitorRow]
 }
 
 func monitorTabID(connID string) string { return "mon|" + connID }
@@ -92,12 +97,21 @@ func (a *root) newMonitorTab(p app.ConnProfile) *monitorTab {
 		name = p.ID
 	}
 	return &monitorTab{
-		connID:      p.ID,
-		name:        name,
-		profile:     p,
-		interval:    5 * time.Second,
-		runningOnly: true,
-		sel:         ui.NewSignal(-1),
+		connID:        p.ID,
+		name:          name,
+		profile:       p,
+		interval:      5 * time.Second,
+		sel:           ui.NewSignal(-1),
+		processSig:    ui.NewSignal(""),
+		runningSig:    ui.NewSignal(true),
+		rawSig:        ui.NewSignal(""),
+		infoSig:       ui.NewSignal(""),
+		procRows:      newRowStore[engine.QueryStat](),
+		redisRaw:      newRowStore[engine.RawValue](),
+		redisServer:   newRowStore[redisMonitorRow](),
+		redisKeyspace: newRowStore[engine.KeyspaceStat](),
+		redisSlow:     newRowStore[engine.SlowlogEntry](),
+		redisInfo:     newRowStore[redisMonitorRow](),
 	}
 }
 
@@ -331,8 +345,8 @@ func (a *root) refreshMonitor(t *monitorTab) {
 		}
 		t.err = ""
 		t.failures = 0
-		t.snap = snap
-		t.detail = detail
+		t.setSnapshot(snap)
+		t.setDetail(detail)
 		t.detailErr = ""
 		if detailErr != nil {
 			t.detailErr = app.ErrorText(detailErr)
@@ -345,6 +359,36 @@ func (a *root) refreshMonitor(t *monitorTab) {
 			t.nextAt = time.Now().Add(t.interval)
 		}
 	})
+}
+
+// setSnapshot 应用一次快照，并把列表行合并进 Store。
+func (t *monitorTab) setSnapshot(snap *engine.MonitorSnapshot) {
+	t.snap = snap
+	var (
+		queries []engine.QueryStat
+		raw     []engine.RawValue
+	)
+	if snap != nil {
+		queries, raw = snap.Queries, snap.Raw
+	}
+	t.procRows.update(queries)
+	t.redisRaw.update(raw)
+}
+
+// setDetail 应用 Redis 明细，并重算各表的数据源。
+func (t *monitorTab) setDetail(detail *engine.MonitorDetail) {
+	t.detail = detail
+	var (
+		keyspaces []engine.KeyspaceStat
+		slow      []engine.SlowlogEntry
+	)
+	if detail != nil {
+		keyspaces, slow = detail.Keyspaces, detail.Slowlog
+	}
+	t.redisServer.update(redisServerRows(detail))
+	t.redisKeyspace.update(keyspaces)
+	t.redisSlow.update(slow)
+	t.redisInfo.update(redisInfoRows(detail, ""))
 }
 
 func (a *root) monitorPane() {
@@ -742,66 +786,60 @@ func (a *root) monitorRawStatus(t *monitorTab) {
 	ui.Column().Style(style.Gap(4)).Children(func() {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Text(locales.MonitorRawStatus()).Style(style.FontSize(12), style.FontWeight(style.Bold))
-			ui.Textf("%d", len(t.snap.Raw)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+			ui.Textf("%d", len(t.redisRaw.Peek())).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
-		if t.rawSig == nil {
-			t.rawSig = ui.NewSignal(t.rawFilter)
-		}
 		ui.TextInput(t.rawSig).Placeholder(locales.MonitorRawSearch()).
 			Label(locales.MonitorRawSearch()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill))
-		ui.Dynamic(func() {
+		rows := ui.NewMemoFunc(func() []indexedRow[engine.RawValue] {
+			all := t.redisRaw.Items().Get()
 			filter := strings.ToLower(strings.TrimSpace(t.rawSig.Get()))
-			rows := make([]engine.RawValue, 0, len(t.snap.Raw))
-			for _, kv := range t.snap.Raw {
+			out := make([]engine.RawValue, 0, len(all))
+			for _, kv := range all {
 				if filter != "" && !strings.Contains(strings.ToLower(kv.Name+" "+kv.Value), filter) {
 					continue
 				}
-				rows = append(rows, kv)
+				out = append(out, kv)
 			}
-			if len(rows) == 0 {
-				ui.Text(locales.MonitorUnsupported()).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
-				return
-			}
-			// 与 Redis INFO 表一致：表格固定高度、内部滚动，避免外层滚动区被长列表撑开。
+			return indexedRows(out)
+		}, nil)
+		ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
+			ui.Text(locales.MonitorUnsupported()).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
+		}, func() {
 			cols := []ui.TableColumn{
 				{Title: locales.MonitorRawName(), Width: 260},
 				{Title: locales.MonitorRawValue()},
 			}
-			rawRows := make([]int, len(rows))
-			for i := range rawRows {
-				rawRows[i] = i
-			}
-			ui.Table(rawRows, func(i int) int { return i }, cols, func(row, col int) {
-				if row < 0 || row >= len(rows) {
-					return
-				}
-				kv := rows[row]
+			ui.Table(rows, func(r indexedRow[engine.RawValue]) int { return r.Index }, cols, func(r indexedRow[engine.RawValue], col int) {
+				kv := r.Row
 				text := kv.Name
 				if col == 1 {
 					text = kv.Value
 				}
 				ui.Text(text).Style(style.FontSize(12), style.SingleLine(true)).Tooltip(text)
-			}).Style(style.Height(redisMonitorTableHeight(len(rows), 120, 320)), style.Margin(0, redisTableRightGap, 0, 0))
+			}).Style(style.Height(redisMonitorTableHeight(len(rows.Peek()), 120, 320)), style.Margin(0, redisTableRightGap, 0, 0))
 		})
 	})
 }
 
 func (a *root) monitorProcesses(t *monitorTab) {
-	rows := a.monitorVisibleQueries(t)
+	rowsMemo := ui.NewMemoFunc(func() []indexedRow[engine.QueryStat] {
+		return indexedRows(t.visibleQueries())
+	}, nil)
+	rows := rowsMemo.Peek()
 	sel := t.sel.Peek()
 	if sel >= len(rows) {
 		sel = -1
 	}
 	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-		ui.TextInput(ptrSignal(&t.processFilter)).Placeholder(locales.MonitorFilter()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill), style.Height(style.Fill))
-		ui.Checkbox(ptrSignal(&t.runningOnly), locales.MonitorRunningOnly()).Label(locales.MonitorRunningOnly())
+		ui.TextInput(t.processSig).Placeholder(locales.MonitorFilter()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill), style.Height(style.Fill))
+		ui.Checkbox(t.runningSig, locales.MonitorRunningOnly()).Label(locales.MonitorRunningOnly())
 		ui.Spacer()
 		ui.Textf("%d", len(rows)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 	})
 	var selected engine.QueryStat
 	hasSelected := sel >= 0 && sel < len(rows)
 	if hasSelected {
-		selected = rows[sel]
+		selected = rows[sel].Row
 	}
 	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 		ui.Button(locales.MonitorKillSelected()).
@@ -829,12 +867,8 @@ func (a *root) monitorProcesses(t *monitorTab) {
 		{Title: locales.MonitorClient(), Width: 120, Sortable: true},
 		{Title: locales.MonitorSQL(), Sortable: false},
 	}
-	items := make([]int, len(rows))
-	for i := range items {
-		items[i] = i
-	}
-	ui.Table(items, func(i int) int { return i }, cols, func(row, col int) {
-		q := rows[row]
+	ui.Table(rowsMemo, func(r indexedRow[engine.QueryStat]) int { return r.Index }, cols, func(r indexedRow[engine.QueryStat], col int) {
+		q := r.Row
 		color := style.Palette.Text
 		if q.Own {
 			color = style.Palette.Accent
@@ -872,13 +906,17 @@ func (a *root) monitorProcesses(t *monitorTab) {
 }
 
 func (a *root) monitorVisibleQueries(t *monitorTab) []engine.QueryStat {
-	if t.snap == nil {
-		return nil
-	}
-	filter := strings.ToLower(strings.TrimSpace(t.processFilter))
-	out := make([]engine.QueryStat, 0, len(t.snap.Queries))
-	for _, q := range t.snap.Queries {
-		if t.runningOnly && !q.Running {
+	return t.visibleQueries()
+}
+
+// visibleQueries 从 Store 取快照行，再按过滤信号筛选/排序。
+func (t *monitorTab) visibleQueries() []engine.QueryStat {
+	all := t.procRows.Items().Get()
+	filter := strings.ToLower(strings.TrimSpace(t.processSig.Get()))
+	running := t.runningSig.Get()
+	out := make([]engine.QueryStat, 0, len(all))
+	for _, q := range all {
+		if running && !q.Running {
 			continue
 		}
 		if filter != "" {
@@ -894,7 +932,6 @@ func (a *root) monitorVisibleQueries(t *monitorTab) []engine.QueryStat {
 	monitorSortQueries(out, nil)
 	return out
 }
-
 func monitorIntervalLabel(d time.Duration) string {
 	if d <= 0 {
 		return locales.MonitorIntervalOff()
