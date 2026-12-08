@@ -591,6 +591,9 @@ CSV / JSON / JSONL / SQL INSERT、选区导出与全量流式导出见 4.2、4.6
 - 发布构建用 mygo：推送 `v*` 标签后 GitHub Actions 并行构建 Linux/Windows（`ubuntu-latest`）与
   macOS 通用包（`macos-latest`）、签名更新归档并发布 Release；应用内置 mygo 原生更新窗口，
   自动检查、下载、校验签名并在下次启动生效。
+- 发布前自动检查：`make ci`、`make test`、`make perf`、`make build`，以及 Linux 打包与
+  `packaging/install.sh` 的临时 HOME 安装/卸载冒烟；记录在
+  `docs/design/2026-12-08-manual-acceptance.md`。无人值守环境无法覆盖的 GUI 清单也在同一文件。
 - Linux 自举安装/升级（仅发布构建）：`~/.config/db-g/bin/db-g` 或 `version` 不存在、或当前运行
   版本更新时，顶栏设置图标右侧出现安装/升级图标；确认后把当前程序原子复制到 `bin/db-g`，
   写入 `version`（`build=10000` 数值 + 展示版本），并生成
@@ -606,7 +609,9 @@ CSV / JSON / JSONL / SQL INSERT、选区导出与全量流式导出见 4.2、4.6
 
 ## 16. 性能与已知限制
 
-- 编辑器支持百万行视口布局；结果网格与编辑器基准要求 10 万行帧 p50 < 16ms。
+- 编辑器支持百万行视口布局；无头基准由 `make perf` 门禁（`ui` 包 `*Perf`，3 轮取中位数，
+  报告写入配置目录 `perf/`）。当前 10 万行 p99：输入 ~2ms、滚动 ~0.5ms、稳定空帧 ~80µs、
+  首帧 ~5ms；12k 首帧预算 8ms，其余预算见 `ui/perf_test.go`。
 - 对象按页加载 + 24 小时磁盘缓存；补全目录最多 2000 条；结果按预算与页大小读取。
 - 单元格只预览前 512 字符，单格最多 1 MiB；结果预算默认 8 MB、每页默认 500 行，
   更大范围用「取更多」或全量导出。

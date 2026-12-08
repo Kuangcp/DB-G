@@ -63,18 +63,13 @@
 # 美化
 
 # 杂项
-- 打包
-    - Linux 自动生成 desktop 到 ~/.local/share/applications 图标到 ~/.local/share/icons 下。
-        - AppImage 可以通过 AppImageLauncher 完成
-        - fpm (Effing Package Management) 手动制作 deb rpm
-    - Windows
-        - Inno Setup
-
 - 拖入csv 作为数据源，使用内置的duckdb 转接进行写SQL做数据分析
 
 
 # 性能基准
-- 完善评估体系，可以周期跑下 无头微基准测试 + 真实渲染窗口压测 看下最近的改动是否造成了基准下降
+- 已做：无头微基准 `make perf`（3 轮、4 核、10 万行 p99 门禁，报告落在配置目录 `perf/`），
+  结果与预算见 `Guide.md` 第 16 节、`docs/design/2026-12-08-manual-acceptance.md`。
+- 剩余：真实渲染窗口压测（持续滚动/输入的帧时间与掉帧率），用于补充无头基准覆盖不到的光栅化/GUI 成本。
 
 在桌面端，用户感知的“卡不卡”完全由以下 4 个量化指标决定：
 1. 输入到像素延迟（Input-to-Frame Latency）：

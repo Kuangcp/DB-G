@@ -100,15 +100,21 @@ Release 页面提供安装包（GitHub / Gitee 均可）：
 
 ## 构建与测试
 
-```bash
-export GO=$GOBIN/go1.27.3
-CGO_ENABLED=0 $GO run .     # 交互窗口（本机 cgo 链接有 .sframe 环境问题，统一关掉 cgo）
-CGO_ENABLED=0 $GO test -p 1 ./... # 全量（含编辑器与结果网格基准；-p 1 避免并行包争 CPU 导致基准超限）
-CGO_ENABLED=0 $GO test ./ui -run 'TestEditor.*Perf' -v   # 只跑编辑器性能基准
-$GO tool mygo vet .         # UI 生命周期检查
+界面基于 **mygo 1.0** 的信号模型：视图只构建一次，状态变化由信号/`Dynamic` 驱动，
+弹窗由打开信号常驻渲染；本机统一 `CGO_ENABLED=0`（本机 cgo 链接有 `.sframe` 问题）。
 
-make release                # 生成 dist/ 下 Windows / Linux 发布二进制（版本号取自 git tag）
+```bash
+make run        # 交互窗口（开发数据目录 db-g.dev）
+make build      # 发布二进制 ./db-g（-version 查看版本）
+make ci         # gofmt + gen-check + go vet + mygo vet + i18n + 短测试
+make test       # 全量功能测试（跳过 *Perf）
+make perf       # 无头性能门禁（3 轮、4 核，报告写入配置目录 perf/）
+make release    # 生成 dist/ 下安装包与签名更新清单（需要 MYGO_UPDATER_PRIVATE_KEY）
 ```
+
+当前无头基准的 p99 预算见 `Guide.md` 第 16 节；迁移过程与验收记录见
+`docs/superpowers/plans/2026-12-07-mygo-1.0-migration-plan.md` 与
+`docs/design/2026-12-08-manual-acceptance.md`。
 
 顶栏「设置」打开独立设置窗口（单例）。开发者工具在「调试」分区末尾：编辑器信息（行数/字节/版本）与
 3k/12k/100k 演示预设（写入当前激活控制台并立即落盘，性能自测用），上方是日志目录与打开入口。
