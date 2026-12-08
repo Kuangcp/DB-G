@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"db-g/app"
 	"db-g/engine"
 	"db-g/locales"
@@ -132,5 +134,46 @@ func TestSQLImportHeadlessExecutesFile(t *testing.T) {
 	res, err := sess.RunStatement(t.Context(), `SELECT id FROM imported`)
 	if err != nil || len(res.Rows) != 1 {
 		t.Fatalf("imported rows: %+v err=%v", res, err)
+	}
+}
+
+// 勾选 AES 加密后要在弹窗内立即多出口令输入框；没有口令不能开始导出。
+func TestSQLDumpEncryptShowsPassphrase(t *testing.T) {
+	a := newSidebarRoot(t)
+	if err := a.store.Add(app.ConnProfile{Name: "本地", Kind: "sqlite", Path: seedConnFile(t)}); err != nil {
+		t.Fatal(err)
+	}
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+	if err := tt.RightClick("本地"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem(locales.ConnMenuDump()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	cb, ok := tt.AccessByRole(ui.RoleCheckBox, locales.DumpEncrypt())
+	if !ok {
+		t.Fatalf("encrypt checkbox missing: %q", tt.Texts())
+	}
+	tt.ClickAt(cb.Bounds.X+cb.Bounds.W/2, cb.Bounds.Y+cb.Bounds.H/2)
+	tt.Frame()
+	if !a.sqlDump.Encrypt {
+		t.Fatal("AES checkbox did not set Encrypt")
+	}
+	if !tt.HasText(locales.DumpPassphrase()) {
+		t.Fatalf("passphrase field missing after AES: %q", tt.Texts())
+	}
+	a.sqlDump.Path = filepath.Join(t.TempDir(), "dump.sql")
+	a.sqlDump.Selected[""] = true
+	if err := tt.Click(locales.DumpStart()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.sqlDump.Busy {
+		t.Fatal("export must not start without passphrase")
+	}
+	if !tt.HasText(locales.DumpNeedPassphrase()) {
+		t.Fatalf("missing passphrase error: %q", tt.Texts())
 	}
 }

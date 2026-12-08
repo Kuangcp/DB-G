@@ -1385,6 +1385,14 @@ func TestConnPasswordEyeTogglesPlaintext(t *testing.T) {
 		eye.X < pw.Bounds.X || eye.X+eye.W > pw.Bounds.X+pw.Bounds.W {
 		t.Fatalf("eye not inside password field: eye=%v field=%v", eye, pw.Bounds)
 	}
+	user, ok := tt.AccessByRole(ui.RoleTextField, locales.ConnFormUser())
+	if !ok {
+		t.Fatalf("user field missing: %q", tt.Texts())
+	}
+	// 密码框内部右侧保留眼睛按钮的空间，可访问宽度略小；外框两列等宽。
+	if pw.Bounds.W < user.Bounds.W*0.9 || pw.Bounds.W > user.Bounds.W {
+		t.Fatalf("user/password widths should match: user=%v password=%v", user.Bounds, pw.Bounds)
+	}
 	if err := tt.Click(locales.ConnFormShowPassword()); err != nil {
 		t.Fatalf("密码框右侧应有显示密码按钮: %v", err)
 	}

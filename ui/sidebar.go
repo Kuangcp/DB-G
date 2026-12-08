@@ -864,7 +864,7 @@ func (a *root) connModal() {
 							ui.TextInput(ptrSignal(&a.connForm.Port)).Placeholder(locales.ConnFormPort()).Style(s.Radius(radius))
 						})
 						ui.Row().Style(s.Gap(6)).Children(func() {
-							ui.TextInput(ptrSignal(&a.connForm.User)).Placeholder(locales.ConnFormUser()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
+							ui.TextInput(ptrSignal(&a.connForm.User)).Placeholder(locales.ConnFormUser()).Style(s.Radius(radius), s.Grow(1), s.Height(s.Fill))
 							a.connPasswordInput(radius)
 						})
 						if len(meta.Protocols) > 0 {
