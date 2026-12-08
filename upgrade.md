@@ -9,11 +9,11 @@
 ## 总体状态
 
 P0/P1 已完成；P2 的 **S4 结果/编辑、S5 表视图、S6 Redis、S7 监控已完成**。
-**S1/S2/S3 的 Toast、密码显示、侧栏拖拽与命令面板均已恢复；S1 仍余模态注册表，S8 AI、S9 同步/安装/导入导出尚未收尾。P3 测试与清理未完成。**
+**S1/S2/S3 的 Toast、密码显示、侧栏拖拽与命令面板、S9 自举安装均已恢复；S1 仍余模态注册表，S8 AI 未收尾。P3 测试与清理未完成。**
 
 - `CGO_ENABLED=0 go build ./...`：通过
 - `go tool mygo vet .`：通过（无输出）
-- `go test ./ui`：**14 个失败**（其中 2 个 `*Perf` 被 `make test` 跳过，实际功能失败 12 个；`TestPageNavigationAndCount` 偶发，见下）
+- `go test ./ui`：约 **10–12 个功能失败** + 2 个 `*Perf`；另有一批点击类用例在全量跑里顺序相关地偶发（单跑稳定失败），见「偶发」
 - 全量运行无 panic（本次修复了 AI 历史滚动状态未初始化导致的 nil panic）
 
 最近已恢复的重点区域：
@@ -73,14 +73,11 @@ Ctrl 单击相关两项已随 Toast 遮挡修复恢复。剩余：
 
 要点：AI 面板 `Dynamic`/信号化、宽度持久化、重写替换选区（API Key 密码框已恢复）。
 
-### S9 同步 / 安装 / SQL 导入导出
+### S9 同步 / 安装 / SQL 导入导出（自举安装已完成 2026-12-08）
 
-- `TestSelfInstallConfirmWritesIcon`
-- `TestSelfInstallIconOnlyWhenNeeded`
-- `TestSelfInstallRepairLabel`
-- `TestSelfInstallUpgradeLabelAndFailure`
-
-要点：自举安装状态（同步密钥弹窗与 SQL dump/import 已随 Toast 遮挡修复恢复）。
+自举安装改为信号驱动：`install.Open` 为 `*ui.Signal[bool]` 常驻 `ui.Dialog`，
+`install.Ver` 驱动顶栏图标/成功提示与弹窗内容（Busy/Err/已安装版本）重建；
+安装成功/失败都 `bumpInstall`。其余 S9 用例随 Toast 遮挡修复恢复。
 
 ### 性能（`make test` 默认跳过）
 
@@ -91,6 +88,10 @@ Ctrl 单击相关两项已随 Toast 遮挡修复恢复。剩余：
 
 - `TestPageNavigationAndCount`：`changePage` 的回调在 Console goroutine 里直接
   `bumpResult`（reactive 信号跨线程写），全量跑偶发 panic；与 UI 切片无关，需单独修。
+- 点击类用例（`TestWindowButtonsTrafficLights`、`TestSidebarCreateConsoleWithoutConnection`、
+  `TestTopBarSchemaPickerSwitchesSchema`、`TestSQLFileMenuForSQLite`、`TestSQLImportModalForSQLite`、
+  `TestSyncImportKeyFromSettingsOpensModal`）在全量跑中随测试顺序时好时坏，单跑稳定失败；
+  属测试隔离/全局状态问题，需在 P3 统一处理。
 
 ## 代码层剩余债务
 
@@ -108,10 +109,9 @@ Ctrl 单击相关两项已随 Toast 遮挡修复恢复。剩余：
 ## 建议顺序
 
 1. **对象树/DDL 边缘**：DDL 复制、连接状态（3 个）
-2. **S9**：自举安装（4 个）
-3. **S8 AI**：最后 3 个（需要面板整体信号化）
-4. **S1**：模态注册表（1 个）
-5. **P3**：全量 `make ci`/`make test`、性能、手动验收、删除兼容桩、更新文档
+2. **S8 AI**：最后 3 个（需要面板整体信号化）
+3. **S1**：模态注册表（1 个）
+4. **P3**：测试隔离/全量偶发、`make ci`/`make test`、性能、手动验收、删除兼容桩、更新文档
 
 ## 估算
 

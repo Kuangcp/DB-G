@@ -123,6 +123,7 @@ func newRoot(text string) *root {
 			PaletteQuery: ui.NewSignal(""),
 		},
 		ai:       aiState{Rewrite: aiRewriteState{open: ui.NewSignal(false)}},
+		install:  installState{Open: ui.NewSignal(false), Ver: ui.NewSignal(0)},
 		connForm: connFormState{Kind: "sqlite", TagColor: app.DefaultConnTagColor},
 		cellView: cellViewState{ModalW: cellModalDefaultW, ModalH: cellModalDefaultH, Wrap: true},
 		settings: settingsState{
@@ -405,6 +406,13 @@ func (a *root) bumpEditor() {
 }
 
 // bumpLayout marks the tab layout (position, collapsed panel) as changed.
+// bumpInstall marks the self-install state as changed (icon, modal content).
+func (a *root) bumpInstall() {
+	if a.install.Ver != nil {
+		a.install.Ver.Update(func(n int) int { return n + 1 })
+	}
+}
+
 func (a *root) bumpLayout() {
 	if a.layoutVersion != nil {
 		a.layoutVersion.Update(func(n int) int { return n + 1 })

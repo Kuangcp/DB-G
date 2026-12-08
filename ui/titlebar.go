@@ -313,24 +313,30 @@ func (a *root) connBar() {
 				a.external.Msg = ""
 			})
 		}
-		if a.install.Need.NeedInstall {
-			label := locales.InstallTitle()
-			switch {
-			case a.install.Need.Upgrade:
-				label = locales.TopUpgradeApp(a.install.Need.Running)
-			case a.install.Need.Repair:
-				label = locales.InstallRepairTitle()
+		ui.Dynamic(func() {
+			if a.install.Ver != nil {
+				a.install.Ver.Get()
 			}
-			// TODO(mygo 1.0): this handler changes a.install.Open, a.install.Err, which the view now reads once: keep it in a signal (ui.NewSignal) and give the elements showing it the signal or a function
-			iconButton(iconUpgrade, label, s.Palette.Accent).OnClick(func() {
-				a.install.Open = true
-				a.install.Err = ""
-			})
-		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-		if a.install.Note != "" {
-			ui.Text(a.install.Note).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-		}
+			if a.install.Need.NeedInstall {
+				label := locales.InstallTitle()
+				switch {
+				case a.install.Need.Upgrade:
+					label = locales.TopUpgradeApp(a.install.Need.Running)
+				case a.install.Need.Repair:
+					label = locales.InstallRepairTitle()
+				}
+				iconButton(iconUpgrade, label, s.Palette.Accent).OnClick(func() {
+					a.install.Err = ""
+					if a.install.Open != nil {
+						a.install.Open.Set(true)
+					}
+					a.bumpInstall()
+				})
+			}
+			if a.install.Note != "" {
+				ui.Text(a.install.Note).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			}
+		})
 		// 表视图/键查看器只读浏览，执行/计划/编辑工具不适用，整组隐藏。
 		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !a.tempActive() {
