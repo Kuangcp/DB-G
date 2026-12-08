@@ -177,3 +177,66 @@ func TestSQLDumpEncryptShowsPassphrase(t *testing.T) {
 		t.Fatalf("missing passphrase error: %q", tt.Texts())
 	}
 }
+
+// 选择「仅结构」后必须只导出结构，不能偷偷带数据。
+func TestSQLDumpStructureOnly(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "data.db")
+	if err := os.WriteFile(dbPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := engine.Open(engine.Profile{Kind: "sqlite", Name: "seed", DSN: dbPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sess.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sess.RunStatement(t.Context(), "CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sess.RunStatement(t.Context(), "INSERT INTO t (id, name) VALUES (1, 'secret-row')"); err != nil {
+		t.Fatal(err)
+	}
+	_ = sess.Close()
+
+	a := newSidebarRoot(t)
+	if err := a.store.Add(app.ConnProfile{Name: "本地", Kind: "sqlite", Path: dbPath}); err != nil {
+		t.Fatal(err)
+	}
+	p := a.store.List()[0]
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+	if err := tt.RightClick("本地"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem(locales.ConnMenuDump()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	seg, ok := tt.AccessByRole(ui.RoleRadio, locales.DumpModeStructure())
+	if !ok {
+		t.Fatalf("structure segment missing: %q", tt.Texts())
+	}
+	tt.ClickAt(seg.Bounds.X+seg.Bounds.W/2, seg.Bounds.Y+seg.Bounds.H/2)
+	tt.Frame()
+	if a.sqlDump.ModeSig == nil || a.sqlDump.ModeSig.Peek() != int(app.DumpStructure) {
+		t.Fatalf("mode signal = %v", a.sqlDump.ModeSig)
+	}
+	out := filepath.Join(t.TempDir(), "structure.sql")
+	a.sqlDump.Path = out
+	a.sqlDump.Selected[""] = true
+	a.startSQLDump(p)
+	if a.sqlDump.Busy || a.sqlDump.StatusErr {
+		t.Fatalf("dump: busy=%v status=%q", a.sqlDump.Busy, a.sqlDump.Status)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "secret-row") || strings.Contains(strings.ToUpper(string(data)), "INSERT INTO") {
+		t.Fatalf("structure-only dump leaked data:\n%s", data)
+	}
+	if !strings.Contains(strings.ToUpper(string(data)), "CREATE TABLE") {
+		t.Fatalf("structure missing:\n%s", data)
+	}
+}

@@ -24,6 +24,7 @@ type sqlDumpState struct {
 	ConnName     string
 	Kind         string
 	Mode         int // app.DumpStructure / DumpData / DumpBoth
+	ModeSig      *ui.Signal[int]
 	Schemas      []string
 	Selected     map[string]bool
 	SchemasLoad  bool
@@ -107,6 +108,7 @@ func (a *root) openSQLDump(p app.ConnProfile) {
 	a.bumpTabs()
 	st.ConnID, st.ConnName, st.Kind = p.ID, p.Name, p.Kind
 	st.Mode = int(app.DumpBoth)
+	st.ModeSig = ui.NewSignal(st.Mode)
 	st.Schemas, st.Selected, st.SchemasLoad = nil, map[string]bool{}, false
 	st.Path = dumpFileName(p.Name)
 	st.Encrypt, st.Passphrase, st.ShowPass = false, "", false
@@ -315,11 +317,12 @@ func (a *root) sqlDumpModal() {
 
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Text(locales.DumpContent()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
-					mode := st.Mode
-					ui.Segmented(ptrSignal(&mode), locales.DumpModeStructure(), locales.DumpModeData(), locales.DumpModeBoth()).
-						Disabled(st.Busy).OnChange(func() {
-						st.Mode = mode
-					})
+					if st.ModeSig == nil {
+						st.ModeSig = ui.NewSignal(st.Mode)
+					}
+					ui.Watch(st.ModeSig.Get, func(v, _ int) { st.Mode = v })
+					ui.Segmented(st.ModeSig, locales.DumpModeStructure(), locales.DumpModeData(), locales.DumpModeBoth()).
+						Disabled(st.Busy)
 				})
 
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -421,8 +424,12 @@ func (a *root) startSQLDump(p app.ConnProfile) {
 		a.bumpResult()
 		return
 	}
+	mode := app.DumpMode(st.Mode)
+	if st.ModeSig != nil {
+		mode = app.DumpMode(st.ModeSig.Peek())
+	}
 	opt := app.DumpOptions{
-		Kind: p.Kind, Schemas: schemas, Mode: app.DumpMode(st.Mode),
+		Kind: p.Kind, Schemas: schemas, Mode: mode,
 		Passphrase: st.Passphrase,
 	}
 	if !st.Encrypt {
