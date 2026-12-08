@@ -126,7 +126,7 @@ func TestStartupConnectsNothing(t *testing.T) {
 	}
 }
 
-// 圆点：没连是灰的，连上是绿的，打开失败是红的。
+// 圆点：没连不画（颜色查询仍为灰），连上是绿的，打开失败是红的。
 func TestConnDotColors(t *testing.T) {
 	a := newSidebarRoot(t)
 	th := ui.LightTheme()
@@ -143,6 +143,23 @@ func TestConnDotColors(t *testing.T) {
 	a.session.Err[p.ID] = "boom"
 	if got := a.connDotColor(p.ID, th); got != th.Danger {
 		t.Fatalf("失败应为红色: %+v", got)
+	}
+}
+
+// 未连接的数据源不画灰点；连接失败的红点仍要出现。
+func TestSidebarHidesDisconnectedConnDot(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := addConn(t, a, "未连")
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+	if tt.HasText("●") {
+		t.Fatalf("未连接的数据源不应显示状态点: %q", tt.Texts())
+	}
+	a.session.Err[p.ID] = "boom"
+	a.bumpConnState()
+	tt.Frame()
+	if !tt.HasText("●") {
+		t.Fatalf("连接失败的数据源应显示红点: %q", tt.Texts())
 	}
 }
 

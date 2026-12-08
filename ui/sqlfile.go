@@ -678,6 +678,7 @@ func (a *root) startSQLImport(p app.ConnProfile) {
 			a.closeViewersOf(p.ID)
 			a.refreshConnMeta(p.ID)
 			a.tree.Expand[p.ID] = true
+			a.bumpConnState()
 			app.LogInfo("import", "sql", "conn", p.Name, "kind", p.Kind, "statements", res.Statements,
 				"tables", res.Tables, "failed", res.Failed, "encrypted", st.Encrypted)
 		})

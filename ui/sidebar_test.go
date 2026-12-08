@@ -441,6 +441,57 @@ func seedConnFileWithTable(t *testing.T, name, table string) string {
 	return path
 }
 
+// 编辑、复制、删除、刷新元数据后侧栏必须立即重建，而不是等下一次别的事件。
+func TestSidebarRefreshesAfterConnMutations(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := addConn(t, a, "原库")
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+
+	edited := p
+	edited.Name = "改名库"
+	a.openConnEdit(edited)
+	a.saveConnForm()
+	tt.Frame()
+	if !tt.HasText("改名库") {
+		t.Fatalf("编辑连接后侧栏未刷新: %q", tt.Texts())
+	}
+
+	a.duplicateConn(edited)
+	tt.Frame()
+	dupName := locales.ConnDupName("改名库")
+	if !tt.HasText(dupName) {
+		t.Fatalf("复制连接后侧栏未刷新: %q", tt.Texts())
+	}
+
+	var dup app.ConnProfile
+	for _, q := range a.store.List() {
+		if q.Name == dupName {
+			dup = q
+		}
+	}
+	if dup.ID == "" {
+		t.Fatalf("duplicated connection missing")
+	}
+	a.removeConn(dup.ID)
+	tt.Frame()
+	if tt.HasText(dupName) {
+		t.Fatalf("删除连接后侧栏未刷新: %q", tt.Texts())
+	}
+
+	before := a.connVersion.Get()
+	if err := tt.RightClick("改名库"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem(locales.ConnRefreshMeta()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.connVersion.Get() == before {
+		t.Fatal("刷新元数据后必须重建侧栏")
+	}
+}
+
 func TestDuplicateNameConnsIsolated(t *testing.T) {
 	a := newSidebarRoot(t)
 	pathA := seedConnFileWithTable(t, "a.db", "alpha")
@@ -1577,11 +1628,18 @@ func TestSidebarFolderModalEnterSaves(t *testing.T) {
 func TestSidebarConnDotClearsScrollbar(t *testing.T) {
 	a := newSidebarRoot(t)
 	path := seedConnFile(t)
+	var first app.ConnProfile
 	for i := range 20 {
 		p := app.ConnProfile{Name: "conn-" + string(rune('a'+i)), Kind: "sqlite", Path: path}
 		if err := a.store.Add(p); err != nil {
 			t.Fatal(err)
 		}
+		if i == 0 {
+			first = a.store.List()[0]
+		}
+	}
+	if err := a.openConn(first); err != nil {
+		t.Fatal(err)
 	}
 	tt := newRootTester(a, 1400, 800)
 	tt.Frame()

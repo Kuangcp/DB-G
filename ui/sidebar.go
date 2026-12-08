@@ -613,6 +613,7 @@ func (a *root) connRow(p app.ConnProfile, depth int, idx *connTreeIndex) {
 		}
 		menu.Item(locales.ConnRefreshMeta()).OnClick(func() {
 			a.refreshConnMeta(p.ID)
+			a.bumpConnState()
 		})
 		menu.Item(locales.ConnEdit()).OnClick(func() {
 			a.openConnEdit(p)
@@ -720,6 +721,7 @@ func (a *root) duplicateConn(p app.ConnProfile) {
 		a.toastError(locales.ConnDupFailed(err.Error()))
 		return
 	}
+	a.bumpConnState()
 	app.LogInfo("conn", "duplicate", "from", p.Name, "to", name, "folder", p.FolderID)
 }
 
@@ -1506,6 +1508,7 @@ func (a *root) saveConnForm() {
 	a.connForm.Open = false
 	a.connOpenSig.Set(false)
 	a.resetConnTest()
+	a.bumpConnState()
 	if added.ID != "" {
 		a.connectAsync(added, nil)
 		a.openDefaultConsole(added.ID)

@@ -618,13 +618,18 @@ func (a *root) connDotColor(connID string, t *ui.Theme) s.Color {
 	return t.TextMuted
 }
 
-// connDot 画数据源状态点；建连中/失败时 Tooltip 给原因。
+// connDot 画数据源状态点：只在建连中/失败/已连接时显示，未连接不占位。
 func (a *root) connDot(connID string) {
+	opening := a.connOpeningNow(connID)
+	msg := a.connErrOf(connID)
+	if !opening && msg == "" && !a.connected(connID) {
+		return
+	}
 	c := ui.Current()
 	dot := ui.Text("●").Style(s.TextColor(a.connDotColor(connID, themeOf(c))))
-	if a.connOpeningNow(connID) {
+	if opening {
 		dot.Tooltip(locales.SessionConnecting())
-	} else if msg := a.connErrOf(connID); msg != "" {
+	} else if msg != "" {
 		dot.Tooltip(msg)
 	}
 }

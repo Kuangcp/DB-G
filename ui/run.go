@@ -67,6 +67,7 @@ func (a *root) removeConns(ids []string) bool {
 	for _, g := range gone {
 		a.cleanupRemovedConn(g.id, g.recs)
 	}
+	a.bumpConnState()
 	return true
 }
 
@@ -753,6 +754,9 @@ func (a *root) stmtDoneFor(rtID, sql, connID string) func(*engine.QueryResult, s
 			// DDL 成功后立即失效元数据缓存：否则补全/可编辑判定会继续用旧列。
 			if app.IsSchemaChangeSQL(sql) {
 				a.refreshConnMeta(connID)
+				if a.hasWindow() {
+					a.bumpConnState()
+				}
 			}
 			// 找回该运行态当前所在位置，执行它的下一条（找不到说明结果已被清走）。
 			for j, run := range a.tabs.StmtRuns {
