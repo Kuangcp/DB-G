@@ -46,3 +46,16 @@ func TestWindowStateStoreCorrupt(t *testing.T) {
 		t.Fatal("corrupt state must report an error")
 	}
 }
+
+func TestWindowStateMainState(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "window-state.json")
+	s := windowStateStore{path: path}
+	st := map[string]mygo.WindowState{"main": {X: 120, Y: 80, Width: 900, Height: 700}}
+	if err := s.SaveWindowStates(st); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := s.MainState()
+	if !ok || got != st["main"] {
+		t.Fatalf("main state: %+v %v", got, ok)
+	}
+}

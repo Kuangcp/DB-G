@@ -71,6 +71,19 @@ func applySoftwareRender(software bool) {
 	}
 }
 
+// windowVisible 报告保存的窗口位置是否仍落在某块屏幕的工作区内，
+// 避免显示器拔掉后把窗口恢复到屏幕外。
+func windowVisible(st mygo.WindowState) bool {
+	for _, d := range mygo.Screen.Displays() {
+		wa := d.WorkArea
+		if st.X < wa.X+wa.Width && st.X+st.Width > wa.X &&
+			st.Y < wa.Y+wa.Height && st.Y+st.Height > wa.Y {
+			return true
+		}
+	}
+	return false
+}
+
 func main() {
 	showVersion := flag.Bool("version", false, "打印版本号后退出")
 	perfUI := flag.Bool("perf-ui", false, "跑真实窗口渲染压测后退出（需要图形环境）")
@@ -140,7 +153,8 @@ func main() {
 	// 原生更新窗口，不依赖 WebView；开发构建会自动报告更新不可用。
 	mygo.Use(updater.Plugin)
 	// 主窗口的位置/大小记在配置目录；和连接库一样区分发布/开发构建。
-	mygo.App.SetWindowStateStore(windowStateStore{path: filepath.Join(app.AppConfigDir(), "window-state.json")})
+	windowStates := windowStateStore{path: filepath.Join(app.AppConfigDir(), "window-state.json")}
+	mygo.App.SetWindowStateStore(windowStates)
 	app.LogInfo("startup", "db-g start", "config", app.DefaultStorePath(), "log_dir", app.DefaultLogDir())
 
 	r := ui.NewRoot()
@@ -175,6 +189,10 @@ func main() {
 			_ = mygo.App.Dock.SetIcon(appIconPNG)
 		}
 		r.Attach(win)
+		// mygo 在 X11 上恢复尺寸但不恢复位置：按保存的普通状态再定位一次。
+		if st, ok := windowStates.MainState(); ok && !st.Maximized && !st.FullScreen && windowVisible(st) {
+			win.SetPosition(st.X, st.Y)
+		}
 		if len(openFiles) > 0 {
 			r.OpenSQLFiles(openFiles)
 		}

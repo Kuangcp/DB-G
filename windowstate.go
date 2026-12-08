@@ -30,6 +30,16 @@ func (s windowStateStore) LoadWindowStates() (map[string]mygo.WindowState, error
 	return states, nil
 }
 
+// MainState 返回主窗口上次关闭时的普通窗口位置/大小。
+func (s windowStateStore) MainState() (mygo.WindowState, bool) {
+	states, err := s.LoadWindowStates()
+	if err != nil {
+		return mygo.WindowState{}, false
+	}
+	st, ok := states["main"]
+	return st, ok
+}
+
 func (s windowStateStore) SaveWindowStates(states map[string]mygo.WindowState) error {
 	if len(states) == 0 {
 		if err := os.Remove(s.path); err != nil && !errors.Is(err, os.ErrNotExist) {
