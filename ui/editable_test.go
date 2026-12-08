@@ -78,6 +78,31 @@ func TestEditCellCommitThroughUI(t *testing.T) {
 	}
 }
 
+// 刷新会丢弃旧改动集并新建 map；持久表格必须读当前 map，
+// 否则待提交的空串/NULL 仍显示旧值，而提交预览已经正确。
+func TestCellDisplayUsesCurrentEditSetAfterRefresh(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1, 'user')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	rt := a.currentRuntime()
+	r := rt.Result()
+	a.discardEditState(a.gridRuntimeID())
+	a.ensureEditState(r)
+	a.setCellEdit(0, 1, "")
+	tt.Frame()
+	if tt.HasExactText("user") {
+		t.Fatalf("清空后仍显示旧值: %q", tt.Texts())
+	}
+	a.setCellEdit(0, 1, nil)
+	tt.Frame()
+	if !tt.HasExactText("NULL") || tt.HasExactText("user") {
+		t.Fatalf("设为 NULL 后显示错误: %q", tt.Texts())
+	}
+}
+
 func TestEditInsertAndDeleteThroughUI(t *testing.T) {
 	a := openForSelection(t)
 	a.history = app.OpenHistory(t.TempDir())

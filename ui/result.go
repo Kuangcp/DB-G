@@ -798,7 +798,10 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 					m.Item(locales.SetNull()).OnClick(func() { a.setCellEdit(-1-insIdx, dataCol, nil) })
 				}
 				if _, ok := a.editSet().Inserts[insIdx][dataCol]; ok {
-					m.Item(locales.RestoreCell()).OnClick(func() { a.editSet().ClearInsertCell(insIdx, dataCol) })
+					m.Item(locales.RestoreCell()).OnClick(func() {
+						a.editSet().ClearInsertCell(insIdx, dataCol)
+						a.bumpResult()
+					})
 				}
 			}
 			m.Item(locales.DeleteInsertedRow()).OnClick(func() {
@@ -857,6 +860,7 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 			if _, has := a.editSet().Cells[app.CellKey{Row: row, Col: dataCol}]; has {
 				m.Item(locales.RestoreCell()).OnClick(func() {
 					a.editSet().ClearCell(row, dataCol)
+					a.bumpResult()
 				})
 			}
 		}
@@ -914,6 +918,7 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		items[i] = gridRow{Pos: i, Gen: 1}
 	}
 	tbl := ui.Table(items, func(row gridRow) int { return row.Pos }, cols, func(row gridRow, col int) {
+		editSet := a.editSet()
 		pos := row.Pos
 		// 新增行渲染在数据行之后。
 		if pos >= len(displayRows) {
@@ -1023,9 +1028,11 @@ func (a *root) buildResultTable() {
 	if r == nil {
 		return
 	}
-	editSet := a.editSet()
 	kind := a.gridKind()
 	tbl := ui.Table(a.grid.items, func(row gridRow) int { return row.Pos }, d.cols, func(row gridRow, col int) {
+		// 每次画单元格都取当前改动集：刷新/丢弃编辑状态后这里可能是新 map，
+		// 不能沿用建表时捕获的旧 map，否则待提交的空串/NULL 不会显示。
+		editSet := a.editSet()
 		displayRows := d.rows
 		if row.Pos >= len(displayRows) {
 			insIdx := row.Pos - len(displayRows)

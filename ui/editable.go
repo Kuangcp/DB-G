@@ -219,6 +219,7 @@ func (a *root) setSelectedNull(r *engine.QueryResult) {
 		}
 	}
 	if changed > 0 {
+		a.bumpResult()
 		return
 	}
 	switch {
@@ -794,6 +795,7 @@ func (a *root) commitCellEdit(row, col int, text string) {
 	}
 	if a.sameCell(col, next, cellValueOf(a.gridRuntime().Result(), row, col)) {
 		a.editSet().ClearCell(row, col)
+		a.bumpResult()
 		return
 	}
 	a.setCellEdit(row, col, next)
