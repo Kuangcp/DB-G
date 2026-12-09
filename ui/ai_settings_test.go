@@ -87,6 +87,31 @@ func TestAISettingsAPIKeyEye(t *testing.T) {
 	}
 }
 
+// API Key 与模型选择框要保持正常控件高度：过矮会让占位文字和密文点重叠，
+// 过高则是 Fill 高度在滚动列里失控。
+func TestAISettingsFieldHeights(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.ai.TestProvider = &fakeAIProvider{models: []string{"remote-model"}}
+	a.ai.Prefs.BaseURL = "https://api.example.com/v1"
+	a.ai.Prefs.APIKey = "sk-test"
+	tt := openSettingsSection(t, a, "AI")
+	tt.Frame()
+	key, ok := tt.Find("AI API Key")
+	if !ok {
+		t.Fatalf("API Key input missing: %q", tt.Texts())
+	}
+	if key.H < 24 || key.H > 64 {
+		t.Fatalf("API Key input height = %v, want a normal control height", key.H)
+	}
+	model, ok := tt.Find(locales.AiModelLabel())
+	if !ok {
+		t.Fatalf("model combobox missing: %q", tt.Texts())
+	}
+	if model.H > 64 {
+		t.Fatalf("model combobox height = %v, want a normal control height", model.H)
+	}
+}
+
 func TestAISettingsReasoningEffort(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.ai.Prefs.ReasoningEffort = "low"

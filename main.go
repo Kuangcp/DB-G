@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -69,6 +70,25 @@ func applySoftwareRender(software bool) {
 	if software {
 		_ = os.Setenv("MYGO_GPU", "0")
 	}
+}
+
+// applyDevRenderer keeps the developer inspector usable on Linux: opening it
+// under GTK's Vulkan renderer loses the device (VK_ERROR_DEVICE_LOST) and
+// freezes the app. Development builds draw with OpenGL instead, unless the
+// user chose a renderer or software rendering. Release builds keep mygo's
+// defaults (and have the inspector off).
+func applyDevRenderer(software bool) {
+	if runtime.GOOS != "linux" || app.ReleaseBuild() || software {
+		return
+	}
+	if os.Getenv("GSK_RENDERER") != "" || os.Getenv("GDK_DISABLE") != "" || os.Getenv("GDK_DEBUG") != "" {
+		return
+	}
+	switch os.Getenv("MYGO_GPU") {
+	case "0", "1":
+		return
+	}
+	_ = os.Setenv("GSK_RENDERER", "gl")
 }
 
 // windowVisible 报告保存的窗口位置是否仍落在某块屏幕的工作区内，
@@ -172,6 +192,7 @@ func main() {
 	r.SetAppIconPNG(appIconPNG)
 	themePrefs, _ := app.LoadThemePrefs(app.DefaultThemePrefsPath())
 	applySoftwareRender(themePrefs.SoftwareRender)
+	applyDevRenderer(themePrefs.SoftwareRender)
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:           app.DisplayName,

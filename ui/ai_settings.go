@@ -20,6 +20,7 @@ const aiModelsTimeout = 8 * time.Second
 // aiSection 是设置窗口的 AI 分区：先填服务地址与密钥，再选模型。
 func (a *root) aiSection() {
 	cr := controlRadius()
+	t := themeOf(ui.Current())
 	form := a.ai.Settings
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Text(locales.AiAssistant()).Style(s.FontWeight(s.Bold))
@@ -39,9 +40,13 @@ func (a *root) aiSection() {
 		TextMuted))
 
 	ui.Text(locales.AiAPIKey()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	passwordSignalField(form.APIKey, &a.ai.ShowKey, cr, "sk-…", "AI API Key", a.bumpSettings).OnChange(func() {
-		a.aiFormChanged()
-		a.invalidateAIModels()
+	// 密码框自己按 Fill 高度画眼睛按钮，必须给它一个有界的行高；
+	// 直接放在滚动列里会塌成一条，占位文字和密文点重叠。
+	ui.Box().Style(s.Height(t.Space(8))).Children(func() {
+		passwordSignalField(form.APIKey, &a.ai.ShowKey, cr, "sk-…", "AI API Key", a.bumpSettings).OnChange(func() {
+			a.aiFormChanged()
+			a.invalidateAIModels()
+		})
 	})
 	ui.Text(locales.AiAPIKeyHint()).Style(s.FontSize(11), s.TextColor(s.Palette.
 		TextMuted))
@@ -70,7 +75,7 @@ func (a *root) aiSection() {
 		ui.Combobox(form.Model, options).
 			Placeholder(locales.AiSelectModel()).
 			Label(locales.AiModelLabel()).
-			Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
+			Style(s.Radius(cr), s.Width(s.Fill)).OnChange(func() {
 			a.aiFormChanged()
 		})
 	} else {
@@ -88,7 +93,7 @@ func (a *root) aiSection() {
 		ui.Spacer()
 		ui.TextInput(form.CompletionModel).
 			Placeholder(locales.AiModelInherit()).Label(locales.AiCompletionModel()).
-			Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
+			Style(s.Radius(cr), s.Width(s.Fill)).OnChange(func() {
 			a.aiFormChanged()
 		})
 	})
@@ -97,7 +102,7 @@ func (a *root) aiSection() {
 		ui.Spacer()
 		ui.TextInput(form.FixModel).
 			Placeholder(locales.AiModelInherit()).Label(locales.AiFixModel()).
-			Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
+			Style(s.Radius(cr), s.Width(s.Fill)).OnChange(func() {
 			a.aiFormChanged()
 		})
 	})
