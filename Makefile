@@ -1,7 +1,7 @@
 .PHONY: run build release localRelease install test test-short vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui
 
 # 本机工具链默认 go1.27；CI 用 setup-go 的 go
-GO ?= go1.27
+GO ?= go
 
 # 发布版本号：有 tag 用 tag（v1.0.0），否则 git describe / dev
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)

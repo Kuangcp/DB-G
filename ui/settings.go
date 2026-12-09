@@ -61,6 +61,7 @@ const settingsNavWidth float32 = 120
 
 func (a *root) settingsView() {
 	a.applyTheme()
+	a.applyMenuPresentation()
 	ui.Dynamic(func() {
 		a.setWindowTheme()
 		a.settingsVersion.Get()
@@ -487,6 +488,8 @@ type settingsWin interface {
 	Close()
 	SetTitle(string)
 	SetBackgroundColor(string) error
+	SetPosition(int, int)
+	SetSize(int, int)
 }
 
 // requestSettings 请求打开（或聚焦）设置窗口。
@@ -522,12 +525,14 @@ func (a *root) openSettings() {
 		Title:           locales.SettingsTitle() + " — " + app.DisplayName,
 		Width:           760,
 		Height:          600,
-		StateKey:        "settings",
+		StateKey:        settingsStateKey,
 		Frameless:       true,
 		CornerRadius:    a.settings.ThemePrefs.Radius + 4,
 		BackgroundColor: WindowBackgroundColor(a.settings.ThemePrefs),
 		Content:         ui.View(func() { a.guardView(func() { a.settingsView() }) }),
 	})
+	// mygo 在 X11 上恢复尺寸但不恢复位置；两者都显式补上。
+	a.restoreSettingsBounds(a.settings.Win)
 	a.bumpWindow()
 }
 

@@ -31,6 +31,7 @@ func rootView(a *root) func() {
 // 以及上一帧排队的延迟动作。渲染分支此后只读，不再消费 pending* 字段。
 func (a *root) frameStart() {
 	a.applyTheme()
+	a.applyMenuPresentation()
 	a.flushToasts()
 	a.maybeOpenSettings()
 	a.syncActiveBuffer()

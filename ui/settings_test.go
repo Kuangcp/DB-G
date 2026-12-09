@@ -95,19 +95,67 @@ func TestSettingsPresetNeedsActiveConsole(t *testing.T) {
 }
 
 type fakeSettingsWin struct {
-	focuses int
-	updates int
-	options mygo.WindowOptions
+	focuses  int
+	updates  int
+	options  mygo.WindowOptions
+	position [2]int
+	size     [2]int
+	gotPos   bool
+	gotSize  bool
 }
 
-func (f *fakeSettingsWin) Focus()                          { f.focuses++ }
-func (f *fakeSettingsWin) Update(func())                   { f.updates++ }
-func (f *fakeSettingsWin) Minimize()                       {}
-func (f *fakeSettingsWin) IsMaximized() bool               { return false }
-func (f *fakeSettingsWin) ToggleMaximize()                 {}
-func (f *fakeSettingsWin) Close()                          {}
-func (f *fakeSettingsWin) SetTitle(string)                 {}
-func (f *fakeSettingsWin) SetBackgroundColor(string) error { return nil }
+func (f *fakeSettingsWin) Focus()            { f.focuses++ }
+func (f *fakeSettingsWin) Update(func())     { f.updates++ }
+func (f *fakeSettingsWin) Minimize()         {}
+func (f *fakeSettingsWin) IsMaximized() bool { return false }
+func (f *fakeSettingsWin) ToggleMaximize()   {}
+func (f *fakeSettingsWin) Close()            {}
+func (f *fakeSettingsWin) SetTitle(string)   {}
+func (f *fakeSettingsWin) SetBackgroundColor(string) error {
+	return nil
+}
+func (f *fakeSettingsWin) SetPosition(x, y int) {
+	f.position, f.gotPos = [2]int{x, y}, true
+}
+func (f *fakeSettingsWin) SetSize(w, h int) {
+	f.size, f.gotSize = [2]int{w, h}, true
+}
+
+type fakeWindowStates struct {
+	states map[string]mygo.WindowState
+}
+
+func (f fakeWindowStates) LoadWindowStates() (map[string]mygo.WindowState, error) {
+	return f.states, nil
+}
+
+func (f fakeWindowStates) SaveWindowStates(map[string]mygo.WindowState) error { return nil }
+
+func TestSettingsWindowRestoresPositionAndSize(t *testing.T) {
+	open := func(t *testing.T, st mygo.WindowState) *fakeSettingsWin {
+		t.Helper()
+		a := newConsoleRoot(t)
+		a.SetWindowStateStore(fakeWindowStates{states: map[string]mygo.WindowState{settingsStateKey: st}})
+		f := &fakeSettingsWin{}
+		a.settings.OpenWin = func(mygo.WindowOptions) settingsWin { return f }
+		a.openSettings()
+		return f
+	}
+
+	f := open(t, mygo.WindowState{X: 120, Y: 80, Width: 900, Height: 700})
+	if !f.gotPos || f.position != [2]int{120, 80} {
+		t.Fatalf("position = %v (set=%v), want 120,80", f.position, f.gotPos)
+	}
+	if !f.gotSize || f.size != [2]int{900, 700} {
+		t.Fatalf("size = %v (set=%v), want 900x700", f.size, f.gotSize)
+	}
+
+	// 最大化时保存的不是普通窗口范围，不能套用。
+	f = open(t, mygo.WindowState{X: 120, Y: 80, Width: 900, Height: 700, Maximized: true})
+	if f.gotPos || f.gotSize {
+		t.Fatalf("maximized state must not set bounds: pos=%v size=%v", f.gotPos, f.gotSize)
+	}
+}
 
 func TestSettingsButtonOpensSingletonWindow(t *testing.T) {
 	a := newConsoleRoot(t)

@@ -85,6 +85,9 @@ type root struct {
 	appIconPNG []byte       // 窗口图标；自举安装时写入图标目录
 	install    installState // 自举安装/升级（仅发布构建）
 
+	drawnMenus   bool                  // 有真实窗口时改用窗口内绘制菜单，跟随主题
+	windowStates mygo.WindowStateStore // 窗口位置/大小存储（main 注入，headless 为 nil）
+
 	external externalState
 
 	session             sessionState
@@ -413,6 +416,7 @@ type pageState struct {
 // Attach 在窗口创建后接通主线程回投与原生窗口句柄。
 func (a *root) Attach(win *mygo.Window) {
 	a.win = win
+	a.drawnMenus = true
 	// 首帧视图可能早于窗口句柄接通；标题栏的窗口按钮靠这个信号补画。
 	a.bumpWindow()
 	win.OnFileDrop(func(e *mygo.FileDropEvent) { a.handleDroppedFiles(e.Paths) })

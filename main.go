@@ -158,6 +158,7 @@ func main() {
 	app.LogInfo("startup", "db-g start", "config", app.DefaultStorePath(), "log_dir", app.DefaultLogDir())
 
 	r := ui.NewRoot()
+	r.SetWindowStateStore(windowStates)
 	secondHandler = func(args []string, workingDir string) {
 		r.FocusWindow()
 		if paths := openPathsFromArgs(args, workingDir); len(paths) > 0 {

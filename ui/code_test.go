@@ -63,6 +63,43 @@ func TestEditorSelectionContextMenuRunsSelection(t *testing.T) {
 	}
 }
 
+// 有真实窗口时右键菜单改为窗口内绘制，颜色跟随应用主题，而不是系统的
+// 深灰色原生菜单；headless 测试默认仍是系统菜单（便于 tt.Menu 断言）。
+func TestContextMenusDrawnInWindow(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "本地")
+	if err := a.openConn(prof); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := a.consoleMgr().Create(prof.ID, "查询")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate console")
+	}
+	a.setActiveText("SELECT 1;")
+	a.drawnMenus = true
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+	rect, ok := tt.Find(locales.TopEditor())
+	if !ok {
+		t.Fatalf("editor missing: %q", tt.Texts())
+	}
+	tt.ClickAt(rect.X+90, rect.Y+20)
+	tt.Frame()
+	a.setSelection(0, len([]rune("SELECT 1")))
+	tt.Frame()
+	tt.Key(ui.Shift, ui.KeyF10)
+	tt.Frame()
+	if menu := tt.Menu(); menu != nil {
+		t.Fatalf("menus must be drawn in the window, got system menu: %v", menu)
+	}
+	if !tt.HasText(locales.EditorRun()) {
+		t.Fatalf("drawn menu missing %q: %q", locales.EditorRun(), tt.Texts())
+	}
+}
+
 func newTestCode() *codeEditor { return newCodeEditor("在左侧数据源下新建或打开控制台") }
 func TestCodeEditorRuneByteRoundTrip(t *testing.T) {
 	c := newTestCode()
