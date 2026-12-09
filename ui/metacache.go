@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"time"
 
 	"db-g/app"
 	"db-g/engine"
@@ -89,19 +88,61 @@ func (a *root) applyMetaPayload(p app.ConnProfile, payload app.MetaCachePayload,
 		if a.tree.PageStarted == nil {
 			a.tree.PageStarted = map[string]bool{}
 		}
+		if a.tree.GroupDone == nil {
+			a.tree.GroupDone = map[string]bool{}
+		}
 		m := map[engine.ObjectKind][]engine.DBObject{}
 		for kind, objs := range byKind {
 			m[kind] = slices.Clone(objs)
 			groupKey := objectGroupKey(base, kind)
 			a.tree.PageStarted[groupKey] = true
+			done := len(objs) < objectPageSize || len(objs) >= objectAutoLoadCap
+			if total, ok := a.tree.Counts[base][kind]; ok && len(objs) >= total {
+				done = true
+			}
 			if stale {
+				done = false
 				if a.tree.GroupStale == nil {
 					a.tree.GroupStale = map[string]bool{}
 				}
 				a.tree.GroupStale[groupKey] = true
 			}
+			a.tree.GroupDone[groupKey] = done
+			if a.tree.Err != nil {
+				delete(a.tree.Err, groupKey)
+			}
 		}
 		a.tree.Data[base] = m
+		if a.tree.Err != nil {
+			delete(a.tree.Err, base)
+			delete(a.tree.Err, base+"|counts")
+		}
+	}
+	for _, det := range payload.Details {
+		base := objectTreeKey(p.ID, det.Schema)
+		o := engine.DBObject{Kind: det.Kind, Name: det.Name, Owner: det.Owner, Signature: det.Signature, Schema: det.Schema}
+		key := tableDetailKey(base, o)
+		if a.tree.TableDetails == nil {
+			a.tree.TableDetails = map[string]*tableDetail{}
+		}
+		if _, ok := a.tree.TableDetails[key]; ok {
+			continue
+		}
+		a.tree.TableDetails[key] = &tableDetail{
+			cols:  slices.Clone(det.Columns),
+			idx:   slices.Clone(det.Indexes),
+			fks:   slices.Clone(det.ForeignKeys),
+			trigs: slices.Clone(det.Triggers),
+			errs:  map[tableDetailGroup]string{},
+		}
+		if stale {
+			if a.tree.TableDetailStale == nil {
+				a.tree.TableDetailStale = map[string]bool{}
+			}
+			a.tree.TableDetailStale[key] = true
+		} else {
+			delete(a.tree.TableDetailStale, key)
+		}
 	}
 	if stale {
 		if a.tree.MetaCacheStale == nil {
@@ -162,6 +203,23 @@ func (a *root) metaPayload(p app.ConnProfile) app.MetaCachePayload {
 		m := map[engine.ObjectKind][]engine.DBObject{}
 		for kind, objs := range byKind {
 			m[kind] = slices.Clone(objs)
+			for _, o := range objs {
+				d := a.tree.TableDetails[tableDetailKey(base, o)]
+				if d == nil || d.loading || d.refreshing || len(d.errs) > 0 {
+					continue
+				}
+				payload.Details = append(payload.Details, app.MetaTableDetail{
+					Schema:      schema,
+					Kind:        o.Kind,
+					Name:        o.Name,
+					Owner:       o.Owner,
+					Signature:   o.Signature,
+					Columns:     slices.Clone(d.cols),
+					Indexes:     slices.Clone(d.idx),
+					ForeignKeys: slices.Clone(d.fks),
+					Triggers:    slices.Clone(d.trigs),
+				})
+			}
 		}
 		payload.Objects[schema] = m
 	}
@@ -223,7 +281,7 @@ func (a *root) refreshStaleMeta(p app.ConnProfile) {
 	load := func() ([]string, map[string]map[engine.ObjectKind]int) {
 		schemas := cachedSchemas
 		if lister, ok := sess.(engine.SchemaLister); ok {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), schemaQueryTimeout)
 			fresh, err := lister.Schemas(ctx)
 			cancel()
 			if err == nil && len(fresh) > 0 {
@@ -235,7 +293,7 @@ func (a *root) refreshStaleMeta(p app.ConnProfile) {
 		}
 		counts := map[string]map[engine.ObjectKind]int{}
 		for _, schema := range schemas {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), metaQueryTimeout)
 			c, err := engine.ObjectCountsOf(ctx, sess, schema)
 			cancel()
 			if err != nil {
@@ -347,6 +405,21 @@ func (a *root) forgetConnMeta(connID string) {
 	for key := range a.tree.GroupStale {
 		if connBaseMatch(connID, key) {
 			delete(a.tree.GroupStale, key)
+		}
+	}
+	for key := range a.tree.GroupDone {
+		if connBaseMatch(connID, key) {
+			delete(a.tree.GroupDone, key)
+		}
+	}
+	for key := range a.tree.MetaRetries {
+		if connBaseMatch(connID, key) {
+			delete(a.tree.MetaRetries, key)
+		}
+	}
+	for key := range a.tree.TableDetailStale {
+		if connBaseMatch(connID, key) {
+			delete(a.tree.TableDetailStale, key)
 		}
 	}
 }

@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -72,12 +74,27 @@ func objectKindSupportsDDL(connKind string, kind engine.ObjectKind) bool {
 }
 
 const (
-	// objectPageSize 是展开一个对象分组时一次拉取的条数。mygo 的 Tree 不做虚拟化，
-	// 页大小压小，保证大库展开时也能流畅渲染；更多内容靠「继续加载」。
-	objectPageSize = 1000
+	// objectFirstPage 是分组第一次展开时拉取的条数：大库先给用户 200 行可用内容。
+	objectFirstPage = 200
+	// objectPageSize 是自动渐进加载的步长；展开后视口接近尾部时再取一块。
+	objectPageSize = 200
+	// objectAutoLoadCap 是自动渐进加载的上限。到上限后只在用户点「继续加载」时继续。
+	objectAutoLoadCap = 1000
+	// objectManualPage 是手动「继续加载」每次拉取的条数。
+	objectManualPage = 1000
 	// objectMaxLoaded 是单个分组最多加载的条数（对齐 db-k 的 AUTO_LOAD_CAP），
 	// 避免把 6 万张表全塞进内存和非虚拟化的树里。
 	objectMaxLoaded = 5000
+	// objectAutoRetries 是元数据请求遇到超时/网络错误时的自动重试次数。
+	objectAutoRetries = 1
+)
+
+const (
+	// metaQueryTimeout 是对象/计数/表详情等元数据查询的上限。远端大库（几万张表）
+	// 的首个请求可能超过建连超时，不能拿建连超时当元数据超时。
+	metaQueryTimeout = 20 * time.Second
+	// schemaQueryTimeout 是 schema/库列表查询的上限。
+	schemaQueryTimeout = 10 * time.Second
 )
 
 func kindKey(k engine.ObjectKind) string {
@@ -164,12 +181,13 @@ const (
 
 // tableDetail 是表/视图展开后的元数据缓存；四个分组一次取回。
 type tableDetail struct {
-	loading bool
-	errs    map[tableDetailGroup]string
-	cols    []engine.Column
-	idx     []engine.Index
-	fks     []engine.ForeignKey
-	trigs   []engine.DBObject
+	loading    bool
+	refreshing bool // 过期缓存的后台刷新：保留旧内容，不显示加载态
+	errs       map[tableDetailGroup]string
+	cols       []engine.Column
+	idx        []engine.Index
+	fks        []engine.ForeignKey
+	trigs      []engine.DBObject
 }
 
 func tableDetailKey(base string, o engine.DBObject) string {

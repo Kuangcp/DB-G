@@ -36,8 +36,8 @@ func TestMetaCacheRendersTreeWithoutSession(t *testing.T) {
 	if err := a.tree.MetaCache.Save(p, cachePayload("cached_table", 1)); err != nil {
 		t.Fatal(err)
 	}
-	a.loadMetaCache(p)
 	a.tree.Expand[p.ID] = true
+	a.ensureConnTree(p)
 	*a.groupOpenPtr(p.ID+"|"+kindKey(engine.ObjectTable), false) = true
 	tt := newRootTester(a, 1400, 800)
 	tt.Frame()
@@ -108,18 +108,16 @@ func TestMetaCacheStaleRefreshesCountsAndPage(t *testing.T) {
 	}
 }
 
-func TestReloadAndRemoveClearMetaCache(t *testing.T) {
+func TestReloadKeepsCacheButRemoveClearsIt(t *testing.T) {
 	a := newSidebarRoot(t)
 	p := cacheTestProfile(t, a)
 	if err := a.tree.MetaCache.Save(p, cachePayload("t", 1)); err != nil {
 		t.Fatal(err)
 	}
+	// 顶部「重载对象树」只重建内存视图，不再废弃磁盘缓存。
 	a.reloadTree()
-	if _, hit, _ := a.tree.MetaCache.Load(p); hit {
-		t.Fatal("reloadTree must clear disk cache")
-	}
-	if err := a.tree.MetaCache.Save(p, cachePayload("t", 1)); err != nil {
-		t.Fatal(err)
+	if _, hit, _ := a.tree.MetaCache.Load(p); !hit {
+		t.Fatal("reloadTree must keep the disk cache")
 	}
 	a.removeConn(p.ID)
 	if _, hit, _ := a.tree.MetaCache.Load(p); hit {
@@ -189,6 +187,64 @@ func TestMetaCacheFreshHitAvoidsQueries(t *testing.T) {
 	if sess.countCalls != 0 || sess.pageCalls != 0 || sess.objectsCall != 0 {
 		t.Fatalf("fresh cache must not query: counts=%d pages=%d full=%d",
 			sess.countCalls, sess.pageCalls, sess.objectsCall)
+	}
+}
+
+// 已展开表的字段/索引详情要落进元数据缓存，重启后展开零查询。
+func TestMetaCachePersistsTableDetails(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := cacheTestProfile(t, a)
+	a.testSetSession(p.ID, tableDetailFakeSession{})
+	openTreeConnForTest(t, a, p)
+	openTreeKindForTest(t, a, p, "", engine.ObjectTable)
+	obj := engine.DBObject{Kind: engine.ObjectTable, Name: "users"}
+	if d := a.ensureTableDetail(p, "", obj); d == nil || d.loading {
+		t.Fatal("detail should load synchronously in headless mode")
+	}
+	got, hit, _ := a.tree.MetaCache.Load(p)
+	if !hit || len(got.Details) != 1 {
+		t.Fatalf("table details not cached: hit=%v details=%+v", hit, got.Details)
+	}
+	if cols := got.Details[0].Columns; len(cols) != 2 || cols[0].Name != "id" {
+		t.Fatalf("cached columns: %+v", cols)
+	}
+
+	b := newSidebarRoot(t)
+	b.tree.MetaCache = a.tree.MetaCache
+	b.loadMetaCache(p)
+	key := tableDetailKey(objectTreeKey(p.ID, ""), obj)
+	d := b.tree.TableDetails[key]
+	if d == nil || d.loading || len(d.cols) != 2 {
+		t.Fatalf("cached detail not restored: %+v", d)
+	}
+}
+
+// 过期缓存里的表详情先用旧内容，展开时后台刷新成服务端当前结果。
+func TestMetaCacheStaleRefreshesTableDetails(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := cacheTestProfile(t, a)
+	a.tree.MetaCache = app.NewMetaCacheWithTTL(t.TempDir(), 0)
+	payload := cachePayload("users", 1)
+	payload.Details = []app.MetaTableDetail{{
+		Kind:    engine.ObjectTable,
+		Name:    "users",
+		Columns: []engine.Column{{Name: "old_col", Type: "text"}},
+	}}
+	if err := a.tree.MetaCache.Save(p, payload); err != nil {
+		t.Fatal(err)
+	}
+	a.testSetSession(p.ID, tableDetailFakeSession{})
+	a.loadMetaCache(p)
+	obj := engine.DBObject{Kind: engine.ObjectTable, Name: "users"}
+	d := a.ensureTableDetail(p, "", obj)
+	if d == nil {
+		t.Fatal("stale detail missing")
+	}
+	if len(d.cols) == 0 || d.cols[0].Name != "id" {
+		t.Fatalf("stale detail not refreshed: %+v", d.cols)
+	}
+	if a.tree.TableDetailStale[tableDetailKey(objectTreeKey(p.ID, ""), obj)] {
+		t.Fatal("stale flag must clear after refresh")
 	}
 }
 

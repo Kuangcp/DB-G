@@ -15,11 +15,7 @@ import (
 
 func (a *root) objectGroups(p app.ConnProfile, depth int) {
 	base := objectTreeKey(p.ID, "")
-	if err := a.tree.Err[base]; err != "" {
-		a.treeInfoRow(err, depth, s.Palette.Danger)
-		return
-	}
-	if a.tree.MetaCacheLoading[p.ID] {
+	if a.tree.MetaCacheLoading[p.ID] && !a.hasCachedTree(p.ID) {
 		a.treeInfoRow(locales.TreeLoadingMeta(), depth, s.Palette.TextMuted)
 		return
 	}
@@ -32,11 +28,32 @@ func (a *root) objectGroups(p app.ConnProfile, depth int) {
 		a.schemaTree(p, lister, depth)
 		return
 	}
+	a.kindGroups(p, "", depth)
 	if err := a.tree.Err[base]; err != "" {
-		a.treeInfoRow(err, depth, s.Palette.Danger)
+		a.treeErrorRow(err, depth, func() { a.retryTreeBase(p, "") })
 		return
 	}
-	a.kindGroups(p, "", depth)
+	if err := a.tree.Err[base+"|counts"]; err != "" {
+		a.treeErrorRow(err, depth, func() { a.retryTreeCounts(p, "") })
+	}
+}
+
+// hasCachedTree 报告连接下是否已有可渲染的对象树（内存或磁盘缓存）。
+func (a *root) hasCachedTree(connID string) bool {
+	if len(a.tree.Schemas[connID]) > 0 {
+		return true
+	}
+	for base := range a.tree.Data {
+		if connBaseMatch(connID, base) {
+			return true
+		}
+	}
+	for base := range a.tree.Counts {
+		if connBaseMatch(connID, base) {
+			return true
+		}
+	}
+	return false
 }
 
 // schemaLister 返回该连接当前会话的 SchemaLister（未连接/不支持时为 false）。
@@ -55,6 +72,10 @@ func (a *root) schemaTree(p app.ConnProfile, lister engine.SchemaLister, depth i
 		a.tree.Schemas = map[string][]string{}
 	}
 	if _, ok := a.tree.Schemas[p.ID]; !ok {
+		if err := a.tree.Err[p.ID]; err != "" {
+			a.treeErrorRow(err, depth, func() { a.retryTreeBase(p, "") })
+			return
+		}
 		if a.tree.SchemaLoading[p.ID] {
 			a.treeInfoRow(locales.TreeLoadingSchemas(), depth, s.Palette.TextMuted)
 		}
@@ -92,11 +113,14 @@ func (a *root) schemaTree(p app.ConnProfile, lister engine.SchemaLister, depth i
 			continue
 		}
 		base := objectTreeKey(p.ID, schema)
+		a.kindGroups(p, schema, depth+1)
 		if err := a.tree.Err[base]; err != "" {
-			a.treeInfoRow(err, depth+1, s.Palette.Danger)
+			a.treeErrorRow(err, depth+1, func() { a.retryTreeBase(p, schema) })
 			continue
 		}
-		a.kindGroups(p, schema, depth+1)
+		if err := a.tree.Err[base+"|counts"]; err != "" {
+			a.treeErrorRow(err, depth+1, func() { a.retryTreeCounts(p, schema) })
+		}
 	}
 }
 
@@ -150,7 +174,7 @@ func (a *root) tableGroups(p app.ConnProfile, schema, base string, o engine.DBOb
 		case d.loading:
 			a.treeInfoRow(locales.ViewerLoading(), depth+1, s.Palette.TextMuted)
 		case d.errs[g.group] != "":
-			a.treeInfoRow(d.errs[g.group], depth+1, s.Palette.Danger)
+			a.treeErrorRow(d.errs[g.group], depth+1, func() { a.retryTableDetail(p, schema, o) })
 		default:
 			a.tableGroupLeaves(p, schema, o, g.group, d, depth+1)
 		}
@@ -313,10 +337,6 @@ func (a *root) kindGroups(p app.ConnProfile, schema string, depth int) {
 // objectLeaves 渲染某组已加载的对象，以及加载中/失败/继续加载行。
 func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.ObjectKind, depth int) {
 	groupKey := objectGroupKey(base, kind)
-	if err := a.tree.Err[groupKey]; err != "" {
-		a.treeInfoRow(err, depth, s.Palette.Danger)
-		return
-	}
 	var objs []engine.DBObject
 	if m := a.tree.Data[base]; m != nil {
 		objs = m[kind]
@@ -335,16 +355,52 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 		a.treeInfoRow(locales.TreeLoading(), depth, s.Palette.TextMuted)
 	}
 	ddl := objectKindSupportsDDL(p.Kind, kind)
-	virtual := a.treeWindow.on && len(objs) > treeWindowMinRows && !a.tree.anyDetailOpen(base)
-	lo, hi := 0, len(objs)
+	startRow := a.treeWindow.next
+	firstRel := a.treeWindow.first - startRow
+	lastRel := a.treeWindow.last - startRow
+	virtual := false
+	lo, hi := 0, len(objs)-1
+	topRows, bottomRows := 0, 0
+	totalRows := len(objs)
+	if a.treeWindow.on {
+		for _, o := range objs {
+			totalRows += a.objectDetailRows(p, base, o)
+		}
+		virtual = totalRows > treeWindowMinRows
+	}
 	if virtual {
-		start := a.treeWindow.next
-		lo = min(max(a.treeWindow.first-start, 0), len(objs))
-		hi = min(max(a.treeWindow.last+1-start, 0), len(objs))
-		treeSpacer(lo)
+		switch {
+		case lastRel < 0 || firstRel >= totalRows:
+			// 分组整体在视口上方或下方：只留占位，不构建任何行。
+			topRows = min(max(firstRel, 0), totalRows)
+			bottomRows = totalRows - topRows
+			lo, hi = 0, -1
+		default:
+			row := 0
+			lo = -1
+			hi = -1
+			hiEnd := 0
+			for i, o := range objs {
+				rows := 1 + a.objectDetailRows(p, base, o)
+				if lo < 0 && row+rows > firstRel {
+					lo = i
+					topRows = row
+				}
+				if row <= lastRel {
+					hi = i
+					hiEnd = row + rows
+				}
+				row += rows
+			}
+			if lo < 0 {
+				lo, hi = 0, -1
+			}
+			bottomRows = totalRows - hiEnd
+		}
+		treeSpacer(topRows)
 	}
 	for i, o := range objs {
-		if virtual && (i < lo || i >= hi) {
+		if virtual && (i < lo || i > hi) {
 			continue
 		}
 		obj := o
@@ -460,11 +516,25 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 		}
 	}
 	if virtual {
-		treeSpacer(len(objs) - hi)
-		a.treeWindow.next += len(objs) - (hi - lo)
+		treeSpacer(bottomRows)
+		a.treeWindow.next += topRows + bottomRows
+	}
+	if err := a.tree.Err[groupKey]; err != "" {
+		if !searching {
+			a.treeErrorRow(err, depth, func() { a.retryObjectGroup(p, schema, kind) })
+		}
+		return
 	}
 	if searching {
 		return
+	}
+	// 视口接近已加载尾部时自动再取一块，最多到 objectAutoLoadCap；
+	// 之后只有「继续加载」会继续拉。分组整体不在视口里时不触发。
+	if a.treeWindow.on && len(objs) > 0 && !a.tree.GroupDone[groupKey] && !a.tree.Loading[groupKey] {
+		visible := firstRel < totalRows && lastRel >= 0
+		if visible && lastRel >= totalRows-treeWindowOver {
+			a.deferUI(func() { a.loadObjectPage(p, schema, kind, false, false) })
+		}
 	}
 	if total, ok := a.treeCountOf(base, kind); ok && len(objs) < total {
 		if len(objs) >= objectMaxLoaded {
@@ -472,13 +542,16 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 			return
 		}
 		label := locales.TreeLoadMore(len(objs), total)
+		if len(objs) >= objectAutoLoadCap {
+			label = locales.TreeShownFirst(len(objs), total)
+		}
 		row := a.treeRowBase(label).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 		row.Children(func() {
 			ui.Text(label).Style(s.SingleLine(true))
 			ui.Spacer()
 		})
 		row.OnClick(func() {
-			a.loadObjectPage(p, schema, kind, false)
+			a.loadObjectPage(p, schema, kind, false, true)
 		})
 	}
 }

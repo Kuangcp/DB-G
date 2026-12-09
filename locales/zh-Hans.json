@@ -885,6 +885,7 @@
   "treeDDLUnsupported": "该数据源不支持查看 DDL",
   "treeDDLFailed": "读取 DDL 失败: {err}",
   "treeUnsupported": "该数据源不支持对象树",
+  "treeRetry": "重试",
   "keyspacePattern": "过滤键（MATCH）",
   "keyspaceRefresh": "刷新键",
   "keyspaceLoadMore": "加载更多键",

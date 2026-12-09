@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -64,7 +63,7 @@ func (a *root) ensureSchemas(p app.ConnProfile) {
 	a.tree.SchemaLoading[p.ID] = true
 	gen := a.tree.Gen
 	load := func() ([]string, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), schemaQueryTimeout)
 		defer cancel()
 		return lister.Schemas(ctx)
 	}

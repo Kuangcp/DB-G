@@ -15,14 +15,29 @@ import (
 // MetaCacheTTL 是元数据磁盘缓存的有效期；期内直接命中，不向目标库查询。
 const MetaCacheTTL = 24 * time.Hour
 
+// MetaTableDetail 是一个已展开表的字段/索引/外键/触发器快照。
+type MetaTableDetail struct {
+	Schema      string              `json:"schema,omitempty"`
+	Kind        engine.ObjectKind   `json:"kind"`
+	Name        string              `json:"name"`
+	Owner       string              `json:"owner,omitempty"`
+	Signature   string              `json:"signature,omitempty"`
+	Columns     []engine.Column     `json:"columns,omitempty"`
+	Indexes     []engine.Index      `json:"indexes,omitempty"`
+	ForeignKeys []engine.ForeignKey `json:"foreignKeys,omitempty"`
+	Triggers    []engine.DBObject   `json:"triggers,omitempty"`
+}
+
 // MetaCachePayload 是一个数据源的目录元数据快照。
-// schema 用空串表示默认 schema；objects 只保存已经分页加载过的对象。
+// schema 用空串表示默认 schema；objects 只保存已经分页加载过的对象，
+// details 只保存用户展开过、且没有错误的部分。
 type MetaCachePayload struct {
 	Fingerprint string                                             `json:"fingerprint"`
 	SavedAt     int64                                              `json:"savedAt"`
 	Schemas     []string                                           `json:"schemas,omitempty"`
 	Counts      map[string]map[engine.ObjectKind]int               `json:"counts,omitempty"`
 	Objects     map[string]map[engine.ObjectKind][]engine.DBObject `json:"objects,omitempty"`
+	Details     []MetaTableDetail                                  `json:"details,omitempty"`
 }
 
 // MetaFingerprint 是连接档案的缓存身份：指向同一个库的档案才共享缓存。
@@ -30,7 +45,7 @@ type MetaCachePayload struct {
 func MetaFingerprint(p ConnProfile) string {
 	// 缓存结构版本：对象枚举的字段增删（如索引的所属表）会让旧快照失真，
 	// 改这个值即可让所有连接下次启动重新拉取。
-	const cacheVersion = "v2"
+	const cacheVersion = "v3"
 	return strings.Join([]string{
 		cacheVersion,
 		p.Kind, p.Path, p.Host, strconv.Itoa(p.Port), p.User,

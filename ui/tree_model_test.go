@@ -39,7 +39,7 @@ func TestTreeRenderDoesNotLoadWithoutOpenEvent(t *testing.T) {
 	}
 }
 
-// 重载对象树清空缓存后，展开的连接和分组要立刻重新装载。
+// 顶部重载只重建视图：已展开的连接/分组直接用磁盘缓存铺回去，不再发查询。
 func TestTreeReloadReloadsExpandedNodes(t *testing.T) {
 	a := newSidebarRoot(t)
 	p := app.ConnProfile{Name: "big", Kind: "sqlite", Path: seedConnFile(t)}
@@ -59,7 +59,7 @@ func TestTreeReloadReloadsExpandedNodes(t *testing.T) {
 	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != 10 {
 		t.Fatalf("reload must refill expanded group: got %d, want 10", got)
 	}
-	if sess.pageCalls != 2 {
-		t.Fatalf("reload should load the first page again, page calls=%d", sess.pageCalls)
+	if sess.pageCalls != 1 {
+		t.Fatalf("reload must reuse the disk cache, page calls=%d", sess.pageCalls)
 	}
 }

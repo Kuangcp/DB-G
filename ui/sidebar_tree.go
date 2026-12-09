@@ -85,6 +85,20 @@ func (a *root) treeInfoRow(text string, depth int, color s.Color) {
 	ui.Text(text).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(color), s.PaddingStart(float32(4+depth*folderIndent)), s.Height(treeRowHeight()))
 }
 
+// treeErrorRow 是树里的可恢复错误行：完整错误放 Tooltip，尾部给重试图标。
+// 它不再清空已加载内容——缓存/已取到的对象继续显示。
+func (a *root) treeErrorRow(text string, depth int, retry func()) {
+	row := a.treeRowBase(text).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
+	row.Tooltip(text)
+	row.Children(func() {
+		ui.Text(text).Style(s.SingleLine(true), s.FontSize(12), s.TextColor(s.Palette.Danger))
+		ui.Spacer()
+		if retry != nil {
+			iconButtonPlain(iconRefresh, locales.TreeRetry(), s.Palette.Danger).OnClick(retry)
+		}
+	})
+}
+
 // attachTreeDrag 只在按住 Ctrl 时把行接成拖拽源，避免普通点击误拖。
 // 是否按着 Ctrl 在拖拽真正开始时判断（视图体只构建一次，不能用构建时的修饰键）。
 func attachTreeDrag(row ui.Element, v treeDrag) {

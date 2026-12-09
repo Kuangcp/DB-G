@@ -10438,6 +10438,18 @@ func (msgs Messages) TreeUnsupported() string {
 	return Catalog.Format(msgs.locale, "treeUnsupported", nil)
 }
 
+// TreeRetry says "Retry"
+// in the language the app shows.
+func TreeRetry() string {
+	return i18n.Say(func(l string) string { return In(l).TreeRetry() })
+}
+
+// TreeRetry says "Retry"
+// in the language of msgs.
+func (msgs Messages) TreeRetry() string {
+	return Catalog.Format(msgs.locale, "treeRetry", nil)
+}
+
 // KeyspacePattern says "Filter keys (MATCH)"
 // in the language the app shows.
 func KeyspacePattern() string {

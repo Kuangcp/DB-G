@@ -13,19 +13,20 @@ import (
 
 // ObjectStatsIn 按库取统计。
 func (s *session) ObjectStatsIn(ctx context.Context, schema string, kind engine.ObjectKind, name string) (*engine.ObjectStats, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.objectStatsLocked(ctx, schema, kind, name)
+	db, err := s.metaConn()
+	if err != nil {
+		return nil, err
+	}
+	s.metaMu.Lock()
+	defer s.metaMu.Unlock()
+	return s.objectStats(ctx, db, schema, kind, name)
 }
 
-func (s *session) objectStatsLocked(ctx context.Context, schema string, kind engine.ObjectKind, name string) (*engine.ObjectStats, error) {
-	if s.db == nil {
-		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
-	}
+func (s *session) objectStats(ctx context.Context, db *sql.DB, schema string, kind engine.ObjectKind, name string) (*engine.ObjectStats, error) {
 	if kind != engine.ObjectTable {
 		return nil, engine.NewUserError(engine.ErrStatsTableOnly, "")
 	}
-	schema, err := s.schemaLocked(ctx, schema)
+	schema, err := s.metaSchema(ctx, schema)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +48,7 @@ WHERE database = ` + litDB + ` AND name = ` + litName
 		engineName, sortingKey, primaryKey sql.NullString
 		totalRows, totalBytes, columns     sql.NullInt64
 	)
-	if err := s.db.QueryRowContext(ctx, metaSQL).Scan(
+	if err := db.QueryRowContext(ctx, metaSQL).Scan(
 		&engineName, &sortingKey, &primaryKey, &totalRows, &totalBytes, &columns,
 	); err != nil {
 		return nil, err
@@ -64,7 +65,7 @@ WHERE database = ` + litDB + ` AND name = ` + litName
 FROM system.parts
 WHERE active AND database = ` + litDB + ` AND table = ` + litName
 	var parts, partRows, dataBytes, uncompressed, indexBytes, primaryKeyMemory sql.NullInt64
-	if err := s.db.QueryRowContext(ctx, partsSQL).Scan(
+	if err := db.QueryRowContext(ctx, partsSQL).Scan(
 		&parts, &partRows, &dataBytes, &uncompressed, &indexBytes, &primaryKeyMemory,
 	); err != nil {
 		return nil, err

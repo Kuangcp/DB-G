@@ -18,8 +18,9 @@ import (
 // maxOpenSessions 是同时保持连接的数据源个数上限；超过就按 LRU 关掉最久没用的。
 const maxOpenSessions = 6
 
-// openTimeout 是一次建连（含 ping）的上限。
-const openTimeout = 5 * time.Second
+// openTimeout 是一次建连（含 ping）的上限。远端大库/慢链路握手 5s 太紧，
+// 元数据查询另有 metaQueryTimeout。
+const openTimeout = 10 * time.Second
 
 // sessionFor 返回该数据源的会话并刷新它的 LRU 序号；没连上返回 nil。
 // 所有按数据源取会话的地方都走这里，不要缓存返回值。
@@ -729,6 +730,7 @@ func (a *root) markConnTreeStale(connID string) {
 		for kind := range byKind {
 			key := objectGroupKey(base, kind)
 			delete(a.tree.PageStarted, key)
+			delete(a.tree.GroupDone, key)
 			a.tree.GroupStale[key] = true
 		}
 	}

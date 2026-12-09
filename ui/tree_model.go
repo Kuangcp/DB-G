@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -21,6 +19,9 @@ type treeModel struct {
 	Counts           map[string]map[engine.ObjectKind]int
 	Loading          map[string]bool
 	PageStarted      map[string]bool
+	GroupDone        map[string]bool // groupKey → 服务端已无更多对象（短页/到计数/到自动上限）
+	MetaRetries      map[string]int  // 元数据请求键 → 已自动重试次数
+	TableDetailStale map[string]bool // 表详情缓存过期；展开时先用旧内容再后台刷新
 	Schemas          map[string][]string
 	Keyspace         map[string]*keyspaceState // connID|db → Redis 键空间树
 	SchemaLoading    map[string]bool           // connID → schema 列表加载中
@@ -71,18 +72,6 @@ func (m *treeModel) isOpen(key string, def bool) bool {
 
 // setOpen 设置分组展开状态，缺省时创建。
 func (m *treeModel) setOpen(key string, open bool) { *m.groupOpenPtr(key, open) = open }
-
-// anyDetailOpen 报告某对象分组里是否有展开的表详情。展开详情时行高不再统一，
-// 窗口化需要把这些子行一起算进去。
-func (m *treeModel) anyDetailOpen(base string) bool {
-	prefix := base + "|table|"
-	for key, open := range m.Open {
-		if open != nil && *open && strings.HasPrefix(key, prefix) {
-			return true
-		}
-	}
-	return false
-}
 
 // objects 返回某 schema 下某类型的已加载对象。
 func (m *treeModel) objects(base string, kind engine.ObjectKind) []engine.DBObject {

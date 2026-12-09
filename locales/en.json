@@ -994,6 +994,7 @@
   "treeDDLFailed": "Failed to read DDL: {err}",
   "@treeDDLFailed": { "placeholders": { "err": { "type": "String" } } },
   "treeUnsupported": "This datasource does not support the object tree",
+  "treeRetry": "Retry",
   "keyspacePattern": "Filter keys (MATCH)",
   "keyspaceRefresh": "Refresh keys",
   "keyspaceLoadMore": "Load more keys",

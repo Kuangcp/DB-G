@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -83,8 +84,8 @@ func TestObjectTreeLargeSchemaUsesCountsAndPages(t *testing.T) {
 	a.bumpTabs()
 	tt.Frame()
 	objs := a.tree.Data[stored.ID][engine.ObjectTable]
-	if len(objs) != objectPageSize {
-		t.Fatalf("first page = %d, want %d", len(objs), objectPageSize)
+	if len(objs) != objectFirstPage {
+		t.Fatalf("first page = %d, want %d", len(objs), objectFirstPage)
 	}
 	if !tt.HasText("table_00000") {
 		t.Fatalf("first page row missing: %q", tt.Texts())
@@ -92,19 +93,146 @@ func TestObjectTreeLargeSchemaUsesCountsAndPages(t *testing.T) {
 	if tt.HasText("table_01000") {
 		t.Fatalf("second page must not load yet: %q", tt.Texts())
 	}
-	label := fmt.Sprintf("继续加载（已 %d / 共 60000）", objectPageSize)
+	label := fmt.Sprintf("继续加载（已 %d / 共 60000）", objectFirstPage)
 	if _, ok := tt.Find(label); !ok {
 		t.Fatalf("load-more row missing: %q", tt.Texts())
 	}
 	// 行在树底部、窗口外，直接走同一入口验证追加（点击路径由 Tester 的命中检查限制）。
-	a.loadObjectPage(stored, "", engine.ObjectTable, false)
+	a.loadObjectPage(stored, "", engine.ObjectTable, false, true)
 	tt.Frame()
-	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != 2*objectPageSize {
-		t.Fatalf("second page = %d, want %d", got, 2*objectPageSize)
+	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != objectFirstPage+objectManualPage {
+		t.Fatalf("second page = %d, want %d", got, objectFirstPage+objectManualPage)
 	}
 	if sess.objectsCall != 0 {
 		t.Fatal("large schema must never call full Objects")
 	}
+}
+
+// flakyPagedSession 让前 failures 次分页请求超时，用来验证自动重试与手动重试。
+type flakyPagedSession struct {
+	*pagedFakeSession
+	failures int
+}
+
+func (f *flakyPagedSession) ObjectsPage(ctx context.Context, schema string, kind engine.ObjectKind, offset, limit int) ([]engine.DBObject, error) {
+	if f.failures > 0 {
+		f.failures--
+		return nil, context.DeadlineExceeded
+	}
+	return f.pagedFakeSession.ObjectsPage(ctx, schema, kind, offset, limit)
+}
+
+// 滚到已加载尾部时自动续拉，但停在 objectAutoLoadCap；「继续加载」再按 1000 追加。
+func TestObjectTreeAutoLoadsToCap(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "big", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	sess := &pagedFakeSession{total: 60000}
+	a.testSetSession(stored.ID, sess)
+	openTreeConnForTest(t, a, stored)
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != objectFirstPage {
+		t.Fatalf("first page = %d, want %d", got, objectFirstPage)
+	}
+	groupKey := objectGroupKey(stored.ID, engine.ObjectTable)
+	// 每滚到底一次再取一块；页面变大后滚动范围也随之变大。
+	for i := 0; i < 12 && !a.tree.GroupDone[groupKey]; i++ {
+		tt.Scroll(140, 500, 0, 30_000)
+		tt.Frame()
+	}
+	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != objectAutoLoadCap {
+		t.Fatalf("auto loaded = %d, want cap %d", got, objectAutoLoadCap)
+	}
+	if !a.tree.GroupDone[groupKey] {
+		t.Fatal("auto load must stop at the cap")
+	}
+	a.loadObjectPage(stored, "", engine.ObjectTable, false, true)
+	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != objectAutoLoadCap+objectManualPage {
+		t.Fatalf("manual page = %d, want %d", got, objectAutoLoadCap+objectManualPage)
+	}
+}
+
+// 分页失败不能清空已加载行；错误行带重试图标，点一下从原 offset 恢复。
+func TestObjectTreeErrorKeepsRowsAndRetries(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "flaky", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	base := objectTreeKey(stored.ID, "")
+	a.tree.Data[base] = map[engine.ObjectKind][]engine.DBObject{
+		engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "cached_row"}},
+	}
+	sess := &flakyPagedSession{pagedFakeSession: &pagedFakeSession{total: 600}, failures: 2}
+	a.testSetSession(stored.ID, sess)
+	openTreeConnForTest(t, a, stored)
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
+	groupKey := objectGroupKey(base, engine.ObjectTable)
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+	if a.tree.Err[groupKey] == "" {
+		t.Fatal("page failure must be recorded for the group")
+	}
+	if !tt.HasText("cached_row") {
+		t.Fatalf("loaded rows must survive an error: %q", tt.Texts())
+	}
+	if !tt.HasText(locales.TreeRetry()) {
+		t.Fatalf("retry icon missing: %q", tt.Texts())
+	}
+	if err := tt.Click(locales.TreeRetry()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.tree.Err[groupKey] != "" {
+		t.Fatalf("retry must clear the error: %q", a.tree.Err[groupKey])
+	}
+	if got := len(a.tree.Data[base][engine.ObjectTable]); got != 1+objectPageSize {
+		t.Fatalf("retry loaded = %d, want %d", got, 1+objectPageSize)
+	}
+}
+
+// 计数失败不阻塞分组正文；重试成功后标题恢复数量。
+func TestObjectTreeCountsErrorRetries(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "counts", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	sess := &flakyCountSession{pagedFakeSession: &pagedFakeSession{total: 3}, failures: 2}
+	a.testSetSession(stored.ID, sess)
+	openTreeConnForTest(t, a, stored)
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+	if !tt.HasText(locales.TreeRetry()) {
+		t.Fatalf("counts retry row missing: %q", tt.Texts())
+	}
+	if err := tt.Click(locales.TreeRetry()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("表 (3)") {
+		t.Fatalf("counts not recovered: %q", tt.Texts())
+	}
+}
+
+type flakyCountSession struct {
+	*pagedFakeSession
+	failures int
+}
+
+func (f *flakyCountSession) ObjectCounts(ctx context.Context, schema string) (map[engine.ObjectKind]int, error) {
+	if f.failures > 0 {
+		f.failures--
+		return nil, context.DeadlineExceeded
+	}
+	return f.pagedFakeSession.ObjectCounts(ctx, schema)
 }
 
 func TestObjectsOfCapsCatalog(t *testing.T) {
@@ -286,6 +414,25 @@ func (f tableDetailFakeSession) ObjectDDLIn(_ context.Context, _ string, o engin
 	return "CREATE INDEX " + o.Name + " ON users (name);", nil
 }
 
+// 表详情加载完成必须触发侧栏重绘，否则会一直停在「字段 (…) / 加载中…」。
+func TestTableDetailCompletionRepaints(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "detail", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	a.testSetSession(stored.ID, tableDetailFakeSession{})
+	before := a.connVersion.Get()
+	d := a.ensureTableDetail(stored, "", engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
+	if d == nil || d.loading {
+		t.Fatal("headless detail load should finish synchronously")
+	}
+	if a.connVersion.Get() == before {
+		t.Fatal("table detail completion must repaint the sidebar")
+	}
+}
+
 func TestObjectTableExpandsDetails(t *testing.T) {
 	a := newSidebarRoot(t)
 	p := app.ConnProfile{Name: "lib", Kind: "sqlite", Path: seedConnFile(t)}
@@ -361,6 +508,57 @@ func TestObjectViewExpandsColumnsAndTriggers(t *testing.T) {
 	}
 	if tt.HasText("索引 (0)") || tt.HasText("外键 (0)") {
 		t.Fatalf("view must not show index/foreign-key groups: %q", tt.Texts())
+	}
+}
+
+// virtualizationDetailSession 给大对象组提供字段能力，用来验证展开表详情时仍会窗口化。
+type virtualizationDetailSession struct {
+	*pagedFakeSession
+}
+
+func (s virtualizationDetailSession) Caps() engine.Capabilities {
+	return engine.CapObjects | engine.CapColumns
+}
+
+// 展开一个 33 列的表详情后，滚动树仍只构建视口附近的行。
+func TestObjectTreeVirtualizesWithDetailOpen(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "detail", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	objs := make([]engine.DBObject, 1000)
+	for i := range objs {
+		objs[i] = engine.DBObject{Kind: engine.ObjectTable, Name: fmt.Sprintf("table_%05d", i)}
+	}
+	a.tree.Data[stored.ID] = map[engine.ObjectKind][]engine.DBObject{engine.ObjectTable: objs}
+	a.tree.Counts[stored.ID] = map[engine.ObjectKind]int{engine.ObjectTable: len(objs)}
+	a.tree.Expand[stored.ID] = true
+	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTable), true)
+	a.testSetSession(stored.ID, virtualizationDetailSession{&pagedFakeSession{total: len(objs)}})
+	cols := make([]engine.Column, 33)
+	for i := range cols {
+		cols[i] = engine.Column{Name: fmt.Sprintf("col_%02d", i), Type: "text"}
+	}
+	detailKey := tableDetailKey(stored.ID, objs[0])
+	a.tree.TableDetails = map[string]*tableDetail{detailKey: {cols: cols}}
+	a.tree.setOpen(detailKey, true)
+	a.tree.setOpen(detailKey+"|"+strconv.Itoa(int(tableGroupColumns)), true)
+
+	tt := newRootTester(a, 1400, 900)
+	tt.Frame()
+	if !tt.HasText("table_00000") || !tt.HasText("col_00") {
+		t.Fatalf("expanded detail missing at top: %q", tt.Texts())
+	}
+	tt.Scroll(140, 500, 0, 30_000)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("table_00999") {
+		t.Fatalf("last row must show after scrolling: %q", tt.Texts())
+	}
+	if tt.HasText("table_00000") || tt.HasText("col_00") {
+		t.Fatal("rows outside the viewport must not be built when a detail is open")
 	}
 }
 
