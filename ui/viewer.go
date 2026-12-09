@@ -296,6 +296,7 @@ func (a *root) viewerReload(t *viewerTab, after func()) {
 	if err != nil {
 		t.query.loading = false
 		t.query.err = err.Error()
+		a.toastError(err.Error())
 		return
 	}
 	sess := a.sessionFor(t.connID)
@@ -323,6 +324,10 @@ func (a *root) viewerReload(t *viewerTab, after func()) {
 			}
 			t.query.loading = false
 			t.query.err = errMsg
+			if errMsg != "" {
+				// 查询失败只弹浮窗，保留上一份结果与工具条，不让错误占满数据页。
+				a.toastError(errMsg)
+			}
 			if a.viewerActive() && a.tabs.ActiveTemp == t.id {
 				a.grid.editKey = "" // 结果变了，可编辑计划重算
 			}
@@ -581,17 +586,17 @@ func (a *root) viewerDataPage(t *viewerTab) {
 			})
 		})
 	}
-	if t.query.err != "" {
-		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Text(t.query.err).Style(style.TextColor(style.Palette.Danger), style.SingleLine(true)).Tooltip(t.query.err)
-			ui.Button(locales.ViewerRetry()).OnClick(func() {
-				a.viewerReload(t, nil)
-			})
-		})
-	}
 	r := a.gridRuntimeResult(t)
 	if r == nil {
-		if !t.query.loading && t.query.err == "" {
+		// 没有可保留的结果时才在页内显示错误；有旧结果时只弹浮窗。
+		if t.query.err != "" {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(t.query.err).Style(style.TextColor(style.Palette.Danger), style.SingleLine(true)).Tooltip(t.query.err)
+				ui.Button(locales.ViewerRetry()).OnClick(func() {
+					a.viewerReload(t, nil)
+				})
+			})
+		} else if !t.query.loading {
 			ui.Text(locales.ResultRunHint()).Style(style.TextColor(style.Palette.TextMuted))
 		}
 		return
@@ -619,10 +624,8 @@ func (a *root) gridRuntimeResult(t *viewerTab) *engine.QueryResult {
 	if r := t.rt.Result(); r != nil {
 		return r
 	}
-	if a.isRefreshing(t.rt) {
-		return t.rt.LastResult()
-	}
-	return nil
+	// 刷新或失败期间都保留上一份成功结果，错误只弹浮窗。
+	return t.rt.LastResult()
 }
 
 // viewerDataToolbar 是数据页的第一行：WHERE、排序、刷新、复制 SQL、带去控制台、翻页。

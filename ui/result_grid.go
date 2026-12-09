@@ -153,27 +153,27 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 		m.Separator()
 		if dataCol >= 0 && dataCol < len(r.Columns) {
 			m.Item(locales.CopyCell()).OnClick(func() {
-				c.WriteClipboard(cellStringFor(kind, r, dataCol, r.Rows[row][dataCol]))
+				c.WriteClipboard(cellStringFor(kind, r, dataCol, a.gridCellValue(r, row, dataCol)))
 			})
 		}
 		m.Item(locales.CopyRow()).OnClick(func() {
-			c.WriteClipboard(rowsTSVFor(kind, r, []int{row}, dataCols(r), false))
+			c.WriteClipboard(a.gridRowsTSV(kind, r, []int{row}, dataCols(r), false))
 		})
 		m.Item(locales.CopyRowInsert()).OnClick(func() {
 			if table, ok := a.rowTable(); ok {
-				c.WriteClipboard(insertSQLFor(kind, table, r.Columns, r.ColumnTypes, r.Rows[row]))
+				c.WriteClipboard(insertSQLFor(kind, table, r.Columns, r.ColumnTypes, a.gridRowValues(r, row)))
 			}
 		})
 		if rows, cols, multi := a.resultSelection(r); multi {
 			m.Submenu(locales.CopySelection(), func(sm *ui.Menu) {
 				sm.Item(locales.CopySelectionTSV()).OnClick(func() {
-					c.WriteClipboard(rowsTSVFor(kind, r, rows, cols, false))
+					c.WriteClipboard(a.gridRowsTSV(kind, r, rows, cols, false))
 				})
 				sm.Item(locales.CopySelectionTSVHeader()).OnClick(func() {
-					c.WriteClipboard(rowsTSVFor(kind, r, rows, cols, true))
+					c.WriteClipboard(a.gridRowsTSV(kind, r, rows, cols, true))
 				})
 				sm.Item(locales.CopySelectionCSV()).OnClick(func() {
-					c.WriteClipboard(blockCSV(kind, r, rows, cols, false))
+					c.WriteClipboard(a.gridBlockCSV(kind, r, rows, cols, false))
 				})
 			})
 			if mode == gridConsole {

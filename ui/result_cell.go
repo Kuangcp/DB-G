@@ -37,12 +37,40 @@ func (a *root) cursorDataCol(r *engine.QueryResult) int {
 	return -1
 }
 
+// gridCellValue 返回复制用的单元格值：有未提交的编辑时取编辑值，否则取原结果。
+func (a *root) gridCellValue(r *engine.QueryResult, row, col int) any {
+	if pending, ok := a.editSet().Cells[app.CellKey{Row: row, Col: col}]; ok {
+		return pending
+	}
+	return cellAt(r.Rows[row], col)
+}
+
+// gridRowsTSV 把选中的结果行与列拼成 TSV，包含未提交的单元格编辑。
+func (a *root) gridRowsTSV(kind string, r *engine.QueryResult, rows, cols []int, header bool) string {
+	return rowsTSVForValues(kind, r, rows, cols, header, func(row, col int) any {
+		return a.gridCellValue(r, row, col)
+	})
+}
+
+// gridRowValues 返回一行当前值（含未提交编辑），用于「复制本行 → INSERT」。
+func (a *root) gridRowValues(r *engine.QueryResult, row int) []any {
+	if r == nil || row < 0 || row >= len(r.Rows) {
+		return nil
+	}
+	vals := make([]any, len(r.Rows[row]))
+	for col := range vals {
+		vals[col] = a.gridCellValue(r, row, col)
+	}
+	return vals
+}
+
 // copyCurrentCell 复制当前选区（多格时按 TSV）或光标所在单元格（Ctrl+C 与「复制」按钮共用）。
+// 复制的是单元格当前值：已编辑但未提交的格子取编辑后的值。
 func (a *root) copyCurrentCell(r *engine.QueryResult) {
 	c := ui.Current()
 	kind := a.gridKind()
 	if rows, cols, multi := a.resultSelection(r); multi {
-		c.WriteClipboard(rowsTSVFor(kind, r, rows, cols, false))
+		c.WriteClipboard(a.gridRowsTSV(kind, r, rows, cols, false))
 		return
 	}
 	col := a.cursorDataCol(r)
@@ -50,7 +78,7 @@ func (a *root) copyCurrentCell(r *engine.QueryResult) {
 	if r == nil || row < 0 || col < 0 || col >= len(r.Columns) {
 		return
 	}
-	c.WriteClipboard(cellStringFor(kind, r, col, r.Rows[row][col]))
+	c.WriteClipboard(cellStringFor(kind, r, col, a.gridCellValue(r, row, col)))
 }
 
 // resultSelection 返回当前单元格块选中的结果行与数据列下标（都按显示顺序），
@@ -107,6 +135,13 @@ func (a *root) resultSelection(r *engine.QueryResult) (rows, cols []int, multi b
 
 // blockCSV 把选区写成 CSV（与导出同一套转义；二进制给 base64 摘要）。
 func blockCSV(kind string, r *engine.QueryResult, rows, cols []int, header bool) string {
+	return blockCSVValues(kind, r, rows, cols, header, func(row, col int) any {
+		return cellAt(r.Rows[row], col)
+	})
+}
+
+// blockCSVValues 同 blockCSV，但单元格值由 value 提供（复制待提交的编辑值用）。
+func blockCSVValues(kind string, r *engine.QueryResult, rows, cols []int, header bool, value func(row, col int) any) string {
 	var b bytes.Buffer
 	w := csv.NewWriter(&b)
 	if header {
@@ -119,12 +154,19 @@ func blockCSV(kind string, r *engine.QueryResult, rows, cols []int, header bool)
 	for _, row := range rows {
 		rec := make([]string, len(cols))
 		for i, col := range cols {
-			rec[i] = cellStringFor(kind, r, col, cellAt(r.Rows[row], col))
+			rec[i] = cellStringFor(kind, r, col, value(row, col))
 		}
 		_ = w.Write(rec)
 	}
 	w.Flush()
 	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// gridBlockCSV 把选中的结果行与列写成 CSV，包含未提交的单元格编辑。
+func (a *root) gridBlockCSV(kind string, r *engine.QueryResult, rows, cols []int, header bool) string {
+	return blockCSVValues(kind, r, rows, cols, header, func(row, col int) any {
+		return a.gridCellValue(r, row, col)
+	})
 }
 
 // openCellViewer 打开单元格完整内容弹窗：合法 JSON 对象/数组渲染成可折叠树，

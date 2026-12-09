@@ -42,6 +42,37 @@ func TestPasteSingleCell(t *testing.T) {
 	}
 }
 
+// 编辑过但未提交的单元格：Ctrl+C 复制编辑后的值，再粘贴到别处。
+func TestCopyEditedCellThenPaste(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(),
+		"INSERT INTO users (id, name) VALUES (1, 'alice'), (2, 'bob')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
+	if err := tt.Click("alice"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	a.setCellEdit(0, 1, "alice2")
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyC)
+	tt.Frame()
+	if got := tt.Clipboard(); got != "alice2" {
+		t.Fatalf("Ctrl+C copied %q, want the edited value", got)
+	}
+	if err := tt.Click("bob"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+	if got := a.editSet().Cells[app.CellKey{Row: 1, Col: 1}]; got != "alice2" {
+		t.Fatalf("pasted value = %#v", got)
+	}
+}
+
 // 选中多行 Ctrl+V：按 TSV 写进待提交改动，提交时一次事务改多行。
 func TestPasteMultipleRows(t *testing.T) {
 	a := openForSelection(t)

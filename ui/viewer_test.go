@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -170,6 +171,52 @@ func TestViewerSQLComposition(t *testing.T) {
 	}
 	if strings.Contains(full, "LIMIT") || !strings.Contains(full, `ORDER BY "name" DESC`) {
 		t.Fatalf("复制用的 SQL 不该带分页: %q", full)
+	}
+}
+
+// 数据页查询失败只弹浮窗，保留上一份结果和工具条，不把错误铺满整页。
+func TestViewerQueryErrorKeepsGridAndToasts(t *testing.T) {
+	fake := &viewerFakeSession{result: &engine.QueryResult{IsQuery: true,
+		Columns: []string{"id", "name"}, Rows: [][]any{{int64(1), "alice"}}}}
+	obj := engine.DBObject{Kind: engine.ObjectTable, Name: "users"}
+	a, p, id := viewerRoot(t, fake, obj)
+	a.openViewerTab(p, obj)
+	tb := waitViewer(t, a, id)
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("alice") {
+		t.Fatalf("数据页没读到行: %q", tt.Texts())
+	}
+
+	fake.mu.Lock()
+	fake.err = errors.New("no such column: nope")
+	fake.mu.Unlock()
+	tb.query.where = "nope = 1"
+	a.viewerReload(tb, nil)
+	waitViewerQuiet(t, tb)
+	// headless 下后台回调把 toast 排进队列（有真实窗口时由 win.Update 直接交付）。
+	for range 200 {
+		if tb.query.err != "" && len(a.toasts.Queue) > 0 {
+			break
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	if tb.query.err != "no such column: nope" {
+		t.Fatalf("查询错误 = %q", tb.query.err)
+	}
+	if n := len(a.toasts.Queue); n == 0 {
+		t.Fatal("错误应排入浮窗队列")
+	} else if last := a.toasts.Queue[n-1]; last.Title != "no such column: nope" || last.Type != "error" {
+		t.Fatalf("浮窗 = %+v", last)
+	}
+	a.bumpResult()
+	tt.Frame()
+	if !tt.HasText("alice") {
+		t.Fatalf("查询失败后应保留上一份结果: %q", tt.Texts())
+	}
+	if !tt.HasText(locales.ViewerData()) {
+		t.Fatalf("数据页应保持可用: %q", tt.Texts())
 	}
 }
 
