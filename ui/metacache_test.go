@@ -5,6 +5,7 @@ import (
 
 	"db-g/app"
 	"db-g/engine"
+	"db-g/locales"
 )
 
 func cacheTestProfile(t *testing.T, a *root) app.ConnProfile {
@@ -45,6 +46,31 @@ func TestMetaCacheRendersTreeWithoutSession(t *testing.T) {
 	}
 	if a.connected(p.ID) {
 		t.Fatal("cache must render without opening a session")
+	}
+}
+
+// 新连接没有磁盘缓存时，后台读缓存结束也必须重绘侧栏，否则会一直停在「加载元数据…」。
+func TestMetaCacheMissClearsLoadingRow(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := cacheTestProfile(t, a)
+	a.testSetSession(p.ID, &pagedFakeSession{total: 1})
+	var queued []func()
+	a.session.BgRun = func(work, done func()) {
+		queued = append(queued, func() { work(); done() })
+	}
+	openTreeConnForTest(t, a, p)
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+	if !tt.HasText(locales.TreeLoadingMeta()) {
+		t.Fatalf("metadata loading row missing: %q", tt.Texts())
+	}
+	if len(queued) == 0 {
+		t.Fatal("expected background metadata load")
+	}
+	queued[0]()
+	tt.Frame()
+	if tt.HasText(locales.TreeLoadingMeta()) {
+		t.Fatalf("metadata loading row must clear on cache miss: %q", tt.Texts())
 	}
 }
 

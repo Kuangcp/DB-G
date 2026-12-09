@@ -32,13 +32,14 @@ func (a *root) loadMetaCache(p app.ConnProfile) {
 			return
 		}
 		delete(a.tree.MetaCacheLoading, p.ID)
-		if !hit {
-			return
+		if hit {
+			a.applyMetaPayload(p, payload, stale)
+			if a.tree.Expand[p.ID] {
+				a.ensureConnTree(p)
+			}
 		}
-		a.applyMetaPayload(p, payload, stale)
-		if a.tree.Expand[p.ID] {
-			a.ensureConnTree(p)
-		}
+		// 缓存未命中（新连接）时也必须重绘，否则侧栏会一直停在「加载元数据…」。
+		a.bumpConnState()
 	}
 	var (
 		payload app.MetaCachePayload
