@@ -145,7 +145,8 @@ func (a *root) openMonitorTab(p app.ConnProfile) {
 func (a *root) activateMonitor(connID string) {
 	defer a.bumpResult()
 	id := monitorTabID(connID)
-	if a.monitorByID(id) == nil {
+	t := a.monitorByID(id)
+	if t == nil {
 		return
 	}
 	if a.tabs.ActiveTemp == id {
@@ -163,6 +164,12 @@ func (a *root) activateMonitor(connID string) {
 	a.edit.CellOpen, a.edit.PreviewOpen = false, false
 	a.setDialogFlag(&a.grid.filterOpen, false)
 	a.touchConsoleMRU("mon:" + id)
+	// 进入监控页先取一次数据，再按 interval 周期抓取；已有会话时也立即刷新。
+	if t.session == nil {
+		a.ensureMonitorSession(t)
+	} else if !t.loading {
+		a.startMonitorRefresh(t)
+	}
 }
 
 func (a *root) monitorActive() bool { return a.activeMonitorTab() != nil }

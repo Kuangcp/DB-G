@@ -113,6 +113,50 @@ func (s *fakeMonitorSession) MonitorDetail(context.Context) (*engine.MonitorDeta
 	return s.detail, s.detailErr
 }
 
+type countingMonitorSession struct {
+	fakeMonitorSession
+	calls int
+}
+
+func (s *countingMonitorSession) MonitorSnapshot(ctx context.Context) (*engine.MonitorSnapshot, error) {
+	s.calls++
+	return s.fakeMonitorSession.MonitorSnapshot(ctx)
+}
+
+// 进入监控页立即抓一次，再按 interval 周期抓取；再次进入也立即刷新。
+func TestMonitorEnterFetchesImmediately(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	tb.interval = 5 * time.Second
+	sess := &countingMonitorSession{fakeMonitorSession: fakeMonitorSession{
+		snap: &engine.MonitorSnapshot{CapturedAt: time.Now()},
+	}}
+	tb.session = sess
+	id := monitorTabID(p.ID)
+	a.tabs.TempTabs[id] = tb
+	a.tabs.TempOrder = append(a.tabs.TempOrder, id)
+
+	before := time.Now()
+	a.activateMonitor(p.ID)
+	if sess.calls != 1 {
+		t.Fatalf("entering monitor must fetch once, calls=%d", sess.calls)
+	}
+	if tb.nextAt.Before(before.Add(4 * time.Second)) {
+		t.Fatalf("next fetch must wait for interval, nextAt=%v", tb.nextAt)
+	}
+
+	rec, err := a.consoleMgr().Create(p.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.activateConsole(rec.ID)
+	a.activateMonitor(p.ID)
+	if sess.calls != 2 {
+		t.Fatalf("re-entering monitor must fetch again, calls=%d", sess.calls)
+	}
+}
+
 func TestMonitorRateAndReset(t *testing.T) {
 	prev := monitorSample{At: time.Unix(100, 0), Values: map[string]float64{"queries": 100}}
 	curr := monitorSample{At: time.Unix(102, 0), Values: map[string]float64{"queries": 160}}
