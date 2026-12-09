@@ -10,6 +10,7 @@ import (
 
 	"db-g/app"
 	"db-g/engine"
+	"db-g/locales"
 )
 
 // pagedFakeSession 模拟有几万张表的大库：只实现计数 + 分页，全量 Objects 会报错，
@@ -176,6 +177,36 @@ func TestSidebarObjectSearch(t *testing.T) {
 		if !tt.HasText(want) {
 			t.Fatalf("clearing the search must restore the tree: %q", tt.Texts())
 		}
+	}
+}
+
+// 搜索要覆盖还没展开过的分组：输入前缀后自动分页加载对象名，不再要求先手动展开。
+func TestSidebarSearchLoadsUnloadedObjects(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "big", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	sess := &pagedFakeSession{total: 60000}
+	a.testSetSession(stored.ID, sess)
+	openTreeConnForTest(t, a, stored) // 只取计数，分组正文还没加载
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != 0 {
+		t.Fatalf("table group must start unloaded, got %d rows", got)
+	}
+
+	if err := tt.Focus(locales.SidebarSearchObjects()); err != nil {
+		t.Fatalf("focus search: %v", err)
+	}
+	tt.Type("table_00042")
+	tt.Frame()
+	if !tt.HasText("table_00042") {
+		t.Fatalf("search must load objects from an unexpanded group: %q", tt.Texts())
+	}
+	if sess.objectsCall != 0 {
+		t.Fatal("search must page objects, not load them all at once")
 	}
 }
 

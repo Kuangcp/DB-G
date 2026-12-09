@@ -254,7 +254,7 @@
   "sidebarSearchPlaceholder": "Search tables/views…",
   "sidebarSearchObjects": "Search Objects",
   "sidebarClearSearch": "Clear Search",
-  "sidebarSearchLoadedOnly": "Search covers loaded objects only",
+  "sidebarSearchLoadedOnly": "Searching loads object names from connected sources",
   "folderRow": "Folder {name}",
   "@folderRow": { "placeholders": { "name": { "type": "String" } } },
   "folderExpand": "Expand {name}",

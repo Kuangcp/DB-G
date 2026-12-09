@@ -2854,13 +2854,13 @@ func (msgs Messages) SidebarClearSearch() string {
 	return Catalog.Format(msgs.locale, "sidebarClearSearch", nil)
 }
 
-// SidebarSearchLoadedOnly says "Search covers loaded objects only"
+// SidebarSearchLoadedOnly says "Searching loads object names from connected sources"
 // in the language the app shows.
 func SidebarSearchLoadedOnly() string {
 	return i18n.Say(func(l string) string { return In(l).SidebarSearchLoadedOnly() })
 }
 
-// SidebarSearchLoadedOnly says "Search covers loaded objects only"
+// SidebarSearchLoadedOnly says "Searching loads object names from connected sources"
 // in the language of msgs.
 func (msgs Messages) SidebarSearchLoadedOnly() string {
 	return Catalog.Format(msgs.locale, "sidebarSearchLoadedOnly", nil)

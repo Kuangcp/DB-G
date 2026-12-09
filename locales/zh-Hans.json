@@ -240,7 +240,7 @@
   "sidebarSearchPlaceholder": "搜索表/视图…",
   "sidebarSearchObjects": "搜索对象",
   "sidebarClearSearch": "清除搜索",
-  "sidebarSearchLoadedOnly": "搜索仅覆盖已加载的对象",
+  "sidebarSearchLoadedOnly": "搜索会加载已连接数据源的对象名",
   "folderRow": "文件夹 {name}",
   "folderExpand": "展开 {name}",
   "folderCollapse": "收起 {name}",

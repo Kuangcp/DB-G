@@ -55,7 +55,10 @@ func (a *root) sidebar() {
 		// 侧栏整体不再留内边距；搜索行单独保留 4px 顶距，和控制台标签行垂直居中。
 		ui.Row().Style(s.Height(a.tabRowHeight()), s.Gap(4), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
 			search := ui.TextInput(a.tree.ObjSearch).Placeholder(locales.SidebarSearchPlaceholder()).Label(locales.SidebarSearchObjects()).Style(s.Padding(themeOf(c).Space(1), themeOf(c).Space(2.5)), s.Width(s.Fill), s.Height(s.Fill))
-			search.OnChange(func() { a.bumpConnState() })
+			search.OnChange(func() {
+				a.bumpConnState()
+				a.ensureSearchObjects()
+			})
 			if a.tree.ObjSearch.Peek() != "" {
 				iconButtonPlain(iconClose, locales.SidebarClearSearch(), s.Transparent).OnClick(func() {
 					a.tree.ObjSearch.Set("")

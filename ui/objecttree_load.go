@@ -41,6 +41,7 @@ func (a *root) reloadTree() {
 				a.ensureConnTree(p)
 			}
 		}
+		a.ensureSearchObjects()
 	}
 }
 
@@ -335,6 +336,10 @@ func (a *root) loadObjectPage(p app.ConnProfile, schema string, kind engine.Obje
 		}
 		a.saveMetaCache(p)
 		a.bumpConnState()
+		// 搜索要覆盖整组对象名：这一页满了就继续拉下一页，直到上限。
+		if a.objSearchActive() && len(objs) == limit {
+			a.loadObjectPage(p, schema, kind, false)
+		}
 	}
 	var (
 		objs []engine.DBObject
@@ -360,10 +365,49 @@ func (a *root) ensureConnTree(p app.ConnProfile) {
 	if _, ok := a.schemaLister(p); ok {
 		a.ensureSchemas(p)
 		a.ensureOpenSchemas(p)
+	} else {
+		a.ensureObjectCounts(p, "")
+		a.ensureOpenKindGroups(p, "")
+	}
+	// 搜索期间连上/重连的数据源也要补齐对象名，否则搜不到未展开的分组。
+	a.ensureSearchObjects()
+}
+
+// ensureSearchObjects 在对象搜索时加载已连接数据源的对象名：搜索不应依赖
+// 用户先手动展开连接和表分组。未连接的数据源不在这里建连。
+func (a *root) ensureSearchObjects() {
+	if a.store == nil || !a.objSearchActive() {
 		return
 	}
-	a.ensureObjectCounts(p, "")
-	a.ensureOpenKindGroups(p, "")
+	for _, p := range a.store.List() {
+		if a.sessionFor(p.ID) == nil {
+			continue
+		}
+		if _, ok := a.schemaLister(p); ok {
+			a.ensureSchemas(p)
+			for _, schema := range a.tree.Schemas[p.ID] {
+				a.ensureSearchSchema(p, schema)
+			}
+			continue
+		}
+		a.ensureSearchSchema(p, "")
+	}
+}
+
+// ensureSearchSchema 为某 schema 下的每个对象分组装载搜索所需的数据
+// （计数 + 分页；分组已加载完时是空操作）。
+func (a *root) ensureSearchSchema(p app.ConnProfile, schema string) {
+	meta, ok := engine.Meta(p.Kind)
+	if !ok {
+		return
+	}
+	a.ensureObjectCounts(p, schema)
+	for _, ot := range meta.ObjectTypes {
+		if ot.Kind == engine.ObjectIndex {
+			continue
+		}
+		a.loadObjectPage(p, schema, ot.Kind, false)
+	}
 }
 
 // ensureOpenSchemas 刷新所有已展开 schema 节点的计数与展开的类型分组。

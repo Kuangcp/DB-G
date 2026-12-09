@@ -89,6 +89,7 @@ func (a *root) ensureSchemas(p app.ConnProfile) {
 		}
 		a.ensureOpenSchemas(p)
 		a.saveMetaCache(p)
+		a.ensureSearchObjects()
 	}
 	var (
 		schemas []string
