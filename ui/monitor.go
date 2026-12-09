@@ -143,6 +143,9 @@ func (a *root) openMonitorTab(p app.ConnProfile) {
 
 // activateMonitor 切到监控标签；监控标签不拥有编辑器/结果网格。
 func (a *root) activateMonitor(connID string) {
+	// tabsVersion 驱动 consoleContent 在控制台/监控之间切换，并刷新标签条激活态；
+	// 只 bumpResult 的话从控制台点回监控标签不会重画。
+	defer a.bumpTabs()
 	defer a.bumpResult()
 	id := monitorTabID(connID)
 	t := a.monitorByID(id)

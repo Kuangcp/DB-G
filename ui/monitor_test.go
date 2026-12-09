@@ -49,6 +49,49 @@ func TestOpenMonitorTabOncePerConnection(t *testing.T) {
 	}
 }
 
+// 从监控切到控制台，再点回监控标签必须立即重画：activateMonitor 既要切
+// ActiveTemp，也要 bump tabs，否则视图停留在控制台/旧临时标签。
+func TestReactivateMonitorFromConsole(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	rec, err := a.consoleMgr().Create(p.ID, "查询")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate console failed")
+	}
+	a.openMonitorTab(p)
+	if a.tabs.ActiveTemp != monitorTabID(p.ID) {
+		t.Fatalf("monitor not active: %q", a.tabs.ActiveTemp)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("switch back to console failed")
+	}
+	if a.tabs.ActiveTemp != "" {
+		t.Fatalf("console must leave the monitor tab: %q", a.tabs.ActiveTemp)
+	}
+	a.activateMonitor(p.ID)
+	if a.tabs.ActiveTemp != monitorTabID(p.ID) {
+		t.Fatalf("monitor not reactivated: %q", a.tabs.ActiveTemp)
+	}
+	// 不靠额外帧修补：标签条本身必须在这一步就标记监控为激活。
+	active := false
+	for _, it := range a.tabs.Strip.Peek() {
+		if it.Kind == tabMonitor && it.ID == monitorTabID(p.ID) {
+			active = it.Active
+		}
+	}
+	if !active {
+		t.Fatal("monitor tab must be marked active immediately after activation")
+	}
+	tt := newRootTester(a, 1200, 700)
+	tt.Frame()
+	if _, ok := tt.Find(locales.MonitorRefresh()); !ok {
+		t.Fatalf("monitor pane not rendered after reactivation: %v", tt.Texts())
+	}
+}
+
 func TestCloseActiveMonitorReturnsToConsole(t *testing.T) {
 	a := newConsoleRoot(t)
 	p := seedConsoleConn(t, a, "本地")

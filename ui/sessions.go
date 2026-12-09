@@ -81,6 +81,9 @@ func (a *root) activeConnID() string {
 	if t := a.activeViewerTab(); t != nil {
 		return t.connID
 	}
+	if t := a.activeMonitorTab(); t != nil {
+		return t.connID
+	}
 	if id := a.activeConsoleConnID(); id != "" {
 		return id
 	}

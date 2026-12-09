@@ -268,88 +268,94 @@ const connBarHeight = 34
 // 执行/分析，最右侧是查找/格式化/AI 补全与工作区切换。编辑区因此只占两行。
 func (a *root) connBar() {
 	c := ui.Current()
-	bar := ui.Row().Style(s.Height(connBarHeight), s.Width(s.Fill), s.Padding(0, 8), s.Gap(6), s.Align(s.Center))
-	bar.Children(func() {
-		commands := a.commandConsole()
-		connID := a.activeConnID()
-		if connID != "" && a.store != nil {
-			if p, ok := a.store.Get(connID); ok {
-				a.topBarConn(p)
-			}
+	// 这一行显示的是「当前控制台」的数据源与库：切标签 / 建连 / 换 schema 时
+	// 必须整体重建，否则连接按钮和库下拉会停在上一帧的控制台。
+	ui.Dynamic(func() {
+		a.tabsVersion.Get()
+		if a.connVersion != nil {
+			a.connVersion.Get()
 		}
-		ui.Dynamic(func() {
-			if a.schemaVersion != nil {
-				a.schemaVersion.Get()
+		if a.schemaVersion != nil {
+			a.schemaVersion.Get()
+		}
+		bar := ui.Row().Style(s.Height(connBarHeight), s.Width(s.Fill), s.Padding(0, 8), s.Gap(6), s.Align(s.Center))
+		bar.Children(func() {
+			commands := a.commandConsole()
+			connID := a.activeConnID()
+			if connID != "" && a.store != nil {
+				if p, ok := a.store.Get(connID); ok {
+					a.topBarConn(p)
+				}
 			}
 			a.schemaPicker()
-		})
-		if !a.tempActive() && a.consoleErr != "" {
-			ui.Button(a.consoleErr).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true)).OnClick(func() {
-				a.consoleErr = ""
-			})
-			iconButtonPlain(iconCopy, locales.HealthCopyDiagnostic(), s.Palette.TextMuted).OnClick(func() {
-				var p app.ConnProfile
-				if a.store != nil {
-					p, _ = a.store.Get(a.activeConnID())
-				}
-				c.WriteClipboard(app.DiagnosticLine(p, errors.New(a.consoleErr)))
-				a.toastInfo(locales.HealthCopiedDiagnostic())
-			})
-		}
-		if !a.tempActive() && a.external.Msg != "" {
-			ui.Button(a.external.Msg).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).OnClick(func() {
-				a.external.Msg = ""
-			})
-		}
-		ui.Dynamic(func() {
-			if a.install.Ver != nil {
-				a.install.Ver.Get()
-			}
-			if a.install.Need.NeedInstall {
-				label := locales.InstallTitle()
-				switch {
-				case a.install.Need.Upgrade:
-					label = locales.TopUpgradeApp(a.install.Need.Running)
-				case a.install.Need.Repair:
-					label = locales.InstallRepairTitle()
-				}
-				iconButton(iconUpgrade, label, s.Palette.Accent).OnClick(func() {
-					a.install.Err = ""
-					if a.install.Open != nil {
-						a.install.Open.Set(true)
+			if !a.tempActive() && a.consoleErr != "" {
+				ui.Button(a.consoleErr).Style(s.TextColor(s.Palette.Danger), s.SingleLine(true)).OnClick(func() {
+					a.consoleErr = ""
+				})
+				iconButtonPlain(iconCopy, locales.HealthCopyDiagnostic(), s.Palette.TextMuted).OnClick(func() {
+					var p app.ConnProfile
+					if a.store != nil {
+						p, _ = a.store.Get(a.activeConnID())
 					}
-					a.bumpInstall()
+					c.WriteClipboard(app.DiagnosticLine(p, errors.New(a.consoleErr)))
+					a.toastInfo(locales.HealthCopiedDiagnostic())
 				})
 			}
-			if a.install.Note != "" {
-				ui.Text(a.install.Note).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-			}
-		})
-		// 表视图/键查看器只读浏览，执行/计划/编辑工具不适用，整组隐藏。
-		if !a.tempActive() {
-			ui.Toolbar(func() {
-				iconButton(iconPlay, locales.TopExec(), s.Palette.Success).
-					Disabled(a.currentRuntime().Running() || a.activeSession() == nil).OnClick(func() {
-					a.deferUI(a.runSQL)
+			if !a.tempActive() && a.external.Msg != "" {
+				ui.Button(a.external.Msg).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).OnClick(func() {
+					a.external.Msg = ""
 				})
-				if !commands {
-					iconButton(iconPlan, locales.TopExecPlan(), s.Transparent).
-						Disabled(a.currentRuntime().Running() || a.activeSession() == nil).OnClick(func() {
-						a.runExplain(false)
+			}
+			ui.Dynamic(func() {
+				if a.install.Ver != nil {
+					a.install.Ver.Get()
+				}
+				if a.install.Need.NeedInstall {
+					label := locales.InstallTitle()
+					switch {
+					case a.install.Need.Upgrade:
+						label = locales.TopUpgradeApp(a.install.Need.Running)
+					case a.install.Need.Repair:
+						label = locales.InstallRepairTitle()
+					}
+					iconButton(iconUpgrade, label, s.Palette.Accent).OnClick(func() {
+						a.install.Err = ""
+						if a.install.Open != nil {
+							a.install.Open.Set(true)
+						}
+						a.bumpInstall()
 					})
 				}
-			}).Style(s.Padding(0), s.NoShrink(true)).Label(locales.TopActions())
-			ui.Spacer()
-			a.editorToolButtons(commands)
-		} else {
-			ui.Spacer()
-		}
-		ui.Toolbar(func() {
-			ui.Dynamic(func() {
-				a.tabsVersion.Get()
-				ui.MenuButton(a.workspaceName(), a.workspaceMenu)
+				if a.install.Note != "" {
+					ui.Text(a.install.Note).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				}
 			})
-		}).Style(s.Padding(0), s.NoShrink(true))
+			// 表视图/键查看器只读浏览，执行/计划/编辑工具不适用，整组隐藏。
+			if !a.tempActive() {
+				ui.Toolbar(func() {
+					iconButton(iconPlay, locales.TopExec(), s.Palette.Success).
+						Disabled(a.currentRuntime().Running() || a.activeSession() == nil).OnClick(func() {
+						a.deferUI(a.runSQL)
+					})
+					if !commands {
+						iconButton(iconPlan, locales.TopExecPlan(), s.Transparent).
+							Disabled(a.currentRuntime().Running() || a.activeSession() == nil).OnClick(func() {
+							a.runExplain(false)
+						})
+					}
+				}).Style(s.Padding(0), s.NoShrink(true)).Label(locales.TopActions())
+				ui.Spacer()
+				a.editorToolButtons(commands)
+			} else {
+				ui.Spacer()
+			}
+			ui.Toolbar(func() {
+				ui.Dynamic(func() {
+					a.tabsVersion.Get()
+					ui.MenuButton(a.workspaceName(), a.workspaceMenu)
+				})
+			}).Style(s.Padding(0), s.NoShrink(true))
+		})
 	})
 }
 

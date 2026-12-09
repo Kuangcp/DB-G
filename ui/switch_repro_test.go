@@ -2,6 +2,8 @@ package ui
 
 import (
 	"testing"
+
+	"db-g/locales"
 )
 
 func TestSwitchingTabsSwapsEditorContent(t *testing.T) {
@@ -50,6 +52,40 @@ func TestSwitchingTabsSwapsEditorContent(t *testing.T) {
 	tt.Frame()
 	if got := a.activeText(); got != "SELECT 'A'" {
 		t.Fatalf("editor must show A after clicking back, got %q", got)
+	}
+}
+
+func TestConnBarFollowsActiveConsole(t *testing.T) {
+	a := newConsoleRoot(t)
+	first := seedConsoleConn(t, a, "甲库")
+	second := seedConsoleConn(t, a, "乙库")
+	m := a.consoleMgr()
+	recA, err := m.Create(first.ID, "甲")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recB, err := m.Create(second.ID, "乙")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(recA.ID) {
+		t.Fatal("activate A")
+	}
+	tt := newRootTester(a, 1400, 800)
+	tt.Frame()
+	if _, ok := tt.Find(locales.SessionDatasource("甲库")); !ok {
+		t.Fatalf("conn bar must show A's datasource: %v", tt.Texts())
+	}
+	if !a.activateConsole(recB.ID) {
+		t.Fatal("activate B")
+	}
+	tt.Frame()
+	tt.Frame()
+	if _, ok := tt.Find(locales.SessionDatasource("乙库")); !ok {
+		t.Fatalf("conn bar must follow B's datasource: %v", tt.Texts())
+	}
+	if _, ok := tt.Find(locales.SessionDatasource("甲库")); ok {
+		t.Fatalf("conn bar still shows A's datasource after switching to B: %v", tt.Texts())
 	}
 }
 
