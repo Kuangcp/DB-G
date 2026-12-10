@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -28,28 +30,70 @@ func (a *root) setActiveText(text string) { a.code.SetText(text) }
 // activeText 返回当前正文。
 func (a *root) activeText() string { return a.code.Text() }
 
-// insertSQLAtCaret 在当前光标处插入一条 SQL，必要时补换行，避免和已有语句粘连。
+// insertSQLAtCaret 把一条 SQL 插到光标所在行的下一行，避免从光标处切断已有语句；
+// 光标落在跨行语句内部时，插到该语句结束后的下一行。
 func (a *root) insertSQLAtCaret(sql string) {
-	runes := []rune(a.code.Text())
+	text := a.code.Text()
 	start, _ := a.code.CaretRunes()
-	if start < 0 || start > len(runes) {
-		start = len(runes)
+	caret := runeToByte(text, start)
+	if caret < 0 || caret > len(text) {
+		caret = len(text)
 	}
+	at := insertSQLOffset(text, caret)
 	insert := sql
-	if start > 0 && runes[start-1] != '\n' {
+	if at > 0 && text[at-1] != '\n' {
 		insert = "\n" + insert
 	}
-	if start < len(runes) && runes[start] != '\n' {
+	if at < len(text) && text[at] != '\n' {
 		insert += "\n"
 	}
-	a.setSelection(start, start)
+	a.code.SetSelectionBytes(at, at)
 	a.code.Insert(insert)
 	// 光标停在这条 SQL 的末尾，紧接着的执行才会命中它而不是后面的语句。
-	end := start + len([]rune(insert))
-	if insert[len(insert)-1] == '\n' {
+	end := at + len(insert)
+	if strings.HasSuffix(insert, "\n") {
 		end--
 	}
-	a.setSelection(end, end)
+	a.code.SetSelectionBytes(end, end)
+}
+
+// insertSQLOffset 返回插入新语句的字节偏移：默认是光标所在行的下一行行首；
+// 光标位于跨行语句内部（识别分号）时，改取该语句结束后的下一行行首。
+func insertSQLOffset(text string, caret int) int {
+	if caret < 0 {
+		caret = 0
+	}
+	if caret > len(text) {
+		caret = len(text)
+	}
+	lineEnd := len(text)
+	if i := strings.IndexByte(text[caret:], '\n'); i >= 0 {
+		lineEnd = caret + i
+	}
+	at := lineEnd
+	if at < len(text) {
+		at++
+	}
+	stmt, ok := statementAround(text, caret)
+	if !ok || stmt.End <= lineEnd {
+		return at
+	}
+	// 语句跨过光标行：落到语句结束行的下一行。
+	at = len(text)
+	if i := strings.IndexByte(text[stmt.End:], '\n'); i >= 0 {
+		at = stmt.End + i + 1
+	}
+	return at
+}
+
+// statementAround 返回字节范围内包含 offset 的语句（含端点）。
+func statementAround(text string, offset int) (app.SQLStatement, bool) {
+	for _, s := range app.SplitStatements(text) {
+		if offset >= s.Start && offset <= s.End {
+			return s, true
+		}
+	}
+	return app.SQLStatement{}, false
 }
 
 // setSelection 用 rune 偏移设置选区（测试用；编辑器内部是字节）。
