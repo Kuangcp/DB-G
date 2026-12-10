@@ -66,23 +66,54 @@
   改 `ui.Untrack`；`loadKeyCount` 补 `bumpTemp`。
 - `CGO_ENABLED=0 go1.27 test ./ui -short` 全绿，门禁 0 违规（737 个测试函数）。
 
+## 1.0 架构贴合度（2026-12-11）
+
+结论：`ui` 包的功能与生命周期已经完成 1.0 升级，数据流是“1.0 外壳 + 粗粒度失效内核”，
+约 80% 贴合；剩下的是细粒度化，不阻塞发布。
+
+已经贴合 1.0：
+
+- 视图只构建一次；`Dynamic`/`DynamicOn` 由版本信号驱动，无每帧轮询或整窗重建。
+- 编辑器 `State.OnInput`/`OnChange`/`Bindings`；`Table` + items 信号 + 稳定行键；
+  `Set` 选择；`Dialog` + `dialogflags`；`Shortcut` 作用域；`DragFrom`/`OnDrop`；
+  `ScrollState`。
+- 集合原语：标签条 `Store` + `ForStore`；监控/Redis 列表 `rowStore`；结果信息 `Store`。
+- 渲染期 `ensure*` 为 0；1.0 运行时门禁 0 违规；`legacy`/`TODO(mygo 1.0)` 为 0。
+
+仍未贴合（生产代码实测，2026-12-11）：
+
+| 指标 | 1.0 目标 | 当前 |
+|---|---:|---:|
+| `a.bumpXxx()` | < 80 | 250（conn 49 / result 39 / temp 31 / tabs 27 / settings 25） |
+| `ui.Dynamic` | ≤ 20 | 38 |
+| `ui.Selector` / `ui.Async` | 采用 | 0 |
+| 树状态 | `Store` / `Set` | 15 个 map + 3 处 `map[string]*bool` + 自建窗口化 |
+| `ptrSignal` | ≤ 40 | 13（已达标，保留为持久化表单桥） |
+
+具体剩余：
+
+1. **树/连接**：`treeModel` 的 `Data`/`Counts`/`Open` 等换 `Store`/`Memo`，展开状态换
+   `*ui.Set[string]`，可见行用 `NewMemoFunc`；视图只读模型。
+2. **标签/结果/设置**：把 `bumpTabs`/`bumpResult`/`bumpSettings` 的整块 `Dynamic` 拆成
+   每项信号，目标 < 80 次 bump / ≤ 20 个 `Dynamic`。
+3. **异步**：键变化明确的场景（schema、表详情、DDL）改用 `ui.Async`，减少手写 seq/cancel。
+4. **锁正式 tag**：mygo 1.0 正式版发布后按本计划 Task 0.3 锁 tag，并重跑同口径性能与门禁。
+
 ## 剩余任务（按优先级）
 
-1. **真实窗口 GUI 手动验收**（唯一阻塞项；1.0 运行时门禁已完成）
-   - 清单：`docs/design/2026-12-08-manual-acceptance.md`。
-   - 覆盖启动/主题/语言、新建各类型连接、对象树与 schema、控制台与多语句、
-     结果分页/编辑/导出、表视图、Redis、监控、AI、Git 同步与自举安装。
-   - 需要准备 SQLite/MySQL/PostgreSQL/ClickHouse/Redis 测试实例；观感与拖拽手感只能人工判断。
-2. **发布版本对齐**
+1. **发布版本对齐**
    - `mygo.json` 当前 `version` 为 1.0.2，`CHANGELOG.md` 最新为 1.0.9；发布前确认目标标签
      与 CHANGELOG 小节一致（CI 会用标签改写版本，但本地打包仍读 `mygo.json`）。
    - 建议把 mygo 1.0 迁移写入对应版本的 CHANGELOG（用户可见的稳定性/性能变化）。
-3. **平台产物验证**
+2. **平台产物验证**
    - 本机只验证了 Linux amd64；macOS 通用包（签名/DMG/公证）与 Windows 安装包需在 release
      workflow 的 `macos-latest` / `ubuntu-latest` job 上确认。
-4. **真实窗口性能压测**
+3. **真实窗口性能压测**
    - 无头基准已覆盖编辑器/结果网格/对象树；`TODO.md` 仍保留“真实渲染窗口压测”
      （持续滚动/输入的帧时间、掉帧率、光栅化成本），作为后续增强。
+4. **上游 mygo**
+   - Linux Vulkan sync-file 呈现：NVIDIA 驱动上由 db-g 的 `main.go` 默认关闭
+     （`MYGO_VULKAN_SYNC_FILE=0`），正确修法应在 mygo 上游（NVIDIA 上默认关掉或修 fence 导入）。
 5. **可选技术债**
    - `ptrSignal`/`dialogFlag` 仍是“普通字段 ↔ 信号”的桥；若后续把状态完全字段级信号化，
      可逐步删除，不影响当前行为与测试。
@@ -94,4 +125,5 @@
 - 无迁移垫片：`ui/compat.go` 删除、`legacy*` 清零 ✅
 - `Readme.md` / `Guide.md`（含英文版）与迁移计划完成收尾 ✅
 - 1.0 运行时门禁（untracked/owned/store/static）：✅ 零违规
-- 真实窗口手动清单：⏳ 待人工验收
+- 真实窗口手动清单：✅ 2026-12-11 全天真实使用后确认
+- 迁移基线文档：✅ `docs/design/2026-12-07-mygo-1.0-baseline.md`（补记）

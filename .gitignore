@@ -14,3 +14,6 @@ go.work.sum
 .vscode/
 
 dist/
+
+# 本地数据库导出/调试用的 SQL（不提交）
+文献测试_*.sql
