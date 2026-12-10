@@ -78,6 +78,7 @@ type root struct {
 	gitSync               syncState        // Git 同步：配置、密钥弹窗、发现项
 	tree                  treeModel
 	treeWindow            treeWindowState // 本帧数据源树的行窗口
+	treeProbe             treeProbeState  // 调试日志：一次树构建内各段耗时
 	deferred              []func()        // 下一帧帧首执行的动作（FIFO）
 	modals                modalRegistry   // 每帧按顺序询问的弹窗
 	dialogs               dialogFlagState

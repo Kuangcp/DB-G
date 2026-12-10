@@ -255,27 +255,59 @@ func TestDebugLogsAIContextBudget(t *testing.T) {
 	}
 }
 
-func TestDebugFrameBuildStats(t *testing.T) {
+func TestDebugSlowTreeBuildDetails(t *testing.T) {
+	dir := initTestLogs(t)
+	app.SetDebugLogs(true)
+	t.Cleanup(func() { app.SetDebugLogs(false) })
+	oldWindow, oldSlow := frameStatsWindow, slowTreeBuild
+	frameStatsWindow, slowTreeBuild = 0, 0
+	t.Cleanup(func() { frameStatsWindow, slowTreeBuild = oldWindow, oldSlow })
+	a := newSidebarRoot(t)
+	tt := newRootTester(a, 800, 600)
+	tt.Frame()
+	logs := readLogs(t, dir)
+	for _, want := range []string{
+		"DEBUG [ui] slow tree build",
+		"index_us=",
+		"scan_us=",
+		"leaves_us=",
+		"detail_us=",
+		"post_us=",
+		"other_us=",
+		"gc=",
+		"heap_mb=",
+		"slow_row_us=",
+		"slow_comment=",
+	} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("missing %q in slow tree build:\n%s", want, logs)
+		}
+	}
+}
+
+func TestDebugTreeBuildStats(t *testing.T) {
 	dir := initTestLogs(t)
 	app.SetDebugLogs(true)
 	t.Cleanup(func() { app.SetDebugLogs(false) })
 	oldWindow := frameStatsWindow
 	frameStatsWindow = 0
 	t.Cleanup(func() { frameStatsWindow = oldWindow })
-	a := newConsoleRoot(t)
+	a := newSidebarRoot(t)
 	tt := newRootTester(a, 800, 600)
 	tt.Frame()
 	tt.Frame()
 	logs := readLogs(t, dir)
 	for _, want := range []string{
-		"DEBUG [ui] frame build stats",
-		"frames=",
-		"p50_us=",
-		"p95_us=",
-		"over_16ms=",
+		"DEBUG [ui] tree build stats",
+		"builds=",
+		"window=",
+		"state=",
+		"avg_us=",
+		"max_us=",
+		"rows=",
 	} {
 		if !strings.Contains(logs, want) {
-			t.Fatalf("missing %q in frame stats:\n%s", want, logs)
+			t.Fatalf("missing %q in tree build stats:\n%s", want, logs)
 		}
 	}
 }

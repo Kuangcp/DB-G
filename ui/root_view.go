@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -17,13 +15,7 @@ func (a *root) View() {
 
 func rootView(a *root) func() {
 	return func() {
-		if !app.DebugEnabled() {
-			a.guardView(func() { a.view() })
-			return
-		}
-		start := time.Now()
 		a.guardView(func() { a.view() })
-		a.recordFrameBuild(time.Since(start))
 	}
 }
 

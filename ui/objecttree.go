@@ -164,9 +164,30 @@ func objectKindColor(k engine.ObjectKind) s.Color {
 	return s.Palette.TextMuted
 }
 
+// tooltipCommentLimit 是注释在悬浮提示里最多展示的字符数。tooltip 默认宽
+// 320px，几 KB 的中文注释会排成几百行：实测 1k 字约 8ms、6KB 约 142ms，
+// 每次悬浮都要重排。完整注释仍可在 DDL 里看到。
+const tooltipCommentLimit = 240
+
+// commentTip 截断过长的注释，只在悬浮提示里用。按字节快速放行短文本，
+// 避免每次构建行时为每行分配 rune 切片。
+func commentTip(s string) string {
+	if len(s) <= tooltipCommentLimit {
+		return s
+	}
+	n := 0
+	for i := range s {
+		if n == tooltipCommentLimit {
+			return s[:i] + "…"
+		}
+		n++
+	}
+	return s
+}
+
 // objectTooltip 是对象行的悬浮提示：只显示对象注释，没有注释就不提示。
 func objectTooltip(o engine.DBObject) string {
-	return o.Comment
+	return commentTip(o.Comment)
 }
 
 // tableDetailGroup 是表/视图展开后的四个子分组。

@@ -346,7 +346,9 @@ tt.Texts() / tt.Clipboard() / tt.Image()      // 文案表 / 剪贴板 / 像素
   `ui` `log`；新增行为先想"出事怎么查"。
   `ai` 只记 provider/model/耗时/token，**不记 prompt 正文、API Key、DSN**；调试日志另记
   上下文分段数量/字节、预算上限与裁剪统计。
-- 调试日志：单次启动 DEBUG 行累计到 64 MiB 后停写并补一条 WARN；每 5 秒输出一次视图构建耗时分位数。
+- 调试日志：单次启动 DEBUG 行累计到 64 MiB 后停写并补一条 WARN；每 5 秒聚合一次数据源树重建
+  （`tree build stats`，按滚动跨块/状态变化分列），单次 >8ms 另记 `slow tree build`；
+  mygo 的视图函数每窗口只调用一次，整帧分段耗时用 `MYGO_FRAME_STATS=1` 看 stderr。
 - **密码与 DSN 必须脱敏**：`app.RedactDSN()`；日志里永远不出现 `Password`。
 - 日志写入失败不能影响调用方（日志不能把应用搞崩）。
 

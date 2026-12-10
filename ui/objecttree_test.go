@@ -367,6 +367,18 @@ func TestObjectTooltip(t *testing.T) {
 	}
 }
 
+func TestCommentTipTruncatesLongText(t *testing.T) {
+	short := strings.Repeat("注", tooltipCommentLimit)
+	if got := commentTip(short); got != short {
+		t.Fatalf("short comment changed: %q", got)
+	}
+	long := strings.Repeat("注", tooltipCommentLimit+1)
+	got := commentTip(long)
+	if want := strings.Repeat("注", tooltipCommentLimit) + "…"; got != want {
+		t.Fatalf("long comment = %q, want %q", got, want)
+	}
+}
+
 // tableDetailFakeSession 提供表展开所需的字段/索引/外键/触发器元数据。
 type tableDetailFakeSession struct {
 	view bool
@@ -588,5 +600,40 @@ func TestObjectTreeVirtualizesLargeGroups(t *testing.T) {
 	}
 	if a.tree.Selected == "" {
 		t.Fatal("virtualized row must still respond to clicks")
+	}
+}
+
+// 块内滚动的机制已在 virtualization 测试里覆盖不到：树窗口按树行块量化，
+// 块内滚动只平移已构建的行，不重建整棵树（否则大库里每一帧都要重造几百个节点）。
+func TestObjectTreeScrollRebuildsOnlyOnBlock(t *testing.T) {
+	a := newPerfTree(t, 1, 1000)
+	tt := newRootTester(a, 1400, 900)
+	tt.Frame()
+	r, ok := tt.Find("table_00000")
+	if !ok {
+		t.Fatal("first row missing")
+	}
+	row := r.H
+
+	// 半块滚动：节点全部复用。
+	made := tt.Stats().Made
+	tt.Scroll(140, 500, 0, treeWindowBlock*row/2)
+	if d := tt.Stats().Made - made; d != 0 {
+		t.Fatalf("scroll within a block made %d nodes, want 0", d)
+	}
+	top := int(treeWindowBlock / 2)
+	if !tt.HasText(fmt.Sprintf("table_%05d", top)) {
+		t.Fatalf("row %d must stay built while scrolling within a block: %q", top, tt.Texts())
+	}
+
+	// 跨块滚动后重建，视口内的行仍然齐全。
+	tt.Scroll(140, 500, 0, treeWindowBlock*row*2)
+	tt.Frame()
+	top = int(treeWindowBlock * 2.5)
+	if !tt.HasText(fmt.Sprintf("table_%05d", top)) {
+		t.Fatalf("row %d missing after crossing a scroll block: %q", top, tt.Texts())
+	}
+	if tt.HasText("table_00999") {
+		t.Fatal("far rows must not be built")
 	}
 }

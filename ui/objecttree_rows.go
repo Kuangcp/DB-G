@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -226,7 +227,7 @@ func (a *root) tableGroupLeaves(p app.ConnProfile, schema string, o engine.DBObj
 				}
 			})
 			if col.Comment != "" {
-				row.Tooltip(col.Comment)
+				row.Tooltip(commentTip(col.Comment))
 			}
 		}
 	case tableGroupIndexes:
@@ -252,7 +253,7 @@ func (a *root) tableGroupLeaves(p app.ConnProfile, schema string, o engine.DBObj
 				}
 			})
 			if ix.Predicate != "" {
-				row.Tooltip(ix.Predicate)
+				row.Tooltip(commentTip(ix.Predicate))
 			}
 			ddlRow(row, engine.DBObject{Kind: engine.ObjectIndex, Name: ix.Name, Schema: schema, Owner: o.Name}, ddl)
 		}
@@ -363,8 +364,18 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 	topRows, bottomRows := 0, 0
 	totalRows := len(objs)
 	if a.treeWindow.on {
+		if a.treeProbe.on {
+			a.treeProbe.objs += len(objs)
+		}
+		var t0 time.Time
+		if a.treeProbe.on {
+			t0 = time.Now()
+		}
 		for _, o := range objs {
 			totalRows += a.objectDetailRows(p, base, o)
+		}
+		if a.treeProbe.on {
+			a.treeProbe.scan += time.Since(t0)
 		}
 		virtual = totalRows > treeWindowMinRows
 	}
@@ -380,6 +391,10 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 			lo = -1
 			hi = -1
 			hiEnd := 0
+			var t0 time.Time
+			if a.treeProbe.on {
+				t0 = time.Now()
+			}
 			for i, o := range objs {
 				rows := 1 + a.objectDetailRows(p, base, o)
 				if lo < 0 && row+rows > firstRel {
@@ -392,6 +407,9 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 				}
 				row += rows
 			}
+			if a.treeProbe.on {
+				a.treeProbe.scan += time.Since(t0)
+			}
 			if lo < 0 {
 				lo, hi = 0, -1
 			}
@@ -402,6 +420,10 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 	for i, o := range objs {
 		if virtual && (i < lo || i > hi) {
 			continue
+		}
+		var rt time.Time
+		if a.treeProbe.on {
+			rt = time.Now()
 		}
 		obj := o
 		selKey := base + "|" + kindKey(kind) + "|" + obj.Name
@@ -427,7 +449,7 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 		if tip := objectTooltip(obj); tip != "" {
 			leaf.Tooltip(tip)
 		} else if ixLoaded && ix.Predicate != "" {
-			leaf.Tooltip(ix.Predicate)
+			leaf.Tooltip(commentTip(ix.Predicate))
 		}
 		if a.tree.Selected == selKey {
 			leaf.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
@@ -512,7 +534,22 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 			})
 		})
 		if open != nil && *open {
+			var dt time.Time
+			if a.treeProbe.on {
+				dt = time.Now()
+			}
 			a.tableGroups(p, schema, base, obj, depth+1)
+			if a.treeProbe.on {
+				a.treeProbe.detail += time.Since(dt)
+			}
+		}
+		if a.treeProbe.on {
+			d := time.Since(rt)
+			a.treeProbe.rows++
+			a.treeProbe.leaves += d
+			if d > a.treeProbe.slowRow {
+				a.treeProbe.slowRow, a.treeProbe.slowName, a.treeProbe.slowLen = d, obj.Name, len(obj.Comment)
+			}
 		}
 	}
 	if virtual {

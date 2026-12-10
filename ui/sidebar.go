@@ -3,6 +3,7 @@ package ui
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -75,10 +76,22 @@ func (a *root) sidebar() {
 			ui.Text(locales.SidebarStartHint()).Style(s.TextColor(s.Palette.TextMuted))
 		}
 		ui.ScrollView().TrackScroll(a.treeScroll).Style(s.Grow(1)).ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: sidebarScrollbarWidth, ThumbWidth: sidebarScrollbarWidth}).Children(func() {
-			ui.Dynamic(func() {
-				a.connVersion.Get()
-				a.tabsVersion.Get()
-				a.connTree()
+			// 窗口只在跨行块时重算：滚动过程中读滚动位置的动态区会整棵树重建，
+			// 大库里每一帧都要造几百个节点。DynamicOn 的键按块量化，块内滚动
+			// 不动树，只由 ScrollView 平移已有行。
+			ui.DynamicOn(a.treeWindowKey, func(w treeWindowState) {
+				a.treeWindow = w
+				first := true
+				ui.Dynamic(func() {
+					a.connVersion.Get()
+					a.tabsVersion.Get()
+					cause := "state"
+					if first {
+						cause = "window"
+						first = false
+					}
+					a.connTree(cause)
+				})
 			})
 		})
 	})
@@ -134,21 +147,44 @@ func (idx *connTreeIndex) folderWithin(rootID, id string) bool {
 	return false
 }
 
-// connTree 渲染连接列表：同层先文件夹、后连接；文件夹可递归嵌套。
-func (a *root) connTree() {
+// connTree 渲染整棵数据源树；行窗口已由 treeWindowKey 建立。
+// cause 只用于调试日志：window = 滚动跨块，state = 数据/展开状态变化。
+func (a *root) connTree(cause string) {
 	if a.store == nil {
 		return
 	}
+	start := time.Now()
+	a.treeProbe = treeProbeState{on: app.DebugEnabled()}
+	idx := a.treeIndex()
+	if a.treeProbe.on {
+		a.treeProbe.index = time.Since(start)
+	}
+	a.treeWindow.next = 0
+	a.connBranch("", 0, idx)
+	if a.treeProbe.on {
+		a.treeProbe.on = false
+		a.recordTreeBuild(time.Since(start), cause)
+	}
+}
+
+// treeWindowKey 返回本帧要构建的行窗口，并把首行量化到 treeWindowBlock 行
+// 的整数倍，窗口行数按视口高度固定：块内滚动时窗口键不变，树不重建
+// （节点不重新分配），视口由 ScrollView 平移已构建的行。
+func (a *root) treeWindowKey() treeWindowState {
 	c := ui.Current()
 	rowH := treeRowHeight()
-	y := a.treeScroll.Y()
 	h := c.Size().Get().Height
-	a.treeWindow = treeWindowState{on: h > 0 && rowH > 0}
-	if a.treeWindow.on {
-		a.treeWindow.first = max(0, int(y/rowH)-treeWindowOver)
-		a.treeWindow.last = int((y+h)/rowH) + treeWindowOver
+	w := treeWindowState{on: h > 0 && rowH > 0}
+	if !w.on {
+		return w
 	}
-	a.connBranch("", 0, a.treeIndex())
+	y := a.treeScroll.Y()
+	w.first = max(0, int(y/rowH)-treeWindowOver)
+	w.first = w.first / treeWindowBlock * treeWindowBlock
+	// 视口行数 + 上下 overscan + 一块余量：first 每跨一块才变一次，
+	// last 随之整体平移，保证块内滚动时视口始终落在已构建行内。
+	w.last = w.first + int(h/rowH) + 1 + 2*treeWindowOver + treeWindowBlock
+	return w
 }
 
 func (a *root) connBranch(parent string, depth int, idx *connTreeIndex) {
@@ -249,18 +285,20 @@ const folderIndent = 14
 const sidebarScrollbarWidth float32 = 6
 
 // treeWindowState 是本帧数据源树的行窗口：滚动时只构建视口内的行，
-// 其余行用等高占位撑住滚动范围。
+// 其余行用等高占位撑住滚动范围。first/last 由 treeWindowKey 量化到块，
+// 块内滚动不改变窗口，也就不重建树。
 type treeWindowState struct {
 	next  int  // 已排到的行号
-	first int  // 视口首行（含 overscan）
-	last  int  // 视口末行（含 overscan）
-	on    bool // connTree 本帧是否建立了窗口
+	first int  // 视口首行（含 overscan，已按块向下取整）
+	last  int  // 视口末行（含 overscan，已按块向上取整）
+	on    bool // treeWindowKey 是否建立了窗口
 }
 
 const (
 	treeRowSpan       = 6   // 树行高度 = 主题间距 × 6（默认 24 DIP）
 	treeWindowMinRows = 200 // 小列表直接全建，窗口化不值得
 	treeWindowOver    = 8   // 视口上下各多建几行，滚动时不留白
+	treeWindowBlock   = 24  // 行窗口按块对齐：块内滚动不重建树
 )
 
 // treeDrag 是侧栏拖拽的值：kind 区分数据源和文件夹。

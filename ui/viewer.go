@@ -929,7 +929,7 @@ func (a *root) viewerStructurePage(t *viewerTab) {
 					}
 				case 4:
 					ui.Text(cl.Comment).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).
-						Tooltip(cl.Comment)
+						Tooltip(commentTip(cl.Comment))
 				}
 			}).Style(style.Grow(1))
 		}

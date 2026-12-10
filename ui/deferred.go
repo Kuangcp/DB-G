@@ -1,12 +1,20 @@
 package ui
 
-import "github.com/egoist/mygo/ui"
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
 
 // deferUI 把一个动作排到当前事件回合之后执行。1.0 里视图只构建一次，
 // 不能再靠下一帧队列；用 c.Post 回投 UI 线程。测试在视图外调用时立即执行。
 func (a *root) deferUI(fn func()) {
 	if fn == nil {
 		return
+	}
+	if a.treeProbe.on {
+		t0 := time.Now()
+		defer func() { a.treeProbe.post += time.Since(t0) }()
 	}
 	posted := false
 	func() {
