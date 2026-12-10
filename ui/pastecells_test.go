@@ -206,7 +206,7 @@ func TestPastedCellTextContrast(t *testing.T) {
 	}
 	a.setActiveText("SELECT id, name FROM users ORDER BY id")
 	a.setSelection(0, len([]rune("SELECT id, name FROM users ORDER BY id")))
-	tt, thp := newRootTesterTheme(a, 1400, 800)
+	tt, thp := newRootTesterTheme(t, a, 1400, 800)
 	th := *thp
 	tt.Frame()
 	a.runSQL()

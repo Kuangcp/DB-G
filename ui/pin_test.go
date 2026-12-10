@@ -20,7 +20,7 @@ func setAndRun(t *testing.T, a *root, tt *testRootTester, sql string, want int) 
 // 再次执行时 pinned 结果保留在最左，新结果追加到右侧。
 func TestPinMovesTabToLeftAndSurvivesRerun(t *testing.T) {
 	a := openForSelection(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 
 	setAndRun(t, a, tt, "SELECT 1 AS a; SELECT 2 AS b", 2)
@@ -77,7 +77,7 @@ func TestPinMovesTabToLeftAndSurvivesRerun(t *testing.T) {
 // TestUnpinMovesAfterPinnedBlock 验证取消钉住后该 tab 落到 pin 区块之后的第一个位置。
 func TestUnpinMovesAfterPinnedBlock(t *testing.T) {
 	a := openForSelection(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 
 	setAndRun(t, a, tt, "SELECT 1 AS a; SELECT 2 AS b", 2)
@@ -109,7 +109,7 @@ func TestUnpinMovesAfterPinnedBlock(t *testing.T) {
 // TestPinIgnoresNonQueryResult 验证只有查询结果可钉住（db-k 的限制）。
 func TestPinIgnoresNonQueryResult(t *testing.T) {
 	a := openForSelection(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 
 	setAndRun(t, a, tt, "CREATE TABLE IF NOT EXISTS pin_probe (id INTEGER)", 1)
@@ -140,7 +140,7 @@ func TestPinnedTabsKeptPerConsole(t *testing.T) {
 	if !a.activateConsole(first.ID) {
 		t.Fatal("activate first console")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 
 	setAndRun(t, a, tt, "SELECT 1 AS a; SELECT 2 AS b", 2)

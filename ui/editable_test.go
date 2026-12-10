@@ -15,7 +15,7 @@ func runEditQuery(t *testing.T, a *root, sql string) *testRootTester {
 	t.Helper()
 	a.setActiveText(sql)
 	a.setSelection(0, len([]rune(sql)))
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -445,7 +445,7 @@ func TestCellViewerCloseIcon(t *testing.T) {
 		Columns: []string{"v"},
 		Rows:    [][]any{{"hello"}},
 	}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.openCellViewer(a.con.Result(), 0, 0)
 	tt.Frame()

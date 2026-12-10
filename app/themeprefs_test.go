@@ -9,7 +9,7 @@ import (
 
 func TestThemePrefsRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "theme.json")
-	want := ThemePrefs{Mode: ThemeModeDark, Scheme: ThemeSchemeDefault, Accent: "#7c3aed", Density: ThemeDensityCompact, Radius: 8, FontSize: 15, SoftwareRender: true}
+	want := ThemePrefs{Mode: ThemeModeDark, Scheme: ThemeSchemeDefault, Accent: "#7c3aed", Density: ThemeDensityCompact, Radius: 8, FontSize: 15, SoftwareRender: true, VulkanPresent: VulkanPresentFence}
 	if err := SaveThemePrefs(path, want); err != nil {
 		t.Fatal(err)
 	}
@@ -29,9 +29,9 @@ func TestThemePrefsNormalize(t *testing.T) {
 		t.Fatalf("default prefs: %+v warn=%v", got, warn)
 	}
 	// 非法值逐项回退并给出说明。
-	bad := ThemePrefs{Mode: "purple", Accent: "#12", Density: "huge", Radius: 99, FontSize: 30}
+	bad := ThemePrefs{Mode: "purple", Accent: "#12", Density: "huge", Radius: 99, FontSize: 30, VulkanPresent: "diagonal"}
 	got, warn = bad.Normalize()
-	if len(warn) != 5 {
+	if len(warn) != 6 {
 		t.Fatalf("warnings: %v", warn)
 	}
 	wantDefault := DefaultThemePrefs()
@@ -43,6 +43,21 @@ func TestThemePrefsNormalize(t *testing.T) {
 	got, _ = ThemePrefs{Accent: "default"}.Normalize()
 	if got.Accent != "" {
 		t.Fatalf("accent default: %+v", got)
+	}
+	// Vulkan 呈现方式：别名归一到规范值，未知值回退自动。
+	for in, want := range map[string]string{
+		"":         VulkanPresentAuto,
+		"auto":     VulkanPresentAuto,
+		"sync":     VulkanPresentSyncFile,
+		"syncFile": VulkanPresentSyncFile,
+		"fence":    VulkanPresentFence,
+		"off":      VulkanPresentFence,
+		"bogus":    VulkanPresentAuto,
+	} {
+		got, _ := ThemePrefs{VulkanPresent: in}.Normalize()
+		if got.VulkanPresent != want {
+			t.Fatalf("vulkan present %q = %q, want %q", in, got.VulkanPresent, want)
+		}
 	}
 	// 圆角 0 是合法值（直角），不能被当成缺省。
 	got, _ = ThemePrefs{Radius: 0}.Normalize()

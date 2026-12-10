@@ -451,8 +451,6 @@ CSV / JSON / JSONL / SQL INSERT, selection export and full streaming export are 
   dark background/container/border/text/muted text separately; accent color (Default/presets/custom hex).
 - Density, corner radius and UI font size apply immediately and save to `theme.json`; Settings →
   Appearance previews live.
-- GPU rendering can be disabled in favor of CPU rasterization (takes effect after restart; works around
-  black-screen flicker on some Linux/X11 drivers).
 - Theme files can be exported/imported (with app/version validation, colors included, invalid fields
   ignored individually).
 - The system title bar is hidden; a draggable custom title bar (double-click maximizes) sits at the top
@@ -486,7 +484,9 @@ The normal position/size of the main and settings windows is saved on exit and r
   Sync / Debug, with the version in the bottom-left corner.
 - “Workspace” groups result settings, console autosave, profile export/import and DataGrip import;
   “Snippets” maps editor completion trigger keys to SQL content (`snippets.json`, edits apply
-  immediately); “Debug” groups the debug-log switch, the log entry point and developer tools.
+  immediately); “Debug” groups the rendering options (GPU rendering, Linux Vulkan presentation), health
+  checks, the debug-log switch, the log entry point and developer tools. GPU and Vulkan presentation
+  changes take effect after restarting db-g.
 - The same frameless custom title bar as the main window (draggable, double-click maximizes); size and
   position are remembered in `window-state.json`.
 - The top-bar “Settings” button opens a singleton settings window.

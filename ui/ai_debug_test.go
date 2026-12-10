@@ -36,7 +36,7 @@ func TestAIRecordsRequestsForDebug(t *testing.T) {
 	if !a.ai.Debug.open {
 		t.Fatal("debug modal should open")
 	}
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if !tt.HasText("最近 AI 请求") || !tt.HasText("复制全文") {
 		t.Fatalf("debug modal missing: %q", tt.Texts())

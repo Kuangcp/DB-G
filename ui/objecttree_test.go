@@ -67,7 +67,7 @@ func TestObjectTreeLargeSchemaUsesCountsAndPages(t *testing.T) {
 	sess := &pagedFakeSession{total: 60000}
 	a.testSetSession(stored.ID, sess)
 	openTreeConnForTest(t, a, stored)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if sess.countCalls != 1 || sess.objectsCall != 0 || sess.pageCalls != 0 {
 		t.Fatalf("connect must load counts only: counts=%d pages=%d full=%d", sess.countCalls, sess.pageCalls, sess.objectsCall)
@@ -134,7 +134,7 @@ func TestObjectTreeAutoLoadsToCap(t *testing.T) {
 	a.testSetSession(stored.ID, sess)
 	openTreeConnForTest(t, a, stored)
 	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != objectFirstPage {
 		t.Fatalf("first page = %d, want %d", got, objectFirstPage)
@@ -174,7 +174,7 @@ func TestObjectTreeErrorKeepsRowsAndRetries(t *testing.T) {
 	openTreeConnForTest(t, a, stored)
 	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
 	groupKey := objectGroupKey(base, engine.ObjectTable)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if a.tree.Err[groupKey] == "" {
 		t.Fatal("page failure must be recorded for the group")
@@ -208,7 +208,7 @@ func TestObjectTreeCountsErrorRetries(t *testing.T) {
 	sess := &flakyCountSession{pagedFakeSession: &pagedFakeSession{total: 3}, failures: 2}
 	a.testSetSession(stored.ID, sess)
 	openTreeConnForTest(t, a, stored)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText(locales.TreeRetry()) {
 		t.Fatalf("counts retry row missing: %q", tt.Texts())
@@ -274,7 +274,7 @@ func TestSidebarObjectSearch(t *testing.T) {
 	a.groupOpenPtr(main+"|"+kindKey(engine.ObjectTable), true)
 	a.groupOpenPtr(main+"|"+kindKey(engine.ObjectView), true)
 	a.groupOpenPtr(store+"|"+kindKey(engine.ObjectTable), true)
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 
 	a.tree.ObjSearch.Set("user")
@@ -319,7 +319,7 @@ func TestSidebarSearchLoadsUnloadedObjects(t *testing.T) {
 	sess := &pagedFakeSession{total: 60000}
 	a.testSetSession(stored.ID, sess)
 	openTreeConnForTest(t, a, stored) // 只取计数，分组正文还没加载
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != 0 {
 		t.Fatalf("table group must start unloaded, got %d rows", got)
@@ -340,7 +340,7 @@ func TestSidebarSearchLoadsUnloadedObjects(t *testing.T) {
 
 func TestObjectKindColorsDiffer(t *testing.T) {
 	var colors map[engine.ObjectKind]s.Color
-	tt := newTester(func() {
+	tt := newTester(t, func() {
 		colors = map[engine.ObjectKind]s.Color{}
 		for _, d := range objectKindDefs {
 			colors[d.kind] = objectKindColor(d.kind)
@@ -455,7 +455,7 @@ func TestObjectTableExpandsDetails(t *testing.T) {
 	a.testSetSession(stored.ID, tableDetailFakeSession{})
 	openTreeConnForTest(t, a, stored)
 	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
-	tt := newRootTester(a, 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if !tt.HasText("users") {
 		t.Fatalf("table row missing: %q", tt.Texts())
@@ -509,7 +509,7 @@ func TestObjectViewExpandsColumnsAndTriggers(t *testing.T) {
 		engine.ObjectView: {{Kind: engine.ObjectView, Name: "v_users"}},
 	}
 	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectView), true)
-	tt := newRootTester(a, 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("展开 v_users"); err != nil {
 		t.Fatal(err)
@@ -558,7 +558,7 @@ func TestObjectTreeVirtualizesWithDetailOpen(t *testing.T) {
 	a.tree.setOpen(detailKey, true)
 	a.tree.setOpen(detailKey+"|"+strconv.Itoa(int(tableGroupColumns)), true)
 
-	tt := newRootTester(a, 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if !tt.HasText("table_00000") || !tt.HasText("col_00") {
 		t.Fatalf("expanded detail missing at top: %q", tt.Texts())
@@ -577,7 +577,7 @@ func TestObjectTreeVirtualizesWithDetailOpen(t *testing.T) {
 // 大对象组只构建视口附近的行；滚到底部仍能落到最后一行并响应点击。
 func TestObjectTreeVirtualizesLargeGroups(t *testing.T) {
 	a := newPerfTree(t, 1, 1000)
-	tt := newRootTester(a, 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if !tt.HasText("table_00000") {
 		t.Fatalf("first rows missing: %q", tt.Texts())
@@ -607,7 +607,7 @@ func TestObjectTreeVirtualizesLargeGroups(t *testing.T) {
 // 块内滚动只平移已构建的行，不重建整棵树（否则大库里每一帧都要重造几百个节点）。
 func TestObjectTreeScrollRebuildsOnlyOnBlock(t *testing.T) {
 	a := newPerfTree(t, 1, 1000)
-	tt := newRootTester(a, 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	r, ok := tt.Find("table_00000")
 	if !ok {

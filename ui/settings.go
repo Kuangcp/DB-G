@@ -351,13 +351,50 @@ func (a *root) setResultPrefs(p app.ResultPrefs) {
 	a.updateSettingsWindow()
 }
 
-// debugSection 把日志入口与开发用的编辑器性能面板合并在「调试」分区下，各自保留标题。
+// debugSection 把渲染方式、日志入口与开发用的编辑器性能面板合并在「调试」
+// 分区下，各自保留标题。
 func (a *root) debugSection() {
+	a.rendererGroup()
+	ui.Divider()
 	a.healthGroup()
 	ui.Divider()
 	a.logGroup()
 	ui.Divider()
 	a.devSection()
+}
+
+// rendererGroup 是渲染方式：GPU 光栅化开关与 Linux Vulkan 呈现方式；
+// 两者都在下次启动 db-g 时生效。
+func (a *root) rendererGroup() {
+	cr := controlRadius()
+	prefs := a.settings.ThemePrefs
+
+	ui.Text(locales.SettingsRenderer()).Style(s.FontWeight(s.Bold))
+	gpu := !prefs.SoftwareRender
+	gpuSig := ui.NewSignal(gpu)
+	bindChange(gpuSig, func(v bool) {
+		prefs.SoftwareRender = !v
+		a.setThemePrefs(prefs)
+	})
+	ui.Checkbox(gpuSig, locales.SettingsGpu()).Style(s.Radius(cr))
+	ui.Text(locales.SettingsGpuHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+
+	ui.Text(locales.SettingsVulkanPresent()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	present := 0
+	switch prefs.VulkanPresent {
+	case app.VulkanPresentSyncFile:
+		present = 1
+	case app.VulkanPresentFence:
+		present = 2
+	}
+	presentSig := ui.NewSignal(present)
+	bindChange(presentSig, func(v int) {
+		prefs.VulkanPresent = []string{app.VulkanPresentAuto, app.VulkanPresentSyncFile, app.VulkanPresentFence}[v]
+		a.setThemePrefs(prefs)
+	})
+	ui.Segmented(presentSig, locales.SettingsVulkanPresentAuto(), locales.SettingsVulkanPresentSyncFile(),
+		locales.SettingsVulkanPresentFence()).Style(s.Radius(cr))
+	ui.Text(locales.SettingsVulkanPresentHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 }
 
 // logGroup 显示调试日志开关、日志目录与打开入口。
@@ -841,17 +878,6 @@ func (a *root) appearanceSection() {
 	if a.settings.ThemeHexErr != "" {
 		ui.Text(a.settings.ThemeHexErr).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.SingleLine(true))
 	}
-
-	// 渲染方式：与外观一起保存，下次启动生效。
-	gpu := !prefs.SoftwareRender
-	gpuSig := ui.NewSignal(gpu)
-	bindChange(gpuSig, func(v bool) {
-		prefs.SoftwareRender = !v
-		a.setThemePrefs(prefs)
-	})
-	ui.Checkbox(gpuSig, locales.SettingsGpu()).Style(s.Radius(cr))
-	ui.Text(locales.SettingsGpuHint()).
-		Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
 	// 密度 / 圆角 / 字号
 	ui.Text(locales.SettingsDensity()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))

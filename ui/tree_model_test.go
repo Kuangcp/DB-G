@@ -21,7 +21,7 @@ func TestTreeRenderDoesNotLoadWithoutOpenEvent(t *testing.T) {
 	// 只改状态、不经过展开事件：渲染必须保持零查询。
 	a.tree.Expand[stored.ID] = true
 	a.tree.setOpen(objectGroupKey(objectTreeKey(stored.ID, ""), engine.ObjectTable), true)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if sess.countCalls != 0 || sess.pageCalls != 0 || sess.objectsCall != 0 {
 		t.Fatalf("render must not load: counts=%d pages=%d full=%d", sess.countCalls, sess.pageCalls, sess.objectsCall)

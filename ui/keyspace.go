@@ -133,11 +133,12 @@ func (a *root) keyspaceHeader(p app.ConnProfile, schema string, depth int) {
 		return
 	}
 	st := a.keyspaceFor(p.ID, schema)
+	// 视图体只读状态；首次加载排到帧后，由事件回合写回。
 	if !st.loaded && !st.loading && st.err == "" {
-		a.loadKeyspace(p, schema, false)
+		a.deferUI(func() { a.loadKeyspace(p, schema, false) })
 	}
 	if !st.countKnown && !st.countLoading && st.countErr == "" {
-		a.loadKeyCount(p, schema)
+		a.deferUI(func() { a.loadKeyCount(p, schema) })
 	}
 
 	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.PaddingStart(float32(4+depth*folderIndent))).Children(func() {
@@ -474,6 +475,7 @@ func (a *root) loadKeyCount(p app.ConnProfile, schema string) {
 		if st.seq != seq {
 			return
 		}
+		defer a.bumpTemp()
 		st.countLoading = false
 		if err != nil {
 			st.countErr = app.ErrorText(err)

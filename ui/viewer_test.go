@@ -117,7 +117,7 @@ func TestViewerDoubleClickOpensOneTab(t *testing.T) {
 	a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{
 		objectTreeKey(p.ID, ""): {engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "users"}}},
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	rect, ok := tt.Find("users")
 	if !ok {
@@ -182,7 +182,7 @@ func TestViewerQueryErrorKeepsGridAndToasts(t *testing.T) {
 	a, p, id := viewerRoot(t, fake, obj)
 	a.openViewerTab(p, obj)
 	tb := waitViewer(t, a, id)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("alice") {
@@ -271,7 +271,7 @@ func TestViewerDataIsEditable(t *testing.T) {
 	a.openViewerTab(prof, obj)
 	id := viewerTabID(prof.ID, "", obj)
 	tb := waitViewer(t, a, id)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if tb.rt.Result() == nil || len(tb.rt.Result().Rows) == 0 {
 		t.Fatal("数据页没读到行")
@@ -307,7 +307,7 @@ func TestViewerStructureAndDDL(t *testing.T) {
 	obj := engine.DBObject{Kind: engine.ObjectTable, Name: "users"}
 	a.openViewerTab(p, obj)
 	tb := waitViewer(t, a, id)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 
 	tb.page = viewerStructure
 	tb.pageSig.Set(int(viewerStructure))
@@ -362,7 +362,7 @@ func TestViewerCloseFallsBackToConsole(t *testing.T) {
 	if a.tabs.ActiveTemp != "" || len(a.tabs.TempTabs) != 0 {
 		t.Fatalf("关闭后应回到控制台: active=%q tabs=%d", a.tabs.ActiveTemp, len(a.tabs.TempTabs))
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("lib") {
 		t.Fatalf("控制台标签应回来: %q", tt.Texts())
@@ -375,7 +375,7 @@ func TestViewerWhereColumnCompletion(t *testing.T) {
 	a, p, id := viewerRoot(t, fake, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	a.openViewerTab(p, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	tb := waitViewer(t, a, id)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	rect, ok := tt.Find("WHERE")
 	if !ok {
@@ -411,7 +411,7 @@ func TestViewerDataToolbarVisible(t *testing.T) {
 	a, p, id := viewerRoot(t, fake, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	a.openViewerTab(p, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	waitViewer(t, a, id)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText(locales.ViewerData()) || !tt.HasText(locales.ViewerStructure()) || !tt.HasText(locales.ViewerDDL()) {
 		t.Fatalf("子页签缺失: %q", tt.Texts())
@@ -429,7 +429,7 @@ func TestViewerKeys(t *testing.T) {
 	a, p, id := viewerRoot(t, fake, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	a.openViewerTab(p, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	tb := waitViewer(t, a, id)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	before := len(fake.queries)
 	tt.Key(ui.Ctrl, ui.KeyEnter)
@@ -518,7 +518,7 @@ func TestViewerInlineEditThroughGrid(t *testing.T) {
 	a.openViewerTab(prof, obj)
 	id := viewerTabID(prof.ID, "", obj)
 	waitViewer(t, a, id)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if a.grid.plan == nil {
 		t.Fatalf("表视图应可编辑: %q", a.grid.readonly)

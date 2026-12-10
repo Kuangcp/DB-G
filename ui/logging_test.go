@@ -67,7 +67,7 @@ func TestExecLogsSQLAndDuration(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1 AS x")
 	a.setSelection(0, len([]rune("SELECT 1 AS x")))
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -171,7 +171,7 @@ func TestDebugLogsExecutionDetails(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1 AS x")
 	a.setSelection(0, len([]rune("SELECT 1 AS x")))
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -263,7 +263,7 @@ func TestDebugSlowTreeBuildDetails(t *testing.T) {
 	frameStatsWindow, slowTreeBuild = 0, 0
 	t.Cleanup(func() { frameStatsWindow, slowTreeBuild = oldWindow, oldSlow })
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 800, 600)
+	tt := newRootTester(t, a, 800, 600)
 	tt.Frame()
 	logs := readLogs(t, dir)
 	for _, want := range []string{
@@ -293,7 +293,7 @@ func TestDebugTreeBuildStats(t *testing.T) {
 	frameStatsWindow = 0
 	t.Cleanup(func() { frameStatsWindow = oldWindow })
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 800, 600)
+	tt := newRootTester(t, a, 800, 600)
 	tt.Frame()
 	tt.Frame()
 	logs := readLogs(t, dir)

@@ -29,7 +29,7 @@ func TestSwitchingTabsSwapsEditorContent(t *testing.T) {
 	if !a.activateConsole(A.ID) {
 		t.Fatal("activate A")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Frame()
 	if got := a.activeText(); got != "SELECT 'A'" {
@@ -71,7 +71,7 @@ func TestConnBarFollowsActiveConsole(t *testing.T) {
 	if !a.activateConsole(recA.ID) {
 		t.Fatal("activate A")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if _, ok := tt.Find(locales.SessionDatasource("甲库")); !ok {
 		t.Fatalf("conn bar must show A's datasource: %v", tt.Texts())
@@ -102,7 +102,7 @@ func TestCloseActiveSwitchesEditorContent(t *testing.T) {
 	if !a.activateConsole(B.ID) {
 		t.Fatal("activate B")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Frame()
 	a.closeConsole(B.ID)
@@ -132,7 +132,7 @@ func TestSwitchPreservesUnsavedEdits(t *testing.T) {
 	if !a.activateConsole(A.ID) {
 		t.Fatal("activate A")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Frame()
 

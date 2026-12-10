@@ -11,7 +11,7 @@ import (
 func TestResultInfoUpdatesInPlace(t *testing.T) {
 	a := newTestRoot()
 	a.con.SetOutcome(&engine.QueryResult{IsQuery: false, Affected: 3}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText(locales.ResultAffected(3)) {

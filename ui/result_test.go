@@ -34,7 +34,7 @@ func newTestRoot() *root {
 
 func TestResultPaneEmpty(t *testing.T) {
 	a := newTestRoot()
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("请先连接数据源") {
 		t.Fatalf("empty hint missing: %q", tt.Texts())
@@ -48,7 +48,7 @@ func TestResultPaneTable(t *testing.T) {
 		Columns: []string{"id", "name"},
 		Rows:    [][]any{{int64(1), "alice"}, {int64(2), nil}},
 	}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	for range 3 {
 		tt.Frame()
 	}
@@ -67,7 +67,7 @@ func TestResultToolbarCompact(t *testing.T) {
 		Rows:    [][]any{{int64(1), "alice"}},
 	}, "")
 	a.tabs.PageStates[a.currentRuntimeID()] = &pageState{Size: 500, HasMore: true}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	for range 3 {
 		tt.Frame()
 	}
@@ -106,7 +106,7 @@ func TestResultPaneTruncatedAndAffected(t *testing.T) {
 		Columns: []string{"v"},
 		Rows:    [][]any{{"x"}},
 	}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("结果已截断") {
 		t.Fatalf("truncation badge missing: %q", tt.Texts())
@@ -122,7 +122,7 @@ func TestResultPaneTruncatedAndAffected(t *testing.T) {
 func TestResultPaneErrorAndStop(t *testing.T) {
 	a := newTestRoot()
 	a.con.SetOutcome(nil, "no such table: missing")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("no such table: missing") {
 		t.Fatalf("error banner missing: %q", tt.Texts())
@@ -257,7 +257,7 @@ func TestResultWidthsCachedPerResult(t *testing.T) {
 func TestResultPaneRendersTextBytes(t *testing.T) {
 	a := newTestRoot()
 	a.con.SetOutcome(resultWith([]string{"v"}, []any{[]byte("真实文本")}), "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("真实文本") {
 		t.Fatalf("text cell missing: %q", tt.Texts())
@@ -274,7 +274,7 @@ func TestResultCopyRowInsertViaMenu(t *testing.T) {
 	}
 	a.setActiveText("SELECT id, name FROM users ORDER BY id")
 	a.setSelection(0, len([]rune("SELECT id, name FROM users ORDER BY id")))
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -298,7 +298,7 @@ func TestResultHeaderMenuCopiesColumnName(t *testing.T) {
 		Columns: []string{"user_name", "age"},
 		Rows:    [][]any{{"alice", int64(30)}},
 	}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if err := tt.RightClick("user_name"); err != nil {
 		t.Fatalf("right click header failed: %v", err)
@@ -314,7 +314,7 @@ func TestResultHeaderMenuCopiesColumnName(t *testing.T) {
 func TestExportIconOpensDialog(t *testing.T) {
 	a := newTestRoot()
 	a.con.SetOutcome(resultWith([]string{"id"}, []any{int64(1)}), "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if err := tt.Click(locales.ExportMenu()); err != nil {
 		t.Fatalf("export icon button: %v", err)
@@ -350,7 +350,7 @@ func TestExportDialogUsesSavedPrefsAndSelection(t *testing.T) {
 		t.Fatalf("saved prefs not applied: %+v", got)
 	}
 	a.openExportSelectionDialog([]int{0, 2}, []int{0, 1})
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if !tt.HasText(locales.ExportSelectionDialogTitle()) || !tt.HasText(locales.ExportSelectionSummary(2, 2)) {
 		t.Fatalf("selection dialog missing: %q", tt.Texts())
@@ -364,7 +364,7 @@ func TestResultCellViewerShowsFullValue(t *testing.T) {
 	a := newTestRoot()
 	long := strings.Repeat("长", 40)
 	a.con.SetOutcome(resultWith([]string{"note"}, []any{long}), "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if err := tt.RightClick(long); err != nil {
 		t.Fatalf("right click failed: %v", err)
@@ -386,7 +386,7 @@ func TestResultCellSelectionAndCopy(t *testing.T) {
 		Columns: []string{"id", "name"},
 		Rows:    [][]any{{int64(1), "alice"}, {int64(2), "bob"}},
 	}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("bob"); err != nil {
 		t.Fatal(err)
@@ -419,7 +419,7 @@ func TestCellViewerJSONTree(t *testing.T) {
 		Columns: []string{"payload"},
 		Rows:    [][]any{{`{"user":{"name":"alice","age":30},"ok":true}`}},
 	}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.openCellViewer(a.con.Result(), 0, 0)
 	tt.Frame()
@@ -463,7 +463,7 @@ func TestResultSelectionCopyAndExport(t *testing.T) {
 		Rows:    [][]any{{int64(10), "alice, A"}, {int64(20), "bob"}},
 	}
 	a.con.SetOutcome(r, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("alice, A"); err != nil {
 		t.Fatal(err)
@@ -528,7 +528,7 @@ func TestCellViewerShowsTimeZoneHint(t *testing.T) {
 		ColumnTypes: []string{"TIMESTAMPTZ"},
 		Rows:        [][]any{{ts}},
 	}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.openCellViewer(a.con.Result(), 0, 0)
 	tt.Frame()
@@ -558,7 +558,7 @@ func TestCellViewerResizable(t *testing.T) {
 		Columns: []string{"v"},
 		Rows:    [][]any{{strings.Repeat("长文本", 20)}},
 	}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.openCellViewer(a.con.Result(), 0, 0)
 	tt.Frame()
@@ -585,7 +585,7 @@ func TestCellViewerResizable(t *testing.T) {
 func TestCellViewerSizesToContent(t *testing.T) {
 	short := newTestRoot()
 	short.con.SetOutcome(&engine.QueryResult{IsQuery: true, Columns: []string{"v"}, Rows: [][]any{{"hi"}}}, "")
-	ts := newRootTester(short, 1200, 800)
+	ts := newRootTester(t, short, 1200, 800)
 	ts.Frame()
 	short.openCellViewer(short.con.Result(), 0, 0)
 	ts.Frame()
@@ -603,7 +603,7 @@ func TestCellViewerSizesToContent(t *testing.T) {
 	}
 	payload += "  \"end\": true\n}"
 	big.con.SetOutcome(&engine.QueryResult{IsQuery: true, Columns: []string{"json"}, Rows: [][]any{{payload}}}, "")
-	tb := newRootTester(big, 1200, 800)
+	tb := newRootTester(t, big, 1200, 800)
 	tb.Frame()
 	big.openCellViewer(big.con.Result(), 0, 0)
 	tb.Frame()
@@ -639,7 +639,7 @@ func TestCellViewerWrapToggle(t *testing.T) {
 		Columns: []string{"v"},
 		Rows:    [][]any{{strings.Repeat("很长的文本 ", 80)}},
 	}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.openCellViewer(a.con.Result(), 0, 0)
 	tt.Frame()
@@ -665,7 +665,7 @@ func TestCellViewerWrapToggle(t *testing.T) {
 func TestCellViewerWrapChangesTextWidth(t *testing.T) {
 	a := newTestRoot()
 	a.con.SetOutcome(&engine.QueryResult{IsQuery: true, Columns: []string{"v"}, Rows: [][]any{{"seed"}}}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.openCellViewer(a.con.Result(), 0, 0)
 	text := strings.Repeat("x", 400)
@@ -700,7 +700,7 @@ func TestExportBusyIndicator(t *testing.T) {
 	a.exportState.Full.Set(true)
 	a.exportState.Format.Set("csv")
 	a.exportState.Rows.Store(1234)
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("正在全量导出 CSV") || !tt.HasText("已写 1234 行") {
 		t.Fatalf("busy export indicator missing: %q", tt.Texts())
@@ -766,7 +766,7 @@ func TestResultPaneProgressAndCanceling(t *testing.T) {
 		t.Fatal("run must start")
 	}
 	<-p.started
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	for _, want := range []string{"执行中", "已接收 123 行", "2.0 MB", "停止"} {
 		if !tt.HasText(want) {
@@ -826,7 +826,7 @@ func TestResultLastRowFullyVisible(t *testing.T) {
 		rows = append(rows, []any{int64(i), fmt.Sprintf("zzlast_%03d", i)})
 	}
 	a.con.SetOutcome(&engine.QueryResult{IsQuery: true, Columns: []string{"id", "name"}, Rows: rows}, "")
-	tt := newRootTester(a, 1200, 500)
+	tt := newRootTester(t, a, 1200, 500)
 	for range 3 {
 		tt.Frame()
 	}
@@ -861,7 +861,7 @@ func TestCellViewerJSONFind(t *testing.T) {
 		Columns: []string{"payload"},
 		Rows:    [][]any{{`{"a":{"k":"needle"},"b":{"k":"needle"}}`}},
 	}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.openCellViewer(a.con.Result(), 0, 0)
 	tt.Frame()
@@ -900,7 +900,7 @@ func TestCellViewerJSONFindShortcut(t *testing.T) {
 		Columns: []string{"payload"},
 		Rows:    [][]any{{`{"ok":true}`}},
 	}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.openCellViewer(a.con.Result(), 0, 0)
 	tt.Frame()
@@ -944,7 +944,7 @@ func TestCellViewerResizeAndWrap(t *testing.T) {
 	a := newTestRoot()
 	long := strings.Repeat("x", 200) + "\n" + strings.Repeat("short line\n", 600)
 	a.con.SetOutcome(&engine.QueryResult{IsQuery: true, Columns: []string{"body"}, Rows: [][]any{{long}}}, "")
-	tt := newRootTester(a, 1200, 900)
+	tt := newRootTester(t, a, 1200, 900)
 	tt.Frame()
 	a.openCellViewer(a.con.Result(), 0, 0)
 	tt.Frame()
@@ -977,7 +977,7 @@ func TestCellViewerJSONVirtualRows(t *testing.T) {
 	}
 	b.WriteString(`}`)
 	a.con.SetOutcome(&engine.QueryResult{IsQuery: true, Columns: []string{"payload"}, Rows: [][]any{{b.String()}}}, "")
-	tt := newRootTester(a, 1000, 700)
+	tt := newRootTester(t, a, 1000, 700)
 	tt.Frame()
 	a.openCellViewer(a.con.Result(), 0, 0)
 	tt.Frame()

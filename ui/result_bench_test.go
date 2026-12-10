@@ -31,7 +31,7 @@ func newPerfResultGrid(t *testing.T, rows, cols int) *testRootTester {
 
 	a := newRoot("")
 	a.con.SetOutcome(r, "")
-	tt := newRootTester(a, 1600, 900)
+	tt := newRootTester(t, a, 1600, 900)
 	for range 5 {
 		tt.Frame()
 	}

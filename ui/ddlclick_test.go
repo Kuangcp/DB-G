@@ -38,7 +38,7 @@ func newDDLClickRoot(t *testing.T) (*root, *ddlClickSession, *testRootTester) {
 	a.testSetSession(stored.ID, fake)
 	openTreeConnForTest(t, a, stored)
 	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	return a, fake, tt
 }

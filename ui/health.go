@@ -168,6 +168,9 @@ func (a *root) probeText(connID string) string {
 	return locales.SettingsHealthProbeFailed(res.Err)
 }
 
+// healthProbeListHeight 是连接探测列表的最大高度；连接多时列表内滚动。
+const healthProbeListHeight float32 = 220
+
 // healthGroup 渲染「健康检查」：本地检查项、连接探测、最近错误与结果预算。
 func (a *root) healthGroup() {
 	c := ui.Current()
@@ -224,16 +227,21 @@ func (a *root) healthGroup() {
 		})
 	})
 	if a.store != nil {
-		for _, p := range a.store.List() {
-			row := ui.Row().Style(s.Gap(8), s.Align(s.Center))
-			row.Children(func() {
-				ui.Text(p.Name).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1))
-				ui.Text(a.probeText(p.ID)).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-				ui.Button(locales.SettingsHealthProbe()).Style(s.Radius(cr)).OnClick(func() {
-					a.probeConnAsync(p)
-				})
+		// 连接多时只占固定高度并滚动，别把下面的错误与预算挤出设置页。
+		ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(healthProbeListHeight)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+				for _, p := range a.store.List() {
+					row := ui.Row().Style(s.Gap(8), s.Align(s.Center))
+					row.Children(func() {
+						ui.Text(p.Name).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1))
+						ui.Text(a.probeText(p.ID)).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+						ui.Button(locales.SettingsHealthProbe()).Style(s.Radius(cr)).OnClick(func() {
+							a.probeConnAsync(p)
+						})
+					})
+				}
 			})
-		}
+		})
 	}
 
 	ui.Divider()

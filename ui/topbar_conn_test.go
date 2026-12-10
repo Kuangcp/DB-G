@@ -37,7 +37,7 @@ func TestTopBarClickConnectsAndExpands(t *testing.T) {
 	if a.connected(prof.ID) {
 		t.Fatal("测试前不应连接")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if _, ok := tt.Find(locales.SessionDatasource("本地")); !ok {
 		t.Fatalf("第二行没有数据源连接图标: %v", tt.Texts())
@@ -62,7 +62,7 @@ func TestTopBarClickDisconnectsAndMarksTreeStale(t *testing.T) {
 	a.tree.PageStarted[groupKey] = true
 	a.tree.Counts[base] = map[engine.ObjectKind]int{engine.ObjectTable: 1}
 
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	clickLabel(t, tt, locales.SessionDatasource("本地"))
 	if a.connected(prof.ID) {

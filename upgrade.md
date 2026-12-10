@@ -56,9 +56,19 @@
 
 12k 首帧实测 ~4.7ms，预算按 ×1.5 调整为 8ms。详细报告见验收记录。
 
+## 1.0 运行时门禁（2026-12-10）
+
+- `ui/tester_compat_test.go` 的 `gate1` 在每个 Tester 构造时用 `t.Cleanup` 检查
+  `Untracked()` / `OwnedWrites()` / `StoreWrites()` / `StaticEffects()` 全空，
+  337 个测试构造点统一覆盖。
+- 门禁暴露的视图体写信号已修复：Redis 键空间/监控首次加载改 `deferUI` 排帧后、
+  Toast 首帧队列改 `c.Post`、表视图选区复位移到结果回投与激活事件、测试内主题快照
+  改 `ui.Untrack`；`loadKeyCount` 补 `bumpTemp`。
+- `CGO_ENABLED=0 go1.27 test ./ui -short` 全绿，门禁 0 违规（737 个测试函数）。
+
 ## 剩余任务（按优先级）
 
-1. **真实窗口 GUI 手动验收**（唯一阻塞项）
+1. **真实窗口 GUI 手动验收**（唯一阻塞项；1.0 运行时门禁已完成）
    - 清单：`docs/design/2026-12-08-manual-acceptance.md`。
    - 覆盖启动/主题/语言、新建各类型连接、对象树与 schema、控制台与多语句、
      结果分页/编辑/导出、表视图、Redis、监控、AI、Git 同步与自举安装。
@@ -83,4 +93,5 @@
 - `make perf` 不低于 0.11 基线、热点达到 1.0 量级：✅（见上表）
 - 无迁移垫片：`ui/compat.go` 删除、`legacy*` 清零 ✅
 - `Readme.md` / `Guide.md`（含英文版）与迁移计划完成收尾 ✅
+- 1.0 运行时门禁（untracked/owned/store/static）：✅ 零违规
 - 真实窗口手动清单：⏳ 待人工验收

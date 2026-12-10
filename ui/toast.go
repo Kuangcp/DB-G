@@ -59,12 +59,19 @@ func (a *root) addToastNow(t ui.Toast) (ok bool) {
 }
 
 // flushToasts 在首帧把窗口构建前排队的提示交给 mygo 的 toast 视口。
+// 视图体不能写信号：排到帧后再交给窗口（AddToast 会写视口状态）。
 func (a *root) flushToasts() {
-	c := ui.Current()
-	for _, t := range a.toasts.Queue {
-		c.AddToast(t)
+	if len(a.toasts.Queue) == 0 {
+		return
 	}
+	c := ui.Current()
+	queue := a.toasts.Queue
 	a.toasts.Queue = nil
+	c.Post(func() {
+		for _, t := range queue {
+			c.AddToast(t)
+		}
+	})
 }
 
 // toastViewport 是浮窗提示的视口：底部居中、单行，错误用 Danger 描边并带

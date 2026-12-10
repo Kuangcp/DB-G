@@ -41,6 +41,9 @@ type ThemePrefs struct {
 	CustomDark  ThemePalette `json:"customDark,omitempty"`
 	// SoftwareRender 关闭 mygo 的 GPU 渲染，改用 CPU 光栅化；重启后生效。
 	SoftwareRender bool `json:"softwareRender,omitempty"`
+	// VulkanPresent 选择 Linux Vulkan 渲染器的呈现方式：自动（NVIDIA 驱动上
+	// 等待 GPU）、syncFile（同步文件，最快）或 fence（每帧等 GPU 画完）；重启后生效。
+	VulkanPresent string `json:"vulkanPresent,omitempty"`
 }
 
 // 外观设置的可选范围与默认值。
@@ -71,6 +74,11 @@ const (
 	MinThemeFontSize     = 12
 	MaxThemeFontSize     = 18
 	DefaultThemeFontSize = 0 // 0 = 跟随主题（含桌面 TextScale）
+
+	// Vulkan 呈现方式：自动 = 按驱动选择；syncFile = 不等 GPU；fence = 每帧等 GPU。
+	VulkanPresentAuto     = ""
+	VulkanPresentSyncFile = "syncFile"
+	VulkanPresentFence    = "fence"
 
 	themeFileVersion = 2
 	themeFileApp     = "db-g"
@@ -205,6 +213,17 @@ func (p ThemePrefs) Normalize() (ThemePrefs, []string) {
 		out.FontSize = DefaultThemeFontSize
 	} else {
 		out.FontSize = p.FontSize
+	}
+	switch strings.ToLower(strings.TrimSpace(p.VulkanPresent)) {
+	case "", "auto":
+		out.VulkanPresent = VulkanPresentAuto
+	case "syncfile", "sync":
+		out.VulkanPresent = VulkanPresentSyncFile
+	case "fence", "wait", "off":
+		out.VulkanPresent = VulkanPresentFence
+	default:
+		warn = append(warn, locales.AppThemeUnknownVulkanPresent(p.VulkanPresent))
+		out.VulkanPresent = VulkanPresentAuto
 	}
 	return out, warn
 }

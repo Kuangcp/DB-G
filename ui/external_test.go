@@ -62,7 +62,7 @@ func TestConsoleReloadConfirmsDirtyChanges(t *testing.T) {
 	if !a.consoleMgr().Dirty(id) {
 		t.Fatal("setup: console should be dirty")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("note.sql"); err != nil {
 		t.Fatal(err)
@@ -282,7 +282,7 @@ func TestExternalDropPickerUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.handleDroppedFiles([]string{path})
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if !tt.HasText("选择数据源") {
 		t.Fatalf("缺少数据源选择弹窗: %q", tt.Texts())

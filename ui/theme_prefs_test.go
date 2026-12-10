@@ -117,7 +117,7 @@ func TestResolveThemeSystemKeepsBaseMetrics(t *testing.T) {
 func TestApplyThemeInFrame(t *testing.T) {
 	a := newTestRoot()
 	a.settings.ThemePrefs = app.ThemePrefs{Mode: "dark"}
-	tt := newRootTester(a, 1000, 700)
+	tt := newRootTester(t, a, 1000, 700)
 	tt.Frame() // 不 panic 且能出帧
 	if !tt.HasText("编辑器") {
 		t.Fatalf("frame should build: %q", tt.Texts())
@@ -448,7 +448,7 @@ func TestThemePrefsRebuildMainView(t *testing.T) {
 // 在设置窗口切主题后，主窗口必须立即按新配色重画。
 func TestSettingsThemeSwitchRepaintsMain(t *testing.T) {
 	a := newTestRoot()
-	mainTT := newRootTester(a, 1200, 800)
+	mainTT := newRootTester(t, a, 1200, 800)
 	mainTT.Frame()
 	before := mainTT.Image().At(600, 400)
 	st := openSettingsSection(t, a, "外观")

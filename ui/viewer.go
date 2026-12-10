@@ -130,6 +130,9 @@ func (a *root) activateViewer(id string) {
 	}
 	a.grid = t.grid
 	a.stopInlineEdit()
+	if r := a.gridRuntimeResult(t); r != nil {
+		a.resetGridSelection(r)
+	}
 	a.edit.CellOpen, a.edit.PreviewOpen = false, false
 	a.setDialogFlag(&a.grid.filterOpen, false)
 	a.touchConsoleMRU(viewerRuntimeID(id))
@@ -330,6 +333,13 @@ func (a *root) viewerReload(t *viewerTab, after func()) {
 			}
 			if a.viewerActive() && a.tabs.ActiveTemp == t.id {
 				a.grid.editKey = "" // 结果变了，可编辑计划重算
+				// 无窗口（headless 测试）时回调在 Console goroutine 上，
+				// 不写 reactive 信号；下一次激活/渲染由测试辅助同步。
+				if a.hasWindow() {
+					if r := a.gridRuntimeResult(t); r != nil {
+						a.resetGridSelection(r)
+					}
+				}
 			}
 			if after != nil {
 				after()

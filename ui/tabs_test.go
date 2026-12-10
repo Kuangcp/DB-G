@@ -47,7 +47,7 @@ func TestTabBarShowsWorkspaceMembers(t *testing.T) {
 	if _, err := a.consoleMgr().Create(prof.ID, "查询一"); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	// 一个数据源只打开一个控制台：标签只显示数据源名。
 	if !tt.HasText("本地") {
@@ -102,7 +102,7 @@ func TestTabClickSwitchesBufferAndCaret(t *testing.T) {
 	if s, e := a.code.CaretRunes(); s != 0 || e != 0 {
 		t.Fatalf("caret of A: %d,%d", s, e)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if s, e := a.code.CaretRunes(); s != 0 || e != 0 {
 		t.Fatalf("frames must not move the caret: %d,%d", s, e)
@@ -114,7 +114,7 @@ func TestTabDirtyMarker(t *testing.T) {
 	prof := seedConsoleConn(t, a, "本地")
 	rec, _ := a.consoleMgr().Create(prof.ID, "脏")
 	a.consoleMgr().SetText(rec.ID, "SELECT 1")
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("●") {
 		t.Fatalf("dirty dot missing: %q", tt.Texts())
@@ -128,7 +128,7 @@ func TestTabDirtyMarker(t *testing.T) {
 
 func TestTabCreateButtonNeedsConnection(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	// mygo 的 headless Click 不会因 Disabled 报错，因此断言副作用：没有连接时点＋不得建工作区/控制台。
 	_ = tt.Click("＋")
@@ -147,7 +147,7 @@ func TestCaretClampedAfterExternalShorten(t *testing.T) {
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Frame()
 	limit := len([]rune("SELECT 1"))
@@ -158,7 +158,7 @@ func TestCaretClampedAfterExternalShorten(t *testing.T) {
 
 func TestEmptyStateHintWithoutConsole(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("在左侧数据源下新建或打开控制台") {
 		t.Fatalf("hint missing: %q", tt.Texts())
@@ -179,7 +179,7 @@ func TestWorkspaceCreateAndSwitch(t *testing.T) {
 	firstWS := mustWorkspace(t, m)
 
 	a.openModal("ws-new", "", "B")
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("新建工作区") {
 		t.Fatalf("modal missing: %q", tt.Texts())
@@ -223,7 +223,7 @@ func TestWorkspaceDeleteKeepsConsoles(t *testing.T) {
 	}
 	ws := mustWorkspace(t, m)
 	a.openModal("ws-delete", ws.ID, ws.Name)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -253,7 +253,7 @@ func TestSwitchKeepsCaretWithWideRunes(t *testing.T) {
 	if !a.activateConsole(A.ID) {
 		t.Fatal("activate A")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Frame()
 	a.setSelection(9, 9)
@@ -284,7 +284,7 @@ func TestCtrlSSavesActiveConsole(t *testing.T) {
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Click("编辑器")
 	tt.Frame()
@@ -310,7 +310,7 @@ func TestTabBarScrollsHorizontally(t *testing.T) {
 		}
 		last = rec
 	}
-	tt := newRootTester(a, 760, 700)
+	tt := newRootTester(t, a, 760, 700)
 	tt.Frame()
 	// 不再折叠：窄窗口没有 More 溢出菜单。
 	if tt.HasText("More") {
@@ -385,7 +385,7 @@ func TestTabBarScrollbarDragSurvivesLinger(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tt := newRootTester(a, 760, 700)
+	tt := newRootTester(t, a, 760, 700)
 	tt.Frame()
 	bar, ok := tt.Find(locales.TabToolbarLabel())
 	if !ok {
@@ -456,7 +456,7 @@ func TestTabBarCreatesConsoleFromActiveDatasource(t *testing.T) {
 	if !a.activateConsole(first.ID) {
 		t.Fatal("activate")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.TabNewConsole()); err != nil {
 		t.Fatal(err)
@@ -498,7 +498,7 @@ func TestTabDragReordersWorkspace(t *testing.T) {
 	c1, _ := m.Create(prof.ID, "一")
 	c2, _ := m.Create(prof.ID, "二")
 	c3, _ := m.Create(prof.ID, "三")
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	rc1, ok1 := tt.Find("一")
 	rc3, ok3 := tt.Find("三")
@@ -521,7 +521,7 @@ func TestTabDragRequiresCtrl(t *testing.T) {
 	m := a.consoleMgr()
 	c1, _ := m.Create(prof.ID, "一")
 	m.Create(prof.ID, "二")
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	r1, _ := tt.Find("一")
 	r2, _ := tt.Find("二")
@@ -549,7 +549,7 @@ func TestCtrlTabSwitchesRecentConsole(t *testing.T) {
 	if !a.activateConsole(c2.ID) {
 		t.Fatal("activate 2")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyTab)
 	tt.Frame()
@@ -583,7 +583,7 @@ func TestConsoleReloadCleanWithoutConfirm(t *testing.T) {
 	if err := files.Write(first.ID, "SELECT 88;\n"); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("查询一"); err != nil {
 		t.Fatal(err)
@@ -615,7 +615,7 @@ func TestCloseAllConsolesSavesAndCloses(t *testing.T) {
 	a.activateConsole(second.ID)
 	a.setActiveText("SELECT 2\n")
 	a.syncActiveBuffer()
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("本地 / 一"); err != nil {
 		t.Fatal(err)
@@ -672,7 +672,7 @@ func TestCloseAllStopsOnExternalConflict(t *testing.T) {
 // 弹窗注册表只随外壳信号重绘：渲染后再打开工作区弹窗也必须出现。
 func TestWorkspaceModalOpensAfterFrame(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.openModal("ws-new", "", "")
 	tt.Frame()
@@ -699,7 +699,7 @@ func TestSwitchToEmptyWorkspaceClearsEditorAndResult(t *testing.T) {
 		Columns: []string{"v"},
 		Rows:    [][]any{{"old-result"}},
 	}, "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("old-result") {
 		t.Fatalf("precondition: result missing: %q", tt.Texts())

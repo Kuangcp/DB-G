@@ -28,7 +28,7 @@ func editorDDLRoot(t *testing.T, sql string) (*root, *testRootTester) {
 	if sql != "" {
 		a.setActiveText(sql)
 	}
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	return a, tt
 }
@@ -78,7 +78,7 @@ func TestEditorCtrlClickNonTableDoesNothing(t *testing.T) {
 	}
 	a.hasSelObj = false
 	a.setActiveText(sql)
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 
 	a.code.state.OnDefinition(1) // "select" 中间

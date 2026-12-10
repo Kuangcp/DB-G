@@ -37,7 +37,7 @@ func TestResultFooterShowsDatabaseVersionAndTags(t *testing.T) {
 	if !ok || info.Version == "" {
 		t.Fatalf("server info = %+v", info)
 	}
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	for _, want := range []string{"数据库", "footer.db", "版本", info.Version, "生产", "只读"} {
 		if !tt.HasText(want) {
@@ -49,7 +49,7 @@ func TestResultFooterShowsDatabaseVersionAndTags(t *testing.T) {
 func TestConnFormSavesTags(t *testing.T) {
 	a := newSidebarRoot(t)
 	path := seedConnFile(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -206,7 +206,7 @@ func TestTagInputChoosesExistingSuggestion(t *testing.T) {
 	if err := a.store.Add(p); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -233,7 +233,7 @@ func TestTagInputChoosesExistingSuggestion(t *testing.T) {
 
 func TestTagChipRemove(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -259,7 +259,7 @@ func TestTagChipRemove(t *testing.T) {
 
 func TestTagInputEnterAddsTag(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)

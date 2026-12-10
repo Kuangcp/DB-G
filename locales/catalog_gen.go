@@ -8194,6 +8194,78 @@ func (msgs Messages) SettingsGpuHint() string {
 	return Catalog.Format(msgs.locale, "settingsGpuHint", nil)
 }
 
+// SettingsRenderer says "Rendering"
+// in the language the app shows.
+func SettingsRenderer() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsRenderer() })
+}
+
+// SettingsRenderer says "Rendering"
+// in the language of msgs.
+func (msgs Messages) SettingsRenderer() string {
+	return Catalog.Format(msgs.locale, "settingsRenderer", nil)
+}
+
+// SettingsVulkanPresent says "Vulkan presentation"
+// in the language the app shows.
+func SettingsVulkanPresent() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsVulkanPresent() })
+}
+
+// SettingsVulkanPresent says "Vulkan presentation"
+// in the language of msgs.
+func (msgs Messages) SettingsVulkanPresent() string {
+	return Catalog.Format(msgs.locale, "settingsVulkanPresent", nil)
+}
+
+// SettingsVulkanPresentAuto says "Auto"
+// in the language the app shows.
+func SettingsVulkanPresentAuto() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsVulkanPresentAuto() })
+}
+
+// SettingsVulkanPresentAuto says "Auto"
+// in the language of msgs.
+func (msgs Messages) SettingsVulkanPresentAuto() string {
+	return Catalog.Format(msgs.locale, "settingsVulkanPresentAuto", nil)
+}
+
+// SettingsVulkanPresentSyncFile says "Sync file"
+// in the language the app shows.
+func SettingsVulkanPresentSyncFile() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsVulkanPresentSyncFile() })
+}
+
+// SettingsVulkanPresentSyncFile says "Sync file"
+// in the language of msgs.
+func (msgs Messages) SettingsVulkanPresentSyncFile() string {
+	return Catalog.Format(msgs.locale, "settingsVulkanPresentSyncFile", nil)
+}
+
+// SettingsVulkanPresentFence says "Wait for GPU"
+// in the language the app shows.
+func SettingsVulkanPresentFence() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsVulkanPresentFence() })
+}
+
+// SettingsVulkanPresentFence says "Wait for GPU"
+// in the language of msgs.
+func (msgs Messages) SettingsVulkanPresentFence() string {
+	return Catalog.Format(msgs.locale, "settingsVulkanPresentFence", nil)
+}
+
+// SettingsVulkanPresentHint says "Sync file hands frames to the desktop as they are submitted (fastest, but NVIDIA's Linux driver may show blank lines,…"
+// in the language the app shows.
+func SettingsVulkanPresentHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsVulkanPresentHint() })
+}
+
+// SettingsVulkanPresentHint says "Sync file hands frames to the desktop as they are submitted (fastest, but NVIDIA's Linux driver may show blank lines,…"
+// in the language of msgs.
+func (msgs Messages) SettingsVulkanPresentHint() string {
+	return Catalog.Format(msgs.locale, "settingsVulkanPresentHint", nil)
+}
+
 // SettingsDensity says "Density"
 // in the language the app shows.
 func SettingsDensity() string {
@@ -16498,6 +16570,18 @@ func AppThemeUnknownDensity(density string) string {
 // in the language of msgs.
 func (msgs Messages) AppThemeUnknownDensity(density string) string {
 	return Catalog.Format(msgs.locale, "appThemeUnknownDensity", map[string]any{"density": density})
+}
+
+// AppThemeUnknownVulkanPresent says "Unknown Vulkan presentation {value}; using Auto"
+// in the language the app shows.
+func AppThemeUnknownVulkanPresent(value string) string {
+	return i18n.Say(func(l string) string { return In(l).AppThemeUnknownVulkanPresent(value) })
+}
+
+// AppThemeUnknownVulkanPresent says "Unknown Vulkan presentation {value}; using Auto"
+// in the language of msgs.
+func (msgs Messages) AppThemeUnknownVulkanPresent(value string) string {
+	return Catalog.Format(msgs.locale, "appThemeUnknownVulkanPresent", map[string]any{"value": value})
 }
 
 // AppThemeRadiusRange says "Corner radius {value} is outside {min}–{max}; using the default"

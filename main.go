@@ -91,6 +91,40 @@ func applyDevRenderer(software bool) {
 	_ = os.Setenv("GSK_RENDERER", "gl")
 }
 
+// nvidiaDriverPresent 报告本机是否加载了 NVIDIA 的驱动。
+func nvidiaDriverPresent() bool {
+	for _, p := range []string{"/sys/module/nvidia", "/proc/driver/nvidia/version"} {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// applyVulkanSyncFile picks how mygo's Vulkan renderer presents on Linux.
+// Sync-file presentation hands a frame to the compositor as it is
+// submitted; on NVIDIA's driver it reads the buffer before the GPU drew
+// it, so rows of a scrolled editor come out blank, flicker as buffers are
+// presented, and a window greys out until the pointer damages it. Waiting
+// for the frame's fence draws every frame whole, at a few milliseconds
+// per frame. An explicit MYGO_VULKAN_SYNC_FILE setting and software
+// rendering win over the setting.
+func applyVulkanSyncFile(software bool, present string) {
+	if runtime.GOOS != "linux" || software || os.Getenv("MYGO_VULKAN_SYNC_FILE") != "" {
+		return
+	}
+	switch present {
+	case app.VulkanPresentFence:
+		_ = os.Setenv("MYGO_VULKAN_SYNC_FILE", "0")
+	case app.VulkanPresentSyncFile:
+		_ = os.Setenv("MYGO_VULKAN_SYNC_FILE", "1")
+	default: // auto: NVIDIA's driver needs the fence wait.
+		if nvidiaDriverPresent() {
+			_ = os.Setenv("MYGO_VULKAN_SYNC_FILE", "0")
+		}
+	}
+}
+
 // windowVisible 报告保存的窗口位置是否仍落在某块屏幕的工作区内，
 // 避免显示器拔掉后把窗口恢复到屏幕外。
 func windowVisible(st mygo.WindowState) bool {
@@ -193,6 +227,7 @@ func main() {
 	themePrefs, _ := app.LoadThemePrefs(app.DefaultThemePrefsPath())
 	applySoftwareRender(themePrefs.SoftwareRender)
 	applyDevRenderer(themePrefs.SoftwareRender)
+	applyVulkanSyncFile(themePrefs.SoftwareRender, themePrefs.VulkanPresent)
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:           app.DisplayName,

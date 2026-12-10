@@ -14,7 +14,7 @@ func TestTabStripForStoreUpdatesInPlace(t *testing.T) {
 	if _, err := m.Create(prof.ID, "查询二"); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1000, 700)
+	tt := newRootTester(t, a, 1000, 700)
 	tt.Frame()
 	if _, ok := tt.Find("查询一"); !ok {
 		t.Fatalf("tab label missing: %q", tt.Texts())

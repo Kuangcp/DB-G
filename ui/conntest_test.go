@@ -15,7 +15,7 @@ import (
 func openConnModal(t *testing.T) (*root, *testRootTester) {
 	t.Helper()
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -129,7 +129,7 @@ func TestDuplicateConnAddsExactlyOneCopy(t *testing.T) {
 	if err := a.store.Add(src); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)
@@ -183,7 +183,7 @@ func TestConnRowContextMenu(t *testing.T) {
 	if err := a.store.Add(src); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)
@@ -218,7 +218,7 @@ func TestConnDeleteContextMenuShowsDialogImmediately(t *testing.T) {
 	if err := a.store.Add(src); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.SetSystemMenus(false)
 	tt.Frame()
 	if err := tt.RightClick("本地"); err != nil {

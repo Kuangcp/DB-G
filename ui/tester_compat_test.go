@@ -5,12 +5,35 @@ package ui
 import (
 	"fmt"
 	"strings"
+	"testing"
 	"time"
 
 	my "github.com/egoist/mygo/ui"
 )
 
 func errNoMatch(s string) error { return fmt.Errorf("no element matching %q", s) }
+
+// gate1 挂上 mygo 1.0 的运行时门禁：视图体里读信号（untracked）、在 body/effect
+// 里写信号（owned）、Store 被绕过 Update 改写、以及首次运行没读到信号的
+// Watch/Effect（static），都是 retained 模型下的错误。门禁在测试结束时检查，
+// 覆盖该 Tester 创建后的全部帧。
+func gate1(tb testing.TB, tt *testRootTester) {
+	tb.Helper()
+	tb.Cleanup(func() {
+		if locs := tt.Untracked(); len(locs) > 0 {
+			tb.Errorf("untracked signal reads: %v", locs)
+		}
+		if locs := tt.OwnedWrites(); len(locs) > 0 {
+			tb.Errorf("signal writes in owned scopes: %v", locs)
+		}
+		if locs := tt.StoreWrites(); len(locs) > 0 {
+			tb.Errorf("store writes outside Update: %v", locs)
+		}
+		if locs := tt.StaticEffects(); len(locs) > 0 {
+			tb.Errorf("watch/effect that depends on no signal: %v", locs)
+		}
+	})
+}
 
 type testRootTester struct {
 	*my.Tester
@@ -21,23 +44,28 @@ type testRootTester struct {
 	lastClick   my.Point
 }
 
-func newTester(view func(), w, h float32) *testRootTester {
-	return &testRootTester{Tester: my.NewTester(view, w, h)}
+func newTester(t *testing.T, view func(), w, h float32) *testRootTester {
+	tt := &testRootTester{Tester: my.NewTester(view, w, h)}
+	gate1(t, tt)
+	return tt
 }
 
 // newRootTester mounts a root view and lets tests see changes made directly
 // on the console manager between frames.
-func newRootTesterTheme(a *root, w, h float32) (*testRootTester, *my.Theme) {
+func newRootTesterTheme(t *testing.T, a *root, w, h float32) (*testRootTester, *my.Theme) {
 	var th *my.Theme
 	tt := &testRootTester{Tester: my.NewTester(func() {
-		th = my.Current().Theme()
+		th = my.Untrack(func() *my.Theme { return my.Current().Theme() })
 		rootView(a)()
 	}, w, h), root: a}
+	gate1(t, tt)
 	return tt, th
 }
 
-func newRootTester(a *root, w, h float32) *testRootTester {
-	return &testRootTester{Tester: my.NewTester(rootView(a), w, h), root: a}
+func newRootTester(t *testing.T, a *root, w, h float32) *testRootTester {
+	tt := &testRootTester{Tester: my.NewTester(rootView(a), w, h), root: a}
+	gate1(t, tt)
+	return tt
 }
 
 func (t *testRootTester) sync() {
@@ -111,8 +139,10 @@ func (t *testRootTester) Advance(d time.Duration) {
 	t.Tester.Advance(d)
 }
 
-func newTesterWith(view func(), w, h float32, o my.TesterOptions) *testRootTester {
-	return &testRootTester{Tester: my.NewTesterWith(view, w, h, o)}
+func newTesterWith(t *testing.T, view func(), w, h float32, o my.TesterOptions) *testRootTester {
+	tt := &testRootTester{Tester: my.NewTesterWith(view, w, h, o)}
+	gate1(t, tt)
+	return tt
 }
 
 func (t *testRootTester) ClickAt(x, y float32) {

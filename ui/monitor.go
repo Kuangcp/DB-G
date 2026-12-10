@@ -494,7 +494,8 @@ func (a *root) monitorPane() {
 	})
 
 	if t.session != nil && t.interval > 0 && !t.loading && !now.Before(t.nextAt) {
-		a.startMonitorRefresh(t)
+		// 视图体只读状态；抓取排到帧后，结果写回信号。
+		a.deferUI(func() { a.startMonitorRefresh(t) })
 	}
 	// 只保留一个最近的唤醒。面板会随标签页信号反复重建，若每次重建都
 	// 新增定时器，1 秒周期下会堆出成百上千个回调，互相 bump 形成风暴。

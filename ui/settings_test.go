@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ import (
 // openSettingsSection 打开设置窗口并切到指定分区。
 func openSettingsSection(t *testing.T, a *root, label string) *testRootTester {
 	t.Helper()
-	tt := newTester(a.settingsView, 720, 520)
+	tt := newTester(t, a.settingsView, 720, 520)
 	tt.Frame()
 	if err := tt.Click(label); err != nil {
 		t.Fatalf("切到「%s」分区: %v", label, err)
@@ -38,7 +39,7 @@ func TestSettingsViewShowsPerformanceControls(t *testing.T) {
 
 func TestTopBarDropsDebugControls(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	for _, gone := range []string{"3k", "12k", "100k"} {
 		if tt.HasText(gone) {
@@ -64,7 +65,7 @@ func TestSettingsPresetWritesActiveConsole(t *testing.T) {
 		t.Fatal("activate")
 	}
 	tt := openSettingsSection(t, a, "调试")
-	tt.Scroll(360, 300, 0, 600) // 健康检查占用更多高度，滚到预设区
+	tt.Scroll(360, 300, 0, 900) // 渲染与健康检查占用更多高度，滚到预设区
 	tt.Frame()
 	if err := tt.Click("3k"); err != nil {
 		t.Fatal(err)
@@ -86,7 +87,7 @@ func TestSettingsPresetNeedsActiveConsole(t *testing.T) {
 	a := newConsoleRoot(t)
 	before := a.activeText()
 	tt := openSettingsSection(t, a, "调试")
-	tt.Scroll(360, 300, 0, 600)
+	tt.Scroll(360, 300, 0, 900)
 	tt.Frame()
 	_ = tt.Click("12k")
 	if got := a.activeText(); got != before {
@@ -165,7 +166,7 @@ func TestSettingsButtonOpensSingletonWindow(t *testing.T) {
 		created = append(created, f)
 		return f
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
@@ -309,10 +310,10 @@ func TestFontSectionCoversThreeAreas(t *testing.T) {
 	a.settings.FontPrefs.UI = "Noto Sans CJK SC"
 	a.applyFontPrefs()
 	var got string
-	tt = newTester(func() {
+	tt = newTester(t, func() {
 		c := ui.Current()
 		a.applyTheme()
-		got = c.Theme().Font
+		got = ui.Untrack(func() string { return c.Theme().Font })
 		ui.Text("x")
 	}, 400, 200)
 	tt.Frame()
@@ -328,7 +329,7 @@ func TestFontSectionCoversThreeAreas(t *testing.T) {
 // 窗口左下角显示版本号。
 func TestSettingsShowsVersion(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := newTester(a.settingsView, 720, 520)
+	tt := newTester(t, a.settingsView, 720, 520)
 	tt.Frame()
 	if !tt.HasText(app.Version()) {
 		t.Fatalf("缺少版本号 %q: %q", app.Version(), tt.Texts())
@@ -342,7 +343,7 @@ func TestAppearanceSectionControls(t *testing.T) {
 	tt := openSettingsSection(t, a, "外观")
 	tt.SetSize(720, 900)
 	tt.Frame()
-	for _, want := range []string{"跟随系统", "浅色", "深色", "强调色", "密度", "预览", "恢复默认", "导出主题…", "导入主题…", "启用 GPU 渲染"} {
+	for _, want := range []string{"跟随系统", "浅色", "深色", "强调色", "密度", "预览", "恢复默认", "导出主题…", "导入主题…"} {
 		if !tt.HasText(want) {
 			t.Fatalf("appearance section missing %q: %q", want, tt.Texts())
 		}
@@ -375,15 +376,34 @@ func TestAppearanceSectionControls(t *testing.T) {
 	if a.settings.ThemePrefs.Density != app.ThemeDensityCompact {
 		t.Fatalf("density: %+v", a.settings.ThemePrefs)
 	}
+}
+
+// 调试分区：渲染方式（GPU 开关 + Vulkan 呈现）与其它调试项一起。
+func TestDebugSectionRendererControls(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.settings.ThemePath = filepath.Join(t.TempDir(), "theme.json")
+	tt := openSettingsSection(t, a, "调试")
+	tt.SetSize(720, 1000)
+	tt.Frame()
+	for _, want := range []string{"渲染", "启用 GPU 渲染", "Vulkan 呈现方式", "自动", "同步文件", "等待 GPU"} {
+		if !tt.HasText(want) {
+			t.Fatalf("debug section missing %q: %q", want, tt.Texts())
+		}
+	}
 	if err := tt.Click("启用 GPU 渲染"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
 	if !a.settings.ThemePrefs.SoftwareRender {
 		t.Fatalf("GPU switch did not turn off rendering: %+v", a.settings.ThemePrefs)
 	}
-	if got, _ := app.LoadThemePrefs(a.settings.ThemePath); !got.SoftwareRender {
-		t.Fatalf("persisted software render: %+v", got)
+	if err := tt.Click("等待 GPU"); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.settings.ThemePrefs.VulkanPresent; got != app.VulkanPresentFence {
+		t.Fatalf("vulkan present: %q", got)
+	}
+	if got, _ := app.LoadThemePrefs(a.settings.ThemePath); !got.SoftwareRender || got.VulkanPresent != app.VulkanPresentFence {
+		t.Fatalf("persisted rendering: %+v", got)
 	}
 }
 
@@ -426,7 +446,7 @@ func TestThemeExportImport(t *testing.T) {
 func TestSettingsTitleBarControls(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.settings.Win = &fakeSettingsWin{}
-	tt := newTester(a.settingsView, 760, 600)
+	tt := newTester(t, a.settingsView, 760, 600)
 	tt.Frame()
 	for _, label := range []string{"设置", "最小化", "最大化", "关闭窗口"} {
 		if _, ok := tt.Find(label); !ok {
@@ -581,7 +601,7 @@ func TestSettingsNumberFieldsWideEnough(t *testing.T) {
 // 设置窗口左侧导航固定 120px，所有分区标签都在这一列内可见。
 func TestSettingsNavWidth(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := newTester(a.settingsView, 720, 520)
+	tt := newTester(t, a.settingsView, 720, 520)
 	tt.Frame()
 	for _, label := range []string{"外观", "字体", "工作区", "调试"} {
 		r, ok := tt.Find(label)
@@ -610,6 +630,8 @@ func TestSettingsHealthSection(t *testing.T) {
 	app.LogWarn("exec", "health probe warning")
 	app.LogError("conn", "dial failed")
 	tt := openSettingsSection(t, a, "调试")
+	tt.SetSize(720, 900)
+	tt.Frame()
 	for _, want := range []string{
 		locales.SettingsHealthTitle(),
 		locales.HealthItemConfigDir(),
@@ -640,6 +662,8 @@ func TestSettingsHealthProbe(t *testing.T) {
 	a := newConsoleRoot(t)
 	p := seedConsoleConn(t, a, "本地")
 	tt := openSettingsSection(t, a, "调试")
+	tt.SetSize(720, 900)
+	tt.Frame()
 	if !tt.HasText(locales.SettingsHealthProbeNever()) {
 		t.Fatalf("probe state missing: %q", tt.Texts())
 	}
@@ -658,6 +682,25 @@ func TestSettingsHealthProbe(t *testing.T) {
 	}
 }
 
+// 连接多时探测列表限高滚动：最近错误仍留在窗口内，不用滚过整张连接表。
+func TestSettingsHealthProbeListScrolls(t *testing.T) {
+	a := newConsoleRoot(t)
+	path := seedConnFile(t)
+	for i := 0; i < 30; i++ {
+		if err := a.store.Add(app.ConnProfile{Name: fmt.Sprintf("conn-%02d", i), Kind: "sqlite", Path: path}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt := openSettingsSection(t, a, "调试")
+	tt.Frame()
+	if !tt.HasText("conn-00") {
+		t.Fatalf("probe list missing the first connection: %q", tt.Texts())
+	}
+	if !tt.HasText(locales.SettingsHealthRecentErrors()) {
+		t.Fatalf("recent errors pushed below the debug page: %q", tt.Texts())
+	}
+}
+
 // 顶栏错误旁的「复制诊断」：剪贴板得到脱敏诊断行。
 func TestTitleBarCopyDiagnostic(t *testing.T) {
 	a := newConsoleRoot(t)
@@ -666,7 +709,7 @@ func TestTitleBarCopyDiagnostic(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.consoleErr = "dial tcp 127.0.0.1:1: connection refused"
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.HealthCopyDiagnostic()); err != nil {
 		t.Fatal(err)
@@ -681,7 +724,7 @@ func TestTitleBarCopyDiagnostic(t *testing.T) {
 func TestSettingsTitleBarButtonsAfterAttach(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.settings.Win = nil
-	tt := newTester(a.settingsView, 760, 600)
+	tt := newTester(t, a.settingsView, 760, 600)
 	tt.Frame()
 	if tt.HasText("最小化") {
 		t.Fatalf("buttons shown before a window: %q", tt.Texts())

@@ -229,8 +229,8 @@ func (a *root) resetGridSelection(r *engine.QueryResult) {
 }
 
 // gridTable 立即构造一块表格（表视图数据页用；控制台走持久表格）。
+// 选区/内联编辑的复位在结果回投或激活标签时做，视图体只读。
 func (a *root) gridTable(r *engine.QueryResult, mode int) {
-	a.resetGridSelection(r)
 	a.gridControls(r, mode)
 	displayRows := a.grid.view.apply(r)
 	editSet := a.editSet()

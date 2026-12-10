@@ -28,7 +28,7 @@ func TestEditorSelectionContextMenuRunsSelection(t *testing.T) {
 		t.Fatal("activate console")
 	}
 	a.setActiveText("SELECT 1;\nSELECT 2;")
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	// 选中第一条语句，Shift+F10 打开编辑器菜单。
 	rect, ok := tt.Find(locales.TopEditor())
@@ -80,7 +80,7 @@ func TestContextMenusDrawnInWindow(t *testing.T) {
 	}
 	a.setActiveText("SELECT 1;")
 	a.drawnMenus = true
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	rect, ok := tt.Find(locales.TopEditor())
 	if !ok {
@@ -185,7 +185,7 @@ func TestCodeEditorDropForgetsBuffer(t *testing.T) {
 func TestCtrlEnterIsTakenFromTheEditor(t *testing.T) {
 	c := newTestCode()
 	c.SetActive("a", "SELECT 1")
-	tt := newTester(func() {
+	tt := newTester(t, func() {
 		c.View().AutoFocus()
 	}, 800, 400)
 	tt.Frame()
@@ -257,9 +257,9 @@ func TestGutterDotsStayLeftOfLineNumbers(t *testing.T) {
 	c.SetActive("a", strings.Join(lines, "\n"))
 	c.state.ScrollTo(100)
 	var th *ui.Theme
-	tt := newTester(func() {
+	tt := newTester(t, func() {
 		ctx := ui.Current()
-		th = ctx.Theme()
+		th = ui.Untrack(func() *ui.Theme { return ctx.Theme() })
 		c.marks = []myeditor.GutterMark{{Line: 100, Color: th.Success}}
 		c.ViewWithDots().Label("ed")
 	}, 800, 400)

@@ -63,7 +63,7 @@ func TestLanguageSectionRendersEnglish(t *testing.T) {
 		t.Skip("run with MYGO_LOCALE=en")
 	}
 	a := newConsoleRoot(t)
-	tt := newTester(a.settingsView, 720, 520)
+	tt := newTester(t, a.settingsView, 720, 520)
 	tt.Frame()
 	for _, want := range []string{"Settings", "Language", "Appearance"} {
 		if !tt.HasText(want) {
@@ -77,7 +77,7 @@ func TestI18nEnglishMainWindow(t *testing.T) {
 		t.Skip("run with MYGO_LOCALE=en")
 	}
 	a := newConsoleRoot(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	for _, want := range []string{"New Connection", "Run (Ctrl+Enter)", "No datasource connected"} {
 		if !tt.HasText(want) {
@@ -92,7 +92,7 @@ func TestI18nEnglishAIPanelAndSync(t *testing.T) {
 	}
 	a := newConsoleRoot(t)
 	a.ai.Chat.open = true
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	for _, want := range []string{"AI Panel", "Conversation History", "Send"} {
 		if !tt.HasText(want) {
@@ -109,7 +109,7 @@ func TestI18nEnglishAIPanelAndSync(t *testing.T) {
 		t.Fatal("sync settings section missing")
 	}
 	a.settings.Section = idx
-	st := newTester(a.settingsView, 760, 600)
+	st := newTester(t, a.settingsView, 760, 600)
 	st.Frame()
 	for _, want := range []string{"Git Sync", "Sync Key", "Repository URL"} {
 		if !st.HasText(want) {

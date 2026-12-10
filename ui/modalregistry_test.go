@@ -24,7 +24,7 @@ func TestViewDrawsRegisteredModals(t *testing.T) {
 	a := newConsoleRoot(t)
 	calls := 0
 	a.modals.add(func() { calls++ })
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	first := calls
 	if first == 0 {

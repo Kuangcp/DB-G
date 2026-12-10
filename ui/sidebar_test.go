@@ -51,7 +51,7 @@ func seedConnFile(t *testing.T) string {
 
 func TestSidebarEmptyHint(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("新建连接") {
 		t.Fatalf("empty hint missing: %q", tt.Texts())
@@ -61,7 +61,7 @@ func TestSidebarEmptyHint(t *testing.T) {
 func TestSidebarCreateConnFlow(t *testing.T) {
 	path := seedConnFile(t)
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -91,7 +91,7 @@ func TestSidebarCreateConnFlow(t *testing.T) {
 func TestSidebarCreateConnOpensDefaultConsole(t *testing.T) {
 	path := seedConnFile(t)
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -146,7 +146,7 @@ func TestSidebarCreateConnOpensDefaultConsole(t *testing.T) {
 
 func TestSidebarCreateConnValidation(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -188,7 +188,7 @@ func TestOpenConnAndRunEndToEnd(t *testing.T) {
 		t.Fatalf("active: %+v %v", act, ok)
 	}
 	a.setActiveText("SELECT name FROM users")
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.setSelection(0, len([]rune("SELECT name FROM users")))
 	a.runSQL()
@@ -286,7 +286,7 @@ func TestObjectTreeRendersLeaves(t *testing.T) {
 	}})
 	openTreeConnForTest(t, a, stored)
 	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("users") {
 		t.Fatalf("leaf missing: %q", tt.Texts())
@@ -310,7 +310,7 @@ func TestObjectTreeConsolesAndKindsAreSiblings(t *testing.T) {
 		t.Fatal(err)
 	}
 	openTreeConnForTest(t, a, stored)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	// 控制台与表/视图分组是数据源下的同级项，不再套「数据库」虚拟文件夹。
 	if !tt.HasText("控制台") || !tt.HasText("查询") || !tt.HasText("表 (1)") {
@@ -356,7 +356,7 @@ func TestObjectTreeErrorLine(t *testing.T) {
 	a.testSetSession(stored.ID, treeFakeSession{err: errors.New("枚举失败")})
 	openTreeConnForTest(t, a, stored)
 	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("枚举失败") {
 		t.Fatalf("error line missing: %q", tt.Texts())
@@ -445,7 +445,7 @@ func seedConnFileWithTable(t *testing.T, name, table string) string {
 func TestSidebarRefreshesAfterConnMutations(t *testing.T) {
 	a := newSidebarRoot(t)
 	p := addConn(t, a, "原库")
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 
 	edited := p
@@ -640,7 +640,7 @@ func TestExpandRetryClearsStickyTreeErr(t *testing.T) {
 
 func TestSidebarMySQLConnFlow(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -720,7 +720,7 @@ func TestSidebarConsolesListOpenState(t *testing.T) {
 	closed, _ := m.Create(prof.ID, "关掉的")
 	_ = m.CloseConsole(closed.ID)
 	a.tree.Expand[prof.ID] = true
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("开着的") || !tt.HasText("关掉的") {
 		t.Fatalf("consoles missing: %q", tt.Texts())
@@ -736,7 +736,7 @@ func TestSidebarReopenClosedConsole(t *testing.T) {
 	_ = m.Flush(rec.ID)
 	_ = m.CloseConsole(rec.ID)
 	a.tree.Expand[prof.ID] = true
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("草稿"); err != nil {
 		t.Fatal(err)
@@ -757,7 +757,7 @@ func TestSidebarCreateConsoleWithoutConnection(t *testing.T) {
 		t.Fatal("precondition: not connected")
 	}
 	a.tree.Expand[prof.ID] = true
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建控制台"); err != nil {
 		t.Fatal("must be clickable without a connection:", err)
@@ -793,7 +793,7 @@ func TestSidebarRenameConsoleFlow(t *testing.T) {
 	m := a.consoleMgr()
 	rec, _ := m.Create(prof.ID, "旧名")
 	a.tree.Expand[prof.ID] = true
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("旧名"); err != nil {
 		t.Fatal(err)
@@ -829,7 +829,7 @@ func TestSidebarDeleteConsoleFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.tree.Expand[prof.ID] = true
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("要删的"); err != nil {
 		t.Fatal(err)
@@ -875,7 +875,7 @@ func TestSchemaTreeRendersSchemasThenObjects(t *testing.T) {
 	stored := a.store.List()[0]
 	a.testSetSession(stored.ID, treeSchemaFake{})
 	openTreeConnForTest(t, a, stored)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	for _, want := range []string{"app", "public"} {
 		if !tt.HasText(want) {
@@ -919,7 +919,7 @@ func TestQualifiedPreviewName(t *testing.T) {
 
 func TestConnFormLeftRightNav(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -985,7 +985,7 @@ func TestAliasKindIconsPaint(t *testing.T) {
 	for kind := range labels {
 		col := connKindColor(kind)
 		icon := connKindIcon(kind)
-		tt := newTester(func() {
+		tt := newTester(t, func() {
 			ui.Column().Style(style.Width(96), style.Height(96), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
 				ui.Icon(icon).Style(style.FontSize(64), style.TextColor(col))
 			})
@@ -1000,7 +1000,7 @@ func TestAliasKindIconsPaint(t *testing.T) {
 // 数据源图标在行内必须等宽，否则图标后的文字在不同类型之间左右跳。
 func TestConnKindIconRowsAlign(t *testing.T) {
 	metas := connKindMetas()
-	tt := newTester(func() {
+	tt := newTester(t, func() {
 		ui.Column().Style(style.Width(400)).Children(func() {
 			for _, m := range metas {
 				sideNavRow(m.Label, connKindIcon(m.Kind), connKindColor(m.Kind), false)
@@ -1080,7 +1080,7 @@ func TestSidebarFolderTreeAndIndent(t *testing.T) {
 	if err := a.store.Add(p); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	for _, want := range []string{"生产", "订单", "订单库"} {
 		if !tt.HasText(want) {
@@ -1119,7 +1119,7 @@ func TestSidebarFolderTreeAndIndent(t *testing.T) {
 func TestSidebarFolderCreateRenameDelete(t *testing.T) {
 	path := seedConnFile(t)
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 
 	if err := tt.Click("新建文件夹"); err != nil {
@@ -1194,7 +1194,7 @@ func TestSidebarConnFormFolderSelect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -1229,7 +1229,7 @@ func TestConnFormFolderSelectChoosesFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -1281,7 +1281,7 @@ func TestSidebarDragFolderRequiresCtrl(t *testing.T) {
 	a := newSidebarRoot(t)
 	fa, _ := a.store.AddFolder("A", "")
 	fb, _ := a.store.AddFolder("B", "")
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	ra, _ := tt.Find("A")
 	rb, _ := tt.Find("B")
@@ -1331,7 +1331,7 @@ func TestSidebarDragSortConnections(t *testing.T) {
 	}
 	mk("Alpha", "a.db")
 	beta := mk("Beta", "b.db")
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	ra, _ := tt.Find("Alpha")
 	rb, _ := tt.Find("Beta")
@@ -1355,7 +1355,7 @@ func TestSidebarDragSortFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	fb, _ := a.store.AddFolder("B", "")
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	ra, _ := tt.Find("A")
 	rb, _ := tt.Find("B")
@@ -1373,7 +1373,7 @@ func TestSidebarDragFolderCycleRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	ra, _ := tt.Find("A")
 	rb, _ := tt.Find("B")
@@ -1396,7 +1396,7 @@ func TestSidebarFolderRowClickToggles(t *testing.T) {
 	if err := a.store.Add(app.ConnProfile{Name: "订单库", Kind: "sqlite", Path: path, FolderID: f.ID}); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("生产"); err != nil {
 		t.Fatal(err)
@@ -1419,7 +1419,7 @@ func TestConnPasswordEyeTogglesPlaintext(t *testing.T) {
 	a.openNewConnForm("")
 	a.connForm.Kind = "mysql"
 	a.connForm.Pass.Set("s3cret")
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if a.connForm.ShowPass {
 		t.Fatal("密码默认应隐藏")
@@ -1463,7 +1463,7 @@ func TestConnPasswordEyeTogglesPlaintext(t *testing.T) {
 // TLS 是所有网络数据源的通用连接选项；本地 SQLite 不显示。
 func TestConnFormTLSFields(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -1573,7 +1573,7 @@ func TestParamsPlaceholderFamilies(t *testing.T) {
 
 func TestSidebarFolderModalEnterSaves(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 
 	if err := tt.Click("新建文件夹"); err != nil {
@@ -1641,7 +1641,7 @@ func TestSidebarConnDotClearsScrollbar(t *testing.T) {
 	if err := a.openConn(first); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	dot, ok := tt.Find("●")
 	if !ok {
@@ -1654,7 +1654,7 @@ func TestSidebarConnDotClearsScrollbar(t *testing.T) {
 
 func TestConnFormSaveButtonStaysInsideWindow(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1280, 800)
+	tt := newRootTester(t, a, 1280, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -1709,7 +1709,7 @@ func TestConnFormLocationBesideName(t *testing.T) {
 	if _, err := a.store.AddFolder("生产", ""); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -1746,7 +1746,7 @@ func TestConnFormLocationBesideName(t *testing.T) {
 // TLS 展开的内容要整体右缩进，和标题（箭头+文字）对齐，视觉上归属这一组。
 func TestConnFormTLSContentIndented(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := newRootTester(a, 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -1804,7 +1804,7 @@ func TestConnFormFolderSelectShowsChoice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -1832,7 +1832,7 @@ func TestConnEditModalOpens(t *testing.T) {
 	a := newSidebarRoot(t)
 	p := seedConsoleConn(t, a, "订单库")
 	a.openConnEdit(p)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !a.connOpenSig.Peek() {
 		t.Fatal("edit modal signal not set")

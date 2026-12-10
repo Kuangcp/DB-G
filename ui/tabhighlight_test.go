@@ -53,9 +53,9 @@ func newTabRoot(t *testing.T) (*root, *testRootTester, s.Color) {
 		t.Fatal("activate")
 	}
 	var accent s.Color
-	tt := newTester(func() {
+	tt := newTester(t, func() {
 		rootView(a)()
-		accent = ui.Current().Theme().Accent
+		accent = ui.Untrack(func() s.Color { return ui.Current().Theme().Accent })
 	}, 1200, 700)
 	tt.Frame()
 	return a, tt, accent
@@ -147,9 +147,9 @@ func TestTabBarTabsSeparatedByDivider(t *testing.T) {
 		t.Fatal("activate")
 	}
 	var border s.Color
-	tt := newTester(func() {
+	tt := newTester(t, func() {
 		rootView(a)()
-		border = ui.Current().Theme().Border
+		border = ui.Untrack(func() s.Color { return ui.Current().Theme().Border })
 	}, 1200, 700)
 	tt.Frame()
 	firstTab, ok := tt.Find("查询一")

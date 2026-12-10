@@ -18,7 +18,7 @@ func TestAILintModalShowsRisksAndIssues(t *testing.T) {
 	}
 	a.ai.LintReport = rep
 	a.setDialogFlag(&a.ai.LintOpen, true)
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	for _, want := range []string{"SQL 自检", "检查的 SQL", "missing_t"} {
 		if !tt.HasText(want) {

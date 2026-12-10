@@ -74,7 +74,7 @@ func TestCompletionMenuShowsTable(t *testing.T) {
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Click("编辑器")
 	tt.Frame()
@@ -143,7 +143,7 @@ func TestCompletionColumnsAfterDot(t *testing.T) {
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Click("编辑器")
 	tt.Frame()
@@ -167,7 +167,7 @@ func TestCompletionUnknownTableAfterDotKeepsKeywords(t *testing.T) {
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Click("编辑器")
 	tt.Frame()
@@ -223,7 +223,7 @@ func TestShowCompletionsAtCursorLoadsColumnsAfterCatalog(t *testing.T) {
 		t.Fatal("activate")
 	}
 	// 模拟真实路径：编辑器有焦点时，目录加载完成的重弹会顺手把列取上。
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Click("编辑器")
 	tt.Frame()
@@ -283,7 +283,7 @@ func menuAt(t *testing.T, a *root, sql string, typed string) []string {
 	text := strings.Replace(sql, "|", "", 1)
 	a.setActiveText(text)
 	caret := len([]rune(text[:marker]))
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Click("编辑器")
 	tt.Frame()
@@ -413,7 +413,7 @@ func TestAutomaticCompletionSkipsComments(t *testing.T) {
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 
 	request := func(text string, offset int, explicit bool) {
@@ -522,7 +522,7 @@ func TestColumnLoadDoesNotPopCompletionsWithoutRequest(t *testing.T) {
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate")
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	tt.Click("编辑器")
 	tt.Frame()

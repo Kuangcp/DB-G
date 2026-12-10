@@ -45,7 +45,7 @@ func wideScrollResult(tag string) *engine.QueryResult {
 func TestRefreshKeepsColumnScrollAndWidths(t *testing.T) {
 	a := newTestRoot()
 	a.con.SetOutcome(wideScrollResult("a"), "")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	for range 3 {
 		tt.Frame()
 	}

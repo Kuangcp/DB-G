@@ -5,9 +5,11 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
+	"db-g/app"
 	"db-g/engine"
 )
 
@@ -78,6 +80,43 @@ func TestOpenPathsFromSecondInstance(t *testing.T) {
 	}
 	if got := openPathsFromArgs(nil, wd); len(got) != 0 {
 		t.Fatalf("no -o must open nothing: %v", got)
+	}
+}
+
+// The NVIDIA Vulkan workaround turns sync-file presentation off, unless
+// the user set it or the app draws in software; on other machines and
+// systems it leaves the environment alone.
+func TestApplyVulkanSyncFile(t *testing.T) {
+	t.Setenv("MYGO_VULKAN_SYNC_FILE", "1")
+	applyVulkanSyncFile(false, app.VulkanPresentFence)
+	if got := os.Getenv("MYGO_VULKAN_SYNC_FILE"); got != "1" {
+		t.Fatalf("explicit setting overridden: %q", got)
+	}
+	t.Setenv("MYGO_VULKAN_SYNC_FILE", "")
+	applyVulkanSyncFile(true, app.VulkanPresentFence)
+	if got := os.Getenv("MYGO_VULKAN_SYNC_FILE"); got != "" {
+		t.Fatalf("software rendering must not set the GPU variable: %q", got)
+	}
+	if runtime.GOOS != "linux" {
+		return
+	}
+	applyVulkanSyncFile(false, app.VulkanPresentFence)
+	if got := os.Getenv("MYGO_VULKAN_SYNC_FILE"); got != "0" {
+		t.Fatalf("wait for GPU: MYGO_VULKAN_SYNC_FILE = %q", got)
+	}
+	t.Setenv("MYGO_VULKAN_SYNC_FILE", "")
+	applyVulkanSyncFile(false, app.VulkanPresentSyncFile)
+	if got := os.Getenv("MYGO_VULKAN_SYNC_FILE"); got != "1" {
+		t.Fatalf("sync file: MYGO_VULKAN_SYNC_FILE = %q", got)
+	}
+	t.Setenv("MYGO_VULKAN_SYNC_FILE", "")
+	applyVulkanSyncFile(false, app.VulkanPresentAuto)
+	want := ""
+	if nvidiaDriverPresent() {
+		want = "0"
+	}
+	if got := os.Getenv("MYGO_VULKAN_SYNC_FILE"); got != want {
+		t.Fatalf("auto: MYGO_VULKAN_SYNC_FILE = %q, want %q", got, want)
 	}
 }
 

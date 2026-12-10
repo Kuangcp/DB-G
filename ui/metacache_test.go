@@ -39,7 +39,7 @@ func TestMetaCacheRendersTreeWithoutSession(t *testing.T) {
 	a.tree.Expand[p.ID] = true
 	a.ensureConnTree(p)
 	*a.groupOpenPtr(p.ID+"|"+kindKey(engine.ObjectTable), false) = true
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("表 (1)") || !tt.HasText("cached_table") {
 		t.Fatalf("cached tree missing: %q", tt.Texts())
@@ -59,7 +59,7 @@ func TestMetaCacheMissClearsLoadingRow(t *testing.T) {
 		queued = append(queued, func() { work(); done() })
 	}
 	openTreeConnForTest(t, a, p)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText(locales.TreeLoadingMeta()) {
 		t.Fatalf("metadata loading row missing: %q", tt.Texts())
@@ -88,7 +88,7 @@ func TestMetaCacheStaleRefreshesCountsAndPage(t *testing.T) {
 	a.loadMetaCache(p)
 	openTreeConnForTest(t, a, p)
 	openTreeKindForTest(t, a, p, "", engine.ObjectTable)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if tt.HasText("cached_old") {
 		t.Fatalf("stale cached rows must be replaced: %q", tt.Texts())
@@ -144,7 +144,7 @@ func TestMetaCacheRendersCachedSchemaTree(t *testing.T) {
 	a.tree.Expand[p.ID] = true
 	*a.groupOpenPtr(p.ID+"|db1|schema", false) = true
 	*a.groupOpenPtr(p.ID+"|db1|"+kindKey(engine.ObjectTable), false) = true
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("db1") || !tt.HasText("表 (1)") || !tt.HasText("cached_schema_table") {
 		t.Fatalf("cached schema tree missing: %q", tt.Texts())
@@ -179,7 +179,7 @@ func TestMetaCacheFreshHitAvoidsQueries(t *testing.T) {
 	a.loadMetaCache(p)
 	a.tree.Expand[p.ID] = true
 	*a.groupOpenPtr(p.ID+"|"+kindKey(engine.ObjectTable), false) = true
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("cached_table") {
 		t.Fatalf("cached tree missing: %q", tt.Texts())

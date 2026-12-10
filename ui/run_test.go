@@ -63,7 +63,7 @@ func TestRunSQLiteEndToEnd(t *testing.T) {
 		t.Fatalf("openSQLite must install one session, got %d", len(a.session.Sessions))
 	}
 	a.setActiveText("SELECT id, name FROM users ORDER BY id")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.setSelection(0, len([]rune("SELECT id, name FROM users ORDER BY id")))
 	a.runSQL()
@@ -94,7 +94,7 @@ func TestRunErrorEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.setActiveText("SELECT * FROM nope")
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.setSelection(0, len([]rune("SELECT * FROM nope")))
 	a.runSQL()
@@ -130,7 +130,7 @@ func waitRerun(t *testing.T, a *root, tt *testRootTester) {
 
 func TestRefreshRerunsCurrentQueryOnly(t *testing.T) {
 	a := openForSelection(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 
 	a.setActiveText("SELECT COUNT(*) AS n FROM users")
@@ -180,7 +180,7 @@ func TestRefreshRerunsCurrentQueryOnly(t *testing.T) {
 
 func TestRefreshRerunsActiveStatementOnly(t *testing.T) {
 	a := openForSelection(t)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	text := "SELECT 1 AS a; SELECT 2 AS b"
 	a.setActiveText(text)

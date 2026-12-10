@@ -57,7 +57,7 @@ func absf(v float32) float32 {
 // 标签设置菜单能把标签换到左侧，并落盘；顶部标签行消失，换成独立面板。
 func TestTabSettingsMovesTabsToLeftPanel(t *testing.T) {
 	a, _, recs := setupPanelRoot(t, "一", "二")
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if _, ok := tt.Find(locales.TabToolbarLabel()); !ok {
 		t.Fatalf("顶部应有标签行: %v", tt.Texts())
@@ -114,7 +114,7 @@ func TestTabPanelOnRightSide(t *testing.T) {
 	prefs := a.settings.ConsolePrefs
 	prefs.TabPosition = app.TabPositionRight
 	a.setConsolePrefs(prefs)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	row, ok := tt.Find("本地 / 一")
 	if !ok {
@@ -173,7 +173,7 @@ func TestTabPanelCollapsedShowsIconsOnly(t *testing.T) {
 	prefs.TabPosition = app.TabPositionLeft
 	prefs.TabPanelCollapsed = true
 	a.setConsolePrefs(prefs)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if _, ok := tt.Find(locales.TabPanelSearch()); ok {
 		t.Fatalf("折叠后不该有搜索按钮: %v", tt.Texts())
@@ -208,7 +208,7 @@ func TestTabPanelSearchFiltersRows(t *testing.T) {
 	prefs := a.settings.ConsolePrefs
 	prefs.TabPosition = app.TabPositionLeft
 	a.setConsolePrefs(prefs)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.TabPanelSearch()); err != nil {
 		t.Fatal(err)
@@ -230,7 +230,7 @@ func TestTabPanelDragReordersWorkspace(t *testing.T) {
 	prefs := a.settings.ConsolePrefs
 	prefs.TabPosition = app.TabPositionLeft
 	a.setConsolePrefs(prefs)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	r1, ok1 := tt.Find("一")
 	r3, ok3 := tt.Find("三")
@@ -256,7 +256,7 @@ func TestTabPanelRowLeftAlignedAndResizable(t *testing.T) {
 	prefs := a.settings.ConsolePrefs
 	prefs.TabPosition = app.TabPositionLeft
 	a.setConsolePrefs(prefs)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	row, ok := tt.Find("本地 / 一")
 	if !ok {

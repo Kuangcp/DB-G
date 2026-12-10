@@ -38,7 +38,7 @@ func TestMultiStatementTabsAndSequentialRun(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1 AS a; SELECT 2 AS b")
 	a.setSelection(0, len([]rune("SELECT 1 AS a; SELECT 2 AS b")))
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	waitStmts(t, a, tt, 2)
@@ -75,7 +75,7 @@ func TestMultiStatementStopsOnError(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT * FROM nope; SELECT 2 AS b; SELECT 3 AS c")
 	a.setSelection(0, len([]rune("SELECT * FROM nope; SELECT 2 AS b; SELECT 3 AS c")))
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	waitStmts(t, a, tt, 1) // 第一条失败即停，只需等它结束
@@ -106,7 +106,7 @@ func TestStmtSuccessMarksGutterOnly(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1;")
 	a.setSelection(0, len([]rune("SELECT 1;")))
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	waitStmts(t, a, tt, 1)
@@ -133,7 +133,7 @@ func TestSingleStatementKeepsCurrentRuntime(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1 AS a; SELECT 2 AS b")
 	a.setSelection(0, len([]rune("SELECT 1 AS a")))
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -210,7 +210,7 @@ func TestStartStmtUsesSnapshotAfterEdit(t *testing.T) {
 func TestEditingScratchBufferClearsMark(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1;\nSELECT 2;")
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("编辑器"); err != nil {
 		t.Fatal(err)
@@ -255,7 +255,7 @@ func TestStmtMarksFollowActiveConsole(t *testing.T) {
 	text := "SELECT 1;\nSELECT 2;\nSELECT 3;"
 	a.setActiveText(text)
 	a.setSelection(0, len([]rune(text)))
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	waitStmts(t, a, tt, 3)

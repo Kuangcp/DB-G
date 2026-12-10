@@ -24,7 +24,7 @@ func focusEditor(t *testing.T, text string) (*root, *testRootTester) {
 		t.Fatal("activate")
 	}
 	a.setActiveText(text)
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if err := tt.Click("编辑器"); err != nil {
 		t.Fatal(err)
@@ -137,7 +137,7 @@ func TestRemapPersistsAndRebinds(t *testing.T) {
 func TestRecordChordInSettings(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.settings.KeymapPath = filepath.Join(t.TempDir(), "keymap.json")
-	tt := newTester(a.settingsView, 720, 520)
+	tt := newTester(t, a.settingsView, 720, 520)
 	tt.Frame()
 	if err := tt.Click("快捷键"); err != nil {
 		t.Fatal(err)
@@ -267,7 +267,7 @@ func TestMouseBindingsSwapAndPersist(t *testing.T) {
 // 设置-快捷键里能看到并修改双击手势。
 func TestSettingsShowsMouseDoubleClickBindings(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := newTester(a.settingsView, 720, 520)
+	tt := newTester(t, a.settingsView, 720, 520)
 	tt.Frame()
 	if err := tt.Click("快捷键"); err != nil {
 		t.Fatal(err)

@@ -19,7 +19,7 @@ func TestSQLFileMenuForSQLite(t *testing.T) {
 	if err := a.store.Add(app.ConnProfile{Name: "本地", Kind: "sqlite", Path: seedConnFile(t)}); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func TestSQLImportModalForSQLite(t *testing.T) {
 	if err := a.store.Add(app.ConnProfile{Name: "本地", Kind: "sqlite", Path: seedConnFile(t)}); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)
@@ -143,7 +143,7 @@ func TestSQLDumpEncryptShowsPassphrase(t *testing.T) {
 	if err := a.store.Add(app.ConnProfile{Name: "本地", Kind: "sqlite", Path: seedConnFile(t)}); err != nil {
 		t.Fatal(err)
 	}
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)
@@ -225,7 +225,7 @@ func TestSQLDumpStructureOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := a.store.List()[0]
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)

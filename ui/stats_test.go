@@ -54,7 +54,7 @@ func TestObjectStatsModal(t *testing.T) {
 	p, _ := a.store.Get(connID)
 	openTreeConnForTest(t, a, p)
 	openTreeKindForTest(t, a, p, "", engine.ObjectTable)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("users"); err != nil {
 		t.Fatal(err)
@@ -112,7 +112,7 @@ func TestObjectStatsUnsupported(t *testing.T) {
 	p, _ := a.store.Get(connID)
 	openTreeConnForTest(t, a, p)
 	openTreeKindForTest(t, a, p, "", engine.ObjectTable)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("users"); err != nil {
 		t.Fatal(err)
@@ -143,7 +143,7 @@ func TestObjectStatsOnlyForTables(t *testing.T) {
 	p, _ := a.store.Get(connID)
 	openTreeConnForTest(t, a, p)
 	a.tree.setOpen(objectGroupKey(objectTreeKey(connID, ""), engine.ObjectView), true)
-	tt := newRootTester(a, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("user_view"); err != nil {
 		t.Fatal(err)

@@ -50,7 +50,7 @@ func TestSyncKeyModalForbidsGenerateWhenRepoHasKey(t *testing.T) {
 	a.gitSync.PrefsPath = filepath.Join(t.TempDir(), "sync.json")
 	a.gitSync.KeyRepoKCV = "ABCDEF"
 	a.openSyncKeyModal(true)
-	tt := newRootTester(a, 1000, 700)
+	tt := newRootTester(t, a, 1000, 700)
 	tt.Frame()
 	if !tt.HasText("只能导入同一把密钥") || tt.HasText("生成新密钥") {
 		t.Fatalf("key modal: %q", tt.Texts())
@@ -87,7 +87,7 @@ func TestSyncFindingsModalCancelKeepsNothing(t *testing.T) {
 		Preview: "password = 'ab***yz'", Fingerprint: "fp1",
 	}}
 	a.setDialogFlag(&a.gitSync.FindingsOpen, true)
-	tt := newRootTester(a, 1100, 760)
+	tt := newRootTester(t, a, 1100, 760)
 	tt.Frame()
 	for _, want := range []string{"提交前发现疑似明文凭据", "ab***yz", "取消提交", "仍然提交"} {
 		if !tt.HasText(want) {

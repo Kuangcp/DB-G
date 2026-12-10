@@ -15,7 +15,7 @@ import (
 func TestMonitorMenuOpensTab(t *testing.T) {
 	a := newConsoleRoot(t)
 	p := seedConsoleConn(t, a, "本地")
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestReactivateMonitorFromConsole(t *testing.T) {
 	if !active {
 		t.Fatal("monitor tab must be marked active immediately after activation")
 	}
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if _, ok := tt.Find(locales.MonitorRefresh()); !ok {
 		t.Fatalf("monitor pane not rendered after reactivation: %v", tt.Texts())
@@ -254,7 +254,7 @@ func TestMonitorPaneGroupsMetrics(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	for _, want := range []string{
 		"核心指标", "流量", "语句", "存储", "其他指标",
@@ -307,7 +307,7 @@ func TestMonitorPaneRendersSnapshot(t *testing.T) {
 	tb.samples = []monitorSample{monitorSampleFromSnapshot(fk.snap)}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	for _, want := range []string{"12", "3", "16.2"} {
 		if !tt.HasText(want) {
@@ -324,7 +324,7 @@ func TestMonitorIntervalOffStopsScheduling(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if !tb.nextAt.IsZero() {
 		t.Fatalf("nextAt = %v, want zero while auto refresh off", tb.nextAt)
@@ -363,7 +363,7 @@ func TestMonitorChartDegradesWithFewSamples(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if !tt.HasText("采集中") {
 		t.Fatalf("chart placeholder missing: %q", tt.Texts())
@@ -413,7 +413,7 @@ func TestMonitorChartHoverShowsLinkedValues(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	title, ok := tt.Find("吞吐")
 	if !ok {
@@ -471,7 +471,7 @@ func TestMonitorChartWithSamplesDoesNotPanic(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 }
 
@@ -535,7 +535,7 @@ func TestMonitorChartRendersThroughput(t *testing.T) {
 	tb.chartSel = []int{1}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	for _, want := range []string{"吞吐", "连接/会话"} {
 		if !tt.HasText(want) {
@@ -600,7 +600,7 @@ func TestRedisMonitorPanels(t *testing.T) {
 	a.tabs.TempOrder = append(a.tabs.TempOrder, id)
 	a.tabs.ActiveTemp = id
 
-	tt := newRootTester(a, 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	for _, want := range []string{"服务信息", "redis_version", "7.2.0", "键空间统计", "db0", "慢日志", "GET user:1", "Redis INFO", "connected_clients"} {
 		if !tt.HasText(want) {
@@ -618,7 +618,7 @@ func TestMonitorOpenWatchdog(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if tb.opening {
 		t.Fatal("watchdog should clear opening")
@@ -647,7 +647,7 @@ func TestMonitorPlaceholderChartsWithRealTitles(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if !tt.HasText(locales.MonitorChartCollecting()) {
 		t.Fatalf("collecting placeholder missing: %q", tt.Texts())
@@ -667,7 +667,7 @@ func TestMonitorFirstSnapshotErrorShown(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if !tt.HasText(locales.MonitorSnapshotFailed()) {
 		t.Fatalf("snapshot error not shown: %q", tt.Texts())
@@ -687,7 +687,7 @@ func TestMonitorSnapshotWatchdog(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if tb.loading {
 		t.Fatal("watchdog should clear loading")
@@ -720,7 +720,7 @@ func TestMonitorRawStatusTable(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := newRootTester(a, 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	for _, want := range []string{locales.MonitorRawName(), locales.MonitorRawValue(), "file_size", "16384", "journal_mode"} {
 		if !tt.HasText(want) {
@@ -767,7 +767,7 @@ func TestMonitorMetricLayout(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := newRootTester(a, 1600, 900)
+	tt := newRootTester(t, a, 1600, 900)
 	tt.Frame()
 
 	// 前 6 个指标同一行，第 7 个换行。
