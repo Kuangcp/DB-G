@@ -135,7 +135,7 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 				if _, ok := a.editSet().Inserts[insIdx][dataCol]; ok {
 					m.Item(locales.RestoreCell()).OnClick(func() {
 						a.editSet().ClearInsertCell(insIdx, dataCol)
-						a.bumpResult()
+						a.resultChanged()
 					})
 				}
 			}
@@ -195,7 +195,7 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 			if _, has := a.editSet().Cells[app.CellKey{Row: row, Col: dataCol}]; has {
 				m.Item(locales.RestoreCell()).OnClick(func() {
 					a.editSet().ClearCell(row, dataCol)
-					a.bumpResult()
+					a.resultChanged()
 				})
 			}
 		}
@@ -238,7 +238,7 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 	cols := gridColumns(r, widths)
 	locked := a.isRefreshing(a.gridRuntime())
 	a.grid.ensure()
-	savedX := a.grid.hscroll.X()
+	savedX := ui.Untrack(func() float32 { return a.grid.hscroll.X() })
 	items := make([]gridRow, len(displayRows)+len(editSet.Inserts))
 	for i := range items {
 		items[i] = gridRow{Pos: i, Gen: 1}

@@ -19,7 +19,7 @@ func TestTreeRenderDoesNotLoadWithoutOpenEvent(t *testing.T) {
 	a.testSetSession(stored.ID, sess)
 
 	// 只改状态、不经过展开事件：渲染必须保持零查询。
-	a.tree.Expand[stored.ID] = true
+	a.tree.setConnExpanded(stored.ID, true)
 	a.tree.setOpen(objectGroupKey(objectTreeKey(stored.ID, ""), engine.ObjectTable), true)
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
@@ -51,12 +51,12 @@ func TestTreeReloadReloadsExpandedNodes(t *testing.T) {
 	a.testSetSession(stored.ID, sess)
 	openTreeConnForTest(t, a, stored)
 	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
-	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got == 0 {
+	if got := len(a.tree.data()[stored.ID][engine.ObjectTable]); got == 0 {
 		t.Fatal("setup: objects not loaded")
 	}
 
 	a.reloadTree()
-	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != 10 {
+	if got := len(a.tree.data()[stored.ID][engine.ObjectTable]); got != 10 {
 		t.Fatalf("reload must refill expanded group: got %d, want 10", got)
 	}
 	if sess.pageCalls != 1 {

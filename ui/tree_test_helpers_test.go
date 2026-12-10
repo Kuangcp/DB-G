@@ -10,7 +10,7 @@ import (
 // openTreeConnForTest 模拟用户展开数据源：置展开态并通过事件入口装载第一层。
 func openTreeConnForTest(t *testing.T, a *root, p app.ConnProfile) {
 	t.Helper()
-	a.tree.Expand[p.ID] = true
+	a.tree.setConnExpanded(p.ID, true)
 	a.ensureConnTree(p)
 }
 

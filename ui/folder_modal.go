@@ -14,7 +14,7 @@ import (
 func (a *root) openFolderModal(kind, target, text string) {
 	a.modal.FolderKind, a.modal.FolderTarget, a.modal.FolderErr = kind, target, ""
 	a.modal.FolderText.Set(text)
-	a.bumpConnState()
+	a.connChanged()
 }
 
 func (a *root) folderContentCounts(id string) (conns, folders int) {
@@ -47,7 +47,7 @@ func (a *root) folderModal() {
 	ui.Watch(open.Get, func(v, _ bool) {
 		if !v {
 			a.modal.FolderKind = ""
-			a.bumpConnState()
+			a.connChanged()
 		}
 	})
 	ui.Dialog(open, func(panel ui.Element) {
@@ -78,19 +78,19 @@ func (a *root) folderModal() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.modal.FolderKind = ""
-				a.bumpConnState()
+				a.connChanged()
 			})
 			if a.modal.FolderKind == "delete" {
 				ui.Button(locales.ConnDeleteButton()).Style(s.TextColor(s.Palette.Danger)).OnClick(func() {
 					if err := a.store.DeleteFolder(a.modal.FolderTarget); err != nil {
 						a.modal.FolderErr = locales.ModalDeleteFailed(err.Error())
-						a.bumpConnState()
+						a.connChanged()
 						return
 					}
 					delete(a.tree.FolderCollapsed, a.modal.FolderTarget)
 					app.LogInfo("conn", "folder deleted", "id", a.modal.FolderTarget)
 					a.modal.FolderKind = ""
-					a.bumpConnState()
+					a.connChanged()
 				})
 				return
 			}
@@ -112,7 +112,7 @@ func (a *root) folderModalEnter(k ui.TextKey) bool {
 
 // saveFolderModal 校验名称并新建/重命名文件夹；空名或存储错误只留在弹窗里。
 func (a *root) saveFolderModal() {
-	defer a.bumpConnState()
+	defer a.connChanged()
 	name := strings.TrimSpace(a.modal.FolderText.Peek())
 	if name == "" {
 		a.modal.FolderErr = locales.ModalNameEmpty()
@@ -137,7 +137,7 @@ func (a *root) saveFolderModal() {
 		return
 	}
 	a.modal.FolderKind = ""
-	a.bumpConnState()
+	a.connChanged()
 }
 
 func folderOptions(folders []app.ConnFolder) []folderChoice {

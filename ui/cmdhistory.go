@@ -14,9 +14,19 @@ import (
 // commandHistoryPanel 是命令控制台右侧的历史面板：当前数据源最近 100 条命令，
 // 点击图标插入光标或复制。完整记录仍在 history/<connectionID>.jsonl。
 func (a *root) commandHistoryPanel() {
-	ui.Dynamic(func() {
-		a.cmdHistoryFilterSig.Get()
-		a.tabsVersion.Get()
+	key := func() struct {
+		Filter string
+		Ver    int
+	} {
+		return struct {
+			Filter string
+			Ver    int
+		}{a.cmdHistoryFilterSig.Get(), a.tabsVersion.Get()}
+	}
+	ui.DynamicOn(key, func(struct {
+		Filter string
+		Ver    int
+	}) {
 		a.commandHistoryPanelNow()
 	})
 }

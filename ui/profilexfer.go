@@ -110,7 +110,7 @@ func (a *root) openBundleExport() {
 	a.modal.BundleShow = false
 	a.modal.BundleErr = ""
 	a.setDialogFlag(&a.modal.BundleOpen, true)
-	a.bumpSettings()
+	a.settingsChanged()
 }
 
 // startBundleImport 先选文件，再弹口令框。
@@ -138,7 +138,7 @@ func (a *root) startBundleImport() {
 			a.modal.BundlePass.Set("")
 			a.modal.BundleShow = false
 			a.modal.BundleErr = ""
-			a.bumpSettings()
+			a.settingsChanged()
 			a.refocusSettings()
 		})
 	}()
@@ -212,14 +212,14 @@ func (a *root) bundlePassModal() {
 	submit := func() {
 		if a.modal.BundlePass.Peek() == "" {
 			a.modal.BundleErr = locales.BundlePassEmpty()
-			a.bumpSettings()
+			a.settingsChanged()
 			return
 		}
 		mode, path, pass := a.modal.BundleMode, a.modal.BundlePath, a.modal.BundlePass.Peek()
 		a.setDialogFlag(&a.modal.BundleOpen, false)
 		a.modal.BundlePass.Set("")
 		a.modal.BundleShow, a.modal.BundleErr = false, ""
-		a.bumpSettings()
+		a.settingsChanged()
 		if mode == "import" {
 			a.confirmBundleImport(path, pass)
 			return
@@ -250,7 +250,7 @@ func (a *root) bundlePassModal() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.modal.BundleOpen, false)
-				a.bumpSettings()
+				a.settingsChanged()
 			})
 			ui.PrimaryButton(action).OnClick(func() {
 				submit()

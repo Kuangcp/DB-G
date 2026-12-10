@@ -20,7 +20,7 @@ func (a *root) connModal() {
 	// 删除确认弹窗的开关必须先订阅再分支：只在打开时才读普通 bool，
 	// 右键菜单改状态不会让侧栏重建，弹窗要等下一次无关点击才出现。
 	deleteOpen := a.dialogFlag(&a.connForm.DeleteOpen)
-	if deleteOpen.Get() {
+	if deleteOpen.Peek() {
 		a.deleteModal()
 		return
 	}
@@ -604,7 +604,7 @@ func (a *root) saveConnForm() {
 	a.connForm.Open = false
 	a.connOpenSig.Set(false)
 	a.resetConnTest()
-	a.bumpConnState()
+	a.connChanged()
 	if added.ID != "" {
 		a.connectAsync(added, nil)
 		a.openDefaultConsole(added.ID)

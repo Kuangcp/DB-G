@@ -27,6 +27,7 @@ func waitStmts(t *testing.T, a *root, tt *testRootTester, started int) {
 			}
 		}
 		if nStarted >= started && done >= nStarted {
+			drainUI(t, a, tt)
 			return
 		}
 		time.Sleep(2 * time.Millisecond)

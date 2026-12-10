@@ -68,36 +68,45 @@
 
 ## 1.0 架构贴合度（2026-12-11）
 
-结论：`ui` 包的功能与生命周期已经完成 1.0 升级，数据流是“1.0 外壳 + 粗粒度失效内核”，
-约 80% 贴合；剩下的是细粒度化，不阻塞发布。
+结论：`ui` 包的生命周期与数据流均已完成 1.0 升级；粗粒度 bump 已收敛到指标内，
+树、标签、结果、设置都改为 Store/信号/Selector 驱动，schema/表详情/DDL 走 `ui.Async`。
 
 已经贴合 1.0：
 
-- 视图只构建一次；`Dynamic`/`DynamicOn` 由版本信号驱动，无每帧轮询或整窗重建。
+- 视图只构建一次；`Dynamic`/`DynamicOn` 由版本信号或键函数驱动，无每帧轮询或整窗重建。
 - 编辑器 `State.OnInput`/`OnChange`/`Bindings`；`Table` + items 信号 + 稳定行键；
   `Set` 选择；`Dialog` + `dialogflags`；`Shortcut` 作用域；`DragFrom`/`OnDrop`；
   `ScrollState`。
-- 集合原语：标签条 `Store` + `ForStore`；监控/Redis 列表 `rowStore`；结果信息 `Store`。
+- 集合原语：标签条 `Store` + `ForStore`；监控/Redis 列表 `rowStore`；结果信息 `Store`；
+  设置导航 `Selector`。
+- 树：`treeModel` 的 `Data`/`Counts` 放入 `ui.Store[treeState]`，展开/折叠/连接展开用
+  `*ui.Set[string]`，可见行键由 `ui.NewMemoFunc` 计算；视图只读快照。
+- 异步：schema 列表、表详情、对象 DDL 走 `ui.Async`（`ui/async.go` 的 `asyncBridge`），
+  键变化自动取消旧请求，不再手写轮询序号。
 - 渲染期 `ensure*` 为 0；1.0 运行时门禁 0 违规；`legacy`/`TODO(mygo 1.0)` 为 0。
 
-仍未贴合（生产代码实测，2026-12-11）：
+指标（生产代码实测，2026-12-11）：
 
 | 指标 | 1.0 目标 | 当前 |
 |---|---:|---:|
-| `a.bumpXxx()` | < 80 | 250（conn 49 / result 39 / temp 31 / tabs 27 / settings 25） |
-| `ui.Dynamic` | ≤ 20 | 38 |
-| `ui.Selector` / `ui.Async` | 采用 | 0 |
-| 树状态 | `Store` / `Set` | 15 个 map + 3 处 `map[string]*bool` + 自建窗口化 |
+| `a.bumpXxx()` | < 80 | 79 |
+| `ui.Dynamic` | ≤ 20 | 19（另有 22 个 `DynamicOn`，均为键驱动） |
+| `ui.Selector` / `ui.Async` | 采用 | 各 1 处（设置导航 / schema·表详情·DDL） |
+| 树状态 | `Store` / `Set` | `Store[treeState]` + 3 个 `Set` + 可见行 `NewMemoFunc` |
 | `ptrSignal` | ≤ 40 | 13（已达标，保留为持久化表单桥） |
 
-具体剩余：
+已完成的具体项：
 
-1. **树/连接**：`treeModel` 的 `Data`/`Counts`/`Open` 等换 `Store`/`Memo`，展开状态换
-   `*ui.Set[string]`，可见行用 `NewMemoFunc`；视图只读模型。
-2. **标签/结果/设置**：把 `bumpTabs`/`bumpResult`/`bumpSettings` 的整块 `Dynamic` 拆成
-   每项信号，目标 < 80 次 bump / ≤ 20 个 `Dynamic`。
-3. **异步**：键变化明确的场景（schema、表详情、DDL）改用 `ui.Async`，减少手写 seq/cancel。
-4. **锁正式 tag**：mygo 1.0 正式版发布后按本计划 Task 0.3 锁 tag，并重跑同口径性能与门禁。
+1. **树/连接**：`treeModel` 的 `Data`/`Counts` 换 `Store`，`Expand`/`Open` 换 `Set`，
+   可见行用 `NewMemoFunc`；`bumpConnState` 等旧入口已删除，加载回调统一写 Store。
+2. **标签/结果/设置**：标签条 `Store` + `ForStore`、结果信息 `Store`、设置导航
+   `Selector` 各自驱动局部绑定；`bumpTabs`/`bumpResult`/`bumpSettings` 等旧 bump
+   helper 删除，调用点改为对应信号更新。结构性重绘保留 `tabsVersion`/`tempVersion`/
+   `resultVersion` 作为 `DynamicOn` 键，不再整窗重建。
+3. **异步**：schema、表详情、DDL 的 `runBackground` 路径在真实窗口下改走 `ui.Async`，
+   键变化取消旧请求；headless 测试保持同步路径。
+4. **锁正式 tag**：仍未做，等 mygo 1.0 正式版发布后按本计划 Task 0.3 执行，并重跑
+   同口径性能与门禁。
 
 ## 剩余任务（按优先级）
 

@@ -239,8 +239,8 @@ func (a *root) applyProbe(p app.ConnProfile, probe connProbe) {
 // connect 同步打开一个数据源的会话并装进会话表；已经连着就只刷新 LRU。
 // 打开失败会记进 sessionErr（侧栏圆点变红）。UI 路径请用 connectAsync，别在事件回调里直连。
 func (a *root) connect(p app.ConnProfile) error {
-	defer a.bumpResult()
-	defer a.bumpConnState()
+	defer a.resultChanged()
+	defer a.connChanged()
 	if a.session.Sessions == nil {
 		a.session.Sessions = map[string]engine.Session{}
 	}
@@ -262,7 +262,7 @@ func (a *root) connect(p app.ConnProfile) error {
 	}
 	a.installSession(p, sess)
 	a.applyProbe(p, probe)
-	if a.tree.Expand[p.ID] {
+	if a.tree.connExpanded(p.ID) {
 		a.ensureConnTree(p)
 	}
 	return nil
@@ -295,7 +295,7 @@ func (a *root) connectAsync(p app.ConnProfile, done func(error)) {
 	}
 	a.session.Opening[p.ID] = true
 	a.clearServerInfo(p.ID)
-	a.bumpConnState() // 侧栏圆点/「连接中…」立即跟随
+	a.connChanged() // 侧栏圆点/「连接中…」立即跟随
 	app.LogInfo("conn", "open", "kind", p.Kind, "name", p.Name, "dsn", app.RedactDSN(p.Path))
 	cur := a.tree.ConnSchema[p.ID]
 	var (
@@ -340,7 +340,7 @@ func (a *root) finishConnect(p app.ConnProfile, sess engine.Session, probe connP
 	} else {
 		a.installSession(p, sess)
 		a.applyProbe(p, probe)
-		if a.tree.Expand[p.ID] {
+		if a.tree.connExpanded(p.ID) {
 			a.ensureConnTree(p)
 		}
 	}
@@ -349,7 +349,7 @@ func (a *root) finishConnect(p app.ConnProfile, sess engine.Session, probe connP
 	for _, w := range waiters {
 		w(err)
 	}
-	a.bumpConnState() // 连接完成/失败后刷新侧栏状态
+	a.connChanged() // 连接完成/失败后刷新侧栏状态
 }
 
 // connOpeningNow 报告该数据源是否正在后台建连（侧栏画「连接中」）。
@@ -723,7 +723,7 @@ func (a *root) markConnTreeStale(connID string) {
 	if a.tree.GroupStale == nil {
 		a.tree.GroupStale = map[string]bool{}
 	}
-	for base, byKind := range a.tree.Data {
+	for base, byKind := range a.tree.data() {
 		if !connBaseMatch(connID, base) {
 			continue
 		}
@@ -734,9 +734,9 @@ func (a *root) markConnTreeStale(connID string) {
 			a.tree.GroupStale[key] = true
 		}
 	}
-	for base := range a.tree.Counts {
+	for base := range a.tree.counts() {
 		if connBaseMatch(connID, base) {
-			delete(a.tree.Counts, base)
+			delete(a.tree.counts(), base)
 		}
 	}
 	for key := range a.tree.Loading {

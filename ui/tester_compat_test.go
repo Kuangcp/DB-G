@@ -76,8 +76,8 @@ func (t *testRootTester) sync() {
 	fp := tabsFingerprint(t.root)
 	if fp != t.last {
 		t.last = fp
-		t.root.bumpTabs()
-		t.root.bumpResult()
+		t.root.tabsChanged()
+		t.root.resultChanged()
 		t.root.bumpEditor()
 	}
 }
@@ -137,6 +137,27 @@ func (t *testRootTester) Frame() {
 func (t *testRootTester) Advance(d time.Duration) {
 	t.sync()
 	t.Tester.Advance(d)
+}
+
+// drainUI 等后台完成回调在 UI 线程执行完：headless 下 stmtDoneFor 用
+// uiCtx.Post 排空，测试必须再跑几帧并留出投递时间。
+func drainUI(t *testing.T, a *root, tt *testRootTester) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	stable := 0
+	for time.Now().Before(deadline) {
+		tt.Frame()
+		if a.uiPending.Load() == 0 {
+			stable++
+			if stable >= 5 {
+				return
+			}
+		} else {
+			stable = 0
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("UI callbacks did not drain")
 }
 
 func newTesterWith(t *testing.T, view func(), w, h float32, o my.TesterOptions) *testRootTester {

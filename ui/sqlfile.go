@@ -349,7 +349,7 @@ func (a *root) sqlDumpModal() {
 					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 						ui.Text(locales.DumpPassphrase()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
 						passwordSignalField(st.Passphrase, &st.ShowPass, controlRadius(),
-							locales.DumpPassphrase(), locales.DumpPassphrase(), func() { a.bumpResult() }).Disabled(st.Busy)
+							locales.DumpPassphrase(), locales.DumpPassphrase(), func() { a.resultChanged() }).Disabled(st.Busy)
 					})
 					ui.Text(locales.DumpPassphraseHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 				})
@@ -420,17 +420,17 @@ func (a *root) startSQLDump(p app.ConnProfile) {
 	}
 	if len(schemas) == 0 {
 		st.Status, st.StatusErr = locales.DumpNoSchemas(), true
-		a.bumpResult()
+		a.resultChanged()
 		return
 	}
 	if strings.TrimSpace(st.Path.Peek()) == "" {
 		st.Status, st.StatusErr = locales.DumpNeedPath(), true
-		a.bumpResult()
+		a.resultChanged()
 		return
 	}
 	if st.Encrypt.Peek() && st.Passphrase.Peek() == "" {
 		st.Status, st.StatusErr = locales.DumpNeedPassphrase(), true
-		a.bumpResult()
+		a.resultChanged()
 		return
 	}
 	mode := app.DumpMode(st.Mode)
@@ -449,7 +449,7 @@ func (a *root) startSQLDump(p app.ConnProfile) {
 	st.Busy = true
 	st.StatusErr = false
 	st.Status = locales.DumpPlanning()
-	a.bumpResult()
+	a.resultChanged()
 	win := a.win
 	var existing engine.Session
 	if p.Kind == "sqlite" && p.Path == ":memory:" {
@@ -537,7 +537,7 @@ func (a *root) sqlImportModal() {
 					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 						ui.Text(locales.DumpPassphrase()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
 						passwordSignalField(st.Passphrase, &st.ShowPass, controlRadius(),
-							locales.DumpPassphrase(), locales.DumpPassphrase(), func() { a.bumpResult() }).Disabled(st.Busy)
+							locales.DumpPassphrase(), locales.DumpPassphrase(), func() { a.resultChanged() }).Disabled(st.Busy)
 					})
 				}
 
@@ -612,7 +612,7 @@ func (a *root) startSQLImport(p app.ConnProfile) {
 	st.Busy = true
 	st.StatusErr = false
 	st.Status = locales.DumpPlanning()
-	a.bumpResult()
+	a.resultChanged()
 	win := a.win
 	var existing engine.Session
 	if p.Kind == "sqlite" && p.Path == ":memory:" {
@@ -680,9 +680,9 @@ func (a *root) startSQLImport(p app.ConnProfile) {
 				st.Status += " · " + locales.ImportWarnings(len(res.Warnings))
 			}
 			a.closeViewersOf(p.ID)
-			a.tree.Expand[p.ID] = true
+			a.tree.setConnExpanded(p.ID, true)
 			a.refreshConnMeta(p.ID)
-			a.bumpConnState()
+			a.connChanged()
 			app.LogInfo("import", "sql", "conn", p.Name, "kind", p.Kind, "statements", res.Statements,
 				"tables", res.Tables, "failed", res.Failed, "encrypted", st.Encrypted)
 		})

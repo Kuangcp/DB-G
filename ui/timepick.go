@@ -50,14 +50,14 @@ func (a *root) inlinePickButton() {
 	b.OnClick(func() {
 		if a.edit.PickOpen.Peek() {
 			a.edit.PickOpen.Set(false)
-			a.bumpResult()
-			a.bumpResult()
+			a.resultChanged()
+			a.resultChanged()
 		} else {
 			// 重新打开时按输入框当前文本对齐，用户可能刚手改过日期。
 			shape := a.edit.PickShape
 			a.startInlinePick(a.edit.InlineText.Peek(), shape)
 			a.edit.PickOpen.Set(true)
-			a.bumpResult()
+			a.resultChanged()
 		}
 	})
 	a.timePickerPopover(b)

@@ -46,7 +46,7 @@ func (a *root) resultRestoreButton() {
 			a.resultsMaximized = false
 			a.resultsIntroHidden = false
 			a.bumpLayout()
-			a.bumpResult()
+			a.resultChanged()
 		})
 	})
 }
@@ -61,14 +61,14 @@ func (a *root) resultDockButtons() {
 	iconButtonPlain(icon, label, style.Transparent).OnClick(func() {
 		a.resultsMaximized = !a.resultsMaximized
 		a.bumpLayout()
-		a.bumpResult()
+		a.resultChanged()
 	})
 	iconButtonPlain(iconPanelClose, locales.ResultHide(), style.Transparent).OnClick(func() {
 		a.resultsHidden = true
 		a.resultsMaximized = false
 		a.resultsIntroHidden = false
 		a.bumpLayout()
-		a.bumpResult()
+		a.resultChanged()
 	})
 }
 

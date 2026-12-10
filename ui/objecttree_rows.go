@@ -44,12 +44,12 @@ func (a *root) hasCachedTree(connID string) bool {
 	if len(a.tree.Schemas[connID]) > 0 {
 		return true
 	}
-	for base := range a.tree.Data {
+	for base := range a.tree.data() {
 		if connBaseMatch(connID, base) {
 			return true
 		}
 	}
-	for base := range a.tree.Counts {
+	for base := range a.tree.counts() {
 		if connBaseMatch(connID, base) {
 			return true
 		}
@@ -88,11 +88,8 @@ func (a *root) schemaTree(p app.ConnProfile, lister engine.SchemaLister, depth i
 		}
 		nodeKey := schemaNodeKey(p.ID, schema)
 		open := a.groupOpen(nodeKey, false)
-		row := a.treeGroupRow(schema, open, depth, iconDatabase, s.Palette.TextMuted, nil, func() {
-			if *open {
-				a.ensureSchemaTree(p, schema)
-			}
-			a.bumpConnState()
+		row := a.treeGroupRow(nodeKey, schema, false, depth, iconDatabase, s.Palette.TextMuted, nil, func(bool) {
+			a.ensureSchemaTree(p, schema)
 		})
 		row.OnClick(func() {
 			a.setActiveSchema(p, schema)
@@ -106,7 +103,7 @@ func (a *root) schemaTree(p app.ConnProfile, lister engine.SchemaLister, depth i
 				}
 			})
 		}
-		if !*open {
+		if !open {
 			continue
 		}
 		if keyspace {
@@ -160,15 +157,15 @@ func (a *root) tableGroups(p app.ConnProfile, schema, base string, o engine.DBOb
 	}
 	for _, g := range a.tableGroupSpecs(p, o, sess.Caps()) {
 		key := tableDetailKey(base, o) + "|" + strconv.Itoa(int(g.group))
-		open := a.groupOpenPtr(key, false)
+		open := a.groupOpen(key, false)
 		label := g.label()
 		if d.loading {
 			label += " (…)"
 		} else {
 			label += fmt.Sprintf(" (%d)", tableGroupCount(d, g.group))
 		}
-		a.treeGroupRow(label, open, depth, g.icon, g.color, nil, a.bumpConnState)
-		if !*open {
+		a.treeGroupRow(key, label, false, depth, g.icon, g.color, nil, nil)
+		if !open {
 			continue
 		}
 		switch {
@@ -308,7 +305,7 @@ func (a *root) kindGroups(p app.ConnProfile, schema string, depth int) {
 		label := g.label()
 		if searching {
 			n := 0
-			for _, o := range a.tree.Data[base][g.kind] {
+			for _, o := range a.tree.data()[base][g.kind] {
 				if a.objMatch(o.Name) {
 					n++
 				}
@@ -320,15 +317,13 @@ func (a *root) kindGroups(p app.ConnProfile, schema string, depth int) {
 		} else if total, ok := a.treeCountOf(base, g.kind); ok {
 			label = fmt.Sprintf("%s (%d)", g.label(), total)
 		}
-		open := a.groupOpen(base+"|"+kindKey(g.kind), false)
+		groupKey := base + "|" + kindKey(g.kind)
+		open := a.groupOpen(groupKey, false)
 		kind := g.kind
-		a.treeGroupRow(label, open, depth, g.icon, objectKindColor(g.kind), nil, func() {
-			if *open {
-				a.ensureKindGroup(p, schema, kind)
-			}
-			a.bumpConnState()
+		a.treeGroupRow(groupKey, label, false, depth, g.icon, objectKindColor(g.kind), nil, func(bool) {
+			a.ensureKindGroup(p, schema, kind)
 		})
-		if !*open {
+		if !open {
 			continue
 		}
 		a.objectLeaves(p, schema, base, kind, depth+1)
@@ -339,7 +334,7 @@ func (a *root) kindGroups(p app.ConnProfile, schema string, depth int) {
 func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.ObjectKind, depth int) {
 	groupKey := objectGroupKey(base, kind)
 	var objs []engine.DBObject
-	if m := a.tree.Data[base]; m != nil {
+	if m := a.tree.data()[base]; m != nil {
 		objs = m[kind]
 	}
 	searching := a.searchFiltersObjects(p)
@@ -434,9 +429,11 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 			selKey += "|" + obj.Signature
 		}
 		relation := objectIsRelation(obj.Kind)
-		var open *bool
+		detailKey := ""
+		open := false
 		if relation {
-			open = a.groupOpenPtr(tableDetailKey(base, obj), false)
+			detailKey = tableDetailKey(base, obj)
+			open = a.groupOpen(detailKey, false)
 		}
 		var (
 			ix       engine.Index
@@ -455,17 +452,17 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 			leaf.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
 		}
 		leaf.Children(func() {
-			if open != nil {
+			if relation {
 				arrow := locales.FolderExpand(obj.Name)
-				if *open {
+				if open {
 					arrow = locales.FolderCollapse(obj.Name)
 				}
-				treeArrow(arrow, *open).OnClick(func() {
-					*open = !*open
-					if *open && obj.Kind != engine.ObjectIndex {
+				treeArrow(arrow, open).OnClick(func() {
+					now := a.tree.toggleGroup(detailKey, false)
+					if now && obj.Kind != engine.ObjectIndex {
 						a.ensureTableDetail(p, schema, obj)
 					}
-					a.bumpConnState()
+					a.connChanged()
 				})
 			}
 			if obj.Kind == engine.ObjectIndex {
@@ -533,7 +530,7 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 				a.code.Insert(obj.Name)
 			})
 		})
-		if open != nil && *open {
+		if relation && open {
 			var dt time.Time
 			if a.treeProbe.on {
 				dt = time.Now()

@@ -43,7 +43,7 @@ type settingsState struct {
 	LocalePref      string // 界面语言："" 跟随系统，或 en / zh-Hans
 	LocalePrefsPath string
 
-	Section       int                       // 设置窗口选中的分区
+	Section       *ui.Signal[int]           // 设置窗口选中的分区
 	CaptureAction string                    // 正在录制键位的动作
 	Notice        map[string]settingsNotice // 分区内联提示（key = 分区）
 	Requested     bool

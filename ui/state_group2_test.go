@@ -8,12 +8,12 @@ import (
 
 func TestSettingsStateIsGrouped(t *testing.T) {
 	a := newRoot("")
-	a.settings.Section = 2
+	a.settings.Section.Set(2)
 	a.settings.CaptureAction = "exec"
 	a.settings.FontPrefs.Editor.Size = 14
 	a.settings.Notice = map[string]settingsNotice{"theme": {text: "warn", err: true}}
-	if a.settings.Section != 2 || a.settings.CaptureAction != "exec" || a.settings.FontPrefs.Editor.Size != 14 {
-		t.Fatalf("section=%d capture=%q font=%v", a.settings.Section, a.settings.CaptureAction, a.settings.FontPrefs.Editor.Size)
+	if a.settings.Section.Get() != 2 || a.settings.CaptureAction != "exec" || a.settings.FontPrefs.Editor.Size != 14 {
+		t.Fatalf("section=%d capture=%q font=%v", a.settings.Section.Get(), a.settings.CaptureAction, a.settings.FontPrefs.Editor.Size)
 	}
 	if n := a.settings.Notice["theme"]; !n.err || n.text != "warn" {
 		t.Fatalf("notice = %+v", n)

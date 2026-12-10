@@ -149,7 +149,7 @@ func TestDBTabFromSidebar(t *testing.T) {
 		}},
 	}
 	a, p := redisTestRoot(t, sess)
-	a.tree.Expand[p.ID] = true
+	a.tree.setConnExpanded(p.ID, true)
 	a.tree.Schemas[p.ID] = []string{"db0"}
 	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
@@ -687,7 +687,7 @@ func TestListDeleteInsertUI(t *testing.T) {
 	}
 
 	tb.listDelOpen, tb.listDelIndex = true, 1
-	a.bumpTabs()
+	a.tabsChanged()
 	tt.Frame()
 	if !tt.HasText("删除索引 1 的元素？") {
 		t.Fatalf("list delete confirm missing: %v", tt.Texts())

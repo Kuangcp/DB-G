@@ -112,7 +112,7 @@ func TestTopBarSchemaPickerSwitchesSchema(t *testing.T) {
 	if got := a.tree.ConnSchema[stored.ID]; got != "db2" {
 		t.Fatalf("connSchema = %q", got)
 	}
-	if a.tree.Open[stored.ID+"|db2|schema"] == nil || !*a.tree.Open[stored.ID+"|db2|schema"] {
+	if !a.tree.isOpen(stored.ID+"|db2|schema", false) {
 		t.Fatal("切换后应展开对应 schema 节点")
 	}
 }

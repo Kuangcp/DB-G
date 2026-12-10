@@ -62,6 +62,9 @@ func (a *root) ensureSchemas(p app.ConnProfile) {
 	}
 	a.tree.SchemaLoading[p.ID] = true
 	gen := a.tree.Gen
+	if a.requestTreeAsync(&treeAsyncReq{Kind: "schemas", ConnID: p.ID, ConnKind: p.Kind, Session: sess, Gen: gen}) {
+		return
+	}
 	load := func() ([]string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), schemaQueryTimeout)
 		defer cancel()

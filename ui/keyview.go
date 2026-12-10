@@ -132,7 +132,7 @@ func (a *root) activateKeyView(t *dbTab, k *keyTab) {
 	if t == nil || k == nil {
 		return
 	}
-	defer a.bumpTemp()
+	defer a.tempChanged()
 	t.activeKey = k.key
 	if a.tabs.ActiveTemp != t.id {
 		a.activateDBTab(t.id)
@@ -155,7 +155,7 @@ func (a *root) closeKeyTab(t *keyTab) {
 	if t == nil || t.closed {
 		return
 	}
-	defer a.bumpTemp()
+	defer a.tempChanged()
 	parent := t.parent
 	idx := -1
 	if parent != nil {
@@ -290,7 +290,7 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 		if !a.keyAlive(t) || seq != t.seq {
 			return
 		}
-		defer a.bumpTemp()
+		defer a.tempChanged()
 		t.loading = false
 		if err != nil {
 			t.err = app.ErrorText(err)
@@ -457,16 +457,16 @@ func (a *root) keyPane(t *keyTab) {
 						} else {
 							t.ttlText.Set("")
 						}
-						a.bumpTemp()
+						a.tempChanged()
 					})
 					ui.Button(locales.KeyRename()).OnClick(func() {
 						t.renameOpen = !t.renameOpen
 						t.renameText.Set(t.key)
-						a.bumpTemp()
+						a.tempChanged()
 					})
 					ui.Button(locales.KeyDelete()).Style(s.TextColor(s.Palette.Danger)).OnClick(func() {
 						t.deleteOpen = true
-						a.bumpTemp()
+						a.tempChanged()
 					})
 				}
 			})
@@ -492,7 +492,7 @@ func (a *root) keyPane(t *keyTab) {
 				})
 				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.ttlOpen, t.ttlErr = false, ""
-					a.bumpTemp()
+					a.tempChanged()
 				})
 				if t.ttlErr != "" {
 					ui.Text(t.ttlErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true))
@@ -508,7 +508,7 @@ func (a *root) keyPane(t *keyTab) {
 				})
 				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.renameOpen = false
-					a.bumpTemp()
+					a.tempChanged()
 				})
 			})
 		}
@@ -635,7 +635,7 @@ func (a *root) keyValueTable(t *keyTab) {
 					t.listDelIndex = cellInt(kv.Rows[row], 0)
 					t.listDelOpen = true
 					t.listInsertOpen = false
-					a.bumpTemp()
+					a.tempChanged()
 				}
 			})
 			return

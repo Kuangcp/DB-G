@@ -51,21 +51,27 @@ func treeArrow(label string, open bool) ui.Element {
 }
 
 // treeGroupRow 是对象树里的可折叠分组行：箭头 + 图标 + 文案 + 可选尾部控件。
-// 整行可点，箭头也能单独展开/收起。
-func (a *root) treeGroupRow(label string, open *bool, depth int, icon *ui.SVG, iconColor s.Color, trailing func(), onToggle func()) ui.Element {
+// 整行可点，箭头也能单独展开/收起。展开状态由 treeModel 的 Set 持有，
+// key 是稳定分组键，defOpen 是该组没有状态时的默认值。
+func (a *root) treeGroupRow(key, label string, defOpen bool, depth int, icon *ui.SVG, iconColor s.Color, trailing func(), onToggle func(bool)) ui.Element {
+	open := a.groupOpen(key, defOpen)
 	toggle := func() {
-		*open = !*open
-		if onToggle != nil {
-			onToggle()
+		if a.objSearchActive() {
+			return // 搜索时全部强制展开，点击不改状态
 		}
+		now := a.tree.toggleGroup(key, defOpen)
+		if onToggle != nil && now {
+			onToggle(now)
+		}
+		a.connChanged()
 	}
 	row := a.treeRowBase(label).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 	row.Children(func() {
 		arrow := locales.FolderExpand(label)
-		if *open {
+		if open {
 			arrow = locales.FolderCollapse(label)
 		}
-		treeArrow(arrow, *open).OnClick(toggle)
+		treeArrow(arrow, open).OnClick(toggle)
 		if icon != nil {
 			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(iconColor))
 		}

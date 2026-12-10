@@ -1,22 +1,5 @@
 package ui
 
-import ()
-
-// bumpTabs marks the tab/workspace model as changed.
-func (a *root) bumpTabs() {
-	a.syncTabStrip()
-	if a.tabsVersion != nil {
-		a.tabsVersion.Update(func(n int) int { return n + 1 })
-	}
-}
-
-// bumpTemp marks the content of a temp tab (monitor/DB/viewer) as changed.
-func (a *root) bumpTemp() {
-	if a.tempVersion != nil {
-		a.tempVersion.Update(func(n int) int { return n + 1 })
-	}
-}
-
 // bumpOverlay marks modal content as changed without rebuilding the tab strip.
 func (a *root) bumpOverlay() {
 	if a.overlayVersion != nil {
@@ -24,8 +7,6 @@ func (a *root) bumpOverlay() {
 	}
 }
 
-// bumpResult marks the result/grid model as changed.
-// bumpSettings 让设置窗口按当前字段重建（分区切换、控件改动）。
 // bumpConnForm 重建连接表单内容（类型/协议/字段变化）。
 func (a *root) bumpConnForm() {
 	if a.connFormVer != nil {
@@ -51,20 +32,6 @@ func (a *root) bumpTheme() {
 	}
 }
 
-func (a *root) bumpSettings() {
-	if a.settingsVersion != nil {
-		a.settingsVersion.Update(func(n int) int { return n + 1 })
-	}
-}
-
-func (a *root) bumpResult() {
-	a.syncGridTable()
-	a.syncResultInfo()
-	if a.resultVersion != nil {
-		a.resultVersion.Update(func(n int) int { return n + 1 })
-	}
-}
-
 // bumpEditor marks the editor's markers/language as changed.
 func (a *root) bumpEditor() {
 	if a.editorVersion != nil {
@@ -79,14 +46,6 @@ func (a *root) bumpEditor() {
 func (a *root) bumpSchema() {
 	if a.schemaVersion != nil {
 		a.schemaVersion.Update(func(n int) int { return n + 1 })
-	}
-}
-
-// bumpConnState rebuilds the sidebar after a connection or tree state change,
-// leaving the editor pane (and its focus) untouched.
-func (a *root) bumpConnState() {
-	if a.connVersion != nil {
-		a.connVersion.Update(func(n int) int { return n + 1 })
 	}
 }
 
@@ -115,5 +74,45 @@ func (a *root) bumpInstall() {
 func (a *root) bumpLayout() {
 	if a.layoutVersion != nil {
 		a.layoutVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// connChanged marks sidebar connection/session state as changed.
+func (a *root) connChanged() {
+	if a.connVersion != nil {
+		a.connVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// settingsChanged marks the settings window content as changed.
+func (a *root) settingsChanged() {
+	if a.settingsVersion != nil {
+		a.settingsVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// resultChanged marks the result pane, toolbar and footer as changed.
+func (a *root) resultChanged() {
+	a.syncGridTable()
+	a.syncResultInfo()
+	if a.resultVersion != nil {
+		a.resultVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// tempChanged marks the content of a temp tab (monitor/DB/viewer) as changed.
+func (a *root) tempChanged() {
+	if a.tempVersion != nil {
+		a.tempVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// tabsChanged marks the tab/workspace model as changed. The strip itself is a
+// Store updated from syncTabStrip; the version only drives structural views
+// (tab panel, active content) that have no per-item signal yet.
+func (a *root) tabsChanged() {
+	a.syncTabStrip()
+	if a.tabsVersion != nil {
+		a.tabsVersion.Update(func(n int) int { return n + 1 })
 	}
 }

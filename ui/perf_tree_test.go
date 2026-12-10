@@ -30,10 +30,10 @@ func newPerfTree(t *testing.T, conns, perConn int) *root {
 		for j := range objs {
 			objs[j] = engine.DBObject{Kind: engine.ObjectTable, Name: fmt.Sprintf("table_%05d", j)}
 		}
-		a.tree.Data[id] = map[engine.ObjectKind][]engine.DBObject{engine.ObjectTable: objs}
-		a.tree.Counts[id] = map[engine.ObjectKind]int{engine.ObjectTable: perConn}
-		a.tree.Expand[id] = true
-		a.groupOpenPtr(id+"|"+kindKey(engine.ObjectTable), true)
+		a.tree.setDataAt(id, map[engine.ObjectKind][]engine.DBObject{engine.ObjectTable: objs})
+		a.tree.setCountsAt(id, map[engine.ObjectKind]int{engine.ObjectTable: perConn})
+		a.tree.setConnExpanded(id, true)
+		a.tree.setOpen(id+"|"+kindKey(engine.ObjectTable), true)
 	}
 	return a
 }

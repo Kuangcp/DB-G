@@ -67,7 +67,7 @@ func (a *root) removeConns(ids []string) bool {
 	for _, g := range gone {
 		a.cleanupRemovedConn(g.id, g.recs)
 	}
-	a.bumpConnState()
+	a.connChanged()
 	return true
 }
 
@@ -147,7 +147,7 @@ func (a *root) rekeyRuntime(oldID, newID string) {
 // togglePin 切换当前结果 tab 的钉住状态（仅查询结果）。钉住后立即移到 pin 区最右并选中；
 // 新执行时 pinned 结果保留在最前，新结果追加到右侧。交互与 db-k 的 togglePin 一致。
 func (a *root) togglePin() {
-	defer a.bumpResult()
+	defer a.resultChanged()
 	if len(a.tabs.StmtRuns) == 0 || a.tabs.ActiveStmt < 0 || a.tabs.ActiveStmt >= len(a.tabs.StmtRuns) {
 		return
 	}
@@ -560,7 +560,7 @@ func (a *root) rerunDone(rtID, sql string) func(*engine.QueryResult, string, tim
 		}
 		rec := func() {
 			if a.hasWindow() {
-				a.bumpTabs()
+				a.tabsChanged()
 			}
 			a.endRefreshing(a.runtimeFor(rtID), res != nil && res.IsQuery)
 			a.recordPageState(rtID, sql, res)
@@ -734,16 +734,11 @@ func (a *root) stmtDoneFor(rtID, sql, connID string) func(*engine.QueryResult, s
 		}
 		rec := func() {
 			if a.hasWindow() {
-				a.bumpTabs()
+				a.tabsChanged()
 			}
 			a.recordPageState(rtID, sql, res)
 		}
-		if a.hasWindow() {
-			win := a.win
-			a.safeUpdate(win, rec)
-		} else {
-			rec()
-		}
+		a.postUI(rec)
 		ok := errMsg == ""
 		advance := func() {
 			a.refreshStmtMarks()
@@ -754,7 +749,7 @@ func (a *root) stmtDoneFor(rtID, sql, connID string) func(*engine.QueryResult, s
 			if app.IsSchemaChangeSQL(sql) {
 				a.refreshConnMeta(connID)
 				if a.hasWindow() {
-					a.bumpConnState()
+					a.connChanged()
 				}
 			}
 			// 找回该运行态当前所在位置，执行它的下一条（找不到说明结果已被清走）。
@@ -765,12 +760,7 @@ func (a *root) stmtDoneFor(rtID, sql, connID string) func(*engine.QueryResult, s
 				}
 			}
 		}
-		if a.hasWindow() {
-			win := a.win
-			a.safeUpdate(win, advance)
-			return
-		}
-		advance()
+		a.postUI(advance)
 	}
 }
 

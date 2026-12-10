@@ -36,9 +36,9 @@ func TestMetaCacheRendersTreeWithoutSession(t *testing.T) {
 	if err := a.tree.MetaCache.Save(p, cachePayload("cached_table", 1)); err != nil {
 		t.Fatal(err)
 	}
-	a.tree.Expand[p.ID] = true
+	a.tree.setConnExpanded(p.ID, true)
 	a.ensureConnTree(p)
-	*a.groupOpenPtr(p.ID+"|"+kindKey(engine.ObjectTable), false) = true
+	a.tree.setOpen(p.ID+"|"+kindKey(engine.ObjectTable), true)
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("表 (1)") || !tt.HasText("cached_table") {
@@ -141,9 +141,9 @@ func TestMetaCacheRendersCachedSchemaTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.loadMetaCache(p)
-	a.tree.Expand[p.ID] = true
-	*a.groupOpenPtr(p.ID+"|db1|schema", false) = true
-	*a.groupOpenPtr(p.ID+"|db1|"+kindKey(engine.ObjectTable), false) = true
+	a.tree.setConnExpanded(p.ID, true)
+	a.tree.setOpen(p.ID+"|db1|schema", true)
+	a.tree.setOpen(p.ID+"|db1|"+kindKey(engine.ObjectTable), true)
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("db1") || !tt.HasText("表 (1)") || !tt.HasText("cached_schema_table") {
@@ -177,8 +177,8 @@ func TestMetaCacheFreshHitAvoidsQueries(t *testing.T) {
 	sess := &pagedFakeSession{total: 1}
 	a.testSetSession(p.ID, sess)
 	a.loadMetaCache(p)
-	a.tree.Expand[p.ID] = true
-	*a.groupOpenPtr(p.ID+"|"+kindKey(engine.ObjectTable), false) = true
+	a.tree.setConnExpanded(p.ID, true)
+	a.tree.setOpen(p.ID+"|"+kindKey(engine.ObjectTable), true)
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("cached_table") {
@@ -253,10 +253,10 @@ func TestRefreshConnMetaClearsCaches(t *testing.T) {
 	a := newSidebarRoot(t)
 	p := seedConsoleConn(t, a, "本地")
 	a.tree.ConnSchema[p.ID] = "main"
-	a.tree.Data[p.ID] = map[engine.ObjectKind][]engine.DBObject{
+	a.tree.setDataAt(p.ID, map[engine.ObjectKind][]engine.DBObject{
 		engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "t"}},
-	}
-	a.tree.Counts[p.ID] = map[engine.ObjectKind]int{engine.ObjectTable: 1}
+	})
+	a.tree.setCountsAt(p.ID, map[engine.ObjectKind]int{engine.ObjectTable: 1})
 	key, _ := a.completionScope(p.ID)
 	a.session.Catalog.finishColumns(key, "t", []engine.Column{{Name: "id", PrimaryKey: true}}, p.Kind)
 	if _, ok := a.session.Catalog.getColumns(key, "t"); !ok {
@@ -268,8 +268,8 @@ func TestRefreshConnMetaClearsCaches(t *testing.T) {
 	if _, ok := a.session.Catalog.getColumns(key, "t"); ok {
 		t.Fatal("刷新后补全列缓存应失效")
 	}
-	if len(a.tree.Data) != 0 || len(a.tree.Counts) != 0 {
-		t.Fatalf("刷新后对象树缓存应清空: data=%d counts=%d", len(a.tree.Data), len(a.tree.Counts))
+	if len(a.tree.data()) != 0 || len(a.tree.counts()) != 0 {
+		t.Fatalf("刷新后对象树缓存应清空: data=%d counts=%d", len(a.tree.data()), len(a.tree.counts()))
 	}
 	if got := a.tree.ConnSchema[p.ID]; got != "main" {
 		t.Fatalf("刷新不应丢掉当前 schema: %q", got)

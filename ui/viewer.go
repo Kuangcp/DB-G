@@ -83,7 +83,7 @@ func viewerTabID(connID, schema string, o engine.DBObject) string {
 
 // openViewerTab 打开（或激活）一个表/视图浏览标签。
 func (a *root) openViewerTab(p app.ConnProfile, o engine.DBObject) {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	if o.Kind != engine.ObjectTable && o.Kind != engine.ObjectView && o.Kind != engine.ObjectMaterializedView {
 		return
 	}
@@ -107,8 +107,8 @@ func (a *root) openViewerTab(p app.ConnProfile, o engine.DBObject) {
 
 // activateViewer 切到表视图标签：只把当前网格指针切到该标签自己的状态。
 func (a *root) activateViewer(id string) {
-	defer a.bumpTabs()
-	defer a.bumpResult()
+	defer a.tabsChanged()
+	defer a.resultChanged()
 	t := a.viewerByID(id)
 	if t == nil {
 		return
@@ -156,7 +156,7 @@ func (a *root) leaveViewer() {
 
 // closeViewerTab 关闭一个表视图标签；关的是当前标签时回落到控制台。
 func (a *root) closeViewerTab(id string) {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	t := a.viewerByID(id)
 	if t == nil {
 		return
@@ -184,7 +184,7 @@ func (a *root) closeViewerTab(id string) {
 
 // closeViewersOf 关掉某数据源的全部临时标签（删连接/同步刷新时用）。
 func (a *root) closeViewersOf(connID string) {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	for _, id := range append([]string(nil), a.tabs.TempOrder...) {
 		if t := a.viewerByID(id); t != nil && t.connID == connID {
 			a.closeViewerTab(id)
@@ -545,9 +545,10 @@ func (a *root) viewerPane() {
 			ui.Text(label).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).
 				Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), label))
 		})
-		ui.Dynamic(func() {
-			a.resultVersion.Get()
-			t.page = viewerPage(t.pageSig.Get())
+		ui.DynamicOn(func() [2]int {
+			return [2]int{a.resultVersion.Get(), t.pageSig.Get()}
+		}, func([2]int) {
+			t.page = viewerPage(t.pageSig.Peek())
 			switch t.page {
 			case viewerData:
 				a.viewerDataPage(t)

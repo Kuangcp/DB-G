@@ -81,7 +81,7 @@ func (a *root) deferCloseConsole(id string) {
 
 // deferSwitchWorkspace 安排下一帧切工作区，并激活该工作区上次的控制台。
 func (a *root) deferSwitchWorkspace(id string) {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	if id == "" {
 		return
 	}

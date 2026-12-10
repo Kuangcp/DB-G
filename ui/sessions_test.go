@@ -121,8 +121,8 @@ func TestStartupConnectsNothing(t *testing.T) {
 	if n := len(a.session.Sessions); n != 0 {
 		t.Fatalf("启动时不该连任何数据源，实际 %d 个", n)
 	}
-	if len(a.tree.Data) != 0 {
-		t.Fatalf("启动时不该预载对象树: %d", len(a.tree.Data))
+	if len(a.tree.data()) != 0 {
+		t.Fatalf("启动时不该预载对象树: %d", len(a.tree.data()))
 	}
 }
 
@@ -156,7 +156,7 @@ func TestSidebarHidesDisconnectedConnDot(t *testing.T) {
 		t.Fatalf("未连接的数据源不应显示状态点: %q", tt.Texts())
 	}
 	a.session.Err[p.ID] = "boom"
-	a.bumpConnState()
+	a.connChanged()
 	tt.Frame()
 	if !tt.HasText("●") {
 		t.Fatalf("连接失败的数据源应显示红点: %q", tt.Texts())
@@ -179,7 +179,7 @@ func TestClickingConnNameConnects(t *testing.T) {
 	if !a.connected(p.ID) {
 		t.Fatal("点数据源名应当连上")
 	}
-	if !a.tree.Expand[p.ID] {
+	if !a.tree.connExpanded(p.ID) {
 		t.Fatal("点数据源名应当展开")
 	}
 }

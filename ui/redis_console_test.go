@@ -148,7 +148,7 @@ func TestRedisCommandHistoryPanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.cmdHistoryStale = true
-	a.bumpTabs()
+	a.tabsChanged()
 	tt.Frame()
 	if err := tt.Click("FLUSHALL"); err != nil {
 		t.Fatal(err)

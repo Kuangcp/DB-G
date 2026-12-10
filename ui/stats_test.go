@@ -133,13 +133,13 @@ func TestObjectStatsOnlyForTables(t *testing.T) {
 		treeFakeSession: treeFakeSession{},
 		stats:           &engine.ObjectStats{Rows: &rows, Columns: &columns},
 	})
-	a.tree.Data[connID] = map[engine.ObjectKind][]engine.DBObject{
+	a.tree.setDataAt(connID, map[engine.ObjectKind][]engine.DBObject{
 		engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "users"}},
 		engine.ObjectView:  {{Kind: engine.ObjectView, Name: "user_view"}},
-	}
-	a.tree.Counts[connID] = map[engine.ObjectKind]int{
+	})
+	a.tree.setCountsAt(connID, map[engine.ObjectKind]int{
 		engine.ObjectTable: 1, engine.ObjectView: 1,
-	}
+	})
 	p, _ := a.store.Get(connID)
 	openTreeConnForTest(t, a, p)
 	a.tree.setOpen(objectGroupKey(objectTreeKey(connID, ""), engine.ObjectView), true)

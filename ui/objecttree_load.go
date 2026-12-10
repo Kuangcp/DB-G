@@ -18,11 +18,13 @@ func (a *root) reloadTree() {
 	a.tree.Gen++
 	a.ai.DDL = nil
 	a.ai.Relations = nil
-	a.tree.Data = nil
+	a.tree.update(func(st *treeState) {
+		st.Data = nil
+		st.Counts = nil
+	})
 	a.tree.TableDetails = nil
 	a.tree.IndexMeta = nil
 	a.tree.IndexLoading = nil
-	a.tree.Counts = nil
 	a.tree.Loading = nil
 	a.tree.PageStarted = nil
 	a.tree.GroupStale = nil
@@ -40,7 +42,7 @@ func (a *root) reloadTree() {
 	// 重载后树里已展开的连接/分组要重新装载；视图不再在构建期补加载。
 	if a.store != nil {
 		for _, p := range a.store.List() {
-			if a.tree.Expand[p.ID] {
+			if a.tree.connExpanded(p.ID) {
 				a.ensureConnTree(p)
 			}
 		}
@@ -62,17 +64,14 @@ func (a *root) treeCountOf(base string, kind engine.ObjectKind) (int, bool) {
 
 // expandConnAndTree 连上数据源（没连的话）并展开它的树：点数据源名走这里。
 func (a *root) expandConnAndTree(p app.ConnProfile) {
-	if a.tree.Expand == nil {
-		a.tree.Expand = map[string]bool{}
-	}
-	a.tree.Expand[p.ID] = true
+	a.tree.setConnExpanded(p.ID, true)
 	if a.tree.Err != nil {
 		delete(a.tree.Err, p.ID) // 重连后旧的报错不再作数
 	}
 	a.expandConn(p)
 	// 建连是异步的：已经连着就立即装载；否则 finishConnect 会再触发一次。
 	a.ensureConnTree(p)
-	a.bumpConnState()
+	a.connChanged()
 }
 
 // expandConn 保证数据源连着：已经连着只 touch，不重连；没连就后台连，不阻塞这一帧。
@@ -85,18 +84,16 @@ func (a *root) expandConn(p app.ConnProfile) {
 }
 
 func (a *root) toggleExpandConn(p app.ConnProfile) {
-	if a.tree.Expand == nil {
-		a.tree.Expand = map[string]bool{}
-	}
-	a.tree.Expand[p.ID] = !a.tree.Expand[p.ID]
-	if a.tree.Expand[p.ID] {
+	open := !a.tree.connExpanded(p.ID)
+	a.tree.setConnExpanded(p.ID, open)
+	if open {
 		if a.tree.Err != nil {
 			delete(a.tree.Err, p.ID)
 		}
 		a.expandConn(p)
 		a.ensureConnTree(p)
 	}
-	a.bumpConnState()
+	a.connChanged()
 }
 
 // loadAllObjectKinds 是驱动不支持计数/分页时的兜底：一次拉全量。
@@ -123,7 +120,7 @@ func (a *root) loadAllObjectKinds(p app.ConnProfile, sess engine.Session, schema
 
 // loadAllObjects 异步/同步装载全量对象（兜底路径）并写进缓存。
 func (a *root) loadAllObjects(p app.ConnProfile, schema string, base string) {
-	if _, ok := a.tree.Data[base]; ok {
+	if _, ok := a.tree.data()[base]; ok {
 		return
 	}
 	key := base + "|all"
@@ -151,13 +148,6 @@ func (a *root) loadAllObjects(p app.ConnProfile, schema string, base string) {
 		if data == nil {
 			return
 		}
-		if a.tree.Data == nil {
-			a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{}
-		}
-		if a.tree.Counts == nil {
-			a.tree.Counts = map[string]map[engine.ObjectKind]int{}
-		}
-		a.tree.Data[base] = data
 		counts := map[engine.ObjectKind]int{}
 		for kind, objs := range data {
 			counts[kind] = len(objs)
@@ -169,7 +159,10 @@ func (a *root) loadAllObjects(p app.ConnProfile, schema string, base string) {
 				delete(a.tree.Err, objectGroupKey(base, kind))
 			}
 		}
-		a.tree.Counts[base] = counts
+		a.tree.update(func(st *treeState) {
+			st.Data[base] = data
+			st.Counts[base] = counts
+		})
 		if a.tree.Err != nil {
 			delete(a.tree.Err, base)
 			delete(a.tree.Err, base+"|counts")
@@ -178,7 +171,7 @@ func (a *root) loadAllObjects(p app.ConnProfile, schema string, base string) {
 			a.ensureIndexMetas(p, schema)
 		}
 		a.saveMetaCache(p)
-		a.bumpConnState()
+		a.connChanged()
 	}
 	var (
 		data map[engine.ObjectKind][]engine.DBObject
@@ -196,7 +189,7 @@ func (a *root) loadAllObjects(p app.ConnProfile, schema string, base string) {
 func (a *root) ensureObjectCounts(p app.ConnProfile, schema string) {
 	base := objectTreeKey(p.ID, schema)
 	countKey := base + "|counts"
-	if _, ok := a.tree.Counts[base]; ok {
+	if _, ok := a.tree.counts()[base]; ok {
 		if a.tree.Err[countKey] == "" {
 			return
 		}
@@ -235,24 +228,21 @@ func (a *root) ensureObjectCounts(p app.ConnProfile, schema string) {
 			if metaErrorRetryable(err) && a.metaRetryAllowed(countKey) {
 				// 大库/繁忙服务端首次计数超时：后台再试一次，不把错误丢给用户。
 				a.deferUI(func() { a.ensureObjectCounts(p, schema) })
-				a.bumpConnState()
+				a.connChanged()
 				return
 			}
 			a.setTreeErr(countKey, app.ErrorText(err))
-			a.bumpConnState()
+			a.connChanged()
 			return
 		}
 		delete(a.tree.MetaRetries, countKey)
-		if a.tree.Counts == nil {
-			a.tree.Counts = map[string]map[engine.ObjectKind]int{}
-		}
-		a.tree.Counts[base] = counts
+		a.tree.update(func(st *treeState) { st.Counts[base] = counts })
 		if a.tree.Err != nil {
 			delete(a.tree.Err, countKey)
 			delete(a.tree.Err, base)
 		}
 		a.saveMetaCache(p)
-		a.bumpConnState()
+		a.connChanged()
 	}
 	var (
 		counts map[engine.ObjectKind]int
@@ -325,7 +315,7 @@ func (a *root) loadObjectPage(p app.ConnProfile, schema string, kind engine.Obje
 		return
 	}
 	loaded := 0
-	if m := a.tree.Data[base]; m != nil && !replace {
+	if m := a.tree.data()[base]; m != nil && !replace {
 		loaded = len(m[kind])
 	}
 	total, hasTotal := a.treeCountOf(base, kind)
@@ -378,29 +368,28 @@ func (a *root) loadObjectPage(p app.ConnProfile, schema string, kind engine.Obje
 		if err != nil {
 			if metaErrorRetryable(err) && a.metaRetryAllowed(groupKey) {
 				a.deferUI(func() { a.loadObjectPage(p, schema, kind, replace, manual) })
-				a.bumpConnState()
+				a.connChanged()
 				return
 			}
 			a.setTreeErr(groupKey, app.ErrorText(err))
-			a.bumpConnState()
+			a.connChanged()
 			return
 		}
 		delete(a.tree.MetaRetries, groupKey)
 		if a.tree.Err != nil {
 			delete(a.tree.Err, groupKey)
 		}
-		if a.tree.Data == nil {
-			a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{}
-		}
-		if a.tree.Data[base] == nil {
-			a.tree.Data[base] = map[engine.ObjectKind][]engine.DBObject{}
-		}
-		if replace {
-			a.tree.Data[base][kind] = objs
-		} else {
-			a.tree.Data[base][kind] = append(a.tree.Data[base][kind], objs...)
-		}
-		loadedNow := len(a.tree.Data[base][kind])
+		a.tree.update(func(st *treeState) {
+			if st.Data[base] == nil {
+				st.Data[base] = map[engine.ObjectKind][]engine.DBObject{}
+			}
+			if replace {
+				st.Data[base][kind] = objs
+			} else {
+				st.Data[base][kind] = append(st.Data[base][kind], objs...)
+			}
+		})
+		loadedNow := len(a.tree.data()[base][kind])
 		// 短页、到达服务端计数、或到自动上限都视为这一轮加载结束。
 		doneNow := len(objs) < limit
 		if hasTotal && total >= 0 && loadedNow >= total {
@@ -418,7 +407,7 @@ func (a *root) loadObjectPage(p app.ConnProfile, schema string, kind engine.Obje
 			a.ensureIndexMetas(p, schema)
 		}
 		a.saveMetaCache(p)
-		a.bumpConnState()
+		a.connChanged()
 		// 搜索要覆盖整组对象名：这一页满了就继续拉下一页，直到硬上限。
 		if !a.tree.GroupDone[groupKey] && a.objSearchActive() && len(objs) == limit {
 			a.loadObjectPage(p, schema, kind, false, true)
@@ -491,13 +480,13 @@ func (a *root) retryTreeBase(p app.ConnProfile, schema string) {
 		delete(a.tree.MetaCacheTried, p.ID)
 		a.ensureSchemas(p)
 		a.ensureOpenSchemas(p)
-		a.bumpConnState()
+		a.connChanged()
 		return
 	}
-	delete(a.tree.Counts, base)
+	a.tree.update(func(st *treeState) { delete(st.Counts, base) })
 	a.ensureObjectCounts(p, schema)
 	a.ensureOpenKindGroups(p, schema)
-	a.bumpConnState()
+	a.connChanged()
 }
 
 // retryTreeCounts 只重取某 schema 的对象计数；分组正文与缓存保留。
@@ -506,9 +495,9 @@ func (a *root) retryTreeCounts(p app.ConnProfile, schema string) {
 	countKey := base + "|counts"
 	delete(a.tree.Err, countKey)
 	delete(a.tree.MetaRetries, countKey)
-	delete(a.tree.Counts, base)
+	a.tree.update(func(st *treeState) { delete(st.Counts, base) })
 	a.ensureObjectCounts(p, schema)
-	a.bumpConnState()
+	a.connChanged()
 }
 
 // retryObjectGroup 从当前 offset 重试某类型分组：已加载的行不丢。
@@ -519,7 +508,7 @@ func (a *root) retryObjectGroup(p app.ConnProfile, schema string, kind engine.Ob
 	delete(a.tree.MetaRetries, groupKey)
 	delete(a.tree.GroupDone, groupKey)
 	a.loadObjectPage(p, schema, kind, false, false)
-	a.bumpConnState()
+	a.connChanged()
 }
 
 // ensureConnTree 在数据源展开（或连接完成）时装载这一层：schema 列表、
@@ -681,11 +670,11 @@ func (a *root) ensureIndexMeta(p app.ConnProfile, schema string, o engine.DBObje
 	}, func() {
 		delete(a.tree.IndexLoading, key)
 		if gen != a.tree.Gen || !ok {
-			a.bumpConnState()
+			a.connChanged()
 			return
 		}
 		a.tree.IndexMeta[key] = idx
-		a.bumpConnState()
+		a.connChanged()
 	})
 	return engine.Index{}, false
 }
@@ -744,7 +733,7 @@ func (a *root) objectDetailRows(p app.ConnProfile, base string, o engine.DBObjec
 		return 0
 	}
 	detailKey := tableDetailKey(base, o)
-	if open := a.tree.Open[detailKey]; open == nil || !*open {
+	if !a.tree.isOpen(detailKey, false) {
 		return 0
 	}
 	sess := a.sessionFor(p.ID)
@@ -777,7 +766,7 @@ func (a *root) retryTableDetail(p app.ConnProfile, schema string, o engine.DBObj
 	delete(a.tree.TableDetails, key)
 	delete(a.tree.TableDetailStale, key)
 	a.ensureTableDetail(p, schema, o)
-	a.bumpConnState()
+	a.connChanged()
 }
 
 // ensureTableDetail 在表/视图第一次展开时取回字段/索引/外键/触发器；之后走缓存。
@@ -817,6 +806,9 @@ func (a *root) fetchTableDetail(p app.ConnProfile, schema string, o engine.DBObj
 	}
 	gen := a.tree.Gen
 	caps := sess.Caps()
+	if a.requestTreeAsync(&treeAsyncReq{Kind: "detail", ConnID: p.ID, ConnKind: p.Kind, Schema: schema, Object: o, Session: sess, Gen: gen, Refresh: refresh}) {
+		return
+	}
 	triggers := (o.Kind == engine.ObjectTable || o.Kind == engine.ObjectView) && tableTriggersSupported(p.Kind)
 	var (
 		cols  []engine.Column
@@ -885,7 +877,7 @@ func (a *root) fetchTableDetail(p app.ConnProfile, schema string, o engine.DBObj
 		}
 		d.errs = errs
 		// 详情加载完成必须重绘，否则「字段 (…)」会一直停在加载中。
-		a.bumpConnState()
+		a.connChanged()
 		if len(errs) == 0 {
 			a.saveMetaCache(p)
 		}

@@ -22,6 +22,7 @@ func pollResult(t *testing.T, a *root, tt *testRootTester) {
 	t.Helper()
 	for range 200 {
 		if a.con.Result() != nil || a.con.Err() != "" {
+			drainUI(t, a, tt)
 			return
 		}
 		tt.Frame()

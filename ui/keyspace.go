@@ -210,14 +210,14 @@ func (a *root) keyNodeRows(p app.ConnProfile, schema string, n *keyNode, depth i
 		openKey := "ks|" + p.ID + "|" + schema + "|" + child.path
 		open := a.groupOpen(openKey, false)
 		icon := iconFolder
-		if *open {
+		if open {
 			icon = iconFolderOpen
 		}
-		row := a.treeGroupRow(name+"/", open, depth, icon, style.Palette.TextMuted, func() {
+		row := a.treeGroupRow(openKey, name+"/", false, depth, icon, style.Palette.TextMuted, func() {
 			ui.Text(strconv.Itoa(child.count)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		}, func() { a.bumpTemp() })
+		}, func(bool) { a.tempChanged() })
 		_ = row
-		if *open {
+		if open {
 			a.keyNodeRows(p, schema, child, depth+1, match)
 		}
 	}
@@ -436,7 +436,7 @@ func (a *root) loadKeyspace(p app.ConnProfile, schema string, reset bool) {
 		}
 		st.loading = false
 		st.loaded = true
-		defer a.bumpTemp()
+		defer a.tempChanged()
 		if err != nil {
 			st.err = app.ErrorText(err)
 			return
@@ -475,7 +475,7 @@ func (a *root) loadKeyCount(p app.ConnProfile, schema string) {
 		if st.seq != seq {
 			return
 		}
-		defer a.bumpTemp()
+		defer a.tempChanged()
 		st.countLoading = false
 		if err != nil {
 			st.countErr = app.ErrorText(err)

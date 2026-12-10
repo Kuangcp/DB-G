@@ -28,7 +28,7 @@ func (a *root) keymapSection() {
 			if ev.Key != ui.KeyEscape {
 				a.setChords(act, []chord{{ev.Mods, ev.Key}})
 			}
-			a.bumpSettings()
+			a.settingsChanged()
 			return true
 		})
 	}
@@ -51,11 +51,11 @@ func (a *root) keymapSection() {
 			ui.Text(keyText).Style(s.FontSize(12), s.TextColor(col), s.SingleLine(true))
 			ui.Button(locales.KeymapRecord()).Style(s.Radius(cr)).Disabled(recording).OnClick(func() {
 				a.settings.CaptureAction = act.ID
-				a.bumpSettings()
+				a.settingsChanged()
 			})
 			ui.Button(locales.KeymapReset()).Style(s.Radius(cr)).Disabled(chordsEqual(a.settings.Chords[act.ID], act.Def)).OnClick(func() {
 				a.resetChords(act.ID)
-				a.bumpSettings()
+				a.settingsChanged()
 			})
 		})
 	}
@@ -89,7 +89,7 @@ func (a *root) keymapSection() {
 		if a.settings.CaptureAction != "" {
 			ui.Button(locales.KeymapCancelRecord()).Style(s.Radius(cr)).OnClick(func() {
 				a.settings.CaptureAction = ""
-				a.bumpSettings()
+				a.settingsChanged()
 			})
 		}
 	})

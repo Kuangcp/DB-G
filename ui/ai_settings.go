@@ -43,7 +43,7 @@ func (a *root) aiSection() {
 	// 密码框自己按 Fill 高度画眼睛按钮，必须给它一个有界的行高；
 	// 直接放在滚动列里会塌成一条，占位文字和密文点重叠。
 	ui.Box().Style(s.Height(t.Space(8))).Children(func() {
-		passwordSignalField(form.APIKey, &a.ai.ShowKey, cr, "sk-…", "AI API Key", a.bumpSettings).OnChange(func() {
+		passwordSignalField(form.APIKey, &a.ai.ShowKey, cr, "sk-…", "AI API Key", a.settingsChanged).OnChange(func() {
 			a.aiFormChanged()
 			a.invalidateAIModels()
 		})

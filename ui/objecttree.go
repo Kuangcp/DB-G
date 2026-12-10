@@ -113,18 +113,14 @@ func objectGroupKey(base string, kind engine.ObjectKind) string {
 	return base + "|" + kindKey(kind)
 }
 
-// groupOpen 是搜索期间强制展开的分组开关：搜索时返回新的 true 指针，
-// 不污染用户平时折叠/展开的状态；搜索清空后恢复原来的 treeOpen。
-func (a *root) groupOpen(key string, v bool) *bool {
+// groupOpen 是搜索期间强制展开的分组开关：搜索时返回 true，
+// 不污染用户平时折叠/展开的状态；搜索清空后恢复原来的展开集合。
+func (a *root) groupOpen(key string, v bool) bool {
 	if a.objSearchActive() {
-		open := true
-		return &open
+		return true
 	}
-	return a.tree.groupOpenPtr(key, v)
+	return a.tree.isOpen(key, v)
 }
-
-// groupOpenPtr 保留给测试与旧调用点；状态由 treeModel 持有。
-func (a *root) groupOpenPtr(key string, v bool) *bool { return a.tree.groupOpenPtr(key, v) }
 
 // objectKindIcon 返回对象类型的图标；未知类型返回 nil。
 func objectKindIcon(k engine.ObjectKind) *ui.SVG {

@@ -148,8 +148,8 @@ func (a *root) refreshStmtMarks() {
 
 // activateConsole 把编辑器切成该控制台的正文，并安排光标回位。
 func (a *root) activateConsole(id string) bool {
-	defer a.bumpTabs()
-	defer a.bumpResult()
+	defer a.tabsChanged()
+	defer a.resultChanged()
 	m := a.consoleMgr()
 	if m == nil {
 		return false

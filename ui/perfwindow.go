@@ -197,7 +197,7 @@ func RunWindowPerf(opts WindowPerfOptions) error {
 				// 每帧 bump 外壳/结果版本，持续重建编辑器与结果区。
 				win.Update(func() {
 					a.bumpLayout()
-					a.bumpResult()
+					a.resultChanged()
 				})
 			}
 			time.Sleep(250 * time.Millisecond) // 最后一帧落盘

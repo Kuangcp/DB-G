@@ -172,7 +172,7 @@ func (a *root) runKeyAction(id string) {
 			a.resultsMaximized = false
 		}
 		a.bumpLayout()
-		a.bumpResult()
+		a.resultChanged()
 	case "viewDDL":
 		// 光标处的标识符优先（控制台里写 select * from t 时用光标查 t），
 		// 光标不在词上时才用左侧树选中的对象。

@@ -122,7 +122,7 @@ func (a *root) monitorByID(id string) *monitorTab {
 
 // openMonitorTab 打开或激活一个数据源的监控标签；不支持的数据源直接忽略。
 func (a *root) openMonitorTab(p app.ConnProfile) {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	meta, ok := engine.Meta(p.Kind)
 	if !ok || !meta.Monitor {
 		return
@@ -144,9 +144,9 @@ func (a *root) openMonitorTab(p app.ConnProfile) {
 // activateMonitor 切到监控标签；监控标签不拥有编辑器/结果网格。
 func (a *root) activateMonitor(connID string) {
 	// tabsVersion 驱动 consoleContent 在控制台/监控之间切换，并刷新标签条激活态；
-	// 只 bumpResult 的话从控制台点回监控标签不会重画。
-	defer a.bumpTabs()
-	defer a.bumpResult()
+	// 只刷新结果区的话从控制台点回监控标签不会重画。
+	defer a.tabsChanged()
+	defer a.resultChanged()
 	id := monitorTabID(connID)
 	t := a.monitorByID(id)
 	if t == nil {
@@ -182,12 +182,12 @@ func (a *root) activeMonitorTab() *monitorTab {
 }
 
 func (a *root) closeMonitorTab(connID string) {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	a.closeMonitorTabID(monitorTabID(connID))
 }
 
 func (a *root) closeMonitorTabID(id string) {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	t := a.monitorByID(id)
 	if t == nil {
 		return
@@ -216,7 +216,7 @@ func (a *root) closeMonitorTabID(id string) {
 
 // closeMonitorsOf 关闭某个数据源的全部监控标签（删连接/改目标/同步刷新时用）。
 func (a *root) closeMonitorsOf(connID string) {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	for _, id := range append([]string(nil), a.tabs.TempOrder...) {
 		if t := a.monitorByID(id); t != nil && t.connID == connID {
 			a.closeMonitorTabID(id)
@@ -268,7 +268,7 @@ func (a *root) ensureMonitorSession(t *monitorTab) {
 			}
 			return
 		}
-		defer a.bumpTemp()
+		defer a.tempChanged()
 		t.opening = false
 		t.openAt = time.Time{}
 		if err != nil {
@@ -342,7 +342,7 @@ func (a *root) refreshMonitor(t *monitorTab) {
 		if a.monitorByID(monitorTabID(t.connID)) != t || t.seq != seq {
 			return
 		}
-		defer a.bumpTemp()
+		defer a.tempChanged()
 		t.loading = false
 		t.loadAt = time.Time{}
 		if err != nil {
@@ -421,7 +421,7 @@ func (a *root) monitorPane() {
 			t.nextAt = time.Now().Add(monitorBackoff(t.failures, t.interval))
 		}
 		app.LogWarn("monitor", "session open watchdog", "conn", t.name, "kind", t.profile.Kind)
-		a.deferUI(func() { a.bumpTemp() })
+		a.deferUI(func() { a.tempChanged() })
 	}
 	if t.loading && !t.loadAt.IsZero() && now.Sub(t.loadAt) > monitorSnapshotTimeout {
 		t.loading, t.loadAt = false, time.Time{}
@@ -432,7 +432,7 @@ func (a *root) monitorPane() {
 			t.nextAt = time.Now().Add(monitorBackoff(t.failures, t.interval))
 		}
 		app.LogWarn("monitor", "snapshot watchdog", "conn", t.name, "kind", t.profile.Kind)
-		a.deferUI(func() { a.bumpTemp() })
+		a.deferUI(func() { a.tempChanged() })
 	}
 	if t.session == nil && !t.opening && (t.openErr == "" || (!t.nextAt.IsZero() && now.After(t.nextAt))) {
 		a.ensureMonitorSession(t)
@@ -483,7 +483,7 @@ func (a *root) monitorPane() {
 		page := ui.NewSignal(int(t.page))
 		ui.Segmented(page, locales.MonitorOverview(), locales.MonitorProcesses()).OnChange(func() {
 			t.page = monitorPage(page.Peek())
-			a.bumpTemp()
+			a.tempChanged()
 		})
 		switch t.page {
 		case monitorOverview:
@@ -518,12 +518,12 @@ func (a *root) monitorPane() {
 		if d := time.Until(wake); d > 0 {
 			c.After(d, func() {
 				t.wakeAt = time.Time{}
-				a.bumpTemp()
+				a.tempChanged()
 			})
 		} else {
 			a.deferUI(func() {
 				t.wakeAt = time.Time{}
-				a.bumpTemp()
+				a.tempChanged()
 			})
 		}
 	}
@@ -553,7 +553,7 @@ func (a *root) monitorHeader(t *monitorTab) {
 							a.startMonitorRefresh(t)
 						}
 					}
-					a.bumpTemp()
+					a.tempChanged()
 				})
 			}
 		})

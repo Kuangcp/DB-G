@@ -21,10 +21,12 @@ func (a *root) installModal() {
 	}
 	ui.Dialog(open, func(panel ui.Element) {
 		panel.Style(s.Width(560), s.Height(240))
-		ui.Dynamic(func() {
-			if a.install.Ver != nil {
-				a.install.Ver.Get()
+		ui.DynamicOn(func() int {
+			if a.install.Ver == nil {
+				return 0
 			}
+			return a.install.Ver.Get()
+		}, func(int) {
 			title := locales.InstallTitle()
 			action := locales.InstallAction()
 			switch {

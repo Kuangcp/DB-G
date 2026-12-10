@@ -163,7 +163,7 @@ func (a *root) activeDBTab() *dbTab {
 }
 
 func (a *root) openDBTab(p app.ConnProfile, db string) {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	id := dbTabID(p.ID, db)
 	if a.tabs.TempTabs == nil {
 		a.tabs.TempTabs = map[string]tempTab{}
@@ -196,7 +196,7 @@ func (a *root) openDBTab(p app.ConnProfile, db string) {
 }
 
 func (a *root) activateDBTab(id string) {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	t := a.dbByID(id)
 	if t == nil {
 		return
@@ -227,7 +227,7 @@ func (a *root) activateDBTab(id string) {
 }
 
 func (a *root) closeDBTab(id string) {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	t := a.dbByID(id)
 	if t == nil {
 		return

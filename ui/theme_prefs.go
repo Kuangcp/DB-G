@@ -55,7 +55,7 @@ func (a *root) resolvedThemeFor(base *ui.Theme, desk ui.Preferences) resolvedThe
 
 // setThemePrefs 更新外观设置：规范化、持久化（有窗口时防抖）、重画两个窗口。
 func (a *root) setThemePrefs(p app.ThemePrefs) {
-	defer a.bumpSettings()
+	defer a.settingsChanged()
 	prefs, warn := p.Normalize()
 	a.settings.ThemePrefs = prefs
 	// 主题色在构建视图时取值；已建好的树不会因为 SetTheme 自动重取。

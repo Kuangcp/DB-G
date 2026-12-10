@@ -346,11 +346,11 @@ func TestCtrlQIgnoresNonTableWord(t *testing.T) {
 	if err := a.openConn(prof); err != nil {
 		t.Fatal(err)
 	}
-	a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{
+	a.tree.setData(map[string]map[engine.ObjectKind][]engine.DBObject{
 		objectTreeKey(prof.ID, ""): {
 			engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "users"}},
 		},
-	}
+	})
 	a.setActiveText("select * from users;")
 	a.setSelection(2, 2) // 光标在 select 上
 

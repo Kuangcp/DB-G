@@ -365,11 +365,11 @@ func TestObjectTreeErrorLine(t *testing.T) {
 
 func TestReloadTreeClearsCache(t *testing.T) {
 	a := newSidebarRoot(t)
-	a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{"x": {}}
+	a.tree.setData(map[string]map[engine.ObjectKind][]engine.DBObject{"x": {}})
 	a.tree.Err = map[string]string{"x|table": "boom"}
 	a.reloadTree()
-	if a.tree.Data != nil || len(a.tree.Err) != 0 {
-		t.Fatalf("reloadTree must clear cache: %v %v", a.tree.Data, a.tree.Err)
+	if a.tree.data() != nil || len(a.tree.Err) != 0 {
+		t.Fatalf("reloadTree must clear cache: %v %v", a.tree.data(), a.tree.Err)
 	}
 }
 
@@ -380,7 +380,7 @@ func TestExpandInactiveAutoConnects(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored := a.store.List()[0]
-	a.tree.Expand[stored.ID] = true
+	a.tree.setConnExpanded(stored.ID, true)
 	a.expandConn(stored)
 	if !a.connected(stored.ID) {
 		t.Fatalf("expand of inactive conn must connect: %d sessions", len(a.session.Sessions))
@@ -414,7 +414,7 @@ func TestObjectTreeWithoutSessionDrawsNothing(t *testing.T) {
 	if got := a.tree.Err[stored.ID]; got != "" {
 		t.Fatalf("没连上不该写错误行（点已经是灰的）: %q", got)
 	}
-	if _, ok := a.tree.Data[stored.ID]; ok {
+	if _, ok := a.tree.data()[stored.ID]; ok {
 		t.Fatal("must not cache another connection's objects")
 	}
 }
@@ -511,17 +511,17 @@ func TestDuplicateNameConnsIsolated(t *testing.T) {
 	}
 	a.reloadTree()
 	a.loadGroupsIn(pa, "")
-	if objs := a.tree.Data[pa.ID][engine.ObjectTable]; len(objs) != 1 || objs[0].Name != "alpha" {
+	if objs := a.tree.data()[pa.ID][engine.ObjectTable]; len(objs) != 1 || objs[0].Name != "alpha" {
 		t.Fatalf("A cache: %+v", objs)
 	}
 	a.loadGroupsIn(pb, "")
 	if got := a.tree.Err[pb.ID]; got != "" {
 		t.Fatalf("B 没连上时不该写错误行（圆点是灰的）: %q", got)
 	}
-	if _, ok := a.tree.Data[pb.ID]; ok {
+	if _, ok := a.tree.data()[pb.ID]; ok {
 		t.Fatal("must not cache A's objects under B's ID")
 	}
-	a.tree.Expand[pb.ID] = true
+	a.tree.setConnExpanded(pb.ID, true)
 	a.expandConn(pb)
 	if !a.connected(pb.ID) || !a.connected(pa.ID) {
 		t.Fatal("expand must connect B, and A must stay connected")
@@ -531,10 +531,10 @@ func TestDuplicateNameConnsIsolated(t *testing.T) {
 	if err := a.tree.Err[pb.ID]; err != "" {
 		t.Fatalf("B load after reconnect: %q", err)
 	}
-	if objs := a.tree.Data[pb.ID][engine.ObjectTable]; len(objs) != 1 || objs[0].Name != "beta" {
+	if objs := a.tree.data()[pb.ID][engine.ObjectTable]; len(objs) != 1 || objs[0].Name != "beta" {
 		t.Fatalf("B cache must be B's objects: %+v", objs)
 	}
-	if _, ok := a.tree.Data[pa.ID]; ok {
+	if _, ok := a.tree.data()[pa.ID]; ok {
 		t.Fatal("must not overwrite A's cache while loading B")
 	}
 }
@@ -594,7 +594,7 @@ func TestExpandRetryClearsStickyTreeErr(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.toggleExpandConn(p)
-	if !a.tree.Expand[p.ID] {
+	if !a.tree.connExpanded(p.ID) {
 		t.Fatal("toggle must expand")
 	}
 	// 连不上时不留错误行（树里不再写「未连接」），改为圆点变红 + 记失败原因
@@ -621,7 +621,7 @@ func TestExpandRetryClearsStickyTreeErr(t *testing.T) {
 	}
 	_ = s.Close()
 	a.toggleExpandConn(p)
-	if a.tree.Expand[p.ID] {
+	if a.tree.connExpanded(p.ID) {
 		t.Fatal("second toggle must collapse")
 	}
 	a.toggleExpandConn(p)
@@ -633,7 +633,7 @@ func TestExpandRetryClearsStickyTreeErr(t *testing.T) {
 	}
 	a.reloadTree()
 	a.loadGroupsIn(p, "")
-	if got := a.tree.Data[p.ID][engine.ObjectTable]; len(got) != 1 || got[0].Name != "recovered" {
+	if got := a.tree.data()[p.ID][engine.ObjectTable]; len(got) != 1 || got[0].Name != "recovered" {
 		t.Fatalf("recovered objects: %+v err=%q", got, a.tree.Err[p.ID])
 	}
 }
@@ -719,7 +719,7 @@ func TestSidebarConsolesListOpenState(t *testing.T) {
 	}
 	closed, _ := m.Create(prof.ID, "关掉的")
 	_ = m.CloseConsole(closed.ID)
-	a.tree.Expand[prof.ID] = true
+	a.tree.setConnExpanded(prof.ID, true)
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("开着的") || !tt.HasText("关掉的") {
@@ -735,7 +735,7 @@ func TestSidebarReopenClosedConsole(t *testing.T) {
 	m.SetText(rec.ID, "SELECT 5")
 	_ = m.Flush(rec.ID)
 	_ = m.CloseConsole(rec.ID)
-	a.tree.Expand[prof.ID] = true
+	a.tree.setConnExpanded(prof.ID, true)
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("草稿"); err != nil {
@@ -756,7 +756,7 @@ func TestSidebarCreateConsoleWithoutConnection(t *testing.T) {
 	if len(a.session.Sessions) != 0 {
 		t.Fatal("precondition: not connected")
 	}
-	a.tree.Expand[prof.ID] = true
+	a.tree.setConnExpanded(prof.ID, true)
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建控制台"); err != nil {
@@ -792,7 +792,7 @@ func TestSidebarRenameConsoleFlow(t *testing.T) {
 	prof := seedConsoleConn(t, a, "本地")
 	m := a.consoleMgr()
 	rec, _ := m.Create(prof.ID, "旧名")
-	a.tree.Expand[prof.ID] = true
+	a.tree.setConnExpanded(prof.ID, true)
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("旧名"); err != nil {
@@ -828,7 +828,7 @@ func TestSidebarDeleteConsoleFlow(t *testing.T) {
 	if err := files.Write(rec.ID, "SELECT 1"); err != nil {
 		t.Fatal(err)
 	}
-	a.tree.Expand[prof.ID] = true
+	a.tree.setConnExpanded(prof.ID, true)
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("要删的"); err != nil {
@@ -896,10 +896,10 @@ func TestSchemaTreeRendersSchemasThenObjects(t *testing.T) {
 	}
 	// 展开 app schema → 出现它的表（测试里直接置展开态，再走两帧让懒加载完成）
 	openTreeSchemaForTest(t, a, stored, "app")
-	a.bumpTabs()
+	a.tabsChanged()
 	tt.Frame()
 	openTreeKindForTest(t, a, stored, "app", engine.ObjectTable)
-	a.bumpTabs()
+	a.tabsChanged()
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("app_t") {

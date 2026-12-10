@@ -308,8 +308,7 @@ func (a *root) tabsRow() {
 		a.tabSettingsButton()
 		a.consoleTabsNow()
 		// 只让右侧新建按钮跟随活动控制台；标签行本身由 Store 局部更新。
-		ui.Dynamic(func() {
-			a.tabsVersion.Get()
+		ui.DynamicOn(func() int { return a.tabsVersion.Get() }, func(int) {
 			a.tabNewConsoleButton()
 		})
 	})
@@ -356,7 +355,7 @@ func (a *root) setTabPosition(pos string) {
 	a.tabs.PanelFilter.Set("")
 	a.setConsolePrefs(p)
 	a.bumpLayout()
-	a.bumpTabs()
+	a.tabsChanged()
 	app.LogInfo("console", "tab position", "pos", pos)
 }
 
@@ -373,7 +372,7 @@ func (a *root) setTabPanelCollapsed(on bool) {
 	}
 	a.setConsolePrefs(p)
 	a.bumpLayout()
-	a.bumpTabs()
+	a.tabsChanged()
 }
 
 const (
@@ -431,8 +430,9 @@ func (a *root) clampTabPanelWidth() {
 // 下面是可滚动的控制台行列表；折叠后只留数据源类型图标。
 // left 表示面板在内容左侧，边框与折叠箭头方向随之翻转。
 func (a *root) tabsPanel(left bool) {
-	ui.Dynamic(func() {
-		a.tabsVersion.Get()
+	ui.DynamicOn(func() [2]int {
+		return [2]int{a.tabsVersion.Get(), a.layoutVersion.Get()}
+	}, func([2]int) {
 		a.tabsPanelNow(left)
 	})
 }
@@ -884,7 +884,7 @@ func styleTabDrop(btn ui.Element, spot dropSpot, vertical bool, t *ui.Theme) {
 
 // applyTabDrop 把拖动的控制台移到目标前/后。
 func (a *root) applyTabDrop(drag tabDrag, target app.ConsoleRecord, spot dropSpot) {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	m := a.consoleMgr()
 	if m == nil {
 		return
@@ -990,7 +990,7 @@ func (a *root) deferCloseAllConsoles() {
 // closeAllConsoles 先保存再关闭全部控制台；任一外部文件冲突/缺失且本地有改动时
 // 一个都不关，激活并打开它的处理弹窗，等用户手动选择。
 func (a *root) closeAllConsoles() {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	m := a.consoleMgr()
 	if m == nil {
 		return
@@ -1028,7 +1028,7 @@ func (a *root) closeAllConsoles() {
 
 // closeConsole 把控制台移出当前工作区（文件与元数据保留）。
 func (a *root) closeConsole(id string) {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	m := a.consoleMgr()
 	if m == nil {
 		return
@@ -1067,9 +1067,9 @@ func (a *root) afterActiveRemoved() {
 
 // clearEditorConsole 进入「无激活控制台」空态。
 func (a *root) clearEditorConsole() {
-	defer a.bumpTabs()
+	defer a.tabsChanged()
 	// 结果区也要重画到空态；否则切到空工作区后旧表格仍留在屏幕上。
-	defer a.bumpResult()
+	defer a.resultChanged()
 	a.saveStmtRuns(a.tabs.ActiveConsole)
 	a.tabs.StmtRuns, a.tabs.ActiveStmt = nil, 0
 	a.tabs.ActiveConsole = ""
@@ -1108,7 +1108,7 @@ func (a *root) openModal(kind, target, text string) {
 	a.modal.Kind, a.modal.Target, a.modal.Err = kind, target, ""
 	a.modal.Text.Set(text)
 	// 弹窗注册表只在外壳重建时绘制；仅改字段不会让弹窗出现。
-	a.bumpTabs()
+	a.tabsChanged()
 }
 
 // tabModal 渲染重命名/删除/工作区弹窗。
@@ -1125,7 +1125,7 @@ func (a *root) tabModal() {
 	ui.Watch(open.Get, func(v, _ bool) {
 		if !v {
 			a.modal.Kind = ""
-			a.bumpTabs()
+			a.tabsChanged()
 		}
 	})
 	ui.Dialog(open, func(panel ui.Element) {
@@ -1175,7 +1175,7 @@ func (a *root) tabModal() {
 			ui.TextInput(a.modal.Text).Placeholder(locales.ModalWorkspaceNamePlaceholder()).AutoFocus()
 			a.modalButtons(func() {
 				ws, err := m.CreateWorkspace(a.modal.Text.Peek())
-				a.bumpTabs()
+				a.tabsChanged()
 				if err != nil {
 					a.modal.Err = locales.ModalNewWorkspaceFailed(err.Error())
 					return
@@ -1221,11 +1221,11 @@ func (a *root) modalButtons(save func()) {
 	ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 		ui.Button(locales.CommonCancel()).OnClick(func() {
 			a.modal.Kind = ""
-			a.bumpTabs()
+			a.tabsChanged()
 		})
 		ui.PrimaryButton(locales.CommonSave()).OnClick(func() {
 			save()
-			a.bumpTabs()
+			a.tabsChanged()
 		})
 	})
 }

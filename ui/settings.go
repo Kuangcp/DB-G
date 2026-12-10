@@ -37,7 +37,7 @@ func (a *root) settingsSections() []settingsSection {
 
 // setLocalePref 保存语言选择并让 mygo 立即切换；headless 测试不碰窗口。
 func (a *root) setLocalePref(tag string) {
-	defer a.bumpSettings()
+	defer a.settingsChanged()
 	prefs, warn := app.NormalizeLocalePrefs(app.LocalizationPrefs{Locale: tag})
 	a.settings.LocalePref = prefs.Locale
 	if warn != "" {
@@ -62,14 +62,13 @@ const settingsNavWidth float32 = 120
 func (a *root) settingsView() {
 	a.applyTheme()
 	a.applyMenuPresentation()
-	ui.Dynamic(func() {
+	ui.DynamicOn(func() int { return a.settingsVersion.Get() }, func(int) {
 		a.setWindowTheme()
-		a.settingsVersion.Get()
 		a.settingsViewBody()
 	})
 	// 同步密钥/敏感信息弹窗由设置页触发，必须在这里也渲染；主窗口此时可能在后面。
+	// 它们各自跟随打开信号，但视图体读取开关仍需在跟踪作用域里。
 	ui.Dynamic(func() {
-		a.setWindowTheme()
 		a.settingsVersion.Get()
 		a.syncKeyModal()
 		a.bundlePassModal()
@@ -80,9 +79,7 @@ func (a *root) settingsView() {
 
 func (a *root) settingsViewBody() {
 	sections := a.settingsSections()
-	if a.settings.Section < 0 || a.settings.Section >= len(sections) {
-		a.settings.Section = 0
-	}
+	selected := ui.NewSelector(a.settings.Section)
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		a.settingsTitleBar()
 		// 标题栏占固定高度后，内容行必须用 Grow 取剩余空间；Fill 的 100%
@@ -91,20 +88,26 @@ func (a *root) settingsViewBody() {
 			// 左：分区导航（无按钮外观、行间分隔线、选中高亮），底部版本号。
 			ui.Column().Style(s.Width(settingsNavWidth), s.Height(s.Fill)).Children(func() {
 				for i, sec := range sections {
-					row := sideNavRow(sec.label, nil, s.Transparent, i == a.settings.Section).Style(s.Padding(10, 10, 10, 16))
+					i := i
+					row := sideNavRowBound(sec.label, nil, s.Transparent, func() bool { return selected.Is(i) }).
+						Style(s.Padding(10, 10, 10, 16))
 					row.OnClick(func() {
-						a.settings.Section = i
-						a.bumpSettings()
+						a.settings.Section.Set(i)
 					})
 				}
 				ui.Spacer()
 				ui.Text(app.Version()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(10, 10))
 			})
 			ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
-			// 右：当前分区的内容，整块可滚。
+			// 右：当前分区的内容，整块可滚。切分区只重建右侧正文。
 			ui.ScrollView().TrackScroll(a.settingsScroll).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(10)).Children(func() {
-					sections[a.settings.Section].build()
+				ui.DynamicOn(func() int { return a.settings.Section.Get() }, func(i int) {
+					if i < 0 || i >= len(sections) {
+						i = 0
+					}
+					ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(10)).Children(func() {
+						sections[i].build()
+					})
 				})
 			})
 		})
@@ -268,7 +271,7 @@ func (a *root) consolePrefsSection() {
 
 // setConsolePrefs 更新控制台设置并应用到当前管理器。
 func (a *root) setConsolePrefs(p app.ConsolePrefs) {
-	defer a.bumpSettings()
+	defer a.settingsChanged()
 	p = app.NormalizeConsolePrefs(p)
 	a.settings.ConsolePrefs = p
 	a.applyConsolePrefs()
@@ -336,7 +339,7 @@ func (a *root) resultSection() {
 
 // setResultPrefs 更新结果预算：立即作用于后续查询，并写入 results.json。
 func (a *root) setResultPrefs(p app.ResultPrefs) {
-	defer a.bumpSettings()
+	defer a.settingsChanged()
 	p = app.NormalizeResultPrefs(p)
 	a.settings.ResultPrefs = p
 	a.applyResultLimits()
@@ -420,7 +423,7 @@ func (a *root) logGroup() {
 
 // setLogPrefs 立即切换调试日志并写回 logging.json。
 func (a *root) setLogPrefs(debug bool) {
-	defer a.bumpSettings()
+	defer a.settingsChanged()
 	prefs := app.LogPrefs{Debug: debug}
 	a.settings.LogPrefs = prefs
 	app.SetDebugLogs(debug)
@@ -478,7 +481,7 @@ func (a *root) devSection() {
 // applyFontPrefs 把编辑区字体应用到编辑器，并把全部字体设置落盘。
 // 结果区/功能界面的字体由各自的渲染路径读取，不需要缓存副本。
 func (a *root) applyFontPrefs() {
-	defer a.bumpSettings()
+	defer a.settingsChanged()
 	a.code.state.Font = myeditor.Font{
 		Family: strings.TrimSpace(a.settings.FontPrefs.Editor.Family),
 		Size:   float32(a.settings.FontPrefs.Editor.Size),

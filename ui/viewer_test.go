@@ -112,11 +112,11 @@ func TestViewerDoubleClickOpensOneTab(t *testing.T) {
 	}
 	p := a.store.List()[0]
 	a.testSetSession(p.ID, &viewerFakeSession{result: &engine.QueryResult{IsQuery: true, Columns: []string{"id"}}})
-	a.tree.Expand[p.ID] = true
-	a.groupOpenPtr(p.ID+"|"+kindKey(engine.ObjectTable), true)
-	a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{
+	a.tree.setConnExpanded(p.ID, true)
+	a.tree.setOpen(p.ID+"|"+kindKey(engine.ObjectTable), true)
+	a.tree.setData(map[string]map[engine.ObjectKind][]engine.DBObject{
 		objectTreeKey(p.ID, ""): {engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "users"}}},
-	}
+	})
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	rect, ok := tt.Find("users")
@@ -210,7 +210,7 @@ func TestViewerQueryErrorKeepsGridAndToasts(t *testing.T) {
 	} else if last := a.toasts.Queue[n-1]; last.Title != "no such column: nope" || last.Type != "error" {
 		t.Fatalf("浮窗 = %+v", last)
 	}
-	a.bumpResult()
+	a.resultChanged()
 	tt.Frame()
 	if !tt.HasText("alice") {
 		t.Fatalf("查询失败后应保留上一份结果: %q", tt.Texts())

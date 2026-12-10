@@ -75,15 +75,15 @@ func TestObjectTreeLargeSchemaUsesCountsAndPages(t *testing.T) {
 	if !tt.HasText("表 (60000)") {
 		t.Fatalf("count label missing: %q", tt.Texts())
 	}
-	if len(a.tree.Data[stored.ID][engine.ObjectTable]) != 0 {
+	if len(a.tree.data()[stored.ID][engine.ObjectTable]) != 0 {
 		t.Fatal("objects must load only when the group opens")
 	}
 
 	// 展开表分组：只拉第一页。
 	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
-	a.bumpTabs()
+	a.tabsChanged()
 	tt.Frame()
-	objs := a.tree.Data[stored.ID][engine.ObjectTable]
+	objs := a.tree.data()[stored.ID][engine.ObjectTable]
 	if len(objs) != objectFirstPage {
 		t.Fatalf("first page = %d, want %d", len(objs), objectFirstPage)
 	}
@@ -100,7 +100,7 @@ func TestObjectTreeLargeSchemaUsesCountsAndPages(t *testing.T) {
 	// 行在树底部、窗口外，直接走同一入口验证追加（点击路径由 Tester 的命中检查限制）。
 	a.loadObjectPage(stored, "", engine.ObjectTable, false, true)
 	tt.Frame()
-	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != objectFirstPage+objectManualPage {
+	if got := len(a.tree.data()[stored.ID][engine.ObjectTable]); got != objectFirstPage+objectManualPage {
 		t.Fatalf("second page = %d, want %d", got, objectFirstPage+objectManualPage)
 	}
 	if sess.objectsCall != 0 {
@@ -136,7 +136,7 @@ func TestObjectTreeAutoLoadsToCap(t *testing.T) {
 	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
-	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != objectFirstPage {
+	if got := len(a.tree.data()[stored.ID][engine.ObjectTable]); got != objectFirstPage {
 		t.Fatalf("first page = %d, want %d", got, objectFirstPage)
 	}
 	groupKey := objectGroupKey(stored.ID, engine.ObjectTable)
@@ -145,14 +145,14 @@ func TestObjectTreeAutoLoadsToCap(t *testing.T) {
 		tt.Scroll(140, 500, 0, 30_000)
 		tt.Frame()
 	}
-	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != objectAutoLoadCap {
+	if got := len(a.tree.data()[stored.ID][engine.ObjectTable]); got != objectAutoLoadCap {
 		t.Fatalf("auto loaded = %d, want cap %d", got, objectAutoLoadCap)
 	}
 	if !a.tree.GroupDone[groupKey] {
 		t.Fatal("auto load must stop at the cap")
 	}
 	a.loadObjectPage(stored, "", engine.ObjectTable, false, true)
-	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != objectAutoLoadCap+objectManualPage {
+	if got := len(a.tree.data()[stored.ID][engine.ObjectTable]); got != objectAutoLoadCap+objectManualPage {
 		t.Fatalf("manual page = %d, want %d", got, objectAutoLoadCap+objectManualPage)
 	}
 }
@@ -166,9 +166,9 @@ func TestObjectTreeErrorKeepsRowsAndRetries(t *testing.T) {
 	}
 	stored := a.store.List()[0]
 	base := objectTreeKey(stored.ID, "")
-	a.tree.Data[base] = map[engine.ObjectKind][]engine.DBObject{
+	a.tree.setDataAt(base, map[engine.ObjectKind][]engine.DBObject{
 		engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "cached_row"}},
-	}
+	})
 	sess := &flakyPagedSession{pagedFakeSession: &pagedFakeSession{total: 600}, failures: 2}
 	a.testSetSession(stored.ID, sess)
 	openTreeConnForTest(t, a, stored)
@@ -192,7 +192,7 @@ func TestObjectTreeErrorKeepsRowsAndRetries(t *testing.T) {
 	if a.tree.Err[groupKey] != "" {
 		t.Fatalf("retry must clear the error: %q", a.tree.Err[groupKey])
 	}
-	if got := len(a.tree.Data[base][engine.ObjectTable]); got != 1+objectPageSize {
+	if got := len(a.tree.data()[base][engine.ObjectTable]); got != 1+objectPageSize {
 		t.Fatalf("retry loaded = %d, want %d", got, 1+objectPageSize)
 	}
 }
@@ -260,25 +260,28 @@ func TestSidebarObjectSearch(t *testing.T) {
 	}
 	list := a.store.List()
 	main, store := list[0].ID, list[1].ID
-	a.tree.Data[main] = map[engine.ObjectKind][]engine.DBObject{
-		engine.ObjectTable: {
-			{Kind: engine.ObjectTable, Name: "users"},
-			{Kind: engine.ObjectTable, Name: "orders"},
-		},
-		engine.ObjectView: {{Kind: engine.ObjectView, Name: "user_stats"}},
-	}
-	a.tree.Data[store] = map[engine.ObjectKind][]engine.DBObject{
-		engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "inventory"}},
-	}
-	a.tree.Expand[main], a.tree.Expand[store] = true, true
-	a.groupOpenPtr(main+"|"+kindKey(engine.ObjectTable), true)
-	a.groupOpenPtr(main+"|"+kindKey(engine.ObjectView), true)
-	a.groupOpenPtr(store+"|"+kindKey(engine.ObjectTable), true)
+	a.tree.update(func(st *treeState) {
+		st.Data[main] = map[engine.ObjectKind][]engine.DBObject{
+			engine.ObjectTable: {
+				{Kind: engine.ObjectTable, Name: "users"},
+				{Kind: engine.ObjectTable, Name: "orders"},
+			},
+			engine.ObjectView: {{Kind: engine.ObjectView, Name: "user_stats"}},
+		}
+		st.Data[store] = map[engine.ObjectKind][]engine.DBObject{
+			engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "inventory"}},
+		}
+	})
+	a.tree.setConnExpanded(main, true)
+	a.tree.setConnExpanded(store, true)
+	a.tree.setOpen(main+"|"+kindKey(engine.ObjectTable), true)
+	a.tree.setOpen(main+"|"+kindKey(engine.ObjectView), true)
+	a.tree.setOpen(store+"|"+kindKey(engine.ObjectTable), true)
 	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 
 	a.tree.ObjSearch.Set("user")
-	a.bumpTabs()
+	a.tabsChanged()
 	tt.Frame()
 	if !tt.HasText("users") || !tt.HasText("user_stats") {
 		t.Fatalf("matching objects should show: %q", tt.Texts())
@@ -292,14 +295,14 @@ func TestSidebarObjectSearch(t *testing.T) {
 
 	// 数据源名命中：展示完整子树，不按对象名过滤。
 	a.tree.ObjSearch.Set("主")
-	a.bumpTabs()
+	a.tabsChanged()
 	tt.Frame()
 	if !tt.HasText("users") || !tt.HasText("orders") {
 		t.Fatalf("connection name match should show all its loaded objects: %q", tt.Texts())
 	}
 
 	a.tree.ObjSearch.Set("")
-	a.bumpTabs()
+	a.tabsChanged()
 	tt.Frame()
 	for _, want := range []string{"orders", "inventory"} {
 		if !tt.HasText(want) {
@@ -321,7 +324,7 @@ func TestSidebarSearchLoadsUnloadedObjects(t *testing.T) {
 	openTreeConnForTest(t, a, stored) // 只取计数，分组正文还没加载
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
-	if got := len(a.tree.Data[stored.ID][engine.ObjectTable]); got != 0 {
+	if got := len(a.tree.data()[stored.ID][engine.ObjectTable]); got != 0 {
 		t.Fatalf("table group must start unloaded, got %d rows", got)
 	}
 
@@ -504,11 +507,11 @@ func TestObjectViewExpandsColumnsAndTriggers(t *testing.T) {
 	}
 	stored := a.store.List()[0]
 	a.testSetSession(stored.ID, tableDetailFakeSession{view: true})
-	a.tree.Expand[stored.ID] = true
-	a.tree.Data[stored.ID] = map[engine.ObjectKind][]engine.DBObject{
+	a.tree.setConnExpanded(stored.ID, true)
+	a.tree.setDataAt(stored.ID, map[engine.ObjectKind][]engine.DBObject{
 		engine.ObjectView: {{Kind: engine.ObjectView, Name: "v_users"}},
-	}
-	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectView), true)
+	})
+	a.tree.setOpen(stored.ID+"|"+kindKey(engine.ObjectView), true)
 	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("展开 v_users"); err != nil {
@@ -544,10 +547,10 @@ func TestObjectTreeVirtualizesWithDetailOpen(t *testing.T) {
 	for i := range objs {
 		objs[i] = engine.DBObject{Kind: engine.ObjectTable, Name: fmt.Sprintf("table_%05d", i)}
 	}
-	a.tree.Data[stored.ID] = map[engine.ObjectKind][]engine.DBObject{engine.ObjectTable: objs}
-	a.tree.Counts[stored.ID] = map[engine.ObjectKind]int{engine.ObjectTable: len(objs)}
-	a.tree.Expand[stored.ID] = true
-	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTable), true)
+	a.tree.setDataAt(stored.ID, map[engine.ObjectKind][]engine.DBObject{engine.ObjectTable: objs})
+	a.tree.setCountsAt(stored.ID, map[engine.ObjectKind]int{engine.ObjectTable: len(objs)})
+	a.tree.setConnExpanded(stored.ID, true)
+	a.tree.setOpen(stored.ID+"|"+kindKey(engine.ObjectTable), true)
 	a.testSetSession(stored.ID, virtualizationDetailSession{&pagedFakeSession{total: len(objs)}})
 	cols := make([]engine.Column, 33)
 	for i := range cols {

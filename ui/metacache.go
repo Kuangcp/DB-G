@@ -33,12 +33,12 @@ func (a *root) loadMetaCache(p app.ConnProfile) {
 		delete(a.tree.MetaCacheLoading, p.ID)
 		if hit {
 			a.applyMetaPayload(p, payload, stale)
-			if a.tree.Expand[p.ID] {
+			if a.tree.connExpanded(p.ID) {
 				a.ensureConnTree(p)
 			}
 		}
 		// 缓存未命中（新连接）时也必须重绘，否则侧栏会一直停在「加载元数据…」。
-		a.bumpConnState()
+		a.connChanged()
 	}
 	var (
 		payload app.MetaCachePayload
@@ -64,26 +64,20 @@ func (a *root) applyMetaPayload(p app.ConnProfile, payload app.MetaCachePayload,
 	}
 	for schema, counts := range payload.Counts {
 		base := objectTreeKey(p.ID, schema)
-		if _, ok := a.tree.Counts[base]; ok {
+		if _, ok := a.tree.counts()[base]; ok {
 			continue
-		}
-		if a.tree.Counts == nil {
-			a.tree.Counts = map[string]map[engine.ObjectKind]int{}
 		}
 		c := map[engine.ObjectKind]int{}
 		for kind, n := range counts {
 			c[kind] = n
 		}
-		a.tree.Counts[base] = c
+		a.tree.update(func(st *treeState) { st.Counts[base] = c })
 	}
 	for schema, byKind := range payload.Objects {
 		base := objectTreeKey(p.ID, schema)
-		if _, ok := a.tree.Data[base]; ok {
+		if _, ok := a.tree.data()[base]; ok {
 			// 已经在查新数据：缓存只作为兜底，不覆盖。
 			continue
-		}
-		if a.tree.Data == nil {
-			a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{}
 		}
 		if a.tree.PageStarted == nil {
 			a.tree.PageStarted = map[string]bool{}
@@ -97,7 +91,7 @@ func (a *root) applyMetaPayload(p app.ConnProfile, payload app.MetaCachePayload,
 			groupKey := objectGroupKey(base, kind)
 			a.tree.PageStarted[groupKey] = true
 			done := len(objs) < objectPageSize || len(objs) >= objectAutoLoadCap
-			if total, ok := a.tree.Counts[base][kind]; ok && len(objs) >= total {
+			if total, ok := a.tree.counts()[base][kind]; ok && len(objs) >= total {
 				done = true
 			}
 			if stale {
@@ -112,7 +106,7 @@ func (a *root) applyMetaPayload(p app.ConnProfile, payload app.MetaCachePayload,
 				delete(a.tree.Err, groupKey)
 			}
 		}
-		a.tree.Data[base] = m
+		a.tree.update(func(st *treeState) { st.Data[base] = m })
 		if a.tree.Err != nil {
 			delete(a.tree.Err, base)
 			delete(a.tree.Err, base+"|counts")
@@ -178,7 +172,7 @@ func (a *root) metaPayload(p app.ConnProfile) app.MetaCachePayload {
 	if schemas := a.tree.Schemas[p.ID]; len(schemas) > 0 {
 		payload.Schemas = slices.Clone(schemas)
 	}
-	for base, counts := range a.tree.Counts {
+	for base, counts := range a.tree.counts() {
 		schema, ok := objectSchemaOf(p.ID, base)
 		if !ok {
 			continue
@@ -192,7 +186,7 @@ func (a *root) metaPayload(p app.ConnProfile) app.MetaCachePayload {
 		}
 		payload.Counts[schema] = c
 	}
-	for base, byKind := range a.tree.Data {
+	for base, byKind := range a.tree.data() {
 		schema, ok := objectSchemaOf(p.ID, base)
 		if !ok {
 			continue
@@ -247,13 +241,13 @@ func (a *root) schemasForConn(connID string) []string {
 			out = append(out, s)
 		}
 	}
-	for base := range a.tree.Counts {
+	for base := range a.tree.counts() {
 		if s, ok := objectSchemaOf(connID, base); ok && !seen[s] {
 			seen[s] = true
 			out = append(out, s)
 		}
 	}
-	for base := range a.tree.Data {
+	for base := range a.tree.data() {
 		if s, ok := objectSchemaOf(connID, base); ok && !seen[s] {
 			seen[s] = true
 			out = append(out, s)
@@ -317,12 +311,11 @@ func (a *root) refreshStaleMeta(p app.ConnProfile) {
 			}
 			a.tree.Schemas[p.ID] = schemas
 		}
-		if a.tree.Counts == nil {
-			a.tree.Counts = map[string]map[engine.ObjectKind]int{}
-		}
-		for schema, c := range counts {
-			a.tree.Counts[objectTreeKey(p.ID, schema)] = c
-		}
+		a.tree.update(func(st *treeState) {
+			for schema, c := range counts {
+				st.Counts[objectTreeKey(p.ID, schema)] = c
+			}
+		})
 		// 全部计数查询都失败时不要把旧缓存标成新鲜；下次启动/重载再试。
 		if len(counts) > 0 {
 			a.ensureOpenSchemas(p)
@@ -357,7 +350,7 @@ func (a *root) refreshConnMeta(connID string) {
 	}
 	a.forgetAIDDL(connID)
 	a.forgetAIRelations(connID)
-	if a.tree.Expand[connID] {
+	if a.tree.connExpanded(connID) {
 		if p, ok := a.store.Get(connID); ok {
 			a.ensureConnTree(p)
 		}
@@ -377,16 +370,18 @@ func (a *root) forgetConnMeta(connID string) {
 	delete(a.tree.Schemas, connID)
 	delete(a.tree.ConnSchema, connID)
 	delete(a.tree.SchemaLoading, connID)
-	for base := range a.tree.Data {
-		if connBaseMatch(connID, base) {
-			delete(a.tree.Data, base)
+	a.tree.update(func(st *treeState) {
+		for base := range st.Data {
+			if connBaseMatch(connID, base) {
+				delete(st.Data, base)
+			}
 		}
-	}
-	for base := range a.tree.Counts {
-		if connBaseMatch(connID, base) {
-			delete(a.tree.Counts, base)
+		for base := range st.Counts {
+			if connBaseMatch(connID, base) {
+				delete(st.Counts, base)
+			}
 		}
-	}
+	})
 	for key := range a.tree.Err {
 		if connBaseMatch(connID, key) {
 			delete(a.tree.Err, key)

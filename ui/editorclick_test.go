@@ -63,11 +63,11 @@ func TestEditorCtrlClickNonTableDoesNothing(t *testing.T) {
 	if err := a.openConn(prof); err != nil {
 		t.Fatal(err)
 	}
-	a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{
+	a.tree.setData(map[string]map[engine.ObjectKind][]engine.DBObject{
 		objectTreeKey(prof.ID, ""): {
 			engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "users"}},
 		},
-	}
+	})
 	a.session.Mgr = app.NewConsoleManager(a.store, app.ConsoleFiles{Dir: a.store.ConsolesDir(), Store: a.store})
 	rec, err := a.session.Mgr.Create(prof.ID, "t")
 	if err != nil {

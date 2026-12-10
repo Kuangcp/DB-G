@@ -19,14 +19,14 @@ const (
 
 // enterSelectionMode 进入批量选择：清空上一次的选择，行点击改为勾选。
 func (a *root) enterSelectionMode() {
-	defer a.bumpConnState()
+	defer a.connChanged()
 	a.tree.Selecting = true
 	a.tree.SelectedConns = map[string]bool{}
 }
 
 // exitSelectionMode 退出批量选择并丢弃全部选择态（包括未确认的删除列表）。
 func (a *root) exitSelectionMode() {
-	defer a.bumpConnState()
+	defer a.connChanged()
 	a.tree.Selecting = false
 	a.tree.SelectedConns = nil
 	a.setDialogFlag(&a.tree.BatchDeleteOpen, false)
@@ -50,7 +50,7 @@ func (a *root) setConnSelected(id string, on bool) {
 
 func (a *root) toggleConnSelected(id string) {
 	a.setConnSelected(id, !a.connSelected(id))
-	a.bumpConnState()
+	a.connChanged()
 }
 
 // pruneSelection 丢掉已经不存在于连接库的 ID（别处删除/同步刷新后）。
@@ -141,7 +141,7 @@ func (a *root) setFolderSelected(idx *connTreeIndex, folderID string, on bool) {
 
 // selectAllVisible 选中当前搜索结果（没有搜索时就是全部连接）。
 func (a *root) selectAllVisible() {
-	defer a.bumpConnState()
+	defer a.connChanged()
 	for _, p := range a.connsInBranch(a.treeIndex(), "") {
 		a.setConnSelected(p.ID, true)
 	}
@@ -174,7 +174,7 @@ func (a *root) openBatchDelete() {
 	}
 	a.tree.BatchDeleteIDs = ids
 	a.setDialogFlag(&a.tree.BatchDeleteOpen, true)
-	a.bumpConnState()
+	a.connChanged()
 }
 
 // batchDeleteModal 是批量删除的二次确认：逐个列出名称与上次使用时间，
@@ -216,11 +216,11 @@ func (a *root) batchDeleteModal() {
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			ui.Button(locales.CommonCancel()).OnClick(func() {
 				a.setDialogFlag(&a.tree.BatchDeleteOpen, false)
-				a.bumpConnState()
+				a.connChanged()
 			})
 			ui.Button(locales.ConnBatchDeleteButton(len(ids))).OnClick(func() {
 				a.setDialogFlag(&a.tree.BatchDeleteOpen, false)
-				a.bumpConnState()
+				a.connChanged()
 				if a.removeConns(ids) {
 					a.exitSelectionMode()
 				}

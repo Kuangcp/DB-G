@@ -46,7 +46,7 @@ type tempTab interface {
 }
 
 // tabsModel 是控制台运行态、标签/工作区视图与结果 tab 的状态。
-// 视图通过访问器读它；结构变化由 bumpTabs 驱动，内容变化走 tempVersion。
+// 视图通过访问器读它；结构变化由 tabsChanged 驱动，内容变化走 tempVersion。
 type tabsModel struct {
 	Consoles         map[string]*app.Console // 运行态 id → 执行状态
 	ActiveConsole    string
@@ -90,7 +90,7 @@ func (m *tabsModel) tempActive() bool { return m.ActiveTemp != "" }
 // hasTempTabs 报告是否有临时标签。
 func (m *tabsModel) hasTempTabs() bool { return len(m.TempOrder) > 0 }
 
-// syncTabStrip 把当前控制台/临时标签整理成标签条行模型。由 bumpTabs 在
+// syncTabStrip 把当前控制台/临时标签整理成标签条行模型。由 tabsChanged 在
 // 结构或活动状态变化时调用；ForStore 按 Key 保留行，只有变化的字段唤醒绑定。
 func (a *root) syncTabStrip() {
 	if a.tabs.Strip == nil {

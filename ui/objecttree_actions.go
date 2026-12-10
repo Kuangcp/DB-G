@@ -96,6 +96,9 @@ func fetchObjectDDL(ctx context.Context, sess engine.Session, o engine.DBObject)
 // loadObjectDDL 在会话就绪后读 DDL；headless 同步，有窗口时后台 + Update。
 func (a *root) loadObjectDDL(p app.ConnProfile, o engine.DBObject) {
 	sess := a.sessionFor(p.ID)
+	if a.requestTreeAsync(&treeAsyncReq{Kind: "ddl", ConnID: p.ID, ConnKind: p.Kind, Schema: o.Schema, Object: o, Session: sess, Gen: a.tree.Gen}) {
+		return
+	}
 	var (
 		ddl       string
 		supported bool
@@ -195,7 +198,7 @@ func (a *root) knownObjects(connID string) map[string]engine.ObjectKind {
 			}
 		}
 	}
-	if m := a.tree.Data[key]; m != nil {
+	if m := a.tree.data()[key]; m != nil {
 		for _, kind := range []engine.ObjectKind{engine.ObjectTable, engine.ObjectView, engine.ObjectMaterializedView} {
 			for _, o := range m[kind] {
 				out[strings.ToLower(o.Name)] = kind

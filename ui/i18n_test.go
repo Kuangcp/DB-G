@@ -108,7 +108,7 @@ func TestI18nEnglishAIPanelAndSync(t *testing.T) {
 	if idx < 0 {
 		t.Fatal("sync settings section missing")
 	}
-	a.settings.Section = idx
+	a.settings.Section.Set(idx)
 	st := newTester(t, a.settingsView, 760, 600)
 	st.Frame()
 	for _, want := range []string{"Git Sync", "Sync Key", "Repository URL"} {

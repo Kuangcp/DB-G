@@ -35,7 +35,7 @@ type resultInfo struct {
 	CommandConsole bool
 }
 
-// syncResultInfo 把当前运行态/网格整理成信息栏模型；由 bumpResult 在 UI 线程调用。
+// syncResultInfo 把当前运行态/网格整理成信息栏模型；由 resultChanged 在 UI 线程调用。
 func (a *root) syncResultInfo() {
 	if a.resultInfo == nil {
 		return
@@ -87,14 +87,12 @@ func (a *root) resultStatusBar() {
 			return s.Mode != resultModePlan && (s.StmtRuns > 1 || s.HasPinned)
 		})
 		ui.Show(showStmt, func() {
-			ui.Dynamic(func() {
-				a.resultVersion.Get()
+			ui.DynamicOn(func() int { return a.resultVersion.Get() }, func(int) {
 				a.stmtTabs()
 			})
 		})
 		ui.Show(func() bool { return mode.Get() == resultModePlan }, func() {
-			ui.Dynamic(func() {
-				a.resultVersion.Get()
+			ui.DynamicOn(func() int { return a.resultVersion.Get() }, func(int) {
 				a.planPane()
 			})
 		})
@@ -178,8 +176,7 @@ func (a *root) resultAffectedInfo(st *ui.Store[resultInfo]) {
 // resultToolbarHost 是结果工具条：交互项多，仍按 resultVersion 重建，
 // 但与信息栏分离，状态变化不再重建整块信息区。
 func (a *root) resultToolbarHost() {
-	ui.Dynamic(func() {
-		a.resultVersion.Get()
+	ui.DynamicOn(func() int { return a.resultVersion.Get() }, func(int) {
 		if a.ai.Plan.open {
 			return
 		}

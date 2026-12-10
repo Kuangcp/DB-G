@@ -30,7 +30,7 @@ func TestViewDrawsRegisteredModals(t *testing.T) {
 	if first == 0 {
 		t.Fatal("registered modal was not drawn")
 	}
-	a.bumpTabs() // 重建弹窗层
+	a.tabsChanged() // 重建弹窗层
 	tt.Frame()
 	if calls <= first {
 		t.Fatalf("registered modal must keep drawing on overlay rebuild: before=%d after=%d", first, calls)

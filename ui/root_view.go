@@ -36,6 +36,7 @@ func (a *root) frameStart() {
 // view 是一帧的真正构建（由 guardView 包裹）。
 func (a *root) view() {
 	defer func() { a.pointerDouble = false }()
+	a.uiCtx = ui.Current()
 	a.frameStart()
 	a.drawOverlays()
 	a.drawShell()
@@ -43,8 +44,18 @@ func (a *root) view() {
 	a.toastViewport()
 }
 
+// asyncHost 在窗口句柄接通后（windowVersion 变化）建立对象树 Async 管道。
+// 单独一个只依赖 windowVersion 的 Dynamic，主题/标签/弹窗变化不会重建它，
+// 正在进行的 schema/表详情/DDL 请求不会被无谓取消。
+func (a *root) asyncHost() {
+	ui.DynamicOn(func() int { return a.windowVersion.Get() }, func(int) {
+		a.asyncBridge()
+	})
+}
+
 // drawOverlays 画弹窗层：连接/单元格/设置等模态框与 REPL。
 func (a *root) drawOverlays() {
+	a.asyncHost()
 	ui.Dynamic(func() {
 		a.setWindowTheme()
 		a.themeVersion.Get()
@@ -61,22 +72,17 @@ func (a *root) drawOverlays() {
 
 // drawShell 画窗口外壳：侧栏与主区域；隐藏侧栏时主区域独占。
 func (a *root) drawShell() {
-	ui.Dynamic(func() {
+	ui.DynamicOn(func() [2]int {
+		return [2]int{a.themeVersion.Get(), a.layoutVersion.Get()}
+	}, func([2]int) {
 		a.setWindowTheme()
-		a.themeVersion.Get()
-		a.layoutVersion.Get()
 		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).ObserveInput(a.observeInputMods).Children(func() {
 			if a.sidebarHidden {
 				a.mainPane()
 				return
 			}
 			ui.Split(a.sidebarWidth, func() {
-				ui.Dynamic(func() {
-					if a.connVersion != nil {
-						a.connVersion.Get()
-					}
-					a.sidebar()
-				})
+				a.sidebar()
 			}, func() {
 				a.mainPane()
 			}).Style(style.Width(style.Fill), style.Height(style.Fill))
@@ -86,10 +92,7 @@ func (a *root) drawShell() {
 
 // mainPane 画侧栏右侧的主区域；AI 面板打开时与它左右分屏。
 func (a *root) mainPane() {
-	ui.Dynamic(func() {
-		if a.aiLayoutVersion != nil {
-			a.aiLayoutVersion.Get()
-		}
+	ui.DynamicOn(func() int { return a.aiLayoutVersion.Get() }, func(int) {
 		if a.ai.Chat.open {
 			ui.SplitPercent(a.ai.Chat.split, func() {
 				a.consoleShell()
@@ -104,8 +107,7 @@ func (a *root) mainPane() {
 
 // consoleShell 画标题栏、标签行/标签面板与编辑器结果区。
 func (a *root) consoleShell() {
-	ui.Dynamic(func() {
-		a.layoutVersion.Get()
+	ui.DynamicOn(func() int { return a.layoutVersion.Get() }, func(int) {
 		a.consoleShellNow()
 	})
 }
@@ -182,9 +184,9 @@ func (a *root) consoleContent() {
 		return a.activeMonitorTab() != nil || a.activeDBTab() != nil || a.viewerActive()
 	}
 	ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Padding(8), style.Gap(6)).Children(func() {
-		ui.Dynamic(func() {
-			a.tabsVersion.Get()
-			a.tempVersion.Get()
+		ui.DynamicOn(func() [2]int {
+			return [2]int{a.tabsVersion.Get(), a.tempVersion.Get()}
+		}, func([2]int) {
 			if a.activeMonitorTab() != nil {
 				a.monitorPane()
 				return

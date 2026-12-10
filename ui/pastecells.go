@@ -17,7 +17,7 @@ import (
 // 可写性与单格编辑一致：没有编辑计划（无主键、非单表、不支持写事务…）时
 // 提示当前无法批量更新；主键/只读列跳过，全部被跳过同样提示。
 func (a *root) pasteCells(r *engine.QueryResult) {
-	defer a.bumpResult()
+	defer a.resultChanged()
 	c := ui.Current()
 	if r == nil || !r.IsQuery {
 		return

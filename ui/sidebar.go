@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -19,8 +20,7 @@ func (a *root) sidebar() {
 		a.pruneSelection()
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
-		ui.Dynamic(func() {
-			a.connVersion.Get()
+		ui.DynamicOn(func() int { return a.connVersion.Get() }, func(int) {
 			ui.Toolbar(func() {
 				if a.tree.Selecting {
 					a.selectionToolbar()
@@ -57,7 +57,7 @@ func (a *root) sidebar() {
 		ui.Row().Style(s.Height(a.tabRowHeight()), s.Gap(4), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
 			search := ui.TextInput(a.tree.ObjSearch).Placeholder(locales.SidebarSearchPlaceholder()).Label(locales.SidebarSearchObjects()).Style(s.Padding(themeOf(c).Space(1), themeOf(c).Space(2.5)), s.Width(s.Fill), s.Height(s.Fill))
 			search.OnChange(func() {
-				a.bumpConnState()
+				a.connChanged()
 				a.ensureSearchObjects()
 			})
 			if a.tree.ObjSearch.Peek() != "" {
@@ -76,21 +76,13 @@ func (a *root) sidebar() {
 			ui.Text(locales.SidebarStartHint()).Style(s.TextColor(s.Palette.TextMuted))
 		}
 		ui.ScrollView().TrackScroll(a.treeScroll).Style(s.Grow(1)).ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: sidebarScrollbarWidth, ThumbWidth: sidebarScrollbarWidth}).Children(func() {
-			// 窗口只在跨行块时重算：滚动过程中读滚动位置的动态区会整棵树重建，
-			// 大库里每一帧都要造几百个节点。DynamicOn 的键按块量化，块内滚动
-			// 不动树，只由 ScrollView 平移已有行。
+			// 可见行模型由 NewMemoFunc 计算：数据/展开/搜索/连接状态变化才重建，
+			// 块内滚动仍只由 treeWindowKey 平移已有行。
+			rowsKey := ui.NewMemoFunc(a.treeRowsKey, func(x, y string) bool { return x == y })
 			ui.DynamicOn(a.treeWindowKey, func(w treeWindowState) {
 				a.treeWindow = w
-				first := true
-				ui.Dynamic(func() {
-					a.connVersion.Get()
-					a.tabsVersion.Get()
-					cause := "state"
-					if first {
-						cause = "window"
-						first = false
-					}
-					a.connTree(cause)
+				ui.DynamicOn(rowsKey.Get, func(string) {
+					a.connTree("state")
 				})
 			})
 		})
@@ -111,6 +103,35 @@ type connTreeIndex struct {
 	connsByFolder   map[string][]app.ConnProfile
 	folders         map[string]app.ConnFolder
 	conns           map[string]app.ConnProfile
+}
+
+// treeRowsKey 是树可见行模型的键：数据版本 + 展开集合 + 搜索词 +
+// 连接/会话状态 + 控制台标签状态。视图用它建 NewMemoFunc，只有这些
+// 输入变化时才重建整棵树；块内滚动仍由 treeWindowKey 处理。
+func (a *root) treeRowsKey() string {
+	var b strings.Builder
+	b.WriteString(strconv.FormatUint(a.tree.rev(), 10))
+	b.WriteByte('|')
+	if a.connVersion != nil {
+		b.WriteString(strconv.Itoa(a.connVersion.Get()))
+	}
+	b.WriteByte('|')
+	if a.tabsVersion != nil {
+		b.WriteString(strconv.Itoa(a.tabsVersion.Get()))
+	}
+	b.WriteByte('|')
+	b.WriteString(a.tree.ObjSearch.Get())
+	b.WriteByte('|')
+	for _, set := range []*ui.Set[string]{a.tree.Expanded, a.tree.Closed, a.tree.ConnExpanded} {
+		if set == nil {
+			continue
+		}
+		keys := set.Keys()
+		sort.Strings(keys)
+		b.WriteString(strings.Join(keys, "\x00"))
+		b.WriteByte('\x01')
+	}
+	return b.String()
 }
 
 func (a *root) treeIndex() *connTreeIndex {
@@ -214,7 +235,7 @@ func (a *root) objMatch(name string) bool {
 
 // connObjectMatches 报告连接已加载的对象里是否有命中搜索词的对象。
 func (a *root) connObjectMatches(connID string) bool {
-	for base, m := range a.tree.Data {
+	for base, m := range a.tree.data() {
 		if base != connID && !strings.HasPrefix(base, connID+"|") {
 			continue
 		}
@@ -261,7 +282,7 @@ func (a *root) folderMatches(idx *connTreeIndex, folderID string) bool {
 // schemaHasMatch 报告某 schema 下已加载对象是否有命中。
 func (a *root) schemaHasMatch(connID, schema string) bool {
 	base := objectTreeKey(connID, schema)
-	for _, objs := range a.tree.Data[base] {
+	for _, objs := range a.tree.data()[base] {
 		for _, o := range objs {
 			if a.objMatch(o.Name) {
 				return true
@@ -337,7 +358,7 @@ func (a *root) folderRow(f app.ConnFolder, depth int, idx *connTreeIndex) {
 			state := ui.NewSignal(a.folderCheckState(idx, f.ID))
 			bindChange(state, func(v ui.CheckState) {
 				a.setFolderSelected(idx, f.ID, v == ui.CheckOn)
-				a.bumpConnState()
+				a.connChanged()
 			})
 			ui.CheckboxStateBase(state).Label(locales.FolderSelectAll(f.Name)).Style(s.NoShrink(true))
 		} else {
@@ -389,7 +410,7 @@ func (a *root) toggleFolder(id string) {
 		return
 	}
 	a.setFolderCollapsed(id, !a.tree.FolderCollapsed[id])
-	a.bumpConnState()
+	a.connChanged()
 }
 
 // setFolderCollapsed 同步内存折叠状态并落盘；文件夹可能刚被删，存储层会忽略未知 ID。
@@ -413,14 +434,14 @@ func (a *root) connRow(p app.ConnProfile, depth int, idx *connTreeIndex) {
 	c := ui.Current()
 	live := a.connected(p.ID)
 	selecting := a.tree.Selecting
-	expanded := a.tree.Expand[p.ID] || a.objSearchActive()
+	expanded := a.tree.connExpanded(p.ID) || a.objSearchActive()
 	row := a.treeRowBase(locales.ConnRow(p.Name)).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
 	row.Children(func() {
 		if selecting {
 			on := ui.NewSignal(a.connSelected(p.ID))
 			bindChange(on, func(v bool) {
 				a.setConnSelected(p.ID, v)
-				a.bumpConnState()
+				a.connChanged()
 			})
 			ui.Checkbox(on, "").Label(locales.ConnSelect(p.Name)).Style(s.NoShrink(true))
 		} else {
@@ -466,7 +487,7 @@ func (a *root) connRow(p app.ConnProfile, depth int, idx *connTreeIndex) {
 		}
 		menu.Item(locales.ConnRefreshMeta()).OnClick(func() {
 			a.refreshConnMeta(p.ID)
-			a.bumpConnState()
+			a.connChanged()
 		})
 		menu.Item(locales.ConnEdit()).OnClick(func() {
 			a.openConnEdit(p)
@@ -478,7 +499,7 @@ func (a *root) connRow(p app.ConnProfile, depth int, idx *connTreeIndex) {
 		menu.Item(locales.ConnMenuDelete()).Danger().OnClick(func() {
 			a.connForm.Deleting = p.ID
 			a.setDialogFlag(&a.connForm.DeleteOpen, true)
-			a.bumpConnState()
+			a.connChanged()
 		})
 	})
 	if selecting {
@@ -583,7 +604,7 @@ func (a *root) duplicateConn(p app.ConnProfile) {
 		a.toastError(locales.ConnDupFailed(err.Error()))
 		return
 	}
-	a.bumpConnState()
+	a.connChanged()
 	app.LogInfo("conn", "duplicate", "from", p.Name, "to", name, "folder", p.FolderID)
 }
 
@@ -594,9 +615,10 @@ func (a *root) consoleSection(p app.ConnProfile) {
 		return
 	}
 	recs := m.ConsolesOf(p.ID)
-	open := a.groupOpen(p.ID+"|consoles", true)
-	a.treeGroupRow(locales.ConsoleSection(), open, 0, iconTerminal, s.Palette.TextMuted, func() {
-		if !*open && len(recs) > 0 {
+	key := p.ID + "|consoles"
+	open := a.groupOpen(key, true)
+	a.treeGroupRow(key, locales.ConsoleSection(), true, 0, iconTerminal, s.Palette.TextMuted, func() {
+		if !open && len(recs) > 0 {
 			ui.Text(strconv.Itoa(len(recs))).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 		}
 		add := iconButtonPlain(iconPlus, locales.ConsoleNew(), s.Transparent)
@@ -608,8 +630,8 @@ func (a *root) consoleSection(p app.ConnProfile) {
 			}
 			a.deferActivateConsole(rec.ID, "")
 		})
-	}, a.bumpConnState)
-	if !*open {
+	}, nil)
+	if !open {
 		return
 	}
 	for _, rec := range recs {
