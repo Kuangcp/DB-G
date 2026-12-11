@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,8 +54,13 @@ func installFakePlugin(t *testing.T, root string, version string) Manifest {
 		Order:       900,
 		Quote:       "double",
 		LocalFile:   true,
-		ObjectTypes: []string{"table"},
-		Caps:        []string{"fetch-more", "server-info"},
+		ObjectTypes: []string{"table", "view", "index", "sequence"},
+		Caps: []string{
+			"objects", "columns", "indexes", "fetch-more", "object-ddl",
+			"object-stats", "foreign-keys", "explain", "explain-analyze",
+			"server-info", "stream",
+		},
+		Profile: "relational-explain-stream",
 	}}
 	dir := writePlugin(t, root, m.ID, m.Version, m)
 	data, err := os.ReadFile(fakeExe)
@@ -164,6 +170,152 @@ func reflectBytes(v any, want []byte) bool {
 		}
 	}
 	return true
+}
+
+func TestManagerFullProfileRPC(t *testing.T) {
+	root := t.TempDir()
+	installFakePlugin(t, root, "1.0.0")
+	m := newTestManager(t, time.Minute)
+	if err := m.Load(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RegisterAll(); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.RemoveExternal("fake")
+	s, err := engine.Open(engine.Profile{Kind: "fake"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.Open(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	schemas, ok := s.(engine.SchemaLister)
+	if !ok {
+		t.Fatal("SchemaLister missing")
+	}
+	got, err := schemas.Schemas(ctx)
+	if err != nil || len(got) != 2 || got[0] != "main" {
+		t.Fatalf("schemas = %v, %v", got, err)
+	}
+	sw, ok := s.(engine.SchemaSwitcher)
+	if !ok {
+		t.Fatal("SchemaSwitcher missing")
+	}
+	if err := sw.UseSchema(ctx, "analytics"); err != nil {
+		t.Fatal(err)
+	}
+	active, err := sw.ActiveSchema(ctx)
+	if err != nil || active != "main" {
+		t.Fatalf("active = %q, %v", active, err)
+	}
+
+	objects, ok := s.(engine.PagedObjectLister)
+	if !ok {
+		t.Fatal("PagedObjectLister missing")
+	}
+	page, err := objects.ObjectsPage(ctx, "main", engine.ObjectTable, 0, 10)
+	if err != nil || len(page) != 2 || page[0].Name != "first" {
+		t.Fatalf("objects = %+v, %v", page, err)
+	}
+	counter, ok := s.(engine.ObjectCounter)
+	if !ok {
+		t.Fatal("ObjectCounter missing")
+	}
+	counts, err := counter.ObjectCounts(ctx, "main")
+	if err != nil || counts[engine.ObjectTable] != 1 || counts[engine.ObjectView] != 1 {
+		t.Fatalf("counts = %+v, %v", counts, err)
+	}
+
+	cols, ok := s.(engine.SchemaColumnLister)
+	if !ok {
+		t.Fatal("SchemaColumnLister missing")
+	}
+	columns, err := cols.ColumnsIn(ctx, "main", "t")
+	if err != nil || len(columns) != 2 || !columns[0].PrimaryKey || !columns[1].Nullable {
+		t.Fatalf("columns = %+v, %v", columns, err)
+	}
+	idxs, ok := s.(engine.SchemaIndexLister)
+	if !ok {
+		t.Fatal("SchemaIndexLister missing")
+	}
+	indexes, err := idxs.IndexesIn(ctx, "main", "t")
+	if err != nil || len(indexes) != 1 || !indexes[0].Unique || indexes[0].Columns[0] != "name" {
+		t.Fatalf("indexes = %+v, %v", indexes, err)
+	}
+	ddl, ok := s.(engine.SchemaObjectDDLer)
+	if !ok {
+		t.Fatal("SchemaObjectDDLer missing")
+	}
+	sqlText, err := ddl.ObjectDDLIn(ctx, "main", engine.DBObject{Kind: engine.ObjectTable, Name: "t"})
+	if err != nil || !strings.Contains(sqlText, "CREATE TABLE") {
+		t.Fatalf("ddl = %q, %v", sqlText, err)
+	}
+	statser, ok := s.(engine.SchemaObjectStatter)
+	if !ok {
+		t.Fatal("SchemaObjectStatter missing")
+	}
+	stats, err := statser.ObjectStatsIn(ctx, "main", engine.ObjectTable, "t")
+	if err != nil || stats.Rows == nil || *stats.Rows != 2 || stats.Columns == nil || *stats.Columns != 4 {
+		t.Fatalf("stats = %+v, %v", stats, err)
+	}
+	fks, ok := s.(engine.ForeignKeyer)
+	if !ok {
+		t.Fatal("ForeignKeyer missing")
+	}
+	keys, err := fks.ForeignKeys(ctx, "main", "t")
+	if err != nil || len(keys) != 1 || keys[0].RefTable != "parent" {
+		t.Fatalf("fks = %+v, %v", keys, err)
+	}
+
+	explainer, ok := s.(engine.PlanExplainer)
+	if !ok {
+		t.Fatal("PlanExplainer missing")
+	}
+	plan, err := explainer.Explain(ctx, "select 1", engine.ExplainOptions{Analyze: true})
+	if err != nil || !plan.IsQuery || len(plan.Rows) != 1 {
+		t.Fatalf("plan = %+v, %v", plan, err)
+	}
+
+	streamer, ok := s.(engine.RowStreamer)
+	if !ok {
+		t.Fatal("RowStreamer missing")
+	}
+	var gotCols []string
+	var rows [][]any
+	err = streamer.Stream(ctx, "select * from t", func(cols []string) error {
+		gotCols = append([]string(nil), cols...)
+		return nil
+	}, func(row []any) error {
+		rows = append(rows, append([]any(nil), row...))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gotCols) != 4 || len(rows) != 2 {
+		t.Fatalf("stream cols=%v rows=%d", gotCols, len(rows))
+	}
+	if rows[1][0] != int64(2) {
+		t.Fatalf("stream rows = %+v", rows)
+	}
+
+	sequences, ok := s.(engine.SequenceValuer)
+	if !ok {
+		t.Fatal("SequenceValuer missing")
+	}
+	values, err := sequences.SequenceValues(ctx, "main")
+	if err != nil || len(values) != 1 || values[0].RestoreSQL == "" {
+		t.Fatalf("sequences = %+v, %v", values, err)
+	}
+	restorer, ok := s.(engine.SequenceRestorer)
+	if !ok || restorer.RestoreSequenceSQL(values[0]) != values[0].RestoreSQL {
+		t.Fatal("SequenceRestorer missing or not using plugin SQL")
+	}
 }
 
 func TestManagerReusesProcess(t *testing.T) {

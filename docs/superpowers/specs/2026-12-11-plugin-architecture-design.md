@@ -1,9 +1,9 @@
 # 数据源插件化架构设计（sidecar）
 
 - 日期：2026-12-11
-- 状态：方案稿；**宿主骨架（阶段 1）已实现**：`plugin/`、`engine.RegisterExternal`、
-  `plugin/protocol`、fake plugin 测试、UI `LocalFile` 泛化。安装器、官方目录、签名、
-  真实 DuckDB 插件尚未实现。
+- 状态：方案稿；**宿主骨架（阶段 1）与 DuckDB 插件（阶段 2）已实现**：`plugin/`、
+  `engine.RegisterExternal`、目录/计划/流式包装器、`plugins/duckdb`、fake plugin 与
+  真实 DuckDB 集成测试。安装器、官方目录、签名、插件中心 UI 尚未实现。
 - 关联：`docs/superpowers/specs/2026-12-11-duckdb-support-design.md`
 - 参考：DBX 的 built-in / native Agent / JDBC Agent 混合模型与 `.dbxp` 插件包
 

@@ -277,6 +277,14 @@ func dumpDB(ctx context.Context, w io.Writer, sess engine.Session, opt DumpOptio
 					return result, err
 				}
 				for _, v := range values {
+					if restorer, ok := sess.(engine.SequenceRestorer); ok {
+						if stmt := strings.TrimSpace(restorer.RestoreSequenceSQL(v)); stmt != "" {
+							if _, err := io.WriteString(w, stmt+";\n"); err != nil {
+								return result, err
+							}
+							continue
+						}
+					}
 					seq := quoteSQLString(opt.Kind, qualifiedName(opt.Kind, v.Schema, v.Name))
 					if _, err := fmt.Fprintf(w, "SELECT pg_catalog.setval(%s, %d, %t);\n", seq, v.Last, v.Called); err != nil {
 						return result, err

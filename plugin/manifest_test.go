@@ -97,9 +97,16 @@ func TestManifestRejectsUnsupportedAndUnsafe(t *testing.T) {
 	}
 
 	m = validManifest("k", "1.0.0")
-	m.Kinds[0].Profile = "relational"
+	m.Kinds[0].Profile = "bogus"
 	if err := m.Validate(""); err == nil {
-		t.Fatal("unimplemented profile must fail")
+		t.Fatal("unknown profile must fail")
+	}
+
+	m = validManifest("k", "1.0.0")
+	m.Kinds[0].Profile = "relational"
+	m.Kinds[0].Caps = []string{"objects", "columns", "indexes", "explain"}
+	if err := m.Validate(""); err == nil || !strings.Contains(err.Error(), "explain") {
+		t.Fatalf("explain without explain profile must fail: %v", err)
 	}
 
 	m = validManifest("k", "1.0.0")

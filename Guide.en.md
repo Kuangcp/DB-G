@@ -41,7 +41,13 @@ feature area. For the short overview see [README.en.md](README.en.md); for plans
 | TimescaleDB / Neon / Supabase | pgx (hosted PostgreSQL; enable TLS as required by the provider) | Writable; results editable | Switch “database.schema” | JSON |
 | ClickHouse | native / HTTP / HTTPS | Read-only | Switch database | JSON |
 | rqlite | HTTP API | SQL writable; result editing off | — | SQLite dialect |
+| DuckDB | Local file / `:memory:` (official sidecar plugin, install on demand) | SQL writable; result editing off | Switch schema | `EXPLAIN` / `EXPLAIN ANALYZE` |
 | Redis | TCP (standalone / Cluster / Sentinel) | Writable through the command console and key editor | Switch DB 0–15 (Cluster: db0 only) | — |
+
+DuckDB is not part of the core binary. It ships as an official sidecar plugin:
+`make duckdb-plugin-install` for development builds (requires `libduckdb` or
+`DUCKDB_LIB`). The plugin binary and shared library are installed and upgraded
+independently. See `plugins/duckdb/README.md` for capabilities and limits.
 
 Shared capabilities:
 

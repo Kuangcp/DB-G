@@ -92,6 +92,7 @@ func (s *Session) RunStatement(ctx context.Context, sql string) (*engine.QueryRe
 		SQL:         sql,
 		PageSize:    engine.PageSize(ctx),
 		BudgetBytes: engine.ResultBudget(ctx),
+		TimeoutMS:   timeoutMS(ctx),
 	}, &wire)
 	if err != nil {
 		return nil, mapRPCError(err)
@@ -102,23 +103,6 @@ func (s *Session) RunStatement(ctx context.Context, sql string) (*engine.QueryRe
 // Caps 返回 manifest 声明的能力位。
 func (s *Session) Caps() engine.Capabilities { return s.caps }
 
-type serverInfoSession struct{ *Session }
-
-// ServerInfo 查询插件的数据源版本/当前数据库。
-func (s *serverInfoSession) ServerInfo(ctx context.Context) (engine.ServerInfo, error) {
-	s.mu.Lock()
-	proc, id, open := s.proc, s.id, s.open
-	s.mu.Unlock()
-	if !open || proc == nil {
-		return engine.ServerInfo{}, engine.NewUserError(engine.ErrSessionClosed, "")
-	}
-	var wire protocol.ServerInfoResult
-	if err := proc.call(ctx, protocol.MethodServerInfo, protocol.SessionParams{SessionID: id}, &wire); err != nil {
-		return engine.ServerInfo{}, mapRPCError(err)
-	}
-	return engine.ServerInfo{Database: wire.Database, Version: wire.Version}, nil
-}
-
 func wireProfile(p engine.Profile) protocol.Profile {
 	return protocol.Profile{
 		Kind: p.Kind, Name: p.Name, DSN: p.DSN,
@@ -126,6 +110,18 @@ func wireProfile(p engine.Profile) protocol.Profile {
 		Database: p.Database, Protocol: p.Protocol, Params: p.Params,
 		TLS: p.TLS, TLSCA: p.TLSCA, TLSInsecure: p.TLSInsecure,
 	}
+}
+
+func timeoutMS(ctx context.Context) int64 {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return 0
+	}
+	ms := time.Until(deadline).Milliseconds()
+	if ms <= 0 {
+		return 1
+	}
+	return ms
 }
 
 func resultFromWire(w protocol.QueryResult) (*engine.QueryResult, error) {

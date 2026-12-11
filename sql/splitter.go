@@ -203,7 +203,7 @@ func (s *Splitter) feed(line []byte) error {
 			i++
 			continue
 		}
-		if family == "postgres" && line[i] == '$' {
+		if (family == "postgres" || family == "duckdb") && line[i] == '$' {
 			if tag, end, ok := dollarTagAt(line, i); ok {
 				s.dollarTag = tag
 				s.addBytes(line[i:end])
@@ -341,6 +341,8 @@ func familyOfKind(kind string) string {
 		return "postgres"
 	case "clickhouse":
 		return "clickhouse"
+	case "duckdb":
+		return "duckdb"
 	}
 	return kind
 }

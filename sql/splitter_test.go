@@ -122,3 +122,11 @@ func TestSplitterKeepsMultilineStringExact(t *testing.T) {
 		t.Fatalf("got %#v", got)
 	}
 }
+
+func TestSplitterDuckDBDollarQuote(t *testing.T) {
+	text := "SELECT $$a;b$$ AS x; SELECT 2;"
+	got := collect(t, "duckdb", text)
+	if len(got) != 2 || got[0] != "SELECT $$a;b$$ AS x" || got[1] != "SELECT 2" {
+		t.Fatalf("got %#v", got)
+	}
+}

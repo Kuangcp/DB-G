@@ -45,3 +45,16 @@ func TestWordTables(t *testing.T) {
 		t.Fatal("extra keyword check")
 	}
 }
+
+func TestDuckDBDialectTerms(t *testing.T) {
+	kinds := map[string]WordKind{}
+	for _, w := range DialectTerms("duckdb") {
+		kinds[w.Text] = w.Kind
+	}
+	if kinds["qualify"] != WordKeyword || kinds["hugeint"] != WordType || kinds["read_parquet"] != WordFunction {
+		t.Fatalf("duckdb terms = %+v", kinds)
+	}
+	if _, ok := kinds["auto_increment"]; ok {
+		t.Fatal("mysql-only term leaked into duckdb")
+	}
+}

@@ -53,6 +53,9 @@ const (
 
 	// Simple Icons "supabase"（CC0），闪电标记，24×24。
 	svgSupabasePath = `M11.9 1.036c-.015-.986-1.26-1.41-1.874-.637L.764 12.05C-.33 13.427.65 15.455 2.409 15.455h9.579l.113 7.51c.014.985 1.259 1.408 1.873.636l9.262-11.653c1.093-1.375.113-3.403-1.645-3.403h-9.642z`
+
+	// Simple Icons "duckdb"（CC0），圆形鸭头剪影，24×24。
+	svgDuckDBPath = `M12 0C5.363 0 0 5.363 0 12s5.363 12 12 12 12-5.363 12-12S18.637 0 12 0zM9.502 7.03a4.974 4.974 0 0 1 4.97 4.97 4.974 4.974 0 0 1-4.97 4.97A4.974 4.974 0 0 1 4.532 12a4.974 4.974 0 0 1 4.97-4.97zm6.563 3.183h2.351c.98 0 1.787.782 1.787 1.762s-.807 1.789-1.787 1.789h-2.351v-3.551z`
 )
 
 func brandSVG(viewBox, path, stroke string) *ui.SVG {
@@ -78,6 +81,7 @@ var (
 	svgTimescale  = brandSVG("0 0 24 24", svgTimescalePath, "")
 	svgNeon       = brandSVG("0 0 24 24", svgNeonPath, "")
 	svgSupabase   = brandSVG("0 0 24 24", svgSupabasePath, "")
+	svgDuckDB     = brandSVG("0 0 24 24", svgDuckDBPath, "")
 )
 
 // connKindIcon 返回数据源类型图标；未知类型给 nil。
@@ -105,6 +109,8 @@ func connKindIcon(kind string) *ui.SVG {
 		return svgNeon
 	case "supabase":
 		return svgSupabase
+	case "duckdb":
+		return svgDuckDB
 	}
 	return nil
 }
@@ -138,6 +144,9 @@ func connKindColor(kind string) s.Color {
 	case "supabase":
 		// 官方绿 #3FCF8E 在浅色底上太淡，取深绿。
 		return s.RGB(0x27, 0x86, 0x4F)
+	case "duckdb":
+		// 官方亮黄 #FFF000 在浅色底上不可读，取琥珀；与 ClickHouse 暗金区分。
+		return s.RGB(0xC9, 0x9A, 0x00)
 	}
 	return s.RGB(0x80, 0x80, 0x80)
 }

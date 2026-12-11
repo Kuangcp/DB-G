@@ -1,0 +1,49 @@
+# DuckDB 插件
+
+这是 db-g 的第一个 sidecar 数据源插件。本体不链接 DuckDB，插件通过
+`plugin/protocol` 的 stdio JSONL 协议提供服务。
+
+## 构建与安装
+
+```bash
+# 构建到 dist/plugins/duckdb/1.0.0/
+make duckdb-plugin
+
+# 如需把共享库一起打包（推荐发布时）：
+make duckdb-plugin DUCKDB_LIB=/path/to/libduckdb.so
+
+# 安装到开发构建的配置目录 ~/.config/db-g.dev/plugins/io.db-g.duckdb/1.0.0/
+make duckdb-plugin-install
+```
+
+插件查找共享库的顺序：
+
+1. `DUCKDB_LIBRARY_PATH`
+2. 插件可执行文件旁的 `../lib/`、`lib/`
+3. 系统标准路径（go-pduckdb 自带）
+
+发布包应把 `libduckdb.so` / `duckdb.dll` / `libduckdb.dylib` 放在插件根目录的
+`lib/` 下；本体不携带它。
+
+## 能力
+
+- SQL 控制台、分页结果与流式导出
+- schema / 表 / 视图 / 索引 / 序列对象树
+- 列、主键、索引、DDL、表统计、外键
+- `EXPLAIN` / `EXPLAIN ANALYZE`
+- 整库导出/导入；序列当前值通过 `ALTER SEQUENCE ... RESTART WITH` 恢复
+- `:memory:` 与本地 `.duckdb` 文件
+
+已知限制：
+
+- 结果网格编辑未开启（上游参数化 `RowsAffected` 不可靠）。
+- 监控仪表盘未实现（DuckDB 没有可枚举的查询目录）。
+- 执行中的查询无法被宿主强制中断；插件会在语句结束后处理取消。
+- 触发器对象暂不枚举（DuckDB 2.0 才提供 `duckdb_triggers()`）。
+
+## 测试
+
+```bash
+# 有共享库时跑完整集成测试
+DUCKDB_LIBRARY_PATH=/path/to/libduckdb.so CGO_ENABLED=0 go test ./plugins/duckdb
+```

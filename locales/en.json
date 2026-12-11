@@ -370,6 +370,7 @@
   "paramsClickHouse": "Connection parameters (optional): compress=0&secure=false",
   "paramsRqlite": "Connection parameters (optional): timeout=30s (level defaults to strong)",
   "paramsRedis": "Connection parameters (optional): clientName=db-g&maxRetries=2&poolSize=10",
+  "paramsDuckDB": "Connection parameters (optional): threads=4&access_mode=READ_ONLY",
   "paramsDefault": "Connection parameters (optional): key=value",
   "connStoreUnavailable": "Connection store unavailable",
   "chooseSQLiteDatabase": "Choose SQLite Database",

@@ -1,4 +1,4 @@
-.PHONY: run build release localRelease install test test-short vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui
+.PHONY: run build release localRelease install test test-short vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui duckdb-plugin duckdb-plugin-install
 
 # 本机工具链默认 go1.27；CI 用 setup-go 的 go
 GO ?= go
@@ -40,6 +40,28 @@ releaseWindows:
 # 本地发布构建：装到配置目录供自举启动用；version 文件格式与 app.InstallSelf 一致：
 # [db-g] / build=10203 / version=1.2.3。build 只取 x.y.z（dev/commit hash 记 0）。
 CONFIG_DIR ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g
+
+# DuckDB sidecar 插件：构建到 dist/plugins，供手工安装或后续插件中心使用。
+# 共享库可用 DUCKDB_LIB=/path/to/libduckdb.so 一起复制；否则运行插件的机器需设置
+# DUCKDB_LIBRARY_PATH 或使用系统安装的 libduckdb。
+DUCKDB_PLUGIN_VERSION ?= 1.0.0
+DUCKDB_PLUGIN_OUT ?= dist/plugins/duckdb/$(DUCKDB_PLUGIN_VERSION)
+DUCKDB_PLUGIN_CONFIG ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g.dev/plugins/io.db-g.duckdb/$(DUCKDB_PLUGIN_VERSION)
+duckdb-plugin:
+	@mkdir -p "$(DUCKDB_PLUGIN_OUT)/bin"
+	CGO_ENABLED=0 $(GO) build -trimpath -o "$(DUCKDB_PLUGIN_OUT)/bin/db-g-plugin-duckdb" ./plugins/duckdb
+	cp plugins/duckdb/manifest.json "$(DUCKDB_PLUGIN_OUT)/manifest.json"
+	@if [ -n "$(DUCKDB_LIB)" ]; then \
+		mkdir -p "$(DUCKDB_PLUGIN_OUT)/lib"; \
+		cp "$(DUCKDB_LIB)" "$(DUCKDB_PLUGIN_OUT)/lib/"; \
+	fi
+	@echo "plugin built: $(DUCKDB_PLUGIN_OUT)"
+
+duckdb-plugin-install: duckdb-plugin
+	@mkdir -p "$(DUCKDB_PLUGIN_CONFIG)"
+	cp -R "$(DUCKDB_PLUGIN_OUT)/." "$(DUCKDB_PLUGIN_CONFIG)/"
+	@echo "plugin installed: $(DUCKDB_PLUGIN_CONFIG)"
+
 # Linux Local Release
 lo:
 	@mkdir -p "$(CONFIG_DIR)/bin"

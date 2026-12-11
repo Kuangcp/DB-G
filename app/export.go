@@ -341,6 +341,13 @@ func dumpFloat(kind string, bits int, v float64) string {
 			}
 			return quoteSQLString(kind, text) + "::" + typ
 		}
+		if engine.Family(kind) == "duckdb" {
+			typ := "DOUBLE"
+			if bits == 32 {
+				typ = "FLOAT"
+			}
+			return quoteSQLString(kind, text) + "::" + typ
+		}
 		return text
 	}
 	return strconv.FormatFloat(v, 'g', -1, bits)

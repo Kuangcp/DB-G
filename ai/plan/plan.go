@@ -49,6 +49,8 @@ func Parse(kind string, columns []string, rows [][]any) ([]PlanNode, error) {
 		return parseTiDB(columns, rows)
 	case "clickhouse":
 		return parseClickHouse(cell(rows, 0, 0))
+	case "duckdb":
+		return parseDuckDB(columns, rows)
 	default:
 		if nodes := parseTree(rawText(columns, rows)); len(nodes) > 0 {
 			return nodes, nil

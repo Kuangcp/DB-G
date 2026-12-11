@@ -52,6 +52,33 @@ func (k ObjectKind) String() string {
 	}
 }
 
+// ObjectKindFromString 是 ObjectKind.String 的反向解析；未知键返回 false。
+func ObjectKindFromString(s string) (ObjectKind, bool) {
+	switch s {
+	case "table":
+		return ObjectTable, true
+	case "view":
+		return ObjectView, true
+	case "index":
+		return ObjectIndex, true
+	case "trigger":
+		return ObjectTrigger, true
+	case "function":
+		return ObjectFunction, true
+	case "procedure":
+		return ObjectProcedure, true
+	case "sequence":
+		return ObjectSequence, true
+	case "event":
+		return ObjectEvent, true
+	case "materialized-view":
+		return ObjectMaterializedView, true
+	case "dictionary":
+		return ObjectDictionary, true
+	}
+	return 0, false
+}
+
 // DBObject 是对象树枚举出的一个条目。
 type DBObject struct {
 	Kind      ObjectKind

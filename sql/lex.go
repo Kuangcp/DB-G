@@ -45,6 +45,8 @@ func lexFlagsFor(kind string) lexFlags {
 			heredoc: true, backslash: true, hash: true, hashNeedsGap: true,
 			slashSlash: true, nestedComment: true,
 		}
+	case "duckdb":
+		return lexFlags{heredoc: true}
 	}
 	return lexFlags{}
 }

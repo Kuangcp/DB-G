@@ -1,9 +1,8 @@
 # DuckDB 数据源支持设计
 
 - 日期：2026-12-11
-- 状态：设计稿，未实现；已确定按 sidecar 插件落地，插件宿主骨架已完成。
-  驱动/目录/方言部分复用本文；第 3 节的共享库改由 DuckDB 插件包携带，而非本体
-  `resources/`。
+- 状态：已按 sidecar 插件实现（`plugins/duckdb`）；驱动/目录/方言/计划/流式/序列
+  推进已落地。第 3 节的共享库由插件包的 `lib/` 携带，而非本体 `resources/`。
 - 关联：插件化方案见 `docs/superpowers/specs/2026-12-11-plugin-architecture-design.md`。
 - 目标读者：db-g 驱动、UI、打包发布维护者
 

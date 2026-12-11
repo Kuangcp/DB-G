@@ -145,24 +145,43 @@ func (k *KindSpec) validate() error {
 		return fmt.Errorf("unknown console syntax %q", k.Console)
 	}
 	switch k.Profile {
-	case "", "sql", "sql-server-info":
+	case "", "sql", "sql-server-info", "relational", "relational-explain", "relational-explain-stream":
 	default:
-		// v1 宿主尚未实现目录/计划/流式包装器，先拒绝而不是让类型断言误判。
 		return fmt.Errorf("profile %q is not supported by this host", k.Profile)
 	}
+	profile := k.Profile
+	if profile == "" {
+		profile = "sql"
+	}
+	relational := profile == "relational" || profile == "relational-explain" || profile == "relational-explain-stream"
+	explain := profile == "relational-explain" || profile == "relational-explain-stream"
+	stream := profile == "relational-explain-stream"
 	for _, name := range k.Caps {
 		switch name {
 		case "server-info":
 			continue
 		case "stream":
-			return fmt.Errorf("capability %q is not supported by this host", name)
+			if !stream {
+				return fmt.Errorf("capability %q requires relational-explain-stream", name)
+			}
+			continue
 		}
 		bit, ok := engine.CapabilityByName(name)
 		if !ok {
 			return fmt.Errorf("unknown capability %q", name)
 		}
-		// v1 宿主只有基础 SQL 会话；目录/计划/可编辑等能力等包装器落地后再放行。
-		if bit != engine.CapFetchMore && bit != engine.CapSQLCompletion {
+		switch bit {
+		case engine.CapFetchMore, engine.CapSQLCompletion:
+		case engine.CapObjects, engine.CapColumns, engine.CapIndexes, engine.CapObjectDDL,
+			engine.CapObjectStats, engine.CapForeignKeys:
+			if !relational {
+				return fmt.Errorf("capability %q requires a relational profile", name)
+			}
+		case engine.CapExplain, engine.CapExplainAnalyze:
+			if !explain {
+				return fmt.Errorf("capability %q requires an explain profile", name)
+			}
+		default:
 			return fmt.Errorf("capability %q is not supported by this host", name)
 		}
 	}

@@ -3970,6 +3970,18 @@ func (msgs Messages) ParamsRedis() string {
 	return Catalog.Format(msgs.locale, "paramsRedis", nil)
 }
 
+// ParamsDuckDB says "Connection parameters (optional): threads=4&access_mode=READ_ONLY"
+// in the language the app shows.
+func ParamsDuckDB() string {
+	return i18n.Say(func(l string) string { return In(l).ParamsDuckDB() })
+}
+
+// ParamsDuckDB says "Connection parameters (optional): threads=4&access_mode=READ_ONLY"
+// in the language of msgs.
+func (msgs Messages) ParamsDuckDB() string {
+	return Catalog.Format(msgs.locale, "paramsDuckDB", nil)
+}
+
 // ParamsDefault says "Connection parameters (optional): key=value"
 // in the language the app shows.
 func ParamsDefault() string {

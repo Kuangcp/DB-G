@@ -221,6 +221,8 @@ func dialectName(kind string) string {
 		return "SQLite"
 	case "rqlite":
 		return "SQLite (rqlite)"
+	case "duckdb":
+		return "DuckDB"
 	}
 	if kind == "" {
 		return "unknown"

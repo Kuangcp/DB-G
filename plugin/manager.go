@@ -182,10 +182,22 @@ func (m *Manager) newSession(kind string, profile engine.Profile) (engine.Sessio
 		profile:  profile,
 		caps:     entry.caps,
 	}
-	if entry.serverInfo {
-		return &serverInfoSession{Session: base}, nil
+	server := &serverInfoSession{Session: base}
+	switch entry.spec.Profile {
+	case "sql-server-info":
+		return server, nil
+	case "relational":
+		return &relationalSession{serverInfoSession: server}, nil
+	case "relational-explain":
+		return &explainSession{relationalSession: &relationalSession{serverInfoSession: server}}, nil
+	case "relational-explain-stream":
+		return &streamSession{explainSession: &explainSession{relationalSession: &relationalSession{serverInfoSession: server}}}, nil
+	default:
+		if entry.serverInfo {
+			return server, nil
+		}
+		return base, nil
 	}
-	return base, nil
 }
 
 // acquire 返回插件守护进程并增加一个会话引用；必要时启动/握手。
@@ -268,6 +280,13 @@ func (m *Manager) forgetProcess(p *process) {
 
 func (m *Manager) processExited(p *process) {
 	m.forgetProcess(p)
+	m.mu.Lock()
+	closed := m.closed
+	m.mu.Unlock()
+	if closed {
+		m.log("debug", "plugin stopped", "id", p.manifest.ID)
+		return
+	}
 	m.log("warn", "plugin exited", "id", p.manifest.ID)
 }
 

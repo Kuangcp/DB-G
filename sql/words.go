@@ -110,6 +110,26 @@ var sqlDialects = map[string]dialectWords{
 		types:     []string{"blob", "integer", "real", "text", "numeric"},
 		functions: []string{"typeof", "instr", "printf", "last_insert_rowid", "changes", "total_changes", "date", "time", "datetime", "julianday", "strftime", "substr"},
 	},
+	"duckdb": {
+		keywords: []string{
+			"attach", "detach", "copy", "pivot", "unpivot", "summarize", "describe",
+			"macro", "qualify", "sample", "using", "install", "load", "export", "import",
+			"asof", "positional", "semi", "anti", "tablesample", "prewhere",
+		},
+		types: []string{
+			"boolean", "tinyint", "smallint", "integer", "bigint", "hugeint",
+			"utinyint", "usmallint", "uinteger", "ubigint", "uhugeint",
+			"float", "double", "decimal", "varchar", "blob", "uuid", "json",
+			"interval", "date", "time", "timestamp", "timestamptz", "list", "struct",
+			"map", "enum", "array", "union",
+		},
+		functions: []string{
+			"unnest", "range", "list_value", "struct_pack", "read_csv", "read_parquet",
+			"read_json", "parquet_scan", "glob", "string_split", "regexp_matches",
+			"epoch_ms", "date_trunc", "strftime", "list_contains", "list_transform",
+			"generate_series", "current_schema", "current_database", "version",
+		},
+	},
 }
 
 var (

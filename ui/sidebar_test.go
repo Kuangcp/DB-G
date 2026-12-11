@@ -1021,7 +1021,7 @@ func TestConnKindIcons(t *testing.T) {
 func TestAliasKindIconsPaint(t *testing.T) {
 	labels := map[string]string{
 		"mariadb": "MariaDB", "tidb": "TiDB", "timescaledb": "TimescaleDB",
-		"neon": "Neon", "supabase": "Supabase",
+		"neon": "Neon", "supabase": "Supabase", "duckdb": "DuckDB",
 	}
 	for kind := range labels {
 		col := connKindColor(kind)
@@ -1881,5 +1881,18 @@ func TestConnEditModalOpens(t *testing.T) {
 	want := locales.ConnFormTitle(kindLabel(p.Kind))
 	if !tt.HasText(want) {
 		t.Fatalf("edit modal missing %q: %q", want, tt.Texts())
+	}
+}
+
+func TestDuckDBIconRegistered(t *testing.T) {
+	icon := connKindIcon("duckdb")
+	if icon == nil {
+		t.Fatal("duckdb icon missing")
+	}
+	if w, h := icon.Size(); w != h {
+		t.Fatalf("duckdb icon viewBox must be square, got %vx%v", w, h)
+	}
+	if connKindColor("duckdb") == connKindColor("clickhouse") {
+		t.Fatal("duckdb brand color must differ from clickhouse")
 	}
 }

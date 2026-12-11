@@ -113,18 +113,27 @@ type Transactional interface {
 	Begin(ctx context.Context) (Tx, error)
 }
 
-// SequenceValue 是 PostgreSQL 序列导出时的当前值。
+// SequenceValue 是导出后需要推进的序列当前值。
 type SequenceValue struct {
-	Schema string
-	Name   string
-	Last   int64
-	Called bool
+	Schema    string
+	Name      string
+	Last      int64
+	Increment int64 // 序列步长；0 按 1 处理
+	Called    bool
+	// RestoreSQL 是驱动提供的方言推进语句；为空时 app 使用 PostgreSQL setval。
+	RestoreSQL string
 }
 
 // SequenceValuer 是可选能力接口：整库导出数据后把序列推进到当前值，
-// 避免重放后自增主键从初始值开始。只有 PostgreSQL 族实现。
+// 避免重放后自增主键从初始值开始。
 type SequenceValuer interface {
 	SequenceValues(ctx context.Context, schema string) ([]SequenceValue, error)
+}
+
+// SequenceRestorer 是可选能力接口：把 SequenceValue 转成方言专用的推进 SQL。
+// 不实现时 app.DumpDB 沿用 PostgreSQL 的 setval。
+type SequenceRestorer interface {
+	RestoreSequenceSQL(v SequenceValue) string
 }
 
 // SchemaObjectDDLer 是可选能力接口：按对象所在 schema/库取 DDL。

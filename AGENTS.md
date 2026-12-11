@@ -113,9 +113,13 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
   `engines.db-g` 在 `plugin.Store` 校验，损坏插件只跳过并记 warning。
 - 安装后的 kind 通过 `engine.RegisterExternal` 注册；卸载用 `engine.RemoveExternal`。
   插件不能覆盖内置 kind。`engine.Open` 对未知 kind 返回 `ErrPluginNotInstalled`。
-- v1 宿主只实现基础 SQL 会话（`fetch-more` / `sql-completion` / `server-info`）；
-  目录、执行计划、流式等能力要在宿主侧先实现包装器，再放开 manifest 能力位，
-  **不要**让一个 Session 类型实现所有可选接口（类型断言会误判）。
+- v1 宿主实现 `sql` / `sql-server-info` / `relational` / `relational-explain` /
+  `relational-explain-stream` profile；目录、执行计划、流式分别由
+  `relationalSession` / `explainSession` / `streamSession` 包装器提供。manifest 的
+  caps 必须与 profile 匹配，不能声明未实现的 `CapEditableResult` / Redis 键能力。
+- 插件能力位、目录方法、计划与流式协议集中在 `plugin/protocol`；新增可选接口时先
+  扩协议和宿主包装器，再改 manifest。DuckDB 插件在 `plugins/duckdb/`，用
+  `make duckdb-plugin` 构建；共享库由插件包 `lib/` 或 `DUCKDB_LIBRARY_PATH` 提供。
 - 一个插件 ID 在本应用运行期间复用一个守护进程；多会话复用，空闲 5 分钟退出，
   崩溃后下次 `Open` 自动重启。数据库凭据只走协议，不写环境变量/日志。
 - 插件日志走 stderr，由宿主转 `app.Log*`，tag 用 `plugin`；stdout 只允许协议。

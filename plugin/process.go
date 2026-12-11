@@ -53,6 +53,7 @@ type process struct {
 
 	mu      sync.Mutex
 	pending map[int64]chan callResult
+	streams map[int64]func(protocol.StreamChunk) error
 
 	dead     chan struct{}
 	deadOnce sync.Once
@@ -69,6 +70,7 @@ func newProcess(m *Manager, manifest Manifest) *process {
 		manifest: manifest,
 		exe:      exe,
 		pending:  map[int64]chan callResult{},
+		streams:  map[int64]func(protocol.StreamChunk) error{},
 		dead:     make(chan struct{}),
 		done:     make(chan struct{}),
 	}
@@ -202,7 +204,29 @@ func (p *process) dispatch(msg protocol.Message) {
 		return
 	}
 	if msg.Method != "" {
-		// v1 只处理 cancel/progress 之外的未知通知；记录后丢弃，保持协议向前兼容。
+		if msg.Method == protocol.MethodStreamChunk {
+			var chunk protocol.StreamChunk
+			if err := json.Unmarshal(msg.Params, &chunk); err != nil {
+				p.log("warn", "invalid stream chunk", "id", p.manifest.ID, "err", err.Error())
+				return
+			}
+			p.mu.Lock()
+			handler := p.streams[chunk.RequestID]
+			p.mu.Unlock()
+			if handler == nil {
+				p.log("warn", "stream chunk for unknown request", "id", p.manifest.ID, "request", chunk.RequestID)
+				return
+			}
+			if err := handler(chunk); err != nil {
+				p.log("warn", "stream handler failed", "id", p.manifest.ID, "request", chunk.RequestID, "err", err.Error())
+				_ = p.notify(protocol.MethodCancel, protocol.CancelParams{ID: chunk.RequestID})
+			}
+			return
+		}
+		if msg.Method == protocol.MethodStreamAck {
+			return
+		}
+		// v1 只处理 stream/cancel 之外的通知；记录后丢弃，保持协议向前兼容。
 		p.log("debug", "plugin notification", "id", p.manifest.ID, "method", msg.Method)
 		return
 	}
@@ -275,6 +299,98 @@ func (p *process) call(ctx context.Context, method string, params any, out any) 
 		p.mu.Lock()
 		delete(p.pending, id)
 		p.mu.Unlock()
+		return p.deadError()
+	}
+}
+
+func (p *process) stream(ctx context.Context, params protocol.StreamParams, onChunk func(protocol.StreamChunk) error) error {
+	if p.isDead() {
+		return p.deadError()
+	}
+	id := p.nextID.Add(1)
+	req, err := protocol.NewRequest(id, protocol.MethodSessionStream, params)
+	if err != nil {
+		return err
+	}
+	ch := make(chan callResult, 1)
+	var handlerErr error
+	var handlerMu sync.Mutex
+	handler := func(chunk protocol.StreamChunk) error {
+		handlerMu.Lock()
+		failed := handlerErr != nil
+		handlerMu.Unlock()
+		if failed {
+			return nil
+		}
+		if err := onChunk(chunk); err != nil {
+			handlerMu.Lock()
+			if handlerErr == nil {
+				handlerErr = err
+			}
+			handlerMu.Unlock()
+			return err
+		}
+		return nil
+	}
+
+	p.mu.Lock()
+	if p.exitErr != nil {
+		err := p.exitErr
+		p.mu.Unlock()
+		return err
+	}
+	p.pending[id] = ch
+	p.streams[id] = handler
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		delete(p.pending, id)
+		delete(p.streams, id)
+		p.mu.Unlock()
+	}()
+
+	if err := p.write(req); err != nil {
+		p.markDead(err)
+		return err
+	}
+	select {
+	case res := <-ch:
+		handlerMu.Lock()
+		hErr := handlerErr
+		handlerMu.Unlock()
+		if hErr != nil {
+			return hErr
+		}
+		if res.err != nil {
+			return res.err
+		}
+		if res.msg.Error != nil {
+			return res.msg.Error
+		}
+		var result protocol.StreamResult
+		if len(res.msg.Result) > 0 {
+			if err := json.Unmarshal(res.msg.Result, &result); err != nil {
+				return err
+			}
+		}
+		return nil
+	case <-ctx.Done():
+		deleteStream := func() {
+			p.mu.Lock()
+			delete(p.pending, id)
+			delete(p.streams, id)
+			p.mu.Unlock()
+		}
+		deleteStream()
+		_ = p.notify(protocol.MethodCancel, protocol.CancelParams{ID: id})
+		handlerMu.Lock()
+		hErr := handlerErr
+		handlerMu.Unlock()
+		if hErr != nil {
+			return hErr
+		}
+		return ctx.Err()
+	case <-p.dead:
 		return p.deadError()
 	}
 }

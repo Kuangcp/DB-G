@@ -570,6 +570,8 @@ func paramsPlaceholder(kind string) string {
 	switch kind {
 	case "clickhouse":
 		return locales.ParamsClickHouse()
+	case "duckdb":
+		return locales.ParamsDuckDB()
 	case "rqlite":
 		return locales.ParamsRqlite()
 	case "redis":

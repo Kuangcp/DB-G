@@ -333,6 +333,7 @@
   "paramsClickHouse": "连接参数（可选）：compress=0&secure=false",
   "paramsRqlite": "连接参数（可选）：timeout=30s（level 默认 strong）",
   "paramsRedis": "连接参数（可选）：clientName=db-g&maxRetries=2&poolSize=10",
+  "paramsDuckDB": "连接参数（可选）：threads=4&access_mode=READ_ONLY",
   "paramsDefault": "连接参数（可选）：key=value",
   "connStoreUnavailable": "连接库不可用",
   "chooseSQLiteDatabase": "选择 SQLite 数据库",

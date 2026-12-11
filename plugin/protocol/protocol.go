@@ -28,8 +28,24 @@ const (
 	MethodSessionClose = "session.close"
 
 	MethodSessionRun     = "session.run"
+	MethodSessionStream  = "session.stream"
 	MethodSessionExplain = "session.explain"
 	MethodServerInfo     = "server.info"
+
+	MethodStreamChunk = "stream.chunk"
+	MethodStreamAck   = "stream.ack"
+
+	MethodSchemaList      = "schema.list"
+	MethodSchemaUse       = "schema.use"
+	MethodSchemaActive    = "schema.active"
+	MethodObjectsCounts   = "objects.counts"
+	MethodObjectsPage     = "objects.page"
+	MethodColumnsList     = "columns.list"
+	MethodIndexesList     = "indexes.list"
+	MethodDDLGet          = "ddl.get"
+	MethodStatsGet        = "stats.get"
+	MethodForeignKeysList = "foreignkeys.list"
+	MethodSequenceValues  = "sequence.values"
 )
 
 // Request 是宿主发往插件的 JSON-RPC 请求。
@@ -161,6 +177,7 @@ type RunParams struct {
 	SQL         string `json:"sql"`
 	PageSize    int    `json:"pageSize,omitempty"`
 	BudgetBytes int    `json:"budgetBytes,omitempty"`
+	TimeoutMS   int64  `json:"timeoutMs,omitempty"`
 }
 
 // ExplainParams 生成执行计划。
@@ -169,6 +186,7 @@ type ExplainParams struct {
 	SQL       string `json:"sql"`
 	Analyze   bool   `json:"analyze,omitempty"`
 	Buffers   bool   `json:"buffers,omitempty"`
+	TimeoutMS int64  `json:"timeoutMs,omitempty"`
 }
 
 // CancelParams 取消某个请求。
@@ -193,6 +211,174 @@ type QueryResult struct {
 type ServerInfoResult struct {
 	Database string `json:"database,omitempty"`
 	Version  string `json:"version,omitempty"`
+}
+
+// SchemaParams 是 schema 相关请求的通用参数。
+type SchemaParams struct {
+	SessionID string `json:"sessionId"`
+	Schema    string `json:"schema,omitempty"`
+}
+
+// SchemaListResult 返回可切换的 schema/库列表与当前值。
+type SchemaListResult struct {
+	Schemas []string `json:"schemas"`
+	Active  string   `json:"active,omitempty"`
+}
+
+// ActiveSchemaResult 返回当前 schema。
+type ActiveSchemaResult struct {
+	Schema string `json:"schema,omitempty"`
+}
+
+// Object 是对象树条目的 wire 形态；Kind 用 engine.ObjectKind.String()。
+type Object struct {
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	Schema    string `json:"schema,omitempty"`
+	Owner     string `json:"owner,omitempty"`
+	Signature string `json:"signature,omitempty"`
+	Comment   string `json:"comment,omitempty"`
+}
+
+// ObjectsPageParams 分页枚举某类对象。
+type ObjectsPageParams struct {
+	SessionID string `json:"sessionId"`
+	Schema    string `json:"schema,omitempty"`
+	Kind      string `json:"kind"`
+	Offset    int    `json:"offset,omitempty"`
+	Limit     int    `json:"limit,omitempty"`
+}
+
+// ObjectsResult 返回对象列表。
+type ObjectsResult struct {
+	Objects []Object `json:"objects"`
+}
+
+// ObjectCountsResult 返回各对象类型数量。
+type ObjectCountsResult struct {
+	Counts map[string]int `json:"counts"`
+}
+
+// Column 是列元数据的 wire 形态。
+type Column struct {
+	Name       string `json:"name"`
+	Type       string `json:"type"`
+	Nullable   bool   `json:"nullable,omitempty"`
+	PrimaryKey bool   `json:"primaryKey,omitempty"`
+	Generated  bool   `json:"generated,omitempty"`
+	Comment    string `json:"comment,omitempty"`
+}
+
+// ColumnsResult 返回表的列。
+type ColumnsResult struct {
+	Columns []Column `json:"columns"`
+}
+
+// Index 是索引元数据的 wire 形态。
+type Index struct {
+	Name      string   `json:"name"`
+	Columns   []string `json:"columns,omitempty"`
+	Unique    bool     `json:"unique,omitempty"`
+	Primary   bool     `json:"primary,omitempty"`
+	Type      string   `json:"type,omitempty"`
+	Predicate string   `json:"predicate,omitempty"`
+}
+
+// IndexesResult 返回表的索引。
+type IndexesResult struct {
+	Indexes []Index `json:"indexes"`
+}
+
+// ObjectsParams 是 schema + 表名的通用参数。
+type ObjectsParams struct {
+	SessionID string `json:"sessionId"`
+	Schema    string `json:"schema,omitempty"`
+	Table     string `json:"table"`
+	Kind      string `json:"kind,omitempty"`
+}
+
+// DDLParams 取对象 DDL。
+type DDLParams struct {
+	SessionID string `json:"sessionId"`
+	Schema    string `json:"schema,omitempty"`
+	Object    Object `json:"object"`
+}
+
+// DDLResult 返回 DDL 文本。
+type DDLResult struct {
+	SQL string `json:"sql"`
+}
+
+// ObjectStat 是数据源特有统计项。
+type ObjectStat struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// ObjectStatsResult 是统计结果；指针字段区分“未知”和 0。
+type ObjectStatsResult struct {
+	Rows         *int64       `json:"rows,omitempty"`
+	Columns      *int64       `json:"columns,omitempty"`
+	DataBytes    *int64       `json:"dataBytes,omitempty"`
+	IndexBytes   *int64       `json:"indexBytes,omitempty"`
+	Extra        []ObjectStat `json:"extra,omitempty"`
+	SQL          []string     `json:"sql,omitempty"`
+	ExactRowsSQL string       `json:"exactRowsSQL,omitempty"`
+}
+
+// ForeignKey 是外键的 wire 形态。
+type ForeignKey struct {
+	Column    string `json:"column"`
+	RefSchema string `json:"refSchema,omitempty"`
+	RefTable  string `json:"refTable"`
+	RefColumn string `json:"refColumn,omitempty"`
+}
+
+// ForeignKeysResult 返回表的外键。
+type ForeignKeysResult struct {
+	Keys []ForeignKey `json:"keys"`
+}
+
+// SequenceValue 是导出后需要推进的序列。
+type SequenceValue struct {
+	Name       string `json:"name"`
+	Schema     string `json:"schema,omitempty"`
+	Last       int64  `json:"last"`
+	Increment  int64  `json:"increment,omitempty"`
+	Called     bool   `json:"called,omitempty"`
+	RestoreSQL string `json:"restoreSql,omitempty"`
+}
+
+// SequenceValuesResult 返回 schema 下已有值的序列。
+type SequenceValuesResult struct {
+	Values []SequenceValue `json:"values"`
+}
+
+// StreamParams 开始流式读取一条查询。
+type StreamParams struct {
+	SessionID  string `json:"sessionId"`
+	SQL        string `json:"sql"`
+	ChunkRows  int    `json:"chunkRows,omitempty"`
+	ChunkBytes int    `json:"chunkBytes,omitempty"`
+	TimeoutMS  int64  `json:"timeoutMs,omitempty"`
+}
+
+// StreamChunk 是流式查询的一批行；Columns 只在首批携带。
+type StreamChunk struct {
+	RequestID int64     `json:"requestId"`
+	Columns   []string  `json:"columns,omitempty"`
+	Rows      [][]Value `json:"rows"`
+	Bytes     int64     `json:"bytes,omitempty"`
+}
+
+// StreamAck 是宿主对一批数据的确认（v1 插件可以忽略）。
+type StreamAck struct {
+	RequestID int64 `json:"requestId"`
+}
+
+// StreamResult 是流式查询的最终结果。
+type StreamResult struct {
+	Rows int64 `json:"rows"`
 }
 
 // Value 是带标签的 JSON 值，解决 int64/time/bytes/嵌套类型的无损传输。
