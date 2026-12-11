@@ -92,20 +92,25 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 			}
 			m.Item(locales.SortAsc()).OnClick(func() {
 				a.grid.view.sortBy(r, idx, false)
+				a.resultChanged()
 			})
 			m.Item(locales.SortDesc()).OnClick(func() {
 				a.grid.view.sortBy(r, idx, true)
+				a.resultChanged()
 			})
 			m.Item(locales.SortClear()).OnClick(func() {
 				a.grid.view.sortBy(r, -1, false)
+				a.resultChanged()
 			})
 			m.Item(locales.FilterMenu()).OnClick(func() {
-				a.grid.filterOpen, a.grid.filterCol = true, idx
+				a.grid.filterCol = idx
+				a.setDialogFlag(&a.grid.filterOpen, true)
 				a.grid.filterText.Set(a.grid.view.filters[idx])
 			})
 			if _, has := a.grid.view.filters[idx]; has {
 				m.Item(locales.FilterClearColumn()).OnClick(func() {
 					a.grid.view.clearFilter(idx)
+					a.resultChanged()
 				})
 			}
 		}
@@ -422,8 +427,23 @@ func (a *root) pointerColumn(r *engine.QueryResult) int {
 // 表格的 CellSelect 在 OnActivate 之后才刷新，直接读会拿到上一个单元格；
 // 因此延后到本轮事件处理完再取列。
 func (a *root) activateResultCell(r *engine.QueryResult, pos int, pointerCol int, action string) {
-	if r == nil || pos < 0 || pos >= len(r.Rows) {
+	if r == nil || pos < 0 {
 		return
+	}
+	// pos 是表格里的显示行：排序/筛选后要映射回结果行，新增行在数据行之后。
+	dataRows := len(a.grid.view.apply(r))
+	insert := pos >= dataRows
+	row := pos
+	if insert {
+		idx := pos - dataRows
+		if idx < 0 || idx >= len(a.editSet().Inserts) {
+			return
+		}
+		row = -1 - idx
+	} else {
+		if row = a.displayToResult(r, pos); row < 0 {
+			return
+		}
 	}
 	if pointerCol >= 0 && pointerCol < len(r.Columns) {
 		// Ctrl+双击不会移动表格选择；进入编辑前把选择落到被双击的单元格，
@@ -447,6 +467,15 @@ func (a *root) activateResultCell(r *engine.QueryResult, pos int, pointerCol int
 	if col < 0 {
 		col = a.cursorDataCol(r)
 	}
+	if insert {
+		// 新增行还没有数据库行，双击一律进入编辑；主键列也允许填写，
+		// 不能按已有行的可编辑列回退。
+		if a.grid.plan == nil || col < 0 || col >= len(a.grid.plan.Columns) {
+			return
+		}
+		a.beginEditAt(r, row, col)
+		return
+	}
 	if col < 0 || a.grid.plan == nil || col >= len(a.grid.plan.Editable) || !a.grid.plan.Editable[col] {
 		if a.grid.plan != nil {
 			for j, ok := range a.grid.plan.Editable {
@@ -461,8 +490,8 @@ func (a *root) activateResultCell(r *engine.QueryResult, pos int, pointerCol int
 		col = 0
 	}
 	if action == mouseCellPreview {
-		a.openCellViewer(r, pos, col)
+		a.openCellViewer(r, row, col)
 		return
 	}
-	a.beginEditAt(r, pos, col)
+	a.beginEditAt(r, row, col)
 }

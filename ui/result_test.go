@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -375,6 +376,46 @@ func TestResultCellViewerShowsFullValue(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText(long) {
 		t.Fatalf("viewer must show the full value: %q", tt.Texts())
+	}
+}
+
+// 结果表头菜单改排序/筛选后必须立即重建 items；只改 resultView 的话表格仍显示旧顺序。
+func TestResultHeaderSortAndFilterRefreshRows(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.con.SetOutcome(&engine.QueryResult{
+		IsQuery: true,
+		Columns: []string{"name"},
+		Rows:    [][]any{{"apple"}, {"banana"}, {"cherry"}},
+	}, "")
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	tt.Frame()
+
+	if err := tt.RightClick("name"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem(locales.SortDesc()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if want := []int{2, 1, 0}; !slices.Equal(a.grid.data.rows, want) {
+		t.Fatalf("sorted rows = %v, want %v", a.grid.data.rows, want)
+	}
+
+	if err := tt.RightClick("name"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem(locales.FilterMenu()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	a.grid.filterText.Set("banana")
+	if err := tt.Click(locales.FilterApply()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if want := []int{1}; !slices.Equal(a.grid.data.rows, want) {
+		t.Fatalf("filtered rows = %v, want %v", a.grid.data.rows, want)
 	}
 }
 

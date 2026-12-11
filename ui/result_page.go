@@ -254,6 +254,7 @@ func (a *root) filterModal() {
 			ui.PrimaryButton(locales.FilterApply()).OnClick(func() {
 				a.grid.view.setFilter(a.grid.filterCol, a.grid.filterText.Peek())
 				a.setDialogFlag(&a.grid.filterOpen, false)
+				a.resultChanged()
 			})
 		})
 	})

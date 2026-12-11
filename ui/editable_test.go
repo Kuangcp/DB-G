@@ -971,3 +971,125 @@ func TestCtrlDoubleClickUsesClickedRowAndColumn(t *testing.T) {
 		t.Fatalf("selection did not move to B: cursor=%q chosen=%v", a.grid.cells.Peek().Cursor, a.grid.chosen.PeekKeys())
 	}
 }
+
+func ctrlDoubleClick(t *testing.T, tt *testRootTester, r ui.Rect) {
+	t.Helper()
+	tt.ClickAtWith(ui.Ctrl, r.X+2, r.Y+2)
+	tt.ClickAtWith(ui.Ctrl, r.X+2, r.Y+2)
+	tt.Frame()
+	tt.Frame()
+}
+
+// 新增行的单元格也必须能通过双击进入编辑：之前按结果行判断，整条新增行被直接
+// 当成越界行返回，只有 + 自动打开的第一格能编辑。
+func TestCtrlDoubleClickEditsInsertRowCells(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "DELETE FROM users"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	r := a.currentRuntime().Result()
+	a.addInsertRow(r)
+	a.edit.InlineText.Set("new-name") // 不按 Enter，直接双击下一格；失焦会先提交
+	a.setCellEdit(-1, 0, int64(77))
+	tt.Frame()
+	tt.Frame()
+
+	idCell, ok := tt.Find("77")
+	if !ok {
+		t.Fatalf("insert id cell missing: %q", tt.Texts())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	ctrlDoubleClick(t, tt, idCell)
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn || a.edit.InlineRow != -1 || a.edit.InlineCol != 0 {
+		t.Fatalf("insert primary key must edit: inline=%v row=%d col=%d err=%q",
+			a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol, a.consoleErr)
+	}
+	if got := a.editSet().Inserts[0][1]; got != "new-name" {
+		t.Fatalf("blur must commit the previous cell, got %v", got)
+	}
+	a.commitInlineEdit()
+	tt.Frame()
+
+	nameCell, ok := tt.Find("new-name")
+	if !ok {
+		t.Fatalf("insert name cell missing: %q", tt.Texts())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	ctrlDoubleClick(t, tt, nameCell)
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn || a.edit.InlineRow != -1 || a.edit.InlineCol != 1 {
+		t.Fatalf("insert name must edit: inline=%v row=%d col=%d err=%q",
+			a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol, a.consoleErr)
+	}
+}
+
+// 排序后双击的是显示行，编辑必须落到它对应的结果行，而不是同一显示下标的原行。
+func TestCtrlDoubleClickEditsClickedRowAfterSort(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	sess := a.testSession(t)
+	for _, q := range []string{
+		"CREATE TABLE sortable (id INTEGER PRIMARY KEY, name TEXT)",
+		"INSERT INTO sortable (id, name) VALUES (1, 'apple'), (2, 'banana')",
+	} {
+		if _, err := sess.RunStatement(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM sortable")
+	a.grid.view.sortBy(a.currentRuntime().Result(), 1, true) // banana, apple
+	a.resultChanged()
+	tt.Frame()
+
+	cell, ok := tt.Find("apple")
+	if !ok {
+		t.Fatalf("apple cell missing: %q", tt.Texts())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	ctrlDoubleClick(t, tt, cell)
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn || a.edit.InlineRow != 0 || a.edit.InlineCol != 1 {
+		t.Fatalf("sorted edit must target result row 0: inline=%v row=%d col=%d",
+			a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol)
+	}
+	if a.edit.InlineText.Get() != "apple" {
+		t.Fatalf("editor prefill = %q, want apple", a.edit.InlineText.Get())
+	}
+}
+
+// 筛选后显示行 0 可能对应结果行 1，双击编辑同样要映射回结果行。
+func TestCtrlDoubleClickEditsClickedRowAfterFilter(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	sess := a.testSession(t)
+	for _, q := range []string{
+		"CREATE TABLE filterable (id INTEGER PRIMARY KEY, name TEXT)",
+		"INSERT INTO filterable (id, name) VALUES (1, 'apple'), (2, 'banana')",
+	} {
+		if _, err := sess.RunStatement(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM filterable")
+	a.grid.view.setFilter(1, "banana")
+	a.resultChanged()
+	tt.Frame()
+
+	cell, ok := tt.Find("banana")
+	if !ok {
+		t.Fatalf("banana cell missing: %q", tt.Texts())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	ctrlDoubleClick(t, tt, cell)
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn || a.edit.InlineRow != 1 || a.edit.InlineCol != 1 {
+		t.Fatalf("filtered edit must target result row 1: inline=%v row=%d col=%d",
+			a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol)
+	}
+	if a.edit.InlineText.Get() != "banana" {
+		t.Fatalf("editor prefill = %q, want banana", a.edit.InlineText.Get())
+	}
+}
