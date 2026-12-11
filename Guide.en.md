@@ -48,6 +48,10 @@ DuckDB is not part of the core binary. It ships as an official sidecar plugin:
 `make duckdb-plugin-install` for development builds (requires `libduckdb` or
 `DUCKDB_LIB`). The plugin binary and shared library are installed and upgraded
 independently. See `plugins/duckdb/README.md` for capabilities and limits.
+Settings → Plugins accepts a catalog URL, installs/updates/uninstalls plugins, and imports
+`.dbgp` files offline. Installed connection kinds appear in the new-connection list immediately.
+Packages are checked against their SHA-256; when trusted keys are configured, catalog and
+artifact Ed25519 signatures are verified too.
 
 Shared capabilities:
 

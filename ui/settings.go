@@ -27,6 +27,7 @@ func (a *root) settingsSections() []settingsSection {
 		{locales.SettingsAppearance(), a.appearanceSection},
 		{locales.SettingsFonts(), a.fontSection},
 		{locales.SettingsWorkspace(), a.workspaceSection},
+		{locales.SettingsPlugins(), a.pluginCenterSection},
 		{locales.SettingsSnippets(), a.snippetSection},
 		{locales.SettingsAI(), a.aiSection},
 		{locales.SettingsKeymap(), a.keymapSection},

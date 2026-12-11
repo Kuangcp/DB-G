@@ -46,6 +46,9 @@
 DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建可运行
 `make duckdb-plugin-install`（需要本机 `libduckdb` 或 `DUCKDB_LIB`），插件二进制与
 共享库独立于本体安装/升级。插件能力与限制见 `plugins/duckdb/README.md`。
+设置 → 插件可以填写目录 URL 刷新可安装项、从 `.dbgp` 文件离线安装、更新或卸载插件；
+安装后对应连接类型会立即出现在新建连接列表。目录中的包会校验 SHA-256，配置受信公钥时
+还会校验目录与插件包的 Ed25519 签名。
 
 共同能力：
 

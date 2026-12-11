@@ -72,6 +72,7 @@ type root struct {
 	cmdHistoryEntries     []app.HistoryEntry
 	cmdHistoryStale       bool
 	store                 *app.ConnStore
+	plugins               *app.PluginService
 	toasts                toastState
 	connForm              connFormState    // 新建/编辑连接弹窗
 	connProto             int              // ClickHouse 协议：0 native / 1 http / 2 https
@@ -144,6 +145,7 @@ func newRoot(text string) *root {
 			ConsolePrefs:  app.DefaultConsolePrefs(),
 			ExportPrefs:   app.DefaultExportPrefs(),
 			ThemePrefs:    app.DefaultThemePrefs(),
+			PluginURL:     ui.NewSignal(""),
 		},
 		session: sessionState{
 			Sessions:      map[string]engine.Session{},

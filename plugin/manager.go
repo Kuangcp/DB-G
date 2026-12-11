@@ -290,6 +290,22 @@ func (m *Manager) processExited(p *process) {
 	m.log("warn", "plugin exited", "id", p.manifest.ID)
 }
 
+// StopPlugin 停止某插件的守护进程，供安装/升级/卸载后重新加载使用。
+// 正在使用该插件的会话随后会收到进程退出错误。
+func (m *Manager) StopPlugin(id string) {
+	m.mu.Lock()
+	p := m.procs[id]
+	delete(m.procs, id)
+	if t := m.idleTimers[id]; t != nil {
+		t.Stop()
+		delete(m.idleTimers, id)
+	}
+	m.mu.Unlock()
+	if p != nil {
+		p.stop()
+	}
+}
+
 // Close 停止所有插件进程。
 func (m *Manager) Close() {
 	m.mu.Lock()

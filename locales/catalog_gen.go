@@ -166,6 +166,342 @@ func (msgs Messages) SettingsDebug() string {
 	return Catalog.Format(msgs.locale, "settingsDebug", nil)
 }
 
+// SettingsPlugins says "Plugins"
+// in the language the app shows.
+func SettingsPlugins() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsPlugins() })
+}
+
+// SettingsPlugins says "Plugins"
+// in the language of msgs.
+func (msgs Messages) SettingsPlugins() string {
+	return Catalog.Format(msgs.locale, "settingsPlugins", nil)
+}
+
+// PluginsTitle says "Plugins"
+// in the language the app shows.
+func PluginsTitle() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsTitle() })
+}
+
+// PluginsTitle says "Plugins"
+// in the language of msgs.
+func (msgs Messages) PluginsTitle() string {
+	return Catalog.Format(msgs.locale, "pluginsTitle", nil)
+}
+
+// PluginsHint says "Install optional datasources as sidecar plugins. The core binary stays small; installed plugins are verified, unpacke…"
+// in the language the app shows.
+func PluginsHint() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsHint() })
+}
+
+// PluginsHint says "Install optional datasources as sidecar plugins. The core binary stays small; installed plugins are verified, unpacke…"
+// in the language of msgs.
+func (msgs Messages) PluginsHint() string {
+	return Catalog.Format(msgs.locale, "pluginsHint", nil)
+}
+
+// PluginsCatalogURL says "Catalog URL"
+// in the language the app shows.
+func PluginsCatalogURL() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsCatalogURL() })
+}
+
+// PluginsCatalogURL says "Catalog URL"
+// in the language of msgs.
+func (msgs Messages) PluginsCatalogURL() string {
+	return Catalog.Format(msgs.locale, "pluginsCatalogURL", nil)
+}
+
+// PluginsCatalogPlaceholder says "https://example.com/plugins/catalog.json"
+// in the language the app shows.
+func PluginsCatalogPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsCatalogPlaceholder() })
+}
+
+// PluginsCatalogPlaceholder says "https://example.com/plugins/catalog.json"
+// in the language of msgs.
+func (msgs Messages) PluginsCatalogPlaceholder() string {
+	return Catalog.Format(msgs.locale, "pluginsCatalogPlaceholder", nil)
+}
+
+// PluginsRefresh says "Refresh catalog"
+// in the language the app shows.
+func PluginsRefresh() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsRefresh() })
+}
+
+// PluginsRefresh says "Refresh catalog"
+// in the language of msgs.
+func (msgs Messages) PluginsRefresh() string {
+	return Catalog.Format(msgs.locale, "pluginsRefresh", nil)
+}
+
+// PluginsImport says "Install from file…"
+// in the language the app shows.
+func PluginsImport() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsImport() })
+}
+
+// PluginsImport says "Install from file…"
+// in the language of msgs.
+func (msgs Messages) PluginsImport() string {
+	return Catalog.Format(msgs.locale, "pluginsImport", nil)
+}
+
+// PluginsChoosePackage says "Choose plugin package"
+// in the language the app shows.
+func PluginsChoosePackage() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsChoosePackage() })
+}
+
+// PluginsChoosePackage says "Choose plugin package"
+// in the language of msgs.
+func (msgs Messages) PluginsChoosePackage() string {
+	return Catalog.Format(msgs.locale, "pluginsChoosePackage", nil)
+}
+
+// PluginsInstalled says "Installed"
+// in the language the app shows.
+func PluginsInstalled() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsInstalled() })
+}
+
+// PluginsInstalled says "Installed"
+// in the language of msgs.
+func (msgs Messages) PluginsInstalled() string {
+	return Catalog.Format(msgs.locale, "pluginsInstalled", nil)
+}
+
+// PluginsAvailable says "Available"
+// in the language the app shows.
+func PluginsAvailable() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsAvailable() })
+}
+
+// PluginsAvailable says "Available"
+// in the language of msgs.
+func (msgs Messages) PluginsAvailable() string {
+	return Catalog.Format(msgs.locale, "pluginsAvailable", nil)
+}
+
+// PluginsNoneInstalled says "No plugins installed yet."
+// in the language the app shows.
+func PluginsNoneInstalled() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsNoneInstalled() })
+}
+
+// PluginsNoneInstalled says "No plugins installed yet."
+// in the language of msgs.
+func (msgs Messages) PluginsNoneInstalled() string {
+	return Catalog.Format(msgs.locale, "pluginsNoneInstalled", nil)
+}
+
+// PluginsNoCatalog says "Set a catalog URL and refresh, or install a local .dbgp package."
+// in the language the app shows.
+func PluginsNoCatalog() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsNoCatalog() })
+}
+
+// PluginsNoCatalog says "Set a catalog URL and refresh, or install a local .dbgp package."
+// in the language of msgs.
+func (msgs Messages) PluginsNoCatalog() string {
+	return Catalog.Format(msgs.locale, "pluginsNoCatalog", nil)
+}
+
+// PluginsNoOffers says "No plugins are available for this platform."
+// in the language the app shows.
+func PluginsNoOffers() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsNoOffers() })
+}
+
+// PluginsNoOffers says "No plugins are available for this platform."
+// in the language of msgs.
+func (msgs Messages) PluginsNoOffers() string {
+	return Catalog.Format(msgs.locale, "pluginsNoOffers", nil)
+}
+
+// PluginsInstall says "Install"
+// in the language the app shows.
+func PluginsInstall() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsInstall() })
+}
+
+// PluginsInstall says "Install"
+// in the language of msgs.
+func (msgs Messages) PluginsInstall() string {
+	return Catalog.Format(msgs.locale, "pluginsInstall", nil)
+}
+
+// PluginsUpdate says "Update"
+// in the language the app shows.
+func PluginsUpdate() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsUpdate() })
+}
+
+// PluginsUpdate says "Update"
+// in the language of msgs.
+func (msgs Messages) PluginsUpdate() string {
+	return Catalog.Format(msgs.locale, "pluginsUpdate", nil)
+}
+
+// PluginsUninstall says "Uninstall"
+// in the language the app shows.
+func PluginsUninstall() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsUninstall() })
+}
+
+// PluginsUninstall says "Uninstall"
+// in the language of msgs.
+func (msgs Messages) PluginsUninstall() string {
+	return Catalog.Format(msgs.locale, "pluginsUninstall", nil)
+}
+
+// PluginsConfirmUninstall says "Uninstall {name}?"
+// in the language the app shows.
+func PluginsConfirmUninstall(name string) string {
+	return i18n.Say(func(l string) string { return In(l).PluginsConfirmUninstall(name) })
+}
+
+// PluginsConfirmUninstall says "Uninstall {name}?"
+// in the language of msgs.
+func (msgs Messages) PluginsConfirmUninstall(name string) string {
+	return Catalog.Format(msgs.locale, "pluginsConfirmUninstall", map[string]any{"name": name})
+}
+
+// PluginsConfirm says "Uninstall"
+// in the language the app shows.
+func PluginsConfirm() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsConfirm() })
+}
+
+// PluginsConfirm says "Uninstall"
+// in the language of msgs.
+func (msgs Messages) PluginsConfirm() string {
+	return Catalog.Format(msgs.locale, "pluginsConfirm", nil)
+}
+
+// PluginsCancel says "Cancel"
+// in the language the app shows.
+func PluginsCancel() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsCancel() })
+}
+
+// PluginsCancel says "Cancel"
+// in the language of msgs.
+func (msgs Messages) PluginsCancel() string {
+	return Catalog.Format(msgs.locale, "pluginsCancel", nil)
+}
+
+// PluginsBusy says "Working…"
+// in the language the app shows.
+func PluginsBusy() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsBusy() })
+}
+
+// PluginsBusy says "Working…"
+// in the language of msgs.
+func (msgs Messages) PluginsBusy() string {
+	return Catalog.Format(msgs.locale, "pluginsBusy", nil)
+}
+
+// PluginsCatalogLoading says "Loading catalog…"
+// in the language the app shows.
+func PluginsCatalogLoading() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsCatalogLoading() })
+}
+
+// PluginsCatalogLoading says "Loading catalog…"
+// in the language of msgs.
+func (msgs Messages) PluginsCatalogLoading() string {
+	return Catalog.Format(msgs.locale, "pluginsCatalogLoading", nil)
+}
+
+// PluginsCatalogLoaded says "{n} plugin(s) available"
+// in the language the app shows.
+func PluginsCatalogLoaded(n int) string {
+	return i18n.Say(func(l string) string { return In(l).PluginsCatalogLoaded(n) })
+}
+
+// PluginsCatalogLoaded says "{n} plugin(s) available"
+// in the language of msgs.
+func (msgs Messages) PluginsCatalogLoaded(n int) string {
+	return Catalog.Format(msgs.locale, "pluginsCatalogLoaded", map[string]any{"n": n})
+}
+
+// PluginsInstalledOk says "{name} installed"
+// in the language the app shows.
+func PluginsInstalledOk(name string) string {
+	return i18n.Say(func(l string) string { return In(l).PluginsInstalledOk(name) })
+}
+
+// PluginsInstalledOk says "{name} installed"
+// in the language of msgs.
+func (msgs Messages) PluginsInstalledOk(name string) string {
+	return Catalog.Format(msgs.locale, "pluginsInstalledOk", map[string]any{"name": name})
+}
+
+// PluginsUninstalledOk says "{name} uninstalled"
+// in the language the app shows.
+func PluginsUninstalledOk(name string) string {
+	return i18n.Say(func(l string) string { return In(l).PluginsUninstalledOk(name) })
+}
+
+// PluginsUninstalledOk says "{name} uninstalled"
+// in the language of msgs.
+func (msgs Messages) PluginsUninstalledOk(name string) string {
+	return Catalog.Format(msgs.locale, "pluginsUninstalledOk", map[string]any{"name": name})
+}
+
+// PluginsUnavailable says "Plugin host is unavailable in this build."
+// in the language the app shows.
+func PluginsUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsUnavailable() })
+}
+
+// PluginsUnavailable says "Plugin host is unavailable in this build."
+// in the language of msgs.
+func (msgs Messages) PluginsUnavailable() string {
+	return Catalog.Format(msgs.locale, "pluginsUnavailable", nil)
+}
+
+// PluginsCatalogFailed says "Could not load catalog: {err}"
+// in the language the app shows.
+func PluginsCatalogFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).PluginsCatalogFailed(err) })
+}
+
+// PluginsCatalogFailed says "Could not load catalog: {err}"
+// in the language of msgs.
+func (msgs Messages) PluginsCatalogFailed(err string) string {
+	return Catalog.Format(msgs.locale, "pluginsCatalogFailed", map[string]any{"err": err})
+}
+
+// PluginsInstallFailed says "Install failed: {err}"
+// in the language the app shows.
+func PluginsInstallFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).PluginsInstallFailed(err) })
+}
+
+// PluginsInstallFailed says "Install failed: {err}"
+// in the language of msgs.
+func (msgs Messages) PluginsInstallFailed(err string) string {
+	return Catalog.Format(msgs.locale, "pluginsInstallFailed", map[string]any{"err": err})
+}
+
+// PluginsUninstallFailed says "Uninstall failed: {err}"
+// in the language the app shows.
+func PluginsUninstallFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).PluginsUninstallFailed(err) })
+}
+
+// PluginsUninstallFailed says "Uninstall failed: {err}"
+// in the language of msgs.
+func (msgs Messages) PluginsUninstallFailed(err string) string {
+	return Catalog.Format(msgs.locale, "pluginsUninstallFailed", map[string]any{"err": err})
+}
+
 // LanguageTitle says "Language"
 // in the language the app shows.
 func LanguageTitle() string {

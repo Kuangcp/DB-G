@@ -1,0 +1,174 @@
+package app
+
+import (
+	"archive/zip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"db-g/engine"
+	"db-g/plugin"
+)
+
+func servicePackage(t *testing.T, dir, id, kind, version string) string {
+	t.Helper()
+	m := plugin.Manifest{
+		ManifestVersion: 1, ID: id, Name: "Service Test", Version: version,
+		Protocol: 1, Entrypoint: "bin/plugin",
+		Target: plugin.Target{OS: runtime.GOOS, Arch: runtime.GOARCH},
+		Kinds: []plugin.KindSpec{{
+			Kind: kind, Label: "Service Test", LocalFile: true,
+			ObjectTypes: []string{"table"},
+		}},
+	}
+	mf, _ := json.Marshal(m)
+	files := map[string][]byte{
+		"manifest.json": mf,
+		"bin/plugin":    []byte("#!/bin/sh\n"),
+	}
+	sums := map[string]string{}
+	for name, data := range files {
+		h := sha256.Sum256(data)
+		sums[name] = hex.EncodeToString(h[:])
+	}
+	cs, _ := json.Marshal(sums)
+	files["checksums.json"] = cs
+	path := filepath.Join(dir, id+"-"+version+".dbgp")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	for name, data := range files {
+		h := &zip.FileHeader{Name: name, Method: zip.Deflate}
+		h.SetMode(0o644)
+		w, err := zw.CreateHeader(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = w.Write(data)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestPluginServiceLocalInstallUninstall(t *testing.T) {
+	dir := t.TempDir()
+	kind := "test.svc.localkind"
+	pkg := servicePackage(t, dir, "io.test.svc", kind, "1.0.0")
+	svc := NewPluginService(dir, "1.0.0")
+	if err := svc.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	defer engine.RemoveExternal(kind)
+
+	info, err := svc.InstallFile(pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.ID != "io.test.svc" || info.Version != "1.0.0" {
+		t.Fatalf("info = %+v", info)
+	}
+	if !engine.ExternalRegistered(kind) {
+		t.Fatal("installed kind not registered")
+	}
+	if len(svc.Installed()) != 1 {
+		t.Fatalf("installed = %+v", svc.Installed())
+	}
+	if err := svc.Uninstall("io.test.svc"); err != nil {
+		t.Fatal(err)
+	}
+	if engine.ExternalRegistered(kind) {
+		t.Fatal("uninstalled kind still registered")
+	}
+}
+
+func TestPluginServiceCatalogInstall(t *testing.T) {
+	dir := t.TempDir()
+	kind := "test.svc.catalogkind"
+	pkg := servicePackage(t, dir, "io.test.catalog", kind, "2.0.0")
+	data, err := os.ReadFile(pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(data)
+	cat := plugin.Catalog{
+		Version: 1,
+		Plugins: []plugin.CatalogPlugin{{
+			ID: "io.test.catalog", Name: "Catalog Test",
+			Versions: []plugin.CatalogVersion{{
+				Version: "2.0.0", Protocol: 1,
+				Artifacts: []plugin.CatalogArtifact{{
+					OS: runtime.GOOS, Arch: runtime.GOARCH,
+					SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)),
+				}},
+			}},
+		}},
+	}
+	raw, _ := json.Marshal(cat)
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/catalog.json":
+			_, _ = w.Write(raw)
+		case "/plugin.dbgp":
+			_, _ = w.Write(data)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	cat.Plugins[0].Versions[0].Artifacts[0].URL = srv.URL + "/plugin.dbgp"
+	raw, _ = json.Marshal(cat)
+
+	svc := NewPluginService(dir, "1.0.0")
+	svc.AllowHTTP = true
+	svc.HTTPClient = srv.Client()
+	svc.CatalogURL = srv.URL + "/catalog.json"
+	if err := svc.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	defer engine.RemoveExternal(kind)
+
+	offers, err := svc.Refresh(context.Background())
+	if err != nil || len(offers) != 1 || offers[0].Installed {
+		t.Fatalf("offers = %+v, %v", offers, err)
+	}
+	info, err := svc.InstallOffer(context.Background(), "io.test.catalog", "2.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Version != "2.0.0" || !engine.ExternalRegistered(kind) {
+		t.Fatalf("info = %+v registered=%v", info, engine.ExternalRegistered(kind))
+	}
+	offers, err = svc.Refresh(context.Background())
+	if err != nil || len(offers) != 1 || !offers[0].Installed {
+		t.Fatalf("after install offers = %+v, %v", offers, err)
+	}
+}
+
+func TestPluginPrefsPersist(t *testing.T) {
+	dir := t.TempDir()
+	svc := NewPluginService(dir, "1.0.0")
+	if err := svc.SetCatalogURL("https://example.com/catalog.json"); err != nil {
+		t.Fatal(err)
+	}
+	prefs, warn := LoadPluginPrefs(filepath.Join(dir, "plugins.json"))
+	if warn != "" || prefs.CatalogURL != "https://example.com/catalog.json" {
+		t.Fatalf("prefs = %+v warn=%q", prefs, warn)
+	}
+}

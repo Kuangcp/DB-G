@@ -53,7 +53,7 @@ main.go ──> ui ──> app ──> engine
 | `metrics/` | **纯叶层**：耗时采样器与分位数 | 只用标准库 |
 | `driver/<kind>/` | 各数据源实现（`sqlite` `mysql` `postgres` `clickhouse` `rqlite` `redis`），`init()` 里 `engine.Register`；同协议的产品别名（MariaDB/TiDB、TimescaleDB/Neon/Supabase）在基类型包里用 `aliases.go` 注册 | `engine` + 驱动库，**禁止 import app/ui** |
 | `ai/` | **纯叶层**：Provider 接口、go-openai SDK 封装、上下文 DTO、提示词、检索、计划解析 | 标准库 + go-openai，**禁止 import ui/app/engine** |
-| `app/` | 纯逻辑与落盘：连接库、控制台文件、历史、日志、加解密、导出、SQL 切分/格式化/编辑计划、git 同步编排 | `engine`、`ai`、`sync`、`sql`、`locales`，**禁止 import ui / mygo** |
+| `app/` | 纯逻辑与落盘：连接库、控制台文件、历史、日志、加解密、导出、SQL 切分/格式化/编辑计划、git 同步编排、插件安装服务 | `engine`、`ai`、`sync`、`sql`、`locales`、`plugin`，**禁止 import ui / mygo** |
 | `sync/` | **纯叶层**：系统 git 封装、AES-GCM/KCV、仓库路径与 DTO、工作树读写 | 只用标准库 |
 | `ui/` | mygo 视图层（唯一 import mygo 的地方）：`root` 编排一切交互 | `ai`、`app`、`engine`、`sql`、`metrics`、`mygo` |
 | `tools/` | 生成器（`genicon` 应用图标、`lucideicons` 图标代码），不是运行时代码 | 标准库 / mygo |
@@ -123,6 +123,10 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 - 一个插件 ID 在本应用运行期间复用一个守护进程；多会话复用，空闲 5 分钟退出，
   崩溃后下次 `Open` 自动重启。数据库凭据只走协议，不写环境变量/日志。
 - 插件日志走 stderr，由宿主转 `app.Log*`，tag 用 `plugin`；stdout 只允许协议。
+- 安装器在 `plugin.InstallFile`：ZIP 路径穿越/符号链接/解压炸弹拦截、`checksums.json`
+  逐文件校验、`active.json` 原子切换；`app.PluginService` 负责目录 URL、SHA-256/Ed25519
+  校验、下载临时文件、停止旧进程并重新 `Manager.Load/RegisterAll`。插件中心在设置窗口
+  「插件」分区；本地 `.dbgp` 允许无校验和安装（显式按钮），目录下载必须带校验和。
 - 新增/迁移插件时，先看 `docs/superpowers/specs/2026-12-11-plugin-architecture-design.md`；
   DuckDB 的目标形态是第一个官方插件，驱动设计见同名 DuckDB 设计稿。
 
@@ -191,7 +195,8 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 | 内容 | 位置 | 说明 |
 |---|---|---|
 | 连接档案 / 工作区 / 控制台元数据 / 活动项 | `connections.json` | `ConnStore`；密码 **AES-256-GCM** 加密（密钥 `secret.key`，0600），启动时把存量明文自动加密回写；`aiContextStrict` 为连接级 AI 出网策略（只发 schema + 当前 SQL）；`tls`/`tlsCA`/`tlsInsecure` 是除本地 SQLite 外所有数据源通用的传输层加密与自定义 CA 配置；`collapsedFolders` 记录侧栏文件夹的展开/收起状态 |
-| 插件安装目录 | `plugins/<pluginID>/<version>/` + `active.json` | `plugin.Store` 启动时只读扫描；版本目录不可变，`active.json` 选激活版本；安装/签名/更新器在后续切片落地，当前不要写这个目录 |
+| 插件安装目录 | `plugins/<pluginID>/<version>/` + `active.json` | `plugin.Installer` 安装/卸载，`plugin.Store` 启动时扫描；版本目录不可变，`active.json` 选激活版本 |
+| 插件中心设置 | `plugins.json` | `app.PluginPrefs`；目录 URL；随连接库同目录 |
 | 控制台正文 | `consoles/<connectionID>-<consoleID>.sql` | 一个控制台一个文件；切标签/执行前/退出前落盘，平时防抖；启动时把旧 `<id>.sql` 迁移成新名字 |
 | 外部控制台正文 | 用户磁盘上的 `.sql`（`ConsoleRecord.External`） | 只在原文件写回，不复制；删除记录不删文件；写前校验外部修改，保留 BOM/换行/权限 |
 | 数据源元数据缓存 | `meta/<connID>.json` | `app.MetaCache`；schema/计数/已加载对象页/已展开表详情（字段/索引/外键/触发器），24h TTL，指纹不含密码/名称；删除连接/改目标地址/右键刷新时清理 |
@@ -237,7 +242,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 
 左右布局：左侧分区导航 + 右侧内容 + 左下角版本号（`app.Version()`，`db-g -version` 也能看）。
 
-- 分区在 `ui/settings.go` 的 `settingsSections()`：外观（第一项是界面语言）/ 字体 / 工作区 / AI / 快捷键 /
+- 分区在 `ui/settings.go` 的 `settingsSections()`：外观（第一项是界面语言）/ 字体 / 工作区 / 插件 / AI / 快捷键 /
   连接档案 / 同步 / 调试（日志入口 + 开发工具）。新增一个分区 = 加一行 `{标签, 构建函数}`，右侧内容自动可滚；
   标签取 `locales.Settings*()`。
 - 导航行用 `ui/navrow.go` 的 `sideNavRow()`：无按钮外观、行底 1px 分隔线、选中 accent 浅底 +

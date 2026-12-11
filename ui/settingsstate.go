@@ -43,6 +43,14 @@ type settingsState struct {
 	LocalePref      string // 界面语言："" 跟随系统，或 en / zh-Hans
 	LocalePrefsPath string
 
+	PluginURL       *ui.Signal[string] // 插件目录 URL 输入
+	PluginOffers    []app.PluginOffer  // 目录中当前平台可安装项
+	PluginStatus    string
+	PluginStatusErr bool
+	PluginBusy      bool
+	PluginLoaded    bool
+	PluginConfirm   string // 正在确认卸载的插件 id
+
 	Section       *ui.Signal[int]           // 设置窗口选中的分区
 	CaptureAction string                    // 正在录制键位的动作
 	Notice        map[string]settingsNotice // 分区内联提示（key = 分区）

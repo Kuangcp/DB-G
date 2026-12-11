@@ -25,6 +25,18 @@ make duckdb-plugin-install
 发布包应把 `libduckdb.so` / `duckdb.dll` / `libduckdb.dylib` 放在插件根目录的
 `lib/` 下；本体不携带它。
 
+## 插件中心
+
+设置 → 插件可以填写目录 URL、刷新可安装项、从 `.dbgp` 文件离线安装、更新或卸载。
+目录与插件包用 SHA-256 校验；配置受信 Ed25519 公钥后还会校验签名：
+
+```bash
+export DBG_PLUGIN_CATALOG=https://example.com/plugins/catalog.json
+export DBG_PLUGIN_TRUSTED_KEYS="base64-public-key[,base64-public-key]"
+```
+
+目录 URL 也可以直接在插件中心保存到 `plugins.json`。
+
 ## 能力
 
 - SQL 控制台、分页结果与流式导出
