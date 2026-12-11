@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"testing"
 
@@ -130,5 +131,58 @@ func TestApplySoftwareRender(t *testing.T) {
 	applySoftwareRender(true)
 	if got := os.Getenv("MYGO_GPU"); got != "0" {
 		t.Fatalf("GPU env after software rendering: %q", got)
+	}
+}
+
+func TestParseDriverMajor(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want int
+		ok   bool
+	}{
+		{"470.256.02\n", 470, true},
+		{"NVRM version: NVIDIA UNIX x86_64 Kernel Module  535.183.01  Thu", 535, true},
+		{"GCC version: 16.2.1", 16, true},
+		{"no version", 0, false},
+	} {
+		got, ok := parseDriverMajor(tc.in)
+		if got != tc.want || ok != tc.ok {
+			t.Fatalf("parseDriverMajor(%q) = %d,%v want %d,%v", tc.in, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestResolveSoftwareRenderer(t *testing.T) {
+	for _, tc := range []struct {
+		renderer string
+		auto     bool
+		want     bool
+	}{
+		{app.RendererSoftware, false, true},
+		{app.RendererGPU, true, false},
+		{app.RendererAuto, true, true},
+		{app.RendererAuto, false, false},
+	} {
+		if got := resolveSoftwareRenderer(tc.renderer, tc.auto); got != tc.want {
+			t.Fatalf("resolveSoftwareRenderer(%q, %v) = %v, want %v", tc.renderer, tc.auto, got, tc.want)
+		}
+	}
+}
+
+func TestTuneMemory(t *testing.T) {
+	t.Setenv("GOGC", "")
+	t.Setenv("GOMEMLIMIT", "")
+	oldGC := debug.SetGCPercent(100)
+	oldLimit := debug.SetMemoryLimit(1 << 62)
+	t.Cleanup(func() {
+		debug.SetGCPercent(oldGC)
+		debug.SetMemoryLimit(oldLimit)
+	})
+	tuneMemory()
+	if got := debug.SetGCPercent(100); got != 50 {
+		t.Fatalf("GC percent = %d, want 50", got)
+	}
+	if got := debug.SetMemoryLimit(1 << 62); got != 512<<20 {
+		t.Fatalf("memory limit = %d, want 512MiB", got)
 	}
 }

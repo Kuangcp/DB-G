@@ -249,6 +249,7 @@ func (s *session) query(ctx context.Context, query string) (*engine.QueryResult,
 		}
 	}
 	total := 0
+	rowCost := engine.ResultRowCost(len(cols))
 	limit := engine.PageSize(ctx)
 	for rows.Next() {
 		if len(out.Rows) >= limit {
@@ -282,6 +283,7 @@ func (s *session) query(ctx context.Context, query string) (*engine.QueryResult,
 				total += len(t)
 			}
 		}
+		total += rowCost
 		out.Rows = append(out.Rows, vals)
 		if len(out.Rows) == 1 || len(out.Rows)%64 == 0 {
 			engine.ReportProgress(ctx, engine.QueryProgress{Rows: len(out.Rows), Bytes: int64(total)})

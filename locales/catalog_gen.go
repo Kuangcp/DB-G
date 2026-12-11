@@ -8170,30 +8170,6 @@ func (msgs Messages) SettingsApplies() string {
 	return Catalog.Format(msgs.locale, "settingsApplies", nil)
 }
 
-// SettingsGpu says "Enable GPU Rendering"
-// in the language the app shows.
-func SettingsGpu() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGpu() })
-}
-
-// SettingsGpu says "Enable GPU Rendering"
-// in the language of msgs.
-func (msgs Messages) SettingsGpu() string {
-	return Catalog.Format(msgs.locale, "settingsGpu", nil)
-}
-
-// SettingsGpuHint says "When off, CPU rasterization is used after restarting db-g; this can avoid black-screen flicker on some Linux/X11 driv…"
-// in the language the app shows.
-func SettingsGpuHint() string {
-	return i18n.Say(func(l string) string { return In(l).SettingsGpuHint() })
-}
-
-// SettingsGpuHint says "When off, CPU rasterization is used after restarting db-g; this can avoid black-screen flicker on some Linux/X11 driv…"
-// in the language of msgs.
-func (msgs Messages) SettingsGpuHint() string {
-	return Catalog.Format(msgs.locale, "settingsGpuHint", nil)
-}
-
 // SettingsRenderer says "Rendering"
 // in the language the app shows.
 func SettingsRenderer() string {
@@ -8204,6 +8180,54 @@ func SettingsRenderer() string {
 // in the language of msgs.
 func (msgs Messages) SettingsRenderer() string {
 	return Catalog.Format(msgs.locale, "settingsRenderer", nil)
+}
+
+// SettingsRendererAuto says "Auto select"
+// in the language the app shows.
+func SettingsRendererAuto() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsRendererAuto() })
+}
+
+// SettingsRendererAuto says "Auto select"
+// in the language of msgs.
+func (msgs Messages) SettingsRendererAuto() string {
+	return Catalog.Format(msgs.locale, "settingsRendererAuto", nil)
+}
+
+// SettingsRendererGpu says "Hardware rendering"
+// in the language the app shows.
+func SettingsRendererGpu() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsRendererGpu() })
+}
+
+// SettingsRendererGpu says "Hardware rendering"
+// in the language of msgs.
+func (msgs Messages) SettingsRendererGpu() string {
+	return Catalog.Format(msgs.locale, "settingsRendererGpu", nil)
+}
+
+// SettingsRendererSoftware says "Software rendering"
+// in the language the app shows.
+func SettingsRendererSoftware() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsRendererSoftware() })
+}
+
+// SettingsRendererSoftware says "Software rendering"
+// in the language of msgs.
+func (msgs Messages) SettingsRendererSoftware() string {
+	return Catalog.Format(msgs.locale, "settingsRendererSoftware", nil)
+}
+
+// SettingsRendererHint says "Auto uses software rasterization on Linux when the GPU cannot run mygo's Vulkan renderer (for example NVIDIA drivers …"
+// in the language the app shows.
+func SettingsRendererHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsRendererHint() })
+}
+
+// SettingsRendererHint says "Auto uses software rasterization on Linux when the GPU cannot run mygo's Vulkan renderer (for example NVIDIA drivers …"
+// in the language of msgs.
+func (msgs Messages) SettingsRendererHint() string {
+	return Catalog.Format(msgs.locale, "settingsRendererHint", nil)
 }
 
 // SettingsVulkanPresent says "Vulkan presentation"
@@ -16594,6 +16618,18 @@ func AppThemeUnknownVulkanPresent(value string) string {
 // in the language of msgs.
 func (msgs Messages) AppThemeUnknownVulkanPresent(value string) string {
 	return Catalog.Format(msgs.locale, "appThemeUnknownVulkanPresent", map[string]any{"value": value})
+}
+
+// AppThemeUnknownRenderer says "Unknown renderer {value}; using Auto"
+// in the language the app shows.
+func AppThemeUnknownRenderer(value string) string {
+	return i18n.Say(func(l string) string { return In(l).AppThemeUnknownRenderer(value) })
+}
+
+// AppThemeUnknownRenderer says "Unknown renderer {value}; using Auto"
+// in the language of msgs.
+func (msgs Messages) AppThemeUnknownRenderer(value string) string {
+	return Catalog.Format(msgs.locale, "appThemeUnknownRenderer", map[string]any{"value": value})
 }
 
 // AppThemeRadiusRange says "Corner radius {value} is outside {min}–{max}; using the default"

@@ -142,7 +142,7 @@ func TestSetThemePrefsPersists(t *testing.T) {
 	if warn != "" {
 		t.Fatalf("warn: %s", warn)
 	}
-	want := app.ThemePrefs{Mode: "light", Scheme: app.ThemeSchemeDefault, Accent: "violet", Density: "compact", Radius: 9, FontSize: 16}
+	want := app.ThemePrefs{Mode: "light", Scheme: app.ThemeSchemeDefault, Accent: "violet", Density: "compact", Radius: 9, FontSize: 16, Renderer: app.RendererAuto}
 	if got != want {
 		t.Fatalf("persisted: %+v want %+v", got, want)
 	}

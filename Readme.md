@@ -116,5 +116,5 @@ make release    # 生成 dist/ 下安装包与签名更新清单（需要 MYGO_U
 `docs/superpowers/plans/2026-12-07-mygo-1.0-migration-plan.md` 与
 `docs/design/2026-12-08-manual-acceptance.md`。
 
-顶栏「设置」打开独立设置窗口（单例）。「调试」分区含渲染方式（GPU 渲染、Linux Vulkan 呈现方式，
+顶栏「设置」打开独立设置窗口（单例）。「调试」分区含渲染方式（自动/硬件/软件、Linux Vulkan 呈现方式，
 重启生效）、健康检查/连接探测、日志目录与开发者工具（编辑器信息与 3k/12k/100k 演示预设）。

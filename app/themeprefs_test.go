@@ -9,7 +9,7 @@ import (
 
 func TestThemePrefsRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "theme.json")
-	want := ThemePrefs{Mode: ThemeModeDark, Scheme: ThemeSchemeDefault, Accent: "#7c3aed", Density: ThemeDensityCompact, Radius: 8, FontSize: 15, SoftwareRender: true, VulkanPresent: VulkanPresentFence}
+	want := ThemePrefs{Mode: ThemeModeDark, Scheme: ThemeSchemeDefault, Accent: "#7c3aed", Density: ThemeDensityCompact, Radius: 8, FontSize: 15, Renderer: RendererSoftware, SoftwareRender: true, VulkanPresent: VulkanPresentFence}
 	if err := SaveThemePrefs(path, want); err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +59,25 @@ func TestThemePrefsNormalize(t *testing.T) {
 			t.Fatalf("vulkan present %q = %q, want %q", in, got.VulkanPresent, want)
 		}
 	}
+	// 渲染方式：旧 softwareRender=true 迁移成 software，缺省走 auto，非法值回退。
+	for _, tc := range []struct {
+		in   ThemePrefs
+		want string
+		soft bool
+	}{
+		{ThemePrefs{}, RendererAuto, false},
+		{ThemePrefs{SoftwareRender: true}, RendererSoftware, true},
+		{ThemePrefs{Renderer: RendererGPU, SoftwareRender: true}, RendererGPU, false},
+		{ThemePrefs{Renderer: "CPU"}, RendererAuto, false},
+	} {
+		got, warn := tc.in.Normalize()
+		if got.Renderer != tc.want || got.SoftwareRender != tc.soft {
+			t.Fatalf("renderer %+v = %q/%v, want %q/%v", tc.in, got.Renderer, got.SoftwareRender, tc.want, tc.soft)
+		}
+		if tc.in.Renderer == "CPU" && len(warn) == 0 {
+			t.Fatal("unknown renderer must warn")
+		}
+	}
 	// 圆角 0 是合法值（直角），不能被当成缺省。
 	got, _ = ThemePrefs{Radius: 0}.Normalize()
 	if got.Radius != 0 {
@@ -88,7 +107,7 @@ func TestThemePrefsLoadCorrupt(t *testing.T) {
 func TestThemePrefsExportImport(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "export.json")
-	want := ThemePrefs{Mode: ThemeModeLight, Scheme: ThemeSchemeDefault, Accent: "violet", Density: ThemeDensityRoomy, Radius: 3, FontSize: 17}
+	want := ThemePrefs{Mode: ThemeModeLight, Scheme: ThemeSchemeDefault, Accent: "violet", Density: ThemeDensityRoomy, Radius: 3, FontSize: 17, Renderer: RendererAuto}
 	if err := ExportThemePrefs(src, want); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +222,7 @@ func TestThemePrefsPaletteExportImport(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "theme.json")
 	want := ThemePrefs{
 		Mode: ThemeModeDark, Scheme: ThemeSchemeCustom, Density: ThemeDensityNormal,
-		Radius: 6,
+		Radius: 6, Renderer: RendererAuto,
 		CustomLight: ThemePalette{
 			Background: "#eef4fb", Surface: "#ffffff", Border: "#d3e2f2",
 			SurfaceHover: "#e6f0f8", BorderStrong: "#8fb3d1", Danger: "#b91c1c",

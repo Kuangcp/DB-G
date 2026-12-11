@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"time"
 
@@ -101,6 +103,82 @@ func nvidiaDriverPresent() bool {
 	return false
 }
 
+// nvidiaMinVulkan13 是第一个支持 Vulkan 1.3 的 NVIDIA 驱动系列；mygo 的
+// Linux 渲染器需要 1.3。更旧的驱动会把 Vulkan 栈（约 100 MB）加载进来后
+// 仍然退回 CPU 光栅化，所以自动模式直接跳过这次尝试。
+const nvidiaMinVulkan13 = 510
+
+// nvidiaDriverMajor 读取 NVIDIA 驱动的版本号主版本（470.256.02 → 470）。
+func nvidiaDriverMajor() (int, bool) {
+	for _, p := range []string{"/sys/module/nvidia/version", "/proc/driver/nvidia/version"} {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		if major, ok := parseDriverMajor(string(data)); ok {
+			return major, true
+		}
+	}
+	return 0, false
+}
+
+// parseDriverMajor 从驱动版本文本里取第一个 x.y 形式的版本主号。
+func parseDriverMajor(text string) (int, bool) {
+	for _, field := range strings.Fields(text) {
+		head, _, ok := strings.Cut(field, ".")
+		if !ok {
+			continue
+		}
+		major, err := strconv.Atoi(head)
+		if err == nil {
+			return major, true
+		}
+	}
+	return 0, false
+}
+
+// autoSoftwareRenderer 报告「自动」模式是否该用 CPU 光栅化。只在 Linux 上
+// 针对无法运行 mygo Vulkan 渲染器的旧 NVIDIA 驱动降级；显式设置 MYGO_GPU
+// 或渲染方式时不参与。
+func autoSoftwareRenderer() bool {
+	if runtime.GOOS != "linux" {
+		return false
+	}
+	switch os.Getenv("MYGO_GPU") {
+	case "0":
+		return true
+	case "1":
+		return false
+	}
+	major, ok := nvidiaDriverMajor()
+	return ok && major < nvidiaMinVulkan13
+}
+
+// resolveSoftwareRenderer 把外观设置里的渲染方式解析成实际选择；auto 交给
+// 平台探测，显式 GPU/软件设置优先。
+func resolveSoftwareRenderer(renderer string, auto bool) bool {
+	switch renderer {
+	case app.RendererSoftware:
+		return true
+	case app.RendererGPU:
+		return false
+	default:
+		return auto
+	}
+}
+
+// tuneMemory 收紧 Go 的堆目标：大结果集下 GOGC=100 会把活堆翻倍保留在
+// 内存里；50% 只多花百分之几的 GC 时间。GOMEMLIMIT 兜住极端情况。
+// 环境变量 GOGC / GOMEMLIMIT 已设置时尊重用户选择。
+func tuneMemory() {
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(50)
+	}
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetMemoryLimit(512 << 20)
+	}
+}
+
 // applyVulkanSyncFile picks how mygo's Vulkan renderer presents on Linux.
 // Sync-file presentation hands a frame to the compositor as it is
 // submitted; on NVIDIA's driver it reads the buffer before the GPU drew
@@ -139,6 +217,7 @@ func windowVisible(st mygo.WindowState) bool {
 }
 
 func main() {
+	tuneMemory()
 	showVersion := flag.Bool("version", false, "打印版本号后退出")
 	perfUI := flag.Bool("perf-ui", false, "跑真实窗口渲染压测后退出（需要图形环境）")
 	perfDuration := flag.Duration("perf-duration", 15*time.Second, "perf-ui 的测量时长（不含 2 秒预热）")
@@ -225,9 +304,10 @@ func main() {
 	secondPending = nil
 	r.SetAppIconPNG(appIconPNG)
 	themePrefs, _ := app.LoadThemePrefs(app.DefaultThemePrefsPath())
-	applySoftwareRender(themePrefs.SoftwareRender)
-	applyDevRenderer(themePrefs.SoftwareRender)
-	applyVulkanSyncFile(themePrefs.SoftwareRender, themePrefs.VulkanPresent)
+	software := resolveSoftwareRenderer(themePrefs.Renderer, autoSoftwareRenderer())
+	applySoftwareRender(software)
+	applyDevRenderer(software)
+	applyVulkanSyncFile(software, themePrefs.VulkanPresent)
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:           app.DisplayName,

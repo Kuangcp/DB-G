@@ -39,7 +39,12 @@ type ThemePrefs struct {
 	// CustomLight/CustomDark 只在 Scheme == "custom" 时生效；均为空时沿用默认配色。
 	CustomLight ThemePalette `json:"customLight,omitempty"`
 	CustomDark  ThemePalette `json:"customDark,omitempty"`
-	// SoftwareRender 关闭 mygo 的 GPU 渲染，改用 CPU 光栅化；重启后生效。
+	// Renderer 选择 mygo 的渲染器：auto（自动）、gpu 或 software；重启后生效。
+	// auto 在 Linux 旧 NVIDIA 驱动上会退回 CPU 光栅化，避免 Vulkan 尝试留下
+	// 上百 MB 常驻内存后才回退。
+	Renderer string `json:"renderer,omitempty"`
+	// SoftwareRender 是 Renderer 之前的 GPU 开关，只用于读旧 theme.json；
+	// 新代码一律用 Renderer。
 	SoftwareRender bool `json:"softwareRender,omitempty"`
 	// VulkanPresent 选择 Linux Vulkan 渲染器的呈现方式：自动（NVIDIA 驱动上
 	// 等待 GPU）、syncFile（同步文件，最快）或 fence（每帧等 GPU 画完）；重启后生效。
@@ -75,10 +80,15 @@ const (
 	MaxThemeFontSize     = 18
 	DefaultThemeFontSize = 0 // 0 = 跟随主题（含桌面 TextScale）
 
-	// Vulkan 呈现方式：自动 = 按驱动选择；syncFile = 不等 GPU；fence = 每帧等 GPU。
+	// Vulkan 呈现方式：自动 = 按驱动选择；syncFile = 不等 GPU；fence = 每帧等 GPU 画完。
 	VulkanPresentAuto     = ""
 	VulkanPresentSyncFile = "syncFile"
 	VulkanPresentFence    = "fence"
+
+	// 渲染方式：auto 按平台/驱动决定，gpu 强制 GPU，software 强制 CPU 光栅化。
+	RendererAuto     = "auto"
+	RendererGPU      = "gpu"
+	RendererSoftware = "software"
 
 	themeFileVersion = 2
 	themeFileApp     = "db-g"
@@ -86,7 +96,7 @@ const (
 
 // DefaultThemePrefs 返回默认外观：跟随系统、默认配色、主题强调色、标准密度、默认圆角。
 func DefaultThemePrefs() ThemePrefs {
-	return ThemePrefs{Mode: ThemeModeSystem, Scheme: ThemeSchemeDefault, Density: ThemeDensityNormal, Radius: DefaultThemeRadius}
+	return ThemePrefs{Mode: ThemeModeSystem, Scheme: ThemeSchemeDefault, Density: ThemeDensityNormal, Radius: DefaultThemeRadius, Renderer: RendererAuto}
 }
 
 // DefaultThemePrefsPath 返回外观设置路径（与连接库同目录）。
@@ -157,7 +167,6 @@ func NormalizeThemePalette(p ThemePalette, label string) (ThemePalette, []string
 // 返回的 prefs 一定是可直接持久化的规范值。
 func (p ThemePrefs) Normalize() (ThemePrefs, []string) {
 	out := DefaultThemePrefs()
-	out.SoftwareRender = p.SoftwareRender
 	var warn []string
 	switch strings.ToLower(strings.TrimSpace(p.Mode)) {
 	case "", ThemeModeSystem:
@@ -214,6 +223,24 @@ func (p ThemePrefs) Normalize() (ThemePrefs, []string) {
 	} else {
 		out.FontSize = p.FontSize
 	}
+	renderer := strings.ToLower(strings.TrimSpace(p.Renderer))
+	if renderer == "" {
+		// 旧 theme.json 只有 softwareRender=true 会被写出来；false 与缺省无法区分，
+		// 按 auto 处理，让自动降级也能照顾到升级用户。
+		if p.SoftwareRender {
+			renderer = RendererSoftware
+		} else {
+			renderer = RendererAuto
+		}
+	}
+	switch renderer {
+	case RendererAuto, RendererGPU, RendererSoftware:
+		out.Renderer = renderer
+	default:
+		warn = append(warn, locales.AppThemeUnknownRenderer(p.Renderer))
+		out.Renderer = RendererAuto
+	}
+	out.SoftwareRender = out.Renderer == RendererSoftware
 	switch strings.ToLower(strings.TrimSpace(p.VulkanPresent)) {
 	case "", "auto":
 		out.VulkanPresent = VulkanPresentAuto

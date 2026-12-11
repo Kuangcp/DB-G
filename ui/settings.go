@@ -373,14 +373,21 @@ func (a *root) rendererGroup() {
 	prefs := a.settings.ThemePrefs
 
 	ui.Text(locales.SettingsRenderer()).Style(s.FontWeight(s.Bold))
-	gpu := !prefs.SoftwareRender
-	gpuSig := ui.NewSignal(gpu)
-	bindChange(gpuSig, func(v bool) {
-		prefs.SoftwareRender = !v
+	renderer := 0
+	switch prefs.Renderer {
+	case app.RendererGPU:
+		renderer = 1
+	case app.RendererSoftware:
+		renderer = 2
+	}
+	rendererSig := ui.NewSignal(renderer)
+	bindChange(rendererSig, func(v int) {
+		prefs.Renderer = []string{app.RendererAuto, app.RendererGPU, app.RendererSoftware}[v]
 		a.setThemePrefs(prefs)
 	})
-	ui.Checkbox(gpuSig, locales.SettingsGpu()).Style(s.Radius(cr))
-	ui.Text(locales.SettingsGpuHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	ui.Segmented(rendererSig, locales.SettingsRendererAuto(), locales.SettingsRendererGpu(),
+		locales.SettingsRendererSoftware()).Style(s.Radius(cr))
+	ui.Text(locales.SettingsRendererHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
 	ui.Text(locales.SettingsVulkanPresent()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	present := 0

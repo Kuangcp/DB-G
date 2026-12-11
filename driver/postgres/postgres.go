@@ -227,6 +227,7 @@ func (s *session) RunStatement(parent context.Context, query string) (*engine.Qu
 		ptrs[i] = &vals[i]
 	}
 	total := 0
+	rowCost := engine.ResultRowCost(len(cols))
 	limit := engine.PageSize(ctx)
 	for rows.Next() {
 		if len(out.Rows) >= limit {
@@ -255,6 +256,7 @@ func (s *session) RunStatement(parent context.Context, query string) (*engine.Qu
 				total += len(t)
 			}
 		}
+		total += rowCost
 		out.Rows = append(out.Rows, append([]any(nil), vals...))
 		if len(out.Rows) == 1 || len(out.Rows)%64 == 0 {
 			engine.ReportProgress(ctx, engine.QueryProgress{Rows: len(out.Rows), Bytes: int64(total)})

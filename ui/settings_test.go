@@ -378,23 +378,29 @@ func TestAppearanceSectionControls(t *testing.T) {
 	}
 }
 
-// 调试分区：渲染方式（GPU 开关 + Vulkan 呈现）与其它调试项一起。
+// 调试分区：渲染方式（三档 + Vulkan 呈现）与其它调试项一起。
 func TestDebugSectionRendererControls(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.settings.ThemePath = filepath.Join(t.TempDir(), "theme.json")
 	tt := openSettingsSection(t, a, "调试")
 	tt.SetSize(720, 1000)
 	tt.Frame()
-	for _, want := range []string{"渲染", "启用 GPU 渲染", "Vulkan 呈现方式", "自动", "同步文件", "等待 GPU"} {
+	for _, want := range []string{"渲染", "自动选择", "硬件渲染", "软件渲染", "Vulkan 呈现方式", "自动", "同步文件", "等待 GPU"} {
 		if !tt.HasText(want) {
 			t.Fatalf("debug section missing %q: %q", want, tt.Texts())
 		}
 	}
-	if err := tt.Click("启用 GPU 渲染"); err != nil {
+	if err := tt.Click("软件渲染"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.settings.ThemePrefs.SoftwareRender {
-		t.Fatalf("GPU switch did not turn off rendering: %+v", a.settings.ThemePrefs)
+	if a.settings.ThemePrefs.Renderer != app.RendererSoftware || !a.settings.ThemePrefs.SoftwareRender {
+		t.Fatalf("software renderer not selected: %+v", a.settings.ThemePrefs)
+	}
+	if err := tt.Click("硬件渲染"); err != nil {
+		t.Fatal(err)
+	}
+	if a.settings.ThemePrefs.Renderer != app.RendererGPU || a.settings.ThemePrefs.SoftwareRender {
+		t.Fatalf("hardware renderer not selected: %+v", a.settings.ThemePrefs)
 	}
 	if err := tt.Click("等待 GPU"); err != nil {
 		t.Fatal(err)
@@ -402,7 +408,7 @@ func TestDebugSectionRendererControls(t *testing.T) {
 	if got := a.settings.ThemePrefs.VulkanPresent; got != app.VulkanPresentFence {
 		t.Fatalf("vulkan present: %q", got)
 	}
-	if got, _ := app.LoadThemePrefs(a.settings.ThemePath); !got.SoftwareRender || got.VulkanPresent != app.VulkanPresentFence {
+	if got, _ := app.LoadThemePrefs(a.settings.ThemePath); got.Renderer != app.RendererGPU || got.VulkanPresent != app.VulkanPresentFence {
 		t.Fatalf("persisted rendering: %+v", got)
 	}
 }
@@ -437,7 +443,7 @@ func TestThemeExportImport(t *testing.T) {
 		t.Fatalf("import: warn=%v err=%v", warn, err)
 	}
 	a.applyImportedTheme(prefs, warn)
-	want := app.ThemePrefs{Mode: "light", Scheme: app.ThemeSchemeDefault, Accent: "#7c3aed", Density: "roomy", Radius: 4, FontSize: 15}
+	want := app.ThemePrefs{Mode: "light", Scheme: app.ThemeSchemeDefault, Accent: "#7c3aed", Density: "roomy", Radius: 4, FontSize: 15, Renderer: app.RendererAuto}
 	if a.settings.ThemePrefs != want {
 		t.Fatalf("imported: %+v want %+v", a.settings.ThemePrefs, want)
 	}
