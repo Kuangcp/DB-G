@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/egoist/mygo/style"
@@ -141,6 +142,46 @@ func TestSidebarCreateConnOpensDefaultConsole(t *testing.T) {
 		if got := len(a.store.ListConsoles(p.ID)); got != 0 {
 			t.Fatalf("duplicated connection must not get a console, got %d", got)
 		}
+	}
+}
+
+// 复制数据源要把整份连接档案带过去，尤其是内存里的明文密码：落盘时仍会加密。
+func TestDuplicateConnCopiesFullProfile(t *testing.T) {
+	a := newSidebarRoot(t)
+	src := app.ConnProfile{
+		Name: "生产", Kind: "postgres", Host: "194.0.65.5", Port: 5432,
+		User: "u_brain", Password: "s3cret-pass", Database: "doctor_brain",
+		Params: "sslmode=disable", TLS: true, TLSCA: filepath.Join(t.TempDir(), "ca.pem"), TLSInsecure: true,
+		KeySep: "::", QueryTimeout: 12, GuardBlock: true, AIContextStrict: true,
+		Tags: []app.ConnTag{{Label: "prod", Color: "red"}},
+	}
+	if err := a.store.Add(src); err != nil {
+		t.Fatal(err)
+	}
+	conns := a.store.List()
+	src = conns[len(conns)-1]
+	a.duplicateConn(src)
+
+	var dup app.ConnProfile
+	for _, p := range a.store.List() {
+		if p.ID != src.ID {
+			dup = p
+		}
+	}
+	if dup.ID == "" {
+		t.Fatal("duplicate missing")
+	}
+	want := src
+	want.ID, want.Name, want.LastUsedAt = dup.ID, dup.Name, 0
+	if !reflect.DeepEqual(want, dup) {
+		t.Fatalf("duplicate must copy the whole profile:\nwant %+v\n got %+v", want, dup)
+	}
+
+	// 重启后密码必须能从 vault 解出来，而不是只剩密文。
+	reloaded := app.LoadStore(a.store.Path())
+	got, ok := reloaded.Get(dup.ID)
+	if !ok || got.Password != src.Password {
+		t.Fatalf("duplicated password not persisted: %+v", got)
 	}
 }
 

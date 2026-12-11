@@ -581,25 +581,12 @@ func (a *root) duplicateConn(p app.ConnProfile) {
 	for i := 1; taken[name]; i++ {
 		name = locales.ConnDupNameN(p.Name, i)
 	}
-	cloned := app.ConnProfile{
-		Name:            name,
-		Kind:            p.Kind,
-		Path:            p.Path,
-		Host:            p.Host,
-		Port:            p.Port,
-		User:            p.User,
-		Password:        p.Password,
-		Database:        p.Database,
-		Protocol:        p.Protocol,
-		Params:          p.Params,
-		TLS:             p.TLS,
-		TLSCA:           p.TLSCA,
-		TLSInsecure:     p.TLSInsecure,
-		FolderID:        p.FolderID,
-		QueryTimeout:    p.QueryTimeout,
-		AIContextStrict: p.AIContextStrict,
-		Tags:            p.Tags,
-	}
+	// 整份复制：密码等字段手动列举容易漏（KeySep/GuardBlock 就漏过），
+	// 内存里明文可用，落盘时 Add 会照常加密。只重置身份与使用时间。
+	cloned := p
+	cloned.ID = ""
+	cloned.Name = name
+	cloned.LastUsedAt = 0
 	if err := a.store.Add(cloned); err != nil {
 		a.toastError(locales.ConnDupFailed(err.Error()))
 		return
