@@ -35,36 +35,86 @@ func (a *root) pasteCells(r *engine.QueryResult) {
 		return
 	}
 
-	// 选区按显示顺序取；没有块选就退回光标所在格。
-	selRows, selCols, _ := a.resultSelection(r)
-	if len(selRows) == 0 || len(selCols) == 0 {
-		row := a.displayToResult(r, a.grid.row)
-		col := a.cursorDataCol(r)
-		if row < 0 || col < 0 {
+	// 选区按显示顺序取：新增行也在显示行里，不能再用 resultSelection 的结果行。
+	dataRows := a.grid.view.apply(r)
+	inserts := len(a.editSet().Inserts)
+	totalRows := len(dataRows) + inserts
+	shownRows := make([]int, 0, totalRows)
+	for i := range totalRows {
+		if a.grid.chosen.Has(i) {
+			shownRows = append(shownRows, i)
+		}
+	}
+	if len(shownRows) == 0 {
+		if a.grid.row < 0 || a.grid.row >= totalRows {
 			return
 		}
-		selRows, selCols = []int{row}, []int{col}
+		shownRows = []int{a.grid.row}
+	}
+	// 列仍按单元格块取；行选中新增行时 resultSelection 不给结果行，但列范围有效。
+	_, selCols, _ := a.resultSelection(r)
+	if len(selCols) == 0 {
+		if col := a.cursorDataCol(r); col >= 0 {
+			selCols = []int{col}
+		}
+	}
+	if len(selCols) == 0 {
+		return
 	}
 
 	// 网格与选区对齐：单值广播，形状一致直接映射，单格选区按左上角展开。
-	displayRows := make([]int, len(selRows))
-	for i, row := range selRows {
-		displayRows[i] = a.resultRowToDisplay(r, row)
-	}
-	grid, rows, cols, ok := alignPasteGrid(values, displayRows, selCols, len(a.grid.view.apply(r)), len(r.Columns))
+	grid, rows, cols, ok := alignPasteGrid(values, shownRows, selCols, totalRows, len(r.Columns))
 	if !ok {
-		a.gridErr(locales.EditPasteMismatch(len(selRows), len(selCols)))
+		a.gridErr(locales.EditPasteMismatch(len(shownRows), len(selCols)))
 		return
 	}
-	rowsResult := make([]int, len(rows))
+	targets := make([]int, len(rows))
 	for i, displayRow := range rows {
-		rowsResult[i] = a.displayToResult(r, displayRow)
+		if displayRow < 0 || displayRow >= totalRows {
+			return
+		}
+		if displayRow < len(dataRows) {
+			targets[i] = dataRows[displayRow]
+		} else {
+			targets[i] = -1 - (displayRow - len(dataRows))
+		}
 	}
 
 	es := a.editSet()
 	changed, skipped := 0, 0
-	for i, row := range rowsResult {
-		if row < 0 || row >= len(r.Rows) || es.Deletes[row] {
+	for i, row := range targets {
+		if row < 0 {
+			// 新增行没有数据库原值；空文本表示走库默认，主键等列都可填。
+			idx := -1 - row
+			if idx < 0 || idx >= len(es.Inserts) {
+				continue
+			}
+			for j, col := range cols {
+				if col < 0 || col >= len(a.grid.plan.Columns) {
+					continue
+				}
+				text := grid[i][j]
+				if strings.TrimSpace(text) == "" {
+					if _, ok := es.Inserts[idx][col]; ok {
+						es.ClearInsertCell(idx, col)
+						changed++
+					}
+					continue
+				}
+				next := a.parseCellText(col, text)
+				if msg := a.cellTextError(col, next); msg != "" {
+					a.gridErr(msg)
+					return
+				}
+				if a.sameCell(col, a.editCellValue(row, col), next) {
+					continue
+				}
+				es.SetInsertCell(idx, col, next)
+				changed++
+			}
+			continue
+		}
+		if row >= len(r.Rows) || es.Deletes[row] {
 			continue
 		}
 		for j, col := range cols {
@@ -100,19 +150,9 @@ func (a *root) pasteCells(r *engine.QueryResult) {
 	}
 }
 
-// resultRowToDisplay 把结果行下标换成显示顺序下标；找不到时返回 -1。
-func (a *root) resultRowToDisplay(r *engine.QueryResult, row int) int {
-	for i, ri := range a.grid.view.apply(r) {
-		if ri == row {
-			return i
-		}
-	}
-	return -1
-}
-
 // alignPasteGrid 把剪贴板网格对到选区上，返回按行列展开的值与目标行列。
 // 单值广播到整个选区；形状一致直接使用；单格选区按剪贴板形状向右下展开，
-// 越界时报不匹配。rowLimit/colLimit 是结果可用的显示行数与数据列数。
+// 越界时报不匹配。rowLimit/colLimit 是结果可用的显示行数（含新增行）与数据列数。
 func alignPasteGrid(values [][]string, selRows, selCols []int, rowLimit, colLimit int) (grid [][]string, rows, cols []int, ok bool) {
 	width := len(values[0])
 	for _, line := range values {

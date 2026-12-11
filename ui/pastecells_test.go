@@ -236,3 +236,58 @@ func TestPastedCellTextContrast(t *testing.T) {
 		t.Fatalf("pasted cell text is invisible on the accent block: rect=%+v", r)
 	}
 }
+
+// 新增行的单元格也要能接收粘贴；之前只按结果行取选区，新增行直接被跳过。
+func TestPasteIntoInsertRowCell(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "DELETE FROM users"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	r := a.currentRuntime().Result()
+	a.addInsertRow(r)
+	a.edit.InlineText.Set("seed")
+	a.commitInlineEdit()
+	a.setCellEdit(-1, 0, int64(77))
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("seed"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.SetClipboard("pasted")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+	if got := a.editSet().Inserts[0][1]; got != "pasted" {
+		t.Fatalf("pasted insert cell = %#v", a.editSet().Inserts[0])
+	}
+}
+
+// 从新增行的一格向右展开粘贴多列，主键列也要能接收。
+func TestPasteBlockIntoInsertRow(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "DELETE FROM users"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	r := a.currentRuntime().Result()
+	a.addInsertRow(r)
+	a.edit.InlineText.Set("seed")
+	a.commitInlineEdit()
+	a.setCellEdit(-1, 0, int64(77))
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("77"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.SetClipboard("88\tneo")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+	ins := a.editSet().Inserts[0]
+	if ins[0] != int64(88) || ins[1] != "neo" {
+		t.Fatalf("pasted insert row = %#v", ins)
+	}
+}
