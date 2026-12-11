@@ -10,7 +10,7 @@
 # DB-G
 [![Listed on Awesome MyGo](https://awesomemygo.dev/badge.svg)](https://awesomemygo.dev/apps/db-g)
 
-A database client built with Go + [mygo](https://github.com/egoist/mygo), modeled after [db-k](https://github.com/Kuangcp/DB-K).
+A local-first desktop database client built with Go + [mygo](https://github.com/egoist/mygo).
 **See [`Guide.en.md`](Guide.en.md) for feature details and [`Roadmap.md`](Roadmap.md) for what is done and what comes next.**
 
 ## Why DB-G

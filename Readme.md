@@ -10,7 +10,7 @@
 # DB-G
 [![Listed on Awesome MyGo](https://awesomemygo.dev/badge.svg)](https://awesomemygo.dev/apps/db-g)
 
-对标 [db-k](https://github.com/Kuangcp/DB-K) 的数据库客户端（Go + mygo）。
+本地优先、原生渲染的数据库客户端（Go + mygo）。
 **功能细节见 [`Guide.md`](Guide.md)，已完成与后续规划见 [`Roadmap.md`](Roadmap.md)。**
 
 ## 为什么选 DB-G

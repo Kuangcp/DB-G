@@ -5,7 +5,7 @@
 `docs/superpowers/specs/2026-11-05-db-g-roadmap-v2-design.md` 作为历史决策记录），
 怎么写看这里。**
 
-db-g 是 Go + [mygo](https://github.com/egoist/mygo) 的数据库客户端，对标 db-k（Kotlin + Compose Desktop）。
+db-g 是 Go + [mygo](https://github.com/egoist/mygo) 的数据库客户端。
 用户可见文案走 `locales` catalog（见「国际化」一节），源语言 `en`、中文翻译 `zh-Hans`；不再硬编码中文。
 
 ## Agent harness规约

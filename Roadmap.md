@@ -1,7 +1,7 @@
 # db-g Roadmap
 
 更新：2026-12-06
-定位：对标 [db-k](https://github.com/Kuangcp/DB-K) 的 Go + mygo 数据库客户端；**每天用得到的能力优先**。
+定位：本地优先的 Go + mygo 数据库客户端；**每天用得到的能力优先**。
 
 ## 1. 总览
 
