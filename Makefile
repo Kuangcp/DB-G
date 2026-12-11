@@ -1,4 +1,4 @@
-.PHONY: run build release localRelease install test test-short vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui duckdb-plugin duckdb-plugin-install
+.PHONY: run build release localRelease install test test-short vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui duckdb-plugin duckdb-plugin-package duckdb-plugin-install
 
 # 本机工具链默认 go1.27；CI 用 setup-go 的 go
 GO ?= go
@@ -47,6 +47,8 @@ CONFIG_DIR ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g
 DUCKDB_PLUGIN_VERSION ?= 1.0.0
 DUCKDB_PLUGIN_OUT ?= dist/plugins/duckdb/$(DUCKDB_PLUGIN_VERSION)
 DUCKDB_PLUGIN_CONFIG ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g.dev/plugins/io.db-g.duckdb/$(DUCKDB_PLUGIN_VERSION)
+PLUGIN_GOOS := $(shell $(GO) env GOOS)
+PLUGIN_GOARCH := $(shell $(GO) env GOARCH)
 duckdb-plugin:
 	@mkdir -p "$(DUCKDB_PLUGIN_OUT)/bin"
 	CGO_ENABLED=0 $(GO) build -trimpath -o "$(DUCKDB_PLUGIN_OUT)/bin/db-g-plugin-duckdb" ./plugins/duckdb
@@ -56,6 +58,13 @@ duckdb-plugin:
 		cp "$(DUCKDB_LIB)" "$(DUCKDB_PLUGIN_OUT)/lib/"; \
 	fi
 	@echo "plugin built: $(DUCKDB_PLUGIN_OUT)"
+
+duckdb-plugin-package: duckdb-plugin
+	CGO_ENABLED=0 $(GO) run ./tools/pluginpack \
+		-in "$(DUCKDB_PLUGIN_OUT)" \
+		-out "dist/plugins/duckdb-$(DUCKDB_PLUGIN_VERSION)-$(shell $(GO) env GOOS)-$(shell $(GO) env GOARCH).dbgp" \
+		-target "$(PLUGIN_GOOS)/$(PLUGIN_GOARCH)"
+	@echo "plugin package: dist/plugins/duckdb-$(DUCKDB_PLUGIN_VERSION)-$(shell $(GO) env GOOS)-$(shell $(GO) env GOARCH).dbgp"
 
 duckdb-plugin-install: duckdb-plugin
 	@mkdir -p "$(DUCKDB_PLUGIN_CONFIG)"

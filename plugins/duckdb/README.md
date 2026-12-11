@@ -12,7 +12,10 @@ make duckdb-plugin
 # 如需把共享库一起打包（推荐发布时）：
 make duckdb-plugin DUCKDB_LIB=/path/to/libduckdb.so
 
-# 安装到开发构建的配置目录 ~/.config/db-g.dev/plugins/io.db-g.duckdb/1.0.0/
+# 打成可在插件中心“从文件安装”的 .dbgp
+make duckdb-plugin-package DUCKDB_LIB=/path/to/libduckdb.so
+
+# 直接安装到开发构建的配置目录 ~/.config/db-g.dev/plugins/io.db-g.duckdb/1.0.0/
 make duckdb-plugin-install
 ```
 
