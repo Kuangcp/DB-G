@@ -18,6 +18,8 @@ import (
 func init() {
 	engine.Register("sqlite", engine.DriverMeta{
 		Order: 10, Label: "SQLite",
+		LocalFile:  true,
+		NoSchema:   true,
 		QuoteIdent: engine.QuoteIdentFunc("sqlite"),
 		Monitor:    true,
 		Dump:       true,

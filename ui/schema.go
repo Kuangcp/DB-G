@@ -41,6 +41,13 @@ func defaultSchemaFor(p app.ConnProfile, schemas []string) string {
 			}
 		}
 	}
+	if p.Kind == "duckdb" {
+		for _, s := range schemas {
+			if s == "main" {
+				return s
+			}
+		}
+	}
 	return schemas[0]
 }
 

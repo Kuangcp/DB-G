@@ -70,6 +70,18 @@ func mergeKindMeta(m engine.DriverMeta) engine.DriverMeta {
 	if m.DefaultProtocol == "" {
 		m.DefaultProtocol = def.DefaultProtocol
 	}
+	if !m.LocalFile && def.LocalFile {
+		m.LocalFile = true
+	}
+	if !m.AllowMissingFile && def.AllowMissingFile {
+		m.AllowMissingFile = true
+	}
+	if !m.DSNOptions && def.DSNOptions {
+		m.DSNOptions = true
+	}
+	if !m.NoSchema && def.NoSchema {
+		m.NoSchema = true
+	}
 	if len(m.Protocols) == 0 {
 		m.Protocols = def.Protocols
 	}

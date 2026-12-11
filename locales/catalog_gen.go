@@ -3454,6 +3454,18 @@ func (msgs Messages) ConnFormSqlitePath() string {
 	return Catalog.Format(msgs.locale, "connFormSqlitePath", nil)
 }
 
+// ConnFormFilePath says "Database file path"
+// in the language the app shows.
+func ConnFormFilePath() string {
+	return i18n.Say(func(l string) string { return In(l).ConnFormFilePath() })
+}
+
+// ConnFormFilePath says "Database file path"
+// in the language of msgs.
+func (msgs Messages) ConnFormFilePath() string {
+	return Catalog.Format(msgs.locale, "connFormFilePath", nil)
+}
+
 // ConnFormBrowse says "Browse…"
 // in the language the app shows.
 func ConnFormBrowse() string {
@@ -3992,6 +4004,18 @@ func ChooseSQLiteDatabase() string {
 // in the language of msgs.
 func (msgs Messages) ChooseSQLiteDatabase() string {
 	return Catalog.Format(msgs.locale, "chooseSQLiteDatabase", nil)
+}
+
+// ChooseDatabaseFile says "Choose database file"
+// in the language the app shows.
+func ChooseDatabaseFile() string {
+	return i18n.Say(func(l string) string { return In(l).ChooseDatabaseFile() })
+}
+
+// ChooseDatabaseFile says "Choose database file"
+// in the language of msgs.
+func (msgs Messages) ChooseDatabaseFile() string {
+	return Catalog.Format(msgs.locale, "chooseDatabaseFile", nil)
 }
 
 // FolderModalNew says "New Folder"
@@ -5060,6 +5084,18 @@ func DumpSQLiteDatabase() string {
 // in the language of msgs.
 func (msgs Messages) DumpSQLiteDatabase() string {
 	return Catalog.Format(msgs.locale, "dumpSQLiteDatabase", nil)
+}
+
+// DumpLocalDatabase says "Local database"
+// in the language the app shows.
+func DumpLocalDatabase() string {
+	return i18n.Say(func(l string) string { return In(l).DumpLocalDatabase() })
+}
+
+// DumpLocalDatabase says "Local database"
+// in the language of msgs.
+func (msgs Messages) DumpLocalDatabase() string {
+	return Catalog.Format(msgs.locale, "dumpLocalDatabase", nil)
 }
 
 // DumpSchemaLoading says "Loading schemas…"
@@ -16138,6 +16174,66 @@ func AppErrQueryGone() string {
 // in the language of msgs.
 func (msgs Messages) AppErrQueryGone() string {
 	return Catalog.Format(msgs.locale, "appErrQueryGone", nil)
+}
+
+// AppErrPluginNotInstalled says "The {kind} plugin is not installed. Install it from the plugin center or import its package."
+// in the language the app shows.
+func AppErrPluginNotInstalled(kind string) string {
+	return i18n.Say(func(l string) string { return In(l).AppErrPluginNotInstalled(kind) })
+}
+
+// AppErrPluginNotInstalled says "The {kind} plugin is not installed. Install it from the plugin center or import its package."
+// in the language of msgs.
+func (msgs Messages) AppErrPluginNotInstalled(kind string) string {
+	return Catalog.Format(msgs.locale, "appErrPluginNotInstalled", map[string]any{"kind": kind})
+}
+
+// AppErrPluginIncompatible says "Plugin is incompatible: {detail}"
+// in the language the app shows.
+func AppErrPluginIncompatible(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).AppErrPluginIncompatible(detail) })
+}
+
+// AppErrPluginIncompatible says "Plugin is incompatible: {detail}"
+// in the language of msgs.
+func (msgs Messages) AppErrPluginIncompatible(detail string) string {
+	return Catalog.Format(msgs.locale, "appErrPluginIncompatible", map[string]any{"detail": detail})
+}
+
+// AppErrPluginStartFailed says "Plugin failed to start: {detail}"
+// in the language the app shows.
+func AppErrPluginStartFailed(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).AppErrPluginStartFailed(detail) })
+}
+
+// AppErrPluginStartFailed says "Plugin failed to start: {detail}"
+// in the language of msgs.
+func (msgs Messages) AppErrPluginStartFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "appErrPluginStartFailed", map[string]any{"detail": detail})
+}
+
+// AppErrPluginCrashed says "The plugin exited unexpectedly"
+// in the language the app shows.
+func AppErrPluginCrashed() string {
+	return i18n.Say(func(l string) string { return In(l).AppErrPluginCrashed() })
+}
+
+// AppErrPluginCrashed says "The plugin exited unexpectedly"
+// in the language of msgs.
+func (msgs Messages) AppErrPluginCrashed() string {
+	return Catalog.Format(msgs.locale, "appErrPluginCrashed", nil)
+}
+
+// AppErrPluginProtocol says "Plugin protocol error: {detail}"
+// in the language the app shows.
+func AppErrPluginProtocol(detail string) string {
+	return i18n.Say(func(l string) string { return In(l).AppErrPluginProtocol(detail) })
+}
+
+// AppErrPluginProtocol says "Plugin protocol error: {detail}"
+// in the language of msgs.
+func (msgs Messages) AppErrPluginProtocol(detail string) string {
+	return Catalog.Format(msgs.locale, "appErrPluginProtocol", map[string]any{"detail": detail})
 }
 
 // AppConnFolderMissing says "Folder not found: {id}"

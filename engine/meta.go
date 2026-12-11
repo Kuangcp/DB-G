@@ -24,10 +24,21 @@ type DriverMeta struct {
 	ProtocolPorts   map[string]int // 各协议默认端口（可选）
 	NoDatabase      bool           // 只有一个库的数据源（rqlite）不在连接弹窗显示库名
 	DatabaseIndex   bool           // “数据库”字段是数字编号（Redis 0–15），UI 用不同标签
-	CountExpr       string         // 统计总行数用的表达式；空 = COUNT(*)
-	QuoteIdent      func(string) string
-	ObjectTypes     []ObjectType // 对象树支持的类型与 DDL 能力；空 = 内置默认（表/视图/索引）
-	Monitor         bool         // 是否有监控仪表盘入口；不需要先建连即可判断
+	// LocalFile 表示 DSN 是本地文件路径（SQLite、DuckDB 插件）：连接弹窗只显示
+	// 路径与浏览按钮，隐藏主机/端口/用户名/密码/库名与 TLS。
+	LocalFile bool
+	// AllowMissingFile 表示打开连接时可以创建尚不存在的文件（DuckDB）；
+	// 为 false 时路径必须存在。
+	AllowMissingFile bool
+	// DSNOptions 表示 LocalFile 数据源也接受 key=value 连接参数（DuckDB）。
+	DSNOptions bool
+	// NoSchema 表示数据源没有 schema/库切换（SQLite、rqlite）；导出/导入不显示
+	// schema 选择。DuckDB 这类本地文件仍有 schema，保持 false。
+	NoSchema    bool
+	CountExpr   string // 统计总行数用的表达式；空 = COUNT(*)
+	QuoteIdent  func(string) string
+	ObjectTypes []ObjectType // 对象树支持的类型与 DDL 能力；空 = 内置默认（表/视图/索引）
+	Monitor     bool         // 是否有监控仪表盘入口；不需要先建连即可判断
 	// Dump 表示支持整库 SQL 导出/导入。关系型驱动在 init 里打开；
 	// 命令式数据源（Redis）与暂不支持的驱动保持 false。
 	Dump bool

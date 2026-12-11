@@ -121,7 +121,7 @@ func (a *root) openSQLDump(p app.ConnProfile) {
 	st.ShowPass = false
 	st.Status, st.StatusErr, st.CloseConfirm, st.Cancel = "", false, false, nil
 	st.ResultPath, st.Tables, st.Rows = "", 0, 0
-	if p.Kind == "sqlite" || p.Kind == "rqlite" {
+	if kindMeta(p.Kind).NoSchema {
 		st.Schemas = []string{""}
 		st.Selected[""] = true
 		return
@@ -155,9 +155,13 @@ func (a *root) openSQLImport(p app.ConnProfile) {
 	st.ContinueOnErr.Set(false)
 	st.Status, st.StatusErr, st.CloseConfirm, st.Cancel = "", false, false, nil
 	st.Statements, st.Tables = 0, 0
-	if p.Kind == "sqlite" || p.Kind == "rqlite" {
+	if kindMeta(p.Kind).NoSchema {
 		st.Schemas = []string{""}
-		st.TargetLabels = []string{locales.DumpSQLiteDatabase()}
+		label := locales.DumpSQLiteDatabase()
+		if p.Kind != "sqlite" && p.Kind != "rqlite" {
+			label = locales.DumpLocalDatabase()
+		}
+		st.TargetLabels = []string{label}
 		st.Target = ""
 		return
 	}
@@ -452,7 +456,7 @@ func (a *root) startSQLDump(p app.ConnProfile) {
 	a.resultChanged()
 	win := a.win
 	var existing engine.Session
-	if p.Kind == "sqlite" && p.Path == ":memory:" {
+	if kindMeta(p.Kind).LocalFile && p.Path == ":memory:" {
 		existing = a.sessionFor(p.ID)
 	}
 	a.runBackground(func() {
@@ -615,7 +619,7 @@ func (a *root) startSQLImport(p app.ConnProfile) {
 	a.resultChanged()
 	win := a.win
 	var existing engine.Session
-	if p.Kind == "sqlite" && p.Path == ":memory:" {
+	if kindMeta(p.Kind).LocalFile && p.Path == ":memory:" {
 		existing = a.sessionFor(p.ID)
 	}
 	a.runBackground(func() {

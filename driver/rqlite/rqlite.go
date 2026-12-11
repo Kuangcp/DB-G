@@ -32,6 +32,7 @@ func init() {
 		DefaultPort: defaultPort,
 		// rqlite 单库；连接弹窗不显示“数据库”输入。
 		NoDatabase: true,
+		NoSchema:   true,
 		QuoteIdent: engine.QuoteIdentFunc("rqlite"),
 		Monitor:    true,
 		Dump:       true,

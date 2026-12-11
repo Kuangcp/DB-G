@@ -3,10 +3,12 @@ package app
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"db-g/engine"
 	"db-g/locales"
 )
 
@@ -16,22 +18,26 @@ func validateProfile(p ConnProfile) error {
 	}
 	switch p.Kind {
 	case "sqlite":
-		fi, err := os.Stat(p.Path)
-		if err != nil {
-			return errors.New(locales.AppConnPathUnavailable(err.Error()))
-		}
-		if fi.IsDir() {
-			return errors.New(locales.AppConnPathIsDir())
+		if err := validateLocalPath(p.Path, false); err != nil {
+			return err
 		}
 	case "mysql", "mariadb", "tidb", "postgres", "timescaledb", "neon", "supabase", "clickhouse", "rqlite", "redis":
-		if p.Host == "" {
-			return errors.New(locales.AppConnHostEmpty())
-		}
-		if p.Port < 1 || p.Port > 65535 {
-			return errors.New(locales.AppConnPortRange())
+		if err := validateNetworkProfile(p); err != nil {
+			return err
 		}
 	default:
-		return errors.New(locales.AppConnUnsupportedKind(p.Kind))
+		// 插件在运行时注册；没有注册的 kind 仍然拒绝，避免把拼写错误存进档案。
+		meta, ok := engine.Meta(p.Kind)
+		if !ok {
+			return errors.New(locales.AppConnUnsupportedKind(p.Kind))
+		}
+		if meta.LocalFile {
+			if err := validateLocalPath(p.Path, meta.AllowMissingFile); err != nil {
+				return err
+			}
+		} else if err := validateNetworkProfile(p); err != nil {
+			return err
+		}
 	}
 	if p.Kind == "redis" {
 		db := strings.TrimSpace(p.Database)
@@ -47,6 +53,46 @@ func validateProfile(p ConnProfile) error {
 	}
 	if p.QueryTimeout < 0 || p.QueryTimeout > 86400 {
 		return errors.New(locales.AppConnTimeoutRange())
+	}
+	return nil
+}
+
+func validateNetworkProfile(p ConnProfile) error {
+	if p.Host == "" {
+		return errors.New(locales.AppConnHostEmpty())
+	}
+	if p.Port < 1 || p.Port > 65535 {
+		return errors.New(locales.AppConnPortRange())
+	}
+	return nil
+}
+
+// validateLocalPath 校验路径型数据源。allowMissing 为 true 时只要求父目录存在，
+// 由驱动创建文件；:memory: 永远允许。
+func validateLocalPath(path string, allowMissing bool) error {
+	path = strings.TrimSpace(path)
+	if path == ":memory:" {
+		return nil
+	}
+	fi, err := os.Stat(path)
+	if err == nil {
+		if fi.IsDir() {
+			return errors.New(locales.AppConnPathIsDir())
+		}
+		return nil
+	}
+	if !allowMissing || !errors.Is(err, os.ErrNotExist) {
+		return errors.New(locales.AppConnPathUnavailable(err.Error()))
+	}
+	parent := filepath.Dir(path)
+	if parent == "" || parent == "." {
+		return nil
+	}
+	if fi, err := os.Stat(parent); err != nil || !fi.IsDir() {
+		if err == nil {
+			err = errors.New("parent is not a directory")
+		}
+		return errors.New(locales.AppConnPathUnavailable(err.Error()))
 	}
 	return nil
 }

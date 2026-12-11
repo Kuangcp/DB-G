@@ -42,3 +42,13 @@ var capabilityInfos = []capabilityInfo{
 }
 
 func (c Capabilities) Has(x Capabilities) bool { return c&x != 0 }
+
+// CapabilityByName 把稳定名称解析成能力位；插件 manifest 用它声明能力。
+func CapabilityByName(name string) (Capabilities, bool) {
+	for _, info := range capabilityInfos {
+		if info.name == name {
+			return info.bit, true
+		}
+	}
+	return 0, false
+}

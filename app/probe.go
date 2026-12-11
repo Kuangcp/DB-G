@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -28,6 +30,15 @@ func ProbeConn(ctx context.Context, p ConnProfile) ProbeResult {
 	fail := func(err error) ProbeResult {
 		res.Latency = time.Since(start)
 		res.Err = oneLine(RedactDSN(err.Error()))
+		return res
+	}
+	if meta, ok := engine.Meta(p.Kind); ok && meta.LocalFile {
+		ok, msg := probeLocalFile(p.Path, meta.AllowMissingFile)
+		if !ok {
+			return fail(errors.New(msg))
+		}
+		res.OK = true
+		res.Latency = time.Since(start)
 		return res
 	}
 	switch p.Kind {
@@ -75,4 +86,37 @@ func ProbeConn(ctx context.Context, p ConnProfile) ProbeResult {
 // oneLine 把多行错误折叠成一行，便于 Tooltip/剪贴板展示。
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// probeLocalFile 检查路径型数据源：:memory: 直接可用；allowMissing 时只要求
+// 父目录存在，不在这里创建文件。
+func probeLocalFile(path string, allowMissing bool) (bool, string) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return false, "database path is empty"
+	}
+	if path == ":memory:" {
+		return true, ""
+	}
+	fi, err := os.Stat(path)
+	if err == nil {
+		if fi.IsDir() {
+			return false, path + " is a directory"
+		}
+		return true, ""
+	}
+	if !allowMissing || !errors.Is(err, os.ErrNotExist) {
+		return false, err.Error()
+	}
+	parent := filepath.Dir(path)
+	if parent == "" || parent == "." {
+		return true, ""
+	}
+	if fi, err := os.Stat(parent); err != nil || !fi.IsDir() {
+		if err == nil {
+			err = errors.New("parent is not a directory")
+		}
+		return false, err.Error()
+	}
+	return true, ""
 }

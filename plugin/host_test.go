@@ -1,0 +1,412 @@
+package plugin
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+
+	"db-g/engine"
+)
+
+var fakeExe string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "db-g-plugin-test-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	exe := filepath.Join(dir, "fakeplugin")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	cmd := exec.Command("go", "build", "-o", exe, "./testdata/fakeplugin")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "build fake plugin: %v\n%s\n", err, out)
+		os.RemoveAll(dir)
+		os.Exit(1)
+	}
+	fakeExe = exe
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+func installFakePlugin(t *testing.T, root string, version string) Manifest {
+	t.Helper()
+	m := validManifest("io.db-g.fake", version)
+	m.Name = "Fake"
+	entry := "bin/plugin"
+	if runtime.GOOS == "windows" {
+		entry = "bin/plugin.exe"
+	}
+	m.Entrypoint = entry
+	m.Kinds = []KindSpec{{
+		Kind:        "fake",
+		Label:       "Fake",
+		Order:       900,
+		Quote:       "double",
+		LocalFile:   true,
+		ObjectTypes: []string{"table"},
+		Caps:        []string{"fetch-more", "server-info"},
+	}}
+	dir := writePlugin(t, root, m.ID, m.Version, m)
+	data, err := os.ReadFile(fakeExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, m.Entrypoint), data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func newTestManager(t *testing.T, idle time.Duration) *Manager {
+	t.Helper()
+	m := NewManager(Options{
+		CoreVersion:  "1.0.0",
+		StartTimeout: 2 * time.Second,
+		IdleTimeout:  idle,
+		Logf: func(level, msg string, kv ...any) {
+			t.Logf("%s %s %v", level, msg, kv)
+		},
+	})
+	t.Cleanup(m.Close)
+	return m
+}
+
+func TestManagerOpenRunClose(t *testing.T) {
+	root := t.TempDir()
+	installFakePlugin(t, root, "1.0.0")
+	m := newTestManager(t, time.Minute)
+	if err := m.Load(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RegisterAll(); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.RemoveExternal("fake")
+	if !engine.ExternalRegistered("fake") {
+		t.Fatal("kind not registered")
+	}
+	meta, ok := engine.Meta("fake")
+	if !ok || !meta.LocalFile || meta.Label != "Fake" {
+		t.Fatalf("meta = %+v", meta)
+	}
+
+	raw, err := engine.Open(engine.Profile{Kind: "fake", Name: "n", DSN: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := raw
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := sess.Open(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !sess.Caps().Has(engine.CapFetchMore) {
+		t.Fatal("fetch-more cap missing")
+	}
+	info, ok := sess.(engine.ServerInfoer)
+	if !ok {
+		t.Fatal("server-info wrapper missing")
+	}
+	gotInfo, err := info.ServerInfo(ctx)
+	if err != nil || gotInfo.Database != "fake" || gotInfo.Version != "9.9" {
+		t.Fatalf("server info = %+v, %v", gotInfo, err)
+	}
+
+	pageCtx := engine.WithPageSize(ctx, 2)
+	res, err := sess.RunStatement(pageCtx, "SELECT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsQuery || !res.HasMore || len(res.Rows) != 2 {
+		t.Fatalf("result = %+v", res)
+	}
+	if res.Rows[0][0] != int64(1) || res.Rows[0][1] != "x" {
+		t.Fatalf("row = %#v", res.Rows[0])
+	}
+	if !reflectBytes(res.Rows[0][2], []byte{1, 2}) {
+		t.Fatalf("bytes = %#v", res.Rows[0][2])
+	}
+	if res.Rows[1][0] != nil {
+		t.Fatalf("null = %#v", res.Rows[1][0])
+	}
+
+	ins, err := sess.RunStatement(ctx, "INSERT")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ins.IsQuery || ins.Affected != 1 {
+		t.Fatalf("insert = %+v", ins)
+	}
+
+	if err := sess.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func reflectBytes(v any, want []byte) bool {
+	b, ok := v.([]byte)
+	if !ok || len(b) != len(want) {
+		return false
+	}
+	for i := range b {
+		if b[i] != want[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func TestManagerReusesProcess(t *testing.T) {
+	root := t.TempDir()
+	installFakePlugin(t, root, "1.0.0")
+	m := newTestManager(t, time.Minute)
+	if err := m.Load(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RegisterAll(); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.RemoveExternal("fake")
+
+	open := func() engine.Session {
+		s, err := engine.Open(engine.Profile{Kind: "fake", Name: "n"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := s.Open(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	a := open()
+	b := open()
+	ctx := context.Background()
+	if _, err := a.RunStatement(ctx, "SELECT"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.RunStatement(ctx, "SELECT"); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	procCount := len(m.procs)
+	m.mu.Unlock()
+	if procCount != 1 {
+		t.Fatalf("processes = %d, want 1", procCount)
+	}
+	_ = a.Close()
+	_ = b.Close()
+}
+
+func TestManagerIdleExit(t *testing.T) {
+	root := t.TempDir()
+	installFakePlugin(t, root, "1.0.0")
+	m := newTestManager(t, 50*time.Millisecond)
+	if err := m.Load(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RegisterAll(); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.RemoveExternal("fake")
+
+	s, err := engine.Open(engine.Profile{Kind: "fake"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.Open(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		m.mu.Lock()
+		n := len(m.procs)
+		m.mu.Unlock()
+		if n == 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("plugin process did not exit when idle")
+}
+
+func TestManagerCrashRecovers(t *testing.T) {
+	root := t.TempDir()
+	installFakePlugin(t, root, "1.0.0")
+	m := newTestManager(t, time.Minute)
+	if err := m.Load(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RegisterAll(); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.RemoveExternal("fake")
+
+	open := func() engine.Session {
+		s, err := engine.Open(engine.Profile{Kind: "fake"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := s.Open(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := s.RunStatement(ctx, "CRASH"); err == nil {
+		t.Fatal("crash must surface an error")
+	}
+	// 下一次打开应启动新进程，而不是复用死进程。
+	s2 := open()
+	if _, err := s2.RunStatement(ctx, "SELECT"); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	_ = s2.Close()
+}
+
+func TestManagerStartFailure(t *testing.T) {
+	root := t.TempDir()
+	mf := installFakePlugin(t, root, "1.0.0")
+	m := newTestManager(t, time.Minute)
+	if err := m.Load(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RegisterAll(); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.RemoveExternal("fake")
+	// 删除可执行文件后，打开必须给出可本地化的 plugin_start_failed。
+	exe := filepath.Join(root, mf.ID, mf.Version, mf.Entrypoint)
+	if err := os.Remove(exe); err != nil {
+		t.Fatal(err)
+	}
+	s, err := engine.Open(engine.Profile{Kind: "fake"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err = s.Open(ctx)
+	ue, ok := engine.AsUserError(err)
+	if !ok || ue.Code != engine.ErrPluginStartFailed {
+		t.Fatalf("err = %v, want plugin_start_failed", err)
+	}
+}
+
+func TestManagerFailureErrorCode(t *testing.T) {
+	root := t.TempDir()
+	installFakePlugin(t, root, "1.0.0")
+	m := newTestManager(t, time.Minute)
+	if err := m.Load(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RegisterAll(); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.RemoveExternal("fake")
+	s, err := engine.Open(engine.Profile{Kind: "fake"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.Open(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.RunStatement(ctx, "FAIL")
+	ue, ok := engine.AsUserError(err)
+	if !ok || ue.Code != engine.ErrSessionClosed {
+		t.Fatalf("err = %v, want session_closed", err)
+	}
+	_ = s.Close()
+}
+
+func TestManagerLoadMissingRoot(t *testing.T) {
+	m := newTestManager(t, time.Minute)
+	if err := m.Load(filepath.Join(t.TempDir(), "missing")); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Manifests()) != 0 {
+		t.Fatal("missing root must load no manifests")
+	}
+}
+
+func TestManagerRegistersOnlySupportedCaps(t *testing.T) {
+	// 直接 SetManifests 绕过 Store 的校验，确认 RegisterAll 不会因一个坏 kind
+	// 阻断其它插件；这里同时验证无效 meta 的聚合错误。
+	m := newTestManager(t, time.Minute)
+	m.SetManifests([]Manifest{{
+		ManifestVersion: 1, ID: "bad", Name: "Bad", Version: "1.0.0", Protocol: 1,
+		Entrypoint: "bin/plugin",
+		Kinds:      []KindSpec{{Kind: "badkind", ObjectTypes: []string{"bogus"}}},
+	}})
+	if err := m.RegisterAll(); err == nil {
+		t.Fatal("invalid object type must be reported")
+	}
+	if engine.Registered("badkind") {
+		t.Fatal("invalid kind must not be registered")
+	}
+}
+
+func TestManagerDuplicateKindKeepsFirst(t *testing.T) {
+	m := newTestManager(t, time.Minute)
+	mk := func(id, label string) Manifest {
+		return Manifest{
+			ManifestVersion: 1, ID: id, Name: id, Version: "1.0.0", Protocol: 1,
+			Entrypoint: "bin/plugin",
+			Kinds:      []KindSpec{{Kind: "dupkind", Label: label}},
+		}
+	}
+	m.SetManifests([]Manifest{mk("a", "A"), mk("b", "B")})
+	meta, ok := m.KindMeta("dupkind")
+	if !ok || meta.Label != "A" {
+		t.Fatalf("meta = %+v, ok=%v", meta, ok)
+	}
+}
+
+func TestHostCloseStopsProcesses(t *testing.T) {
+	root := t.TempDir()
+	installFakePlugin(t, root, "1.0.0")
+	m := newTestManager(t, time.Minute)
+	if err := m.Load(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RegisterAll(); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.RemoveExternal("fake")
+	s, err := engine.Open(engine.Profile{Kind: "fake"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.Open(ctx); err != nil {
+		t.Fatal(err)
+	}
+	m.Close()
+	if _, err := s.RunStatement(ctx, "SELECT"); err == nil {
+		t.Fatal("session after host close must fail")
+	}
+}

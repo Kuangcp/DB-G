@@ -71,8 +71,8 @@ func (a *root) connModal() {
 					} else {
 						nameInput()
 					}
-					if a.connForm.Kind != "sqlite" {
-						meta := kindMeta(a.connForm.Kind)
+					meta := kindMeta(a.connForm.Kind)
+					if !meta.LocalFile {
 						showDB := !meta.NoDatabase
 						if meta.DatabaseIndex && strings.EqualFold(connProtoNameFor(a.connForm.Kind, a.connProto), "cluster") {
 							showDB = false
@@ -116,12 +116,19 @@ func (a *root) connModal() {
 						a.connTLSSection(radius, a.connForm.Kind != "clickhouse")
 						ui.TextInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
 					} else {
+						placeholder := locales.ConnFormFilePath()
+						if a.connForm.Kind == "sqlite" {
+							placeholder = locales.ConnFormSqlitePath()
+						}
 						ui.Row().Style(s.Gap(6)).Children(func() {
-							ui.TextInput(a.connForm.Path).Placeholder(locales.ConnFormSqlitePath()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
+							ui.TextInput(a.connForm.Path).Placeholder(placeholder).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
 							ui.Button(locales.ConnFormBrowse()).Style(s.Radius(radius)).OnClick(func() {
 								a.browsePath()
 							})
 						})
+						if meta.DSNOptions {
+							ui.TextInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
+						}
 					}
 					ui.TextInput(a.connForm.Timeout).
 						Placeholder(locales.ConnFormTimeout()).Style(s.Radius(radius))
@@ -382,17 +389,19 @@ func (a *root) applyConnURL() {
 		a.connForm.Port.Set(strconv.Itoa(p.Port))
 	case len(kindMeta(p.Kind).Protocols) > 0:
 		a.connForm.Port.Set(strconv.Itoa(connProtoPortFor(p.Kind, a.connProto)))
-	case p.Kind != "sqlite":
+	case !kindMeta(p.Kind).LocalFile:
 		if port := defaultPort(p.Kind); port > 0 {
 			a.connForm.Port.Set(strconv.Itoa(port))
 		}
 	}
-	if p.Kind == "sqlite" {
+	if meta := kindMeta(p.Kind); meta.LocalFile {
 		a.connForm.Host.Set("")
 		a.connForm.User.Set("")
 		a.connForm.Pass.Set("")
 		a.connForm.DB.Set("")
-		a.connForm.Params.Set("")
+		if !meta.DSNOptions {
+			a.connForm.Params.Set("")
+		}
 	}
 	if strings.TrimSpace(a.connForm.Name.Get()) == "" && p.Name != "" {
 		a.connForm.Name.Set(p.Name)
@@ -421,7 +430,11 @@ func (a *root) connFormProfile() (app.ConnProfile, error) {
 	p.GuardBlock = a.connForm.Guard.Get()
 	p.AIContextStrict = a.connForm.AIStrict.Get()
 	p.Tags = a.connTagFormList()
-	if a.connForm.Kind == "sqlite" {
+	meta := kindMeta(a.connForm.Kind)
+	if meta.LocalFile {
+		if meta.DSNOptions {
+			p.Params = strings.TrimSpace(a.connForm.Params.Get())
+		}
 		return p, nil
 	}
 	portText := a.connForm.Port.Get()
@@ -615,14 +628,22 @@ func (a *root) browsePath() {
 	if a.headless() {
 		return
 	}
+	title := locales.ChooseDatabaseFile()
+	filters := []mygo.FileFilter{
+		{Name: "Database", Extensions: []string{"db", "sqlite", "sqlite3", "duckdb", "ddb"}},
+	}
+	if a.connForm.Kind == "sqlite" {
+		title = locales.ChooseSQLiteDatabase()
+		filters = []mygo.FileFilter{
+			{Name: "SQLite", Extensions: []string{"db", "sqlite", "sqlite3"}},
+		}
+	}
 	win := a.win
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-			Parent: win,
-			Title:  locales.ChooseSQLiteDatabase(),
-			Filters: []mygo.FileFilter{
-				{Name: "SQLite", Extensions: []string{"db", "sqlite", "sqlite3"}},
-			},
+			Parent:  win,
+			Title:   title,
+			Filters: filters,
 		})
 		if err != nil || len(paths) == 0 {
 			return

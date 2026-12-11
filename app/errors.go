@@ -50,6 +50,16 @@ func ErrorText(err error) string {
 		return locales.AppErrClusterDatabase()
 	case engine.ErrQueryGone:
 		return locales.AppErrQueryGone()
+	case engine.ErrPluginNotInstalled:
+		return locales.AppErrPluginNotInstalled(ue.Arg)
+	case engine.ErrPluginIncompatible:
+		return locales.AppErrPluginIncompatible(ue.Arg)
+	case engine.ErrPluginStartFailed:
+		return locales.AppErrPluginStartFailed(ue.Arg)
+	case engine.ErrPluginCrashed:
+		return locales.AppErrPluginCrashed()
+	case engine.ErrPluginProtocol:
+		return locales.AppErrPluginProtocol(ue.Arg)
 	}
 	return err.Error()
 }

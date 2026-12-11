@@ -40,12 +40,15 @@ CGO_ENABLED=0 go test ./ui -run 'TestEditor.*Perf' -v   # 只跑编辑器性能�
 main.go ──> ui ──> app ──> engine
         │         ├──> sync
         │         └──> sql
+        ├──> plugin ──> engine
         └──> _ driver/<kind> ──> engine
 ```
 
 | 包 | 职责 | 允许依赖 |
 |---|---|---|
 | `engine/` | **协议无关契约**：`Session` / `Capabilities` / `Profile` / `QueryResult` / `Params` | 只用标准库 |
+| `plugin/` | **sidecar 插件宿主**：manifest/安装目录扫描、进程生命周期、JSONL RPC、远端 `engine.Session` 适配；不含具体数据源实现 | 只用标准库 + `engine` + `plugin/protocol` |
+| `plugin/protocol/` | 插件 wire 协议（JSON-RPC、值编码、请求/响应 DTO），宿主与插件共用 | 只用标准库 |
 | `sql/` | **纯叶层**：SQL 词法/作用域/关系解析/标识符规则/示例 SQL | 只用标准库，**禁止 import mygo/ui/app/engine** |
 | `metrics/` | **纯叶层**：耗时采样器与分位数 | 只用标准库 |
 | `driver/<kind>/` | 各数据源实现（`sqlite` `mysql` `postgres` `clickhouse` `rqlite` `redis`），`init()` 里 `engine.Register`；同协议的产品别名（MariaDB/TiDB、TimescaleDB/Neon/Supabase）在基类型包里用 `aliases.go` 注册 | `engine` + 驱动库，**禁止 import app/ui** |
@@ -99,6 +102,25 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 （`connect` / 测试连接）都走这个函数**，不要各自拼 `engine.Profile`。
 `Protocol`（ClickHouse native/http/https）、`Params`（`key=value`，见 `engine.Params`）与
 `TLS`/`TLSCA`/`TLSInsecure`（除本地 SQLite 外所有数据源通用的传输层加密/自定义 CA）在这里带过去。
+
+## 插件宿主（sidecar）（★ 必读）
+
+- 插件是**独立进程**，不是 Go `plugin` / CGO 共享库：`plugin/` 负责 manifest 扫描、
+  进程生命周期、stdio JSONL RPC；插件实现放在 `plugins/<id>/` 或独立仓库，
+  本体不 import。
+- 安装布局：`<config>/plugins/<pluginID>/<version>/manifest.json`，`active.json`
+  指定激活版本；`active.json` 缺失时取最高版本。清单、entrypoint、协议版本与
+  `engines.db-g` 在 `plugin.Store` 校验，损坏插件只跳过并记 warning。
+- 安装后的 kind 通过 `engine.RegisterExternal` 注册；卸载用 `engine.RemoveExternal`。
+  插件不能覆盖内置 kind。`engine.Open` 对未知 kind 返回 `ErrPluginNotInstalled`。
+- v1 宿主只实现基础 SQL 会话（`fetch-more` / `sql-completion` / `server-info`）；
+  目录、执行计划、流式等能力要在宿主侧先实现包装器，再放开 manifest 能力位，
+  **不要**让一个 Session 类型实现所有可选接口（类型断言会误判）。
+- 一个插件 ID 在本应用运行期间复用一个守护进程；多会话复用，空闲 5 分钟退出，
+  崩溃后下次 `Open` 自动重启。数据库凭据只走协议，不写环境变量/日志。
+- 插件日志走 stderr，由宿主转 `app.Log*`，tag 用 `plugin`；stdout 只允许协议。
+- 新增/迁移插件时，先看 `docs/superpowers/specs/2026-12-11-plugin-architecture-design.md`；
+  DuckDB 的目标形态是第一个官方插件，驱动设计见同名 DuckDB 设计稿。
 
 ## 会话管理（★ 必读）
 
@@ -165,6 +187,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 | 内容 | 位置 | 说明 |
 |---|---|---|
 | 连接档案 / 工作区 / 控制台元数据 / 活动项 | `connections.json` | `ConnStore`；密码 **AES-256-GCM** 加密（密钥 `secret.key`，0600），启动时把存量明文自动加密回写；`aiContextStrict` 为连接级 AI 出网策略（只发 schema + 当前 SQL）；`tls`/`tlsCA`/`tlsInsecure` 是除本地 SQLite 外所有数据源通用的传输层加密与自定义 CA 配置；`collapsedFolders` 记录侧栏文件夹的展开/收起状态 |
+| 插件安装目录 | `plugins/<pluginID>/<version>/` + `active.json` | `plugin.Store` 启动时只读扫描；版本目录不可变，`active.json` 选激活版本；安装/签名/更新器在后续切片落地，当前不要写这个目录 |
 | 控制台正文 | `consoles/<connectionID>-<consoleID>.sql` | 一个控制台一个文件；切标签/执行前/退出前落盘，平时防抖；启动时把旧 `<id>.sql` 迁移成新名字 |
 | 外部控制台正文 | 用户磁盘上的 `.sql`（`ConsoleRecord.External`） | 只在原文件写回，不复制；删除记录不删文件；写前校验外部修改，保留 BOM/换行/权限 |
 | 数据源元数据缓存 | `meta/<connID>.json` | `app.MetaCache`；schema/计数/已加载对象页/已展开表详情（字段/索引/外键/触发器），24h TTL，指纹不含密码/名称；删除连接/改目标地址/右键刷新时清理 |

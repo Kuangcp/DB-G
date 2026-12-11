@@ -669,7 +669,7 @@ const (
 // connKindDefaults 是未链接驱动（如纯 ui 测试）时的元数据兜底；
 // 生产构建始终用 engine.DriverMetas()。
 var connKindDefaults = []engine.DriverMeta{
-	{Kind: "sqlite", Order: 10, Label: "SQLite"},
+	{Kind: "sqlite", Order: 10, Label: "SQLite", LocalFile: true, NoSchema: true},
 	{Kind: "mysql", Order: 20, Label: "MySQL", DefaultPort: 3306},
 	{Kind: "mariadb", Order: 21, Label: "MariaDB", DefaultPort: 3306},
 	{Kind: "tidb", Order: 22, Label: "TiDB", DefaultPort: 4000},
@@ -681,7 +681,7 @@ var connKindDefaults = []engine.DriverMeta{
 		DefaultProtocol: "native", Protocols: []string{"native", "http", "https"},
 		ProtocolPorts: map[string]int{"native": 9000, "http": 8123, "https": 8443},
 		CountExpr:     "count()"},
-	{Kind: "rqlite", Order: 15, Label: "rqlite", DefaultPort: 4001, NoDatabase: true},
+	{Kind: "rqlite", Order: 15, Label: "rqlite", DefaultPort: 4001, NoDatabase: true, NoSchema: true},
 	{Kind: "redis", Order: 50, Label: "Redis", DefaultPort: 6379,
 		DefaultProtocol: "standalone", Protocols: []string{"standalone", "cluster", "sentinel"},
 		ProtocolPorts: map[string]int{"standalone": 6379, "cluster": 6379, "sentinel": 26379},

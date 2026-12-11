@@ -73,7 +73,7 @@ func (a *root) resultFooterNow() {
 		database := info.Database
 		if database == "" {
 			database = p.Database
-			if database == "" && p.Kind == "sqlite" && p.Path != "" {
+			if database == "" && kindMeta(p.Kind).LocalFile && p.Path != "" {
 				database = filepath.Base(p.Path)
 			}
 		}

@@ -26,6 +26,7 @@ import (
 	_ "db-g/driver/redis"
 	_ "db-g/driver/rqlite"
 	_ "db-g/driver/sqlite"
+	"db-g/plugin"
 	"db-g/ui"
 )
 
@@ -289,6 +290,29 @@ func main() {
 	windowStates := windowStateStore{path: filepath.Join(app.AppConfigDir(), "window-state.json")}
 	mygo.App.SetWindowStateStore(windowStates)
 	app.LogInfo("startup", "db-g start", "config", app.DefaultStorePath(), "log_dir", app.DefaultLogDir())
+
+	pluginMgr := plugin.NewManager(plugin.Options{
+		CoreVersion: app.Version(),
+		Logf: func(level, msg string, kv ...any) {
+			switch level {
+			case "debug":
+				app.LogDebug("plugin", msg, kv...)
+			case "warn":
+				app.LogWarn("plugin", msg, kv...)
+			case "error":
+				app.LogError("plugin", msg, kv...)
+			default:
+				app.LogInfo("plugin", msg, kv...)
+			}
+		},
+	})
+	if err := pluginMgr.Load(filepath.Join(app.AppConfigDir(), "plugins")); err != nil {
+		app.LogWarn("plugin", "load plugins failed", "err", err.Error())
+	}
+	if err := pluginMgr.RegisterAll(); err != nil {
+		app.LogWarn("plugin", "register plugin kinds failed", "err", err.Error())
+	}
+	defer pluginMgr.Close()
 
 	r := ui.NewRoot()
 	r.SetWindowStateStore(windowStates)

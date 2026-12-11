@@ -24,6 +24,11 @@ const (
 	ErrDatabaseRange      ErrorCode = "database_range"
 	ErrClusterDatabase    ErrorCode = "cluster_database"
 	ErrQueryGone          ErrorCode = "query_gone"
+	ErrPluginNotInstalled ErrorCode = "plugin_not_installed"
+	ErrPluginIncompatible ErrorCode = "plugin_incompatible"
+	ErrPluginStartFailed  ErrorCode = "plugin_start_failed"
+	ErrPluginCrashed      ErrorCode = "plugin_crashed"
+	ErrPluginProtocol     ErrorCode = "plugin_protocol"
 )
 
 // UserError 是一个可本地化的用户可见错误；Arg 供文案占位符使用。
