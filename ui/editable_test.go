@@ -1138,3 +1138,50 @@ func TestEditCommitShowsBusyUntilDone(t *testing.T) {
 		t.Fatalf("commit status = %q", a.edit.Status)
 	}
 }
+
+// 新增行没有数据库原行可预览：普通双击也直接进入编辑；已有行仍保持
+// 「双击预览、Ctrl+双击编辑」的手势区分。
+func TestPlainDoubleClickEditsInsertRowButPreviewsExistingRow(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1, 'alice')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	r := a.currentRuntime().Result()
+
+	// 已有行：普通双击仍走预览。
+	alice, ok := tt.Find("alice")
+	if !ok {
+		t.Fatalf("existing cell missing: %q", tt.Texts())
+	}
+	tt.ClickAt(alice.X+2, alice.Y+2)
+	tt.ClickAt(alice.X+2, alice.Y+2)
+	tt.Frame()
+	tt.Frame()
+	if !a.cellView.Open || a.edit.InlineOn {
+		t.Fatalf("existing row plain double-click must preview: view=%v inline=%v", a.cellView.Open, a.edit.InlineOn)
+	}
+	a.setDialogFlag(&a.cellView.Open, false)
+	tt.Frame()
+
+	// 新增行：不加 Ctrl 双击也要进入编辑。
+	a.addInsertRow(r)
+	a.edit.InlineText.Set("seed")
+	a.commitInlineEdit()
+	a.setCellEdit(-1, 0, int64(77))
+	tt.Frame()
+	tt.Frame()
+	idCell, ok := tt.Find("77")
+	if !ok {
+		t.Fatalf("insert cell missing: %q", tt.Texts())
+	}
+	tt.ClickAt(idCell.X+2, idCell.Y+2)
+	tt.ClickAt(idCell.X+2, idCell.Y+2)
+	tt.Frame()
+	tt.Frame()
+	if !a.edit.InlineOn || a.edit.InlineRow != -1 || a.edit.InlineCol != 0 {
+		t.Fatalf("insert row plain double-click must edit: inline=%v row=%d col=%d",
+			a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol)
+	}
+}
