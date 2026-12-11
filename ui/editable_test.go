@@ -1093,3 +1093,48 @@ func TestCtrlDoubleClickEditsClickedRowAfterFilter(t *testing.T) {
 		t.Fatalf("editor prefill = %q, want banana", a.edit.InlineText.Get())
 	}
 }
+
+// 确认提交后弹窗保持打开并显示提交中，事务结束后才关闭；期间撤销/取消不可用。
+func TestEditCommitShowsBusyUntilDone(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1, 'alice')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	a.setCellEdit(0, 1, "alice2")
+	a.commitEdits()
+	tt.Frame()
+	if !tt.HasText(locales.EditConfirmCommit()) {
+		t.Fatalf("confirm dialog missing: %q", tt.Texts())
+	}
+
+	var work, done func()
+	a.session.BgRun = func(w, d func()) { work, done = w, d }
+	if err := tt.Click(locales.EditConfirmCommit()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.edit.PreviewOpen || !a.edit.Busy.Get() {
+		t.Fatalf("commit must keep the dialog open while busy: open=%v busy=%v", a.edit.PreviewOpen, a.edit.Busy.Get())
+	}
+	if !tt.HasText(locales.EditCommitting()) {
+		t.Fatalf("committing indicator missing: %q", tt.Texts())
+	}
+	if work == nil || done == nil {
+		t.Fatal("commit did not reach the background runner")
+	}
+
+	work()
+	done()
+	tt.Frame()
+	if a.edit.PreviewOpen || a.edit.Busy.Get() {
+		t.Fatalf("commit done must close the dialog: open=%v busy=%v", a.edit.PreviewOpen, a.edit.Busy.Get())
+	}
+	for i := 0; i < 200 && a.edit.Status != locales.EditCommitOK(); i++ {
+		tt.Frame()
+	}
+	if a.edit.Status != locales.EditCommitOK() {
+		t.Fatalf("commit status = %q", a.edit.Status)
+	}
+}

@@ -784,6 +784,7 @@
   "editCellTitle": "编辑 {col} · {pos}",
   "editPreviewTitle": "提交 {n} 条改动（单事务，影响行数不符会整体回滚）",
   "editConfirmCommit": "确认提交",
+  "editCommitting": "提交中…",
   "editCurrentCell": "编辑当前格",
   "editAddRow": "新增行",
   "editDeleteRow": "删除当前行",

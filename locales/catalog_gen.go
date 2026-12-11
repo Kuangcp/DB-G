@@ -9226,6 +9226,18 @@ func (msgs Messages) EditConfirmCommit() string {
 	return Catalog.Format(msgs.locale, "editConfirmCommit", nil)
 }
 
+// EditCommitting says "Committing…"
+// in the language the app shows.
+func EditCommitting() string {
+	return i18n.Say(func(l string) string { return In(l).EditCommitting() })
+}
+
+// EditCommitting says "Committing…"
+// in the language of msgs.
+func (msgs Messages) EditCommitting() string {
+	return Catalog.Format(msgs.locale, "editCommitting", nil)
+}
+
 // EditCurrentCell says "Edit Current Cell"
 // in the language the app shows.
 func EditCurrentCell() string {

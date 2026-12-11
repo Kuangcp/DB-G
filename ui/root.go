@@ -187,7 +187,7 @@ func newRoot(text string) *root {
 		},
 		external:    externalState{Files: map[string]*extFile{}},
 		exportState: newExportState(),
-		edit:        editState{InlineText: ui.NewSignal(""), PickOpen: ui.NewSignal(false), PickTime: ui.NewSignal(time.Time{})},
+		edit:        editState{Busy: ui.NewSignal(false), InlineText: ui.NewSignal(""), PickOpen: ui.NewSignal(false), PickTime: ui.NewSignal(time.Time{})},
 		gitSync:     syncState{KeyInput: ui.NewSignal("")},
 		sqlDump:     newSQLDumpState(),
 		sqlImport:   newSQLImportState(),

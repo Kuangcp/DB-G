@@ -42,11 +42,11 @@ func TestAIStateIsGrouped(t *testing.T) {
 
 func TestEditStateIsGrouped(t *testing.T) {
 	a := newRoot("")
-	a.edit.Busy = true
+	a.edit.Busy.Set(true)
 	a.setDialogFlag(&a.edit.CellOpen, true)
 	a.edit.Status = "saved"
 	a.edit.PreviewLines = []string{"UPDATE t SET x=1"}
-	if !a.edit.Busy || !a.edit.CellOpen || a.edit.Status != "saved" || len(a.edit.PreviewLines) != 1 {
+	if !a.edit.Busy.Get() || !a.edit.CellOpen || a.edit.Status != "saved" || len(a.edit.PreviewLines) != 1 {
 		t.Fatalf("edit state fields not grouped")
 	}
 }

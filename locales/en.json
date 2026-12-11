@@ -879,6 +879,7 @@
   "editPreviewTitle": "Commit {n, plural, one {# change} other {# changes}} in one transaction; the whole set rolls back if affected rows differ",
   "@editPreviewTitle": { "placeholders": { "n": { "type": "int" } } },
   "editConfirmCommit": "Commit",
+  "editCommitting": "Committing…",
   "editCurrentCell": "Edit Current Cell",
   "editAddRow": "Add Row",
   "editDeleteRow": "Delete Current Row",

@@ -329,7 +329,17 @@ func (a *root) applyEditsSync() error {
 	if len(ops) == 0 {
 		return errors.New(locales.EditNoEffectiveChange())
 	}
-	txer, ok := a.gridSession().(engine.Transactional)
+	if err := a.applyOps(a.gridSession(), plan.Table, ops); err != nil {
+		return err
+	}
+	es.Clear()
+	return nil
+}
+
+// applyOps 在事务里执行快照好的写操作。调用方保证不在 UI 线程做长活；
+// sess/table/ops 都由调用方在 UI 线程先取好，后台不再读 root 状态。
+func (a *root) applyOps(sess engine.Session, table string, ops []app.Op) error {
+	txer, ok := sess.(engine.Transactional)
 	if !ok {
 		return errors.New(locales.EditReadonlyNoTx())
 	}
@@ -346,8 +356,7 @@ func (a *root) applyEditsSync() error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	es.Clear()
-	app.LogInfo("write", "committed", "table", plan.Table, "ops", len(ops))
+	app.LogInfo("write", "committed", "table", table, "ops", len(ops))
 	return nil
 }
 
@@ -384,30 +393,58 @@ func (a *root) setEditStatus(msg string) {
 	})
 }
 
-// applyConfirmedEdits 在确认后执行（有窗口时后台 + Update）。
+// applyConfirmedEdits 在确认后执行：写操作先在 UI 线程快照好，事务放到后台；
+// 弹窗保持打开并显示提交中，完成后关闭，避免长事务期间窗口看起来卡住。
 func (a *root) applyConfirmedEdits() {
-	a.setDialogFlag(&a.edit.PreviewOpen, false)
-	if a.grid.plan == nil || a.editSet().Count() == 0 {
+	if a.edit.Busy.Peek() {
 		return
 	}
-	a.edit.Busy = true
+	plan := a.grid.plan
+	es := a.editSet()
+	if plan == nil || es.Count() == 0 {
+		a.setDialogFlag(&a.edit.PreviewOpen, false)
+		return
+	}
+	ops, err := es.BuildOps(plan, a.rowsForPlan())
+	if err != nil {
+		a.setDialogFlag(&a.edit.PreviewOpen, false)
+		a.gridErr(app.ErrorText(err))
+		return
+	}
+	if len(ops) == 0 {
+		a.setDialogFlag(&a.edit.PreviewOpen, false)
+		a.gridErr(locales.EditNoEffectiveChange())
+		return
+	}
+	sess := a.gridSession()
+	table := plan.Table
+	started := time.Now()
+	a.edit.Busy.Set(true)
+	a.resultChanged()
+	app.LogInfo("write", "commit start", "table", table, "ops", len(ops))
 	done := func(err error) {
-		a.edit.Busy = false
+		a.edit.Busy.Set(false)
+		a.setDialogFlag(&a.edit.PreviewOpen, false)
+		app.LogInfo("write", "commit done", "table", table, "ops", len(ops),
+			"dur_ms", time.Since(started).Milliseconds(), "ok", err == nil)
 		if err != nil {
 			a.setEditStatus("")
 			a.gridErr(locales.EditCommitFailed(app.ErrorText(err)))
 			app.LogWarn("write", "commit failed", "err", err.Error())
+			a.resultChanged()
 			return
 		}
+		es.Clear()
 		a.gridErr("")
 		a.grid.editKey = ""
 		a.refreshGrid(func() { a.setEditStatus(locales.EditCommitOK()) })
+		a.resultChanged()
 	}
-	var err error
+	var applyErr error
 	a.runBackground(func() {
-		err = a.applyEditsSync()
+		applyErr = a.applyOps(sess, table, ops)
 	}, func() {
-		done(err)
+		done(applyErr)
 	})
 }
 
@@ -545,11 +582,22 @@ func (a *root) previewModal() {
 			ui.Text(strings.Join(a.edit.PreviewLines, "\n")).Style(style.Font("monospace"), style.FontSize(12))
 		})
 		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.setDialogFlag(&a.edit.PreviewOpen, false)
-			})
-			ui.PrimaryButton(locales.EditConfirmCommit()).OnClick(func() {
-				a.applyConfirmedEdits()
+			cancel := func() { a.setDialogFlag(&a.edit.PreviewOpen, false) }
+			ui.Show(a.edit.Busy, func() {
+				ui.Button(locales.CommonCancel()).Disabled(true).OnClick(cancel)
+				btn := ui.PrimaryButton("").Disabled(true)
+				btn.Label(locales.EditCommitting())
+				btn.Children(func() {
+					ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+						ui.Spinner()
+						ui.Text(locales.EditCommitting())
+					})
+				})
+			}, func() {
+				ui.Button(locales.CommonCancel()).OnClick(cancel)
+				ui.PrimaryButton(locales.EditConfirmCommit()).OnClick(func() {
+					a.applyConfirmedEdits()
+				})
 			})
 		})
 	})
@@ -639,19 +687,20 @@ func (a *root) editToolbar(r *engine.QueryResult) {
 		})
 		// 没有待提交改动时撤销/提交没有意义：只在真正改过数据后出现。
 		if n > 0 {
-			iconButtonPlain(iconUndo, locales.EditUndoChanges(), style.Transparent).OnClick(func() {
+			busy := a.edit.Busy.Peek()
+			iconButtonPlain(iconUndo, locales.EditUndoChanges(), style.Transparent).Disabled(busy).OnClick(func() {
 				a.editSet().Clear()
 				a.grid.editKey = ""
 				a.resultChanged()
 			})
-			label := locales.EditCommitN(n)
-			col := style.Transparent
-			if !a.edit.Busy {
-				col = style.Palette.Accent
+			if busy {
+				ui.Spinner()
+				ui.Text(locales.EditCommitting()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+			} else {
+				iconButtonPlain(iconCheck, locales.EditCommitN(n), style.Palette.Accent).OnClick(func() {
+					a.commitEdits()
+				})
 			}
-			iconButtonPlain(iconCheck, label, col).Disabled(a.edit.Busy).OnClick(func() {
-				a.commitEdits()
-			})
 		}
 	} else if a.grid.readonly != "" {
 		ui.Text(locales.EditReadonlyPrefix(a.grid.readonly)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
