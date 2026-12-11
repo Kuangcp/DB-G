@@ -111,12 +111,6 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 		}
 	}
 
-	a.grid.state.CellsStyle = ui.CellsStyle{
-		Cell:     style.Palette.Accent,
-		CellText: style.Palette.AccentText,
-		Row:      style.Palette.Accent.Alpha(0.12),
-		Stripe:   style.Palette.Text.Alpha(0.035),
-	}
 	a.grid.state.CellMenu = func(m *ui.Menu, row, col int) {
 		// resultRow 与 Table 一致，存「显示顺序」；取数据时再映射到结果行。
 		displayRow := row
@@ -266,12 +260,25 @@ func gridColumns(r *engine.QueryResult, widths []float32) []ui.TableColumn {
 	return cols
 }
 
+// resultCellsStyle 是结果网格的单元格/选中行/斑马纹配色。
+func resultCellsStyle() ui.CellsStyle {
+	return ui.CellsStyle{
+		Cell:     style.Palette.Accent,
+		CellText: style.Palette.AccentText,
+		Row:      style.Palette.Accent.Alpha(0.12),
+		Stripe:   style.Palette.Text.Alpha(0.035),
+	}
+}
+
 // resultTableFor 是控制台与表视图共用的表格装配：行数据可以是一次性切片，
 // 也可以是控制台的 items 信号；其余单元格、选择、菜单与滚动行为完全一致。
 func resultTableFor[V ui.ListValue[gridRow]](a *root, items V, cols []ui.TableColumn, locked bool, hidden *ui.Signal[bool], restoreX float32) {
 	c := ui.Current()
 	kind := a.gridKind()
 	accentText, accent := themeOf(c).AccentText, themeOf(c).Accent
+	// 持久表格只建一次、行在挂载时读 tb.look；样式必须在建表前就位，
+	// 放到 gridControls 里会晚于 buildResultTable，斑马纹就永远画不出来。
+	a.grid.state.CellsStyle = resultCellsStyle()
 	tbl := ui.Table(items, func(row gridRow) int { return row.Pos }, cols, func(row gridRow, col int) {
 		// 每次画单元格都取当前数据/改动集：刷新或丢弃编辑状态后这里可能是
 		// 新结果、新 map，不能沿用建表时捕获的快照。

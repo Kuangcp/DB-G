@@ -378,6 +378,34 @@ func TestResultCellViewerShowsFullValue(t *testing.T) {
 	}
 }
 
+// 控制台的持久结果表只建一次，行在挂载时才读 CellsStyle；斑马纹必须在建表前
+// 就位，放到 gridControls 里会晚于 buildResultTable，整片结果就没有明暗交替。
+func TestResultRowsKeepStripes(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.con.SetOutcome(&engine.QueryResult{
+		IsQuery: true,
+		Columns: []string{"name"},
+		Rows:    [][]any{{"alice"}, {"bob"}, {"carol"}},
+	}, "")
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	tt.Frame()
+
+	img := tt.Image()
+	even, okEven := tt.Find("alice")
+	odd, okOdd := tt.Find("bob")
+	if !okEven || !okOdd {
+		t.Fatalf("result rows missing: alice=%v bob=%v", okEven, okOdd)
+	}
+	// 取单元格左侧内边距，避开文字字形。
+	x := int(even.X) - 6
+	evenBG := img.At(x, int(even.Y+even.H/2))
+	oddBG := img.At(x, int(odd.Y+odd.H/2))
+	if evenBG == oddBG {
+		t.Fatalf("adjacent result rows share the same background %v; stripes missing", evenBG)
+	}
+}
+
 // 结果表可以选中单个单元格：点击同时移动行/列光标，Ctrl+C 只复制该格。
 func TestResultCellSelectionAndCopy(t *testing.T) {
 	a := newTestRoot()
