@@ -21,8 +21,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$root = Resolve-Path (Join-Path $here "..\..")
+$here = $PSScriptRoot
+$root = (Resolve-Path (Join-Path $here "..\..")).Path
 $outDir = Join-Path $root "dist\plugins\duckdb\$Version"
 $binDir = Join-Path $outDir "bin"
 $libDir = Join-Path $outDir "lib"
