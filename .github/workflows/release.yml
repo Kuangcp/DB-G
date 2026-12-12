@@ -233,11 +233,18 @@ jobs:
             goarch: amd64
             duckdb_asset: duckdb-shared-libs-windows-amd64.tar.gz
             lib: duckdb.dll
-          - target: darwin/universal
-            dir: darwin-universal
+          - target: darwin/amd64
+            dir: darwin-amd64
             os: macos-latest
             goos: darwin
-            goarch: universal
+            goarch: amd64
+            duckdb_asset: duckdb-shared-libs-osx-universal.tar.gz
+            lib: libduckdb.dylib
+          - target: darwin/arm64
+            dir: darwin-arm64
+            os: macos-latest
+            goos: darwin
+            goarch: arm64
             duckdb_asset: duckdb-shared-libs-osx-universal.tar.gz
             lib: libduckdb.dylib
     steps:
@@ -271,12 +278,6 @@ jobs:
           cp plugins/duckdb/manifest.json "$out/manifest.json"
           cp "$DUCKDB_LIB_PATH" "$out/lib/${{ matrix.lib }}"
           case "${{ matrix.target }}" in
-            darwin/universal)
-              CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -o "$out/bin/plugin-amd64" ./plugins/duckdb
-              CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o "$out/bin/plugin-arm64" ./plugins/duckdb
-              lipo -create -output "$out/bin/db-g-plugin-duckdb" "$out/bin/plugin-amd64" "$out/bin/plugin-arm64"
-              rm "$out/bin/plugin-amd64" "$out/bin/plugin-arm64"
-              ;;
             windows/amd64)
               CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o "$out/bin/db-g-plugin-duckdb.exe" ./plugins/duckdb
               ;;
@@ -322,7 +323,7 @@ jobs:
             exit 1
           }
           args=()
-          for target in linux/amd64 windows/amd64 darwin/universal; do
+          for target in linux/amd64 windows/amd64 darwin/amd64 darwin/arm64; do
             dir="${target//\//-}"
             file=$(find "plugin-artifacts/plugin-$dir" -name '*.dbgp' -print -quit)
             test -n "$file" || {

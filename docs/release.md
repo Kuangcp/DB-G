@@ -43,7 +43,7 @@ gh secret set MYGO_UPDATER_PRIVATE_KEY < ~/.config/db-g/update-keys/mygo-update.
 如果以后要拆成独立密钥，改 `plugin/official.go` 的常量并在发布流程里使用独立 secret。
 
 Release workflow 的 `plugins` job 会从 DuckDB 官方 Release 下载共享库，构建
-`linux/amd64`、`windows/amd64`、`darwin/universal` 三个 `.dbgp`；`plugin-catalog` job
+`linux/amd64`、`windows/amd64`、`darwin/amd64`、`darwin/arm64` 四个 `.dbgp`；`plugin-catalog` job
 用发布私钥签目录与包。官方目录和插件包必须一起上传到同一个 Release。
 
 手动生成（本地）：
@@ -54,7 +54,8 @@ go run ./tools/plugincatalog \
   -tag v1.0.3 \
   -artifact linux/amd64=dist/plugins/duckdb-1.0.2-linux-amd64.dbgp \
   -artifact windows/amd64=dist/plugins/duckdb-1.0.2-windows-amd64.dbgp \
-  -artifact darwin/universal=dist/plugins/duckdb-1.0.2-darwin-universal.dbgp \
+  -artifact darwin/amd64=dist/plugins/duckdb-1.0.2-darwin-amd64.dbgp \
+  -artifact darwin/arm64=dist/plugins/duckdb-1.0.2-darwin-arm64.dbgp \
   -out dist/plugins/official/plugin-catalog.json \
   -key "$MYGO_UPDATER_PRIVATE_KEY"
 ```
