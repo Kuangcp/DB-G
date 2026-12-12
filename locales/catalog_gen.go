@@ -202,6 +202,18 @@ func (msgs Messages) PluginsHint() string {
 	return Catalog.Format(msgs.locale, "pluginsHint", nil)
 }
 
+// PluginsSignatureHint says "The official catalog and plugin packages are verified with trusted Ed25519 keys."
+// in the language the app shows.
+func PluginsSignatureHint() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsSignatureHint() })
+}
+
+// PluginsSignatureHint says "The official catalog and plugin packages are verified with trusted Ed25519 keys."
+// in the language of msgs.
+func (msgs Messages) PluginsSignatureHint() string {
+	return Catalog.Format(msgs.locale, "pluginsSignatureHint", nil)
+}
+
 // PluginsCatalogURL says "Catalog URL"
 // in the language the app shows.
 func PluginsCatalogURL() string {

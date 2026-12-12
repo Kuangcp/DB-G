@@ -100,7 +100,7 @@ func (m *Manifest) Validate(dir string) error {
 	if m.Target.OS != "" && m.Target.OS != runtime.GOOS {
 		return fmt.Errorf("target os = %q, host is %q", m.Target.OS, runtime.GOOS)
 	}
-	if m.Target.Arch != "" && m.Target.Arch != runtime.GOARCH {
+	if m.Target.Arch != "" && m.Target.Arch != runtime.GOARCH && !(runtime.GOOS == "darwin" && m.Target.Arch == "universal") {
 		return fmt.Errorf("target arch = %q, host is %q", m.Target.Arch, runtime.GOARCH)
 	}
 	if m.Entrypoint == "" {

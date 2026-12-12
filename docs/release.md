@@ -31,6 +31,38 @@ gh secret set MYGO_UPDATER_PRIVATE_KEY < ~/.config/db-g/update-keys/mygo-update.
 丢失私钥会使已安装应用无法再收到更新；泄露则可向用户推送任意代码。私钥同时保存在密码管理器里。
 重新生成密钥会让旧安装无法更新，只能让用户手动重装。
 
+## 插件目录与签名
+
+官方插件目录是 GitHub Release 资产 `plugin-catalog.json`，旁边是 `plugin-catalog.json.sig`；
+应用默认从 `https://github.com/Kuangcp/DB-G/releases/latest/download/plugin-catalog.json`
+读取，并用内置的 `plugin/official.go:OfficialPublicKey` 校验目录签名。目录里的每个
+`.dbgp` 还带一个对 SHA-256 的签名，宿主安装前再次校验。
+
+插件的签名和本体更新共用 `MYGO_UPDATER_PRIVATE_KEY` / `mygo.json:updates.publicKey`，
+因此已安装 DB-G 的用户无需额外分发插件公钥。私钥轮换会同时影响本体更新与插件校验；
+如果以后要拆成独立密钥，改 `plugin/official.go` 的常量并在发布流程里使用独立 secret。
+
+Release workflow 的 `plugins` job 会从 DuckDB 官方 Release 下载共享库，构建
+`linux/amd64`、`windows/amd64`、`darwin/universal` 三个 `.dbgp`；`plugin-catalog` job
+用发布私钥签目录与包。官方目录和插件包必须一起上传到同一个 Release。
+
+手动生成（本地）：
+
+```sh
+go run ./tools/plugincatalog \
+  -manifest plugins/duckdb/manifest.json \
+  -tag v1.0.3 \
+  -artifact linux/amd64=dist/plugins/duckdb-1.0.2-linux-amd64.dbgp \
+  -artifact windows/amd64=dist/plugins/duckdb-1.0.2-windows-amd64.dbgp \
+  -artifact darwin/universal=dist/plugins/duckdb-1.0.2-darwin-universal.dbgp \
+  -out dist/plugins/official/plugin-catalog.json \
+  -key "$MYGO_UPDATER_PRIVATE_KEY"
+```
+
+目录签名格式是 base64 Ed25519(目录原始 JSON 字节)；插件包签名是
+base64 Ed25519(包的 SHA-256)。签名工具也提供 `tools/pluginsign -digest` 用于单独签名
+已有的 `.dbgp`。
+
 ## 本地构建与验证
 
 开发构建（不签名更新、不写入正式数据目录）：

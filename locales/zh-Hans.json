@@ -14,6 +14,7 @@
   "settingsPlugins": "插件",
   "pluginsTitle": "插件",
   "pluginsHint": "按需安装 sidecar 数据源插件。本体保持精简；安装的插件会校验、解压到应用数据目录，并在启动时加载。",
+  "pluginsSignatureHint": "官方目录与插件包使用受信 Ed25519 密钥校验。",
   "pluginsCatalogURL": "目录 URL",
   "pluginsCatalogPlaceholder": "https://example.com/plugins/catalog.json",
   "pluginsRefresh": "刷新目录",

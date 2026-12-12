@@ -48,6 +48,7 @@ func TestPluginCenterRequiresCatalogURL(t *testing.T) {
 	a := newTestRoot()
 	svc := app.NewPluginService(t.TempDir(), "1.0.0")
 	defer svc.Close()
+	svc.CatalogURL = ""
 	a.SetPluginService(svc)
 	a.refreshPluginCatalog()
 	if !a.settings.PluginStatusErr || a.settings.PluginStatus == "" {
@@ -59,6 +60,7 @@ func TestPluginCenterSettingsNav(t *testing.T) {
 	a := newTestRoot()
 	svc := app.NewPluginService(t.TempDir(), "1.0.0")
 	defer svc.Close()
+	svc.CatalogURL = ""
 	a.SetPluginService(svc)
 	tt := openSettingsSection(t, a, locales.SettingsPlugins())
 	if !tt.HasText(locales.PluginsTitle()) || !tt.HasText(locales.PluginsImport()) {
@@ -71,6 +73,7 @@ func TestPluginAutoUpdateCheck(t *testing.T) {
 	const id, kind = "io.test.ui.updates", "test.ui.updates"
 	svc := app.NewPluginService(config, "1.0.0")
 	svc.AllowHTTP = true
+	svc.TrustedKeys = nil // 测试目录未签名
 	if err := svc.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -178,6 +181,7 @@ func TestPluginCenterRollbackVersion(t *testing.T) {
 	config := t.TempDir()
 	const id, kind = "io.test.ui.rollback", "test.ui.rollback"
 	svc := app.NewPluginService(config, "1.0.0")
+	svc.CatalogURL = ""
 	if err := svc.Start(); err != nil {
 		t.Fatal(err)
 	}

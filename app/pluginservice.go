@@ -65,10 +65,17 @@ func NewPluginService(configDir, coreVersion string) *PluginService {
 	if strings.TrimSpace(prefs.CatalogURL) == "" {
 		prefs.CatalogURL = strings.TrimSpace(os.Getenv("DBG_PLUGIN_CATALOG"))
 	}
-	keys, err := plugin.ParseTrustedKeys(os.Getenv("DBG_PLUGIN_TRUSTED_KEYS"))
-	if err != nil {
-		LogWarn("plugin", "invalid trusted keys", "err", err.Error())
-		keys = nil
+	if strings.TrimSpace(prefs.CatalogURL) == "" {
+		prefs.CatalogURL = plugin.OfficialCatalogURL
+	}
+	keys := plugin.OfficialTrustedKeys()
+	if raw := strings.TrimSpace(os.Getenv("DBG_PLUGIN_TRUSTED_KEYS")); raw != "" {
+		extra, err := plugin.ParseTrustedKeys(raw)
+		if err != nil {
+			LogWarn("plugin", "invalid trusted keys", "err", err.Error())
+		} else {
+			keys = append(keys, extra...)
+		}
 	}
 	s := &PluginService{
 		Root:        root,

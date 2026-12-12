@@ -22,7 +22,7 @@ DB-G 是本地优先的桌面数据库客户端：不装运行时、不连云端
 - **开箱即用**：Windows / Linux / macOS 各一个独立可执行文件，无 Java、无 Electron、无 WebView 运行时；界面原生绘制，冷启动即用。
 - **命令行打开 SQL**：`db-g -o /path/to/aa.sql`（可重复 `-o`），等价于把 `.sql` 文件拖入窗口；已有实例运行时会通过本机 IPC 转交给它并聚焦已有窗口，不再开新窗口；`db-g -version` 查看版本。`db-g --config-path /tmp/db-g-fresh` 可把连接、控制台、历史、日志等全部数据放到指定目录，方便调试全新数据的导入导出。
 - **一个窗口十一种库**：SQLite、rqlite（HTTP 上的 SQLite）、MySQL、MariaDB、TiDB（MySQL 协议）、PostgreSQL、TimescaleDB、Neon、Supabase（PostgreSQL 协议）、ClickHouse 与 Redis（命令控制台）共用连接管理、标签、结果表格与导出流程，不必在几个客户端之间切换。
-- **DuckDB 可选插件**：DuckDB 不占本体体积，按需安装 sidecar 插件后即可使用本地 `.duckdb` 文件与 `:memory:`；对象树、DDL、统计、结果编辑、执行计划与流式导出与其他数据源一致；插件中心支持更新、版本回滚与启动自动检查。
+- **DuckDB 可选插件**：DuckDB 不占本体体积，按需安装 sidecar 插件后即可使用本地 `.duckdb` 文件与 `:memory:`；对象树、DDL、统计、结果编辑、执行计划与流式导出与其他数据源一致；插件中心支持更新、版本回滚与启动自动检查，官方目录与插件包带 Ed25519 签名校验。
 - **连接随手开关**：点击顶栏连接开关或侧栏数据源行即可连接/断开；断开后圆点变灰、已加载的对象树保留，再点一次即可重连并展开。
 - **旧连接批量清理**：侧栏「批量选择」按行、文件夹或搜索结果一次勾选，确认框列出控制台与上次使用时间，确认后连同控制台一次删除。
 - **为键盘设计**：`Ctrl+Enter` 执行、`Ctrl+Tab` 切最近控制台、`Ctrl+Q` 或 `Ctrl`+点击表名看 DDL、`Ctrl+F` 查找、`Ctrl+P` 命令面板（搜操作、控制台和控制台内 SQL），快捷键全部可改绑。

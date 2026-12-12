@@ -210,9 +210,143 @@ jobs:
             dist/${{ matrix.dir }}
             dist/SHA256SUMS
 
+  plugins:
+    name: Build plugin (${{ matrix.dir }})
+    needs: draft-release
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux/amd64
+            dir: linux-amd64
+            os: ubuntu-latest
+            goos: linux
+            goarch: amd64
+            duckdb_asset: duckdb-shared-libs-linux-amd64.tar.gz
+            lib: libduckdb.so
+          - target: windows/amd64
+            dir: windows-amd64
+            os: ubuntu-latest
+            goos: windows
+            goarch: amd64
+            duckdb_asset: duckdb-shared-libs-windows-amd64.tar.gz
+            lib: duckdb.dll
+          - target: darwin/universal
+            dir: darwin-universal
+            os: macos-latest
+            goos: darwin
+            goarch: universal
+            duckdb_asset: duckdb-shared-libs-osx-universal.tar.gz
+            lib: libduckdb.dylib
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Download DuckDB shared library
+        shell: bash
+        env:
+          DUCKDB_VERSION: v2.0.1
+        run: |
+          set -eu
+          curl -fsSL --retry 3 -o /tmp/duckdb-libs.tar.gz \
+            "https://github.com/duckdb/duckdb/releases/download/${DUCKDB_VERSION}/${{ matrix.duckdb_asset }}"
+          mkdir -p /tmp/duckdb-libs
+          tar -xzf /tmp/duckdb-libs.tar.gz -C /tmp/duckdb-libs
+          lib=$(find /tmp/duckdb-libs -name "${{ matrix.lib }}" -print -quit)
+          test -n "$lib"
+          echo "DUCKDB_LIB_PATH=$lib" >> "$GITHUB_ENV"
+      - name: Build plugin package
+        shell: bash
+        run: |
+          set -eu
+          version=$(jq -r .version plugins/duckdb/manifest.json)
+          out="dist/plugins/duckdb/${version}-${{ matrix.dir }}"
+          mkdir -p "$out/bin" "$out/lib"
+          cp plugins/duckdb/manifest.json "$out/manifest.json"
+          cp "$DUCKDB_LIB_PATH" "$out/lib/${{ matrix.lib }}"
+          case "${{ matrix.target }}" in
+            darwin/universal)
+              CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -o "$out/bin/plugin-amd64" ./plugins/duckdb
+              CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -o "$out/bin/plugin-arm64" ./plugins/duckdb
+              lipo -create -output "$out/bin/db-g-plugin-duckdb" "$out/bin/plugin-amd64" "$out/bin/plugin-arm64"
+              rm "$out/bin/plugin-amd64" "$out/bin/plugin-arm64"
+              ;;
+            windows/amd64)
+              CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o "$out/bin/db-g-plugin-duckdb.exe" ./plugins/duckdb
+              ;;
+            *)
+              CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go build -trimpath -o "$out/bin/db-g-plugin-duckdb" ./plugins/duckdb
+              ;;
+          esac
+          go run ./tools/pluginpack \
+            -in "$out" \
+            -out "dist/plugins/duckdb-${version}-${{ matrix.dir }}.dbgp" \
+            -target "${{ matrix.target }}"
+      - name: Upload the plugin package
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-${{ matrix.dir }}
+          path: dist/plugins/*.dbgp
+
+  plugin-catalog:
+    name: Build signed plugin catalog
+    needs: [draft-release, plugins]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Download plugin packages
+        uses: actions/download-artifact@v4
+        with:
+          path: plugin-artifacts
+      - name: Generate and sign the catalog
+        shell: bash
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          set -eu
+          test -n "${MYGO_UPDATER_PRIVATE_KEY:-}" || {
+            echo "ERROR: MYGO_UPDATER_PRIVATE_KEY is required to sign the official plugin catalog"
+            exit 1
+          }
+          args=()
+          for target in linux/amd64 windows/amd64 darwin/universal; do
+            dir="${target//\//-}"
+            file=$(find "plugin-artifacts/plugin-$dir" -name '*.dbgp' -print -quit)
+            test -n "$file" || {
+              echo "ERROR: missing plugin package for $target"
+              exit 1
+            }
+            args+=(-artifact "$target=$file")
+          done
+          go run ./tools/plugincatalog \
+            -manifest plugins/duckdb/manifest.json \
+            -tag "$GITHUB_REF_NAME" \
+            -out dist/plugins/official/plugin-catalog.json \
+            -description "DuckDB analytical database" \
+            "${args[@]}" \
+            -key "$MYGO_UPDATER_PRIVATE_KEY"
+      - name: Upload the signed catalog
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-catalog
+          path: dist/plugins/official
+
   publish:
     name: Upload the assets and publish the release
-    needs: build
+    needs: [build, plugins, plugin-catalog]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -247,6 +381,9 @@ jobs:
                 files+=("$f") ;;
             esac
           done < <(find artifacts/db-g-* -type f -print0)
+          while IFS= read -r -d '' f; do
+            files+=("$f")
+          done < <(find artifacts -type f \( -name '*.dbgp' -o -name 'plugin-catalog.json' -o -name 'plugin-catalog.json.sig' \) -print0)
           files+=(artifacts/SHA256SUMS)
           gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
       - name: Check the release assets
@@ -273,6 +410,11 @@ jobs:
             "PKGBUILD"
           )
           assets=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          test -n "$(find artifacts -name plugin-catalog.json -print -quit)"
+          test -n "$(find artifacts -name plugin-catalog.json.sig -print -quit)"
+          while IFS= read -r -d '' f; do
+            expected+=("$(basename "$f")")
+          done < <(find artifacts -type f \( -name '*.dbgp' -o -name 'plugin-catalog.json' -o -name 'plugin-catalog.json.sig' \) -print0)
           for name in "${expected[@]}"; do
             if ! printf '%s\n' "$assets" | grep -Fxq "$name"; then
               echo "ERROR: the draft release is missing $name"

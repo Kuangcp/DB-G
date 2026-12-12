@@ -14,6 +14,7 @@
   "settingsPlugins": "Plugins",
   "pluginsTitle": "Plugins",
   "pluginsHint": "Install optional datasources as sidecar plugins. The core binary stays small; installed plugins are verified, unpacked under the app data directory, and loaded at startup.",
+  "pluginsSignatureHint": "The official catalog and plugin packages are verified with trusted Ed25519 keys.",
   "pluginsCatalogURL": "Catalog URL",
   "pluginsCatalogPlaceholder": "https://example.com/plugins/catalog.json",
   "pluginsRefresh": "Refresh catalog",

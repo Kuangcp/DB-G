@@ -136,6 +136,7 @@ func TestPluginServiceCatalogInstall(t *testing.T) {
 
 	svc := NewPluginService(dir, "1.0.0")
 	svc.AllowHTTP = true
+	svc.TrustedKeys = nil // 测试目录未签名
 	svc.HTTPClient = srv.Client()
 	svc.CatalogURL = srv.URL + "/catalog.json"
 	if err := svc.Start(); err != nil {
@@ -228,5 +229,18 @@ func TestPluginServiceActivateVersion(t *testing.T) {
 		if v.Version == "1.1.0" && v.Active {
 			t.Fatalf("new version still active: %+v", info.Versions)
 		}
+	}
+}
+
+func TestPluginServiceOfficialDefaults(t *testing.T) {
+	t.Setenv("DBG_PLUGIN_CATALOG", "")
+	t.Setenv("DBG_PLUGIN_TRUSTED_KEYS", "")
+	svc := NewPluginService(t.TempDir(), "1.0.0")
+	defer svc.Close()
+	if svc.CatalogURL != plugin.OfficialCatalogURL {
+		t.Fatalf("catalog = %q, want official", svc.CatalogURL)
+	}
+	if len(svc.TrustedKeys) == 0 {
+		t.Fatal("official trusted key missing")
 	}
 }

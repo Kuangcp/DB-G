@@ -212,6 +212,17 @@ func (c *CatalogClient) Fetch(ctx context.Context) (*Catalog, error) {
 	if err := cat.Validate(); err != nil {
 		return nil, err
 	}
+	if len(c.TrustedKeys) > 0 {
+		for _, p := range cat.Plugins {
+			for _, v := range p.Versions {
+				for _, art := range v.Artifacts {
+					if art.Signature == "" {
+						return nil, fmt.Errorf("plugin: catalog artifact %s %s %s/%s has no signature", p.ID, v.Version, art.OS, art.Arch)
+					}
+				}
+			}
+		}
+	}
 	return &cat, nil
 }
 

@@ -57,15 +57,19 @@ target/entrypoint 写成 Windows 形式。DuckDB 的 Windows DLL 可能需要 VC
 
 ## 插件中心
 
-设置 → 插件可以填写目录 URL、刷新可安装项、从 `.dbgp` 文件离线安装、更新或卸载。
-目录与插件包用 SHA-256 校验；配置受信 Ed25519 公钥后还会校验签名：
+设置 → 插件默认读取 DB-G GitHub Release 的 `plugin-catalog.json`：
+`https://github.com/Kuangcp/DB-G/releases/latest/download/plugin-catalog.json`。
+目录和 `.dbgp` 包都用内置的发布公钥校验 Ed25519 签名；插件中心会显示签名校验状态。
+
+开发/自建目录可以改目录 URL，并追加自己的受信公钥；官方公钥始终保留：
 
 ```bash
 export DBG_PLUGIN_CATALOG=https://example.com/plugins/catalog.json
 export DBG_PLUGIN_TRUSTED_KEYS="base64-public-key[,base64-public-key]"
 ```
 
-目录 URL 也可以直接在插件中心保存到 `plugins.json`。
+目录 URL 也可以直接在插件中心保存到 `plugins.json`。自定义目录同样必须是 HTTPS，
+且目录旁必须有 `<catalog>.sig`。
 
 ## 新建数据库
 

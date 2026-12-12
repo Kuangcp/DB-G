@@ -32,6 +32,9 @@ func (a *root) pluginCenterSection() {
 	cr := controlRadius()
 	ui.Text(locales.PluginsTitle()).Style(s.FontWeight(s.Bold))
 	ui.Text(locales.PluginsHint()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	if a.plugins != nil && len(a.plugins.TrustedKeys) > 0 {
+		ui.Text(locales.PluginsSignatureHint()).Style(s.FontSize(11), s.TextColor(s.Palette.Success))
+	}
 	if a.plugins == nil {
 		ui.Text(locales.PluginsUnavailable()).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 		return

@@ -51,7 +51,9 @@ Enter a new `.duckdb` path or click “New…” to create a database; zero-byte
 independently. See `plugins/duckdb/README.md` for capabilities and limits.
 At startup the saved catalog is checked once for updates; available updates appear next to the Plugins
 navigation item and as a toast. Updates keep the old version, and installed plugins list older versions
-with a switch-back action.
+with a switch-back action. The default catalog is the GitHub Release `plugin-catalog.json`; catalogs and
+plugin packages are verified with SHA-256 and the built-in Ed25519 release key, and the plugin center shows
+the signature-verification state.
 Settings → Plugins accepts a catalog URL (loaded once when the section opens), installs/updates/uninstalls plugins with download progress, opens an installed plugin directory, and imports
 `.dbgp` files offline. Installed connection kinds appear in the new-connection list immediately.
 Packages are checked against their SHA-256; when trusted keys are configured, catalog and
