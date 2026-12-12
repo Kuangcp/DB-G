@@ -98,8 +98,10 @@ func TestInstallerInstallsAndLoads(t *testing.T) {
 		t.Fatalf("load = %+v, warnings=%v", list, warnings)
 	}
 	entry := filepath.Join(m.Dir, "bin", "plugin")
-	if fi, err := os.Stat(entry); err != nil || fi.Mode()&0o111 == 0 {
-		t.Fatalf("entrypoint not executable: %v", err)
+	if fi, err := os.Stat(entry); err != nil {
+		t.Fatalf("entrypoint missing: %v", err)
+	} else if runtime.GOOS != "windows" && fi.Mode()&0o111 == 0 {
+		t.Fatalf("entrypoint not executable: %v", fi.Mode())
 	}
 	if _, err := NewInstaller(root).InstallFile(pkg, InstallOptions{}); !errors.Is(err, ErrPluginExists) {
 		t.Fatalf("second install err = %v", err)

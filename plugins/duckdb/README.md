@@ -28,6 +28,33 @@ make duckdb-plugin-install
 发布包应把 `libduckdb.so` / `duckdb.dll` / `libduckdb.dylib` 放在插件根目录的
 `lib/` 下；本体不携带它。
 
+## Windows 构建
+
+1. 从 DuckDB 官方 release 下载
+   `duckdb-shared-libs-windows-amd64.tar.gz`，解压得到 `duckdb.dll`（amd64）。
+   如果系统已有 `duckdb.dll`，也可以直接设置 `DUCKDB_LIBRARY_PATH`。
+2. 在仓库根目录运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\plugins\duckdb\build-windows.ps1 `
+  -Version 1.0.0 -DuckDBLib C:\path\to\duckdb.dll
+```
+
+3. 打开 DB-G → 设置 → 插件 → 从文件安装，选择
+   `dist\plugins\duckdb-1.0.0-windows-amd64.dbgp`。
+
+也可以在 Linux/macOS 上交叉构建 Windows 包（没有 DLL，需在 Windows 上另放或设置
+`DUCKDB_LIBRARY_PATH`）：
+
+```bash
+make duckdb-plugin-windows
+# 产出 dist/plugins/duckdb-1.0.0-windows-amd64.dbgp
+```
+
+脚本会生成 `bin\db-g-plugin-duckdb.exe`、`lib\duckdb.dll`，并把 manifest 的
+target/entrypoint 写成 Windows 形式。DuckDB 的 Windows DLL 可能需要 VC++ 运行库；
+缺失时的动态链接错误会原样显示在连接错误里。
+
 ## 插件中心
 
 设置 → 插件可以填写目录 URL、刷新可安装项、从 `.dbgp` 文件离线安装、更新或卸载。

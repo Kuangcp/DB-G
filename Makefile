@@ -1,4 +1,4 @@
-.PHONY: run build release localRelease install test test-short vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui duckdb-plugin duckdb-plugin-package duckdb-plugin-install
+.PHONY: run build release localRelease install test test-short vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui duckdb-plugin duckdb-plugin-package duckdb-plugin-windows duckdb-plugin-install
 
 # 本机工具链默认 go1.27；CI 用 setup-go 的 go
 GO ?= go
@@ -49,9 +49,13 @@ DUCKDB_PLUGIN_OUT ?= dist/plugins/duckdb/$(DUCKDB_PLUGIN_VERSION)
 DUCKDB_PLUGIN_CONFIG ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g.dev/plugins/io.db-g.duckdb/$(DUCKDB_PLUGIN_VERSION)
 PLUGIN_GOOS := $(shell $(GO) env GOOS)
 PLUGIN_GOARCH := $(shell $(GO) env GOARCH)
+PLUGIN_EXE := db-g-plugin-duckdb
+ifeq ($(PLUGIN_GOOS),windows)
+PLUGIN_EXE := db-g-plugin-duckdb.exe
+endif
 duckdb-plugin:
 	@mkdir -p "$(DUCKDB_PLUGIN_OUT)/bin"
-	CGO_ENABLED=0 $(GO) build -trimpath -o "$(DUCKDB_PLUGIN_OUT)/bin/db-g-plugin-duckdb" ./plugins/duckdb
+	CGO_ENABLED=0 GOOS=$(PLUGIN_GOOS) GOARCH=$(PLUGIN_GOARCH) $(GO) build -trimpath -o "$(DUCKDB_PLUGIN_OUT)/bin/$(PLUGIN_EXE)" ./plugins/duckdb
 	cp plugins/duckdb/manifest.json "$(DUCKDB_PLUGIN_OUT)/manifest.json"
 	@if [ -n "$(DUCKDB_LIB)" ]; then \
 		mkdir -p "$(DUCKDB_PLUGIN_OUT)/lib"; \
@@ -62,9 +66,14 @@ duckdb-plugin:
 duckdb-plugin-package: duckdb-plugin
 	CGO_ENABLED=0 $(GO) run ./tools/pluginpack \
 		-in "$(DUCKDB_PLUGIN_OUT)" \
-		-out "dist/plugins/duckdb-$(DUCKDB_PLUGIN_VERSION)-$(shell $(GO) env GOOS)-$(shell $(GO) env GOARCH).dbgp" \
+		-out "dist/plugins/duckdb-$(DUCKDB_PLUGIN_VERSION)-$(PLUGIN_GOOS)-$(PLUGIN_GOARCH).dbgp" \
 		-target "$(PLUGIN_GOOS)/$(PLUGIN_GOARCH)"
-	@echo "plugin package: dist/plugins/duckdb-$(DUCKDB_PLUGIN_VERSION)-$(shell $(GO) env GOOS)-$(shell $(GO) env GOARCH).dbgp"
+	@echo "plugin package: dist/plugins/duckdb-$(DUCKDB_PLUGIN_VERSION)-$(PLUGIN_GOOS)-$(PLUGIN_GOARCH).dbgp"
+
+duckdb-plugin-windows:
+	$(MAKE) duckdb-plugin-package \
+		PLUGIN_GOOS=windows PLUGIN_GOARCH=amd64 \
+		DUCKDB_PLUGIN_OUT="dist/plugins/duckdb/$(DUCKDB_PLUGIN_VERSION)-windows-amd64"
 
 duckdb-plugin-install: duckdb-plugin
 	@mkdir -p "$(DUCKDB_PLUGIN_CONFIG)"

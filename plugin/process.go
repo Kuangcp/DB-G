@@ -101,6 +101,7 @@ func (p *process) start(ctx context.Context) error {
 	cmd := exec.Command(p.exe, "--stdio")
 	cmd.Dir = p.manifest.Dir
 	cmd.Env = pluginEnv()
+	hidePluginWindow(cmd)
 
 	outR, outW := io.Pipe()
 	errR, errW := io.Pipe()

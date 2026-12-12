@@ -127,6 +127,9 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
   逐文件校验、`active.json` 原子切换；`app.PluginService` 负责目录 URL、SHA-256/Ed25519
   校验、下载临时文件、停止旧进程并重新 `Manager.Load/RegisterAll`。插件中心在设置窗口
   「插件」分区；本地 `.dbgp` 允许无校验和安装（显式按钮），目录下载必须带校验和。
+- Windows：插件进程用 `CREATE_NO_WINDOW` 隐藏控制台；manifest 的 target/entrypoint
+  必须匹配 `windows/amd64`，包内可执行文件用 `.exe`。DuckDB 插件用
+  `plugins/duckdb/build-windows.ps1` 生成 `.dbgp`，共享库放插件包 `lib/duckdb.dll`。
 - 新增/迁移插件时，先看 `docs/superpowers/specs/2026-12-11-plugin-architecture-design.md`；
   DuckDB 的目标形态是第一个官方插件，驱动设计见同名 DuckDB 设计稿。
 

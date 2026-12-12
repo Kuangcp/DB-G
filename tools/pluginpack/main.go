@@ -58,6 +58,11 @@ func pack(in, out, target string) error {
 			return err
 		}
 		m["target"] = map[string]string{"os": targetOS, "arch": targetArch}
+		if targetOS == "windows" {
+			if entry, _ := m["entrypoint"].(string); entry != "" && !strings.HasSuffix(strings.ToLower(entry), ".exe") {
+				m["entrypoint"] = entry + ".exe"
+			}
+		}
 		clean, err := json.MarshalIndent(m, "", "  ")
 		if err != nil {
 			return err
