@@ -49,6 +49,9 @@ Enter a new `.duckdb` path or click “New…” to create a database; zero-byte
 `make duckdb-plugin-install` for development builds (requires `libduckdb` or
 `DUCKDB_LIB`). The plugin binary and shared library are installed and upgraded
 independently. See `plugins/duckdb/README.md` for capabilities and limits.
+At startup the saved catalog is checked once for updates; available updates appear next to the Plugins
+navigation item and as a toast. Updates keep the old version, and installed plugins list older versions
+with a switch-back action.
 Settings → Plugins accepts a catalog URL (loaded once when the section opens), installs/updates/uninstalls plugins with download progress, opens an installed plugin directory, and imports
 `.dbgp` files offline. Installed connection kinds appear in the new-connection list immediately.
 Packages are checked against their SHA-256; when trusted keys are configured, catalog and

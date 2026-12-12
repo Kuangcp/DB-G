@@ -358,6 +358,78 @@ func (msgs Messages) PluginsOpenFolder() string {
 	return Catalog.Format(msgs.locale, "pluginsOpenFolder", nil)
 }
 
+// PluginsVersions says "Versions"
+// in the language the app shows.
+func PluginsVersions() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsVersions() })
+}
+
+// PluginsVersions says "Versions"
+// in the language of msgs.
+func (msgs Messages) PluginsVersions() string {
+	return Catalog.Format(msgs.locale, "pluginsVersions", nil)
+}
+
+// PluginsSwitchVersion says "Switch to v{version}"
+// in the language the app shows.
+func PluginsSwitchVersion(version string) string {
+	return i18n.Say(func(l string) string { return In(l).PluginsSwitchVersion(version) })
+}
+
+// PluginsSwitchVersion says "Switch to v{version}"
+// in the language of msgs.
+func (msgs Messages) PluginsSwitchVersion(version string) string {
+	return Catalog.Format(msgs.locale, "pluginsSwitchVersion", map[string]any{"version": version})
+}
+
+// PluginsActivatedOk says "{name} v{version} activated"
+// in the language the app shows.
+func PluginsActivatedOk(name string, version string) string {
+	return i18n.Say(func(l string) string { return In(l).PluginsActivatedOk(name, version) })
+}
+
+// PluginsActivatedOk says "{name} v{version} activated"
+// in the language of msgs.
+func (msgs Messages) PluginsActivatedOk(name string, version string) string {
+	return Catalog.Format(msgs.locale, "pluginsActivatedOk", map[string]any{"name": name, "version": version})
+}
+
+// PluginsUpdatesAvailable says "{n} plugin update(s) available"
+// in the language the app shows.
+func PluginsUpdatesAvailable(n int) string {
+	return i18n.Say(func(l string) string { return In(l).PluginsUpdatesAvailable(n) })
+}
+
+// PluginsUpdatesAvailable says "{n} plugin update(s) available"
+// in the language of msgs.
+func (msgs Messages) PluginsUpdatesAvailable(n int) string {
+	return Catalog.Format(msgs.locale, "pluginsUpdatesAvailable", map[string]any{"n": n})
+}
+
+// PluginsCheckingUpdates says "Checking for plugin updates…"
+// in the language the app shows.
+func PluginsCheckingUpdates() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsCheckingUpdates() })
+}
+
+// PluginsCheckingUpdates says "Checking for plugin updates…"
+// in the language of msgs.
+func (msgs Messages) PluginsCheckingUpdates() string {
+	return Catalog.Format(msgs.locale, "pluginsCheckingUpdates", nil)
+}
+
+// SettingsPluginsWithUpdates says "Plugins ({n})"
+// in the language the app shows.
+func SettingsPluginsWithUpdates(n int) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsPluginsWithUpdates(n) })
+}
+
+// SettingsPluginsWithUpdates says "Plugins ({n})"
+// in the language of msgs.
+func (msgs Messages) SettingsPluginsWithUpdates(n int) string {
+	return Catalog.Format(msgs.locale, "settingsPluginsWithUpdates", map[string]any{"n": n})
+}
+
 // PluginsUninstall says "Uninstall"
 // in the language the app shows.
 func PluginsUninstall() string {
@@ -512,6 +584,18 @@ func PluginsUninstallFailed(err string) string {
 // in the language of msgs.
 func (msgs Messages) PluginsUninstallFailed(err string) string {
 	return Catalog.Format(msgs.locale, "pluginsUninstallFailed", map[string]any{"err": err})
+}
+
+// PluginsActivateFailed says "Switch version failed: {err}"
+// in the language the app shows.
+func PluginsActivateFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).PluginsActivateFailed(err) })
+}
+
+// PluginsActivateFailed says "Switch version failed: {err}"
+// in the language of msgs.
+func (msgs Messages) PluginsActivateFailed(err string) string {
+	return Catalog.Format(msgs.locale, "pluginsActivateFailed", map[string]any{"err": err})
 }
 
 // LanguageTitle says "Language"

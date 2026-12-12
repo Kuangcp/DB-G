@@ -27,7 +27,7 @@ func (a *root) settingsSections() []settingsSection {
 		{locales.SettingsAppearance(), a.appearanceSection},
 		{locales.SettingsFonts(), a.fontSection},
 		{locales.SettingsWorkspace(), a.workspaceSection},
-		{locales.SettingsPlugins(), a.pluginCenterSection},
+		{pluginsSectionLabel(a), a.pluginCenterSection},
 		{locales.SettingsSnippets(), a.snippetSection},
 		{locales.SettingsAI(), a.aiSection},
 		{locales.SettingsKeymap(), a.keymapSection},
@@ -1017,4 +1017,12 @@ func (a *root) pickImportTheme() {
 			a.applyImportedTheme(prefs, warn)
 		})
 	}()
+}
+
+// pluginsSectionLabel 在自动检查到可更新插件时给导航加数量。
+func pluginsSectionLabel(a *root) string {
+	if n := a.settings.PluginUpdateCount; n > 0 {
+		return locales.SettingsPluginsWithUpdates(n)
+	}
+	return locales.SettingsPlugins()
 }

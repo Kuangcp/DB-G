@@ -460,6 +460,8 @@ func (a *root) Attach(win *mygo.Window) {
 			a.settings.Win.SetTitle(locales.SettingsTitle() + " — " + app.DisplayName)
 		}
 	})
+	// 启动后后台检查一次插件更新；失败只写调试日志，不打扰使用。
+	a.startPluginUpdateCheck()
 }
 
 // recoverPanic 是 UI 线程兜底：panic 只记日志并显示在顶栏，不让应用退出。

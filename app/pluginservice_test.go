@@ -143,9 +143,12 @@ func TestPluginServiceCatalogInstall(t *testing.T) {
 	}
 	defer svc.Close()
 	defer engine.RemoveExternal(kind)
+	if _, err := svc.InstallFile(servicePackage(t, dir, "io.test.catalog", kind, "1.0.0")); err != nil {
+		t.Fatal(err)
+	}
 
 	offers, err := svc.Refresh(context.Background())
-	if err != nil || len(offers) != 1 || offers[0].Installed {
+	if err != nil || len(offers) != 1 || offers[0].Installed || !offers[0].Update {
 		t.Fatalf("offers = %+v, %v", offers, err)
 	}
 	var progressDone, progressTotal int64
@@ -158,12 +161,24 @@ func TestPluginServiceCatalogInstall(t *testing.T) {
 	if progressTotal != int64(len(data)) || progressDone != int64(len(data)) {
 		t.Fatalf("progress = %d/%d, want %d", progressDone, progressTotal, len(data))
 	}
-	if info.Version != "2.0.0" || info.Dir == "" || !engine.ExternalRegistered(kind) {
+	if info.Version != "2.0.0" || info.Dir == "" || len(info.Versions) != 2 || !engine.ExternalRegistered(kind) {
 		t.Fatalf("info = %+v registered=%v", info, engine.ExternalRegistered(kind))
 	}
+	info, err = svc.Activate("io.test.catalog", "1.0.0")
+	if err != nil || info.Version != "1.0.0" || len(info.Versions) != 2 {
+		t.Fatalf("rollback = %+v, %v", info, err)
+	}
 	offers, err = svc.Refresh(context.Background())
-	if err != nil || len(offers) != 1 || !offers[0].Installed {
-		t.Fatalf("after install offers = %+v, %v", offers, err)
+	if err != nil || len(offers) != 1 || offers[0].Installed || !offers[0].Update {
+		t.Fatalf("after rollback offers = %+v, %v", offers, err)
+	}
+	info, err = svc.InstallOffer(context.Background(), "io.test.catalog", "2.0.0")
+	if err != nil || info.Version != "2.0.0" || len(info.Versions) != 2 {
+		t.Fatalf("re-update = %+v, %v", info, err)
+	}
+	offers, err = svc.Refresh(context.Background())
+	if err != nil || len(offers) != 1 || !offers[0].Installed || offers[0].Update {
+		t.Fatalf("after re-update offers = %+v, %v", offers, err)
 	}
 }
 
@@ -176,5 +191,42 @@ func TestPluginPrefsPersist(t *testing.T) {
 	prefs, warn := LoadPluginPrefs(filepath.Join(dir, "plugins.json"))
 	if warn != "" || prefs.CatalogURL != "https://example.com/catalog.json" {
 		t.Fatalf("prefs = %+v warn=%q", prefs, warn)
+	}
+}
+
+func TestPluginServiceActivateVersion(t *testing.T) {
+	dir := t.TempDir()
+	kind := "test.svc.versionkind"
+	svc := NewPluginService(dir, "1.0.0")
+	if err := svc.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	defer engine.RemoveExternal(kind)
+
+	for _, version := range []string{"1.0.0", "1.1.0"} {
+		pkg := servicePackage(t, t.TempDir(), "io.test.versions", kind, version)
+		if _, err := svc.InstallFile(pkg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	info := svc.Installed()[0]
+	if info.Version != "1.1.0" || len(info.Versions) != 2 || !info.Versions[0].Active {
+		t.Fatalf("installed = %+v", info)
+	}
+	info, err := svc.Activate("io.test.versions", "1.0.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Version != "1.0.0" || len(info.Versions) != 2 {
+		t.Fatalf("after rollback = %+v", info)
+	}
+	for _, v := range info.Versions {
+		if v.Version == "1.0.0" && !v.Active {
+			t.Fatalf("old version not active: %+v", info.Versions)
+		}
+		if v.Version == "1.1.0" && v.Active {
+			t.Fatalf("new version still active: %+v", info.Versions)
+		}
 	}
 }

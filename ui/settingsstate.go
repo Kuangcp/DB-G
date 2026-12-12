@@ -51,6 +51,9 @@ type settingsState struct {
 	PluginLoaded       bool
 	PluginConfirm      string // 正在确认卸载的插件 id
 	PluginAutoTried    bool   // 打开插件分区时是否已自动刷新过
+	PluginCheckStarted bool   // 启动后是否已发起自动更新检查
+	PluginChecking     bool   // 自动更新检查进行中
+	PluginUpdateCount  int    // 当前可更新插件数
 	PluginProgress     float64
 	PluginProgressText string
 

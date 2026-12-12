@@ -317,6 +317,24 @@ func validatePackageID(id string) error {
 	return nil
 }
 
+// SetActive 切换已安装版本为 active，不下载也不改版本目录。
+func (i *Installer) SetActive(id, version string) (Manifest, error) {
+	if err := validatePackageID(id); err != nil {
+		return Manifest{}, err
+	}
+	if err := validatePackageID(version); err != nil {
+		return Manifest{}, err
+	}
+	manifest, err := loadVersionManifest(filepath.Join(i.Root, id), id, version)
+	if err != nil {
+		return Manifest{}, err
+	}
+	if err := writeActive(i.Root, id, version); err != nil {
+		return Manifest{}, err
+	}
+	return *manifest, nil
+}
+
 // Uninstall 删除一个插件的全部版本；返回是否真的删除了目录。
 func (i *Installer) Uninstall(id string) (bool, error) {
 	if err := validatePackageID(id); err != nil {

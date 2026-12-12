@@ -168,3 +168,34 @@ func TestSafeArchiveName(t *testing.T) {
 		}
 	}
 }
+
+func TestInstallerVersionsAndActivate(t *testing.T) {
+	root := t.TempDir()
+	installer := NewInstaller(root)
+	first := buildPackage(t, t.TempDir(), packageSpec{manifest: testManifest("io.test.versions", "1.0.0")})
+	if _, err := installer.InstallFile(first, InstallOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	second := buildPackage(t, t.TempDir(), packageSpec{manifest: testManifest("io.test.versions", "1.1.0")})
+	if _, err := installer.InstallFile(second, InstallOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	versions, active := NewStore(root).Versions("io.test.versions")
+	if active != "1.1.0" || len(versions) != 2 || versions[0].Version != "1.1.0" {
+		t.Fatalf("versions=%+v active=%q", versions, active)
+	}
+	if _, err := installer.SetActive("io.test.versions", "1.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	versions, active = NewStore(root).Versions("io.test.versions")
+	if active != "1.0.0" || len(versions) != 2 || versions[0].Version != "1.1.0" {
+		t.Fatalf("after activate versions=%+v active=%q", versions, active)
+	}
+	list, warnings := NewStore(root).Load()
+	if len(warnings) != 0 || len(list) != 1 || list[0].Version != "1.0.0" {
+		t.Fatalf("load=%+v warnings=%v", list, warnings)
+	}
+	if _, err := installer.SetActive("io.test.versions", "9.9.9"); err == nil {
+		t.Fatal("missing version must fail")
+	}
+}

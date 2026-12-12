@@ -14,13 +14,21 @@ import (
 	"db-g/plugin"
 )
 
-// PluginInfo 是插件中心展示的已安装插件。
-type PluginInfo struct {
-	ID      string
-	Name    string
+// PluginVersion 是一个已安装的插件版本。
+type PluginVersion struct {
 	Version string
 	Dir     string
-	Kinds   []string
+	Active  bool
+}
+
+// PluginInfo 是插件中心展示的已安装插件。
+type PluginInfo struct {
+	ID       string
+	Name     string
+	Version  string
+	Dir      string
+	Kinds    []string
+	Versions []PluginVersion
 }
 
 // PluginOffer 是目录中当前平台可安装的一个版本。
@@ -108,10 +116,17 @@ func (s *PluginService) Close() {
 func (s *PluginService) Installed() []PluginInfo {
 	manifests := s.Manager.Manifests()
 	out := make([]PluginInfo, 0, len(manifests))
+	store := plugin.NewStore(s.Root)
 	for _, m := range manifests {
 		info := PluginInfo{ID: m.ID, Name: m.Name, Version: m.Version, Dir: m.Dir}
 		for _, k := range m.Kinds {
 			info.Kinds = append(info.Kinds, k.Kind)
+		}
+		versions, active := store.Versions(m.ID)
+		for _, v := range versions {
+			info.Versions = append(info.Versions, PluginVersion{
+				Version: v.Version, Dir: v.Dir, Active: v.Version == active,
+			})
 		}
 		out = append(out, info)
 	}
@@ -178,6 +193,11 @@ func (s *PluginService) InstallOfferProgress(ctx context.Context, id, version st
 	if err := (plugin.Manifest{Engines: v.Engines}).CheckCoreVersion(s.CoreVersion); err != nil {
 		return PluginInfo{}, fmt.Errorf("plugin: %s %s: %w", id, version, err)
 	}
+	// 回滚后目录里的最新版本可能已经安装在磁盘上；此时“更新”只是切回该版本。
+	if s.hasVersion(id, version) {
+		return s.Activate(id, version)
+	}
+	previous := s.info(id).Version
 	file, err := s.catalogClient().DownloadWithProgress(ctx, art, s.Root, progress)
 	if err != nil {
 		return PluginInfo{}, err
@@ -193,6 +213,7 @@ func (s *PluginService) InstallOfferProgress(ctx context.Context, id, version st
 	}
 	s.Manager.StopPlugin(id)
 	if err := s.reload(); err != nil {
+		s.restoreActive(id, previous)
 		return PluginInfo{}, err
 	}
 	LogInfo("plugin", "installed", "id", id, "version", version, "size", art.Size)
@@ -201,6 +222,10 @@ func (s *PluginService) InstallOfferProgress(ctx context.Context, id, version st
 
 // InstallFile 安装本地 .dbgp（开发/离线包，允许无 checksums）。
 func (s *PluginService) InstallFile(path string) (PluginInfo, error) {
+	previousVersions := map[string]string{}
+	for _, info := range s.Installed() {
+		previousVersions[info.ID] = info.Version
+	}
 	m, err := s.Installer.InstallFile(path, plugin.InstallOptions{AllowUnsigned: true})
 	if err != nil {
 		return PluginInfo{}, err
@@ -209,12 +234,29 @@ func (s *PluginService) InstallFile(path string) (PluginInfo, error) {
 		_ = os.RemoveAll(m.Dir)
 		return PluginInfo{}, err
 	}
+	previous := previousVersions[m.ID]
 	s.Manager.StopPlugin(m.ID)
 	if err := s.reload(); err != nil {
+		s.restoreActive(m.ID, previous)
 		return PluginInfo{}, err
 	}
 	LogInfo("plugin", "installed from file", "id", m.ID, "version", m.Version, "path", path)
 	return s.info(m.ID), nil
+}
+
+// Activate 切换插件的 active 版本（版本回滚/切回）。
+func (s *PluginService) Activate(id, version string) (PluginInfo, error) {
+	previous := s.info(id).Version
+	if _, err := s.Installer.SetActive(id, version); err != nil {
+		return PluginInfo{}, err
+	}
+	s.Manager.StopPlugin(id)
+	if err := s.reload(); err != nil {
+		s.restoreActive(id, previous)
+		return PluginInfo{}, err
+	}
+	LogInfo("plugin", "activated", "id", id, "version", version)
+	return s.info(id), nil
 }
 
 // Uninstall 删除插件的全部版本并重新注册。
@@ -234,11 +276,38 @@ func (s *PluginService) Uninstall(id string) error {
 	return nil
 }
 
+func (s *PluginService) restoreActive(id, version string) {
+	if version == "" {
+		return
+	}
+	if _, err := s.Installer.SetActive(id, version); err != nil {
+		LogWarn("plugin", "restore active failed", "id", id, "version", version, "err", err.Error())
+		return
+	}
+	if err := s.reload(); err != nil {
+		LogWarn("plugin", "reload restored active failed", "id", id, "version", version, "err", err.Error())
+	}
+}
+
 func (s *PluginService) reload() error {
 	if err := s.Manager.Load(s.Root); err != nil {
 		return err
 	}
 	return s.Manager.RegisterAll()
+}
+
+func (s *PluginService) hasVersion(id, version string) bool {
+	for _, info := range s.Installed() {
+		if info.ID != id {
+			continue
+		}
+		for _, v := range info.Versions {
+			if v.Version == version {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *PluginService) info(id string) PluginInfo {
