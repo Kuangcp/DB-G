@@ -196,6 +196,12 @@ func TestManifestCoreVersion(t *testing.T) {
 	if err := m.CheckCoreVersion("1.2.0"); err != nil {
 		t.Fatal(err)
 	}
+	if err := m.CheckCoreVersion("dev"); err != nil {
+		t.Fatalf("dev build must skip version gate: %v", err)
+	}
+	if err := m.CheckCoreVersion("dev-abc123"); err != nil {
+		t.Fatalf("dev-revision build must skip version gate: %v", err)
+	}
 	m.Engines.DBG = "^1.2"
 	if err := m.CheckCoreVersion("1.3.0"); err == nil {
 		t.Fatal("unsupported range syntax must fail")

@@ -324,13 +324,41 @@ func (m Manifest) CheckCoreVersion(core string) error {
 		return fmt.Errorf("unsupported engine range %q", rangeText)
 	}
 	want := strings.TrimSpace(strings.TrimPrefix(rangeText, ">="))
-	if core == "" {
+	// 开发构建的版本是 dev / dev-<rev>，不是可比较的 semver；不要在 go run 时
+	// 把插件挡在门外。发布构建注入 1.2.3 形式后仍会正常比较。
+	if core == "" || !semverValid(core) {
 		return nil
+	}
+	if !semverValid(want) {
+		return fmt.Errorf("unsupported engine version %q", want)
 	}
 	if compareVersion(core, want) < 0 {
 		return fmt.Errorf("plugin requires db-g %s, current %s", rangeText, core)
 	}
 	return nil
+}
+
+// semverValid 只接受 x / x.y / x.y.z（可带 -prerelease / +build）。dev、commit
+// hash 等开发版本返回 false，CheckCoreVersion 会跳过比较。
+func semverValid(v string) bool {
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	if i := strings.IndexAny(v, "-+"); i >= 0 {
+		v = v[:i]
+	}
+	if v == "" {
+		return false
+	}
+	for _, part := range strings.Split(v, ".") {
+		if part == "" {
+			return false
+		}
+		for _, r := range part {
+			if r < '0' || r > '9' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func compareVersion(a, b string) int {
