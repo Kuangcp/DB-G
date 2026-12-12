@@ -6,7 +6,7 @@
 ## 构建与安装
 
 ```bash
-# 构建到 dist/plugins/duckdb/1.0.0/
+# 构建到 dist/plugins/duckdb/1.0.1/
 make duckdb-plugin
 
 # 如需把共享库一起打包（推荐发布时）：
@@ -15,7 +15,7 @@ make duckdb-plugin DUCKDB_LIB=/path/to/libduckdb.so
 # 打成可在插件中心“从文件安装”的 .dbgp
 make duckdb-plugin-package DUCKDB_LIB=/path/to/libduckdb.so
 
-# 直接安装到开发构建的配置目录 ~/.config/db-g.dev/plugins/io.db-g.duckdb/1.0.0/
+# 直接安装到开发构建的配置目录 ~/.config/db-g.dev/plugins/io.db-g.duckdb/1.0.1/
 make duckdb-plugin-install
 ```
 
@@ -37,18 +37,18 @@ make duckdb-plugin-install
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\plugins\duckdb\build-windows.ps1 `
-  -Version 1.0.0 -DuckDBLib C:\path\to\duckdb.dll
+  -Version 1.0.1 -DuckDBLib C:\path\to\duckdb.dll
 ```
 
 3. 打开 DB-G → 设置 → 插件 → 从文件安装，选择
-   `dist\plugins\duckdb-1.0.0-windows-amd64.dbgp`。
+   `dist\plugins\duckdb-1.0.1-windows-amd64.dbgp`。
 
 也可以在 Linux/macOS 上交叉构建 Windows 包（没有 DLL，需在 Windows 上另放或设置
 `DUCKDB_LIBRARY_PATH`）：
 
 ```bash
 make duckdb-plugin-windows
-# 产出 dist/plugins/duckdb-1.0.0-windows-amd64.dbgp
+# 产出 dist/plugins/duckdb-1.0.1-windows-amd64.dbgp
 ```
 
 脚本会生成 `bin\db-g-plugin-duckdb.exe`、`lib\duckdb.dll`，并把 manifest 的
@@ -66,6 +66,12 @@ export DBG_PLUGIN_TRUSTED_KEYS="base64-public-key[,base64-public-key]"
 ```
 
 目录 URL 也可以直接在插件中心保存到 `plugins.json`。
+
+## 新建数据库
+
+在新建 DuckDB 连接里直接输入一个不存在的文件路径，或点「新建…」选择路径；首次打开会
+创建数据库文件。若文件已存在但大小为 0（例如资源管理器/touch 先建的空文件），插件会在
+打开前把它视为占位文件并初始化为合法 DuckDB 数据库；非空且非 DuckDB 的文件仍会报错。
 
 ## 能力
 

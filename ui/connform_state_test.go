@@ -46,8 +46,8 @@ func TestConnFormPluginLocalFile(t *testing.T) {
 	if !tt.HasText("Plugin Local") {
 		t.Fatal("plugin label missing from connection form")
 	}
-	if !tt.HasText(locales.ConnFormBrowse()) {
-		t.Fatal("local-file plugin must show browse button")
+	if !tt.HasText(locales.ConnFormBrowse()) || !tt.HasText(locales.ConnFormNewFile()) {
+		t.Fatal("local-file plugin must show browse/new buttons")
 	}
 	if tt.HasText(locales.ConnFormDatabase()) {
 		t.Fatal("local-file plugin must not show database field")

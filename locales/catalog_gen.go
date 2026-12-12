@@ -3802,6 +3802,18 @@ func (msgs Messages) ConnFormFilePath() string {
 	return Catalog.Format(msgs.locale, "connFormFilePath", nil)
 }
 
+// ConnFormNewFile says "New…"
+// in the language the app shows.
+func ConnFormNewFile() string {
+	return i18n.Say(func(l string) string { return In(l).ConnFormNewFile() })
+}
+
+// ConnFormNewFile says "New…"
+// in the language of msgs.
+func (msgs Messages) ConnFormNewFile() string {
+	return Catalog.Format(msgs.locale, "connFormNewFile", nil)
+}
+
 // ConnFormBrowse says "Browse…"
 // in the language the app shows.
 func ConnFormBrowse() string {
@@ -4352,6 +4364,18 @@ func ChooseSQLiteDatabase() string {
 // in the language of msgs.
 func (msgs Messages) ChooseSQLiteDatabase() string {
 	return Catalog.Format(msgs.locale, "chooseSQLiteDatabase", nil)
+}
+
+// ChooseNewDatabaseFile says "Create database file"
+// in the language the app shows.
+func ChooseNewDatabaseFile() string {
+	return i18n.Say(func(l string) string { return In(l).ChooseNewDatabaseFile() })
+}
+
+// ChooseNewDatabaseFile says "Create database file"
+// in the language of msgs.
+func (msgs Messages) ChooseNewDatabaseFile() string {
+	return Catalog.Format(msgs.locale, "chooseNewDatabaseFile", nil)
 }
 
 // ChooseDatabaseFile says "Choose database file"

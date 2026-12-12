@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -31,6 +32,9 @@ type duckSession struct {
 func openDuckSession(p protocol.Profile) (*duckSession, error) {
 	dsn, err := buildDSN(p.DSN, p.Params)
 	if err != nil {
+		return nil, err
+	}
+	if err := prepareDatabaseFile(strings.TrimSpace(p.DSN)); err != nil {
 		return nil, err
 	}
 	ensureLibrary()
@@ -63,6 +67,30 @@ func openDuckSession(p protocol.Profile) (*duckSession, error) {
 	s.version = strings.TrimPrefix(s.version, "v")
 	s.major = versionMajor(s.version)
 	return s, nil
+}
+
+// prepareDatabaseFile 把 0 字节的占位文件视为“新建数据库”。DuckDB 不会初始化
+// 已存在的空文件，用户在资源管理器/touch 里先建的空文件会报
+// "exists, but it is not a valid DuckDB database file"。这里只删除普通空文件，
+// 非空/目录/符号链接保持原样交给 DuckDB 报错。
+func prepareDatabaseFile(path string) error {
+	if path == "" || path == ":memory:" {
+		return nil
+	}
+	fi, err := os.Lstat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if !fi.Mode().IsRegular() || fi.Size() != 0 {
+		return nil
+	}
+	if err := os.Remove(path); err != nil {
+		return fmt.Errorf("duckdb: initialize empty database file: %w", err)
+	}
+	return nil
 }
 
 func buildDSN(path, rawParams string) (string, error) {

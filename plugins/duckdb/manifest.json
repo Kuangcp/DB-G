@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "io.db-g.duckdb",
   "name": "DuckDB",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "protocol": 1,
   "engines": { "db-g": ">=1.0.0" },
   "source": "https://github.com/Kuangcp/DB-G",

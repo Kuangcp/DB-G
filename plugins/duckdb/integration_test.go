@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -194,4 +195,32 @@ func contains(list []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestDuckDBEmptyFileInitializes(t *testing.T) {
+	path := t.TempDir() + "/empty.duckdb"
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	if fi, err := os.Stat(path); err != nil || fi.Size() != 0 {
+		t.Fatalf("empty fixture: %v, %v", fi, err)
+	}
+	s, err := openDuckSession(protocol.Profile{DSN: path})
+	if err != nil {
+		if strings.Contains(err.Error(), "failed to load DuckDB library") {
+			t.Skipf("DuckDB shared library unavailable: %v", err)
+		}
+		t.Fatal(err)
+	}
+	_ = s.Close()
+	s, err = openDuckSession(protocol.Profile{DSN: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.run(context.Background(), "CREATE TABLE main.empty_ok (id INTEGER)", 500, 8<<20, 5000); err != nil {
+		t.Fatal(err)
+	}
 }

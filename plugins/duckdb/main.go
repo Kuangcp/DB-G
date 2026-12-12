@@ -79,7 +79,7 @@ func (s *server) handle(msg protocol.Message) (any, *protocol.RPCError) {
 	case protocol.MethodHello:
 		return protocol.HelloResult{
 			PluginID:      "io.db-g.duckdb",
-			PluginVersion: "1.0.0",
+			PluginVersion: "1.0.1",
 			Protocol:      protocol.ProtocolVersion,
 			Kinds:         []string{"duckdb"},
 		}, nil

@@ -44,6 +44,7 @@
 | Redis | TCP（单机 / Cluster / Sentinel） | 命令控制台与键编辑器可写 | 切换 DB 0–15（Cluster 仅 db0） | — |
 
 DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建可运行
+新建连接里输入不存在的 `.duckdb` 路径或点「新建…」即可创建；0 字节占位文件会自动初始化。
 `make duckdb-plugin-install`（需要本机 `libduckdb` 或 `DUCKDB_LIB`），插件二进制与
 共享库独立于本体安装/升级。插件能力与限制见 `plugins/duckdb/README.md`。
 设置 → 插件可以填写目录 URL 刷新可安装项、从 `.dbgp` 文件离线安装、更新或卸载插件；

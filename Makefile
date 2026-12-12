@@ -44,7 +44,7 @@ CONFIG_DIR ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g
 # DuckDB sidecar 插件：构建到 dist/plugins，供手工安装或后续插件中心使用。
 # 共享库可用 DUCKDB_LIB=/path/to/libduckdb.so 一起复制；否则运行插件的机器需设置
 # DUCKDB_LIBRARY_PATH 或使用系统安装的 libduckdb。
-DUCKDB_PLUGIN_VERSION ?= 1.0.0
+DUCKDB_PLUGIN_VERSION ?= 1.0.1
 DUCKDB_PLUGIN_OUT ?= dist/plugins/duckdb/$(DUCKDB_PLUGIN_VERSION)
 DUCKDB_PLUGIN_CONFIG ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g.dev/plugins/io.db-g.duckdb/$(DUCKDB_PLUGIN_VERSION)
 PLUGIN_GOOS := $(shell $(GO) env GOOS)

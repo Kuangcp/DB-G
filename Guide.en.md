@@ -45,6 +45,7 @@ feature area. For the short overview see [README.en.md](README.en.md); for plans
 | Redis | TCP (standalone / Cluster / Sentinel) | Writable through the command console and key editor | Switch DB 0–15 (Cluster: db0 only) | — |
 
 DuckDB is not part of the core binary. It ships as an official sidecar plugin:
+Enter a new `.duckdb` path or click “New…” to create a database; zero-byte placeholder files are initialized automatically.
 `make duckdb-plugin-install` for development builds (requires `libduckdb` or
 `DUCKDB_LIB`). The plugin binary and shared library are installed and upgraded
 independently. See `plugins/duckdb/README.md` for capabilities and limits.

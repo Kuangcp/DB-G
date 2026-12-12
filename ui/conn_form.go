@@ -125,6 +125,9 @@ func (a *root) connModal() {
 							ui.Button(locales.ConnFormBrowse()).Style(s.Radius(radius)).OnClick(func() {
 								a.browsePath()
 							})
+							ui.Button(locales.ConnFormNewFile()).Style(s.Radius(radius)).OnClick(func() {
+								a.newDatabaseFile()
+							})
 						})
 						if meta.DSNOptions {
 							ui.TextInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
@@ -624,6 +627,37 @@ func (a *root) saveConnForm() {
 		a.connectAsync(added, nil)
 		a.openDefaultConsole(added.ID)
 	}
+}
+
+// newDatabaseFile 让用户选一个新数据库文件路径；DuckDB 在首次打开时创建，
+// SQLite/插件本地文件同样适用。
+func (a *root) newDatabaseFile() {
+	if a.headless() {
+		return
+	}
+	kind := a.connForm.Kind
+	title := locales.ChooseNewDatabaseFile()
+	def := "database.db"
+	filters := []mygo.FileFilter{
+		{Name: "Database", Extensions: []string{"db", "sqlite", "sqlite3", "duckdb", "ddb"}},
+	}
+	switch kind {
+	case "sqlite":
+		filters = []mygo.FileFilter{{Name: "SQLite", Extensions: []string{"db", "sqlite", "sqlite3"}}}
+	case "duckdb":
+		def = "database.duckdb"
+		filters = []mygo.FileFilter{{Name: "DuckDB", Extensions: []string{"duckdb", "ddb", "db"}}}
+	}
+	win := a.win
+	go func() {
+		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
+			Parent: win, Title: title, DefaultPath: def, Filters: filters,
+		})
+		if err != nil || path == "" {
+			return
+		}
+		a.safeUpdate(win, func() { a.connForm.Path.Set(path) })
+	}()
 }
 
 func (a *root) browsePath() {
