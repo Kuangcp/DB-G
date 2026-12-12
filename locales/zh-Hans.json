@@ -26,6 +26,7 @@
   "pluginsNoOffers": "当前平台没有可安装的插件。",
   "pluginsInstall": "安装",
   "pluginsUpdate": "更新",
+  "pluginsOpenFolder": "打开目录",
   "pluginsUninstall": "卸载",
   "pluginsConfirmUninstall": "卸载 {name}？",
   "@pluginsConfirmUninstall": { "placeholders": { "name": { "type": "String" } } },

@@ -6,7 +6,7 @@
 ## 构建与安装
 
 ```bash
-# 构建到 dist/plugins/duckdb/1.0.1/
+# 构建到 dist/plugins/duckdb/1.0.2/
 make duckdb-plugin
 
 # 如需把共享库一起打包（推荐发布时）：
@@ -15,7 +15,7 @@ make duckdb-plugin DUCKDB_LIB=/path/to/libduckdb.so
 # 打成可在插件中心“从文件安装”的 .dbgp
 make duckdb-plugin-package DUCKDB_LIB=/path/to/libduckdb.so
 
-# 直接安装到开发构建的配置目录 ~/.config/db-g.dev/plugins/io.db-g.duckdb/1.0.1/
+# 直接安装到开发构建的配置目录 ~/.config/db-g.dev/plugins/io.db-g.duckdb/1.0.2/
 make duckdb-plugin-install
 ```
 
@@ -37,18 +37,18 @@ make duckdb-plugin-install
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\plugins\duckdb\build-windows.ps1 `
-  -Version 1.0.1 -DuckDBLib C:\path\to\duckdb.dll
+  -Version 1.0.2 -DuckDBLib C:\path\to\duckdb.dll
 ```
 
 3. 打开 DB-G → 设置 → 插件 → 从文件安装，选择
-   `dist\plugins\duckdb-1.0.1-windows-amd64.dbgp`。
+   `dist\plugins\duckdb-1.0.2-windows-amd64.dbgp`。
 
 也可以在 Linux/macOS 上交叉构建 Windows 包（没有 DLL，需在 Windows 上另放或设置
 `DUCKDB_LIBRARY_PATH`）：
 
 ```bash
 make duckdb-plugin-windows
-# 产出 dist/plugins/duckdb-1.0.1-windows-amd64.dbgp
+# 产出 dist/plugins/duckdb-1.0.2-windows-amd64.dbgp
 ```
 
 脚本会生成 `bin\db-g-plugin-duckdb.exe`、`lib\duckdb.dll`，并把 manifest 的
@@ -80,11 +80,11 @@ export DBG_PLUGIN_TRUSTED_KEYS="base64-public-key[,base64-public-key]"
 - 列、主键、索引、DDL、表统计、外键
 - `EXPLAIN` / `EXPLAIN ANALYZE`
 - 整库导出/导入；序列当前值通过 `ALTER SEQUENCE ... RESTART WITH` 恢复
+- 结果网格编辑：插件协议事务 + 参数化 DML 通过 `RETURNING *` 核对影响行数
 - `:memory:` 与本地 `.duckdb` 文件
 
 已知限制：
 
-- 结果网格编辑未开启（上游参数化 `RowsAffected` 不可靠）。
 - 监控仪表盘未实现（DuckDB 没有可枚举的查询目录）。
 - 执行中的查询无法被宿主强制中断；插件会在语句结束后处理取消。
 - 触发器对象暂不枚举（DuckDB 2.0 才提供 `duckdb_triggers()`）。

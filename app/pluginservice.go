@@ -19,6 +19,7 @@ type PluginInfo struct {
 	ID      string
 	Name    string
 	Version string
+	Dir     string
 	Kinds   []string
 }
 
@@ -108,7 +109,7 @@ func (s *PluginService) Installed() []PluginInfo {
 	manifests := s.Manager.Manifests()
 	out := make([]PluginInfo, 0, len(manifests))
 	for _, m := range manifests {
-		info := PluginInfo{ID: m.ID, Name: m.Name, Version: m.Version}
+		info := PluginInfo{ID: m.ID, Name: m.Name, Version: m.Version, Dir: m.Dir}
 		for _, k := range m.Kinds {
 			info.Kinds = append(info.Kinds, k.Kind)
 		}
@@ -161,6 +162,11 @@ func (s *PluginService) Refresh(ctx context.Context) ([]PluginOffer, error) {
 
 // InstallOffer 下载目录中的指定版本并安装。
 func (s *PluginService) InstallOffer(ctx context.Context, id, version string) (PluginInfo, error) {
+	return s.InstallOfferProgress(ctx, id, version, nil)
+}
+
+// InstallOfferProgress 与 InstallOffer 相同，另外上报下载进度。
+func (s *PluginService) InstallOfferProgress(ctx context.Context, id, version string, progress func(downloaded, total int64)) (PluginInfo, error) {
 	cat, err := s.catalog(ctx)
 	if err != nil {
 		return PluginInfo{}, err
@@ -172,7 +178,7 @@ func (s *PluginService) InstallOffer(ctx context.Context, id, version string) (P
 	if err := (plugin.Manifest{Engines: v.Engines}).CheckCoreVersion(s.CoreVersion); err != nil {
 		return PluginInfo{}, fmt.Errorf("plugin: %s %s: %w", id, version, err)
 	}
-	file, err := s.catalogClient().Download(ctx, art, s.Root)
+	file, err := s.catalogClient().DownloadWithProgress(ctx, art, s.Root, progress)
 	if err != nil {
 		return PluginInfo{}, err
 	}

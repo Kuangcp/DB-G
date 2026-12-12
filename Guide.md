@@ -40,15 +40,15 @@
 | TimescaleDB / Neon / Supabase | pgx（托管 PostgreSQL，需按服务商开启 TLS） | 可写；结果可编辑 | 切换「库.schema」 | JSON |
 | ClickHouse | native / HTTP / HTTPS | 只读 | 切换库 | JSON |
 | rqlite | HTTP API | SQL 可写；结果编辑关闭 | — | SQLite 方言 |
-| DuckDB | 本地文件 / `:memory:`（官方 sidecar 插件，需安装） | SQL 可写；结果编辑关闭 | 切换 schema | `EXPLAIN` / `EXPLAIN ANALYZE` |
+| DuckDB | 本地文件 / `:memory:`（官方 sidecar 插件，需安装） | SQL 可写；结果编辑开启 | 切换 schema | `EXPLAIN` / `EXPLAIN ANALYZE` |
 | Redis | TCP（单机 / Cluster / Sentinel） | 命令控制台与键编辑器可写 | 切换 DB 0–15（Cluster 仅 db0） | — |
 
 DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建可运行
 新建连接里输入不存在的 `.duckdb` 路径或点「新建…」即可创建；0 字节占位文件会自动初始化。
 `make duckdb-plugin-install`（需要本机 `libduckdb` 或 `DUCKDB_LIB`），插件二进制与
 共享库独立于本体安装/升级。插件能力与限制见 `plugins/duckdb/README.md`。
-设置 → 插件可以填写目录 URL 刷新可安装项、从 `.dbgp` 文件离线安装、更新或卸载插件；
-安装后对应连接类型会立即出现在新建连接列表。目录中的包会校验 SHA-256，配置受信公钥时
+设置 → 插件可以填写目录 URL 刷新可安装项(打开分区时自动加载一次)、从 `.dbgp` 文件离线安装、
+显示下载进度、更新或卸载插件,并可直接打开已安装插件的目录;安装后对应连接类型会立即出现在新建连接列表。目录中的包会校验 SHA-256，配置受信公钥时
 还会校验目录与插件包的 Ed25519 签名。
 
 共同能力：

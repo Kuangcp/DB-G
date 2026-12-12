@@ -145,7 +145,7 @@ func (k *KindSpec) validate() error {
 		return fmt.Errorf("unknown console syntax %q", k.Console)
 	}
 	switch k.Profile {
-	case "", "sql", "sql-server-info", "relational", "relational-explain", "relational-explain-stream":
+	case "", "sql", "sql-server-info", "relational", "relational-explain", "relational-explain-stream", "relational-explain-stream-tx":
 	default:
 		return fmt.Errorf("profile %q is not supported by this host", k.Profile)
 	}
@@ -153,9 +153,10 @@ func (k *KindSpec) validate() error {
 	if profile == "" {
 		profile = "sql"
 	}
-	relational := profile == "relational" || profile == "relational-explain" || profile == "relational-explain-stream"
-	explain := profile == "relational-explain" || profile == "relational-explain-stream"
-	stream := profile == "relational-explain-stream"
+	txProfile := profile == "relational-explain-stream-tx"
+	relational := profile == "relational" || profile == "relational-explain" || profile == "relational-explain-stream" || txProfile
+	explain := profile == "relational-explain" || profile == "relational-explain-stream" || txProfile
+	stream := profile == "relational-explain-stream" || txProfile
 	for _, name := range k.Caps {
 		switch name {
 		case "server-info":
@@ -180,6 +181,10 @@ func (k *KindSpec) validate() error {
 		case engine.CapExplain, engine.CapExplainAnalyze:
 			if !explain {
 				return fmt.Errorf("capability %q requires an explain profile", name)
+			}
+		case engine.CapEditableResult:
+			if !txProfile {
+				return fmt.Errorf("capability %q requires relational-explain-stream-tx", name)
 			}
 		default:
 			return fmt.Errorf("capability %q is not supported by this host", name)

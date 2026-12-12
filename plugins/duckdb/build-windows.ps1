@@ -16,7 +16,7 @@
   or a system-wide DuckDB installation.
 #>
 param(
-    [string]$Version = "1.0.1",
+    [string]$Version = "1.0.2",
     [string]$DuckDBLib = ""
 )
 

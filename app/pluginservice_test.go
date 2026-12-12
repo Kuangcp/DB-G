@@ -79,7 +79,7 @@ func TestPluginServiceLocalInstallUninstall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.ID != "io.test.svc" || info.Version != "1.0.0" {
+	if info.ID != "io.test.svc" || info.Version != "1.0.0" || info.Dir == "" {
 		t.Fatalf("info = %+v", info)
 	}
 	if !engine.ExternalRegistered(kind) {
@@ -148,11 +148,17 @@ func TestPluginServiceCatalogInstall(t *testing.T) {
 	if err != nil || len(offers) != 1 || offers[0].Installed {
 		t.Fatalf("offers = %+v, %v", offers, err)
 	}
-	info, err := svc.InstallOffer(context.Background(), "io.test.catalog", "2.0.0")
+	var progressDone, progressTotal int64
+	info, err := svc.InstallOfferProgress(context.Background(), "io.test.catalog", "2.0.0", func(done, total int64) {
+		progressDone, progressTotal = done, total
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Version != "2.0.0" || !engine.ExternalRegistered(kind) {
+	if progressTotal != int64(len(data)) || progressDone != int64(len(data)) {
+		t.Fatalf("progress = %d/%d, want %d", progressDone, progressTotal, len(data))
+	}
+	if info.Version != "2.0.0" || info.Dir == "" || !engine.ExternalRegistered(kind) {
 		t.Fatalf("info = %+v registered=%v", info, engine.ExternalRegistered(kind))
 	}
 	offers, err = svc.Refresh(context.Background())

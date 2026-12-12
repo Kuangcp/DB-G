@@ -43,13 +43,16 @@ type settingsState struct {
 	LocalePref      string // 界面语言："" 跟随系统，或 en / zh-Hans
 	LocalePrefsPath string
 
-	PluginURL       *ui.Signal[string] // 插件目录 URL 输入
-	PluginOffers    []app.PluginOffer  // 目录中当前平台可安装项
-	PluginStatus    string
-	PluginStatusErr bool
-	PluginBusy      bool
-	PluginLoaded    bool
-	PluginConfirm   string // 正在确认卸载的插件 id
+	PluginURL          *ui.Signal[string] // 插件目录 URL 输入
+	PluginOffers       []app.PluginOffer  // 目录中当前平台可安装项
+	PluginStatus       string
+	PluginStatusErr    bool
+	PluginBusy         bool
+	PluginLoaded       bool
+	PluginConfirm      string // 正在确认卸载的插件 id
+	PluginAutoTried    bool   // 打开插件分区时是否已自动刷新过
+	PluginProgress     float64
+	PluginProgressText string
 
 	Section       *ui.Signal[int]           // 设置窗口选中的分区
 	CaptureAction string                    // 正在录制键位的动作

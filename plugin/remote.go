@@ -3,6 +3,7 @@ package plugin
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"db-g/engine"
 	"db-g/plugin/protocol"
@@ -252,6 +253,52 @@ func (s *streamSession) Stream(ctx context.Context, query string, onColumns func
 		return nil
 	})
 	return mapRPCError(err)
+}
+
+// txSession 在 streamSession 之上提供显式事务（结果编辑提交用）。
+type txSession struct{ *streamSession }
+
+// Begin 开启一个插件侧事务。
+func (s *txSession) Begin(ctx context.Context) (engine.Tx, error) {
+	var wire protocol.TxBeginResult
+	if err := s.rpcSession(ctx, protocol.MethodTxBegin, func(id string) any {
+		return protocol.SessionParams{SessionID: id}
+	}, &wire); err != nil {
+		return nil, err
+	}
+	if wire.TxID == "" {
+		return nil, fmt.Errorf("plugin: empty transaction id")
+	}
+	return &remoteTx{session: s, id: wire.TxID}, nil
+}
+
+type remoteTx struct {
+	session *txSession
+	id      string
+}
+
+func (t *remoteTx) Exec(ctx context.Context, query string, args ...any) (int64, error) {
+	values := make([]protocol.Value, len(args))
+	for i, arg := range args {
+		values[i] = protocol.EncodeValue(arg)
+	}
+	var wire protocol.TxExecResult
+	err := t.session.rpcSession(ctx, protocol.MethodTxExec, func(id string) any {
+		return protocol.TxExecParams{SessionID: id, TxID: t.id, SQL: query, Args: values, TimeoutMS: timeoutMS(ctx)}
+	}, &wire)
+	return wire.Affected, err
+}
+
+func (t *remoteTx) Commit() error { return t.finish(protocol.MethodTxCommit) }
+
+func (t *remoteTx) Rollback() error { return t.finish(protocol.MethodTxRollback) }
+
+func (t *remoteTx) finish(method string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return t.session.rpcSession(ctx, method, func(id string) any {
+		return protocol.TxParams{SessionID: id, TxID: t.id}
+	}, nil)
 }
 
 func objectsFromWire(list []protocol.Object) ([]engine.DBObject, error) {

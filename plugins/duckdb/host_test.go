@@ -23,7 +23,7 @@ func TestHostToDuckDBPlugin(t *testing.T) {
 	_ = check.Close()
 
 	root := t.TempDir()
-	version := "1.0.1"
+	version := "1.0.2"
 	dir := filepath.Join(root, "io.db-g.duckdb", version)
 	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
 		t.Fatal(err)
@@ -52,9 +52,9 @@ func TestHostToDuckDBPlugin(t *testing.T) {
 			Caps: []string{
 				"objects", "columns", "indexes", "fetch-more", "object-ddl",
 				"object-stats", "foreign-keys", "explain", "explain-analyze",
-				"server-info", "stream",
+				"server-info", "stream", "editable-result",
 			},
-			Profile: "relational-explain-stream", Dump: true,
+			Profile: "relational-explain-stream-tx", Dump: true,
 		}},
 	}
 	data, err := json.Marshal(manifest)
@@ -104,11 +104,47 @@ func TestHostToDuckDBPlugin(t *testing.T) {
 			t.Fatalf("run %q: %v", stmt, err)
 		}
 	}
+	if !sess.Caps().Has(engine.CapEditableResult) {
+		t.Fatal("editable-result capability missing")
+	}
+	txer, ok := sess.(engine.Transactional)
+	if !ok {
+		t.Fatal("Transactional missing")
+	}
+	tx, err := txer.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := tx.Exec(ctx, `UPDATE main.users SET name = ? WHERE id = ?`, "alice-updated", 1)
+	if err != nil || n != 1 {
+		t.Fatalf("update affected=%d err=%v", n, err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = txer.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO main.users VALUES (?, ?)`, 3, "carol"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	after, err := sess.RunStatement(ctx, `SELECT id, name FROM main.users ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Rows) != 2 || after.Rows[0][1] != "alice-updated" {
+		t.Fatalf("after tx rows = %+v", after.Rows)
+	}
+
 	res, err := sess.RunStatement(engine.WithPageSize(ctx, 1), `SELECT id, name FROM main.users ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.IsQuery || !res.HasMore || len(res.Rows) != 1 || res.Rows[0][1] != "alice" {
+	if !res.IsQuery || !res.HasMore || len(res.Rows) != 1 || res.Rows[0][1] != "alice-updated" {
 		t.Fatalf("query = %+v", res)
 	}
 

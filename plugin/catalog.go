@@ -217,6 +217,11 @@ func (c *CatalogClient) Fetch(ctx context.Context) (*Catalog, error) {
 
 // Download 下载 artifact 到 dir 下的临时文件，校验大小/哈希/可选签名。
 func (c *CatalogClient) Download(ctx context.Context, art CatalogArtifact, dir string) (string, error) {
+	return c.DownloadWithProgress(ctx, art, dir, nil)
+}
+
+// DownloadWithProgress 与 Download 相同，另外按约 256 KiB 上报下载字节数。
+func (c *CatalogClient) DownloadWithProgress(ctx context.Context, art CatalogArtifact, dir string, progress func(downloaded, total int64)) (string, error) {
 	if err := c.checkURL(art.URL); err != nil {
 		return "", err
 	}
@@ -260,9 +265,20 @@ func (c *CatalogClient) Download(ctx context.Context, art CatalogArtifact, dir s
 		limit = art.Size
 	}
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, limit+1))
+	total := art.Size
+	if total <= 0 && resp.ContentLength > 0 {
+		total = resp.ContentLength
+	}
+	pr := &progressReader{r: io.LimitReader(resp.Body, limit+1), total: total, fn: progress}
+	if progress != nil {
+		progress(0, total)
+	}
+	n, err := io.Copy(io.MultiWriter(f, h), pr)
 	if err != nil {
 		return "", err
+	}
+	if progress != nil {
+		progress(n, total)
 	}
 	if n > limit {
 		return "", errors.New("plugin: artifact exceeds declared/maximum size")
@@ -291,6 +307,24 @@ func (c *CatalogClient) Download(ctx context.Context, art CatalogArtifact, dir s
 	}
 	ok = true
 	return name, nil
+}
+
+type progressReader struct {
+	r     io.Reader
+	done  int64
+	total int64
+	last  int64
+	fn    func(downloaded, total int64)
+}
+
+func (p *progressReader) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	p.done += int64(n)
+	if p.fn != nil && (p.done-p.last >= 256<<10 || err == io.EOF) {
+		p.last = p.done
+		p.fn(p.done, p.total)
+	}
+	return n, err
 }
 
 func (c *CatalogClient) maxCatalog() int64 {

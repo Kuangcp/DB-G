@@ -346,6 +346,18 @@ func (msgs Messages) PluginsUpdate() string {
 	return Catalog.Format(msgs.locale, "pluginsUpdate", nil)
 }
 
+// PluginsOpenFolder says "Open folder"
+// in the language the app shows.
+func PluginsOpenFolder() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsOpenFolder() })
+}
+
+// PluginsOpenFolder says "Open folder"
+// in the language of msgs.
+func (msgs Messages) PluginsOpenFolder() string {
+	return Catalog.Format(msgs.locale, "pluginsOpenFolder", nil)
+}
+
 // PluginsUninstall says "Uninstall"
 // in the language the app shows.
 func PluginsUninstall() string {

@@ -192,6 +192,8 @@ func (m *Manager) newSession(kind string, profile engine.Profile) (engine.Sessio
 		return &explainSession{relationalSession: &relationalSession{serverInfoSession: server}}, nil
 	case "relational-explain-stream":
 		return &streamSession{explainSession: &explainSession{relationalSession: &relationalSession{serverInfoSession: server}}}, nil
+	case "relational-explain-stream-tx":
+		return &txSession{streamSession: &streamSession{explainSession: &explainSession{relationalSession: &relationalSession{serverInfoSession: server}}}}, nil
 	default:
 		if entry.serverInfo {
 			return server, nil

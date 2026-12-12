@@ -79,7 +79,7 @@ func (s *server) handle(msg protocol.Message) (any, *protocol.RPCError) {
 	case protocol.MethodHello:
 		return protocol.HelloResult{
 			PluginID:      "io.db-g.duckdb",
-			PluginVersion: "1.0.1",
+			PluginVersion: "1.0.2",
 			Protocol:      protocol.ProtocolVersion,
 			Kinds:         []string{"duckdb"},
 		}, nil
@@ -103,6 +103,56 @@ func (s *server) handle(msg protocol.Message) (any, *protocol.RPCError) {
 		s.sessions[p.SessionID] = session
 		s.mu.Unlock()
 		return struct{}{}, nil
+	case protocol.MethodTxBegin:
+		var p protocol.SessionParams
+		if err := json.Unmarshal(msg.Params, &p); err != nil {
+			return nil, rpcError(err)
+		}
+		sess := s.getSession(p.SessionID)
+		if sess == nil {
+			return nil, rpcError(engine.NewUserError(engine.ErrSessionClosed, ""))
+		}
+		id, err := sess.begin(context.Background())
+		return protocol.TxBeginResult{TxID: id}, rpcError(err)
+	case protocol.MethodTxExec:
+		var p protocol.TxExecParams
+		if err := json.Unmarshal(msg.Params, &p); err != nil {
+			return nil, rpcError(err)
+		}
+		sess := s.getSession(p.SessionID)
+		if sess == nil {
+			return nil, rpcError(engine.NewUserError(engine.ErrSessionClosed, ""))
+		}
+		args := make([]any, len(p.Args))
+		for i, v := range p.Args {
+			arg, err := protocol.DecodeValue(v)
+			if err != nil {
+				return nil, rpcError(err)
+			}
+			args[i] = arg
+		}
+		n, err := sess.txExec(context.Background(), p.TxID, p.SQL, args, p.TimeoutMS)
+		return protocol.TxExecResult{Affected: n}, rpcError(err)
+	case protocol.MethodTxCommit:
+		var p protocol.TxParams
+		if err := json.Unmarshal(msg.Params, &p); err != nil {
+			return nil, rpcError(err)
+		}
+		sess := s.getSession(p.SessionID)
+		if sess == nil {
+			return nil, rpcError(engine.NewUserError(engine.ErrSessionClosed, ""))
+		}
+		return struct{}{}, rpcError(sess.txFinish(p.TxID, true))
+	case protocol.MethodTxRollback:
+		var p protocol.TxParams
+		if err := json.Unmarshal(msg.Params, &p); err != nil {
+			return nil, rpcError(err)
+		}
+		sess := s.getSession(p.SessionID)
+		if sess == nil {
+			return nil, rpcError(engine.NewUserError(engine.ErrSessionClosed, ""))
+		}
+		return struct{}{}, rpcError(sess.txFinish(p.TxID, false))
 	case protocol.MethodSessionClose:
 		var p protocol.SessionParams
 		if err := json.Unmarshal(msg.Params, &p); err != nil {

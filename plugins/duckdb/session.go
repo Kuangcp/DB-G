@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,7 +27,10 @@ type duckSession struct {
 	version string
 	major   int
 
-	mu sync.Mutex
+	mu   sync.Mutex
+	txMu sync.Mutex
+	txs  map[string]*sql.Tx
+	next int
 }
 
 func openDuckSession(p protocol.Profile) (*duckSession, error) {
@@ -52,7 +56,7 @@ func openDuckSession(p protocol.Profile) (*duckSession, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &duckSession{db: db, path: p.DSN}
+	s := &duckSession{db: db, path: p.DSN, txs: map[string]*sql.Tx{}}
 	name := strings.TrimSpace(p.DSN)
 	if name == ":memory:" || name == "" {
 		name = "memory"
@@ -138,7 +142,95 @@ func filepathBase(path string) string {
 	return path
 }
 
+func (s *duckSession) begin(ctx context.Context) (string, error) {
+	s.mu.Lock()
+	db := s.db
+	if db == nil {
+		s.mu.Unlock()
+		return "", errSessionClosed()
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	s.mu.Unlock()
+	if err != nil {
+		return "", err
+	}
+	s.txMu.Lock()
+	s.next++
+	id := "tx-" + strconv.Itoa(s.next)
+	s.txs[id] = tx
+	s.txMu.Unlock()
+	return id, nil
+}
+
+func (s *duckSession) txExec(ctx context.Context, id, query string, args []any, timeoutMS int64) (int64, error) {
+	s.txMu.Lock()
+	tx := s.txs[id]
+	s.txMu.Unlock()
+	if tx == nil {
+		return 0, errors.New("duckdb: transaction not found")
+	}
+	ctx, cancel := withTimeout(ctx, timeoutMS)
+	defer cancel()
+	if q, ok := txReturningSQL(query); ok {
+		rows, err := tx.QueryContext(ctx, q, args...)
+		if err != nil {
+			return 0, err
+		}
+		defer rows.Close()
+		var n int64
+		for rows.Next() {
+			n++
+		}
+		if err := rows.Err(); err != nil {
+			return 0, err
+		}
+		return n, nil
+	}
+	res, err := tx.ExecContext(ctx, query, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+func (s *duckSession) txFinish(id string, commit bool) error {
+	s.txMu.Lock()
+	tx := s.txs[id]
+	delete(s.txs, id)
+	s.txMu.Unlock()
+	if tx == nil {
+		return errors.New("duckdb: transaction not found")
+	}
+	if commit {
+		return tx.Commit()
+	}
+	return tx.Rollback()
+}
+
+// txReturningSQL 给参数化 DML 追加 RETURNING *，绕开 go-pduckdb 的
+// RowsAffected 不可靠问题；返回 true 时按查询结果行数计算影响行数。
+func txReturningSQL(query string) (string, bool) {
+	q := strings.TrimSpace(query)
+	q = strings.TrimSuffix(q, ";")
+	upper := strings.ToUpper(q)
+	for _, prefix := range []string{"UPDATE ", "DELETE ", "INSERT "} {
+		if strings.HasPrefix(upper, prefix) {
+			if strings.Contains(upper, " RETURNING") {
+				return "", false
+			}
+			return q + " RETURNING *", true
+		}
+	}
+	return "", false
+}
+
 func (s *duckSession) Close() error {
+	s.txMu.Lock()
+	for id, tx := range s.txs {
+		_ = tx.Rollback()
+		delete(s.txs, id)
+	}
+	s.txMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {

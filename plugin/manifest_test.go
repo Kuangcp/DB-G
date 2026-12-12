@@ -110,6 +110,20 @@ func TestManifestRejectsUnsupportedAndUnsafe(t *testing.T) {
 	}
 
 	m = validManifest("k", "1.0.0")
+	m.Kinds[0].Profile = "relational-explain-stream-tx"
+	m.Kinds[0].Caps = []string{"editable-result"}
+	if err := m.Validate(""); err != nil {
+		t.Fatalf("tx profile must accept editable-result: %v", err)
+	}
+
+	m = validManifest("k", "1.0.0")
+	m.Kinds[0].Profile = "relational-explain-stream"
+	m.Kinds[0].Caps = []string{"editable-result"}
+	if err := m.Validate(""); err == nil {
+		t.Fatal("editable-result without tx profile must fail")
+	}
+
+	m = validManifest("k", "1.0.0")
 	m.Kinds[0].Caps = []string{"bogus"}
 	if err := m.Validate(""); err == nil {
 		t.Fatal("unknown capability must fail")

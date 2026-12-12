@@ -19,6 +19,7 @@ func (a *root) SetPluginService(svc *app.PluginService) {
 	if svc != nil && a.settings.PluginURL != nil {
 		a.settings.PluginURL.Set(svc.CatalogURL)
 	}
+	a.settings.PluginAutoTried = false
 	a.settingsChanged()
 }
 
@@ -31,6 +32,10 @@ func (a *root) pluginCenterSection() {
 		ui.Text(locales.PluginsUnavailable()).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 		return
 	}
+	if !a.settings.PluginLoaded && !a.settings.PluginBusy && !a.settings.PluginAutoTried && a.plugins.CatalogURL != "" {
+		a.settings.PluginAutoTried = true
+		a.deferUI(a.refreshPluginCatalog)
+	}
 
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.TextInput(a.settings.PluginURL).Placeholder(locales.PluginsCatalogPlaceholder()).
@@ -40,6 +45,12 @@ func (a *root) pluginCenterSection() {
 		ui.Button(locales.PluginsImport()).Style(s.Radius(cr)).Disabled(a.settings.PluginBusy).
 			OnClick(func() { a.pickPluginPackage() })
 	})
+	if a.settings.PluginBusy || a.settings.PluginProgress > 0 {
+		ui.ProgressBar(a.settings.PluginProgress).Style(s.Width(s.Fill), s.Height(6)).Label(locales.PluginsBusy())
+		if a.settings.PluginProgressText != "" {
+			ui.Text(a.settings.PluginProgressText).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		}
+	}
 	if a.settings.PluginStatus != "" {
 		color := s.Palette.TextMuted
 		if a.settings.PluginStatusErr {
@@ -66,6 +77,19 @@ func (a *root) pluginCenterSection() {
 			ui.Text("v"+info.Version).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			if len(info.Kinds) > 0 {
 				ui.Text(strings.Join(info.Kinds, ", ")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			}
+			if info.Dir != "" {
+				ui.Text(info.Dir).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(220)).Tooltip(info.Dir)
+				ui.Button(locales.PluginsOpenFolder()).Style(s.Radius(cr)).OnClick(func() {
+					reveal := a.revealPath
+					if reveal == nil {
+						reveal = app.RevealPath
+					}
+					if err := reveal(info.Dir); err != nil {
+						a.settings.PluginStatus, a.settings.PluginStatusErr = app.ErrorText(err), true
+						a.settingsChanged()
+					}
+				})
 			}
 			ui.Spacer()
 			if a.settings.PluginConfirm == info.ID {
@@ -162,13 +186,40 @@ func (a *root) installPluginOffer(offer app.PluginOffer) {
 	}
 	a.settings.PluginBusy = true
 	a.settings.PluginStatus, a.settings.PluginStatusErr = locales.PluginsBusy(), false
+	a.settings.PluginProgress, a.settings.PluginProgressText = 0, ""
 	a.settingsChanged()
+	win := a.win
+	progress := func(done, total int64) {
+		if win == nil {
+			return
+		}
+		ratio := float64(0)
+		if total > 0 {
+			ratio = float64(done) / float64(total)
+			if ratio > 1 {
+				ratio = 1
+			}
+		}
+		text := humanBytes(done)
+		if total > 0 {
+			text += " / " + humanBytes(total)
+		}
+		a.safeUpdate(win, func() {
+			if !a.settings.PluginBusy {
+				return
+			}
+			a.settings.PluginProgress = ratio
+			a.settings.PluginProgressText = text
+			a.settingsChanged()
+		})
+	}
 	runAsync(a, "plugin-install-"+offer.ID, func() (app.PluginInfo, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
-		return a.plugins.InstallOffer(ctx, offer.ID, offer.Version)
+		return a.plugins.InstallOfferProgress(ctx, offer.ID, offer.Version, progress)
 	}, func(info app.PluginInfo, err error) {
 		a.settings.PluginBusy = false
+		a.settings.PluginProgress, a.settings.PluginProgressText = 0, ""
 		if err != nil {
 			a.settings.PluginStatus, a.settings.PluginStatusErr = locales.PluginsInstallFailed(app.ErrorText(err)), true
 			a.settingsChanged()

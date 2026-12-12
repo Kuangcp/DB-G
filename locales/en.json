@@ -26,6 +26,7 @@
   "pluginsNoOffers": "No plugins are available for this platform.",
   "pluginsInstall": "Install",
   "pluginsUpdate": "Update",
+  "pluginsOpenFolder": "Open folder",
   "pluginsUninstall": "Uninstall",
   "pluginsConfirmUninstall": "Uninstall {name}?",
   "@pluginsConfirmUninstall": { "placeholders": { "name": { "type": "String" } } },

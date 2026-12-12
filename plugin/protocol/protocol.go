@@ -46,6 +46,11 @@ const (
 	MethodStatsGet        = "stats.get"
 	MethodForeignKeysList = "foreignkeys.list"
 	MethodSequenceValues  = "sequence.values"
+
+	MethodTxBegin    = "tx.begin"
+	MethodTxExec     = "tx.exec"
+	MethodTxCommit   = "tx.commit"
+	MethodTxRollback = "tx.rollback"
 )
 
 // Request 是宿主发往插件的 JSON-RPC 请求。
@@ -352,6 +357,31 @@ type SequenceValue struct {
 // SequenceValuesResult 返回 schema 下已有值的序列。
 type SequenceValuesResult struct {
 	Values []SequenceValue `json:"values"`
+}
+
+// TxBeginResult 返回事务 id。
+type TxBeginResult struct {
+	TxID string `json:"txId"`
+}
+
+// TxParams 定位一个插件侧事务。
+type TxParams struct {
+	SessionID string `json:"sessionId"`
+	TxID      string `json:"txId"`
+}
+
+// TxExecParams 在事务中执行一条写语句。
+type TxExecParams struct {
+	SessionID string  `json:"sessionId"`
+	TxID      string  `json:"txId"`
+	SQL       string  `json:"sql"`
+	Args      []Value `json:"args,omitempty"`
+	TimeoutMS int64   `json:"timeoutMs,omitempty"`
+}
+
+// TxExecResult 返回事务内语句的影响行数。
+type TxExecResult struct {
+	Affected int64 `json:"affected"`
 }
 
 // StreamParams 开始流式读取一条查询。

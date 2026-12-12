@@ -41,7 +41,7 @@ feature area. For the short overview see [README.en.md](README.en.md); for plans
 | TimescaleDB / Neon / Supabase | pgx (hosted PostgreSQL; enable TLS as required by the provider) | Writable; results editable | Switch “database.schema” | JSON |
 | ClickHouse | native / HTTP / HTTPS | Read-only | Switch database | JSON |
 | rqlite | HTTP API | SQL writable; result editing off | — | SQLite dialect |
-| DuckDB | Local file / `:memory:` (official sidecar plugin, install on demand) | SQL writable; result editing off | Switch schema | `EXPLAIN` / `EXPLAIN ANALYZE` |
+| DuckDB | Local file / `:memory:` (official sidecar plugin, install on demand) | SQL writable; results editable | Switch schema | `EXPLAIN` / `EXPLAIN ANALYZE` |
 | Redis | TCP (standalone / Cluster / Sentinel) | Writable through the command console and key editor | Switch DB 0–15 (Cluster: db0 only) | — |
 
 DuckDB is not part of the core binary. It ships as an official sidecar plugin:
@@ -49,7 +49,7 @@ Enter a new `.duckdb` path or click “New…” to create a database; zero-byte
 `make duckdb-plugin-install` for development builds (requires `libduckdb` or
 `DUCKDB_LIB`). The plugin binary and shared library are installed and upgraded
 independently. See `plugins/duckdb/README.md` for capabilities and limits.
-Settings → Plugins accepts a catalog URL, installs/updates/uninstalls plugins, and imports
+Settings → Plugins accepts a catalog URL (loaded once when the section opens), installs/updates/uninstalls plugins with download progress, opens an installed plugin directory, and imports
 `.dbgp` files offline. Installed connection kinds appear in the new-connection list immediately.
 Packages are checked against their SHA-256; when trusted keys are configured, catalog and
 artifact Ed25519 signatures are verified too.

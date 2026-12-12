@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "io.db-g.duckdb",
   "name": "DuckDB",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "protocol": 1,
   "engines": { "db-g": ">=1.0.0" },
   "source": "https://github.com/Kuangcp/DB-G",
@@ -33,9 +33,10 @@
         "explain",
         "explain-analyze",
         "server-info",
-        "stream"
+        "stream",
+        "editable-result"
       ],
-      "profile": "relational-explain-stream",
+      "profile": "relational-explain-stream-tx",
       "monitor": false,
       "dump": true
     }
