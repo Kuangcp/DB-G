@@ -134,7 +134,7 @@ func newRoot(text string) *root {
 			PaletteOpen:  ui.NewSignal(false),
 			PaletteQuery: ui.NewSignal(""),
 		},
-		ai:       aiState{Settings: newAISettingsForm(), Chat: aiChatState{split: ui.NewSignal(float32(68)), input: ui.NewSignal(""), historyQuery: ui.NewSignal("")}, Rewrite: aiRewriteState{open: ui.NewSignal(false)}, Debug: aiDebugState{body: ui.NewSignal("")}},
+		ai:       aiState{Settings: newAISettingsForm(), Chat: aiChatState{split: ui.NewSignal(float32(68)), input: ui.NewSignal(""), historyQuery: ui.NewSignal("")}, Rewrite: aiRewriteState{open: ui.NewSignal(false)}, Debug: aiDebugState{body: ui.NewSignal("")}, Context: aiContextState{global: ui.NewSignal(""), workspace: ui.NewSignal(""), previewBody: ui.NewSignal("")}},
 		install:  installState{Open: ui.NewSignal(false), Ver: ui.NewSignal(0)},
 		connForm: newConnFormState(),
 		mcp:      mcpState{Prefs: app.DefaultMCPPrefs()},

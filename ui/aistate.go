@@ -37,4 +37,5 @@ type aiState struct {
 	Plan       planState
 	Debug      aiDebugState
 	Rewrite    aiRewriteState
+	Context    aiContextState
 }

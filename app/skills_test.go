@@ -52,6 +52,15 @@ manual
 	if len(skills.Warnings()) == 0 {
 		t.Fatal("missing description should produce a warning")
 	}
+	list := skills.List()
+	if len(list) != 2 {
+		t.Fatalf("list: %+v", list)
+	}
+	for _, sk := range list {
+		if sk.Name == "manual-only" && (!sk.Disabled || !strings.Contains(sk.Body, "manual")) {
+			t.Fatalf("manual skill: %+v", sk)
+		}
+	}
 }
 
 func TestLoadInstructionsOrderAndOverride(t *testing.T) {
@@ -83,5 +92,19 @@ func TestLoadInstructionsTruncates(t *testing.T) {
 	files := LoadInstructions(path, "", "")
 	if len(files) != 1 || !files[0].Truncated || len(files[0].Text) != maxInstructionFile {
 		t.Fatalf("files: %+v", files)
+	}
+}
+
+func TestSaveInstructionFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ai", "instructions", "ws.md")
+	if err := SaveInstructionFile(path, "rules"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "rules" {
+		t.Fatalf("data = %q", data)
 	}
 }

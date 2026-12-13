@@ -184,6 +184,7 @@ func (a *root) aiSection() {
 	ui.Checkbox(form.AllowSkills, locales.AiAllowSkills()).Tooltip(locales.AiSkillsHint()).OnChange(func() { a.aiFormChanged() })
 	ui.Text(locales.AiSkillsHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	ui.Checkbox(form.AITitle, locales.AiAutoTitle()).OnChange(func() { a.aiFormChanged() })
+	a.aiContextSection()
 	if a.ai.Warn != "" {
 		ui.Text(a.ai.Warn).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.ai.Warn)
 	}

@@ -14398,6 +14398,342 @@ func (msgs Messages) AiSkillsHint() string {
 	return Catalog.Format(msgs.locale, "aiSkillsHint", nil)
 }
 
+// AiContextManageTitle says "Skills & AGENTS.md"
+// in the language the app shows.
+func AiContextManageTitle() string {
+	return i18n.Say(func(l string) string { return In(l).AiContextManageTitle() })
+}
+
+// AiContextManageTitle says "Skills & AGENTS.md"
+// in the language of msgs.
+func (msgs Messages) AiContextManageTitle() string {
+	return Catalog.Format(msgs.locale, "aiContextManageTitle", nil)
+}
+
+// AiGlobalAgents says "Global AGENTS.md"
+// in the language the app shows.
+func AiGlobalAgents() string {
+	return i18n.Say(func(l string) string { return In(l).AiGlobalAgents() })
+}
+
+// AiGlobalAgents says "Global AGENTS.md"
+// in the language of msgs.
+func (msgs Messages) AiGlobalAgents() string {
+	return Catalog.Format(msgs.locale, "aiGlobalAgents", nil)
+}
+
+// AiWorkspaceAgents says "Workspace instructions"
+// in the language the app shows.
+func AiWorkspaceAgents() string {
+	return i18n.Say(func(l string) string { return In(l).AiWorkspaceAgents() })
+}
+
+// AiWorkspaceAgents says "Workspace instructions"
+// in the language of msgs.
+func (msgs Messages) AiWorkspaceAgents() string {
+	return Catalog.Format(msgs.locale, "aiWorkspaceAgents", nil)
+}
+
+// AiAgentsHint says "Saved files are sent with AI requests when the corresponding switch is on."
+// in the language the app shows.
+func AiAgentsHint() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentsHint() })
+}
+
+// AiAgentsHint says "Saved files are sent with AI requests when the corresponding switch is on."
+// in the language of msgs.
+func (msgs Messages) AiAgentsHint() string {
+	return Catalog.Format(msgs.locale, "aiAgentsHint", nil)
+}
+
+// AiAgentsSize says "{n} / {limit} bytes"
+// in the language the app shows.
+func AiAgentsSize(n int, limit int) string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentsSize(n, limit) })
+}
+
+// AiAgentsSize says "{n} / {limit} bytes"
+// in the language of msgs.
+func (msgs Messages) AiAgentsSize(n int, limit int) string {
+	return Catalog.Format(msgs.locale, "aiAgentsSize", map[string]any{"n": n, "limit": limit})
+}
+
+// AiAgentsSaved says "Saved"
+// in the language the app shows.
+func AiAgentsSaved() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentsSaved() })
+}
+
+// AiAgentsSaved says "Saved"
+// in the language of msgs.
+func (msgs Messages) AiAgentsSaved() string {
+	return Catalog.Format(msgs.locale, "aiAgentsSaved", nil)
+}
+
+// AiAgentsPathUnavailable says "Configuration path unavailable"
+// in the language the app shows.
+func AiAgentsPathUnavailable() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentsPathUnavailable() })
+}
+
+// AiAgentsPathUnavailable says "Configuration path unavailable"
+// in the language of msgs.
+func (msgs Messages) AiAgentsPathUnavailable() string {
+	return Catalog.Format(msgs.locale, "aiAgentsPathUnavailable", nil)
+}
+
+// AiAgentsTooLarge says "Saved, but the loader will truncate this file to 16 KiB."
+// in the language the app shows.
+func AiAgentsTooLarge() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentsTooLarge() })
+}
+
+// AiAgentsTooLarge says "Saved, but the loader will truncate this file to 16 KiB."
+// in the language of msgs.
+func (msgs Messages) AiAgentsTooLarge() string {
+	return Catalog.Format(msgs.locale, "aiAgentsTooLarge", nil)
+}
+
+// AiAgentsSaveFailed says "Save failed: {err}"
+// in the language the app shows.
+func AiAgentsSaveFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentsSaveFailed(err) })
+}
+
+// AiAgentsSaveFailed says "Save failed: {err}"
+// in the language of msgs.
+func (msgs Messages) AiAgentsSaveFailed(err string) string {
+	return Catalog.Format(msgs.locale, "aiAgentsSaveFailed", map[string]any{"err": err})
+}
+
+// AiAgentsReadFailed says "Read failed: {err}"
+// in the language the app shows.
+func AiAgentsReadFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentsReadFailed(err) })
+}
+
+// AiAgentsReadFailed says "Read failed: {err}"
+// in the language of msgs.
+func (msgs Messages) AiAgentsReadFailed(err string) string {
+	return Catalog.Format(msgs.locale, "aiAgentsReadFailed", map[string]any{"err": err})
+}
+
+// AiSkillsTitle says "Skills"
+// in the language the app shows.
+func AiSkillsTitle() string {
+	return i18n.Say(func(l string) string { return In(l).AiSkillsTitle() })
+}
+
+// AiSkillsTitle says "Skills"
+// in the language of msgs.
+func (msgs Messages) AiSkillsTitle() string {
+	return Catalog.Format(msgs.locale, "aiSkillsTitle", nil)
+}
+
+// AiSkillsFound says "{n} skill(s) found"
+// in the language the app shows.
+func AiSkillsFound(n int) string {
+	return i18n.Say(func(l string) string { return In(l).AiSkillsFound(n) })
+}
+
+// AiSkillsFound says "{n} skill(s) found"
+// in the language of msgs.
+func (msgs Messages) AiSkillsFound(n int) string {
+	return Catalog.Format(msgs.locale, "aiSkillsFound", map[string]any{"n": n})
+}
+
+// AiSkillsEmpty says "No skills found."
+// in the language the app shows.
+func AiSkillsEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).AiSkillsEmpty() })
+}
+
+// AiSkillsEmpty says "No skills found."
+// in the language of msgs.
+func (msgs Messages) AiSkillsEmpty() string {
+	return Catalog.Format(msgs.locale, "aiSkillsEmpty", nil)
+}
+
+// AiSkillsReload says "Reload"
+// in the language the app shows.
+func AiSkillsReload() string {
+	return i18n.Say(func(l string) string { return In(l).AiSkillsReload() })
+}
+
+// AiSkillsReload says "Reload"
+// in the language of msgs.
+func (msgs Messages) AiSkillsReload() string {
+	return Catalog.Format(msgs.locale, "aiSkillsReload", nil)
+}
+
+// AiSkillPreview says "Preview"
+// in the language the app shows.
+func AiSkillPreview() string {
+	return i18n.Say(func(l string) string { return In(l).AiSkillPreview() })
+}
+
+// AiSkillPreview says "Preview"
+// in the language of msgs.
+func (msgs Messages) AiSkillPreview() string {
+	return Catalog.Format(msgs.locale, "aiSkillPreview", nil)
+}
+
+// AiSkillOpenFolder says "Open folder"
+// in the language the app shows.
+func AiSkillOpenFolder() string {
+	return i18n.Say(func(l string) string { return In(l).AiSkillOpenFolder() })
+}
+
+// AiSkillOpenFolder says "Open folder"
+// in the language of msgs.
+func (msgs Messages) AiSkillOpenFolder() string {
+	return Catalog.Format(msgs.locale, "aiSkillOpenFolder", nil)
+}
+
+// AiSkillDisabled says "model invocation disabled"
+// in the language the app shows.
+func AiSkillDisabled() string {
+	return i18n.Say(func(l string) string { return In(l).AiSkillDisabled() })
+}
+
+// AiSkillDisabled says "model invocation disabled"
+// in the language of msgs.
+func (msgs Messages) AiSkillDisabled() string {
+	return Catalog.Format(msgs.locale, "aiSkillDisabled", nil)
+}
+
+// AiSkillsWarnings says "{n} warning(s)"
+// in the language the app shows.
+func AiSkillsWarnings(n int) string {
+	return i18n.Say(func(l string) string { return In(l).AiSkillsWarnings(n) })
+}
+
+// AiSkillsWarnings says "{n} warning(s)"
+// in the language of msgs.
+func (msgs Messages) AiSkillsWarnings(n int) string {
+	return Catalog.Format(msgs.locale, "aiSkillsWarnings", map[string]any{"n": n})
+}
+
+// AiContextPreview says "Preview effective context"
+// in the language the app shows.
+func AiContextPreview() string {
+	return i18n.Say(func(l string) string { return In(l).AiContextPreview() })
+}
+
+// AiContextPreview says "Preview effective context"
+// in the language of msgs.
+func (msgs Messages) AiContextPreview() string {
+	return Catalog.Format(msgs.locale, "aiContextPreview", nil)
+}
+
+// AiContextPreviewHint says "Shows the saved instruction files and skill descriptions currently visible to the model."
+// in the language the app shows.
+func AiContextPreviewHint() string {
+	return i18n.Say(func(l string) string { return In(l).AiContextPreviewHint() })
+}
+
+// AiContextPreviewHint says "Shows the saved instruction files and skill descriptions currently visible to the model."
+// in the language of msgs.
+func (msgs Messages) AiContextPreviewHint() string {
+	return Catalog.Format(msgs.locale, "aiContextPreviewHint", nil)
+}
+
+// AiContextPreviewTitle says "Effective AI context"
+// in the language the app shows.
+func AiContextPreviewTitle() string {
+	return i18n.Say(func(l string) string { return In(l).AiContextPreviewTitle() })
+}
+
+// AiContextPreviewTitle says "Effective AI context"
+// in the language of msgs.
+func (msgs Messages) AiContextPreviewTitle() string {
+	return Catalog.Format(msgs.locale, "aiContextPreviewTitle", nil)
+}
+
+// AiContextPreviewDisabled says "AGENTS.md and Skills are disabled for this request."
+// in the language the app shows.
+func AiContextPreviewDisabled() string {
+	return i18n.Say(func(l string) string { return In(l).AiContextPreviewDisabled() })
+}
+
+// AiContextPreviewDisabled says "AGENTS.md and Skills are disabled for this request."
+// in the language of msgs.
+func (msgs Messages) AiContextPreviewDisabled() string {
+	return Catalog.Format(msgs.locale, "aiContextPreviewDisabled", nil)
+}
+
+// AiContextPreviewSkipped says "{n} skill(s) not sent"
+// in the language the app shows.
+func AiContextPreviewSkipped(n int) string {
+	return i18n.Say(func(l string) string { return In(l).AiContextPreviewSkipped(n) })
+}
+
+// AiContextPreviewSkipped says "{n} skill(s) not sent"
+// in the language of msgs.
+func (msgs Messages) AiContextPreviewSkipped(n int) string {
+	return Catalog.Format(msgs.locale, "aiContextPreviewSkipped", map[string]any{"n": n})
+}
+
+// AiContextNone says "(none)"
+// in the language the app shows.
+func AiContextNone() string {
+	return i18n.Say(func(l string) string { return In(l).AiContextNone() })
+}
+
+// AiContextNone says "(none)"
+// in the language of msgs.
+func (msgs Messages) AiContextNone() string {
+	return Catalog.Format(msgs.locale, "aiContextNone", nil)
+}
+
+// AiContextDisabled says "(disabled)"
+// in the language the app shows.
+func AiContextDisabled() string {
+	return i18n.Say(func(l string) string { return In(l).AiContextDisabled() })
+}
+
+// AiContextDisabled says "(disabled)"
+// in the language of msgs.
+func (msgs Messages) AiContextDisabled() string {
+	return Catalog.Format(msgs.locale, "aiContextDisabled", nil)
+}
+
+// AiContextTruncated says "(truncated)"
+// in the language the app shows.
+func AiContextTruncated() string {
+	return i18n.Say(func(l string) string { return In(l).AiContextTruncated() })
+}
+
+// AiContextTruncated says "(truncated)"
+// in the language of msgs.
+func (msgs Messages) AiContextTruncated() string {
+	return Catalog.Format(msgs.locale, "aiContextTruncated", nil)
+}
+
+// AiSkillPath says "(path: {path})"
+// in the language the app shows.
+func AiSkillPath(path string) string {
+	return i18n.Say(func(l string) string { return In(l).AiSkillPath(path) })
+}
+
+// AiSkillPath says "(path: {path})"
+// in the language of msgs.
+func (msgs Messages) AiSkillPath(path string) string {
+	return Catalog.Format(msgs.locale, "aiSkillPath", map[string]any{"path": path})
+}
+
+// AiInstructionFileHeading says "{path} ({n} bytes)"
+// in the language the app shows.
+func AiInstructionFileHeading(path string, n int) string {
+	return i18n.Say(func(l string) string { return In(l).AiInstructionFileHeading(path, n) })
+}
+
+// AiInstructionFileHeading says "{path} ({n} bytes)"
+// in the language of msgs.
+func (msgs Messages) AiInstructionFileHeading(path string, n int) string {
+	return Catalog.Format(msgs.locale, "aiInstructionFileHeading", map[string]any{"path": path, "n": n})
+}
+
 // AiAssistant says "AI Assistant"
 // in the language the app shows.
 func AiAssistant() string {

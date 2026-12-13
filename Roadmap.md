@@ -14,7 +14,7 @@
 | — | 同协议数据源：MariaDB / TiDB（MySQL）、TimescaleDB / Neon / Supabase（PostgreSQL） | ✅ 已完成（2026-12-05） |
 | — | AI：助手、内联补全、执行计划、SQL 修复与改写、高危拦截 | ✅ 已完成 |
 | — | AI 只读工具调查（Agent loop：list_tables/describe_table/run_query/explain_query） | ✅ 已完成（2026-12-13，可选开关） |
-| — | AI 上下文层：Skills（SKILL.md + load_skill）与 AGENTS.md 全局/工作区/项目根 | ✅ 已完成（2026-12-13，可选开关） |
+| — | AI 上下文层：Skills（SKILL.md + load_skill）与 AGENTS.md 全局/工作区/项目根；设置页管理/预览 | ✅ 已完成（2026-12-13，可选开关） |
 | — | 只读 MCP server（GUI-only、本机 HTTP、Bearer、按数据源授权、会话只读、审计） | ✅ 已完成（2026-12-13） |
 | — | Git 同步：连接与内部控制台双向同步、AES-GCM、敏感扫描 | ✅ 已完成 |
 | — | 发布安装包、自动更新与 Linux 自举安装 | ✅ 已完成 |

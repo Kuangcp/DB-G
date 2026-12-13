@@ -76,6 +76,7 @@ func (a *root) settingsView() {
 		a.bundlePassModal()
 		a.syncFindingsModal()
 		a.snippetEditorModal()
+		a.aiContextPreviewModal()
 	})
 }
 
@@ -566,6 +567,7 @@ func (a *root) openSettings() {
 		a.settings.Win.Focus()
 		return
 	}
+	a.loadAIContextFiles(true)
 	open := a.settings.OpenWin
 	if open == nil {
 		open = a.newSettingsWindow

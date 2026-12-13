@@ -465,6 +465,9 @@ version (read asynchronously after connecting), data-source tags, and the last r
   calls `load_skill` to read the body (max 8 KiB).
 - Skills require read-only tool investigation; without tools they are not listed. A
   `disable-model-invocation` skill is never listed or loadable by the model.
+- Settings → AI → “Skills & AGENTS.md” edits and saves the global/workspace instruction files. The skill
+  list shows name, description, path and disabled state, with body preview and open-folder actions;
+  “Preview effective context” shows the instructions and skill descriptions currently visible to the model.
 
 ## 9. SQL safety
 

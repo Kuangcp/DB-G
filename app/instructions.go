@@ -1,14 +1,18 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
 )
 
+// MaxInstructionFileBytes 是单个 AGENTS.md 参与提示词的上限。
+const MaxInstructionFileBytes = 16 << 10
+
 const (
-	maxInstructionFile  = 16 << 10
+	maxInstructionFile  = MaxInstructionFileBytes
 	maxInstructionTotal = 32 << 10
 )
 
@@ -48,6 +52,35 @@ func LoadInstructions(global, workspace, projectRoot string) []InstructionFile {
 		}
 	}
 	return out
+}
+
+// SaveInstructionFile 原子写入一份说明文件；目录 0700，文件 0600。
+func SaveInstructionFile(path, text string) error {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return errors.New("empty instruction path")
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".agents-*.tmp")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if _, err := tmp.WriteString(text); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(name, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
 }
 
 func readInstructionFile(path string, limit int) (string, bool, error) {

@@ -157,6 +157,30 @@ func (s *SkillSet) addWarning(msg string) {
 	s.warnings = append(s.warnings, msg)
 }
 
+// SkillInfo 是设置页展示/预览用的技能快照。
+type SkillInfo struct {
+	Name        string
+	Description string
+	Path        string
+	Body        string
+	Disabled    bool
+}
+
+// List 返回全部技能（含禁止模型加载的），正文截到 64 KiB 供预览。
+func (s *SkillSet) List() []SkillInfo {
+	if s == nil {
+		return nil
+	}
+	out := make([]SkillInfo, 0, len(s.skills))
+	for _, sk := range s.skills {
+		out = append(out, SkillInfo{
+			Name: sk.name, Description: sk.description, Path: sk.path,
+			Body: clipSkillBody(sk.body, 64<<10), Disabled: sk.disabled,
+		})
+	}
+	return out
+}
+
 // Contexts 返回给提示词的技能描述（不含正文，也不含禁止模型加载的技能）。
 func (s *SkillSet) Contexts() []ai.SkillContext {
 	if s == nil {
