@@ -179,51 +179,50 @@ type ExplainQueryOutput struct {
 	Truncated bool   `json:"truncated"`
 }
 
+// readOnlyTool marks every tool as read-only so MCP clients/permission layers can
+// distinguish db-g's data plane from generic tools.
+func readOnlyTool(name, title, description string) *mcpgo.Tool {
+	no := false
+	return &mcpgo.Tool{
+		Name:        name,
+		Description: description,
+		Annotations: &mcpgo.ToolAnnotations{
+			Title:           title,
+			ReadOnlyHint:    true,
+			DestructiveHint: &no,
+			OpenWorldHint:   &no,
+			IdempotentHint:  true,
+		},
+	}
+}
+
 func (m *Manager) registerTools(s *mcpgo.Server) {
-	addTool[NoArgs, ListConnectionsOutput](s, &mcpgo.Tool{
-		Name:        toolListConnections,
-		Description: "List datasources exposed to MCP. Names are the only identifiers accepted by other tools.",
-	}, m.listConnections)
+	addTool[NoArgs, ListConnectionsOutput](s, readOnlyTool(toolListConnections, "List connections",
+		"List datasources exposed to MCP. Names are the only identifiers accepted by other tools."), m.listConnections)
 
-	addTool[ListSchemasInput, ListSchemasOutput](s, &mcpgo.Tool{
-		Name:        toolListSchemas,
-		Description: "List schemas/databases of a datasource. Returns an empty list for single-schema sources.",
-	}, m.listSchemas)
+	addTool[ListSchemasInput, ListSchemasOutput](s, readOnlyTool(toolListSchemas, "List schemas",
+		"List schemas/databases of a datasource. Returns an empty list for single-schema sources."), m.listSchemas)
 
-	addTool[ListTablesInput, ListTablesOutput](s, &mcpgo.Tool{
-		Name:        toolListTables,
-		Description: "List tables and views in a schema. Use search_objects for large schemas.",
-	}, m.listTables)
+	addTool[ListTablesInput, ListTablesOutput](s, readOnlyTool(toolListTables, "List tables",
+		"List tables and views in a schema. Use search_objects for large schemas."), m.listTables)
 
-	addTool[SearchObjectsInput, SearchObjectsOutput](s, &mcpgo.Tool{
-		Name:        toolSearchObjects,
-		Description: "Search table/view names and comments by case-insensitive fragment.",
-	}, m.searchObjects)
+	addTool[SearchObjectsInput, SearchObjectsOutput](s, readOnlyTool(toolSearchObjects, "Search objects",
+		"Search table/view names and comments by case-insensitive fragment."), m.searchObjects)
 
-	addTool[DescribeTableInput, DescribeTableOutput](s, &mcpgo.Tool{
-		Name:        toolDescribeTable,
-		Description: "Describe columns, primary key, foreign keys, and indexes of a table or view.",
-	}, m.describeTable)
+	addTool[DescribeTableInput, DescribeTableOutput](s, readOnlyTool(toolDescribeTable, "Describe table",
+		"Describe columns, primary key, foreign keys, and indexes of a table or view."), m.describeTable)
 
-	addTool[TableDDLInput, TableDDLOutput](s, &mcpgo.Tool{
-		Name:        toolTableDDL,
-		Description: "Return the CREATE statement for a table or view (truncated to 8 KiB).",
-	}, m.tableDDL)
+	addTool[TableDDLInput, TableDDLOutput](s, readOnlyTool(toolTableDDL, "Table DDL",
+		"Return the CREATE statement for a table or view (truncated to 8 KiB)."), m.tableDDL)
 
-	addTool[TableStatsInput, TableStatsOutput](s, &mcpgo.Tool{
-		Name:        toolTableStats,
-		Description: "Return estimated row/column/byte statistics for a table when the datasource supports them.",
-	}, m.tableStats)
+	addTool[TableStatsInput, TableStatsOutput](s, readOnlyTool(toolTableStats, "Table statistics",
+		"Return estimated row/column/byte statistics for a table when the datasource supports them."), m.tableStats)
 
-	addTool[RunQueryInput, QueryOutput](s, &mcpgo.Tool{
-		Name:        toolRunQuery,
-		Description: "Run exactly one read-only SQL statement (SELECT/SHOW/DESCRIBE/EXPLAIN). Writes are rejected.",
-	}, m.runQuery)
+	addTool[RunQueryInput, QueryOutput](s, readOnlyTool(toolRunQuery, "Run query",
+		"Run exactly one read-only SQL statement (SELECT/SHOW/DESCRIBE/EXPLAIN). Writes are rejected."), m.runQuery)
 
-	addTool[ExplainQueryInput, ExplainQueryOutput](s, &mcpgo.Tool{
-		Name:        toolExplainQuery,
-		Description: "Run the datasource's EXPLAIN for one read-only SQL statement.",
-	}, m.explainQuery)
+	addTool[ExplainQueryInput, ExplainQueryOutput](s, readOnlyTool(toolExplainQuery, "Explain query",
+		"Run the datasource's EXPLAIN for one read-only SQL statement."), m.explainQuery)
 }
 
 // addTool 与 mcpgo.AddTool 相同，但把返回给客户端的错误统一脱敏。
