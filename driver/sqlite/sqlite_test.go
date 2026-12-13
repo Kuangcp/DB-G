@@ -685,3 +685,25 @@ func TestTriggerObjectsAndDDL(t *testing.T) {
 		t.Fatalf("trigger ddl = %q err=%v", ddl, err)
 	}
 }
+
+func TestReadOnlySessionRejectsWrites(t *testing.T) {
+	ctx := context.Background()
+	s, err := engine.Open(engine.Profile{Kind: "sqlite", Name: "ro", DSN: ":memory:", ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Open(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.RunStatement(ctx, "CREATE TABLE t (id INTEGER)"); err == nil {
+		t.Fatal("CREATE must fail in a read-only session")
+	}
+	res, err := s.RunStatement(ctx, "SELECT 42 AS answer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Rows) != 1 || res.Rows[0][0] != int64(42) {
+		t.Fatalf("rows = %#v", res.Rows)
+	}
+}

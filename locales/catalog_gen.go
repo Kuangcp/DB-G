@@ -118,6 +118,18 @@ func (msgs Messages) SettingsAI() string {
 	return Catalog.Format(msgs.locale, "settingsAI", nil)
 }
 
+// SettingsMCP says "MCP"
+// in the language the app shows.
+func SettingsMCP() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsMCP() })
+}
+
+// SettingsMCP says "MCP"
+// in the language of msgs.
+func (msgs Messages) SettingsMCP() string {
+	return Catalog.Format(msgs.locale, "settingsMCP", nil)
+}
+
 // SettingsKeymap says "Shortcuts"
 // in the language the app shows.
 func SettingsKeymap() string {
@@ -2648,6 +2660,18 @@ func HistoryCopyCommand() string {
 // in the language of msgs.
 func (msgs Messages) HistoryCopyCommand() string {
 	return Catalog.Format(msgs.locale, "historyCopyCommand", nil)
+}
+
+// HistoryMCP says "MCP"
+// in the language the app shows.
+func HistoryMCP() string {
+	return i18n.Say(func(l string) string { return In(l).HistoryMCP() })
+}
+
+// HistoryMCP says "MCP"
+// in the language of msgs.
+func (msgs Messages) HistoryMCP() string {
+	return Catalog.Format(msgs.locale, "historyMCP", nil)
 }
 
 // HistoryTitle says "SQL History"
@@ -13808,6 +13832,390 @@ func ListSeparator() string {
 // in the language of msgs.
 func (msgs Messages) ListSeparator() string {
 	return Catalog.Format(msgs.locale, "listSeparator", nil)
+}
+
+// McpTitle says "Read-only MCP Server"
+// in the language the app shows.
+func McpTitle() string {
+	return i18n.Say(func(l string) string { return In(l).McpTitle() })
+}
+
+// McpTitle says "Read-only MCP Server"
+// in the language of msgs.
+func (msgs Messages) McpTitle() string {
+	return Catalog.Format(msgs.locale, "mcpTitle", nil)
+}
+
+// McpHint says "Expose selected datasources to local MCP clients over loopback HTTP. The server runs only while db-g's window is open."
+// in the language the app shows.
+func McpHint() string {
+	return i18n.Say(func(l string) string { return In(l).McpHint() })
+}
+
+// McpHint says "Expose selected datasources to local MCP clients over loopback HTTP. The server runs only while db-g's window is open."
+// in the language of msgs.
+func (msgs Messages) McpHint() string {
+	return Catalog.Format(msgs.locale, "mcpHint", nil)
+}
+
+// McpGuiOnly says "MCP stops when db-g closes; there is no background or headless server."
+// in the language the app shows.
+func McpGuiOnly() string {
+	return i18n.Say(func(l string) string { return In(l).McpGuiOnly() })
+}
+
+// McpGuiOnly says "MCP stops when db-g closes; there is no background or headless server."
+// in the language of msgs.
+func (msgs Messages) McpGuiOnly() string {
+	return Catalog.Format(msgs.locale, "mcpGuiOnly", nil)
+}
+
+// McpEnable says "Enable MCP server"
+// in the language the app shows.
+func McpEnable() string {
+	return i18n.Say(func(l string) string { return In(l).McpEnable() })
+}
+
+// McpEnable says "Enable MCP server"
+// in the language of msgs.
+func (msgs Messages) McpEnable() string {
+	return Catalog.Format(msgs.locale, "mcpEnable", nil)
+}
+
+// McpPort says "Port"
+// in the language the app shows.
+func McpPort() string {
+	return i18n.Say(func(l string) string { return In(l).McpPort() })
+}
+
+// McpPort says "Port"
+// in the language of msgs.
+func (msgs Messages) McpPort() string {
+	return Catalog.Format(msgs.locale, "mcpPort", nil)
+}
+
+// McpPortLabel says "MCP Port"
+// in the language the app shows.
+func McpPortLabel() string {
+	return i18n.Say(func(l string) string { return In(l).McpPortLabel() })
+}
+
+// McpPortLabel says "MCP Port"
+// in the language of msgs.
+func (msgs Messages) McpPortLabel() string {
+	return Catalog.Format(msgs.locale, "mcpPortLabel", nil)
+}
+
+// McpPortHint says "Loopback only. Clients use http://127.0.0.1:{port}/mcp."
+// in the language the app shows.
+func McpPortHint(port int) string {
+	return i18n.Say(func(l string) string { return In(l).McpPortHint(port) })
+}
+
+// McpPortHint says "Loopback only. Clients use http://127.0.0.1:{port}/mcp."
+// in the language of msgs.
+func (msgs Messages) McpPortHint(port int) string {
+	return Catalog.Format(msgs.locale, "mcpPortHint", map[string]any{"port": port})
+}
+
+// McpAllow says "Allowed datasources"
+// in the language the app shows.
+func McpAllow() string {
+	return i18n.Say(func(l string) string { return In(l).McpAllow() })
+}
+
+// McpAllow says "Allowed datasources"
+// in the language of msgs.
+func (msgs Messages) McpAllow() string {
+	return Catalog.Format(msgs.locale, "mcpAllow", nil)
+}
+
+// McpAllowHint says "Only checked datasources are visible to MCP clients. An empty selection exposes nothing."
+// in the language the app shows.
+func McpAllowHint() string {
+	return i18n.Say(func(l string) string { return In(l).McpAllowHint() })
+}
+
+// McpAllowHint says "Only checked datasources are visible to MCP clients. An empty selection exposes nothing."
+// in the language of msgs.
+func (msgs Messages) McpAllowHint() string {
+	return Catalog.Format(msgs.locale, "mcpAllowHint", nil)
+}
+
+// McpNoEligible says "No SQL datasources available."
+// in the language the app shows.
+func McpNoEligible() string {
+	return i18n.Say(func(l string) string { return In(l).McpNoEligible() })
+}
+
+// McpNoEligible says "No SQL datasources available."
+// in the language of msgs.
+func (msgs Messages) McpNoEligible() string {
+	return Catalog.Format(msgs.locale, "mcpNoEligible", nil)
+}
+
+// McpToken says "Bearer token"
+// in the language the app shows.
+func McpToken() string {
+	return i18n.Say(func(l string) string { return In(l).McpToken() })
+}
+
+// McpToken says "Bearer token"
+// in the language of msgs.
+func (msgs Messages) McpToken() string {
+	return Catalog.Format(msgs.locale, "mcpToken", nil)
+}
+
+// McpShowToken says "Show"
+// in the language the app shows.
+func McpShowToken() string {
+	return i18n.Say(func(l string) string { return In(l).McpShowToken() })
+}
+
+// McpShowToken says "Show"
+// in the language of msgs.
+func (msgs Messages) McpShowToken() string {
+	return Catalog.Format(msgs.locale, "mcpShowToken", nil)
+}
+
+// McpHideToken says "Hide"
+// in the language the app shows.
+func McpHideToken() string {
+	return i18n.Say(func(l string) string { return In(l).McpHideToken() })
+}
+
+// McpHideToken says "Hide"
+// in the language of msgs.
+func (msgs Messages) McpHideToken() string {
+	return Catalog.Format(msgs.locale, "mcpHideToken", nil)
+}
+
+// McpCopyToken says "Copy token"
+// in the language the app shows.
+func McpCopyToken() string {
+	return i18n.Say(func(l string) string { return In(l).McpCopyToken() })
+}
+
+// McpCopyToken says "Copy token"
+// in the language of msgs.
+func (msgs Messages) McpCopyToken() string {
+	return Catalog.Format(msgs.locale, "mcpCopyToken", nil)
+}
+
+// McpRotateToken says "Rotate token"
+// in the language the app shows.
+func McpRotateToken() string {
+	return i18n.Say(func(l string) string { return In(l).McpRotateToken() })
+}
+
+// McpRotateToken says "Rotate token"
+// in the language of msgs.
+func (msgs Messages) McpRotateToken() string {
+	return Catalog.Format(msgs.locale, "mcpRotateToken", nil)
+}
+
+// McpTokenHint says "Clients must send Authorization: Bearer <token>. Rotating invalidates existing client configs."
+// in the language the app shows.
+func McpTokenHint() string {
+	return i18n.Say(func(l string) string { return In(l).McpTokenHint() })
+}
+
+// McpTokenHint says "Clients must send Authorization: Bearer <token>. Rotating invalidates existing client configs."
+// in the language of msgs.
+func (msgs Messages) McpTokenHint() string {
+	return Catalog.Format(msgs.locale, "mcpTokenHint", nil)
+}
+
+// McpCopyConfig says "Copy client config"
+// in the language the app shows.
+func McpCopyConfig() string {
+	return i18n.Say(func(l string) string { return In(l).McpCopyConfig() })
+}
+
+// McpCopyConfig says "Copy client config"
+// in the language of msgs.
+func (msgs Messages) McpCopyConfig() string {
+	return Catalog.Format(msgs.locale, "mcpCopyConfig", nil)
+}
+
+// McpStatus says "Status"
+// in the language the app shows.
+func McpStatus() string {
+	return i18n.Say(func(l string) string { return In(l).McpStatus() })
+}
+
+// McpStatus says "Status"
+// in the language of msgs.
+func (msgs Messages) McpStatus() string {
+	return Catalog.Format(msgs.locale, "mcpStatus", nil)
+}
+
+// McpStatusRunning says "Running at {url}"
+// in the language the app shows.
+func McpStatusRunning(url string) string {
+	return i18n.Say(func(l string) string { return In(l).McpStatusRunning(url) })
+}
+
+// McpStatusRunning says "Running at {url}"
+// in the language of msgs.
+func (msgs Messages) McpStatusRunning(url string) string {
+	return Catalog.Format(msgs.locale, "mcpStatusRunning", map[string]any{"url": url})
+}
+
+// McpStatusStopped says "Stopped"
+// in the language the app shows.
+func McpStatusStopped() string {
+	return i18n.Say(func(l string) string { return In(l).McpStatusStopped() })
+}
+
+// McpStatusStopped says "Stopped"
+// in the language of msgs.
+func (msgs Messages) McpStatusStopped() string {
+	return Catalog.Format(msgs.locale, "mcpStatusStopped", nil)
+}
+
+// McpStatusError says "Failed: {err}"
+// in the language the app shows.
+func McpStatusError(err string) string {
+	return i18n.Say(func(l string) string { return In(l).McpStatusError(err) })
+}
+
+// McpStatusError says "Failed: {err}"
+// in the language of msgs.
+func (msgs Messages) McpStatusError(err string) string {
+	return Catalog.Format(msgs.locale, "mcpStatusError", map[string]any{"err": err})
+}
+
+// McpTokenMissing says "No token yet. Enable MCP to generate one."
+// in the language the app shows.
+func McpTokenMissing() string {
+	return i18n.Say(func(l string) string { return In(l).McpTokenMissing() })
+}
+
+// McpTokenMissing says "No token yet. Enable MCP to generate one."
+// in the language of msgs.
+func (msgs Messages) McpTokenMissing() string {
+	return Catalog.Format(msgs.locale, "mcpTokenMissing", nil)
+}
+
+// McpCopied says "Copied"
+// in the language the app shows.
+func McpCopied() string {
+	return i18n.Say(func(l string) string { return In(l).McpCopied() })
+}
+
+// McpCopied says "Copied"
+// in the language of msgs.
+func (msgs Messages) McpCopied() string {
+	return Catalog.Format(msgs.locale, "mcpCopied", nil)
+}
+
+// McpReadonlyBadge says "Read-only"
+// in the language the app shows.
+func McpReadonlyBadge() string {
+	return i18n.Say(func(l string) string { return In(l).McpReadonlyBadge() })
+}
+
+// McpReadonlyBadge says "Read-only"
+// in the language of msgs.
+func (msgs Messages) McpReadonlyBadge() string {
+	return Catalog.Format(msgs.locale, "mcpReadonlyBadge", nil)
+}
+
+// McpReadonlyHint says "MCP tools are read-only: schema inspection, SELECT, and EXPLAIN. Writes and DDL are rejected."
+// in the language the app shows.
+func McpReadonlyHint() string {
+	return i18n.Say(func(l string) string { return In(l).McpReadonlyHint() })
+}
+
+// McpReadonlyHint says "MCP tools are read-only: schema inspection, SELECT, and EXPLAIN. Writes and DDL are rejected."
+// in the language of msgs.
+func (msgs Messages) McpReadonlyHint() string {
+	return Catalog.Format(msgs.locale, "mcpReadonlyHint", nil)
+}
+
+// McpClientConfigHint says "Paste this into an MCP client that supports Streamable HTTP."
+// in the language the app shows.
+func McpClientConfigHint() string {
+	return i18n.Say(func(l string) string { return In(l).McpClientConfigHint() })
+}
+
+// McpClientConfigHint says "Paste this into an MCP client that supports Streamable HTTP."
+// in the language of msgs.
+func (msgs Messages) McpClientConfigHint() string {
+	return Catalog.Format(msgs.locale, "mcpClientConfigHint", nil)
+}
+
+// McpSaveFailed says "Could not save MCP settings: {err}"
+// in the language the app shows.
+func McpSaveFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).McpSaveFailed(err) })
+}
+
+// McpSaveFailed says "Could not save MCP settings: {err}"
+// in the language of msgs.
+func (msgs Messages) McpSaveFailed(err string) string {
+	return Catalog.Format(msgs.locale, "mcpSaveFailed", map[string]any{"err": err})
+}
+
+// McpStartFailed says "Could not start MCP server: {err}"
+// in the language the app shows.
+func McpStartFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).McpStartFailed(err) })
+}
+
+// McpStartFailed says "Could not start MCP server: {err}"
+// in the language of msgs.
+func (msgs Messages) McpStartFailed(err string) string {
+	return Catalog.Format(msgs.locale, "mcpStartFailed", map[string]any{"err": err})
+}
+
+// McpTokenUnavailable says "Token encryption is unavailable: {err}"
+// in the language the app shows.
+func McpTokenUnavailable(err string) string {
+	return i18n.Say(func(l string) string { return In(l).McpTokenUnavailable(err) })
+}
+
+// McpTokenUnavailable says "Token encryption is unavailable: {err}"
+// in the language of msgs.
+func (msgs Messages) McpTokenUnavailable(err string) string {
+	return Catalog.Format(msgs.locale, "mcpTokenUnavailable", map[string]any{"err": err})
+}
+
+// AppMCPReadFailed says "Could not read MCP settings: {err}"
+// in the language the app shows.
+func AppMCPReadFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).AppMCPReadFailed(err) })
+}
+
+// AppMCPReadFailed says "Could not read MCP settings: {err}"
+// in the language of msgs.
+func (msgs Messages) AppMCPReadFailed(err string) string {
+	return Catalog.Format(msgs.locale, "appMCPReadFailed", map[string]any{"err": err})
+}
+
+// AppMCPCorrupt says "MCP settings are corrupt: {err}"
+// in the language the app shows.
+func AppMCPCorrupt(err string) string {
+	return i18n.Say(func(l string) string { return In(l).AppMCPCorrupt(err) })
+}
+
+// AppMCPCorrupt says "MCP settings are corrupt: {err}"
+// in the language of msgs.
+func (msgs Messages) AppMCPCorrupt(err string) string {
+	return Catalog.Format(msgs.locale, "appMCPCorrupt", map[string]any{"err": err})
+}
+
+// AppMCPTokenDecryptFailed says "Could not decrypt the MCP token: {err}"
+// in the language the app shows.
+func AppMCPTokenDecryptFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).AppMCPTokenDecryptFailed(err) })
+}
+
+// AppMCPTokenDecryptFailed says "Could not decrypt the MCP token: {err}"
+// in the language of msgs.
+func (msgs Messages) AppMCPTokenDecryptFailed(err string) string {
+	return Catalog.Format(msgs.locale, "appMCPTokenDecryptFailed", map[string]any{"err": err})
 }
 
 // AiAssistant says "AI Assistant"

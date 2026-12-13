@@ -81,12 +81,18 @@ func (a *root) historyRow(e app.HistoryEntry) {
 	}
 	when := time.UnixMilli(e.Time).Format("01-02 15:04:05")
 	summary := firstLine(e.SQL)
+	if summary == "" && e.Source == "mcp" {
+		summary = e.Tool
+	}
 	if r := []rune(summary); len(r) > 80 {
 		summary = string(r[:80]) + "…"
 	}
 	ui.Row().Style(style.Gap(8), style.PaddingEnd(8)).Children(func() {
 		ui.Text(status).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		ui.Text(when).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+		if e.Source == "mcp" {
+			ui.Text(locales.HistoryMCP()).Style(style.FontSize(11), style.TextColor(style.Palette.Accent))
+		}
 		if e.ConnName != "" {
 			ui.Text(e.ConnName).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		}

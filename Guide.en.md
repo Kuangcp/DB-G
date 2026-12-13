@@ -414,6 +414,24 @@ version (read asynchronously after connecting), data-source tags, and the last r
   (chat/completion/fix/rewrite Max Tokens).
 - The AI panel shows this request's prompt/completion/total tokens and the session total.
 
+### 8.6 Read-only MCP server
+
+- Enable it under Settings → MCP. It binds only to `127.0.0.1` and **runs only while the db-g window is
+  open**; closing the window stops it immediately, with no background or headless mode.
+- The default port is 17831. Enabling generates a 32-byte bearer token (encrypted locally); every request
+  must send `Authorization: Bearer <token>`. Settings can show/copy/rotate the token and copy a client
+  JSON config.
+- Only checked datasources are visible; an empty allow list exposes nothing. SQLite, the MySQL family
+  (MySQL/MariaDB/TiDB), the PostgreSQL family (PostgreSQL/TimescaleDB/Neon/Supabase) and ClickHouse are
+  supported; rqlite, Redis and plugin datasources are not exposed yet.
+- Tools: `list_connections`, `list_schemas`, `list_tables`, `search_objects`, `describe_table`,
+  `table_ddl`, `table_stats`, `run_query`, `explain_query`.
+- Read-only end to end: drivers open sessions read-only (SQLite `query_only`, MySQL/PG read-only
+  transactions, ClickHouse `readonly=1`), and a SQL classifier rejects writes, DDL, multiple statements
+  and locking reads.
+- Results default to 100 rows (max 200) and 32 KiB, cells to 4 KiB, queries to 30 seconds. Every call
+  (including rejected ones) is appended to the datasource history with `source=mcp`, client and tool name.
+
 ## 9. SQL safety
 
 - Local deterministic rules flag UPDATE/DELETE without WHERE, tautological conditions, and DROP/TRUNCATE.

@@ -91,6 +91,7 @@ Release 页面提供安装包（GitHub / Gitee 均可）：
 | 数据编辑 | 单表 + 主键结果直接增删改，参数化预览、单事务提交、失败回滚；Redis 新建键（六种类型）、DB 内命令 REPL、string/hash/list/set/zset 类型化编辑（list 支持按索引删除/插入，编辑模式也支持批量提交）、二进制字段/值转义只读、stream 条目前后翻页与追加/删除、消费组与 pending 摘要、TTL/重命名/删除与指纹冲突检查 |
 | 补全与执行计划 | 方言关键字/表列补全、自定义 SQL 片段补全、AI 内联补全；统一执行计划树、ANALYZE（PostgreSQL 族 / MySQL 族）；Redis 命令名/子命令补全、命令历史面板 |
 | AI 助手 | Chat-to-SQL、上下文预算与脱敏、SQL 改写/错误修复、本地自检、会话管理 |
+| MCP | 只读 MCP server：本机 HTTP + Bearer，仅 GUI 运行期间可用；结构/DDL/查询/计划工具，写操作与 DDL 拒绝 |
 | 安全 | 高危 SQL 拦截、密码本机加密、日志脱敏、Git 同步密钥校验与凭据扫描 |
 | 导入导出与同步 | `.dbg` / DataGrip / DBeaver 导入、Git 同步连接与控制台、CSV / JSON / JSONL / SQL 导出、整库 SQL 导出/导入（DDL+INSERT，可选 AES 口令加密） |
 | 外观与国际化 | 主题/强调色/字体/密度、中英文即时切换、窗口状态记忆 |

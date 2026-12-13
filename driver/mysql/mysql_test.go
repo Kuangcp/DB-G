@@ -301,3 +301,13 @@ func TestQueryFullResultNotCanceled(t *testing.T) {
 		t.Fatal("结果已读完，不应该取消查询")
 	}
 }
+
+func TestReadOnlySessionFlag(t *testing.T) {
+	s, err := openSession(engine.Profile{Kind: "mysql", Host: "h", Port: 3306, User: "u", ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.(*session).readOnly {
+		t.Fatal("readOnly flag must reach the session")
+	}
+}

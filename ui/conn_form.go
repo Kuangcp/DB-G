@@ -601,6 +601,9 @@ func (a *root) saveConnForm() {
 			// 目标库变了：关掉旧会话，旧元数据缓存与内存树都不再适用。
 			a.closeMonitorsOf(p.ID)
 			a.closeSession(p.ID, "connection changed")
+			if a.mcp.Manager != nil {
+				a.mcp.Manager.Forget(p.ID)
+			}
 			if a.session.Catalog != nil {
 				a.session.Catalog.invalidate(p.ID)
 			}

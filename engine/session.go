@@ -23,6 +23,9 @@ type Profile struct {
 	TLS         bool
 	TLSCA       string // CA 证书文件路径（PEM）；空 = 系统根证书
 	TLSInsecure bool   // 跳过证书链与主机名校验（仅自签调试用）
+	// ReadOnly 要求驱动在打开会话时施加只读限制（MCP/只读连接用）。
+	// 它不属于 ConnProfile，也不会写回连接档案。
+	ReadOnly bool
 }
 
 // Session 是协议无关的数据源会话契约；实现由 driver 包提供。

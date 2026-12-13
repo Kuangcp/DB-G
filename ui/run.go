@@ -19,12 +19,7 @@ func (a *root) openSQLite(path string) error {
 // engineProfile 把连接档案翻成引擎的 Profile：档案多出来的协议和连接参数在这里
 // 一并带上，三处打开连接（正常打开/重连/测试连接）都用它。
 func engineProfile(p app.ConnProfile) engine.Profile {
-	return engine.Profile{
-		Kind: p.Kind, Name: p.Name, DSN: p.Path,
-		Host: p.Host, Port: p.Port, User: p.User, Password: p.Password, Database: p.Database,
-		Protocol: p.Protocol, Params: p.Params,
-		TLS: p.TLS, TLSCA: p.TLSCA, TLSInsecure: p.TLSInsecure,
-	}
+	return app.EngineProfile(p, false)
 }
 
 // openConn 连上（或复用）一个数据源，供 UI 各处调用；失败时圆点会变红。
@@ -82,6 +77,9 @@ func (a *root) cleanupRemovedConn(id string, recs []app.ConsoleRecord) {
 	a.closeViewersOf(id)
 	a.closeMonitorsOf(id)
 	a.closeSession(id, "connection removed")
+	if a.mcp.Manager != nil {
+		a.mcp.Manager.Forget(id)
+	}
 	if a.connErrOf(id) != "" {
 		delete(a.session.Err, id)
 	}

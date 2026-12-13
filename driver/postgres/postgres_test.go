@@ -330,3 +330,13 @@ func TestPageDoesNotDrain(t *testing.T) {
 		t.Fatalf("Close 排空了 %d 行，应当 0", n)
 	}
 }
+
+func TestReadOnlySessionFlag(t *testing.T) {
+	s, err := openSession(engine.Profile{Kind: "postgres", Host: "h", Port: 5432, User: "u", Database: "app", ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.(*session).readOnly {
+		t.Fatal("readOnly flag must reach the session")
+	}
+}

@@ -102,6 +102,17 @@ func openSession(p engine.Profile) (engine.Session, error) {
 		}
 		dsn = u.String()
 	}
+	if p.ReadOnly {
+		// readonly=1 是服务端设置；分类器再挡一层，避免 SELECT … SETTINGS readonly=0。
+		u, err := url.Parse(dsn)
+		if err != nil {
+			return nil, fmt.Errorf("clickhouse: read-only dsn: %w", err)
+		}
+		q := u.Query()
+		q.Set("readonly", "1")
+		u.RawQuery = q.Encode()
+		dsn = u.String()
+	}
 	if !useTLS {
 		return &session{dsn: dsn}, nil
 	}
@@ -113,6 +124,12 @@ func openSession(p engine.Profile) (engine.Session, error) {
 	opts.TLS, err = tlsconf.ConfigForHost(p.TLSCA, p.TLSInsecure, p.Host)
 	if err != nil {
 		return nil, fmt.Errorf("clickhouse: %w", err)
+	}
+	if p.ReadOnly {
+		if opts.Settings == nil {
+			opts.Settings = clickhouse.Settings{}
+		}
+		opts.Settings["readonly"] = 1
 	}
 	return &session{dsn: dsn, opts: opts}, nil
 }

@@ -170,3 +170,14 @@ func TestPageDoesNotDrain(t *testing.T) {
 		t.Fatalf("Close 排空了 %d 行，应当 0", n)
 	}
 }
+
+func TestReadOnlyDSNAddsReadonlySetting(t *testing.T) {
+	s, err := openSession(engine.Profile{Kind: "clickhouse", Host: "ck.example", Port: 9000, User: "u", Database: "db", ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := s.(*session)
+	if !strings.Contains(sess.dsn, "readonly=1") {
+		t.Fatalf("dsn missing readonly=1: %q", sess.dsn)
+	}
+}

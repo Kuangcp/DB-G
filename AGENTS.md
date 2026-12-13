@@ -54,12 +54,13 @@ main.go ──> ui ──> app ──> engine
 | `plugin/` | **sidecar 插件宿主**：manifest/安装目录扫描、进程生命周期、JSONL RPC、远端 `engine.Session` 适配；不含具体数据源实现 | 只用标准库 + `engine` + `plugin/protocol` |
 | `plugin/protocol/` | 插件 wire 协议（JSON-RPC、值编码、请求/响应 DTO），宿主与插件共用 | 只用标准库 |
 | `sql/` | **纯叶层**：SQL 词法/作用域/关系解析/标识符规则/示例 SQL | 只用标准库，**禁止 import mygo/ui/app/engine** |
+| `mcp/` | **只读 MCP server**：loopback HTTP、Bearer、工具注册、只读会话池、审计；只在 GUI 进程内运行 | `app` + `engine` + MCP Go SDK，**禁止 import ui/mygo** |
 | `metrics/` | **纯叶层**：耗时采样器与分位数 | 只用标准库 |
 | `driver/<kind>/` | 各数据源实现（`sqlite` `mysql` `postgres` `clickhouse` `rqlite` `redis`），`init()` 里 `engine.Register`；同协议的产品别名（MariaDB/TiDB、TimescaleDB/Neon/Supabase）在基类型包里用 `aliases.go` 注册 | `engine` + 驱动库，**禁止 import app/ui** |
 | `ai/` | **纯叶层**：Provider 接口、go-openai SDK 封装、上下文 DTO、提示词、检索、计划解析 | 标准库 + go-openai，**禁止 import ui/app/engine** |
 | `app/` | 纯逻辑与落盘：连接库、控制台文件、历史、日志、加解密、导出、SQL 切分/格式化/编辑计划、git 同步编排、插件安装服务 | `engine`、`ai`、`sync`、`sql`、`locales`、`plugin`，**禁止 import ui / mygo** |
 | `sync/` | **纯叶层**：系统 git 封装、AES-GCM/KCV、仓库路径与 DTO、工作树读写 | 只用标准库 |
-| `ui/` | mygo 视图层（唯一 import mygo 的地方）：`root` 编排一切交互 | `ai`、`app`、`engine`、`sql`、`metrics`、`mygo` |
+| `ui/` | mygo 视图层（唯一 import mygo 的地方）：`root` 编排一切交互 | `ai`、`app`、`engine`、`sql`、`metrics`、`mcp`、`mygo` |
 | `tools/` | 生成器（`genicon` 应用图标、`lucideicons` 图标代码），不是运行时代码 | 标准库 / mygo |
 
 `engine` 是纯叶层：新增能力先加常量或可选接口，绝不为某个驱动开洞。
@@ -217,6 +218,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 | 快捷键改绑 | `keymap.json` | `app.SaveKeymap`，只存与默认不同的动作 |
 | AI 服务配置 | `ai.json` | `app.AIPrefs`；API Key 用同一个 `secret.key` 加密；默认 Ollama，出网开关默认关；`contextWindow` 控制提示词预算（0 = 8192）；`allowSampleRows`/`allowDDL` 控制结果样本与相关表 DDL（默认关）；`completionModel`/`fixModel` 与各任务 `*MaxTokens`/`chatTemperature` 控制任务级模型参数 |
 | AI 会话 | `ai/conversations/<workspaceID>.json` | 按工作区保存多段会话与活动会话；只存文本，不存上下文快照/样本行 |
+| MCP 服务 | `mcp.json` | `app.MCPPrefs`；只读 MCP server 总开关、端口（默认 17831）、允许的数据源 ID、Bearer 令牌（同 `secret.key` 加密）。**只在 GUI 窗口运行期间监听；没有 headless/后台模式** |
 | 结果加载预算/分页 | `results.json` | `app.ResultPrefs`；结果集大小上限（MB，默认 8）与每页行数（默认 500，50–5000），设置页「结果」可改；驱动按页大小读取并置 `HasMore`，UI 用派生表 `LIMIT/OFFSET` 翻页 |
 | 控制台自动保存 | `console.json` | `app.ConsolePrefs`；正文停止输入后的保存延迟（秒，默认 5，范围 1-60），命令历史面板的开关与宽度也在这里；设置页「控制台」可改 |
 | 结果导出设置 | `export.json` | `app.ExportPrefs`；上次导出格式、CSV 分隔符/引用符/列名、行数上限（0 = 不限）；导出时保存，下次弹窗沿用 |
@@ -249,7 +251,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 
 左右布局：左侧分区导航 + 右侧内容 + 左下角版本号（`app.Version()`，`db-g -version` 也能看）。
 
-- 分区在 `ui/settings.go` 的 `settingsSections()`：外观（第一项是界面语言）/ 字体 / 工作区 / 插件 / AI / 快捷键 /
+- 分区在 `ui/settings.go` 的 `settingsSections()`：外观（第一项是界面语言）/ 字体 / 工作区 / 插件 / AI / MCP / 快捷键 /
   连接档案 / 同步 / 调试（日志入口 + 开发工具）。新增一个分区 = 加一行 `{标签, 构建函数}`，右侧内容自动可滚；
   标签取 `locales.Settings*()`。
 - 导航行用 `ui/navrow.go` 的 `sideNavRow()`：无按钮外观、行底 1px 分隔线、选中 accent 浅底 +
@@ -386,7 +388,7 @@ tt.Texts() / tt.Clipboard() / tt.Image()      // 文案表 / 剪贴板 / 像素
 
 - 用 `app.LogInfo/LogWarn/LogError(tag, msg, "k", v, …)`，tag 已有：`startup` `conn` `exec`
   `console` `catalog` `export` `import` `write` `ddl` `install` `external` `ai` `sync` `panic`
-  `ui` `log`；新增行为先想"出事怎么查"。
+  `ui` `log` `mcp`；新增行为先想"出事怎么查"。
   `ai` 只记 provider/model/耗时/token，**不记 prompt 正文、API Key、DSN**；调试日志另记
   上下文分段数量/字节、预算上限与裁剪统计。
 - 调试日志：单次启动 DEBUG 行累计到 64 MiB 后停写并补一条 WARN；每 5 秒聚合一次数据源树重建

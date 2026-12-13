@@ -447,6 +447,21 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
   调低可把输出额度留给最终回答，补全任务不发送该参数。
 - AI 面板显示本次 prompt/completion/total tokens 与会话累计。
 
+### 8.6 只读 MCP 服务
+
+- 设置窗口「MCP」分区启用；服务只绑定 `127.0.0.1`，**只在 db-g 窗口运行期间可用**，关闭窗口立即停止，
+  没有后台或 headless 模式。
+- 端口默认 17831，可改；启用时生成 32 字节 Bearer 令牌（本机加密保存），所有请求必须带
+  `Authorization: Bearer <令牌>`。设置页可显示/复制/轮换令牌，并一键复制客户端 JSON 配置。
+- 只有勾选的数据源对 MCP 可见；允许列表为空时全部拒绝。支持 SQLite、MySQL 族（MySQL/MariaDB/TiDB）、
+  PostgreSQL 族（PostgreSQL/TimescaleDB/Neon/Supabase）与 ClickHouse；rqlite、Redis 与插件数据源暂不暴露。
+- 工具：`list_connections`、`list_schemas`、`list_tables`、`search_objects`、`describe_table`、
+  `table_ddl`、`table_stats`、`run_query`、`explain_query`。
+- 全程只读：驱动打开会话时施加只读（SQLite `query_only`、MySQL 只读事务、PostgreSQL 只读事务、
+  ClickHouse `readonly=1`），SQL 分类器再拒绝写语句、DDL、多语句与锁定读。
+- 结果默认最多 100 行（上限 200）、32 KiB，单元格 4 KiB，查询 30 秒超时；每次调用（包含被拒绝的）
+  记入该数据源的执行历史，标记 `source=mcp`、客户端与工具名。
+
 ## 9. SQL 安全
 
 - 本地确定性规则检查：UPDATE/DELETE 无 WHERE、恒真条件、DROP/TRUNCATE。

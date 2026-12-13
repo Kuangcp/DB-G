@@ -56,6 +56,9 @@ func (p ConfigPaths) Logs() string { return filepath.Join(p.Dir, "logging.json")
 // AI 返回 ai.json。
 func (p ConfigPaths) AI() string { return filepath.Join(p.Dir, "ai.json") }
 
+// MCP 返回 mcp.json。
+func (p ConfigPaths) MCP() string { return filepath.Join(p.Dir, "mcp.json") }
+
 // Sync 返回 sync.json。
 func (p ConfigPaths) Sync() string { return filepath.Join(p.Dir, "sync.json") }
 

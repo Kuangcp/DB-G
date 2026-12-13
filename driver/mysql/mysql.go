@@ -53,12 +53,13 @@ func mysqlDriverMeta(kind string, order int, label string, port int, types []eng
 }
 
 type session struct {
-	kind    string // 数据源类型：mysql / mariadb / tidb
-	cfg     *mysql.Config
-	db      *sql.DB
-	mu      sync.Mutex
-	schema  string // 期望的当前库（UseSchema 设置）
-	applied string // 已应用到连接池的库
+	kind     string // 数据源类型：mysql / mariadb / tidb
+	cfg      *mysql.Config
+	db       *sql.DB
+	mu       sync.Mutex
+	schema   string // 期望的当前库（UseSchema 设置）
+	applied  string // 已应用到连接池的库
+	readOnly bool
 }
 
 func openSession(p engine.Profile) (engine.Session, error) {
@@ -109,7 +110,7 @@ func openSession(p engine.Profile) (engine.Session, error) {
 		// Config.TLS 优先于 tls=... 参数；ServerName 由驱动按地址补。
 		cfg.TLS = tlsCfg
 	}
-	return &session{kind: p.Kind, cfg: cfg}, nil
+	return &session{kind: p.Kind, cfg: cfg, readOnly: p.ReadOnly}, nil
 }
 
 func (s *session) Open(ctx context.Context) error {
@@ -122,6 +123,13 @@ func (s *session) Open(ctx context.Context) error {
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
 		return err
+	}
+	if s.readOnly {
+		// 只读事务模式作用于这条连接上的后续 autocommit 事务；不能靠提示词兜底。
+		if _, err := db.ExecContext(ctx, "SET SESSION TRANSACTION READ ONLY"); err != nil {
+			_ = db.Close()
+			return fmt.Errorf("mysql: enable read-only: %w", err)
+		}
 	}
 	s.db = db
 	return nil

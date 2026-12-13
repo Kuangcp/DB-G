@@ -1,10 +1,20 @@
 # db-g MCP 只读查询服务设计
 
-> 状态：草案（未排期）。目标读者：后续实现者。
+> 状态：P0 已实现（2026-12-13）；GUI-only、只读。stdio bridge / headless 未做。目标读者：后续实现者。
 > 结论先行：MCP server 作为 GUI 进程内协程运行，对外只暴露 **127.0.0.1 上的 Streamable HTTP**；
 > 只读围栏以「会话级只读」为边界、SQL 分类器为提前拦截；审计写进现有 `history/<connID>.jsonl`。
 > **进程内协程的代价是：只支持能配置 HTTP MCP 的客户端**，只支持 stdio 的客户端需要 Phase 2 的
 > `db-g mcp-bridge` 薄转发进程。
+
+## 0. 实现状态（2026-12-13）
+
+P0 已按本稿实现，差异如下：
+
+- **GUI-only**：`mcp.Manager` 只在主窗口 `Attach` 后启动，`FlushAll`/关窗即 `Stop`；没有 headless 或后台模式。
+- 工具面在 5 节基础上增加 `search_objects` 与 `table_stats`；`describe_table` 一次返回列/主键/外键/索引。
+- 只暴露能施加会话级只读的驱动：SQLite、MySQL 族、PostgreSQL 族、ClickHouse。
+  rqlite 与插件数据源暂不暴露（它们还没有等价的会话只读实现）。
+- 审计写入 `history/<connID>.jsonl`，字段 `source=mcp`、`client`、`tool`；历史面板显示 MCP 标记。
 
 ## 1. 目标与非目标
 

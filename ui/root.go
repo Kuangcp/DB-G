@@ -75,6 +75,7 @@ type root struct {
 	cmdHistoryStale       bool
 	store                 *app.ConnStore
 	plugins               *app.PluginService
+	mcp                   mcpState
 	toasts                toastState
 	connForm              connFormState    // 新建/编辑连接弹窗
 	connProto             int              // ClickHouse 协议：0 native / 1 http / 2 https
@@ -136,6 +137,7 @@ func newRoot(text string) *root {
 		ai:       aiState{Settings: newAISettingsForm(), Chat: aiChatState{split: ui.NewSignal(float32(68)), input: ui.NewSignal(""), historyQuery: ui.NewSignal("")}, Rewrite: aiRewriteState{open: ui.NewSignal(false)}, Debug: aiDebugState{body: ui.NewSignal("")}},
 		install:  installState{Open: ui.NewSignal(false), Ver: ui.NewSignal(0)},
 		connForm: newConnFormState(),
+		mcp:      mcpState{Prefs: app.DefaultMCPPrefs()},
 		cellView: cellViewState{ModalW: cellModalDefaultW, ModalH: cellModalDefaultH, Wrap: true, FindQuery: ui.NewSignal("")},
 		settings: settingsState{
 			Section:       ui.NewSignal(0),
@@ -342,6 +344,7 @@ func newRootWithStore(storePath string) *root {
 	r.tree.MetaCache = app.NewMetaCache(paths.MetaDir())
 	r.history = app.OpenHistory(paths.HistoryDir())
 	r.replHistory = app.OpenReplHistory(paths.ReplHistory())
+	r.initMCP(paths.MCP())
 	if err := r.history.MigrateLegacy(filepath.Join(filepath.Dir(storePath), "history.jsonl")); err != nil {
 		app.LogWarn("history", "old format migration failed", "err", err.Error())
 	}
@@ -382,6 +385,9 @@ func (a *root) FlushAll() {
 	if m := a.consoleMgr(); m != nil {
 		m.FlushCarets()
 		m.FlushAll()
+	}
+	if a.mcp.Manager != nil {
+		a.mcp.Manager.Close()
 	}
 }
 
@@ -464,6 +470,8 @@ func (a *root) Attach(win *mygo.Window) {
 	})
 	// 启动后后台检查一次插件更新；失败只写调试日志，不打扰使用。
 	a.startPluginUpdateCheck()
+	// MCP 只在 GUI 窗口存在时启动；关闭窗口后 listener 立即停止。
+	a.applyMCP()
 }
 
 // recoverPanic 是 UI 线程兜底：panic 只记日志并显示在顶栏，不让应用退出。

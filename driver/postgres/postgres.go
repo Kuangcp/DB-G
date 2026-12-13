@@ -51,12 +51,13 @@ func pgDriverMeta(kind string, order int, label string) engine.DriverMeta {
 }
 
 type session struct {
-	dsn     string
-	cfg     *pgx.ConnConfig // TLS 时用 ParseConfig 得到的连接配置
-	db      *sql.DB
-	mu      sync.Mutex
-	schema  string // 期望的 search_path 首项（UseSchema 设置）
-	applied string // 已应用到连接池的 schema
+	dsn      string
+	cfg      *pgx.ConnConfig // TLS 时用 ParseConfig 得到的连接配置
+	db       *sql.DB
+	mu       sync.Mutex
+	schema   string // 期望的 search_path 首项（UseSchema 设置）
+	applied  string // 已应用到连接池的 schema
+	readOnly bool
 
 	// monitorLegacyWait 记录监控会话是否已回退到 PG<9.6 的 waiting 列。
 	monitorLegacyWait atomic.Bool
@@ -98,7 +99,7 @@ func openSession(p engine.Profile) (engine.Session, error) {
 		dsn = u.String()
 	}
 	if !p.TLS {
-		return &session{dsn: dsn}, nil
+		return &session{dsn: dsn, readOnly: p.ReadOnly}, nil
 	}
 	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
@@ -113,7 +114,7 @@ func openSession(p engine.Profile) (engine.Session, error) {
 		return nil, fmt.Errorf("postgres: %w", err)
 	}
 	cfg.TLSConfig = tlsCfg
-	return &session{dsn: dsn, cfg: cfg}, nil
+	return &session{dsn: dsn, cfg: cfg, readOnly: p.ReadOnly}, nil
 }
 
 func (s *session) Open(ctx context.Context) error {
@@ -134,6 +135,19 @@ func (s *session) Open(ctx context.Context) error {
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
 		return fmt.Errorf("postgres: %w", err)
+	}
+	if s.readOnly {
+		// 两个设置都写：default_transaction_read_only 覆盖后续事务，
+		// SESSION CHARACTERISTICS 明确当前会话的默认访问模式。
+		for _, stmt := range []string{
+			"SET default_transaction_read_only = on",
+			"SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY",
+		} {
+			if _, err := db.ExecContext(ctx, stmt); err != nil {
+				_ = db.Close()
+				return fmt.Errorf("postgres: enable read-only: %w", err)
+			}
+		}
 	}
 	s.db = db
 	return nil

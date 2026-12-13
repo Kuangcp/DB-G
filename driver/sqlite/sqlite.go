@@ -35,11 +35,12 @@ func init() {
 // session 只负责打开本地文件与事务；方言能力全部来自 sqliteq.Session。
 type session struct {
 	*sqliteq.Session
-	path string
+	path     string
+	readOnly bool
 }
 
 func openSession(p engine.Profile) (engine.Session, error) {
-	return &session{Session: &sqliteq.Session{}, path: p.DSN}, nil
+	return &session{Session: &sqliteq.Session{}, path: p.DSN, readOnly: p.ReadOnly}, nil
 }
 
 func (s *session) Open(ctx context.Context) error {
@@ -56,6 +57,13 @@ func (s *session) Open(ctx context.Context) error {
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
 		return err
+	}
+	if s.readOnly {
+		// query_only 是连接级开关；MaxOpenConns(1) 保证后续语句都用这条连接。
+		if _, err := db.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
+			_ = db.Close()
+			return fmt.Errorf("sqlite: enable read-only: %w", err)
+		}
 	}
 	name := s.path
 	if s.path != ":memory:" {

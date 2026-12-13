@@ -30,6 +30,7 @@ func (a *root) settingsSections() []settingsSection {
 		{pluginsSectionLabel(a), a.pluginCenterSection},
 		{locales.SettingsSnippets(), a.snippetSection},
 		{locales.SettingsAI(), a.aiSection},
+		{locales.SettingsMCP(), a.mcpSection},
 		{locales.SettingsKeymap(), a.keymapSection},
 		{locales.SettingsSync(), a.syncSection},
 		{locales.SettingsDebug(), a.debugSection},

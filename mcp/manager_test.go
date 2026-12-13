@@ -1,0 +1,272 @@
+package mcp
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	mcpgo "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"db-g/app"
+	_ "db-g/driver/sqlite"
+	"db-g/engine"
+)
+
+type authTransport struct{ token string }
+
+func (t authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	req = req.Clone(req.Context())
+	req.Header.Set("Authorization", "Bearer "+t.token)
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+func structured[T any](t *testing.T, res *mcpgo.CallToolResult) T {
+	t.Helper()
+	if res == nil {
+		t.Fatal("nil tool result")
+	}
+	var out T
+	if res.StructuredContent != nil {
+		raw, err := json.Marshal(res.StructuredContent)
+		if err == nil {
+			if err := json.Unmarshal(raw, &out); err == nil {
+				return out
+			}
+		}
+	}
+	// Older SDK paths may only populate text content.
+	if len(res.Content) > 0 {
+		if text, ok := res.Content[0].(*mcpgo.TextContent); ok {
+			if err := json.Unmarshal([]byte(text.Text), &out); err == nil {
+				return out
+			}
+		}
+	}
+	t.Fatalf("decode structured content: %+v", res)
+	return out
+}
+
+func TestManagerReadOnlyToolsAndAudit(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "app.db")
+	if err := os.WriteFile(dbPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := engine.Open(engine.Profile{Kind: "sqlite", Name: "seed", DSN: dbPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sess.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sess.RunStatement(t.Context(), "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sess.RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1, 'alice')"); err != nil {
+		t.Fatal(err)
+	}
+	_ = sess.Close()
+
+	store := app.LoadStore(filepath.Join(dir, "connections.json"))
+	prof, err := store.AddProfile(app.ConnProfile{Name: "dev", Kind: "sqlite", Path: dbPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	history := app.OpenHistory(filepath.Join(dir, "history"))
+	mgr := NewManager(store, history, "test")
+	if err := mgr.Apply(Config{Enabled: true, Port: 0, Allow: []string{prof.ID}, Token: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(mgr.Close)
+	status := mgr.Status()
+	if !status.Running || status.URL == "" {
+		t.Fatalf("status = %+v", status)
+	}
+
+	// No token -> 401 before MCP framing.
+	resp, err := http.Get(status.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthorized status = %d", resp.StatusCode)
+	}
+
+	client := mcpgo.NewClient(&mcpgo.Implementation{Name: "test-client", Version: "1"}, nil)
+	cs, err := client.Connect(t.Context(), &mcpgo.StreamableClientTransport{
+		Endpoint:   status.URL,
+		HTTPClient: &http.Client{Transport: authTransport{token: "secret"}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+
+	tools, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTools := map[string]bool{
+		toolListConnections: true, toolListSchemas: true, toolListTables: true,
+		toolSearchObjects: true, toolDescribeTable: true, toolTableDDL: true,
+		toolTableStats: true, toolRunQuery: true, toolExplainQuery: true,
+	}
+	for _, tool := range tools.Tools {
+		delete(wantTools, tool.Name)
+	}
+	if len(wantTools) != 0 {
+		t.Fatalf("missing tools: %v", wantTools)
+	}
+
+	conns := structured[ListConnectionsOutput](t, mustCall(t, cs, toolListConnections, nil))
+	if len(conns.Connections) != 1 || conns.Connections[0].Name != "dev" {
+		t.Fatalf("connections = %+v", conns)
+	}
+
+	tables := structured[ListTablesOutput](t, mustCall(t, cs, toolListTables, map[string]any{"connection": "dev"}))
+	if len(tables.Tables) != 1 || tables.Tables[0].Name != "users" {
+		t.Fatalf("tables = %+v", tables)
+	}
+
+	desc := structured[DescribeTableOutput](t, mustCall(t, cs, toolDescribeTable, map[string]any{
+		"connection": "dev", "table": "users",
+	}))
+	if len(desc.Columns) != 2 || desc.PrimaryKey[0] != "id" {
+		t.Fatalf("describe = %+v", desc)
+	}
+
+	ddl := structured[TableDDLOutput](t, mustCall(t, cs, toolTableDDL, map[string]any{
+		"connection": "dev", "table": "users",
+	}))
+	if !strings.Contains(strings.ToUpper(ddl.DDL), "CREATE TABLE") {
+		t.Fatalf("ddl = %q", ddl.DDL)
+	}
+
+	found := structured[SearchObjectsOutput](t, mustCall(t, cs, toolSearchObjects, map[string]any{
+		"connection": "dev", "query": "us",
+	}))
+	if len(found.Objects) != 1 || found.Objects[0].Name != "users" {
+		t.Fatalf("search = %+v", found)
+	}
+
+	stats := structured[TableStatsOutput](t, mustCall(t, cs, toolTableStats, map[string]any{
+		"connection": "dev", "table": "users",
+	}))
+	if len(stats.SQL) == 0 || len(stats.Extra) == 0 {
+		t.Fatalf("stats missing driver output: %+v", stats)
+	}
+
+	q := structured[QueryOutput](t, mustCall(t, cs, toolRunQuery, map[string]any{
+		"connection": "dev", "sql": "SELECT id, name FROM users",
+	}))
+	if q.RowCount != 1 || len(q.Rows) != 1 || q.Rows[0][1] != "alice" {
+		t.Fatalf("query = %+v", q)
+	}
+
+	explain := structured[ExplainQueryOutput](t, mustCall(t, cs, toolExplainQuery, map[string]any{
+		"connection": "dev", "sql": "SELECT * FROM users",
+	}))
+	if strings.TrimSpace(explain.Text) == "" {
+		t.Fatal("empty explain output")
+	}
+
+	write := mustCall(t, cs, toolRunQuery, map[string]any{
+		"connection": "dev", "sql": "DELETE FROM users",
+	})
+	if !write.IsError {
+		t.Fatalf("write must be rejected: %+v", write)
+	}
+
+	calls := history.List(prof.ID, 50)
+	var sawQuery, sawRejected bool
+	for _, call := range calls {
+		if call.Source != "mcp" {
+			continue
+		}
+		if call.Tool == toolRunQuery && call.OK && strings.Contains(call.SQL, "SELECT id") {
+			sawQuery = true
+		}
+		if call.Tool == toolRunQuery && !call.OK && strings.Contains(call.SQL, "DELETE") {
+			sawRejected = true
+		}
+	}
+	if !sawQuery || !sawRejected {
+		t.Fatalf("audit missing query=%v rejected=%v: %+v", sawQuery, sawRejected, calls)
+	}
+}
+
+func mustCall(t *testing.T, cs *mcpgo.ClientSession, name string, args map[string]any) *mcpgo.CallToolResult {
+	t.Helper()
+	if args == nil {
+		args = map[string]any{}
+	}
+	res, err := cs.CallTool(t.Context(), &mcpgo.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	return res
+}
+
+func TestManagerRejectsUnallowedConnection(t *testing.T) {
+	dir := t.TempDir()
+	store := app.LoadStore(filepath.Join(dir, "connections.json"))
+	path := filepath.Join(dir, "x.db")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AddProfile(app.ConnProfile{Name: "hidden", Kind: "sqlite", Path: path}); err != nil {
+		t.Fatal(err)
+	}
+	mgr := NewManager(store, app.OpenHistory(filepath.Join(dir, "history")), "test")
+	if _, err := mgr.resolve("hidden"); err == nil {
+		// Empty allow list must expose nothing.
+		t.Fatal("resolve must reject an empty allow list")
+	}
+}
+
+func TestClientConfig(t *testing.T) {
+	raw, err := ClientConfig(17831, "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		MCPServers map[string]struct {
+			Type    string            `json:"type"`
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	srv := cfg.MCPServers["db-g"]
+	if srv.Type != "http" || !strings.HasSuffix(srv.URL, "/mcp") ||
+		srv.Headers["Authorization"] != "Bearer tok" {
+		t.Fatalf("config = %+v", srv)
+	}
+}
+
+func TestOriginValidation(t *testing.T) {
+	m := &Manager{cfg: Config{Port: 17831}}
+	r := &http.Request{Header: http.Header{"Origin": {"http://127.0.0.1:17831"}}}
+	if !m.originOK(r) {
+		t.Fatal("loopback origin must pass")
+	}
+	r.Header.Set("Origin", "http://evil.example:17831")
+	if m.originOK(r) {
+		t.Fatal("remote origin must fail")
+	}
+}
+
+func TestReadOnlyStatement(t *testing.T) {
+	if _, err := readOnlyStatement("SELECT 1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readOnlyStatement("DELETE FROM t"); err == nil {
+		t.Fatal("write must be rejected")
+	}
+}

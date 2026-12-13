@@ -6,6 +6,7 @@
 
 ### 新增
 
+- 只读 MCP server：设置 → MCP 启用，仅本机 HTTP + Bearer，窗口关闭即停止；支持结构/DDL/统计/查询/计划工具，按数据源授权，写操作与 DDL 拒绝，调用写入执行历史。
 - 整库 SQL 导出与导入：数据源右键导出 DDL + INSERT，可选仅结构 / 仅数据 / 结构 + 数据、按 schema 多选、
   口令加密；导入自动识别 DBGDUMP 加密格式，按方言流式切分，失败可回滚或跳过。支持 SQLite / rqlite /
   MySQL 族 / PostgreSQL 族（包含外键排序、批量 INSERT、生成列过滤、`setval` 与 `DELIMITER`）。
