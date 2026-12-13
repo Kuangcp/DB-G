@@ -10,6 +10,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 
 	"db-g/engine"
+	"db-g/internal/integration"
 )
 
 func testSession(t *testing.T) *session {
@@ -174,7 +175,7 @@ func TestClusterOptions(t *testing.T) {
 func TestClusterIntegration(t *testing.T) {
 	addrs := os.Getenv("DBG_REDIS_CLUSTER_ADDR")
 	if strings.TrimSpace(addrs) == "" {
-		t.Skip("DBG_REDIS_CLUSTER_ADDR not set")
+		integration.SkipOrFail(t, "DBG_REDIS_CLUSTER_ADDR not set")
 	}
 	s, err := openSession(engine.Profile{
 		Kind: "redis", Host: addrs, Protocol: "cluster",

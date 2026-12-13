@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"db-g/engine"
+	"db-g/internal/integration"
 	"db-g/plugin/protocol"
 )
 
@@ -16,7 +17,7 @@ func openTestSession(t *testing.T) *duckSession {
 	if err != nil {
 		if strings.Contains(err.Error(), "failed to load DuckDB library") ||
 			strings.Contains(err.Error(), "cannot open shared object file") {
-			t.Skipf("DuckDB shared library unavailable: %v", err)
+			integration.SkipOrFailf(t, "DuckDB shared library unavailable: %v", err)
 		}
 		t.Fatal(err)
 	}
@@ -177,7 +178,7 @@ func TestDuckDBFileAndVersion(t *testing.T) {
 	s, err := openDuckSession(protocol.Profile{DSN: path})
 	if err != nil {
 		if strings.Contains(err.Error(), "failed to load DuckDB library") {
-			t.Skipf("DuckDB shared library unavailable: %v", err)
+			integration.SkipOrFailf(t, "DuckDB shared library unavailable: %v", err)
 		}
 		t.Fatal(err)
 	}
@@ -210,7 +211,7 @@ func TestDuckDBEmptyFileInitializes(t *testing.T) {
 	s, err := openDuckSession(protocol.Profile{DSN: path})
 	if err != nil {
 		if strings.Contains(err.Error(), "failed to load DuckDB library") {
-			t.Skipf("DuckDB shared library unavailable: %v", err)
+			integration.SkipOrFailf(t, "DuckDB shared library unavailable: %v", err)
 		}
 		t.Fatal(err)
 	}

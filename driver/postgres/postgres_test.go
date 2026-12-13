@@ -11,6 +11,7 @@ import (
 
 	"db-g/driver/internal/pagetest"
 	"db-g/engine"
+	"db-g/internal/integration"
 )
 
 func TestOpenSessionBuildsDSN(t *testing.T) {
@@ -36,7 +37,7 @@ func TestOpenSessionBuildsDSN(t *testing.T) {
 func TestPostgresIntegration(t *testing.T) {
 	host := os.Getenv("DB_G_PG_HOST")
 	if host == "" {
-		t.Skip("DB_G_PG_HOST 未设置")
+		integration.SkipOrFail(t, "DB_G_PG_HOST 未设置")
 	}
 	port := 5432
 	if v := os.Getenv("DB_G_PG_PORT"); v != "" {
@@ -51,11 +52,14 @@ func TestPostgresIntegration(t *testing.T) {
 	}
 	ctx := context.Background()
 	if err := s.Open(ctx); err != nil {
-		t.Skipf("postgres 不可用: %v", err)
+		integration.SkipOrFailf(t, "postgres 不可用: %v", err)
 	}
 	defer s.Close()
 	if _, err := s.RunStatement(ctx, `CREATE TABLE IF NOT EXISTS pg_smoke (id INT PRIMARY KEY, name TEXT)`); err != nil {
 		t.Fatalf("CreateTable: %v", err)
+	}
+	if _, err := s.RunStatement(ctx, `TRUNCATE pg_smoke`); err != nil {
+		t.Fatalf("Truncate: %v", err)
 	}
 	if _, err := s.RunStatement(ctx, `INSERT INTO pg_smoke (id, name) VALUES (1, 'a')`); err != nil {
 		t.Fatalf("Insert: %v", err)
@@ -199,7 +203,7 @@ func monitorPGProfile(t *testing.T) engine.Profile {
 	t.Helper()
 	host := os.Getenv("DB_G_PG_HOST")
 	if host == "" {
-		t.Skip("DB_G_PG_HOST 未设置")
+		integration.SkipOrFail(t, "DB_G_PG_HOST 未设置")
 	}
 	port := 5432
 	if v := os.Getenv("DB_G_PG_PORT"); v != "" {
@@ -219,7 +223,7 @@ func TestMonitorIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := mon.Open(t.Context()); err != nil {
-		t.Skipf("postgres 不可用: %v", err)
+		integration.SkipOrFailf(t, "postgres 不可用: %v", err)
 	}
 	defer mon.Close()
 	snap, err := mon.(engine.Monitorer).MonitorSnapshot(t.Context())

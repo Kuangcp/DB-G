@@ -11,6 +11,7 @@ import (
 
 	"db-g/driver/internal/pagetest"
 	"db-g/engine"
+	"db-g/internal/integration"
 
 	"github.com/go-sql-driver/mysql"
 )
@@ -84,7 +85,7 @@ func TestObjectsErrors(t *testing.T) {
 func TestMySQLIntegration(t *testing.T) {
 	host := os.Getenv("DB_G_MYSQL_HOST")
 	if host == "" {
-		t.Skip("DB_G_MYSQL_HOST 未设置")
+		integration.SkipOrFail(t, "DB_G_MYSQL_HOST 未设置")
 	}
 	port := 3306
 	if v := os.Getenv("DB_G_MYSQL_PORT"); v != "" {
@@ -128,7 +129,7 @@ func monitorMySQLProfile(t *testing.T) engine.Profile {
 	t.Helper()
 	host := os.Getenv("DB_G_MYSQL_HOST")
 	if host == "" {
-		t.Skip("DB_G_MYSQL_HOST 未设置")
+		integration.SkipOrFail(t, "DB_G_MYSQL_HOST 未设置")
 	}
 	port := 3306
 	if v := os.Getenv("DB_G_MYSQL_PORT"); v != "" {
@@ -149,7 +150,7 @@ func TestMonitorIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := mon.Open(t.Context()); err != nil {
-		t.Skipf("mysql 不可用: %v", err)
+		integration.SkipOrFailf(t, "mysql 不可用: %v", err)
 	}
 	defer mon.Close()
 	snap, err := mon.(engine.Monitorer).MonitorSnapshot(t.Context())
