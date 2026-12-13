@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	myui "github.com/egoist/mygo/ui"
+
 	"db-g/ai"
 	"db-g/app"
 	"db-g/engine"
@@ -261,6 +263,9 @@ func (a *root) requestAgentApproval(win interface {
 	if testApprove != nil {
 		return testApprove(call), nil
 	}
+	if a.ai.Chat.approveAll.Load() {
+		return true, nil
+	}
 	if !enabled || headless || win == nil || !aiNeedsApproval(call.Name) {
 		return true, nil
 	}
@@ -272,6 +277,9 @@ func (a *root) requestAgentApproval(win interface {
 			default:
 			}
 			return
+		}
+		if ap.AllowAll == nil {
+			ap.AllowAll = myui.NewSignal(false)
 		}
 		a.ai.Chat.approval = ap
 		a.bumpAIChat()
@@ -302,6 +310,9 @@ func (a *root) resolveAgentApproval(ok bool) {
 	ap := a.ai.Chat.approval
 	if ap == nil {
 		return
+	}
+	if ok && ap.AllowAll != nil && ap.AllowAll.Peek() {
+		a.ai.Chat.approveAll.Store(true)
 	}
 	a.ai.Chat.approval = nil
 	select {

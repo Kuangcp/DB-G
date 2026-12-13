@@ -210,6 +210,12 @@ func (a *root) aiApprovalView(ap *aiApproval) {
 			ui.Text(ap.Call.Name).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 		})
 		ui.Text(locales.AiApprovalHint()).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+		if ap.AllowAll != nil {
+			ui.Checkbox(ap.AllowAll, locales.AiApprovalAllowAll()).Style(s.FontSize(10.5))
+		}
+		if len(a.settings.Chords["aiApprove"]) > 0 {
+			ui.Text(locales.AiApprovalShortcut(a.chordText("aiApprove"))).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+		}
 		if args := formatAgentArgs(ap.Call.Arguments); args != "" {
 			ui.Text(args).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(ap.Call.Arguments)
 		}

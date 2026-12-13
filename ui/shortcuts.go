@@ -73,6 +73,10 @@ func (a *root) runKeyAction(id string) {
 	if !a.keyActionEnabled(id) {
 		return
 	}
+	if id == "aiApprove" {
+		a.resolveAgentApproval(true)
+		return
+	}
 	if t := a.activeDBTab(); t != nil {
 		switch id {
 		case "exec":

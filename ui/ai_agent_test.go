@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"db-g/ai"
 	"db-g/app"
 	"db-g/engine"
@@ -243,5 +245,41 @@ func TestAIAgentApprovalPanel(t *testing.T) {
 	}
 	if a.ai.Chat.approval != nil {
 		t.Fatal("approval must clear")
+	}
+}
+
+func TestAIAgentApprovalShortcut(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.ai.Chat.open = true
+	reply := make(chan bool, 1)
+	a.ai.Chat.approval = &aiApproval{
+		Call:  ai.ToolCall{Name: "run_query", Arguments: `{"sql":"SELECT 1"}`},
+		Reply: reply,
+	}
+	tt := newRootTester(t, a, 1200, 700)
+	tt.Frame()
+	tt.Key(ui.Ctrl|ui.Shift, ui.KeyEnter)
+	if got := <-reply; !got {
+		t.Fatal("approval shortcut did not allow")
+	}
+	if a.ai.Chat.approval != nil {
+		t.Fatal("approval state must clear")
+	}
+}
+
+func TestAIAgentApprovalAllForRequest(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.ai.Chat.open = true
+	reply := make(chan bool, 1)
+	a.ai.Chat.approval = &aiApproval{
+		Call:     ai.ToolCall{Name: "run_query", Arguments: `{"sql":"SELECT 1"}`},
+		Reply:    reply,
+		AllowAll: ui.NewSignal(true),
+	}
+	tt := newRootTester(t, a, 1200, 700)
+	tt.Frame()
+	tt.Click(locales.AiApprove())
+	if got := <-reply; !got || !a.ai.Chat.approveAll.Load() {
+		t.Fatalf("allow-all: reply=%v approveAll=%v", got, a.ai.Chat.approveAll.Load())
 	}
 }

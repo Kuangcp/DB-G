@@ -6970,6 +6970,18 @@ func (msgs Messages) KeyCommandPalette() string {
 	return Catalog.Format(msgs.locale, "keyCommandPalette", nil)
 }
 
+// KeyAIApprove says "Approve Agent Tool Call"
+// in the language the app shows.
+func KeyAIApprove() string {
+	return i18n.Say(func(l string) string { return In(l).KeyAIApprove() })
+}
+
+// KeyAIApprove says "Approve Agent Tool Call"
+// in the language of msgs.
+func (msgs Messages) KeyAIApprove() string {
+	return Catalog.Format(msgs.locale, "keyAIApprove", nil)
+}
+
 // KeySaveConsole says "Save Console"
 // in the language the app shows.
 func KeySaveConsole() string {
@@ -14576,6 +14588,30 @@ func AiApprovalHint() string {
 // in the language of msgs.
 func (msgs Messages) AiApprovalHint() string {
 	return Catalog.Format(msgs.locale, "aiApprovalHint", nil)
+}
+
+// AiApprovalShortcut says "{shortcut} allows this call."
+// in the language the app shows.
+func AiApprovalShortcut(shortcut string) string {
+	return i18n.Say(func(l string) string { return In(l).AiApprovalShortcut(shortcut) })
+}
+
+// AiApprovalShortcut says "{shortcut} allows this call."
+// in the language of msgs.
+func (msgs Messages) AiApprovalShortcut(shortcut string) string {
+	return Catalog.Format(msgs.locale, "aiApprovalShortcut", map[string]any{"shortcut": shortcut})
+}
+
+// AiApprovalAllowAll says "Allow all for this request"
+// in the language the app shows.
+func AiApprovalAllowAll() string {
+	return i18n.Say(func(l string) string { return In(l).AiApprovalAllowAll() })
+}
+
+// AiApprovalAllowAll says "Allow all for this request"
+// in the language of msgs.
+func (msgs Messages) AiApprovalAllowAll() string {
+	return Catalog.Format(msgs.locale, "aiApprovalAllowAll", nil)
 }
 
 // AiApprove says "Allow"

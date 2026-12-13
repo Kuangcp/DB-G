@@ -453,6 +453,8 @@ version (read asynchronously after connecting), data-source tags, and the last r
 - Settings → AI → “Agent budgets” configures “Ask before running queries/plans/statistics” plus max
   rounds, calls per round, total calls and the tool-result token budget. Query/plan/statistics calls
   wait at the bottom of the panel for Allow or Deny; a denial is fed back to the model as an error.
+  The panel can check “Allow all for this request”; the default shortcut is `Ctrl+Shift+Enter`
+  (rebindable under Settings → Shortcuts).
 - Every call is a card showing running/ok/error/stopped status, arguments, duration, result bytes and
   a result preview; expand it for the full result. Identical name + arguments in one round reuse the
   previous result instead of executing again.
