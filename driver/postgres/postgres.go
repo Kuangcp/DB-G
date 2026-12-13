@@ -189,14 +189,23 @@ func (s *session) RunStatement(parent context.Context, query string) (*engine.Qu
 	if err := s.applySchemaLocked(ctx); err != nil {
 		return nil, err
 	}
+	if !isQueryLike(query) {
+		execStart := time.Now()
+		res, err := s.db.ExecContext(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+		n, _ := res.RowsAffected()
+		return &engine.QueryResult{Affected: n, ExecDuration: time.Since(execStart)}, nil
+	}
+	return s.query(ctx, cancel, query)
+}
+
+// query 执行返回结果集的语句；调用方必须持有 s.mu。
+func (s *session) query(ctx context.Context, cancel context.CancelFunc, query string) (*engine.QueryResult, error) {
 	execStart := time.Now()
 	rows, err := s.db.QueryContext(ctx, query)
 	if err != nil {
-		// 非查询语句（INSERT/UPDATE/DDL）走 Exec。
-		if res, eerr := s.db.ExecContext(ctx, query); eerr == nil {
-			n, _ := res.RowsAffected()
-			return &engine.QueryResult{Affected: n, ExecDuration: time.Since(execStart)}, nil
-		}
 		return nil, err
 	}
 	execDur := time.Since(execStart)
@@ -275,6 +284,38 @@ func (s *session) RunStatement(parent context.Context, query string) (*engine.Qu
 	}
 	out.FetchDuration = time.Since(fetchStart)
 	return out, nil
+}
+
+// isQueryLike 判断语句是否走 Query 路径。写语句走 Exec，避免 Query 失败后
+// 再 Exec 造成同一条语句执行两次（取消/超时尤其明显）。
+func isQueryLike(q string) bool {
+	q = strings.TrimSpace(q)
+	for {
+		switch {
+		case strings.HasPrefix(q, "--"):
+			if i := strings.IndexByte(q, '\n'); i >= 0 {
+				q = strings.TrimSpace(q[i+1:])
+				continue
+			}
+			return false
+		case strings.HasPrefix(q, "/*"):
+			if i := strings.Index(q, "*/"); i >= 0 {
+				q = strings.TrimSpace(q[i+2:])
+				continue
+			}
+			return false
+		}
+		break
+	}
+	fields := strings.Fields(q)
+	if len(fields) == 0 {
+		return false
+	}
+	switch strings.ToUpper(fields[0]) {
+	case "SELECT", "WITH", "EXPLAIN", "SHOW", "VALUES", "TABLE":
+		return true
+	}
+	return strings.Contains(strings.ToUpper(q), "RETURNING")
 }
 
 func trimStr(s string, max int) string {
