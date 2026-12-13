@@ -147,8 +147,8 @@ fuzz:
 	CGO_ENABLED=0 $(GO) test ./sql -run '^$$' -fuzz 'FuzzStatementScope' -fuzztime=$(FUZZ_TIME)
 
 # 真实数据源集成：默认跳过；设置 DBG_REQUIRE_INTEGRATION=1 时缺环境直接失败。
-# 用 INTEGRATION_PKGS 可只跑部分驱动（例如本地只起 PG/MySQL）。
-INTEGRATION_PKGS ?= ./driver/...
+# 用 INTEGRATION_PKGS 可只跑部分驱动（例如本地只起 PG/MySQL：INTEGRATION_PKGS='./driver/postgres ./driver/mysql ./mcp'）。
+INTEGRATION_PKGS ?= ./driver/... ./mcp
 integration:
 	CGO_ENABLED=0 DBG_REQUIRE_INTEGRATION=1 $(GO) test $(TEST_FLAGS) $(INTEGRATION_PKGS)
 integration-duckdb:
