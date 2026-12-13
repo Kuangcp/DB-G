@@ -20,8 +20,23 @@ type AIMessageRecord struct {
 	Done bool   `json:"done"`
 	Err  string `json:"err,omitempty"`
 	Time int64  `json:"time,omitempty"`
-	// Tools 是只读工具调用的简短记录；不进入模型对话上下文。
+	// Tools 是旧版只读工具调用的简短记录；不进入模型对话上下文。
 	Tools []string `json:"tools,omitempty"`
+	// ToolCards 是结构化的工具调用卡片；正文只保存摘要，不保存完整结果。
+	ToolCards []AIToolRecord `json:"toolCards,omitempty"`
+}
+
+// AIToolRecord 是一条持久化的工具调用摘要。
+type AIToolRecord struct {
+	Name      string `json:"name"`
+	Args      string `json:"args,omitempty"`
+	Status    string `json:"status,omitempty"`
+	Result    string `json:"result,omitempty"`
+	DurMS     int64  `json:"durMs,omitempty"`
+	Bytes     int    `json:"bytes,omitempty"`
+	Round     int    `json:"round,omitempty"`
+	Cached    bool   `json:"cached,omitempty"`
+	Truncated bool   `json:"truncated,omitempty"`
 }
 
 // AIConversation 是一段 AI 会话。

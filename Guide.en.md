@@ -437,13 +437,21 @@ version (read asynchronously after connecting), data-source tags, and the last r
 - Enable “Allow read-only tool use” under Settings → AI. The assistant may call read-only tools
   before answering; the model must support OpenAI tool calling. If it does not, the turn reports an
   error; disable the switch to return to plain single-turn answers.
-- Tools: `list_tables`, `describe_table`, `run_query`, `explain_query`. At most 8 calls per turn and
-  6 rounds per question; queries return at most 100 rows / 8 KiB, with 2 KiB per cell.
+- Tools: `list_tables`, `describe_table`, `run_query`, `explain_query`. At most 8 calls per round,
+  6 rounds and 12 calls per question; queries return at most 100 rows / 8 KiB, with 4 KiB per cell.
+- Every call is a card showing running/ok/error/stopped status, arguments, duration, result bytes and
+  a result preview; expand it for the full result. Identical name + arguments in one round reuse the
+  previous result instead of executing again.
+- Budgets: the prompt reserves room for output and counts tool definitions with history. Over budget,
+  the oldest tool round is dropped first; if it still exceeds the limit the turn stops with an error.
+  Tool results are capped at 6000 tokens per request and clipped when needed. The panel shows round,
+  prompt budget, tool-call count and tool-result budget.
 - `run_query` still passes `app.ReadOnlyIssue`: exactly one SELECT/SHOW/DESCRIBE/EXPLAIN-style
   statement; writes, DDL, multiple statements and locking reads are rejected.
-- Tool calls and result summaries are shown under the answer and saved in the AI conversation file.
-  They are not fed back as dialogue history; only the final answer text is. Every `run_query` /
-  `explain_query` is appended to execution history with `source=ai` and the tool name (rejected calls too).
+- Tool calls and result summaries are shown under the answer and saved in the AI conversation file;
+  only the preview is persisted, never full result rows. Tool results are fed back to the model for
+  later rounds, subject to the prompt and result budgets. Every `run_query` / `explain_query` is
+  appended to execution history with `source=ai` and the tool name (rejected calls too).
 - The agent uses its own read-only session and does not occupy a GUI session slot. A connection-level
   “schema and current SQL only” policy disables tool investigation because it would send query results
   to the model. Only datasources with session-level read-only support (SQLite, MySQL family, PostgreSQL

@@ -6,7 +6,7 @@
 
 ### 新增
 
-- AI 只读工具调查（可选）：助手可调用 list_tables/describe_table/run_query/explain_query 多轮调查后再回答；独立只读会话、写操作与 DDL 拒绝，查询写入执行历史（source=ai），工具摘要写入会话但不回灌上下文。
+- AI 只读工具调查（可选）：助手可调用 list_tables/describe_table/run_query/explain_query 多轮调查后再回答；独立只读会话、写操作与 DDL 拒绝，查询写入执行历史（source=ai）。工具调用显示为带状态/耗时/字节数的卡片，可展开结果并持久化摘要；增加单轮/累计次数、提示词与工具结果预算，同轮重复调用复用结果。
 - AI 上下文层：可选的 AGENTS.md（全局/工作区/显式项目根）与 Skills（`SKILL.md`，按需 `load_skill`）；严格模式强制关闭。
 - AI 设置新增「Skills 与 AGENTS.md」管理器：编辑/保存全局与工作区说明，列出/预览技能，预览实际上下文。
 - 只读 MCP server：设置 → MCP 启用，仅本机 HTTP + Bearer，窗口关闭即停止；支持结构/DDL/统计/查询/计划工具，按数据源授权，写操作与 DDL 拒绝，调用写入执行历史。

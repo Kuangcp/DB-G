@@ -19,11 +19,29 @@ import (
 
 // aiChatMessage 是 AI 面板里的一条消息。
 type aiChatMessage struct {
-	role  string // "user" | "assistant"
-	text  string
-	done  bool
-	err   string
-	tools []string // 只读工具调用/结果摘要；只用于展示与落盘
+	role   string // "user" | "assistant"
+	text   string
+	done   bool
+	err    string
+	tools  []string     // 旧版工具摘要；保留兼容与测试
+	cards  []aiToolCard // 结构化工具调用过程
+	budget string       // 最近一轮 agent 预算摘要
+}
+
+// aiToolCard 是消息里的一个工具调用卡片；完整结果只在内存里，落盘只存摘要。
+type aiToolCard struct {
+	ID        string
+	Name      string
+	Args      string
+	Status    string // running | ok | error | stopped
+	Result    string // 摘要
+	Full      string // 内存完整结果
+	DurMS     int64
+	Bytes     int
+	Round     int
+	Cached    bool
+	Truncated bool
+	Expanded  bool
 }
 
 // aiChatState 是右侧 AI 面板的瞬态状态。
@@ -547,6 +565,7 @@ func (a *root) stopAI() {
 		if msg.role == "assistant" && !msg.done {
 			msg.done = true
 			msg.err = locales.AiStopped()
+			markAIToolCards(msg, "stopped")
 		}
 	}
 	a.saveAIChat()
@@ -665,6 +684,7 @@ func (a *root) selectAIConversation(id string, saveCurrent bool) {
 	for _, m := range conv.Messages {
 		a.ai.Chat.messages = append(a.ai.Chat.messages, aiChatMessage{
 			role: m.Role, text: m.Text, done: m.Done, err: m.Err, tools: m.Tools,
+			cards: aiToolCardsFromRecords(m.ToolCards),
 		})
 	}
 	a.ai.Chat.store.ActiveID = id
@@ -715,6 +735,7 @@ func (a *root) syncAIChat() {
 	for _, m := range a.ai.Chat.messages {
 		next = append(next, app.AIMessageRecord{
 			Role: m.role, Text: m.text, Done: m.done, Err: m.err, Tools: m.tools,
+			ToolCards: aiToolRecordsFromCards(m.cards),
 		})
 	}
 	changed := !sameAIMessageList(conv.Messages, next)
@@ -751,7 +772,54 @@ func sameAIMessageList(a, b []app.AIMessageRecord) bool {
 	for i := range a {
 		if a[i].Role != b[i].Role || a[i].Text != b[i].Text ||
 			a[i].Done != b[i].Done || a[i].Err != b[i].Err ||
-			!sameStringList(a[i].Tools, b[i].Tools) {
+			!sameStringList(a[i].Tools, b[i].Tools) ||
+			!sameAIToolRecords(a[i].ToolCards, b[i].ToolCards) {
+			return false
+		}
+	}
+	return true
+}
+
+func aiToolCardsFromRecords(records []app.AIToolRecord) []aiToolCard {
+	if len(records) == 0 {
+		return nil
+	}
+	out := make([]aiToolCard, 0, len(records))
+	for _, r := range records {
+		status := r.Status
+		if status == "" {
+			status = "ok"
+		}
+		out = append(out, aiToolCard{
+			Name: r.Name, Args: r.Args, Status: status, Result: r.Result,
+			Full: r.Result, DurMS: r.DurMS, Bytes: r.Bytes, Round: r.Round,
+			Cached: r.Cached, Truncated: r.Truncated,
+		})
+	}
+	return out
+}
+
+func aiToolRecordsFromCards(cards []aiToolCard) []app.AIToolRecord {
+	if len(cards) == 0 {
+		return nil
+	}
+	out := make([]app.AIToolRecord, 0, len(cards))
+	for _, card := range cards {
+		out = append(out, app.AIToolRecord{
+			Name: card.Name, Args: truncateRunes(card.Args, 2000), Status: card.Status, Result: card.Result,
+			DurMS: card.DurMS, Bytes: card.Bytes, Round: card.Round,
+			Cached: card.Cached, Truncated: card.Truncated,
+		})
+	}
+	return out
+}
+
+func sameAIToolRecords(a, b []app.AIToolRecord) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
 			return false
 		}
 	}

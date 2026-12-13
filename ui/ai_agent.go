@@ -10,6 +10,7 @@ import (
 	"db-g/ai"
 	"db-g/app"
 	"db-g/engine"
+	"db-g/locales"
 )
 
 // startAIAgent 在一个只读工具集中跑 agent loop；会话/连接在启动时捕获。
@@ -163,16 +164,52 @@ func (a *root) applyAgentEvent(seq uint64, ev app.AgentEvent) {
 		msg.text += ev.Text
 	case app.AgentToolCall:
 		if ev.ToolCall != nil {
-			msg.tools = append(msg.tools, "→ "+formatAgentCall(ev.ToolCall))
+			note := "→ " + formatAgentCall(ev.ToolCall)
+			if len(msg.tools) == 0 || !strings.HasPrefix(msg.tools[len(msg.tools)-1], "→ ") {
+				msg.tools = append(msg.tools, note)
+			} else {
+				msg.tools[len(msg.tools)-1] += "  " + note
+			}
+			msg.cards = append(msg.cards, aiToolCard{
+				ID: ev.ToolCall.ID, Name: ev.ToolCall.Name, Args: ev.ToolCall.Arguments,
+				Status: "running", Round: ev.Round,
+			})
 			a.ai.Chat.estimate += ai.EstimateTokens(ev.ToolCall.Name + ev.ToolCall.Arguments)
 		}
 	case app.AgentToolResult:
+		status := "ok"
+		if !ev.OK {
+			status = "error"
+		}
+		card := findAIToolCard(msg, ev.ToolCall)
+		if card == nil {
+			card = &aiToolCard{ID: toolCallID(ev.ToolCall), Name: toolCallName(ev.ToolCall), Round: ev.Round}
+			msg.cards = append(msg.cards, *card)
+			card = &msg.cards[len(msg.cards)-1]
+		}
+		card.Status = status
+		card.Result = formatAgentResult(ev.ToolResult)
+		card.Full = ev.ToolResult
+		card.DurMS = ev.Duration.Milliseconds()
+		card.Bytes = ev.ResultBytes
+		card.Cached = ev.Cached
+		card.Truncated = ev.Truncated
+		if ev.Round > 0 {
+			card.Round = ev.Round
+		}
 		if len(msg.tools) == 0 {
 			msg.tools = append(msg.tools, "← "+formatAgentResult(ev.ToolResult))
 		} else {
 			msg.tools[len(msg.tools)-1] += "  " + formatAgentResult(ev.ToolResult)
 		}
 		a.ai.Chat.estimate += ai.EstimateTokens(ev.ToolResult)
+	case app.AgentBudgetUpdate:
+		if ev.Budget != nil {
+			msg.budget = formatAgentBudget(ev.Budget)
+			if ev.Budget.PromptTokens > 0 {
+				a.ai.Chat.estimate = ev.Budget.PromptTokens
+			}
+		}
 	case app.AgentUsage:
 		if ev.Usage != nil {
 			a.ai.Chat.usage.PromptTokens += ev.Usage.PromptTokens
@@ -187,9 +224,10 @@ func (a *root) applyAgentEvent(seq uint64, ev app.AgentEvent) {
 		a.ai.Chat.cancel = nil
 		a.saveAIChat()
 		app.LogInfo("ai", "agent done", "dur_ms", time.Since(a.ai.Chat.started).Milliseconds(),
-			"tokens", a.ai.Chat.usage.TotalTokens, "tools", len(msg.tools))
+			"tokens", a.ai.Chat.usage.TotalTokens, "tools", len(msg.cards))
 	case app.AgentError:
 		a.addAIUsage()
+		markAIToolCards(msg, "stopped")
 		if ev.Err != nil {
 			text := aiErrorText(ev.Err)
 			msg.err = text
@@ -202,6 +240,67 @@ func (a *root) applyAgentEvent(seq uint64, ev app.AgentEvent) {
 		a.saveAIChat()
 	}
 	a.bumpAIChat()
+}
+
+func toolCallID(call *ai.ToolCall) string {
+	if call == nil {
+		return ""
+	}
+	return call.ID
+}
+
+func toolCallName(call *ai.ToolCall) string {
+	if call == nil {
+		return ""
+	}
+	return call.Name
+}
+
+func findAIToolCard(msg *aiChatMessage, call *ai.ToolCall) *aiToolCard {
+	if msg == nil || call == nil {
+		return nil
+	}
+	for i := len(msg.cards) - 1; i >= 0; i-- {
+		card := &msg.cards[i]
+		if call.ID != "" && card.ID == call.ID {
+			return card
+		}
+		if call.ID == "" && card.Name == call.Name && card.Args == call.Arguments && card.Status == "running" {
+			return card
+		}
+	}
+	return nil
+}
+
+func markAIToolCards(msg *aiChatMessage, status string) {
+	if msg == nil {
+		return
+	}
+	for i := range msg.cards {
+		if msg.cards[i].Status == "running" {
+			msg.cards[i].Status = status
+		}
+	}
+}
+
+func formatAgentBudget(b *app.AgentBudget) string {
+	if b == nil {
+		return ""
+	}
+	parts := []string{locales.AiAgentRound(b.Round, b.Rounds)}
+	if b.MaxPromptTokens > 0 {
+		parts = append(parts, locales.AiAgentPrompt(b.PromptTokens, b.MaxPromptTokens))
+	}
+	if b.MaxToolCalls > 0 {
+		parts = append(parts, locales.AiAgentTools(b.ToolCalls, b.MaxToolCalls))
+	}
+	if b.MaxToolResultTokens > 0 {
+		parts = append(parts, locales.AiAgentToolTokens(b.ToolResultTokens, b.MaxToolResultTokens))
+	}
+	if b.Trimmed {
+		parts = append(parts, locales.AiAgentTrimmed())
+	}
+	return strings.Join(parts, " · ")
 }
 
 func formatAgentCall(call *ai.ToolCall) string {

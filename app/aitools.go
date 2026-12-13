@@ -374,13 +374,32 @@ func (t *ReadOnlyToolbox) addHistory(tool, sqlText string, start time.Time, rows
 	}
 }
 
+// ToolInputError 表示模型给出的工具参数不是合法 JSON；agent 会把它回灌一次并允许重试。
+type ToolInputError struct {
+	Err error
+}
+
+func (e *ToolInputError) Error() string {
+	if e == nil || e.Err == nil {
+		return "invalid tool arguments"
+	}
+	return "invalid tool arguments: " + e.Err.Error()
+}
+
+func (e *ToolInputError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
 func decodeToolArgs(raw string, dst any) error {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		raw = "{}"
 	}
 	if err := json.Unmarshal([]byte(raw), dst); err != nil {
-		return fmt.Errorf("invalid tool arguments: %w", err)
+		return &ToolInputError{Err: err}
 	}
 	return nil
 }

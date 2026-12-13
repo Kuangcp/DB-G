@@ -146,9 +146,21 @@ func (a *root) aiMessage(m *aiChatMessage) {
 		return
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
-		ui.Text("AI").Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.FontWeight(s.Bold))
-		for _, note := range m.tools {
-			ui.Text(note).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(note)
+		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Text("AI").Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.FontWeight(s.Bold))
+			if m.budget != "" {
+				ui.Spacer()
+				ui.Text(m.budget).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(m.budget)
+			}
+		})
+		if len(m.cards) > 0 {
+			for i := range m.cards {
+				a.aiToolCardView(&m.cards[i])
+			}
+		} else {
+			for _, note := range m.tools {
+				ui.Text(note).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(note)
+			}
 		}
 		if m.text != "" {
 			if m.done {
@@ -176,6 +188,75 @@ func (a *root) aiMessage(m *aiChatMessage) {
 			})
 		}
 	})
+}
+
+func (a *root) aiToolCardView(card *aiToolCard) {
+	c := ui.Current()
+	t := themeOf(c)
+	statusColor, statusLabel := s.Palette.TextMuted, locales.AiToolStopped()
+	statusIcon := iconTerminal
+	switch card.Status {
+	case "running":
+		statusColor, statusLabel, statusIcon = s.Palette.Accent, locales.AiToolRunning(), iconTerminal
+	case "ok":
+		statusColor, statusLabel, statusIcon = s.Palette.Success, locales.AiToolOK(), iconCheck
+	case "error":
+		statusColor, statusLabel, statusIcon = s.Palette.Danger, locales.AiToolError(), iconClose
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Gap(3), s.Padding(5, 7), s.Radius(t.Space(1)),
+		s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(5), s.Align(s.Center)).Children(func() {
+			iconChild(statusIcon, statusColor)
+			ui.Text(card.Name).Style(s.FontSize(11), s.FontWeight(s.Bold))
+			ui.Text(statusLabel).Style(s.FontSize(10), s.TextColor(statusColor))
+			if card.Cached {
+				ui.Text(locales.AiToolCached()).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+			}
+			if card.Truncated {
+				ui.Text(locales.AiToolTruncated()).Style(s.FontSize(10), s.TextColor(s.Palette.Warning))
+			}
+			ui.Spacer()
+			if card.DurMS > 0 || card.Bytes > 0 {
+				ui.Text(locales.AiToolMeta(int(card.DurMS), card.Bytes)).
+					Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+			}
+			if card.Round > 1 {
+				ui.Text(locales.AiToolRound(card.Round)).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
+			}
+			if card.Full != "" || card.Result != "" {
+				icon := iconChevronRight
+				tip := locales.AiToolShow()
+				if card.Expanded {
+					icon = iconChevronDown
+					tip = locales.AiToolHide()
+				}
+				iconButtonPlain(icon, tip, s.Palette.TextMuted).OnClick(func() {
+					card.Expanded = !card.Expanded
+					a.bumpAIChat()
+				})
+			}
+		})
+		if args := formatAgentArgs(card.Args); args != "" {
+			ui.Text(args).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(card.Args)
+		}
+		if card.Expanded {
+			if card.Full != "" {
+				ui.Text(card.Full).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted)).Selectable()
+			} else if card.Result != "" {
+				ui.Text(card.Result).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted)).Selectable()
+			}
+		} else if card.Result != "" {
+			ui.Text(card.Result).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(card.Result)
+		}
+	})
+}
+
+func formatAgentArgs(raw string) string {
+	args := strings.Join(strings.Fields(raw), " ")
+	if r := []rune(args); len(r) > 120 {
+		args = string(r[:120]) + "…"
+	}
+	return args
 }
 
 // currentAIConversationTitle 返回当前会话的标题（空 = 新会话）。

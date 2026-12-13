@@ -9,6 +9,7 @@ import (
 	"db-g/ai"
 	"db-g/app"
 	"db-g/engine"
+	"db-g/locales"
 )
 
 func TestAIChatAgentRunsReadOnlyTool(t *testing.T) {
@@ -65,6 +66,27 @@ func TestAIChatAgentRunsReadOnlyTool(t *testing.T) {
 	}
 	if len(assistant.tools) == 0 || !strings.Contains(assistant.tools[0], "run_query") {
 		t.Fatalf("tool notes: %+v", assistant.tools)
+	}
+	if len(assistant.cards) != 1 {
+		t.Fatalf("tool cards: %+v", assistant.cards)
+	}
+	card := assistant.cards[0]
+	if card.Name != "run_query" || card.Status != "ok" || card.Bytes == 0 ||
+		!strings.Contains(card.Full, "rows") || card.Args == "" {
+		t.Fatalf("tool card: %+v", card)
+	}
+	if assistant.budget == "" || !strings.Contains(assistant.budget, "轮") {
+		t.Fatalf("agent budget: %q", assistant.budget)
+	}
+	tt := newRootTester(t, a, 1200, 700)
+	tt.Frame()
+	texts := strings.Join(tt.Texts(), "\n")
+	if !strings.Contains(texts, "run_query") || !strings.Contains(texts, "成功") || !strings.Contains(texts, "轮") {
+		t.Fatalf("tool card UI missing: %q", tt.Texts())
+	}
+	tt.Click(locales.AiToolShow())
+	if len(assistant.cards) == 0 || !assistant.cards[0].Expanded {
+		t.Fatalf("tool card did not expand: %+v", assistant.cards)
 	}
 	entries := a.history.List(prof.ID, 10)
 	if len(entries) == 0 || entries[0].Source != "ai" || entries[0].Tool != "run_query" {

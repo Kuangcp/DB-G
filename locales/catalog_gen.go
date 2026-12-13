@@ -14398,6 +14398,186 @@ func (msgs Messages) AiSkillsHint() string {
 	return Catalog.Format(msgs.locale, "aiSkillsHint", nil)
 }
 
+// AiAgentRound says "round {round}/{rounds}"
+// in the language the app shows.
+func AiAgentRound(round int, rounds int) string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentRound(round, rounds) })
+}
+
+// AiAgentRound says "round {round}/{rounds}"
+// in the language of msgs.
+func (msgs Messages) AiAgentRound(round int, rounds int) string {
+	return Catalog.Format(msgs.locale, "aiAgentRound", map[string]any{"round": round, "rounds": rounds})
+}
+
+// AiAgentPrompt says "prompt {tokens}/{limit} tok"
+// in the language the app shows.
+func AiAgentPrompt(tokens int, limit int) string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentPrompt(tokens, limit) })
+}
+
+// AiAgentPrompt says "prompt {tokens}/{limit} tok"
+// in the language of msgs.
+func (msgs Messages) AiAgentPrompt(tokens int, limit int) string {
+	return Catalog.Format(msgs.locale, "aiAgentPrompt", map[string]any{"tokens": tokens, "limit": limit})
+}
+
+// AiAgentTools says "tools {calls}/{limit}"
+// in the language the app shows.
+func AiAgentTools(calls int, limit int) string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentTools(calls, limit) })
+}
+
+// AiAgentTools says "tools {calls}/{limit}"
+// in the language of msgs.
+func (msgs Messages) AiAgentTools(calls int, limit int) string {
+	return Catalog.Format(msgs.locale, "aiAgentTools", map[string]any{"calls": calls, "limit": limit})
+}
+
+// AiAgentToolTokens says "tool results {tokens}/{limit} tok"
+// in the language the app shows.
+func AiAgentToolTokens(tokens int, limit int) string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentToolTokens(tokens, limit) })
+}
+
+// AiAgentToolTokens says "tool results {tokens}/{limit} tok"
+// in the language of msgs.
+func (msgs Messages) AiAgentToolTokens(tokens int, limit int) string {
+	return Catalog.Format(msgs.locale, "aiAgentToolTokens", map[string]any{"tokens": tokens, "limit": limit})
+}
+
+// AiAgentTrimmed says "trimmed"
+// in the language the app shows.
+func AiAgentTrimmed() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentTrimmed() })
+}
+
+// AiAgentTrimmed says "trimmed"
+// in the language of msgs.
+func (msgs Messages) AiAgentTrimmed() string {
+	return Catalog.Format(msgs.locale, "aiAgentTrimmed", nil)
+}
+
+// AiToolRunning says "running"
+// in the language the app shows.
+func AiToolRunning() string {
+	return i18n.Say(func(l string) string { return In(l).AiToolRunning() })
+}
+
+// AiToolRunning says "running"
+// in the language of msgs.
+func (msgs Messages) AiToolRunning() string {
+	return Catalog.Format(msgs.locale, "aiToolRunning", nil)
+}
+
+// AiToolOK says "ok"
+// in the language the app shows.
+func AiToolOK() string {
+	return i18n.Say(func(l string) string { return In(l).AiToolOK() })
+}
+
+// AiToolOK says "ok"
+// in the language of msgs.
+func (msgs Messages) AiToolOK() string {
+	return Catalog.Format(msgs.locale, "aiToolOK", nil)
+}
+
+// AiToolError says "error"
+// in the language the app shows.
+func AiToolError() string {
+	return i18n.Say(func(l string) string { return In(l).AiToolError() })
+}
+
+// AiToolError says "error"
+// in the language of msgs.
+func (msgs Messages) AiToolError() string {
+	return Catalog.Format(msgs.locale, "aiToolError", nil)
+}
+
+// AiToolStopped says "stopped"
+// in the language the app shows.
+func AiToolStopped() string {
+	return i18n.Say(func(l string) string { return In(l).AiToolStopped() })
+}
+
+// AiToolStopped says "stopped"
+// in the language of msgs.
+func (msgs Messages) AiToolStopped() string {
+	return Catalog.Format(msgs.locale, "aiToolStopped", nil)
+}
+
+// AiToolCached says "cached"
+// in the language the app shows.
+func AiToolCached() string {
+	return i18n.Say(func(l string) string { return In(l).AiToolCached() })
+}
+
+// AiToolCached says "cached"
+// in the language of msgs.
+func (msgs Messages) AiToolCached() string {
+	return Catalog.Format(msgs.locale, "aiToolCached", nil)
+}
+
+// AiToolTruncated says "truncated"
+// in the language the app shows.
+func AiToolTruncated() string {
+	return i18n.Say(func(l string) string { return In(l).AiToolTruncated() })
+}
+
+// AiToolTruncated says "truncated"
+// in the language of msgs.
+func (msgs Messages) AiToolTruncated() string {
+	return Catalog.Format(msgs.locale, "aiToolTruncated", nil)
+}
+
+// AiToolMeta says "{ms} ms · {bytes} B"
+// in the language the app shows.
+func AiToolMeta(ms int, bytes int) string {
+	return i18n.Say(func(l string) string { return In(l).AiToolMeta(ms, bytes) })
+}
+
+// AiToolMeta says "{ms} ms · {bytes} B"
+// in the language of msgs.
+func (msgs Messages) AiToolMeta(ms int, bytes int) string {
+	return Catalog.Format(msgs.locale, "aiToolMeta", map[string]any{"ms": ms, "bytes": bytes})
+}
+
+// AiToolRound says "round {round}"
+// in the language the app shows.
+func AiToolRound(round int) string {
+	return i18n.Say(func(l string) string { return In(l).AiToolRound(round) })
+}
+
+// AiToolRound says "round {round}"
+// in the language of msgs.
+func (msgs Messages) AiToolRound(round int) string {
+	return Catalog.Format(msgs.locale, "aiToolRound", map[string]any{"round": round})
+}
+
+// AiToolShow says "Show details"
+// in the language the app shows.
+func AiToolShow() string {
+	return i18n.Say(func(l string) string { return In(l).AiToolShow() })
+}
+
+// AiToolShow says "Show details"
+// in the language of msgs.
+func (msgs Messages) AiToolShow() string {
+	return Catalog.Format(msgs.locale, "aiToolShow", nil)
+}
+
+// AiToolHide says "Hide details"
+// in the language the app shows.
+func AiToolHide() string {
+	return i18n.Say(func(l string) string { return In(l).AiToolHide() })
+}
+
+// AiToolHide says "Hide details"
+// in the language of msgs.
+func (msgs Messages) AiToolHide() string {
+	return Catalog.Format(msgs.locale, "aiToolHide", nil)
+}
+
 // AiContextManageTitle says "Skills & AGENTS.md"
 // in the language the app shows.
 func AiContextManageTitle() string {
