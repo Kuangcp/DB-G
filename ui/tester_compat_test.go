@@ -160,12 +160,6 @@ func drainUI(t *testing.T, a *root, tt *testRootTester) {
 	t.Fatalf("UI callbacks did not drain")
 }
 
-func newTesterWith(t *testing.T, view func(), w, h float32, o my.TesterOptions) *testRootTester {
-	tt := &testRootTester{Tester: my.NewTesterWith(view, w, h, o)}
-	gate1(t, tt)
-	return tt
-}
-
 func (t *testRootTester) ClickAt(x, y float32) {
 	t.clickAt(0, x, y)
 }

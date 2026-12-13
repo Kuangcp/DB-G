@@ -86,15 +86,6 @@ func monitorBackoff(failures int, interval time.Duration) time.Duration {
 	}
 }
 
-// monitorClampInterval 只接受关闭 / 1 / 2 / 5 / 10 秒，其他值回默认 5 秒。
-func monitorClampInterval(d time.Duration) time.Duration {
-	switch d {
-	case 0, time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second:
-		return d
-	}
-	return 5 * time.Second
-}
-
 func formatMonitorDuration(d time.Duration) string {
 	if d <= 0 {
 		return "0s"

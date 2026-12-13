@@ -100,8 +100,7 @@ func TestPluginAutoUpdateCheck(t *testing.T) {
 		}},
 	}}}
 	var requests atomic.Int32
-	var srv *httptest.Server
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/catalog.json":
 			requests.Add(1)

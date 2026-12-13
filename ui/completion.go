@@ -483,9 +483,6 @@ func (a *root) knownRelations(connID string, rels []sql.Relation) []string {
 	return out
 }
 
-// retriggerCompletions 在目录/列就绪后把候选补上。
-func (a *root) retriggerCompletions() { a.requestRetrigger() }
-
 // showCompletionsAtCursor 重算当前上下文（点号列 / 目录 / 词表）并刷新弹层。
 // 不能用 Run(ShowCompletions)：编辑器在同一词起点已有弹层时会短路成「本地重过滤」，
 // 不会再问一次 onCompletion（目录就永远补不进去）。

@@ -397,11 +397,6 @@ func (a *root) saveTabPanelWidth() {
 	a.setConsolePrefs(a.settings.ConsolePrefs)
 }
 
-// tickTabPanelWidth 在拖动停下后排一帧，把宽度落盘。
-func (a *root) tickTabPanelWidth() {
-	a.tickTabPanelWidthAt(ui.Current())
-}
-
 func (a *root) tickTabPanelWidthAt(c *ui.Context) {
 	if !a.tabs.PanelWidthDirty {
 		return
@@ -861,24 +856,6 @@ func (a *root) attachTabDrop(btn ui.Element, target app.ConsoleRecord, vertical 
 		if spot, ok := tabDropSpot(btn, drag, target, vertical, at); ok {
 			a.applyTabDrop(drag, target, spot)
 		}
-	})
-}
-
-func styleTabDrop(btn ui.Element, spot dropSpot, vertical bool, t *ui.Theme) {
-	btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if vertical {
-			y := r.Y
-			if spot == dropAfter {
-				y = r.Y + r.H - 2
-			}
-			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: 2}, t.Accent, 1)
-			return
-		}
-		x := r.X
-		if spot == dropAfter {
-			x = r.X + r.W - 2
-		}
-		p.Fill(ui.Rect{X: x, Y: r.Y, W: 2, H: r.H}, t.Accent, 1)
 	})
 }
 

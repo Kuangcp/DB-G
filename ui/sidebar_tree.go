@@ -152,21 +152,6 @@ func treeDropSpot(targetKind, targetID string, drag treeDrag, idx *connTreeIndex
 	return dropAfter
 }
 
-func styleTreeDrop(row ui.Element, spot dropSpot, t *ui.Theme) {
-	switch spot {
-	case dropInto:
-		row.Style(s.Background(t.Accent.Alpha(0.12)))
-	case dropBefore:
-		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, t.Accent, 1)
-		})
-	case dropAfter:
-		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 2, W: r.W, H: 2}, t.Accent, 1)
-		})
-	}
-}
-
 func nextFolderSibling(idx *connTreeIndex, f app.ConnFolder) string {
 	sib := idx.foldersByParent[f.ParentID]
 	for i := range sib {

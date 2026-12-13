@@ -11,9 +11,3 @@ func ptrSignal[T comparable](p *T) *ui.Signal[T] {
 	ui.Effect(func() { *p = sig.Get() })
 	return sig
 }
-
-func ptrSignalAny[T any](p *T) *ui.Signal[T] {
-	sig := ui.NewSignalFunc(*p, nil)
-	ui.Effect(func() { *p = sig.Get() })
-	return sig
-}

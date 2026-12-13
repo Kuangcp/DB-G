@@ -545,7 +545,6 @@ type jsonWriter struct {
 	w     *bufio.Writer
 	cols  []string
 	first bool
-	init  bool
 }
 
 func (j *jsonWriter) Start(cols []string) error {

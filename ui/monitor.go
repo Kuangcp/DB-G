@@ -175,8 +175,6 @@ func (a *root) activateMonitor(connID string) {
 	}
 }
 
-func (a *root) monitorActive() bool { return a.activeMonitorTab() != nil }
-
 func (a *root) activeMonitorTab() *monitorTab {
 	return a.monitorByID(a.tabs.ActiveTemp)
 }

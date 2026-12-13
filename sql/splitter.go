@@ -111,7 +111,6 @@ func (s *Splitter) feed(line []byte) error {
 		if s.lineComment {
 			s.addBytes(line[i:])
 			s.lineComment = false
-			i = len(line)
 			break
 		}
 		if s.blockDepth > 0 {
@@ -149,7 +148,6 @@ func (s *Splitter) feed(line []byte) error {
 				continue
 			}
 			s.addBytes(line[i:])
-			i = len(line)
 			break
 		}
 		if s.quote != 0 {

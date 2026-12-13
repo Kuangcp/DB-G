@@ -17,12 +17,6 @@ import (
 	"db-g/locales"
 )
 
-// 统计弹窗固定尺寸：维度数量随数据源变化，面板不跟着一弹一弹。
-const (
-	statsPanelWidth  = 680
-	statsPanelHeight = 560
-)
-
 // showStats 取表的统计信息并弹窗（headless 同步，有窗口时后台 + Update）。
 func (a *root) showStats(p app.ConnProfile, o engine.DBObject) {
 	// 统计只对表开放：视图要展开成结果集才有行数，代价不可控。

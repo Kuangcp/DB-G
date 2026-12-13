@@ -195,27 +195,6 @@ func (a *root) runKeyAction(id string) {
 	}
 }
 
-// captureKey 是设置窗口录制框的输入回调：录制中把按下的组合记到动作上。
-// 录制框在录制时拿焦点（AutoFocus），所以这里能收到任意键；返回 true 表示
-// 这个键被吃掉了，不会继续传给后面的控件。
-func (a *root) captureKey(ev ui.InputEvent) bool {
-	if a.settings.CaptureAction == "" || ev.Kind != ui.InputKeyDown {
-		return false
-	}
-	if ev.Key == 0 {
-		return true // 只按下了修饰键，等真正的主键
-	}
-	if ev.Key == ui.KeyEscape && ev.Mods == 0 {
-		a.settings.CaptureAction = ""
-		a.updateSettingsWindow()
-		return true
-	}
-	a.setChords(a.settings.CaptureAction, []chord{{Mods: ev.Mods, Key: ev.Key}})
-	a.settings.CaptureAction = ""
-	a.updateSettingsWindow()
-	return true
-}
-
 // breakConflicts 把和新键位冲突的同作用域动作解绑。
 func (a *root) breakConflicts(id string, ch chord) {
 	act, ok := actionByID(id)

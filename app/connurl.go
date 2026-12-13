@@ -87,9 +87,7 @@ func parseSQLiteURL(s string) (ParsedConnURL, error) {
 	case strings.HasPrefix(lower, "file:"):
 		rest = s[len("file:"):]
 	}
-	if strings.HasPrefix(rest, "//") {
-		rest = rest[2:]
-	}
+	rest = strings.TrimPrefix(rest, "//")
 	if rest == "" {
 		return ParsedConnURL{}, ErrConnURLInvalid
 	}

@@ -141,8 +141,6 @@ func (g *gridState) cellSelected(row, col int, id string) bool {
 	return col >= lo && col <= hi
 }
 
-func (g *gridState) emphasized() bool { return g.chosen != nil && g.chosen.PeekLen() > 0 }
-
 // syncGridTable 把当前控制台/表视图的结果同步到持久表格：行数据放进 items
 // 信号（表格节点不动，横向滚动保持），只有列签名变化才让表格重建。
 func (a *root) syncGridTable() {
@@ -191,12 +189,6 @@ func (a *root) syncGridTable() {
 		items[i] = gridRow{Pos: i, Gen: gen}
 	}
 	g.items.Set(items)
-}
-
-func (g *gridState) scrollToRow(row int) {
-	if g.table != nil {
-		g.table.Rows.ScrollTo(row, 0)
-	}
 }
 
 // viewerActive 报告当前展示的是否是表视图标签。

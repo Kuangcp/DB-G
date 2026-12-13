@@ -87,9 +87,6 @@ func (m *tabsModel) tempTabOf(id string) tempTab { return m.TempTabs[id] }
 // tempActive 报告当前展示的是否是临时标签。
 func (m *tabsModel) tempActive() bool { return m.ActiveTemp != "" }
 
-// hasTempTabs 报告是否有临时标签。
-func (m *tabsModel) hasTempTabs() bool { return len(m.TempOrder) > 0 }
-
 // syncTabStrip 把当前控制台/临时标签整理成标签条行模型。由 tabsChanged 在
 // 结构或活动状态变化时调用；ForStore 按 Key 保留行，只有变化的字段唤醒绑定。
 func (a *root) syncTabStrip() {

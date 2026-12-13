@@ -22,6 +22,3 @@ func (r *modalRegistry) draw() {
 		fn()
 	}
 }
-
-// len 返回注册的弹窗数量（测试/诊断用）。
-func (r *modalRegistry) len() int { return len(r.drawFns) }

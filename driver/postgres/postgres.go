@@ -562,20 +562,6 @@ func (s *session) ObjectsIn(ctx context.Context, schema string, kind engine.Obje
 	return s.ObjectsPage(ctx, schema, kind, 0, 0)
 }
 
-// ObjectsIn 列出指定 schema 的对象；schema 为空表示 search_path 当前值。
-
-func (s *session) currentSchema(ctx context.Context) (string, error) {
-	var schema sql.NullString
-	err := s.db.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schema)
-	if err != nil {
-		return "", err
-	}
-	if !schema.Valid {
-		return "", engine.NewUserError(engine.ErrNoSchemaSelected, "")
-	}
-	return schema.String, nil
-}
-
 // ObjectDDL 尽力拼出建表语句（列/类型/非空/默认/主键）；视图用 pg_get_viewdef。
 
 // sequenceDDL 用目录里的属性重建 CREATE SEQUENCE；information_schema.sequences

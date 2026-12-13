@@ -39,8 +39,7 @@ func TestCatalogFetchDownloadAndSignatures(t *testing.T) {
 	// URL 由 httptest server 填入。
 	raw, _ := json.Marshal(cat)
 	catSig := ed25519.Sign(priv, raw)
-	var srv *httptest.Server
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/catalog.json":
 			_, _ = w.Write(raw)

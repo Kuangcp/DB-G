@@ -512,11 +512,6 @@ func connProtoPortFor(kind string, idx int) int {
 	return meta.DefaultPort
 }
 
-// clickhouseProtoPort 保留给 ClickHouse 旧调用点。
-func clickhouseProtoPort(idx int) int {
-	return connProtoPortFor("clickhouse", idx)
-}
-
 // protocolLabels 把协议名转成下拉标签；HTTP/HTTPS 保持大写。
 func protocolLabels(protocols []string) []string {
 	out := make([]string, len(protocols))

@@ -119,8 +119,7 @@ func TestPluginServiceCatalogInstall(t *testing.T) {
 		}},
 	}
 	raw, _ := json.Marshal(cat)
-	var srv *httptest.Server
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/catalog.json":
 			_, _ = w.Write(raw)

@@ -26,7 +26,7 @@ func runEditQuery(t *testing.T, a *root, sql string) *testRootTester {
 func TestEditPlanGating(t *testing.T) {
 	a := openForSelection(t)
 	a.history = app.OpenHistory(t.TempDir())
-	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	runEditQuery(t, a, "SELECT id, name FROM users")
 	if a.grid.plan == nil {
 		t.Fatalf("single table with pk must be editable: %q", a.grid.readonly)
 	}
@@ -34,7 +34,7 @@ func TestEditPlanGating(t *testing.T) {
 	if _, err := a.testSession(t).RunStatement(t.Context(), "CREATE TABLE other (id INTEGER PRIMARY KEY)"); err != nil {
 		t.Fatal(err)
 	}
-	tt = runEditQuery(t, a, "SELECT u.id, u.name FROM users u JOIN other o ON o.id = u.id")
+	tt := runEditQuery(t, a, "SELECT u.id, u.name FROM users u JOIN other o ON o.id = u.id")
 	tt.Frame()
 	if a.grid.plan != nil || !strings.Contains(a.grid.readonly, "单表") {
 		t.Fatalf("join must be read-only: plan=%v reason=%q", a.grid.plan, a.grid.readonly)
@@ -616,14 +616,14 @@ func TestNewExecutionDiscardsEditState(t *testing.T) {
 	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1,'alice'),(2,'bob')"); err != nil {
 		t.Fatal(err)
 	}
-	tt := runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
+	runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
 	a.setCellEdit(0, 1, "alice2")
 	a.grid.view.sortBy(a.currentRuntime().Result(), 1, true)
 	a.grid.view.setFilter(1, "ali")
 	if a.editSet().Count() == 0 {
 		t.Fatal("precondition: pending edit")
 	}
-	tt = runEditQuery(t, a, "SELECT id, name FROM users WHERE id = 2")
+	tt := runEditQuery(t, a, "SELECT id, name FROM users WHERE id = 2")
 	tt.Frame()
 	if got := a.editSet().Count(); got != 0 {
 		t.Fatalf("new execution must discard the old edit set, got %d pending changes", got)
@@ -642,7 +642,7 @@ func TestPinnedResultKeepsEditState(t *testing.T) {
 	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1,'alice'),(2,'bob')"); err != nil {
 		t.Fatal(err)
 	}
-	tt := runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
+	runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
 	a.setCellEdit(0, 1, "alice2")
 	a.togglePin()
 	if len(a.tabs.StmtRuns) != 1 || !a.tabs.StmtRuns[0].pinned {
@@ -653,7 +653,7 @@ func TestPinnedResultKeepsEditState(t *testing.T) {
 		t.Fatalf("pending edit must follow the pin, got %v (set=%v)", v, ok)
 	}
 
-	tt = runEditQuery(t, a, "SELECT id, name FROM users WHERE id = 2")
+	tt := runEditQuery(t, a, "SELECT id, name FROM users WHERE id = 2")
 	if got := a.editSet().Count(); got != 0 {
 		t.Fatalf("new result must start clean, got %d pending changes", got)
 	}

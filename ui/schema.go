@@ -238,14 +238,3 @@ func (a *root) completionScope(connID string) (key, schema string) {
 }
 
 // schemaDisplayName 返回当前连接展示用的 schema 名（没有时为空）。
-func (a *root) schemaDisplayName(connID string) string {
-	schema := a.tree.ConnSchema[connID]
-	if schema == "" || a.store == nil {
-		return schema
-	}
-	p, ok := a.store.Get(connID)
-	if !ok {
-		return schema
-	}
-	return schemaLabel(p.Kind, p.Database, schema)
-}
