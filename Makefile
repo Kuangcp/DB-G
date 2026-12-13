@@ -1,4 +1,4 @@
-.PHONY: run build release localRelease install test test-short vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui duckdb-plugin duckdb-plugin-package duckdb-plugin-windows duckdb-plugin-install
+.PHONY: run build release localRelease install test test-short test-en cross-check staticcheck mod-check fuzz integration integration-duckdb race-check vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui duckdb-plugin duckdb-plugin-package duckdb-plugin-windows duckdb-plugin-install
 
 # 本机工具链默认 go1.27；CI 用 setup-go 的 go
 GO ?= go
@@ -94,16 +94,71 @@ lo:
 install:
 	$(GO) install -ldflags "$(DEV_LDFLAGS)"
 
+# 所有测试入口都禁用结果缓存（-count=1）：否则本地/CI 会直接复用上一次的成功结果，
+# 改了非 Go 输入（locale JSON、资源文件）也可能不重新执行。
+TEST_TIMEOUT ?= 5m
+TEST_FLAGS := -count=1 -timeout=$(TEST_TIMEOUT)
+
 # 全量功能测试：跳过性能基准（*Perf、FrameBudget），它们由 make perf / make perf-ui 单独跑。
 # 不限制 -p：性能基准已排除，各包测试各自用临时目录/独立进程环境，包间并行不会互相干扰；
 # 只有基准需要独占 CPU（make perf 里仍是 -p 1）。
 PERF_SKIP := Perf$$|FrameBudget$$
 test:
-	CGO_ENABLED=0 $(GO) test -skip '$(PERF_SKIP)' ./...
+	CGO_ENABLED=0 $(GO) test $(TEST_FLAGS) -skip '$(PERF_SKIP)' ./...
 
-# CI 用的短测试：跳过慢/环境相关的用例；同样不限制包并行。
+# CI 用的短测试：跳过慢/环境相关的用例，并顺便产出覆盖率、校验下限。
+# 覆盖率基线只许上调：新代码若把总覆盖率拉低，这里失败，而不是悄悄退化。
+COVERAGE_MIN ?= 59.5
+COVERAGE_PROFILE ?= coverage.out
 test-short:
-	CGO_ENABLED=0 $(GO) test -short ./...
+	CGO_ENABLED=0 $(GO) test $(TEST_FLAGS) -short -coverprofile=$(COVERAGE_PROFILE) ./...
+	@total=$$(CGO_ENABLED=0 $(GO) tool cover -func=$(COVERAGE_PROFILE) | awk '/^total:/ {gsub(/%/,"",$$3); print $$3}'); \
+	if [ -z "$$total" ]; then echo "coverage: cannot parse total from $(COVERAGE_PROFILE)"; exit 1; fi; \
+	awk -v got="$$total" -v min="$(COVERAGE_MIN)" 'BEGIN { if (got+0 < min+0) { printf "coverage check failed: %.1f%% < %.1f%% (baseline only moves up)\n", got, min; exit 1 } printf "coverage: %.1f%% (min %.1f%%)\n", got, min }'
+
+# 英文目录的界面用例默认被 TestMain 跳过；这里用英文 locale 单独跑一遍，
+# 防止 en.json 的文案在真实界面里腐烂。
+test-en:
+	CGO_ENABLED=0 MYGO_LOCALE=en $(GO) test $(TEST_FLAGS) ./ui \
+		-run 'TestI18nEnglish|TestLanguageSectionRendersEnglish'
+
+# 发布目标包含 Windows 与 macOS；平台相关文件只靠 linux 构建不会被编译到。
+CROSS_TARGETS := windows/amd64 darwin/amd64 darwin/arm64
+cross-check:
+	@set -e; for target in $(CROSS_TARGETS); do \
+		os=$${target%/*}; arch=$${target#*/}; \
+		echo "cross build $$os/$$arch"; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build ./...; \
+	done
+
+# 静态检查：staticcheck 由 go.mod 的 tool 指令提供，版本随仓库锁定。
+staticcheck:
+	CGO_ENABLED=0 $(GO) tool staticcheck ./...
+
+# 模块健康：go.mod/go.sum 必须与源码一致，依赖缓存校验通过。
+mod-check:
+	$(GO) mod verify
+	$(GO) mod tidy -diff
+
+# fuzz 冒烟：每个目标单独跑（go test 一次只支持一个 -fuzz），种子语料在普通 go test 里也会执行。
+FUZZ_TIME ?= 15s
+fuzz:
+	CGO_ENABLED=0 $(GO) test ./app -run '^$$' -fuzz 'FuzzSplitStatements' -fuzztime=$(FUZZ_TIME)
+	CGO_ENABLED=0 $(GO) test ./sql -run '^$$' -fuzz 'FuzzStatementScope' -fuzztime=$(FUZZ_TIME)
+
+# 真实数据源集成：默认跳过；设置 DBG_REQUIRE_INTEGRATION=1 时缺环境直接失败。
+# 用 INTEGRATION_PKGS 可只跑部分驱动（例如本地只起 PG/MySQL）。
+INTEGRATION_PKGS ?= ./driver/...
+integration:
+	CGO_ENABLED=0 DBG_REQUIRE_INTEGRATION=1 $(GO) test $(TEST_FLAGS) $(INTEGRATION_PKGS)
+integration-duckdb:
+	CGO_ENABLED=0 DBG_REQUIRE_INTEGRATION=1 $(GO) test $(TEST_FLAGS) ./plugins/duckdb
+
+# 并发检查：覆盖所有包；CI 的 race job 单独用 CGO_ENABLED=1 跑。
+RACE_PKGS ?= ./...
+RACE_TIMEOUT ?= 10m
+race-check:
+	CGO_ENABLED=1 $(GO) test -race -count=1 -short -timeout=$(RACE_TIMEOUT) $(RACE_PKGS)
 
 vet:
 	CGO_ENABLED=0 $(GO) vet ./...
@@ -134,12 +189,12 @@ icons:
 	node tools/lucideicons/main.mjs
 
 # 本地与 CI 共用的验证入口（CI 传 GO=go）。
-ci: gofmt-check gen-check vet i18n-check test-short
+ci: gofmt-check gen-check mod-check vet staticcheck i18n-check test-short test-en cross-check
 
 # 无头性能体检：绑定 4 个逻辑 CPU 跑 PERF_ROUNDS 轮，报告写 <AppConfigDir>/perf/。
 # 每轮的分位数取中位数后合并，约 3 分钟；perf 目标仅支持 Linux（需要 taskset）。
 # 不用单核：大 SQL 的 op 场景有 GC 并行，单核会把 GC 串行化并放大波动。
-PERF_CPUS ?= 0-3
+PERF_CPUS ?= $(shell n=$$(nproc 2>/dev/null || echo 1); [ "$$n" -ge 4 ] && echo 0-3 || echo 0-$$((n-1)))
 PERF_GOMAXPROCS ?= 4
 PERF_ROUNDS ?= 3
 PERF_UI_DURATION ?= 15s
