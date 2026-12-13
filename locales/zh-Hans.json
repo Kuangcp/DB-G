@@ -1215,6 +1215,8 @@
   "appMCPReadFailed": "读取 MCP 设置失败：{err}",
   "appMCPCorrupt": "MCP 设置损坏：{err}",
   "appMCPTokenDecryptFailed": "MCP 令牌解密失败：{err}",
+  "aiEnableTools": "允许只读工具调查",
+  "aiEnableToolsHint": "开启后，助手可以先查看表结构、执行 SELECT/EXPLAIN 再回答；查询结果可能发送给模型。模型需支持 OpenAI tool calling。写操作与 DDL 永远不会暴露。",
   "aiAssistant": "AI 助手",
   "aiPanelLabel": "AI 面板",
   "aiHistory": "会话历史",

@@ -462,6 +462,18 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
 - 结果默认最多 100 行（上限 200）、32 KiB，单元格 4 KiB，查询 30 秒超时；每次调用（包含被拒绝的）
   记入该数据源的执行历史，标记 `source=mcp`、客户端与工具名。
 
+### 8.7 只读工具调查（Agent loop）
+
+- 设置 → AI 打开「允许只读工具调查」后，助手会先按需调用只读工具，再给出最终回答；
+  模型需支持 OpenAI tool calling，不支持时会报错，关掉该开关即可恢复普通单轮回答。
+- 工具：`list_tables`、`describe_table`、`run_query`、`explain_query`。单轮最多 8 次调用、
+  一次提问最多 6 轮；查询最多 100 行、结果 8 KiB，单个单元格 2 KiB。
+- `run_query` 仍走 `app.ReadOnlyIssue`：只允许一条 SELECT/SHOW/DESCRIBE/EXPLAIN 类语句，
+  写操作、DDL、多语句与锁定读会被拒绝。
+- 工具调用与结果摘要显示在回答下方，写入 AI 会话文件；它们不进入下一轮的对话上下文，
+  只发送最终回答文本。没有连接数据源时自动退回普通聊天；连接级「只发 schema 与当前 SQL」
+  会关闭工具调查，因为它会把查询结果发给模型。
+
 ## 9. SQL 安全
 
 - 本地确定性规则检查：UPDATE/DELETE 无 WHERE、恒真条件、DROP/TRUNCATE。

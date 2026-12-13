@@ -18,12 +18,13 @@ import (
 )
 
 type fakeAIProvider struct {
-	req      ai.Request
-	events   []ai.Event
-	err      error
-	models   []string
-	modelErr error
-	calls    int
+	req       ai.Request
+	events    []ai.Event
+	responses [][]ai.Event
+	err       error
+	models    []string
+	modelErr  error
+	calls     int
 }
 
 func (f *fakeAIProvider) Models(context.Context) ([]string, error) {
@@ -42,8 +43,16 @@ func (f *fakeAIProvider) Stream(_ context.Context, req ai.Request) (<-chan ai.Ev
 	if f.err != nil {
 		return nil, f.err
 	}
-	ch := make(chan ai.Event, len(f.events))
-	for _, ev := range f.events {
+	events := f.events
+	if f.responses != nil {
+		idx := f.calls - 1
+		if idx >= len(f.responses) {
+			idx = len(f.responses) - 1
+		}
+		events = f.responses[idx]
+	}
+	ch := make(chan ai.Event, len(events))
+	for _, ev := range events {
 		ch <- ev
 	}
 	close(ch)

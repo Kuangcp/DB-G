@@ -25,6 +25,15 @@ func EstimateTokens(s string) int {
 	return (ascii+3)/4 + other
 }
 
+// EstimateToolSpecs 估算工具定义占用的 token；用于 UI 的预算显示。
+func EstimateToolSpecs(specs []ToolSpec) int {
+	total := 0
+	for _, spec := range specs {
+		total += EstimateTokens(spec.Name + "\n" + spec.Description + "\n" + string(spec.Parameters))
+	}
+	return total
+}
+
 // RankTables 按问题与当前 SQL 的相关度选表；保持输入顺序作为同分顺序。
 func RankTables(question string, tables []TableContext, activeSQL string, limit int) []TableContext {
 	if limit <= 0 || limit > maxContextTables {

@@ -45,3 +45,32 @@ func TestLoadAIConversationsMigratesTitles(t *testing.T) {
 		}
 	}
 }
+
+func TestAIConversationKeepsToolNotes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "conv.json")
+	store := AIConversationStore{
+		Version:  aiConversationVersion,
+		ActiveID: "c1",
+		Conversations: []AIConversation{{
+			ID: "c1",
+			Messages: []AIMessageRecord{{
+				Role: "assistant", Text: "answer", Done: true,
+				Tools: []string{"→ run_query {\"sql\":\"select 1\"}", "← {\"rows\":1}"},
+			}},
+		}},
+	}
+	if err := SaveAIConversations(path, store); err != nil {
+		t.Fatal(err)
+	}
+	got, warn := LoadAIConversations(path)
+	if warn != "" {
+		t.Fatal(warn)
+	}
+	if len(got.Conversations) != 1 || len(got.Conversations[0].Messages) != 1 {
+		t.Fatalf("store: %+v", got)
+	}
+	tools := got.Conversations[0].Messages[0].Tools
+	if len(tools) != 2 || tools[0] != "→ run_query {\"sql\":\"select 1\"}" {
+		t.Fatalf("tools: %+v", tools)
+	}
+}

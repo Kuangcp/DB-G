@@ -1,0 +1,194 @@
+package ui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"db-g/ai"
+	"db-g/app"
+)
+
+// startAIAgent 在一个只读工具集中跑 agent loop；会话/连接在启动时捕获。
+func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, display string, msgs []ai.Message) error {
+	session := a.activeSession()
+	if session == nil {
+		return errors.New("no active datasource")
+	}
+	model, seq, ctx, _, provider, err := a.beginAIRequest(task, kind, rep, note, display, msgs)
+	if err != nil {
+		return err
+	}
+	tools := app.NewReadOnlyToolbox(session, a.activeConnName())
+	a.ai.Chat.estimate += ai.EstimateToolSpecs(tools.Specs())
+	app.LogInfo("ai", "agent request", "model", model, "messages", len(msgs), "tools", len(tools.Specs()))
+	agent := &app.Agent{Provider: provider, Tools: tools}
+	opts := app.AgentOptions{
+		Model:           model,
+		Temperature:     a.aiChatTemperature(),
+		MaxTokens:       a.aiTaskMaxTokens("chat"),
+		ReasoningEffort: a.aiTaskReasoningEffort("chat"),
+		MaxRounds:       6,
+		MaxToolCalls:    8,
+		MaxPromptTokens: a.aiBudget("chat", a.aiTaskMaxTokens("chat")).Limit(),
+	}
+	events := make(chan app.AgentEvent, 64)
+	go func() {
+		defer close(events)
+		defer func() {
+			if r := recover(); r != nil {
+				select {
+				case events <- app.AgentEvent{Kind: app.AgentError, Err: fmt.Errorf("AI agent panic: %v", r)}:
+				case <-ctx.Done():
+				}
+			}
+		}()
+		emittedErr := false
+		err := agent.Run(ctx, opts, msgs, func(ev app.AgentEvent) bool {
+			if ev.Kind == app.AgentError {
+				emittedErr = true
+			}
+			select {
+			case events <- ev:
+				return true
+			case <-ctx.Done():
+				return false
+			}
+		})
+		if err != nil && !emittedErr && ctx.Err() == nil {
+			// Agent normally emits AgentError itself; keep the UI from hanging if not.
+			select {
+			case events <- app.AgentEvent{Kind: app.AgentError, Err: err}:
+			case <-ctx.Done():
+			}
+		}
+	}()
+
+	if a.headless() {
+		for ev := range events {
+			a.applyAgentEvent(seq, ev)
+		}
+		return nil
+	}
+	a.consumeAgentEvents(seq, ctx, events)
+	return nil
+}
+
+func (a *root) consumeAgentEvents(seq uint64, ctx context.Context, events <-chan app.AgentEvent) {
+	win := a.win
+	go func() {
+		var text strings.Builder
+		ticker := time.NewTicker(40 * time.Millisecond)
+		defer ticker.Stop()
+		flush := func() {
+			if text.Len() == 0 {
+				return
+			}
+			chunk := text.String()
+			text.Reset()
+			a.safeUpdate(win, func() {
+				a.applyAgentEvent(seq, app.AgentEvent{Kind: app.AgentText, Text: chunk})
+			})
+		}
+		for {
+			select {
+			case ev, ok := <-events:
+				if !ok {
+					flush()
+					return
+				}
+				if ev.Kind == app.AgentText {
+					text.WriteString(ev.Text)
+					continue
+				}
+				flush()
+				event := ev
+				a.safeUpdate(win, func() { a.applyAgentEvent(seq, event) })
+			case <-ticker.C:
+				flush()
+			case <-ctx.Done():
+				flush()
+				return
+			}
+		}
+	}()
+}
+
+func (a *root) applyAgentEvent(seq uint64, ev app.AgentEvent) {
+	if seq != a.ai.Chat.seq {
+		return
+	}
+	n := len(a.ai.Chat.messages)
+	if n == 0 || a.ai.Chat.messages[n-1].role != "assistant" {
+		return
+	}
+	msg := &a.ai.Chat.messages[n-1]
+	switch ev.Kind {
+	case app.AgentText:
+		msg.text += ev.Text
+	case app.AgentToolCall:
+		if ev.ToolCall != nil {
+			msg.tools = append(msg.tools, "→ "+formatAgentCall(ev.ToolCall))
+			a.ai.Chat.estimate += ai.EstimateTokens(ev.ToolCall.Name + ev.ToolCall.Arguments)
+		}
+	case app.AgentToolResult:
+		if len(msg.tools) == 0 {
+			msg.tools = append(msg.tools, "← "+formatAgentResult(ev.ToolResult))
+		} else {
+			msg.tools[len(msg.tools)-1] += "  " + formatAgentResult(ev.ToolResult)
+		}
+		a.ai.Chat.estimate += ai.EstimateTokens(ev.ToolResult)
+	case app.AgentUsage:
+		if ev.Usage != nil {
+			a.ai.Chat.usage.PromptTokens += ev.Usage.PromptTokens
+			a.ai.Chat.usage.CompletionTokens += ev.Usage.CompletionTokens
+			a.ai.Chat.usage.TotalTokens += ev.Usage.TotalTokens
+			a.updateAITokenScale(a.ai.Chat.reqModel, a.ai.Chat.estimate, ev.Usage.PromptTokens)
+		}
+	case app.AgentDone:
+		a.addAIUsage()
+		msg.done = true
+		a.ai.Chat.streaming = false
+		a.ai.Chat.cancel = nil
+		a.saveAIChat()
+		app.LogInfo("ai", "agent done", "dur_ms", time.Since(a.ai.Chat.started).Milliseconds(),
+			"tokens", a.ai.Chat.usage.TotalTokens, "tools", len(msg.tools))
+	case app.AgentError:
+		a.addAIUsage()
+		if ev.Err != nil {
+			text := aiErrorText(ev.Err)
+			msg.err = text
+			a.ai.Chat.err = text
+			app.LogWarn("ai", "agent error", "err", ev.Err.Error())
+		}
+		msg.done = true
+		a.ai.Chat.streaming = false
+		a.ai.Chat.cancel = nil
+		a.saveAIChat()
+	}
+	a.bumpAIChat()
+}
+
+func formatAgentCall(call *ai.ToolCall) string {
+	args := strings.Join(strings.Fields(call.Arguments), " ")
+	if r := []rune(args); len(r) > 120 {
+		args = string(r[:120]) + "…"
+	}
+	if args == "" {
+		return call.Name
+	}
+	return call.Name + " " + args
+}
+
+func formatAgentResult(result string) string {
+	result = strings.Join(strings.Fields(result), " ")
+	if r := []rune(result); len(r) > 160 {
+		result = string(r[:160]) + "…"
+	}
+	if result == "" {
+		return "ok"
+	}
+	return result
+}

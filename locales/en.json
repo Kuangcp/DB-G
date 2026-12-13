@@ -1365,6 +1365,8 @@
   "@appMCPCorrupt": { "placeholders": { "err": { "type": "String" } } },
   "appMCPTokenDecryptFailed": "Could not decrypt the MCP token: {err}",
   "@appMCPTokenDecryptFailed": { "placeholders": { "err": { "type": "String" } } },
+  "aiEnableTools": "Allow read-only tool use",
+  "aiEnableToolsHint": "When enabled, the assistant may inspect tables and run SELECT/EXPLAIN before answering; query results may be sent to the model. The model must support OpenAI tool calling. Writes and DDL are never available.",
   "aiAssistant": "AI Assistant",
   "aiPanelLabel": "AI Panel",
   "aiHistory": "Conversation History",

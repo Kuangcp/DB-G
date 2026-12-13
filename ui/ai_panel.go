@@ -147,6 +147,9 @@ func (a *root) aiMessage(m *aiChatMessage) {
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
 		ui.Text("AI").Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.FontWeight(s.Bold))
+		for _, note := range m.tools {
+			ui.Text(note).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(note)
+		}
 		if m.text != "" {
 			if m.done {
 				markdown.View(m.text, &a.ai.Chat.md).Style(s.Width(s.Fill))

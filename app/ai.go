@@ -23,6 +23,8 @@ type AIPrefs struct {
 	AllowSampleRows bool   `json:"allowSampleRows"`
 	// AllowDDL 为 true 时发送当前 SQL 引用表的 DDL（默认关）。
 	AllowDDL bool `json:"allowDDL"`
+	// EnableTools 允许 AI 在回答前调用只读 DB 工具（默认关）。
+	EnableTools bool `json:"enableTools,omitempty"`
 	// AITitle 为 true 时用模型生成会话标题；默认用首条消息截取。
 	AITitle bool `json:"aiTitle,omitempty"`
 	// ContextWindow 是模型上下文窗口（token）；0 = 使用 ai.DefaultContextWindow。

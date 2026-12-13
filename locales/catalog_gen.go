@@ -14218,6 +14218,30 @@ func (msgs Messages) AppMCPTokenDecryptFailed(err string) string {
 	return Catalog.Format(msgs.locale, "appMCPTokenDecryptFailed", map[string]any{"err": err})
 }
 
+// AiEnableTools says "Allow read-only tool use"
+// in the language the app shows.
+func AiEnableTools() string {
+	return i18n.Say(func(l string) string { return In(l).AiEnableTools() })
+}
+
+// AiEnableTools says "Allow read-only tool use"
+// in the language of msgs.
+func (msgs Messages) AiEnableTools() string {
+	return Catalog.Format(msgs.locale, "aiEnableTools", nil)
+}
+
+// AiEnableToolsHint says "When enabled, the assistant may inspect tables and run SELECT/EXPLAIN before answering; query results may be sent to …"
+// in the language the app shows.
+func AiEnableToolsHint() string {
+	return i18n.Say(func(l string) string { return In(l).AiEnableToolsHint() })
+}
+
+// AiEnableToolsHint says "When enabled, the assistant may inspect tables and run SELECT/EXPLAIN before answering; query results may be sent to …"
+// in the language of msgs.
+func (msgs Messages) AiEnableToolsHint() string {
+	return Catalog.Format(msgs.locale, "aiEnableToolsHint", nil)
+}
+
 // AiAssistant says "AI Assistant"
 // in the language the app shows.
 func AiAssistant() string {

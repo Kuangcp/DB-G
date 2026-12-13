@@ -382,3 +382,96 @@ func TestOpenAIProviderStreamTruncatedReasoning(t *testing.T) {
 		t.Fatalf("stream error: %v", streamErr)
 	}
 }
+
+func TestOpenAIProviderStreamToolCalls(t *testing.T) {
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode request: %v", err)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		chunks := []string{
+			`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call-1","type":"function","function":{"name":"run_query","arguments":"{\"sql\":"}}]}}]}`,
+			`{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"select 1\"}"}}]}}]}`,
+			`{"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}`,
+		}
+		for _, chunk := range chunks {
+			fmt.Fprintf(w, "data: %s\n\n", chunk)
+		}
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	p := NewOpenAIProvider(OpenAIConfig{BaseURL: srv.URL + "/v1"})
+	ch, err := p.Stream(context.Background(), Request{
+		Model:    "test",
+		Messages: []Message{{Role: RoleUser, Content: "check"}},
+		Tools: []ToolSpec{{
+			Name: "run_query", Description: "run",
+			Parameters: json.RawMessage(`{"type":"object"}`),
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var call *ToolCall
+	var gotErr error
+	for ev := range ch {
+		switch ev.Kind {
+		case EventToolCall:
+			call = ev.ToolCall
+		case EventError:
+			gotErr = ev.Err
+		}
+	}
+	if gotErr != nil {
+		t.Fatalf("stream error: %v", gotErr)
+	}
+	if call == nil || call.ID != "call-1" || call.Name != "run_query" ||
+		call.Arguments != `{"sql":"select 1"}` {
+		t.Fatalf("tool call: %+v", call)
+	}
+	tools, ok := body["tools"].([]any)
+	if !ok || len(tools) != 1 {
+		t.Fatalf("request tools: %#v", body["tools"])
+	}
+}
+
+func TestOpenAIProviderSerializesToolMessages(t *testing.T) {
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	p := NewOpenAIProvider(OpenAIConfig{BaseURL: srv.URL + "/v1"})
+	ch, err := p.Stream(context.Background(), Request{
+		Model: "test",
+		Messages: []Message{
+			{Role: RoleUser, Content: "q"},
+			{Role: RoleAssistant, ToolCalls: []ToolCall{{ID: "c1", Name: "run_query", Arguments: `{"sql":"select 1"}`}}},
+			{Role: RoleTool, Content: `{"rows":1}`, ToolCallID: "c1"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range ch {
+	}
+	msgs, ok := body["messages"].([]any)
+	if !ok || len(msgs) != 3 {
+		t.Fatalf("messages: %#v", body["messages"])
+	}
+	assistant := msgs[1].(map[string]any)
+	calls, ok := assistant["tool_calls"].([]any)
+	if !ok || len(calls) != 1 {
+		t.Fatalf("assistant tool_calls: %#v", assistant)
+	}
+	tool := msgs[2].(map[string]any)
+	if tool["tool_call_id"] != "c1" || tool["role"] != "tool" {
+		t.Fatalf("tool message: %#v", tool)
+	}
+}

@@ -26,6 +26,7 @@ type aiSettingsForm struct {
 	AllowErrorLogs  *ui.Signal[bool]
 	AllowSampleRows *ui.Signal[bool]
 	AllowDDL        *ui.Signal[bool]
+	EnableTools     *ui.Signal[bool]
 	AITitle         *ui.Signal[bool]
 }
 
@@ -46,6 +47,7 @@ func newAISettingsForm() *aiSettingsForm {
 		AllowErrorLogs:  ui.NewSignal(false),
 		AllowSampleRows: ui.NewSignal(false),
 		AllowDDL:        ui.NewSignal(false),
+		EnableTools:     ui.NewSignal(false),
 		AITitle:         ui.NewSignal(false),
 	}
 }
@@ -72,6 +74,7 @@ func (f *aiSettingsForm) load(p app.AIPrefs) {
 	f.AllowErrorLogs.Set(p.AllowErrorLogs)
 	f.AllowSampleRows.Set(p.AllowSampleRows)
 	f.AllowDDL.Set(p.AllowDDL)
+	f.EnableTools.Set(p.EnableTools)
 	f.AITitle.Set(p.AITitle)
 }
 
@@ -92,6 +95,7 @@ func (f *aiSettingsForm) write(p *app.AIPrefs) {
 	p.AllowErrorLogs = f.AllowErrorLogs.Peek()
 	p.AllowSampleRows = f.AllowSampleRows.Peek()
 	p.AllowDDL = f.AllowDDL.Peek()
+	p.EnableTools = f.EnableTools.Peek()
 	p.AITitle = f.AITitle.Peek()
 }
 

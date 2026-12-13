@@ -19,10 +19,11 @@ import (
 
 // aiChatMessage 是 AI 面板里的一条消息。
 type aiChatMessage struct {
-	role string // "user" | "assistant"
-	text string
-	done bool
-	err  string
+	role  string // "user" | "assistant"
+	text  string
+	done  bool
+	err   string
+	tools []string // 只读工具调用/结果摘要；只用于展示与落盘
 }
 
 // aiChatState 是右侧 AI 面板的瞬态状态。
@@ -268,12 +269,36 @@ func (a *root) sendAI() {
 	a.prepareAIContext(q, snap, policy.ddl, func(snap ai.ContextSnapshot) { a.sendAIChat(q, snap) })
 }
 
+// aiToolsAllowed 报告当前连接是否允许只读工具调查；连接级严格模式关闭它。
+func (a *root) aiToolsAllowed() bool {
+	if !a.ai.Prefs.EnableTools || a.activeSession() == nil {
+		return false
+	}
+	if a.store != nil {
+		p, ok := a.store.Get(a.activeConnID())
+		if !ok {
+			return false
+		}
+		meta, ok := engine.Meta(p.Kind)
+		if !ok || meta.Console != engine.SyntaxSQL || p.AIContextStrict {
+			return false
+		}
+	}
+	return true
+}
+
 // sendAIChat 在上下文准备好后组装提示词并开始流式请求。
 func (a *root) sendAIChat(q string, snap ai.ContextSnapshot) {
 	msgs, rep := ai.BuildChat(snap, q, a.aiBudget("chat", a.aiTaskMaxTokens("chat")))
 	a.ai.Chat.lastCtx = aiContextNote(rep, "")
 	a.ai.Chat.lint = aiSQLReport{}
-	if err := a.startAIRequest("chat", locales.AiKindChat(), rep, aiContextNote(rep, ""), q, msgs); err != nil {
+	var err error
+	if a.aiToolsAllowed() {
+		err = a.startAIAgent("chat", locales.AiKindChat(), rep, aiContextNote(rep, ""), q, msgs)
+	} else {
+		err = a.startAIRequest("chat", locales.AiKindChat(), rep, aiContextNote(rep, ""), q, msgs)
+	}
+	if err != nil {
 		a.ai.Chat.err = err.Error()
 		a.bumpAIChat()
 		return
@@ -282,17 +307,18 @@ func (a *root) sendAIChat(q string, snap ai.ContextSnapshot) {
 	a.bumpAIChat()
 }
 
-// startAIRequest 追加一轮消息并发起流式请求；kind 只用于「最近 AI 请求」查看器。
-func (a *root) startAIRequest(task, kind string, rep ai.PromptReport, note, display string, msgs []ai.Message) error {
+// beginAIRequest 准备一轮 AI 交换：追加消息、建立取消上下文并计费基线。
+// 返回的 provider/ctx/cancel 由调用方决定跑普通流还是 agent loop。
+func (a *root) beginAIRequest(task, kind string, rep ai.PromptReport, note, display string, msgs []ai.Message) (string, uint64, context.Context, context.CancelFunc, ai.Provider, error) {
 	if a.ai.Chat.streaming {
-		return errors.New(locales.AiAlreadyStreaming())
+		return "", 0, nil, nil, nil, errors.New(locales.AiAlreadyStreaming())
 	}
 	if a.ai.Chat.convID == "" {
 		a.newAIConversation()
 	}
 	provider, err := a.aiProviderFor()
 	if err != nil {
-		return err
+		return "", 0, nil, nil, nil, err
 	}
 	model := a.aiTaskModel("chat")
 	a.recordAIRequest(task, kind, model, rep, note, msgs)
@@ -320,6 +346,15 @@ func (a *root) startAIRequest(task, kind string, rep ai.PromptReport, note, disp
 	a.ai.Chat.started = time.Now()
 	a.bumpAIChat()
 	a.ai.Chat.scroll.ScrollTo(0, math.MaxFloat32)
+	return model, seq, ctx, cancel, provider, nil
+}
+
+// startAIRequest 追加一轮消息并发起流式请求；kind 只用于「最近 AI 请求」查看器。
+func (a *root) startAIRequest(task, kind string, rep ai.PromptReport, note, display string, msgs []ai.Message) error {
+	model, seq, ctx, cancel, provider, err := a.beginAIRequest(task, kind, rep, note, display, msgs)
+	if err != nil {
+		return err
+	}
 	req := ai.Request{
 		Model:           model,
 		Messages:        msgs,
@@ -617,7 +652,7 @@ func (a *root) selectAIConversation(id string, saveCurrent bool) {
 	a.ai.Chat.lint = aiSQLReport{}
 	for _, m := range conv.Messages {
 		a.ai.Chat.messages = append(a.ai.Chat.messages, aiChatMessage{
-			role: m.Role, text: m.Text, done: m.Done, err: m.Err,
+			role: m.Role, text: m.Text, done: m.Done, err: m.Err, tools: m.Tools,
 		})
 	}
 	a.ai.Chat.store.ActiveID = id
@@ -667,7 +702,7 @@ func (a *root) syncAIChat() {
 	next := make([]app.AIMessageRecord, 0, len(a.ai.Chat.messages))
 	for _, m := range a.ai.Chat.messages {
 		next = append(next, app.AIMessageRecord{
-			Role: m.role, Text: m.text, Done: m.done, Err: m.err,
+			Role: m.role, Text: m.text, Done: m.done, Err: m.err, Tools: m.tools,
 		})
 	}
 	changed := !sameAIMessageList(conv.Messages, next)
@@ -684,6 +719,18 @@ func (a *root) syncAIChat() {
 	a.ai.Chat.store.ActiveID = conv.ID
 }
 
+func sameStringList(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // sameAIMessageList 比较两条消息列表，切换会话时避免刷新 UpdatedAt 导致排序跳动。
 func sameAIMessageList(a, b []app.AIMessageRecord) bool {
 	if len(a) != len(b) {
@@ -691,7 +738,8 @@ func sameAIMessageList(a, b []app.AIMessageRecord) bool {
 	}
 	for i := range a {
 		if a[i].Role != b[i].Role || a[i].Text != b[i].Text ||
-			a[i].Done != b[i].Done || a[i].Err != b[i].Err {
+			a[i].Done != b[i].Done || a[i].Err != b[i].Err ||
+			!sameStringList(a[i].Tools, b[i].Tools) {
 			return false
 		}
 	}

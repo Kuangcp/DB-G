@@ -20,6 +20,8 @@ type AIMessageRecord struct {
 	Done bool   `json:"done"`
 	Err  string `json:"err,omitempty"`
 	Time int64  `json:"time,omitempty"`
+	// Tools 是只读工具调用的简短记录；不进入模型对话上下文。
+	Tools []string `json:"tools,omitempty"`
 }
 
 // AIConversation 是一段 AI 会话。

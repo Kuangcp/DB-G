@@ -169,6 +169,8 @@ func (a *root) aiSection() {
 	ui.Checkbox(form.AllowErrorLogs, locales.AiAllowErrors()).OnChange(func() { a.aiFormChanged() })
 	ui.Checkbox(form.AllowSampleRows, locales.AiAllowSamples()).OnChange(func() { a.aiFormChanged() })
 	ui.Checkbox(form.AllowDDL, locales.AiAllowDDL()).OnChange(func() { a.aiFormChanged() })
+	ui.Checkbox(form.EnableTools, locales.AiEnableTools()).Tooltip(locales.AiEnableToolsHint()).OnChange(func() { a.aiFormChanged() })
+	ui.Text(locales.AiEnableToolsHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	ui.Checkbox(form.AITitle, locales.AiAutoTitle()).OnChange(func() { a.aiFormChanged() })
 	if a.ai.Warn != "" {
 		ui.Text(a.ai.Warn).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.ai.Warn)

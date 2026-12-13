@@ -432,6 +432,20 @@ version (read asynchronously after connecting), data-source tags, and the last r
 - Results default to 100 rows (max 200) and 32 KiB, cells to 4 KiB, queries to 30 seconds. Every call
   (including rejected ones) is appended to the datasource history with `source=mcp`, client and tool name.
 
+### 8.7 Read-only tool investigation (agent loop)
+
+- Enable “Allow read-only tool use” under Settings → AI. The assistant may call read-only tools
+  before answering; the model must support OpenAI tool calling. If it does not, the turn reports an
+  error; disable the switch to return to plain single-turn answers.
+- Tools: `list_tables`, `describe_table`, `run_query`, `explain_query`. At most 8 calls per turn and
+  6 rounds per question; queries return at most 100 rows / 8 KiB, with 2 KiB per cell.
+- `run_query` still passes `app.ReadOnlyIssue`: exactly one SELECT/SHOW/DESCRIBE/EXPLAIN-style
+  statement; writes, DDL, multiple statements and locking reads are rejected.
+- Tool calls and result summaries are shown under the answer and saved in the AI conversation file.
+  They are not fed back as dialogue history; only the final answer text is. With no connected
+  datasource the assistant falls back to plain chat. A connection-level “schema and current SQL only”
+  policy disables tool investigation because it would send query results to the model.
+
 ## 9. SQL safety
 
 - Local deterministic rules flag UPDATE/DELETE without WHERE, tautological conditions, and DROP/TRUNCATE.
