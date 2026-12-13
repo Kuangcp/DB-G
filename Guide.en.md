@@ -442,9 +442,12 @@ version (read asynchronously after connecting), data-source tags, and the last r
 - `run_query` still passes `app.ReadOnlyIssue`: exactly one SELECT/SHOW/DESCRIBE/EXPLAIN-style
   statement; writes, DDL, multiple statements and locking reads are rejected.
 - Tool calls and result summaries are shown under the answer and saved in the AI conversation file.
-  They are not fed back as dialogue history; only the final answer text is. With no connected
-  datasource the assistant falls back to plain chat. A connection-level “schema and current SQL only”
-  policy disables tool investigation because it would send query results to the model.
+  They are not fed back as dialogue history; only the final answer text is. Every `run_query` /
+  `explain_query` is appended to execution history with `source=ai` and the tool name (rejected calls too).
+- The agent uses its own read-only session and does not occupy a GUI session slot. A connection-level
+  “schema and current SQL only” policy disables tool investigation because it would send query results
+  to the model. Only datasources with session-level read-only support (SQLite, MySQL family, PostgreSQL
+  family, ClickHouse) enable it; rqlite, Redis and plugin datasources fall back to plain chat.
 
 ## 9. SQL safety
 

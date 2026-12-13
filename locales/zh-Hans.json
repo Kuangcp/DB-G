@@ -232,6 +232,7 @@
   "cmdHistoryFilter": "过滤命令",
   "cmdHistoryEmpty": "该数据源还没有执行过命令",
   "historyCopyCommand": "复制命令",
+  "historyAI": "AI",
   "historyMCP": "MCP",
   "historyTitle": "SQL 历史",
   "historyTitleConn": "SQL 历史 · {conn}（最近 {n} 条）",

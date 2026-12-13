@@ -2662,6 +2662,18 @@ func (msgs Messages) HistoryCopyCommand() string {
 	return Catalog.Format(msgs.locale, "historyCopyCommand", nil)
 }
 
+// HistoryAI says "AI"
+// in the language the app shows.
+func HistoryAI() string {
+	return i18n.Say(func(l string) string { return In(l).HistoryAI() })
+}
+
+// HistoryAI says "AI"
+// in the language of msgs.
+func (msgs Messages) HistoryAI() string {
+	return Catalog.Format(msgs.locale, "historyAI", nil)
+}
+
 // HistoryMCP says "MCP"
 // in the language the app shows.
 func HistoryMCP() string {

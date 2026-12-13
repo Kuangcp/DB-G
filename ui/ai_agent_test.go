@@ -5,21 +5,23 @@ import (
 	"testing"
 
 	"db-g/ai"
+	"db-g/app"
 	"db-g/engine"
 )
 
 func TestAIChatAgentRunsReadOnlyTool(t *testing.T) {
 	a := newConsoleRoot(t)
 	prof := seedConsoleConn(t, a, "agent")
-	if err := a.openConn(prof); err != nil {
-		t.Fatal(err)
-	}
+	a.history = app.OpenHistory(t.TempDir())
 	rec, err := a.consoleMgr().Create(prof.ID, "Agent")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate")
+	}
+	if a.activeSession() != nil {
+		t.Fatal("agent must not reuse an active UI session")
 	}
 	a.session.Catalog.finish(prof.ID, []string{"users"}, nil, "")
 	a.session.Catalog.finishColumns(prof.ID, "users", []engine.Column{
@@ -61,6 +63,10 @@ func TestAIChatAgentRunsReadOnlyTool(t *testing.T) {
 	}
 	if len(assistant.tools) == 0 || !strings.Contains(assistant.tools[0], "run_query") {
 		t.Fatalf("tool notes: %+v", assistant.tools)
+	}
+	entries := a.history.List(prof.ID, 10)
+	if len(entries) == 0 || entries[0].Source != "ai" || entries[0].Tool != "run_query" {
+		t.Fatalf("tool history: %+v", entries)
 	}
 	msgs := p.req.Messages
 	if len(msgs) < 2 || msgs[len(msgs)-1].Role != ai.RoleTool {

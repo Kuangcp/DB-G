@@ -9,22 +9,22 @@ import (
 
 	"db-g/ai"
 	"db-g/app"
+	"db-g/engine"
 )
 
 // startAIAgent 在一个只读工具集中跑 agent loop；会话/连接在启动时捕获。
 func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, display string, msgs []ai.Message) error {
-	session := a.activeSession()
-	if session == nil {
-		return errors.New("no active datasource")
+	profile, ok := a.aiAgentProfile()
+	if !ok {
+		return errors.New("no read-only-capable datasource")
 	}
 	model, seq, ctx, _, provider, err := a.beginAIRequest(task, kind, rep, note, display, msgs)
 	if err != nil {
 		return err
 	}
-	tools := app.NewReadOnlyToolbox(session, a.activeConnName())
-	a.ai.Chat.estimate += ai.EstimateToolSpecs(tools.Specs())
-	app.LogInfo("ai", "agent request", "model", model, "messages", len(msgs), "tools", len(tools.Specs()))
-	agent := &app.Agent{Provider: provider, Tools: tools}
+	specs := app.ReadOnlyToolSpecs()
+	a.ai.Chat.estimate += ai.EstimateToolSpecs(specs)
+	app.LogInfo("ai", "agent request", "model", model, "messages", len(msgs), "tools", len(specs), "conn", profile.Name)
 	opts := app.AgentOptions{
 		Model:           model,
 		Temperature:     a.aiChatTemperature(),
@@ -34,6 +34,7 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 		MaxToolCalls:    8,
 		MaxPromptTokens: a.aiBudget("chat", a.aiTaskMaxTokens("chat")).Limit(),
 	}
+	history := a.history
 	events := make(chan app.AgentEvent, 64)
 	go func() {
 		defer close(events)
@@ -45,8 +46,20 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 				}
 			}
 		}()
+		session, err := openAgentSession(ctx, profile)
+		if err != nil {
+			err = errors.New(app.RedactDSN(err.Error()))
+			select {
+			case events <- app.AgentEvent{Kind: app.AgentError, Err: err}:
+			case <-ctx.Done():
+			}
+			return
+		}
+		defer session.Close()
+		tools := app.NewReadOnlyToolbox(session, profile.ID, profile.Name, history)
+		agent := &app.Agent{Provider: provider, Tools: tools}
 		emittedErr := false
-		err := agent.Run(ctx, opts, msgs, func(ev app.AgentEvent) bool {
+		err = agent.Run(ctx, opts, msgs, func(ev app.AgentEvent) bool {
 			if ev.Kind == app.AgentError {
 				emittedErr = true
 			}
@@ -74,6 +87,21 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 	}
 	a.consumeAgentEvents(seq, ctx, events)
 	return nil
+}
+
+// openAgentSession 为一次 agent run 开独立只读会话；不占用 UI 的会话槽。
+func openAgentSession(ctx context.Context, profile app.ConnProfile) (engine.Session, error) {
+	session, err := engine.Open(app.EngineProfile(profile, true))
+	if err != nil {
+		return nil, err
+	}
+	openCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := session.Open(openCtx); err != nil {
+		_ = session.Close()
+		return nil, err
+	}
+	return session, nil
 }
 
 func (a *root) consumeAgentEvents(seq uint64, ctx context.Context, events <-chan app.AgentEvent) {

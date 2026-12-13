@@ -90,8 +90,11 @@ func (a *root) historyRow(e app.HistoryEntry) {
 	ui.Row().Style(style.Gap(8), style.PaddingEnd(8)).Children(func() {
 		ui.Text(status).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		ui.Text(when).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-		if e.Source == "mcp" {
+		switch e.Source {
+		case "mcp":
 			ui.Text(locales.HistoryMCP()).Style(style.FontSize(11), style.TextColor(style.Palette.Accent))
+		case "ai":
+			ui.Text(locales.HistoryAI()).Style(style.FontSize(11), style.TextColor(style.Palette.Accent))
 		}
 		if e.ConnName != "" {
 			ui.Text(e.ConnName).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))

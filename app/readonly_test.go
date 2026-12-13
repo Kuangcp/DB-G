@@ -55,3 +55,15 @@ func TestEngineProfileReadOnly(t *testing.T) {
 		t.Fatal("readOnly must be opt-in")
 	}
 }
+
+func TestSupportsReadOnly(t *testing.T) {
+	if !SupportsReadOnly(ConnProfile{Kind: "sqlite", Path: "/tmp/a.db"}) {
+		t.Fatal("file sqlite must support read-only sessions")
+	}
+	if SupportsReadOnly(ConnProfile{Kind: "sqlite", Path: ":memory:"}) {
+		t.Fatal("in-memory sqlite cannot share an independent read-only session")
+	}
+	if SupportsReadOnly(ConnProfile{Kind: "rqlite"}) {
+		t.Fatal("rqlite has no session-level read-only yet")
+	}
+}

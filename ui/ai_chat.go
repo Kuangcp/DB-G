@@ -269,22 +269,23 @@ func (a *root) sendAI() {
 	a.prepareAIContext(q, snap, policy.ddl, func(snap ai.ContextSnapshot) { a.sendAIChat(q, snap) })
 }
 
-// aiToolsAllowed 报告当前连接是否允许只读工具调查；连接级严格模式关闭它。
+// aiAgentProfile 返回可用于独立只读 agent 会话的连接；严格模式或
+// 没有会话级只读实现的数据源返回 false。
+func (a *root) aiAgentProfile() (app.ConnProfile, bool) {
+	if !a.ai.Prefs.EnableTools || a.store == nil {
+		return app.ConnProfile{}, false
+	}
+	p, ok := a.store.Get(a.activeConnID())
+	if !ok || p.AIContextStrict || !app.SupportsReadOnly(p) {
+		return app.ConnProfile{}, false
+	}
+	return p, true
+}
+
+// aiToolsAllowed 报告当前连接是否允许只读工具调查。
 func (a *root) aiToolsAllowed() bool {
-	if !a.ai.Prefs.EnableTools || a.activeSession() == nil {
-		return false
-	}
-	if a.store != nil {
-		p, ok := a.store.Get(a.activeConnID())
-		if !ok {
-			return false
-		}
-		meta, ok := engine.Meta(p.Kind)
-		if !ok || meta.Console != engine.SyntaxSQL || p.AIContextStrict {
-			return false
-		}
-	}
-	return true
+	_, ok := a.aiAgentProfile()
+	return ok
 }
 
 // sendAIChat 在上下文准备好后组装提示词并开始流式请求。

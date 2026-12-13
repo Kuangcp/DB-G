@@ -471,8 +471,11 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
 - `run_query` 仍走 `app.ReadOnlyIssue`：只允许一条 SELECT/SHOW/DESCRIBE/EXPLAIN 类语句，
   写操作、DDL、多语句与锁定读会被拒绝。
 - 工具调用与结果摘要显示在回答下方，写入 AI 会话文件；它们不进入下一轮的对话上下文，
-  只发送最终回答文本。没有连接数据源时自动退回普通聊天；连接级「只发 schema 与当前 SQL」
-  会关闭工具调查，因为它会把查询结果发给模型。
+  只发送最终回答文本。每次 `run_query` / `explain_query` 都写入执行历史，标记 `source=ai`
+  与工具名（被拒绝的调用也记录）。
+- Agent 使用独立的只读会话，不占用 GUI 的会话槽；连接级「只发 schema 与当前 SQL」会关闭
+  工具调查，因为它会把查询结果发给模型。只有能施加会话级只读的数据源（SQLite、MySQL 族、
+  PostgreSQL 族、ClickHouse）启用；rqlite、Redis 与插件数据源自动退回普通聊天。
 
 ## 9. SQL 安全
 

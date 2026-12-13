@@ -244,6 +244,7 @@
   "cmdHistoryFilter": "Filter commands",
   "cmdHistoryEmpty": "No commands have run on this datasource yet",
   "historyCopyCommand": "Copy command",
+  "historyAI": "AI",
   "historyMCP": "MCP",
   "historyTitle": "SQL History",
   "historyTitleConn": "SQL History · {conn} (latest {n})",

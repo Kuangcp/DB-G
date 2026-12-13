@@ -35,25 +35,33 @@ var aiToolSchemas = map[string]json.RawMessage{
 // 工具只执行 SELECT/元数据查询；写操作与 DDL 永远不暴露。
 type ReadOnlyToolbox struct {
 	Session  engine.Session
+	ConnID   string
 	ConnName string
+	// History 写入 AI 工具查询的审计记录；nil 时不落盘。
+	History *History
 }
 
 // NewReadOnlyToolbox 创建工具集；session 为 nil 时 Specs 返回空，agent 退化为普通聊天。
-func NewReadOnlyToolbox(session engine.Session, connName string) *ReadOnlyToolbox {
-	return &ReadOnlyToolbox{Session: session, ConnName: connName}
+func NewReadOnlyToolbox(session engine.Session, connID, connName string, history *History) *ReadOnlyToolbox {
+	return &ReadOnlyToolbox{Session: session, ConnID: connID, ConnName: connName, History: history}
 }
 
-// Specs 返回暴露给模型的工具定义。
-func (t *ReadOnlyToolbox) Specs() []ai.ToolSpec {
-	if t == nil || t.Session == nil {
-		return nil
-	}
+// ReadOnlyToolSpecs 返回固定工具定义；不依赖会话，UI 可提前估算 token。
+func ReadOnlyToolSpecs() []ai.ToolSpec {
 	return []ai.ToolSpec{
 		{Name: "list_tables", Description: "List tables and views in the current datasource. Use pattern to narrow large schemas.", Parameters: aiToolSchemas["list_tables"]},
 		{Name: "describe_table", Description: "Describe columns, primary key, foreign keys, and indexes of a table or view.", Parameters: aiToolSchemas["describe_table"]},
 		{Name: "run_query", Description: "Run exactly one read-only SQL statement and return up to 200 rows.", Parameters: aiToolSchemas["run_query"]},
 		{Name: "explain_query", Description: "Run the datasource EXPLAIN for one read-only SQL statement.", Parameters: aiToolSchemas["explain_query"]},
 	}
+}
+
+// Specs 返回暴露给模型的工具定义；没有会话时为空。
+func (t *ReadOnlyToolbox) Specs() []ai.ToolSpec {
+	if t == nil || t.Session == nil {
+		return nil
+	}
+	return ReadOnlyToolSpecs()
 }
 
 // Execute 执行一个工具调用，返回给模型的文本结果。
@@ -205,20 +213,26 @@ func (t *ReadOnlyToolbox) describeTable(ctx context.Context, raw string) (string
 	return marshalToolOutput(out)
 }
 
-func (t *ReadOnlyToolbox) runQuery(ctx context.Context, raw string) (string, error) {
+func (t *ReadOnlyToolbox) runQuery(ctx context.Context, raw string) (out string, err error) {
+	start := time.Now()
+	var sqlText string
+	var rows int
+	defer func() { t.addHistory("run_query", sqlText, start, rows, err) }()
+
 	var args struct {
 		SQL     string `json:"sql"`
 		MaxRows int    `json:"maxRows"`
 	}
-	if err := decodeToolArgs(raw, &args); err != nil {
+	if err = decodeToolArgs(raw, &args); err != nil {
 		return "", err
 	}
-	stmts := SplitStatements(args.SQL)
+	sqlText = strings.TrimSpace(args.SQL)
+	stmts := SplitStatements(sqlText)
 	if len(stmts) != 1 {
 		return "", errors.New("run_query accepts exactly one statement")
 	}
-	sql := strings.TrimSpace(args.SQL[stmts[0].Start:stmts[0].End])
-	if issue := ReadOnlyIssue(sql); issue != "" {
+	sqlText = strings.TrimSpace(sqlText[stmts[0].Start:stmts[0].End])
+	if issue := ReadOnlyIssue(sqlText); issue != "" {
 		return "", errors.New(issue)
 	}
 	maxRows := args.MaxRows
@@ -228,14 +242,14 @@ func (t *ReadOnlyToolbox) runQuery(ctx context.Context, raw string) (string, err
 	if maxRows > aiToolRowsLimit {
 		maxRows = aiToolRowsLimit
 	}
-	res, err := t.Session.RunStatement(ctx, sql)
+	res, err := t.Session.RunStatement(ctx, sqlText)
 	if err != nil {
 		return "", err
 	}
 	if res == nil || !res.IsQuery {
 		return "", errors.New("statement did not produce a query result")
 	}
-	out := struct {
+	result := struct {
 		Columns   []string `json:"columns"`
 		Rows      [][]any  `json:"rows"`
 		RowCount  int      `json:"rowCount"`
@@ -243,46 +257,52 @@ func (t *ReadOnlyToolbox) runQuery(ctx context.Context, raw string) (string, err
 	}{Columns: res.Columns}
 	for i, row := range res.Rows {
 		if i >= maxRows {
-			out.Truncated = true
+			result.Truncated = true
 			break
 		}
 		vals := make([]any, len(row))
 		for j, v := range row {
 			vals[j] = aiToolValue(v)
 		}
-		out.Rows = append(out.Rows, vals)
+		result.Rows = append(result.Rows, vals)
 	}
-	out.RowCount = len(out.Rows)
+	result.RowCount = len(result.Rows)
 	if res.Truncated || res.HasMore {
-		out.Truncated = true
+		result.Truncated = true
 	}
 	for {
-		data, err := json.Marshal(out)
-		if err != nil {
-			return "", err
+		data, merr := json.Marshal(result)
+		if merr != nil {
+			return "", merr
 		}
-		if len(data) <= aiToolResultBytes || len(out.Rows) <= 1 {
+		if len(data) <= aiToolResultBytes || len(result.Rows) <= 1 {
+			rows = len(result.Rows)
 			return string(data), nil
 		}
-		out.Rows = out.Rows[:len(out.Rows)-1]
-		out.RowCount = len(out.Rows)
-		out.Truncated = true
+		result.Rows = result.Rows[:len(result.Rows)-1]
+		result.RowCount = len(result.Rows)
+		result.Truncated = true
 	}
 }
 
-func (t *ReadOnlyToolbox) explainQuery(ctx context.Context, raw string) (string, error) {
+func (t *ReadOnlyToolbox) explainQuery(ctx context.Context, raw string) (out string, err error) {
+	start := time.Now()
+	var sqlText string
+	defer func() { t.addHistory("explain_query", sqlText, start, 0, err) }()
+
 	var args struct {
 		SQL string `json:"sql"`
 	}
-	if err := decodeToolArgs(raw, &args); err != nil {
+	if err = decodeToolArgs(raw, &args); err != nil {
 		return "", err
 	}
-	stmts := SplitStatements(args.SQL)
+	sqlText = strings.TrimSpace(args.SQL)
+	stmts := SplitStatements(sqlText)
 	if len(stmts) != 1 {
 		return "", errors.New("explain_query accepts exactly one statement")
 	}
-	sql := strings.TrimSpace(args.SQL[stmts[0].Start:stmts[0].End])
-	if issue := ReadOnlyIssue(sql); issue != "" {
+	sqlText = strings.TrimSpace(sqlText[stmts[0].Start:stmts[0].End])
+	if issue := ReadOnlyIssue(sqlText); issue != "" {
 		return "", errors.New(issue)
 	}
 	if !t.Session.Caps().Has(engine.CapExplain) {
@@ -292,16 +312,33 @@ func (t *ReadOnlyToolbox) explainQuery(ctx context.Context, raw string) (string,
 	if !ok {
 		return "", errors.New("datasource does not support EXPLAIN")
 	}
-	res, err := explainer.Explain(ctx, sql, engine.ExplainOptions{})
+	res, err := explainer.Explain(ctx, sqlText, engine.ExplainOptions{})
 	if err != nil {
 		return "", err
 	}
 	text, truncated := aiToolText(res)
-	out := struct {
+	result := struct {
 		Text      string `json:"text"`
 		Truncated bool   `json:"truncated"`
 	}{Text: text, Truncated: truncated}
-	return marshalToolOutput(out)
+	return marshalToolOutput(result)
+}
+
+func (t *ReadOnlyToolbox) addHistory(tool, sqlText string, start time.Time, rows int, err error) {
+	if t == nil || t.History == nil || strings.TrimSpace(sqlText) == "" {
+		return
+	}
+	entry := HistoryEntry{
+		ConnID: t.ConnID, ConnName: t.ConnName, SQL: sqlText,
+		DurMS: time.Since(start).Milliseconds(), OK: err == nil, Rows: rows,
+		Source: "ai", Tool: tool,
+	}
+	if err != nil {
+		entry.Err = RedactDSN(err.Error())
+	}
+	if herr := t.History.Add(entry); herr != nil {
+		LogWarn("ai", "tool history write failed", "tool", tool, "err", herr.Error())
+	}
 }
 
 func decodeToolArgs(raw string, dst any) error {

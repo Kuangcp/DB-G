@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"db-g/app"
-	"db-g/engine"
 )
 
 // Config 是 MCP server 的运行时配置；Token 只留在内存。
@@ -42,21 +41,7 @@ func NormalizeConfig(c Config) Config {
 //
 // 插件 kind 暂时排除：宿主还没有把 ReadOnly 传过协议，不能承诺会话只读。
 func Eligible(p app.ConnProfile) bool {
-	if engine.ExternalRegistered(p.Kind) {
-		return false
-	}
-	meta, ok := engine.Meta(p.Kind)
-	if !ok || meta.Console != engine.SyntaxSQL {
-		return false
-	}
-	switch p.Kind {
-	case "sqlite", "mysql", "mariadb", "tidb", "postgres", "timescaledb", "neon", "supabase", "clickhouse":
-		// These drivers enforce engine.Profile.ReadOnly at session level.
-		return true
-	}
-	// rqlite/插件 currently only have the SQL classifier; keep them out of MCP
-	// until their session can be made read-only too.
-	return false
+	return app.SupportsReadOnly(p)
 }
 
 // ClientConfig 返回可直接粘贴到支持 Streamable HTTP 的 MCP 客户端的 JSON。

@@ -21,11 +21,11 @@ type HistoryEntry struct {
 	OK       bool   `json:"ok"`
 	Rows     int    `json:"rows,omitempty"`
 	Err      string `json:"err,omitempty"`
-	// Source 是调用来源：""（GUI，旧记录缺字段即此值）或 "mcp"。
+	// Source 是调用来源：""（GUI，旧记录缺字段即此值）、"mcp" 或 "ai"（AI 工具查询）。
 	Source string `json:"source,omitempty"`
 	// Client 是 MCP 客户端的 clientInfo（name/version）；GUI 记录为空。
 	Client string `json:"client,omitempty"`
-	// Tool 是 MCP 工具名；GUI 记录为空。
+	// Tool 是 MCP/AI 工具名；GUI 记录为空。
 	Tool string `json:"tool,omitempty"`
 }
 

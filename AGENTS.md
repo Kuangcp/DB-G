@@ -208,7 +208,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 | 控制台正文 | `consoles/<connectionID>-<consoleID>.sql` | 一个控制台一个文件；切标签/执行前/退出前落盘，平时防抖；启动时把旧 `<id>.sql` 迁移成新名字 |
 | 外部控制台正文 | 用户磁盘上的 `.sql`（`ConsoleRecord.External`） | 只在原文件写回，不复制；删除记录不删文件；写前校验外部修改，保留 BOM/换行/权限 |
 | 数据源元数据缓存 | `meta/<connID>.json` | `app.MetaCache`；schema/计数/已加载对象页/已展开表详情（字段/索引/外键/触发器），24h TTL，指纹不含密码/名称；删除连接/改目标地址/右键刷新时清理 |
-| SQL 历史 | `history/<connectionID>.jsonl` | 每个数据源一个文件；到 6000 条惰性裁剪到 5000 条，面板只展示最近 100 条 |
+| SQL 历史 | `history/<connectionID>.jsonl` | 每个数据源一个文件；到 6000 条惰性裁剪到 5000 条，面板只展示最近 100 条；`source` 区分 GUI / `mcp` / `ai`（AI 工具查询） |
 | Redis REPL 命令历史 | `history/repl.json` | 按 connectionID → database 分桶，每桶最多 200 条；连续重复不重复记录；0600 |
 | 日志 | `logs/YYYY-MM/YYYY-MM-DD_N.log` | 纯文本（时间/级别/标签/消息/kv），一次启动一个文件，0600 |
 | 日志偏好 | `logging.json` | `app.LogPrefs`；调试日志开关（默认关），设置窗口「调试」即时切换；热路径的 DEBUG 日志必须先用 `app.DebugEnabled()` 守卫 |

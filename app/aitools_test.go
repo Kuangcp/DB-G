@@ -32,7 +32,8 @@ func TestReadOnlyToolboxListsAndQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tools := NewReadOnlyToolbox(sess, "tool")
+	hist := OpenHistory(t.TempDir())
+	tools := NewReadOnlyToolbox(sess, "tool-id", "tool", hist)
 	if len(tools.Specs()) != 4 {
 		t.Fatalf("specs: %+v", tools.Specs())
 	}
@@ -63,6 +64,22 @@ func TestReadOnlyToolboxListsAndQueries(t *testing.T) {
 
 	if _, err := tools.Execute(context.Background(), aiCall("run_query", `{"sql":"DELETE FROM users"}`)); err == nil {
 		t.Fatal("write must be rejected")
+	}
+	entries := hist.List("tool-id", 20)
+	var sawQuery, sawRejected bool
+	for _, e := range entries {
+		if e.Source != "ai" || e.Tool != "run_query" {
+			continue
+		}
+		if e.OK && e.Rows == 1 && strings.Contains(e.SQL, "SELECT id") {
+			sawQuery = true
+		}
+		if !e.OK && strings.Contains(e.SQL, "DELETE") {
+			sawRejected = true
+		}
+	}
+	if !sawQuery || !sawRejected {
+		t.Fatalf("tool history: query=%v rejected=%v entries=%+v", sawQuery, sawRejected, entries)
 	}
 	if _, err := tools.Execute(context.Background(), aiCall("run_query", `{"sql":"SELECT 1; SELECT 2"}`)); err == nil {
 		t.Fatal("multi statement must be rejected")
