@@ -57,7 +57,7 @@ the signature-verification state.
 Settings → Plugins accepts a catalog URL (loaded once when the section opens), installs/updates/uninstalls plugins with download progress, opens an installed plugin directory, and imports
 `.dbgp` files offline. Installed connection kinds appear in the new-connection list immediately.
 Packages are checked against their SHA-256; when trusted keys are configured, catalog and
-artifact Ed25519 signatures are verified too.
+artifact Ed25519 signatures are verified too. Plugin development rules are in `docs/plugin.md`.
 
 Shared capabilities:
 

@@ -3,6 +3,8 @@
 这是 db-g 的第一个 sidecar 数据源插件。本体不链接 DuckDB，插件通过
 `plugin/protocol` 的 stdio JSONL 协议提供服务。
 
+通用插件开发规范和踩坑见 `docs/plugin.md`。
+
 ## 构建与安装
 
 ```bash
