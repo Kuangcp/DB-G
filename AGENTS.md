@@ -23,6 +23,10 @@ make build    # CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go1.27 build → ./db-g
 make install  # go1.27 install
 make test     # CGO_ENABLED=0 go1.27 test -skip 'Perf$|FrameBudget$' ./...（功能测试）
 make vet      # go vet + go tool mygo vet .（UI 生命周期检查，无输出即通过）
+make ci       # gofmt + gen-check + mod-check + vet/mygo vet + staticcheck + l10n + 覆盖率门槛 + 英文界面 + 交叉编译
+make race-check # CGO_ENABLED=1 的 race 检查（全部包；CI 独立 job 跑）
+make integration # DBG_REQUIRE_INTEGRATION=1 的真实数据源测试（需本地 PG/MySQL/CK/rqlite）
+make fuzz      # SQL 切分/作用域 fuzz 冒烟（FUZZ_TIME 可调）
 
 CGO_ENABLED=0 go test ./ui -run 'TestEditor.*Perf' -v   # 只跑编辑器性能基准（完整性能套餐用 make perf）
 ```
@@ -366,11 +370,15 @@ tt.Texts() / tt.Clipboard() / tt.Image()      // 文案表 / 剪贴板 / 像素
 - 每次改完必须过：
 
   ```bash
-  make ci          # gofmt + vet + mygo vet + l10n + go test -short
+  make ci          # 格式 + 生成物 + 模块 + vet/mygo vet + staticcheck + l10n + 覆盖率 + 英文界面 + 交叉编译
   make test        # 全量功能测试（跳过性能基准；基准由 make perf / make perf-ui 单独跑）
+  make race-check  # race（CGO_ENABLED=1；全部包）
   ```
 
-  CI 与本地共用 `make ci`；`-race` 因项目强制 `CGO_ENABLED=0` 不可用。
+  - CI 与本地共用 `make ci`（PR 门槛）：格式、生成物、模块、vet/mygo vet、staticcheck、i18n、
+    覆盖率下限、英文界面、交叉编译。CI 另有独立 `race` job，用 `CGO_ENABLED=1` 跑全部包。
+  - `.github/workflows/nightly.yml` 跑 PR 门槛放不下的重检查：真实数据源集成（服务缺失会失败，
+    不会静默 skip）、DuckDB 插件、性能预算与 alloc/op、fuzz、govulncheck。
 
 - 修 bug 先写**失败的测试**再改（不写测试的修复不算修完）。
 
