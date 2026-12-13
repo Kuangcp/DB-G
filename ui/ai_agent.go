@@ -62,6 +62,7 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 		}
 		defer session.Close()
 		tools := app.NewReadOnlyToolbox(session, profile.ID, profile.Name, history)
+		tools.ConnKind = profile.Kind
 		tools.Skills = skills
 		agent := &app.Agent{Provider: provider, Tools: tools}
 		emittedErr := false

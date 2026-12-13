@@ -28,22 +28,38 @@ func TestReadOnlyToolboxListsAndQueries(t *testing.T) {
 	if _, err := sess.RunStatement(context.Background(), "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sess.RunStatement(context.Background(), "INSERT INTO users (id, name) VALUES (1, 'alice')"); err != nil {
-		t.Fatal(err)
+	for _, q := range []string{
+		"INSERT INTO users (id, name) VALUES (1, 'alice')",
+		"INSERT INTO users (id, name) VALUES (2, 'bob')",
+		"INSERT INTO users (id, name) VALUES (3, 'carol')",
+		"CREATE TABLE orders (id INTEGER PRIMARY KEY)",
+	} {
+		if _, err := sess.RunStatement(context.Background(), q); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	hist := OpenHistory(t.TempDir())
 	tools := NewReadOnlyToolbox(sess, "tool-id", "tool", hist)
-	if len(tools.Specs()) != 4 {
+	tools.ConnKind = "sqlite"
+	if len(tools.Specs()) != 9 {
 		t.Fatalf("specs: %+v", tools.Specs())
 	}
 
+	conns, err := tools.Execute(context.Background(), aiCall("list_connections", `{}`))
+	if err != nil || !strings.Contains(conns, `"name":"tool"`) || !strings.Contains(conns, `"kind":"sqlite"`) {
+		t.Fatalf("connections=%s err=%v", conns, err)
+	}
 	tables, err := tools.Execute(context.Background(), aiCall("list_tables", `{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(tables, `"users"`) {
 		t.Fatalf("tables: %s", tables)
+	}
+	listPage, err := tools.Execute(context.Background(), aiCall("list_tables", `{"limit":1,"offset":0}`))
+	if err != nil || !strings.Contains(listPage, `"nextOffset":1`) {
+		t.Fatalf("list page=%s err=%v", listPage, err)
 	}
 
 	desc, err := tools.Execute(context.Background(), aiCall("describe_table", `{"table":"users"}`))
@@ -58,8 +74,24 @@ func TestReadOnlyToolboxListsAndQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(rows, `"alice"`) || !strings.Contains(rows, `"rowCount":1`) {
+	if !strings.Contains(rows, `"alice"`) || !strings.Contains(rows, `"rowCount":3`) {
 		t.Fatalf("rows: %s", rows)
+	}
+	page, err := tools.Execute(context.Background(), aiCall("run_query", `{"sql":"SELECT id, name FROM users","maxRows":1,"offset":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(page, `"offset":1`) || !strings.Contains(page, `"nextOffset":2`) ||
+		!strings.Contains(page, `"rowCount":1`) {
+		t.Fatalf("page: %s", page)
+	}
+	found, err := tools.Execute(context.Background(), aiCall("search_objects", `{"query":"use"}`))
+	if err != nil || !strings.Contains(found, `"users"`) {
+		t.Fatalf("search=%s err=%v", found, err)
+	}
+	ddl, err := tools.Execute(context.Background(), aiCall("table_ddl", `{"table":"users"}`))
+	if err != nil || !strings.Contains(strings.ToUpper(ddl), "CREATE") {
+		t.Fatalf("ddl=%s err=%v", ddl, err)
 	}
 
 	if _, err := tools.Execute(context.Background(), aiCall("run_query", `{"sql":"DELETE FROM users"}`)); err == nil {
@@ -113,7 +145,7 @@ func TestToolboxLoadsSkills(t *testing.T) {
 		// Specs requires a session; use the static helper instead.
 	}
 	static := ReadOnlyToolSpecsWithSkills(skills)
-	if len(static) != 5 || static[4].Name != "load_skill" {
+	if len(static) != 10 || static[9].Name != "load_skill" {
 		t.Fatalf("static specs: %+v", static)
 	}
 	body, err := tools.Execute(context.Background(), aiCall("load_skill", `{"name":"plan"}`))

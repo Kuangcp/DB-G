@@ -15,20 +15,21 @@ import (
 )
 
 const (
-	aiToolTimeout     = 30 * time.Second
-	aiToolMaxRows     = 100
-	aiToolRowsLimit   = 200
-	aiToolCellBytes   = 4 << 10
-	aiToolTextBytes   = 16 << 10
-	aiToolResultBytes = 8 << 10
-	aiToolTableLimit  = 200
+	aiToolTimeout   = 30 * time.Second
+	aiToolCellBytes = 4 << 10
+	aiToolTextBytes = 16 << 10
 )
 
 var aiToolSchemas = map[string]json.RawMessage{
-	"list_tables":    json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"pattern":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":200}}}`),
-	"describe_table": json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
-	"run_query":      json.RawMessage(`{"type":"object","properties":{"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200}},"required":["sql"]}`),
-	"explain_query":  json.RawMessage(`{"type":"object","properties":{"sql":{"type":"string"}},"required":["sql"]}`),
+	"list_connections": json.RawMessage(`{"type":"object","properties":{}}`),
+	"list_schemas":     json.RawMessage(`{"type":"object","properties":{}}`),
+	"list_tables":      json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"pattern":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}}}`),
+	"search_objects":   json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"query":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["query"]}`),
+	"describe_table":   json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
+	"table_ddl":        json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"table":{"type":"string"},"kind":{"type":"string","enum":["table","view","materialized-view"]}},"required":["table"]}`),
+	"table_stats":      json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
+	"run_query":        json.RawMessage(`{"type":"object","properties":{"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200},"offset":{"type":"integer","minimum":0}},"required":["sql"]}`),
+	"explain_query":    json.RawMessage(`{"type":"object","properties":{"sql":{"type":"string"}},"required":["sql"]}`),
 }
 
 // ReadOnlyToolbox 是 AI agent 的只读数据库工具集。Session 由 UI 在发起请求时捕获，
@@ -37,6 +38,7 @@ type ReadOnlyToolbox struct {
 	Session  engine.Session
 	ConnID   string
 	ConnName string
+	ConnKind string
 	// History 写入 AI 工具查询的审计记录；nil 时不落盘。
 	History *History
 	// Skills 是可按需加载的技能；nil 时不暴露 load_skill。
@@ -53,12 +55,17 @@ func ReadOnlyToolSpecs() []ai.ToolSpec {
 	return ReadOnlyToolSpecsWithSkills(nil)
 }
 
-// ReadOnlyToolSpecsWithSkills 在只读 DB 工具后追加 load_skill（有可见技能时）。
+// ReadOnlyToolSpecsWithSkills 返回与 MCP 对齐的只读工具面；当前连接由 agent 隐式绑定。
 func ReadOnlyToolSpecsWithSkills(skills *SkillSet) []ai.ToolSpec {
 	specs := []ai.ToolSpec{
-		{Name: "list_tables", Description: "List tables and views in the current datasource. Use pattern to narrow large schemas.", Parameters: aiToolSchemas["list_tables"]},
+		{Name: "list_connections", Description: "List the datasource bound to this agent session.", Parameters: aiToolSchemas["list_connections"]},
+		{Name: "list_schemas", Description: "List schemas/databases in the current datasource. Returns an empty list for single-schema sources.", Parameters: aiToolSchemas["list_schemas"]},
+		{Name: "list_tables", Description: "List tables and views. Use pattern or search_objects for large schemas; nextOffset pages results.", Parameters: aiToolSchemas["list_tables"]},
+		{Name: "search_objects", Description: "Search table/view names and comments by case-insensitive fragment; nextOffset pages results.", Parameters: aiToolSchemas["search_objects"]},
 		{Name: "describe_table", Description: "Describe columns, primary key, foreign keys, and indexes of a table or view.", Parameters: aiToolSchemas["describe_table"]},
-		{Name: "run_query", Description: "Run exactly one read-only SQL statement and return up to 200 rows.", Parameters: aiToolSchemas["run_query"]},
+		{Name: "table_ddl", Description: "Return the CREATE statement for a table or view (truncated to 8 KiB).", Parameters: aiToolSchemas["table_ddl"]},
+		{Name: "table_stats", Description: "Return estimated row/column/byte statistics for a table when supported.", Parameters: aiToolSchemas["table_stats"]},
+		{Name: "run_query", Description: "Run exactly one read-only SQL statement. offset pages SELECT/WITH/VALUES/TABLE queries.", Parameters: aiToolSchemas["run_query"]},
 		{Name: "explain_query", Description: "Run the datasource EXPLAIN for one read-only SQL statement.", Parameters: aiToolSchemas["explain_query"]},
 	}
 	if skills != nil && skills.ModelCount() > 0 {
@@ -92,23 +99,113 @@ func (t *ReadOnlyToolbox) Execute(ctx context.Context, call ai.ToolCall) (string
 	ctx, cancel := context.WithTimeout(ctx, aiToolTimeout)
 	defer cancel()
 	switch call.Name {
+	case "list_connections":
+		return marshalToolOutput(t.ListConnections())
+	case "list_schemas":
+		out, err := t.ListSchemas(ctx)
+		if err != nil {
+			return "", err
+		}
+		return marshalToolOutput(ListSchemasOutput{Schemas: out})
 	case "list_tables":
-		return t.listTables(ctx, call.Arguments)
+		var args struct {
+			Schema  string `json:"schema"`
+			Pattern string `json:"pattern"`
+			Limit   int    `json:"limit"`
+			Offset  int    `json:"offset"`
+		}
+		if err := decodeToolArgs(call.Arguments, &args); err != nil {
+			return "", err
+		}
+		out, err := t.ListTables(ctx, args.Schema, args.Pattern, args.Limit, args.Offset)
+		if err != nil {
+			return "", err
+		}
+		return marshalToolOutput(out)
+	case "search_objects":
+		var args struct {
+			Schema string `json:"schema"`
+			Query  string `json:"query"`
+			Limit  int    `json:"limit"`
+			Offset int    `json:"offset"`
+		}
+		if err := decodeToolArgs(call.Arguments, &args); err != nil {
+			return "", err
+		}
+		out, err := t.SearchObjects(ctx, args.Schema, args.Query, args.Limit, args.Offset)
+		if err != nil {
+			return "", err
+		}
+		return marshalToolOutput(out)
 	case "describe_table":
-		return t.describeTable(ctx, call.Arguments)
+		var args struct {
+			Schema string `json:"schema"`
+			Table  string `json:"table"`
+		}
+		if err := decodeToolArgs(call.Arguments, &args); err != nil {
+			return "", err
+		}
+		out, err := t.DescribeTable(ctx, args.Schema, args.Table)
+		if err != nil {
+			return "", err
+		}
+		return marshalToolOutput(out)
+	case "table_ddl":
+		var args struct {
+			Schema string `json:"schema"`
+			Table  string `json:"table"`
+			Kind   string `json:"kind"`
+		}
+		if err := decodeToolArgs(call.Arguments, &args); err != nil {
+			return "", err
+		}
+		out, err := t.TableDDL(ctx, args.Schema, args.Table, args.Kind)
+		if err != nil {
+			return "", err
+		}
+		return marshalToolOutput(out)
+	case "table_stats":
+		var args struct {
+			Schema string `json:"schema"`
+			Table  string `json:"table"`
+		}
+		if err := decodeToolArgs(call.Arguments, &args); err != nil {
+			return "", err
+		}
+		out, err := t.TableStats(ctx, args.Schema, args.Table)
+		if err != nil {
+			return "", err
+		}
+		return marshalToolOutput(out)
 	case "run_query":
-		return t.runQuery(ctx, call.Arguments)
+		var args struct {
+			SQL     string `json:"sql"`
+			MaxRows int    `json:"maxRows"`
+			Offset  int    `json:"offset"`
+		}
+		if err := decodeToolArgs(call.Arguments, &args); err != nil {
+			return "", err
+		}
+		out, err := t.RunQuery(ctx, args.SQL, args.MaxRows, args.Offset)
+		if err != nil {
+			return "", err
+		}
+		return marshalToolOutput(out)
 	case "explain_query":
-		return t.explainQuery(ctx, call.Arguments)
+		var args struct {
+			SQL string `json:"sql"`
+		}
+		if err := decodeToolArgs(call.Arguments, &args); err != nil {
+			return "", err
+		}
+		out, err := t.ExplainQuery(ctx, args.SQL)
+		if err != nil {
+			return "", err
+		}
+		return marshalToolOutput(out)
 	default:
 		return "", fmt.Errorf("unknown tool %q", call.Name)
 	}
-}
-
-type aiTableInfo struct {
-	Kind   string `json:"kind"`
-	Name   string `json:"name"`
-	Schema string `json:"schema,omitempty"`
 }
 
 func (t *ReadOnlyToolbox) loadSkill(raw string) (string, error) {
@@ -122,239 +219,6 @@ func (t *ReadOnlyToolbox) loadSkill(raw string) (string, error) {
 		return "", errors.New("no skills are available")
 	}
 	return t.Skills.Load(args.Name)
-}
-
-func (t *ReadOnlyToolbox) listTables(ctx context.Context, raw string) (string, error) {
-	var args struct {
-		Schema  string `json:"schema"`
-		Pattern string `json:"pattern"`
-		Limit   int    `json:"limit"`
-	}
-	if err := decodeToolArgs(raw, &args); err != nil {
-		return "", err
-	}
-	if !t.Session.Caps().Has(engine.CapObjects) {
-		return "", errors.New("datasource does not support object listing")
-	}
-	limit := args.Limit
-	if limit <= 0 {
-		limit = aiToolTableLimit
-	}
-	if limit > aiToolTableLimit {
-		limit = aiToolTableLimit
-	}
-	pattern := strings.ToLower(strings.TrimSpace(args.Pattern))
-	out := struct {
-		Tables    []aiTableInfo `json:"tables"`
-		Truncated bool          `json:"truncated"`
-	}{}
-	for _, kind := range []engine.ObjectKind{engine.ObjectTable, engine.ObjectView} {
-		objs, err := engine.ObjectsOf(ctx, t.Session, args.Schema, kind)
-		if err != nil {
-			return "", err
-		}
-		for _, o := range objs {
-			if pattern != "" && !strings.Contains(strings.ToLower(o.Name), pattern) {
-				continue
-			}
-			if len(out.Tables) >= limit {
-				out.Truncated = true
-				break
-			}
-			out.Tables = append(out.Tables, aiTableInfo{Kind: o.Kind.String(), Name: o.Name, Schema: o.Schema})
-		}
-		if out.Truncated {
-			break
-		}
-	}
-	return marshalToolOutput(out)
-}
-
-type aiColumnInfo struct {
-	Name       string `json:"name"`
-	Type       string `json:"type,omitempty"`
-	Nullable   bool   `json:"nullable"`
-	PrimaryKey bool   `json:"primaryKey"`
-}
-
-type aiIndexInfo struct {
-	Name    string   `json:"name"`
-	Columns []string `json:"columns"`
-	Unique  bool     `json:"unique"`
-	Primary bool     `json:"primary"`
-}
-
-type aiForeignKeyInfo struct {
-	Column    string `json:"column"`
-	RefSchema string `json:"refSchema,omitempty"`
-	RefTable  string `json:"refTable"`
-	RefColumn string `json:"refColumn"`
-}
-
-func (t *ReadOnlyToolbox) describeTable(ctx context.Context, raw string) (string, error) {
-	var args struct {
-		Schema string `json:"schema"`
-		Table  string `json:"table"`
-	}
-	if err := decodeToolArgs(raw, &args); err != nil {
-		return "", err
-	}
-	if strings.TrimSpace(args.Table) == "" {
-		return "", errors.New("table is required")
-	}
-	if !t.Session.Caps().Has(engine.CapColumns) {
-		return "", errors.New("datasource does not support column listing")
-	}
-	out := struct {
-		Schema      string             `json:"schema,omitempty"`
-		Table       string             `json:"table"`
-		Columns     []aiColumnInfo     `json:"columns"`
-		PrimaryKey  []string           `json:"primaryKey,omitempty"`
-		ForeignKeys []aiForeignKeyInfo `json:"foreignKeys,omitempty"`
-		Indexes     []aiIndexInfo      `json:"indexes,omitempty"`
-	}{Schema: args.Schema, Table: args.Table}
-	cols, err := engine.ColumnsOf(ctx, t.Session, args.Schema, args.Table)
-	if err != nil {
-		return "", err
-	}
-	for _, c := range cols {
-		out.Columns = append(out.Columns, aiColumnInfo{
-			Name: c.Name, Type: c.Type, Nullable: c.Nullable, PrimaryKey: c.PrimaryKey,
-		})
-		if c.PrimaryKey {
-			out.PrimaryKey = append(out.PrimaryKey, c.Name)
-		}
-	}
-	if t.Session.Caps().Has(engine.CapForeignKeys) {
-		if fks, ferr := engine.ForeignKeysOf(ctx, t.Session, args.Schema, args.Table); ferr == nil {
-			for _, fk := range fks {
-				out.ForeignKeys = append(out.ForeignKeys, aiForeignKeyInfo{
-					Column: fk.Column, RefSchema: fk.RefSchema, RefTable: fk.RefTable, RefColumn: fk.RefColumn,
-				})
-			}
-		}
-	}
-	if t.Session.Caps().Has(engine.CapIndexes) {
-		if idx, ierr := engine.IndexesOf(ctx, t.Session, args.Schema, args.Table); ierr == nil {
-			for _, x := range idx {
-				out.Indexes = append(out.Indexes, aiIndexInfo{
-					Name: x.Name, Columns: x.Columns, Unique: x.Unique, Primary: x.Primary,
-				})
-			}
-		}
-	}
-	return marshalToolOutput(out)
-}
-
-func (t *ReadOnlyToolbox) runQuery(ctx context.Context, raw string) (out string, err error) {
-	start := time.Now()
-	var sqlText string
-	var rows int
-	defer func() { t.addHistory("run_query", sqlText, start, rows, err) }()
-
-	var args struct {
-		SQL     string `json:"sql"`
-		MaxRows int    `json:"maxRows"`
-	}
-	if err = decodeToolArgs(raw, &args); err != nil {
-		return "", err
-	}
-	sqlText = strings.TrimSpace(args.SQL)
-	stmts := SplitStatements(sqlText)
-	if len(stmts) != 1 {
-		return "", errors.New("run_query accepts exactly one statement")
-	}
-	sqlText = strings.TrimSpace(sqlText[stmts[0].Start:stmts[0].End])
-	if issue := ReadOnlyIssue(sqlText); issue != "" {
-		return "", errors.New(issue)
-	}
-	maxRows := args.MaxRows
-	if maxRows <= 0 {
-		maxRows = aiToolMaxRows
-	}
-	if maxRows > aiToolRowsLimit {
-		maxRows = aiToolRowsLimit
-	}
-	res, err := t.Session.RunStatement(ctx, sqlText)
-	if err != nil {
-		return "", err
-	}
-	if res == nil || !res.IsQuery {
-		return "", errors.New("statement did not produce a query result")
-	}
-	result := struct {
-		Columns   []string `json:"columns"`
-		Rows      [][]any  `json:"rows"`
-		RowCount  int      `json:"rowCount"`
-		Truncated bool     `json:"truncated"`
-	}{Columns: res.Columns}
-	for i, row := range res.Rows {
-		if i >= maxRows {
-			result.Truncated = true
-			break
-		}
-		vals := make([]any, len(row))
-		for j, v := range row {
-			vals[j] = aiToolValue(v)
-		}
-		result.Rows = append(result.Rows, vals)
-	}
-	result.RowCount = len(result.Rows)
-	if res.Truncated || res.HasMore {
-		result.Truncated = true
-	}
-	for {
-		data, merr := json.Marshal(result)
-		if merr != nil {
-			return "", merr
-		}
-		if len(data) <= aiToolResultBytes || len(result.Rows) <= 1 {
-			rows = len(result.Rows)
-			return string(data), nil
-		}
-		result.Rows = result.Rows[:len(result.Rows)-1]
-		result.RowCount = len(result.Rows)
-		result.Truncated = true
-	}
-}
-
-func (t *ReadOnlyToolbox) explainQuery(ctx context.Context, raw string) (out string, err error) {
-	start := time.Now()
-	var sqlText string
-	defer func() { t.addHistory("explain_query", sqlText, start, 0, err) }()
-
-	var args struct {
-		SQL string `json:"sql"`
-	}
-	if err = decodeToolArgs(raw, &args); err != nil {
-		return "", err
-	}
-	sqlText = strings.TrimSpace(args.SQL)
-	stmts := SplitStatements(sqlText)
-	if len(stmts) != 1 {
-		return "", errors.New("explain_query accepts exactly one statement")
-	}
-	sqlText = strings.TrimSpace(sqlText[stmts[0].Start:stmts[0].End])
-	if issue := ReadOnlyIssue(sqlText); issue != "" {
-		return "", errors.New(issue)
-	}
-	if !t.Session.Caps().Has(engine.CapExplain) {
-		return "", errors.New("datasource does not support EXPLAIN")
-	}
-	explainer, ok := t.Session.(engine.PlanExplainer)
-	if !ok {
-		return "", errors.New("datasource does not support EXPLAIN")
-	}
-	res, err := explainer.Explain(ctx, sqlText, engine.ExplainOptions{})
-	if err != nil {
-		return "", err
-	}
-	text, truncated := aiToolText(res)
-	result := struct {
-		Text      string `json:"text"`
-		Truncated bool   `json:"truncated"`
-	}{Text: text, Truncated: truncated}
-	return marshalToolOutput(result)
 }
 
 func (t *ReadOnlyToolbox) addHistory(tool, sqlText string, start time.Time, rows int, err error) {

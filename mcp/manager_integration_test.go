@@ -48,7 +48,7 @@ func TestMCPReadOnlyDrivers(t *testing.T) {
 				return fmt.Sprintf("CREATE TABLE %s (id INTEGER PRIMARY KEY, name TEXT)", table)
 			},
 			insert: func(table string) string {
-				return fmt.Sprintf("INSERT INTO %s (id, name) VALUES (1, 'alice')", table)
+				return fmt.Sprintf("INSERT INTO %s (id, name) VALUES (1, 'alice'), (2, 'bob'), (3, 'carol')", table)
 			},
 			write: func(table string) string { return fmt.Sprintf("DELETE FROM %s", table) },
 			rawWrite: func(table string) string {
@@ -62,7 +62,7 @@ func TestMCPReadOnlyDrivers(t *testing.T) {
 				return fmt.Sprintf("CREATE TABLE %s (id INT PRIMARY KEY, name VARCHAR(64))", table)
 			},
 			insert: func(table string) string {
-				return fmt.Sprintf("INSERT INTO %s (id, name) VALUES (1, 'alice')", table)
+				return fmt.Sprintf("INSERT INTO %s (id, name) VALUES (1, 'alice'), (2, 'bob'), (3, 'carol')", table)
 			},
 			write: func(table string) string { return fmt.Sprintf("DELETE FROM %s", table) },
 			rawWrite: func(table string) string {
@@ -76,7 +76,7 @@ func TestMCPReadOnlyDrivers(t *testing.T) {
 				return fmt.Sprintf("CREATE TABLE %s (id INT PRIMARY KEY, name TEXT)", table)
 			},
 			insert: func(table string) string {
-				return fmt.Sprintf("INSERT INTO %s (id, name) VALUES (1, 'alice')", table)
+				return fmt.Sprintf("INSERT INTO %s (id, name) VALUES (1, 'alice'), (2, 'bob'), (3, 'carol')", table)
 			},
 			write: func(table string) string { return fmt.Sprintf("DELETE FROM %s", table) },
 			rawWrite: func(table string) string {
@@ -91,7 +91,7 @@ func TestMCPReadOnlyDrivers(t *testing.T) {
 				return fmt.Sprintf("CREATE TABLE %s (id Int32, name String) ENGINE=Memory", table)
 			},
 			insert: func(table string) string {
-				return fmt.Sprintf("INSERT INTO %s (id, name) VALUES (1, 'alice')", table)
+				return fmt.Sprintf("INSERT INTO %s (id, name) VALUES (1, 'alice'), (2, 'bob'), (3, 'carol')", table)
 			},
 			write: func(table string) string { return fmt.Sprintf("DELETE FROM %s", table) },
 			rawWrite: func(table string) string {
@@ -222,8 +222,15 @@ func runMCPReadOnlyCase(t *testing.T, tc mcpDriverCase) {
 	q := structured[QueryOutput](t, mustCall(t, cs, toolRunQuery, map[string]any{
 		"connection": prof.Name, "sql": "SELECT id, name FROM " + table + " ORDER BY id",
 	}))
-	if q.RowCount != 1 || len(q.Rows) != 1 || fmt.Sprint(q.Rows[0][1]) != "alice" {
+	if q.RowCount != 3 || len(q.Rows) != 3 || fmt.Sprint(q.Rows[0][1]) != "alice" {
 		t.Fatalf("query: %+v", q)
+	}
+	page := structured[QueryOutput](t, mustCall(t, cs, toolRunQuery, map[string]any{
+		"connection": prof.Name, "sql": "SELECT id, name FROM " + table + " ORDER BY id",
+		"maxRows": 1, "offset": 1,
+	}))
+	if page.RowCount != 1 || page.Offset != 1 || page.NextOffset != 2 || !page.Truncated {
+		t.Fatalf("query page: %+v", page)
 	}
 
 	explain := structured[ExplainQueryOutput](t, mustCall(t, cs, toolExplainQuery, map[string]any{

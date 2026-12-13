@@ -65,7 +65,10 @@ func TestManagerReadOnlyToolsAndAudit(t *testing.T) {
 	if _, err := sess.RunStatement(t.Context(), "CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sess.RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1, 'alice')"); err != nil {
+	if _, err := sess.RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1, 'alice'), (2, 'bob'), (3, 'carol')"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sess.RunStatement(t.Context(), "CREATE TABLE orders (id INTEGER PRIMARY KEY)"); err != nil {
 		t.Fatal(err)
 	}
 	_ = sess.Close()
@@ -131,8 +134,14 @@ func TestManagerReadOnlyToolsAndAudit(t *testing.T) {
 	}
 
 	tables := structured[ListTablesOutput](t, mustCall(t, cs, toolListTables, map[string]any{"connection": "dev"}))
-	if len(tables.Tables) != 1 || tables.Tables[0].Name != "users" {
+	if len(tables.Tables) != 2 {
 		t.Fatalf("tables = %+v", tables)
+	}
+	tablePage := structured[ListTablesOutput](t, mustCall(t, cs, toolListTables, map[string]any{
+		"connection": "dev", "limit": 1, "offset": 0,
+	}))
+	if len(tablePage.Tables) != 1 || !tablePage.Truncated || tablePage.NextOffset != 1 {
+		t.Fatalf("table page = %+v", tablePage)
 	}
 
 	desc := structured[DescribeTableOutput](t, mustCall(t, cs, toolDescribeTable, map[string]any{
@@ -166,8 +175,14 @@ func TestManagerReadOnlyToolsAndAudit(t *testing.T) {
 	q := structured[QueryOutput](t, mustCall(t, cs, toolRunQuery, map[string]any{
 		"connection": "dev", "sql": "SELECT id, name FROM users",
 	}))
-	if q.RowCount != 1 || len(q.Rows) != 1 || q.Rows[0][1] != "alice" {
+	if q.RowCount != 3 || len(q.Rows) != 3 || q.Rows[0][1] != "alice" {
 		t.Fatalf("query = %+v", q)
+	}
+	page := structured[QueryOutput](t, mustCall(t, cs, toolRunQuery, map[string]any{
+		"connection": "dev", "sql": "SELECT id, name FROM users ORDER BY id", "maxRows": 1, "offset": 1,
+	}))
+	if page.RowCount != 1 || page.Offset != 1 || page.NextOffset != 2 || !page.Truncated {
+		t.Fatalf("page = %+v", page)
 	}
 
 	explain := structured[ExplainQueryOutput](t, mustCall(t, cs, toolExplainQuery, map[string]any{

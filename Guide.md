@@ -459,7 +459,8 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
   `table_ddl`、`table_stats`、`run_query`、`explain_query`。
 - 全程只读：驱动打开会话时施加只读（SQLite `query_only`、MySQL 只读事务、PostgreSQL 只读事务、
   ClickHouse `readonly=1`），SQL 分类器再拒绝写语句、DDL、多语句与锁定读。
-- 结果默认最多 100 行（上限 200）、32 KiB，单元格 4 KiB，查询 30 秒超时；每次调用（包含被拒绝的）
+- 元数据列表和查询支持 `offset` + `nextOffset` 分页；结果默认最多 100 行（上限 200）、32 KiB，
+  单元格 4 KiB，查询 30 秒超时；每次调用（包含被拒绝的）
   记入该数据源的执行历史，标记 `source=mcp`、客户端与工具名。
 - 只支持 command/stdio 的客户端用 `db-g mcp-bridge`：它从 `mcp.json` 读取端口与加密令牌，
   在 stdio 上暴露同一组工具并转发到本机 HTTP 服务；GUI 仍需运行。可用 `--config-path`、
@@ -469,8 +470,13 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
 
 - 设置 → AI 打开「允许只读工具调查」后，助手会先按需调用只读工具，再给出最终回答；
   模型需支持 OpenAI tool calling，不支持时会报错，关掉该开关即可恢复普通单轮回答。
-- 工具：`list_tables`、`describe_table`、`run_query`、`explain_query`。单轮最多 8 次调用、
-  一次提问最多 6 轮、累计最多 12 次；查询最多 100 行、单次结果 8 KiB，单个单元格 4 KiB。
+- 工具面与应用内 MCP 共用同一套 `app` 只读执行器：`list_connections`（当前连接）、`list_schemas`、
+  `list_tables`、`search_objects`、`describe_table`、`table_ddl`、`table_stats`、`run_query`、
+  `explain_query`，有 Skills 时再加 `load_skill`。这套工具面不依赖设置页的 MCP 开关或令牌；
+  用户提问仍只绑定当前数据源。
+- 分页统一用 `limit/offset`：`list_tables`、`search_objects`、`run_query` 返回 `nextOffset`
+  （`run_query` 只对 SELECT/WITH/VALUES/TABLE 生效）；单轮最多 8 次调用、一次提问最多 6 轮、
+  累计最多 12 次；查询默认 100 行、上限 200，结果 32 KiB，单元格 4 KiB。
 - 每次工具调用显示为卡片：运行/成功/失败/停止状态、参数、耗时、结果字节数与结果摘要；
   可展开完整结果。同一轮内相同工具与参数会复用结果，不重复执行。
 - 预算：输入提示词按模型窗口留出输出余量，工具定义与历史一起计入；超出时优先删除最旧的

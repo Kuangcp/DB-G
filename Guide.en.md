@@ -433,7 +433,8 @@ version (read asynchronously after connecting), data-source tags, and the last r
   token from `mcp.json`, exposes the same tools over stdio and forwards calls to the local HTTP server;
   the GUI must still be running. `--config-path`, `--url` and `--token` override the config; Settings
   offers a ready-made stdio JSON config.
-- Results default to 100 rows (max 200) and 32 KiB, cells to 4 KiB, queries to 30 seconds. Every call
+- Metadata lists and queries support `offset` + `nextOffset` paging; results default to 100 rows
+  (max 200) and 32 KiB, cells to 4 KiB, queries to 30 seconds. Every call
   (including rejected ones) is appended to the datasource history with `source=mcp`, client and tool name.
 
 ### 8.7 Read-only tool investigation (agent loop)
@@ -441,8 +442,14 @@ version (read asynchronously after connecting), data-source tags, and the last r
 - Enable “Allow read-only tool use” under Settings → AI. The assistant may call read-only tools
   before answering; the model must support OpenAI tool calling. If it does not, the turn reports an
   error; disable the switch to return to plain single-turn answers.
-- Tools: `list_tables`, `describe_table`, `run_query`, `explain_query`. At most 8 calls per round,
-  6 rounds and 12 calls per question; queries return at most 100 rows / 8 KiB, with 4 KiB per cell.
+- The agent shares the same `app` read-only executor as the built-in MCP server:
+  `list_connections` (current datasource), `list_schemas`, `list_tables`, `search_objects`,
+  `describe_table`, `table_ddl`, `table_stats`, `run_query`, `explain_query`, plus `load_skill`
+  when skills are enabled. This path does not require the Settings → MCP switch or token; questions
+  stay bound to the current datasource.
+- Pagination is uniform `limit/offset`: `list_tables`, `search_objects` and `run_query` return
+  `nextOffset` (`run_query` only for SELECT/WITH/VALUES/TABLE). At most 8 calls per round, 6 rounds
+  and 12 calls per question; queries return at most 100 rows / 32 KiB, with 4 KiB per cell.
 - Every call is a card showing running/ok/error/stopped status, arguments, duration, result bytes and
   a result preview; expand it for the full result. Identical name + arguments in one round reuse the
   previous result instead of executing again.

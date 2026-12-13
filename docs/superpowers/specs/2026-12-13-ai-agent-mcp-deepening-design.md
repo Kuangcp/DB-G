@@ -72,12 +72,12 @@ flowchart LR
 |---|---|---|---|
 | `list_connections` | — | `{name, kind, tags}` | 不含 host/DSN/database |
 | `list_schemas` | `connection` | `string[]` | 单库驱动返回空数组 |
-| `list_tables` | `connection, schema?, pattern?, limit?` | `{tables, truncated}` | 只回表/视图名；`pattern` 做大小写不敏感匹配 |
-| `search_objects` | `connection, schema?, query, limit?` | `{objects:[{kind,name,schema}]}` | 大库必需，避免把几千张表一次塞给 agent |
+| `list_tables` | `connection, schema?, pattern?, limit?, offset?` | `{tables, truncated, nextOffset?}` | 只回表/视图名；`pattern` 做大小写不敏感匹配；`nextOffset` 翻页 |
+| `search_objects` | `connection, schema?, query, limit?, offset?` | `{objects, truncated, nextOffset?}` | 大库必需，避免把几千张表一次塞给 agent；`nextOffset` 翻页 |
 | `describe_table` | `connection, schema?, table` | `{columns, primaryKey, foreignKeys, indexes}` | 一次返回结构，减少往返；索引按 `CapIndexes` 降级 |
 | `table_ddl` | `connection, schema?, table` | `string` | 截断 8 KiB |
 | `table_stats` | `connection, schema?, table` | `{rows?, columns?, dataBytes?, indexBytes?, extra?, sql[]}` | `CapObjectStats`；只返回驱动已实现的项 |
-| `run_query` | `connection, sql, max_rows?` | `{columns, rows, rowCount, truncated, elapsedMs}` | 只读；单语句；默认 100 行，上限 200；32 KiB 截断 |
+| `run_query` | `connection, sql, max_rows?, offset?` | `{columns, rows, rowCount, truncated, offset?, nextOffset?, elapsedMs}` | 只读；单语句；默认 100 行，上限 200；32 KiB 截断；offset 只对 SELECT/WITH/VALUES/TABLE 生效 |
 | `explain_query` | `connection, sql` | `{format, text, plan?}` | `CapExplain`；原始/解析文本截断 16 KiB |
 
 规则：
@@ -213,7 +213,7 @@ const (
 
 | 工具 | 来源 |
 |---|---|
-| `list_schemas` / `list_tables` / `search_objects` / `describe_table` / `table_ddl` / `table_stats` / `run_query` / `explain_query` | 与 MCP 共用 `app` 层执行器 |
+| `list_connections` / `list_schemas` / `list_tables` / `search_objects` / `describe_table` / `table_ddl` / `table_stats` / `run_query` / `explain_query` | 与 MCP 共用 `app` 层执行器；agent 的 `list_connections` 只返回当前连接 |
 | `load_skill` | 按需读取 `SKILL.md` 全文 |
 | `read_context_file` | **不做**；AGENTS.md 由系统提示词层直接注入，避免模型任意读文件 |
 
@@ -372,7 +372,7 @@ const (
 |---|---|---|---|
 | **P0 MCP 只读 MVP** | `mcp/`、`engine.Profile.ReadOnly`、`app.ReadOnlyIssue`、`mcp.json`、设置页、审计 | 9 个工具、Bearer/Origin、只读会话池、SQLite 端到端 | 外部 MCP 客户端能列连接→列表→描述→查询→计划；写语句被拒且审计落盘；无令牌 401 |
 | **P1 MCP 可用性** | stdio bridge、`search_objects`/`table_stats`、四种驱动只读集成测试 | 只支持 stdio 的客户端可用（仍需 GUI 运行，已实现） | GUI 运行时查询；大库列表不爆上下文；PG/MySQL/CK 只读测试通过 |
-| **P2 原生 Agent loop** | `ai` 工具协议、SSE tool_calls、`app/aiagent`、工具卡片、停止/预算 | 只读 DB 工具 + 多轮调查（已实现） | “查最近 7 天订单下降原因”能自动列 schema→查样本→看计划；停止立即生效；工具结果不超预算 |
+| **P2 原生 Agent loop** | `ai` 工具协议、SSE tool_calls、`app/aiagent`、工具卡片、停止/预算、与 MCP 共用 `app` 只读执行器、limit/offset 分页 | 只读 DB 工具 + 多轮调查（已实现） | “查最近 7 天订单下降原因”能自动列 schema→查样本→看计划；停止立即生效；工具结果不超预算 |
 | **P3 Skills + AGENTS.md** | skills 发现/解析/`load_skill`、三层 instructions、预览/严格模式、设置页编辑/预览 | 可管理、可预览的上下文层（已实现） | 放入 `SKILL.md` 后模型可见描述、命中后加载全文；全局/工作区/项目规则按序注入；严格连接全关 |
 | **P4 Pi spike（可选）** | 可选 sidecar、RPC 客户端、事件映射、`models.json` 生成、打包评估 | 可启停的 Pi 会话，只挂 db-g MCP 工具 | 流式/工具/停止/恢复可用；`bash/write/edit` 不可用；包体积与许可证清单可接受 |
 
