@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	stdsync "sync"
 	"sync/atomic"
 	"time"
 
@@ -47,8 +48,9 @@ type root struct {
 	ai                    aiState
 	con                   *app.Console
 	win                   *mygo.Window
-	uiCtx                 *ui.Context                 // 视图上下文；headless 时用于从后台线程 Post
-	uiPending             atomic.Int32                // headless 已 Post、尚未在 Frame 里执行的回调数
+	postMu                stdsync.Mutex
+	postQueue             []func() // headless：后台完成回调排队，由测试 Frame 在 UI 线程排空
+	uiPending             atomic.Int32
 	grid                  *gridState                  // 当前展示的网格（控制台或表视图）
 	refreshing            map[*app.Console]*gridState // 正在刷新（而非执行新语句）的运行态 → 对应网格
 	resultClickMods       ui.Modifiers                // 结果表格最近一次指针按下/抬起时的修饰键

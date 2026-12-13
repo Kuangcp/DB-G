@@ -31,14 +31,13 @@ func viewerRuntimeID(id string) string { return "vw:" + id }
 
 // viewerQuery 是数据页的查询状态。
 type viewerQuery struct {
-	whereIn  string // 输入中的条件
-	whereSig *ui.Signal[string]
-	where    string         // 已应用的条件
-	sortBy   []ui.SortOrder // 服务端 ORDER BY（列名）
-	offset   int            // 分页偏移
-	loading  bool
-	err      string
-	sql      string // 当前结果对应的 SQL（编辑计划用）
+	whereIn string         // 输入中的条件
+	where   string         // 已应用的条件
+	sortBy  []ui.SortOrder // 服务端 ORDER BY（列名）
+	offset  int            // 分页偏移
+	loading bool
+	err     string
+	sql     string // 当前结果对应的 SQL（编辑计划用）
 }
 
 // viewerTab 是一个临时的表/视图浏览标签：不落盘，应用退出即丢。
@@ -345,12 +344,7 @@ func (a *root) viewerReload(t *viewerTab, after func()) {
 				after()
 			}
 		}
-		if a.hasWindow() {
-			win := a.win
-			a.safeUpdate(win, apply)
-			return
-		}
-		apply()
+		a.postUI(apply)
 	})
 	timeout := a.viewerQueryTimeout(t)
 	a.markRefreshing(t.rt, t.grid)

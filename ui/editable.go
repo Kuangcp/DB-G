@@ -377,6 +377,7 @@ func (a *root) commitEdits() {
 func (a *root) setEditStatus(msg string) {
 	a.edit.Status = msg
 	seq := a.edit.StatusSeq.Add(1)
+	a.resultChanged() // 工具条按 resultVersion 重建，状态变化必须 bump
 	if msg == "" || a.headless() {
 		return
 	}
@@ -472,12 +473,7 @@ func (a *root) refreshResult(onDone func()) {
 				onDone()
 			}
 		}
-		if a.hasWindow() {
-			win := a.win
-			a.safeUpdate(win, apply)
-			return
-		}
-		apply()
+		a.postUI(apply)
 	})
 	a.markRefreshing(rt, a.grid)
 	if !rt.Run(sess, sql) {

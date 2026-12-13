@@ -694,6 +694,7 @@ func TestCommitSuccessStatusShownInResultToolbar(t *testing.T) {
 		tt.Frame()
 	}
 	tt.Frame()
+	drainUI(t, a, tt)
 	if a.consoleErr != "" {
 		t.Fatalf("提交成功不应占用顶栏错误: %q", a.consoleErr)
 	}

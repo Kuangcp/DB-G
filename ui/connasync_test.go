@@ -105,28 +105,64 @@ func slowProfile(t *testing.T, a *root, name, key string) app.ConnProfile {
 }
 
 // asyncWindow 让 root 走「有窗口」的异步路径；wait 等所有后台任务与回投完成。
-func asyncWindow(t *testing.T, a *root) (wait func()) {
+// 回投（done）不在后台 goroutine 直接执行，而是排队后由 wait 在测试 goroutine 上
+// 依次执行，模拟生产环境 win.Update 把回调投回 UI 线程；否则测试线程与回投会同时
+// 改 mygo signal（race detector 会报 data race）。
+func asyncWindow(t *testing.T, a *root) (wait, drain func()) {
 	t.Helper()
-	var active atomic.Int32
+	var (
+		mu      sync.Mutex
+		pending []func()
+		active  atomic.Int32
+	)
 	a.session.BgRun = func(work, done func()) {
 		active.Add(1)
 		go func() {
 			defer active.Add(-1)
 			work()
-			done()
+			if done == nil {
+				return
+			}
+			mu.Lock()
+			pending = append(pending, done)
+			mu.Unlock()
 		}()
+	}
+	take := func() func() {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(pending) == 0 {
+			return nil
+		}
+		done := pending[0]
+		pending = pending[1:]
+		return done
+	}
+	// drain 只执行已经排队的回投，不等待仍在跑的后台任务；用于渲染前让
+	// 「加载元数据」这类快速回调先落到 UI 线程。
+	drain = func() {
+		for {
+			done := take()
+			if done == nil {
+				return
+			}
+			done()
+		}
 	}
 	return func() {
 		t.Helper()
 		deadline := time.Now().Add(3 * time.Second)
-		for time.Now().Before(deadline) {
+		for {
+			drain()
 			if active.Load() == 0 {
 				return
 			}
+			if time.Now().After(deadline) {
+				t.Fatal("background jobs did not finish")
+			}
 			time.Sleep(time.Millisecond)
 		}
-		t.Fatal("background jobs did not finish")
-	}
+	}, drain
 }
 
 // 点开一个网络不通的数据源：建连必须在后台，侧栏先显示「连接中」，不卡住渲染。
@@ -138,7 +174,7 @@ func TestExpandConnDoesNotBlockWhileConnecting(t *testing.T) {
 
 	a := newSidebarRoot(t)
 	p := slowProfile(t, a, "慢库", "slow-1")
-	wait := asyncWindow(t, a)
+	wait, drain := asyncWindow(t, a)
 
 	begin := time.Now()
 	a.expandConnAndTree(p)
@@ -146,14 +182,16 @@ func TestExpandConnDoesNotBlockWhileConnecting(t *testing.T) {
 		t.Fatalf("展开数据源阻塞了 %s，建连必须在后台", waited)
 	}
 	<-started
+	drain()
 	if !a.connOpeningNow(p.ID) || a.connected(p.ID) {
 		t.Fatalf("建连中状态不对: opening=%v connected=%v", a.connOpeningNow(p.ID), a.connected(p.ID))
 	}
 
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
-	if !tt.HasText("连接中…") {
-		t.Fatalf("侧栏应显示「连接中…」: %q", tt.Texts())
+	// 回投被延迟到 UI 线程，帧里可能先看到元数据缓存加载态；两者都算「没有卡住」。
+	if !tt.HasText("连接中…") && !tt.HasText("加载元数据…") {
+		t.Fatalf("侧栏应显示加载状态: %q", tt.Texts())
 	}
 
 	close(release)
@@ -162,8 +200,8 @@ func TestExpandConnDoesNotBlockWhileConnecting(t *testing.T) {
 		t.Fatalf("建连完成后状态不对: opening=%v connected=%v", a.connOpeningNow(p.ID), a.connected(p.ID))
 	}
 	tt.Frame()
-	if tt.HasText("连接中…") {
-		t.Fatalf("连上后不该再显示「连接中…」: %q", tt.Texts())
+	if tt.HasText("连接中…") || tt.HasText("加载元数据…") {
+		t.Fatalf("连上后不该再显示加载状态: %q", tt.Texts())
 	}
 	if got := atomic.LoadInt32(&opens); got != 1 {
 		t.Fatalf("建连次数 = %d，应为 1", got)
@@ -179,7 +217,7 @@ func TestConnectAsyncDedupesInflightOpen(t *testing.T) {
 
 	a := newSidebarRoot(t)
 	p := slowProfile(t, a, "慢库2", "slow-2")
-	wait := asyncWindow(t, a)
+	wait, _ := asyncWindow(t, a)
 
 	calls := 0
 	a.connectAsync(p, func(error) { calls++ })
@@ -205,7 +243,7 @@ func TestConnectAsyncFailureMarksConnErr(t *testing.T) {
 
 	a := newSidebarRoot(t)
 	p := slowProfile(t, a, "坏库", "slow-fail")
-	wait := asyncWindow(t, a)
+	wait, _ := asyncWindow(t, a)
 
 	var gotErr error
 	a.connectAsync(p, func(err error) { gotErr = err })

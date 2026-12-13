@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -20,12 +21,14 @@ func openForSelection(t *testing.T) *root {
 
 func pollResult(t *testing.T, a *root, tt *testRootTester) {
 	t.Helper()
-	for range 200 {
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
 		if a.con.Result() != nil || a.con.Err() != "" {
 			drainUI(t, a, tt)
 			return
 		}
 		tt.Frame()
+		time.Sleep(time.Millisecond)
 	}
 	t.Fatal("timeout waiting for result")
 }

@@ -146,12 +146,7 @@ func (a *root) changePage(delta int) {
 				a.editSet().Clear()
 			}
 		}
-		if a.hasWindow() {
-			win := a.win
-			a.safeUpdate(win, apply)
-			return
-		}
-		apply()
+		a.postUI(apply)
 	})
 	if !rt.RunTimeout(a.activeSession(), sql, a.queryTimeoutFor()) {
 		ps.Loading = false
@@ -195,12 +190,7 @@ func (a *root) countRows() {
 			}
 			ps.Total, ps.TotalKnown = n, true
 		}
-		if a.hasWindow() {
-			win := a.win
-			a.safeUpdate(win, apply)
-			return
-		}
-		apply()
+		a.postUI(apply)
 	})
 	if !rt.RunTimeout(a.activeSession(), sql, a.queryTimeoutFor()) {
 		ps.CountLoading = false

@@ -314,23 +314,26 @@ func (a *root) postUI(fn func()) {
 		a.safeUpdate(a.win, fn)
 		return
 	}
-	c := a.uiCtx
-	if c == nil {
+	// headless 没有 UI 线程：先排队，等测试的 Frame 在测试 goroutine 上执行。
+	// 不能在后台 goroutine 直接执行，否则会与测试线程同时读写 root/mygo signal。
+	a.uiPending.Add(1)
+	a.postMu.Lock()
+	a.postQueue = append(a.postQueue, fn)
+	a.postMu.Unlock()
+}
+
+// drainPostQueue 在测试 goroutine 上依次执行 headless 排队的回调。
+func (a *root) drainPostQueue() {
+	for {
+		a.postMu.Lock()
+		if len(a.postQueue) == 0 {
+			a.postMu.Unlock()
+			return
+		}
+		fn := a.postQueue[0]
+		a.postQueue = a.postQueue[1:]
+		a.postMu.Unlock()
+		a.uiPending.Add(-1)
 		fn()
-		return
 	}
-	posted := false
-	func() {
-		defer func() {
-			if recover() != nil && !posted {
-				fn()
-			}
-		}()
-		a.uiPending.Add(1)
-		c.Post(func() {
-			a.uiPending.Add(-1)
-			fn()
-		})
-		posted = true
-	}()
 }

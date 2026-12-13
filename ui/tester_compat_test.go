@@ -131,16 +131,27 @@ func tabsFingerprint(a *root) string {
 
 func (t *testRootTester) Frame() {
 	t.sync()
+	if t.root != nil {
+		t.root.drainPostQueue()
+	}
 	t.Tester.Frame()
+	if t.root != nil {
+		t.root.drainPostQueue()
+	}
 }
 
 func (t *testRootTester) Advance(d time.Duration) {
 	t.sync()
+	if t.root != nil {
+		t.root.drainPostQueue()
+	}
 	t.Tester.Advance(d)
+	if t.root != nil {
+		t.root.drainPostQueue()
+	}
 }
 
-// drainUI 等后台完成回调在 UI 线程执行完：headless 下 stmtDoneFor 用
-// uiCtx.Post 排空，测试必须再跑几帧并留出投递时间。
+// drainUI 等后台完成回调在 UI 线程执行完：headless 下回调排队，Frame 负责排空。
 func drainUI(t *testing.T, a *root, tt *testRootTester) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)

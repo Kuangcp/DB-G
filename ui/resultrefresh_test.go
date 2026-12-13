@@ -78,7 +78,10 @@ func TestRefreshKeepsColumnScrollAndWidths(t *testing.T) {
 	}
 
 	close(f.release)
-	waitFor(t, 2*time.Second, func() bool { return !a.isRefreshing(a.con) })
+	waitFor(t, 2*time.Second, func() bool {
+		tt.Frame()
+		return !a.isRefreshing(a.con)
+	})
 	for range 3 {
 		tt.Frame()
 	}

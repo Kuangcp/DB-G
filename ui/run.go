@@ -566,12 +566,7 @@ func (a *root) rerunDone(rtID, sql string) func(*engine.QueryResult, string, tim
 			a.recordPageState(rtID, sql, res)
 			a.refreshStmtMarks()
 		}
-		if a.hasWindow() {
-			win := a.win
-			a.safeUpdate(win, rec)
-			return
-		}
-		rec()
+		a.postUI(rec)
 	}
 }
 

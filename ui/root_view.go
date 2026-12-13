@@ -36,7 +36,6 @@ func (a *root) frameStart() {
 // view 是一帧的真正构建（由 guardView 包裹）。
 func (a *root) view() {
 	defer func() { a.pointerDouble = false }()
-	a.uiCtx = ui.Current()
 	a.frameStart()
 	a.drawOverlays()
 	a.drawShell()
