@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"db-g/ai"
+	"db-g/locales"
 )
 
 const (
@@ -37,6 +38,8 @@ type AgentOptions struct {
 	MaxPromptTokens int
 	// MaxToolResultTokens 限制整次请求回灌的工具结果总量；超出时截断并停止继续调用。
 	MaxToolResultTokens int
+	// Approve 在真正执行工具前询问用户；nil 表示自动允许。
+	Approve func(ctx context.Context, call ai.ToolCall) (bool, error)
 }
 
 // AgentEventKind 是 agent 流事件类型。
@@ -78,6 +81,7 @@ type AgentEvent struct {
 	ResultBytes int
 	OK          bool
 	Cached      bool
+	Denied      bool
 	Truncated   bool
 	Err         error
 }
@@ -255,7 +259,7 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 				if !emit(AgentEvent{
 					Kind: AgentToolResult, ToolCall: &call, ToolResult: result, Round: round,
 					Duration: cached.duration, ResultBytes: len(result), OK: cached.ok,
-					Cached: true, Truncated: truncated || cached.truncated,
+					Cached: true, Denied: cached.denied, Truncated: truncated || cached.truncated,
 				}) {
 					return ctx.Err()
 				}
@@ -268,6 +272,33 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 				err := fmt.Errorf("tool result budget exhausted (max %d tokens)", opts.MaxToolResultTokens)
 				emit(AgentEvent{Kind: AgentError, Err: err, Round: round})
 				return err
+			}
+			if opts.Approve != nil {
+				allowed, aerr := opts.Approve(ctx, call)
+				if aerr != nil {
+					if ctx.Err() != nil {
+						return ctx.Err()
+					}
+					emit(AgentEvent{Kind: AgentError, Err: aerr, Round: round})
+					return aerr
+				}
+				if !allowed {
+					result := "error: " + locales.AiToolDeniedResult()
+					truncated := false
+					result, truncated = clipAgentToolResult(result, opts.MaxToolResultTokens-toolResultTokens)
+					toolResultTokens += ai.EstimateTokens(result)
+					seen[key] = aiCachedToolResult{text: result, ok: false, denied: true, truncated: truncated}
+					if !emit(AgentEvent{
+						Kind: AgentToolResult, ToolCall: &call, ToolResult: result, Round: round,
+						ResultBytes: len(result), OK: false, Denied: true, Truncated: truncated,
+					}) {
+						return ctx.Err()
+					}
+					conversation = append(conversation, ai.Message{
+						Role: ai.RoleTool, Content: result, ToolCallID: call.ID,
+					})
+					continue
+				}
 			}
 			start := time.Now()
 			result, err := a.execute(ctx, call)
@@ -315,6 +346,7 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 type aiCachedToolResult struct {
 	text      string
 	ok        bool
+	denied    bool
 	duration  time.Duration
 	truncated bool
 }

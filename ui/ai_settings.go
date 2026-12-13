@@ -163,6 +163,15 @@ func (a *root) aiSection() {
 	ui.Text(locales.AiContextWindowHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
 	ui.Divider()
+	ui.Text(locales.AiAgentTitle()).Style(s.FontWeight(s.Bold))
+	ui.Text(locales.AiAgentBudgetHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	ui.Checkbox(form.AgentApproval, locales.AiAgentApproval()).OnChange(func() { a.aiFormChanged() })
+	taskNum(locales.AiAgentMaxRounds(), form.AgentRounds, 1, 12, 1)
+	taskNum(locales.AiAgentMaxToolCalls(), form.AgentToolCalls, 1, 16, 1)
+	taskNum(locales.AiAgentMaxTotalToolCalls(), form.AgentTotalCalls, 1, 32, 1)
+	taskNum(locales.AiAgentMaxToolResultTokens(), form.AgentResultTokens, 1000, 32000, 500)
+
+	ui.Divider()
 	ui.Text(locales.AiPrivacyHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
 		TextMuted))
 	ui.Checkbox(form.AllowHistory, locales.AiAllowHistory()).OnChange(func() { a.aiFormChanged() })

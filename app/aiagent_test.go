@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"db-g/ai"
+	"db-g/locales"
 )
 
 type scriptedProvider struct {
@@ -317,5 +318,38 @@ func TestAgentStopsAfterTwoInvalidArgumentErrors(t *testing.T) {
 	}
 	if len(tools.calls) != 2 {
 		t.Fatalf("executed %d calls, want 2", len(tools.calls))
+	}
+}
+
+func TestAgentApprovalDeniedSkipsExecution(t *testing.T) {
+	call := ai.ToolCall{ID: "call-1", Name: "run_query", Arguments: `{"sql":"select 1"}`}
+	provider := &scriptedProvider{responses: [][]ai.Event{
+		{{Kind: ai.EventToolCall, ToolCall: &call}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventText, Text: "denied"}, {Kind: ai.EventDone}},
+	}}
+	tools := &fakeToolbox{specs: []ai.ToolSpec{{Name: "run_query"}}}
+	var denied bool
+	err := (&Agent{Provider: provider, Tools: tools}).Run(context.Background(), AgentOptions{
+		Model: "fake",
+		Approve: func(context.Context, ai.ToolCall) (bool, error) {
+			denied = true
+			return false, nil
+		},
+	}, nil, func(ev AgentEvent) bool {
+		if ev.Kind == AgentToolResult && !ev.Denied {
+			t.Fatalf("denied tool result missing flag: %+v", ev)
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !denied || len(tools.calls) != 0 {
+		t.Fatalf("approval=%v executed=%d", denied, len(tools.calls))
+	}
+	msgs := provider.requests[1].Messages
+	if len(msgs) == 0 || msgs[len(msgs)-1].Role != ai.RoleTool ||
+		!strings.Contains(msgs[len(msgs)-1].Content, locales.AiToolDeniedResult()) {
+		t.Fatalf("denial result missing: %+v", msgs)
 	}
 }

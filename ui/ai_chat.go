@@ -28,6 +28,12 @@ type aiChatMessage struct {
 	budget string       // 最近一轮 agent 预算摘要
 }
 
+// aiApproval 是一次等待用户确认的工具调用。
+type aiApproval struct {
+	Call  ai.ToolCall
+	Reply chan bool
+}
+
 // aiToolCard 是消息里的一个工具调用卡片；完整结果只在内存里，落盘只存摘要。
 type aiToolCard struct {
 	ID        string
@@ -54,6 +60,7 @@ type aiChatState struct {
 	cancel     context.CancelFunc
 	seq        uint64
 	err        string
+	approval   *aiApproval // 等待用户确认的工具调用
 	lastCtx    string
 	lint       aiSQLReport // 最近一次插入 SQL 的本地自检结果
 	preparing  bool        // 正在补齐 DDL 等上下文
@@ -550,6 +557,7 @@ func (a *root) addAIUsage() {
 // stopAI 取消当前请求并丢弃后续回包。
 func (a *root) stopAI() {
 	a.cancelAIPrepare()
+	a.ai.Chat.approval = nil
 	if !a.ai.Chat.streaming {
 		return
 	}

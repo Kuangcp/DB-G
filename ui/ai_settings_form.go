@@ -33,6 +33,11 @@ type aiSettingsForm struct {
 	AllowSkills       *ui.Signal[bool]
 	ProjectRoot       *ui.Signal[string]
 	AITitle           *ui.Signal[bool]
+	AgentApproval     *ui.Signal[bool]
+	AgentRounds       *ui.Signal[float64]
+	AgentToolCalls    *ui.Signal[float64]
+	AgentTotalCalls   *ui.Signal[float64]
+	AgentResultTokens *ui.Signal[float64]
 }
 
 func newAISettingsForm() *aiSettingsForm {
@@ -57,6 +62,11 @@ func newAISettingsForm() *aiSettingsForm {
 		AllowSkills:       ui.NewSignal(false),
 		ProjectRoot:       ui.NewSignal(""),
 		AITitle:           ui.NewSignal(false),
+		AgentApproval:     ui.NewSignal(true),
+		AgentRounds:       ui.NewSignal(6.0),
+		AgentToolCalls:    ui.NewSignal(8.0),
+		AgentTotalCalls:   ui.NewSignal(12.0),
+		AgentResultTokens: ui.NewSignal(6000.0),
 	}
 }
 
@@ -87,6 +97,11 @@ func (f *aiSettingsForm) load(p app.AIPrefs) {
 	f.AllowSkills.Set(p.AllowSkills)
 	f.ProjectRoot.Set(p.ProjectRoot)
 	f.AITitle.Set(p.AITitle)
+	f.AgentApproval.Set(p.AgentApproval)
+	f.AgentRounds.Set(float64(p.AgentMaxRounds))
+	f.AgentToolCalls.Set(float64(p.AgentMaxToolCalls))
+	f.AgentTotalCalls.Set(float64(p.AgentMaxTotalToolCalls))
+	f.AgentResultTokens.Set(float64(p.AgentMaxToolResultTokens))
 }
 
 // write 把表单当前值写回持久化偏好（不落盘）。
@@ -111,6 +126,11 @@ func (f *aiSettingsForm) write(p *app.AIPrefs) {
 	p.AllowSkills = f.AllowSkills.Peek()
 	p.ProjectRoot = strings.TrimSpace(f.ProjectRoot.Peek())
 	p.AITitle = f.AITitle.Peek()
+	p.AgentApproval = f.AgentApproval.Peek()
+	p.AgentMaxRounds = int(f.AgentRounds.Peek())
+	p.AgentMaxToolCalls = int(f.AgentToolCalls.Peek())
+	p.AgentMaxTotalToolCalls = int(f.AgentTotalCalls.Peek())
+	p.AgentMaxToolResultTokens = int(f.AgentResultTokens.Peek())
 }
 
 // aiReasoningEfforts 是 reasoning_effort 的取值；界面用本地化标签展示。

@@ -448,8 +448,11 @@ version (read asynchronously after connecting), data-source tags, and the last r
   when skills are enabled. This path does not require the Settings → MCP switch or token; questions
   stay bound to the current datasource.
 - Pagination is uniform `limit/offset`: `list_tables`, `search_objects` and `run_query` return
-  `nextOffset` (`run_query` only for SELECT/WITH/VALUES/TABLE). At most 8 calls per round, 6 rounds
-  and 12 calls per question; queries return at most 100 rows / 32 KiB, with 4 KiB per cell.
+  `nextOffset` (`run_query` only for SELECT/WITH/VALUES/TABLE). Queries return at most 100 rows /
+  32 KiB, with 4 KiB per cell.
+- Settings → AI → “Agent budgets” configures “Ask before running queries/plans/statistics” plus max
+  rounds, calls per round, total calls and the tool-result token budget. Query/plan/statistics calls
+  wait at the bottom of the panel for Allow or Deny; a denial is fed back to the model as an error.
 - Every call is a card showing running/ok/error/stopped status, arguments, duration, result bytes and
   a result preview; expand it for the full result. Identical name + arguments in one round reuse the
   previous result instead of executing again.

@@ -39,6 +39,9 @@ func (a *root) aiPanel() {
 					a.resetAIChat()
 				})
 				iconButtonPlain(iconClose, locales.AiClosePanel(), s.Palette.TextMuted).OnClick(func() {
+					if st.approval != nil || st.streaming {
+						a.stopAI()
+					}
 					a.setDialogFlag(&st.open, false)
 					a.bumpAILayout()
 				})
@@ -77,6 +80,9 @@ func (a *root) aiPanel() {
 						a.openAIDebug()
 					})
 				})
+			}
+			if st.approval != nil {
+				a.aiApprovalView(st.approval)
 			}
 			if st.preparing {
 				ui.Text(locales.AiPreparingContext()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
@@ -190,6 +196,34 @@ func (a *root) aiMessage(m *aiChatMessage) {
 	})
 }
 
+func (a *root) aiApprovalView(ap *aiApproval) {
+	if ap == nil {
+		return
+	}
+	t := themeOf(ui.Current())
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(6, 8), s.Radius(t.Space(1)),
+		s.Background(s.Palette.Warning.Alpha(0.10)), s.BorderWidth(1), s.BorderColor(s.Palette.Warning)).Children(func() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			iconChild(iconTerminal, s.Palette.Warning)
+			ui.Text(locales.AiApprovalTitle()).Style(s.FontSize(11), s.FontWeight(s.Bold))
+			ui.Spacer()
+			ui.Text(ap.Call.Name).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+		})
+		ui.Text(locales.AiApprovalHint()).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+		if args := formatAgentArgs(ap.Call.Arguments); args != "" {
+			ui.Text(args).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(ap.Call.Arguments)
+		}
+		ui.Row().Style(s.Gap(6), s.Justify(s.End)).Children(func() {
+			ui.Button(locales.AiDeny()).Style(s.FontSize(11)).OnClick(func() {
+				a.resolveAgentApproval(false)
+			})
+			ui.PrimaryButton(locales.AiApprove()).Style(s.FontSize(11)).OnClick(func() {
+				a.resolveAgentApproval(true)
+			})
+		})
+	})
+}
+
 func (a *root) aiToolCardView(card *aiToolCard) {
 	c := ui.Current()
 	t := themeOf(c)
@@ -202,6 +236,8 @@ func (a *root) aiToolCardView(card *aiToolCard) {
 		statusColor, statusLabel, statusIcon = s.Palette.Success, locales.AiToolOK(), iconCheck
 	case "error":
 		statusColor, statusLabel, statusIcon = s.Palette.Danger, locales.AiToolError(), iconClose
+	case "denied":
+		statusColor, statusLabel, statusIcon = s.Palette.Warning, locales.AiToolDenied(), iconClose
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(3), s.Padding(5, 7), s.Radius(t.Space(1)),
 		s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border)).Children(func() {

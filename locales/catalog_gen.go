@@ -14530,6 +14530,78 @@ func (msgs Messages) AiToolStopped() string {
 	return Catalog.Format(msgs.locale, "aiToolStopped", nil)
 }
 
+// AiToolDenied says "denied"
+// in the language the app shows.
+func AiToolDenied() string {
+	return i18n.Say(func(l string) string { return In(l).AiToolDenied() })
+}
+
+// AiToolDenied says "denied"
+// in the language of msgs.
+func (msgs Messages) AiToolDenied() string {
+	return Catalog.Format(msgs.locale, "aiToolDenied", nil)
+}
+
+// AiToolDeniedResult says "user denied execution of this tool call"
+// in the language the app shows.
+func AiToolDeniedResult() string {
+	return i18n.Say(func(l string) string { return In(l).AiToolDeniedResult() })
+}
+
+// AiToolDeniedResult says "user denied execution of this tool call"
+// in the language of msgs.
+func (msgs Messages) AiToolDeniedResult() string {
+	return Catalog.Format(msgs.locale, "aiToolDeniedResult", nil)
+}
+
+// AiApprovalTitle says "Approve tool call"
+// in the language the app shows.
+func AiApprovalTitle() string {
+	return i18n.Say(func(l string) string { return In(l).AiApprovalTitle() })
+}
+
+// AiApprovalTitle says "Approve tool call"
+// in the language of msgs.
+func (msgs Messages) AiApprovalTitle() string {
+	return Catalog.Format(msgs.locale, "aiApprovalTitle", nil)
+}
+
+// AiApprovalHint says "The agent wants to run this read-only call against the datasource."
+// in the language the app shows.
+func AiApprovalHint() string {
+	return i18n.Say(func(l string) string { return In(l).AiApprovalHint() })
+}
+
+// AiApprovalHint says "The agent wants to run this read-only call against the datasource."
+// in the language of msgs.
+func (msgs Messages) AiApprovalHint() string {
+	return Catalog.Format(msgs.locale, "aiApprovalHint", nil)
+}
+
+// AiApprove says "Allow"
+// in the language the app shows.
+func AiApprove() string {
+	return i18n.Say(func(l string) string { return In(l).AiApprove() })
+}
+
+// AiApprove says "Allow"
+// in the language of msgs.
+func (msgs Messages) AiApprove() string {
+	return Catalog.Format(msgs.locale, "aiApprove", nil)
+}
+
+// AiDeny says "Deny"
+// in the language the app shows.
+func AiDeny() string {
+	return i18n.Say(func(l string) string { return In(l).AiDeny() })
+}
+
+// AiDeny says "Deny"
+// in the language of msgs.
+func (msgs Messages) AiDeny() string {
+	return Catalog.Format(msgs.locale, "aiDeny", nil)
+}
+
 // AiToolCached says "cached"
 // in the language the app shows.
 func AiToolCached() string {
@@ -16304,6 +16376,90 @@ func AiContextWindowValue(default_ int) string {
 // in the language of msgs.
 func (msgs Messages) AiContextWindowValue(default_ int) string {
 	return Catalog.Format(msgs.locale, "aiContextWindowValue", map[string]any{"default": default_})
+}
+
+// AiAgentTitle says "Agent budgets"
+// in the language the app shows.
+func AiAgentTitle() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentTitle() })
+}
+
+// AiAgentTitle says "Agent budgets"
+// in the language of msgs.
+func (msgs Messages) AiAgentTitle() string {
+	return Catalog.Format(msgs.locale, "aiAgentTitle", nil)
+}
+
+// AiAgentApproval says "Ask before running queries, plans, or statistics"
+// in the language the app shows.
+func AiAgentApproval() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentApproval() })
+}
+
+// AiAgentApproval says "Ask before running queries, plans, or statistics"
+// in the language of msgs.
+func (msgs Messages) AiAgentApproval() string {
+	return Catalog.Format(msgs.locale, "aiAgentApproval", nil)
+}
+
+// AiAgentBudgetHint says "Limits apply to the native tool loop. Prompt budget still follows the context window."
+// in the language the app shows.
+func AiAgentBudgetHint() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentBudgetHint() })
+}
+
+// AiAgentBudgetHint says "Limits apply to the native tool loop. Prompt budget still follows the context window."
+// in the language of msgs.
+func (msgs Messages) AiAgentBudgetHint() string {
+	return Catalog.Format(msgs.locale, "aiAgentBudgetHint", nil)
+}
+
+// AiAgentMaxRounds says "Max rounds"
+// in the language the app shows.
+func AiAgentMaxRounds() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentMaxRounds() })
+}
+
+// AiAgentMaxRounds says "Max rounds"
+// in the language of msgs.
+func (msgs Messages) AiAgentMaxRounds() string {
+	return Catalog.Format(msgs.locale, "aiAgentMaxRounds", nil)
+}
+
+// AiAgentMaxToolCalls says "Tool calls per round"
+// in the language the app shows.
+func AiAgentMaxToolCalls() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentMaxToolCalls() })
+}
+
+// AiAgentMaxToolCalls says "Tool calls per round"
+// in the language of msgs.
+func (msgs Messages) AiAgentMaxToolCalls() string {
+	return Catalog.Format(msgs.locale, "aiAgentMaxToolCalls", nil)
+}
+
+// AiAgentMaxTotalToolCalls says "Total tool calls"
+// in the language the app shows.
+func AiAgentMaxTotalToolCalls() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentMaxTotalToolCalls() })
+}
+
+// AiAgentMaxTotalToolCalls says "Total tool calls"
+// in the language of msgs.
+func (msgs Messages) AiAgentMaxTotalToolCalls() string {
+	return Catalog.Format(msgs.locale, "aiAgentMaxTotalToolCalls", nil)
+}
+
+// AiAgentMaxToolResultTokens says "Tool result token budget"
+// in the language the app shows.
+func AiAgentMaxToolResultTokens() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentMaxToolResultTokens() })
+}
+
+// AiAgentMaxToolResultTokens says "Tool result token budget"
+// in the language of msgs.
+func (msgs Messages) AiAgentMaxToolResultTokens() string {
+	return Catalog.Format(msgs.locale, "aiAgentMaxToolResultTokens", nil)
 }
 
 // AiContextWindowHint says "Used only to trim prompts; set it to the model's real context length. Larger values send more schema/history."

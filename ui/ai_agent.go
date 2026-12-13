@@ -30,14 +30,23 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 	specs := app.ReadOnlyToolSpecsWithSkills(skills)
 	a.ai.Chat.estimate += ai.EstimateToolSpecs(specs)
 	app.LogInfo("ai", "agent request", "model", model, "messages", len(msgs), "tools", len(specs), "conn", profile.Name)
+	approvalOn := a.ai.Prefs.AgentApproval
+	testApprove := a.ai.TestApprove
+	headless := a.headless()
+	win := a.win
 	opts := app.AgentOptions{
-		Model:           model,
-		Temperature:     a.aiChatTemperature(),
-		MaxTokens:       a.aiTaskMaxTokens("chat"),
-		ReasoningEffort: a.aiTaskReasoningEffort("chat"),
-		MaxRounds:       6,
-		MaxToolCalls:    8,
-		MaxPromptTokens: a.aiBudget("chat", a.aiTaskMaxTokens("chat")).Limit(),
+		Model:               model,
+		Temperature:         a.aiChatTemperature(),
+		MaxTokens:           a.aiTaskMaxTokens("chat"),
+		ReasoningEffort:     a.aiTaskReasoningEffort("chat"),
+		MaxRounds:           a.ai.Prefs.AgentMaxRounds,
+		MaxToolCalls:        a.ai.Prefs.AgentMaxToolCalls,
+		MaxTotalToolCalls:   a.ai.Prefs.AgentMaxTotalToolCalls,
+		MaxToolResultTokens: a.ai.Prefs.AgentMaxToolResultTokens,
+		MaxPromptTokens:     a.aiBudget("chat", a.aiTaskMaxTokens("chat")).Limit(),
+		Approve: func(ctx context.Context, call ai.ToolCall) (bool, error) {
+			return a.requestAgentApproval(win, headless, approvalOn, testApprove, seq, ctx, call)
+		},
 	}
 	history := a.history
 	events := make(chan app.AgentEvent, 64)
@@ -179,7 +188,9 @@ func (a *root) applyAgentEvent(seq uint64, ev app.AgentEvent) {
 		}
 	case app.AgentToolResult:
 		status := "ok"
-		if !ev.OK {
+		if ev.Denied {
+			status = "denied"
+		} else if !ev.OK {
 			status = "error"
 		}
 		card := findAIToolCard(msg, ev.ToolCall)
@@ -239,6 +250,63 @@ func (a *root) applyAgentEvent(seq uint64, ev app.AgentEvent) {
 		a.ai.Chat.streaming = false
 		a.ai.Chat.cancel = nil
 		a.saveAIChat()
+	}
+	a.bumpAIChat()
+}
+
+// requestAgentApproval 在真机上把审批请求投回 UI 线程并等待用户选择。
+func (a *root) requestAgentApproval(win interface {
+	Update(func())
+}, headless, enabled bool, testApprove func(ai.ToolCall) bool, seq uint64, ctx context.Context, call ai.ToolCall) (bool, error) {
+	if testApprove != nil {
+		return testApprove(call), nil
+	}
+	if !enabled || headless || win == nil || !aiNeedsApproval(call.Name) {
+		return true, nil
+	}
+	ap := &aiApproval{Call: call, Reply: make(chan bool, 1)}
+	a.safeUpdateFunc(win.Update, func() {
+		if seq != a.ai.Chat.seq {
+			select {
+			case ap.Reply <- false:
+			default:
+			}
+			return
+		}
+		a.ai.Chat.approval = ap
+		a.bumpAIChat()
+	})
+	select {
+	case ok := <-ap.Reply:
+		return ok, nil
+	case <-ctx.Done():
+		a.safeUpdateFunc(win.Update, func() {
+			if a.ai.Chat.approval == ap {
+				a.ai.Chat.approval = nil
+				a.bumpAIChat()
+			}
+		})
+		return false, ctx.Err()
+	}
+}
+
+func aiNeedsApproval(name string) bool {
+	switch name {
+	case "run_query", "explain_query", "table_stats":
+		return true
+	}
+	return false
+}
+
+func (a *root) resolveAgentApproval(ok bool) {
+	ap := a.ai.Chat.approval
+	if ap == nil {
+		return
+	}
+	a.ai.Chat.approval = nil
+	select {
+	case ap.Reply <- ok:
+	default:
 	}
 	a.bumpAIChat()
 }

@@ -38,4 +38,6 @@ type aiState struct {
 	Debug      aiDebugState
 	Rewrite    aiRewriteState
 	Context    aiContextState
+	// TestApprove 供 headless 测试注入工具审批结果；nil 时 headless 自动允许。
+	TestApprove func(ai.ToolCall) bool
 }

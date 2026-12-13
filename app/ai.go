@@ -33,6 +33,13 @@ type AIPrefs struct {
 	ProjectRoot string `json:"projectRoot,omitempty"`
 	// AITitle 为 true 时用模型生成会话标题；默认用首条消息截取。
 	AITitle bool `json:"aiTitle,omitempty"`
+	// AgentApproval 要求在 Agent 执行查询/计划/统计前确认。
+	AgentApproval bool `json:"agentApproval"`
+	// Agent 预算；0 在读取时补默认值。
+	AgentMaxRounds           int `json:"agentMaxRounds,omitempty"`
+	AgentMaxToolCalls        int `json:"agentMaxToolCalls,omitempty"`
+	AgentMaxTotalToolCalls   int `json:"agentMaxTotalToolCalls,omitempty"`
+	AgentMaxToolResultTokens int `json:"agentMaxToolResultTokens,omitempty"`
 	// ContextWindow 是模型上下文窗口（token）；0 = 使用 ai.DefaultContextWindow。
 	ContextWindow int `json:"contextWindow,omitempty"`
 	// 任务级模型：空串表示继承主 Model。
@@ -57,12 +64,17 @@ const aiPrefsVersion = 1
 // DefaultAIPrefs 返回默认配置：本地 Ollama，默认只发表结构、当前 SQL 与结果形状。
 func DefaultAIPrefs() AIPrefs {
 	return AIPrefs{
-		BaseURL:             DefaultAIBaseURL,
-		ChatTemperature:     0.2,
-		ChatMaxTokens:       4096,
-		CompletionMaxTokens: 160,
-		FixMaxTokens:        4096,
-		RewriteMaxTokens:    1600,
+		BaseURL:                  DefaultAIBaseURL,
+		ChatTemperature:          0.2,
+		ChatMaxTokens:            4096,
+		CompletionMaxTokens:      160,
+		FixMaxTokens:             4096,
+		RewriteMaxTokens:         1600,
+		AgentApproval:            true,
+		AgentMaxRounds:           6,
+		AgentMaxToolCalls:        8,
+		AgentMaxTotalToolCalls:   12,
+		AgentMaxToolResultTokens: 6000,
 	}
 }
 
@@ -98,6 +110,26 @@ func NormalizeAIPrefs(p AIPrefs) AIPrefs {
 	case "", "minimal", "low", "medium", "high", "max":
 	default:
 		p.ReasoningEffort = ""
+	}
+	if p.AgentMaxRounds <= 0 {
+		p.AgentMaxRounds = 6
+	} else if p.AgentMaxRounds > 12 {
+		p.AgentMaxRounds = 12
+	}
+	if p.AgentMaxToolCalls <= 0 {
+		p.AgentMaxToolCalls = 8
+	} else if p.AgentMaxToolCalls > 16 {
+		p.AgentMaxToolCalls = 16
+	}
+	if p.AgentMaxTotalToolCalls <= 0 {
+		p.AgentMaxTotalToolCalls = 12
+	} else if p.AgentMaxTotalToolCalls > 32 {
+		p.AgentMaxTotalToolCalls = 32
+	}
+	if p.AgentMaxToolResultTokens <= 0 {
+		p.AgentMaxToolResultTokens = 6000
+	} else if p.AgentMaxToolResultTokens > 32000 {
+		p.AgentMaxToolResultTokens = 32000
 	}
 	return p
 }

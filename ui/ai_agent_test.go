@@ -182,3 +182,66 @@ func TestAIChatAgentLoadsSkill(t *testing.T) {
 		t.Fatalf("load_skill tool missing: %v", names)
 	}
 }
+
+func TestAIChatAgentApprovalDenied(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.history = app.OpenHistory(t.TempDir())
+	prof := seedConsoleConn(t, a, "approval")
+	if err := a.openConn(prof); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := a.consoleMgr().Create(prof.ID, "Approval")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate")
+	}
+	call := ai.ToolCall{ID: "call-1", Name: "run_query", Arguments: `{"sql":"SELECT 1"}`}
+	p := &fakeAIProvider{responses: [][]ai.Event{
+		{{Kind: ai.EventToolCall, ToolCall: &call}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventText, Text: "not run"}, {Kind: ai.EventDone}},
+	}}
+	a.ai.TestProvider = p
+	a.ai.TestApprove = func(ai.ToolCall) bool { return false }
+	a.ai.Prefs.Model = "fake"
+	a.ai.Prefs.EnableTools = true
+	a.ai.Chat.open = true
+	a.ai.Chat.input.Set("query")
+
+	a.sendAI()
+	if p.calls != 2 {
+		t.Fatalf("provider calls = %d", p.calls)
+	}
+	assistant := a.ai.Chat.messages[1]
+	if len(assistant.cards) != 1 || assistant.cards[0].Status != "denied" {
+		t.Fatalf("approval state: %+v", assistant.cards)
+	}
+	for _, e := range a.history.List(prof.ID, 10) {
+		if e.Source == "ai" && e.Tool == "run_query" {
+			t.Fatalf("denied call executed: %+v", e)
+		}
+	}
+}
+
+func TestAIAgentApprovalPanel(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.ai.Chat.open = true
+	reply := make(chan bool, 1)
+	a.ai.Chat.approval = &aiApproval{
+		Call:  ai.ToolCall{Name: "run_query", Arguments: `{"sql":"SELECT 1"}`},
+		Reply: reply,
+	}
+	tt := newRootTester(t, a, 1200, 700)
+	tt.Frame()
+	if !tt.HasText(locales.AiApprovalTitle()) || !tt.HasText(locales.AiApprove()) {
+		t.Fatalf("approval panel missing: %q", tt.Texts())
+	}
+	tt.Click(locales.AiApprove())
+	if got := <-reply; !got {
+		t.Fatal("approve did not reply true")
+	}
+	if a.ai.Chat.approval != nil {
+		t.Fatal("approval must clear")
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"db-g/app"
 	"db-g/locales"
 )
 
@@ -125,5 +126,30 @@ func TestAISettingsReasoningEffort(t *testing.T) {
 	}
 	if !tt.HasText(locales.AiReasoningLow()) {
 		t.Fatalf("current reasoning option missing: %q", tt.Texts())
+	}
+}
+
+func TestAISettingsAgentBudgets(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.ai.Prefs = app.DefaultAIPrefs()
+	a.ai.Settings.load(a.ai.Prefs)
+	tt := openSettingsSection(t, a, "AI")
+	tt.Frame()
+	for _, want := range []string{
+		locales.AiAgentTitle(), locales.AiAgentApproval(),
+		locales.AiAgentMaxRounds(), locales.AiAgentMaxToolCalls(),
+		locales.AiAgentMaxTotalToolCalls(), locales.AiAgentMaxToolResultTokens(),
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("agent budget setting missing %q: %q", want, tt.Texts())
+		}
+	}
+	a.ai.Settings.AgentRounds.Set(4)
+	a.ai.Settings.AgentResultTokens.Set(8000)
+	a.ai.Settings.AgentApproval.Set(false)
+	a.aiFormChanged()
+	if a.ai.Prefs.AgentMaxRounds != 4 || a.ai.Prefs.AgentMaxToolResultTokens != 8000 ||
+		a.ai.Prefs.AgentApproval {
+		t.Fatalf("agent prefs not written: %+v", a.ai.Prefs)
 	}
 }
