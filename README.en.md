@@ -86,7 +86,7 @@ development builds (`make run` / `make install`, without the `releaseBuild` mark
 | Object tree and table views | Lazily loaded object tree, DDL and table statistics, temporary table views (data/structure/DDL), index inspection |
 | Data editing | Direct insert/update/delete on single-table results with a primary key; parameterized preview, single-transaction commit, rollback on failure |
 | Completion and plans | Dialect-aware keyword/table/column completion, custom SQL snippets, inline AI completion; unified execution-plan tree, ANALYZE (PostgreSQL family / MySQL family) |
-| AI assistant | Chat-to-SQL, optional read-only tool investigation (agent loop), context budgeting and redaction, SQL rewrite/error fix, local self-check, conversation management |
+| AI assistant | Chat-to-SQL, optional read-only tool investigation (agent loop), Skills / AGENTS.md context layer, context budgeting and redaction, SQL rewrite/error fix, local self-check, conversation management |
 | MCP | Read-only MCP server over loopback HTTP with a bearer token, available only while the GUI runs; schema/DDL/query/plan tools, writes and DDL rejected |
 | Safety | Destructive-SQL guard, local password encryption, log redaction, Git sync key checks and credential scanning |
 | Import, export and sync | `.dbg` / DataGrip import, Git sync of connections and consoles, CSV / JSON / JSONL / SQL export |

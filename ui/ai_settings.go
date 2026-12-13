@@ -171,6 +171,18 @@ func (a *root) aiSection() {
 	ui.Checkbox(form.AllowDDL, locales.AiAllowDDL()).OnChange(func() { a.aiFormChanged() })
 	ui.Checkbox(form.EnableTools, locales.AiEnableTools()).Tooltip(locales.AiEnableToolsHint()).OnChange(func() { a.aiFormChanged() })
 	ui.Text(locales.AiEnableToolsHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	ui.Checkbox(form.AllowInstructions, locales.AiAllowInstructions()).Tooltip(locales.AiInstructionsHint()).OnChange(func() { a.aiFormChanged() })
+	ui.Text(locales.AiInstructionsHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.AiProjectRoot()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(130))
+		ui.Spacer()
+		ui.TextInput(form.ProjectRoot).
+			Placeholder(locales.AiProjectRootPlaceholder()).Label(locales.AiProjectRoot()).
+			Style(s.Radius(cr), s.Width(s.Fill)).OnChange(func() { a.aiFormChanged() })
+	})
+	ui.Text(locales.AiProjectRootHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	ui.Checkbox(form.AllowSkills, locales.AiAllowSkills()).Tooltip(locales.AiSkillsHint()).OnChange(func() { a.aiFormChanged() })
+	ui.Text(locales.AiSkillsHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	ui.Checkbox(form.AITitle, locales.AiAutoTitle()).OnChange(func() { a.aiFormChanged() })
 	if a.ai.Warn != "" {
 		ui.Text(a.ai.Warn).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.ai.Warn)

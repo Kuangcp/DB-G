@@ -159,6 +159,9 @@ func (a *root) aiSnapshotWith(opts aiEgressPolicy) ai.ContextSnapshot {
 	if opts.errors && a.consoleErr != "" {
 		snap.Errors = append(snap.Errors, ai.ErrorItem{SQL: ai.Redact(snap.ActiveSQL), Err: ai.Redact(a.consoleErr)})
 	}
+	if opts.instructions {
+		snap.Instructions = a.aiInstructionContexts()
+	}
 	if app.DebugEnabled() {
 		cols, ddl := 0, 0
 		for _, t := range snap.Tables {
@@ -170,9 +173,11 @@ func (a *root) aiSnapshotWith(opts aiEgressPolicy) ai.ContextSnapshot {
 		app.LogDebug("ai", "context snapshot", "source", "base", "conn", connID,
 			"tables", len(snap.Tables), "columns", cols, "ddl", ddl,
 			"history", len(snap.History), "errors", len(snap.Errors),
+			"instructions", len(snap.Instructions),
 			"active_sql_bytes", len(snap.ActiveSQL), "selection_bytes", len(snap.Selection),
 			"ddl_allowed", opts.ddl, "samples_allowed", opts.samples,
-			"history_allowed", opts.history, "errors_allowed", opts.errors)
+			"history_allowed", opts.history, "errors_allowed", opts.errors,
+			"instructions_allowed", opts.instructions, "skills_allowed", opts.skills)
 	}
 	return snap
 }
@@ -231,6 +236,11 @@ func (a *root) chatSnapshotWith(opts aiEgressPolicy) ai.ContextSnapshot {
 	snap.DialogueSummary, snap.Dialogue = a.aiDialogueParts()
 	snap.Result = a.aiResultContextWith(opts.samples)
 	snap.Plan = a.aiPlanContext()
+	if opts.skills && a.aiToolsAllowed() {
+		if set := a.aiSkillSet(); set != nil {
+			snap.Skills = set.Contexts()
+		}
+	}
 	if connID := a.activeConnID(); connID != "" {
 		a.attachCachedAIRelations(&snap, connID)
 		if opts.ddl {
@@ -253,7 +263,8 @@ func (a *root) chatSnapshotWith(opts aiEgressPolicy) ai.ContextSnapshot {
 		}
 		app.LogDebug("ai", "context snapshot", "source", "chat",
 			"dialogue", len(snap.Dialogue), "summary_bytes", len(snap.DialogueSummary),
-			"plan_bytes", planBytes, "ddl", ddl, "result_rows", resultRows)
+			"plan_bytes", planBytes, "ddl", ddl, "result_rows", resultRows,
+			"skills", len(snap.Skills))
 	}
 	return snap
 }

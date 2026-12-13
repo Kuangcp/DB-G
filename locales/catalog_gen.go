@@ -14254,6 +14254,150 @@ func (msgs Messages) AiEnableToolsHint() string {
 	return Catalog.Format(msgs.locale, "aiEnableToolsHint", nil)
 }
 
+// AppSkillsReadFailed says "Could not read skill {path}: {err}"
+// in the language the app shows.
+func AppSkillsReadFailed(path string, err string) string {
+	return i18n.Say(func(l string) string { return In(l).AppSkillsReadFailed(path, err) })
+}
+
+// AppSkillsReadFailed says "Could not read skill {path}: {err}"
+// in the language of msgs.
+func (msgs Messages) AppSkillsReadFailed(path string, err string) string {
+	return Catalog.Format(msgs.locale, "appSkillsReadFailed", map[string]any{"path": path, "err": err})
+}
+
+// AppSkillsTooLarge says "Skill {path} is too large; skipped."
+// in the language the app shows.
+func AppSkillsTooLarge(path string) string {
+	return i18n.Say(func(l string) string { return In(l).AppSkillsTooLarge(path) })
+}
+
+// AppSkillsTooLarge says "Skill {path} is too large; skipped."
+// in the language of msgs.
+func (msgs Messages) AppSkillsTooLarge(path string) string {
+	return Catalog.Format(msgs.locale, "appSkillsTooLarge", map[string]any{"path": path})
+}
+
+// AppSkillsTooMany says "Too many skills; only the first {n} were loaded."
+// in the language the app shows.
+func AppSkillsTooMany(n int) string {
+	return i18n.Say(func(l string) string { return In(l).AppSkillsTooMany(n) })
+}
+
+// AppSkillsTooMany says "Too many skills; only the first {n} were loaded."
+// in the language of msgs.
+func (msgs Messages) AppSkillsTooMany(n int) string {
+	return Catalog.Format(msgs.locale, "appSkillsTooMany", map[string]any{"n": n})
+}
+
+// AppSkillsDuplicate says "Skill {name} is duplicated; keeping {path}."
+// in the language the app shows.
+func AppSkillsDuplicate(name string, path string) string {
+	return i18n.Say(func(l string) string { return In(l).AppSkillsDuplicate(name, path) })
+}
+
+// AppSkillsDuplicate says "Skill {name} is duplicated; keeping {path}."
+// in the language of msgs.
+func (msgs Messages) AppSkillsDuplicate(name string, path string) string {
+	return Catalog.Format(msgs.locale, "appSkillsDuplicate", map[string]any{"name": name, "path": path})
+}
+
+// AppSkillsNoDescription says "Skill {path} has no description; skipped."
+// in the language the app shows.
+func AppSkillsNoDescription(path string) string {
+	return i18n.Say(func(l string) string { return In(l).AppSkillsNoDescription(path) })
+}
+
+// AppSkillsNoDescription says "Skill {path} has no description; skipped."
+// in the language of msgs.
+func (msgs Messages) AppSkillsNoDescription(path string) string {
+	return Catalog.Format(msgs.locale, "appSkillsNoDescription", map[string]any{"path": path})
+}
+
+// AiAllowInstructions says "Send AGENTS.md instructions"
+// in the language the app shows.
+func AiAllowInstructions() string {
+	return i18n.Say(func(l string) string { return In(l).AiAllowInstructions() })
+}
+
+// AiAllowInstructions says "Send AGENTS.md instructions"
+// in the language of msgs.
+func (msgs Messages) AiAllowInstructions() string {
+	return Catalog.Format(msgs.locale, "aiAllowInstructions", nil)
+}
+
+// AiAllowSkills says "Enable project skills"
+// in the language the app shows.
+func AiAllowSkills() string {
+	return i18n.Say(func(l string) string { return In(l).AiAllowSkills() })
+}
+
+// AiAllowSkills says "Enable project skills"
+// in the language of msgs.
+func (msgs Messages) AiAllowSkills() string {
+	return Catalog.Format(msgs.locale, "aiAllowSkills", nil)
+}
+
+// AiProjectRoot says "Project root"
+// in the language the app shows.
+func AiProjectRoot() string {
+	return i18n.Say(func(l string) string { return In(l).AiProjectRoot() })
+}
+
+// AiProjectRoot says "Project root"
+// in the language of msgs.
+func (msgs Messages) AiProjectRoot() string {
+	return Catalog.Format(msgs.locale, "aiProjectRoot", nil)
+}
+
+// AiProjectRootPlaceholder says "/path/to/project (optional)"
+// in the language the app shows.
+func AiProjectRootPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).AiProjectRootPlaceholder() })
+}
+
+// AiProjectRootPlaceholder says "/path/to/project (optional)"
+// in the language of msgs.
+func (msgs Messages) AiProjectRootPlaceholder() string {
+	return Catalog.Format(msgs.locale, "aiProjectRootPlaceholder", nil)
+}
+
+// AiProjectRootHint says "Reads AGENTS.override.md, AGENTS.md or CLAUDE.md from this directory only; ancestor directories are not scanned."
+// in the language the app shows.
+func AiProjectRootHint() string {
+	return i18n.Say(func(l string) string { return In(l).AiProjectRootHint() })
+}
+
+// AiProjectRootHint says "Reads AGENTS.override.md, AGENTS.md or CLAUDE.md from this directory only; ancestor directories are not scanned."
+// in the language of msgs.
+func (msgs Messages) AiProjectRootHint() string {
+	return Catalog.Format(msgs.locale, "aiProjectRootHint", nil)
+}
+
+// AiInstructionsHint says "Also reads AGENTS.md from the config directory and ai/instructions/<workspace>.md."
+// in the language the app shows.
+func AiInstructionsHint() string {
+	return i18n.Say(func(l string) string { return In(l).AiInstructionsHint() })
+}
+
+// AiInstructionsHint says "Also reads AGENTS.md from the config directory and ai/instructions/<workspace>.md."
+// in the language of msgs.
+func (msgs Messages) AiInstructionsHint() string {
+	return Catalog.Format(msgs.locale, "aiInstructionsHint", nil)
+}
+
+// AiSkillsHint says "Skills are scanned from <config>/skills, <config>/ai/skills/<workspace>/SKILL.md and the project root's .agents/skill…"
+// in the language the app shows.
+func AiSkillsHint() string {
+	return i18n.Say(func(l string) string { return In(l).AiSkillsHint() })
+}
+
+// AiSkillsHint says "Skills are scanned from <config>/skills, <config>/ai/skills/<workspace>/SKILL.md and the project root's .agents/skill…"
+// in the language of msgs.
+func (msgs Messages) AiSkillsHint() string {
+	return Catalog.Format(msgs.locale, "aiSkillsHint", nil)
+}
+
 // AiAssistant says "AI Assistant"
 // in the language the app shows.
 func AiAssistant() string {

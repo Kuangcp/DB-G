@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -108,5 +110,53 @@ func TestAIChatAgentDisabledForStrictConnection(t *testing.T) {
 	}
 	if len(p.req.Tools) != 0 {
 		t.Fatalf("strict connection must not send tools: %+v", p.req.Tools)
+	}
+}
+
+func TestAIChatAgentLoadsSkill(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "skills")
+	dir := t.TempDir()
+	a.ai.PrefsPath = filepath.Join(dir, "ai.json")
+	if err := os.MkdirAll(filepath.Join(dir, "skills", "plan"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "skills", "plan", "SKILL.md"), []byte("---\nname: plan\ndescription: Plan help.\n---\nlook at the plan\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := a.consoleMgr().Create(prof.ID, "Skills")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate")
+	}
+	call := ai.ToolCall{ID: "skill-1", Name: "load_skill", Arguments: `{"name":"plan"}`}
+	p := &fakeAIProvider{responses: [][]ai.Event{
+		{{Kind: ai.EventToolCall, ToolCall: &call}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventText, Text: "used skill"}, {Kind: ai.EventDone}},
+	}}
+	a.ai.TestProvider = p
+	a.ai.Prefs.Model = "fake"
+	a.ai.Prefs.EnableTools = true
+	a.ai.Prefs.AllowSkills = true
+	a.ai.Chat.open = true
+	a.ai.Chat.input.Set("use the plan skill")
+
+	a.sendAI()
+
+	if p.calls != 2 {
+		t.Fatalf("calls = %d", p.calls)
+	}
+	assistant := a.ai.Chat.messages[1]
+	if !strings.Contains(strings.Join(assistant.tools, "\n"), "look at the plan") {
+		t.Fatalf("skill body missing from notes: %+v", assistant.tools)
+	}
+	names := make([]string, 0, len(p.req.Tools))
+	for _, spec := range p.req.Tools {
+		names = append(names, spec.Name)
+	}
+	if !strings.Contains(strings.Join(names, ","), "load_skill") {
+		t.Fatalf("load_skill tool missing: %v", names)
 	}
 }

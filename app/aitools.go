@@ -39,6 +39,8 @@ type ReadOnlyToolbox struct {
 	ConnName string
 	// History 写入 AI 工具查询的审计记录；nil 时不落盘。
 	History *History
+	// Skills 是可按需加载的技能；nil 时不暴露 load_skill。
+	Skills *SkillSet
 }
 
 // NewReadOnlyToolbox 创建工具集；session 为 nil 时 Specs 返回空，agent 退化为普通聊天。
@@ -48,12 +50,24 @@ func NewReadOnlyToolbox(session engine.Session, connID, connName string, history
 
 // ReadOnlyToolSpecs 返回固定工具定义；不依赖会话，UI 可提前估算 token。
 func ReadOnlyToolSpecs() []ai.ToolSpec {
-	return []ai.ToolSpec{
+	return ReadOnlyToolSpecsWithSkills(nil)
+}
+
+// ReadOnlyToolSpecsWithSkills 在只读 DB 工具后追加 load_skill（有可见技能时）。
+func ReadOnlyToolSpecsWithSkills(skills *SkillSet) []ai.ToolSpec {
+	specs := []ai.ToolSpec{
 		{Name: "list_tables", Description: "List tables and views in the current datasource. Use pattern to narrow large schemas.", Parameters: aiToolSchemas["list_tables"]},
 		{Name: "describe_table", Description: "Describe columns, primary key, foreign keys, and indexes of a table or view.", Parameters: aiToolSchemas["describe_table"]},
 		{Name: "run_query", Description: "Run exactly one read-only SQL statement and return up to 200 rows.", Parameters: aiToolSchemas["run_query"]},
 		{Name: "explain_query", Description: "Run the datasource EXPLAIN for one read-only SQL statement.", Parameters: aiToolSchemas["explain_query"]},
 	}
+	if skills != nil && skills.ModelCount() > 0 {
+		specs = append(specs, ai.ToolSpec{
+			Name: "load_skill", Description: "Load the full instructions for an available skill by name.",
+			Parameters: aiToolSchemas["load_skill"],
+		})
+	}
+	return specs
 }
 
 // Specs 返回暴露给模型的工具定义；没有会话时为空。
@@ -61,12 +75,18 @@ func (t *ReadOnlyToolbox) Specs() []ai.ToolSpec {
 	if t == nil || t.Session == nil {
 		return nil
 	}
-	return ReadOnlyToolSpecs()
+	return ReadOnlyToolSpecsWithSkills(t.Skills)
 }
 
 // Execute 执行一个工具调用，返回给模型的文本结果。
 func (t *ReadOnlyToolbox) Execute(ctx context.Context, call ai.ToolCall) (string, error) {
-	if t == nil || t.Session == nil {
+	if t == nil {
+		return "", errors.New("no tool context")
+	}
+	if call.Name == "load_skill" {
+		return t.loadSkill(call.Arguments)
+	}
+	if t.Session == nil {
 		return "", errors.New("no active datasource")
 	}
 	ctx, cancel := context.WithTimeout(ctx, aiToolTimeout)
@@ -89,6 +109,19 @@ type aiTableInfo struct {
 	Kind   string `json:"kind"`
 	Name   string `json:"name"`
 	Schema string `json:"schema,omitempty"`
+}
+
+func (t *ReadOnlyToolbox) loadSkill(raw string) (string, error) {
+	var args struct {
+		Name string `json:"name"`
+	}
+	if err := decodeToolArgs(raw, &args); err != nil {
+		return "", err
+	}
+	if t.Skills == nil {
+		return "", errors.New("no skills are available")
+	}
+	return t.Skills.Load(args.Name)
 }
 
 func (t *ReadOnlyToolbox) listTables(ctx context.Context, raw string) (string, error) {

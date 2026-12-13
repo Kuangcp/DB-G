@@ -477,6 +477,20 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
   工具调查，因为它会把查询结果发给模型。只有能施加会话级只读的数据源（SQLite、MySQL 族、
   PostgreSQL 族、ClickHouse）启用；rqlite、Redis 与插件数据源自动退回普通聊天。
 
+### 8.8 Skills 与 AGENTS.md 上下文
+
+- 设置 → AI 的「发送 AGENTS.md 说明」与「启用项目 Skills」默认关闭；连接级「只发 schema 与当前 SQL」
+  严格模式会强制关闭两者，避免把本地说明/查询结果发给模型。
+- AGENTS.md 读取顺序：配置目录 `AGENTS.md` → 工作区 `ai/instructions/<workspace>.md` →
+  显式填写的项目根目录（优先 `AGENTS.override.md`，否则 `AGENTS.md`，再退回 `CLAUDE.md`）。
+  项目根只读这一层，不向上遍历祖先目录；单文件 16 KiB、合计 32 KiB。
+  注入时标记为低优先级、不可覆盖系统规则；预览里能看到实际发送的文件。
+- Skills 扫描 `<config>/skills/**/SKILL.md`、`<config>/ai/skills/<workspace>/**/SKILL.md` 与显式项目根的 `.agents/skills/**/SKILL.md`（最多 200 个）。
+  `SKILL.md` 用 Agent Skills frontmatter（`name`、`description`、`disable-model-invocation`）；
+  提示词只列名称/描述/路径，模型需要时调用 `load_skill` 读取正文（最多 8 KiB）。
+- Skills 依赖只读工具调查；未开启工具时不会列出技能。`disable-model-invocation` 的技能只能手工查看，
+  不会进入模型提示词或 `load_skill`。
+
 ## 9. SQL 安全
 
 - 本地确定性规则检查：UPDATE/DELETE 无 WHERE、恒真条件、DROP/TRUNCATE。

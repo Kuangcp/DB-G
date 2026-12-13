@@ -97,3 +97,27 @@ func TestReadOnlyToolboxListsAndQueries(t *testing.T) {
 func aiCall(name, args string) ai.ToolCall {
 	return ai.ToolCall{Name: name, Arguments: args}
 }
+
+func TestToolboxLoadsSkills(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "plan"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "plan", "SKILL.md"), []byte("---\nname: plan\ndescription: Plan help.\n---\nbody text\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	skills := LoadSkills([]string{dir})
+	tools := &ReadOnlyToolbox{Skills: skills}
+	specs := tools.Specs()
+	if len(specs) != 0 {
+		// Specs requires a session; use the static helper instead.
+	}
+	static := ReadOnlyToolSpecsWithSkills(skills)
+	if len(static) != 5 || static[4].Name != "load_skill" {
+		t.Fatalf("static specs: %+v", static)
+	}
+	body, err := tools.Execute(context.Background(), aiCall("load_skill", `{"name":"plan"}`))
+	if err != nil || !strings.Contains(body, "body text") {
+		t.Fatalf("skill body=%q err=%v", body, err)
+	}
+}

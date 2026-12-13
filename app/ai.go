@@ -25,6 +25,12 @@ type AIPrefs struct {
 	AllowDDL bool `json:"allowDDL"`
 	// EnableTools 允许 AI 在回答前调用只读 DB 工具（默认关）。
 	EnableTools bool `json:"enableTools,omitempty"`
+	// AllowInstructions 发送 AGENTS.md/工作区说明（默认关）。
+	AllowInstructions bool `json:"allowInstructions,omitempty"`
+	// AllowSkills 允许 AI 扫描并使用 Skill（默认关）。
+	AllowSkills bool `json:"allowSkills,omitempty"`
+	// ProjectRoot 是显式绑定的项目根目录；空 = 不读取项目级 AGENTS.md。
+	ProjectRoot string `json:"projectRoot,omitempty"`
 	// AITitle 为 true 时用模型生成会话标题；默认用首条消息截取。
 	AITitle bool `json:"aiTitle,omitempty"`
 	// ContextWindow 是模型上下文窗口（token）；0 = 使用 ai.DefaultContextWindow。

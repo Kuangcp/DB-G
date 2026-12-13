@@ -170,6 +170,20 @@ type TableSample struct {
 	Rows    [][]string
 }
 
+// InstructionContext 是一份 AGENTS.md/项目说明。
+type InstructionContext struct {
+	Path      string
+	Text      string
+	Truncated bool
+}
+
+// SkillContext 是一个可按需加载的技能；正文不直接发送。
+type SkillContext struct {
+	Name        string
+	Description string
+	Path        string
+}
+
 // ContextSnapshot 是一次请求可用的上下文，由 UI 组装。
 type ContextSnapshot struct {
 	Connection ConnInfo
@@ -185,6 +199,10 @@ type ContextSnapshot struct {
 	History         []HistoryItem
 	Errors          []ErrorItem
 	Samples         []TableSample
+	// Instructions 是常驻项目说明（AGENTS.md 等）。
+	Instructions []InstructionContext
+	// Skills 是可按需加载的技能描述；正文由 load_skill 工具读取。
+	Skills []SkillContext
 	// Language 是界面语言（BCP 47 标签）；提示词据此要求模型用同语言回答。
 	Language string
 }

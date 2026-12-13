@@ -22,7 +22,11 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 	if err != nil {
 		return err
 	}
-	specs := app.ReadOnlyToolSpecs()
+	var skills *app.SkillSet
+	if a.ai.Prefs.AllowSkills {
+		skills = a.aiSkillSet()
+	}
+	specs := app.ReadOnlyToolSpecsWithSkills(skills)
 	a.ai.Chat.estimate += ai.EstimateToolSpecs(specs)
 	app.LogInfo("ai", "agent request", "model", model, "messages", len(msgs), "tools", len(specs), "conn", profile.Name)
 	opts := app.AgentOptions{
@@ -57,6 +61,7 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 		}
 		defer session.Close()
 		tools := app.NewReadOnlyToolbox(session, profile.ID, profile.Name, history)
+		tools.Skills = skills
 		agent := &app.Agent{Provider: provider, Tools: tools}
 		emittedErr := false
 		err = agent.Run(ctx, opts, msgs, func(ev app.AgentEvent) bool {

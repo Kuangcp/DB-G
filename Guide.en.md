@@ -449,6 +449,23 @@ version (read asynchronously after connecting), data-source tags, and the last r
   to the model. Only datasources with session-level read-only support (SQLite, MySQL family, PostgreSQL
   family, ClickHouse) enable it; rqlite, Redis and plugin datasources fall back to plain chat.
 
+### 8.8 Skills and AGENTS.md context
+
+- Settings → AI has “Send AGENTS.md instructions” and “Enable project skills”, both off by default.
+  A connection-level “schema and current SQL only” policy forces both off so local instructions and query
+  results are not sent.
+- AGENTS.md order: config directory `AGENTS.md` → workspace `ai/instructions/<workspace>.md` → the
+  explicit project root (`AGENTS.override.md`, else `AGENTS.md`, then `CLAUDE.md`). The project root is read
+  only at that level; ancestors are not scanned. Limit: 16 KiB per file, 32 KiB total.
+  Content is marked as lower-priority context that cannot override system rules; the preview shows the
+  files actually sent.
+- Skills are scanned from `<config>/skills/**/SKILL.md`,
+  `<config>/ai/skills/<workspace>/**/SKILL.md`, and the explicit project root's `.agents/skills/**/SKILL.md` (max 200). `SKILL.md` follows Agent Skills frontmatter
+  (`name`, `description`, `disable-model-invocation`). The prompt lists only name/description/path; the model
+  calls `load_skill` to read the body (max 8 KiB).
+- Skills require read-only tool investigation; without tools they are not listed. A
+  `disable-model-invocation` skill is never listed or loadable by the model.
+
 ## 9. SQL safety
 
 - Local deterministic rules flag UPDATE/DELETE without WHERE, tautological conditions, and DROP/TRUNCATE.

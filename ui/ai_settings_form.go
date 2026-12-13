@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"strings"
+
 	"github.com/egoist/mygo/ui"
 
 	"db-g/ai"
@@ -11,44 +13,50 @@ import (
 // aiSettingsForm 是 AI 设置分区里可编辑字段的信号视图模型。
 // 打开设置时从 a.ai.Prefs 装载，改动后写回并落盘。
 type aiSettingsForm struct {
-	BaseURL         *ui.Signal[string]
-	APIKey          *ui.Signal[string]
-	Model           *ui.Signal[string]
-	CompletionModel *ui.Signal[string]
-	FixModel        *ui.Signal[string]
-	ChatTemp        *ui.Signal[float64]
-	ChatMax         *ui.Signal[float64]
-	CompletionMax   *ui.Signal[float64]
-	FixMax          *ui.Signal[float64]
-	RewriteMax      *ui.Signal[float64]
-	ContextWindow   *ui.Signal[float64]
-	AllowHistory    *ui.Signal[bool]
-	AllowErrorLogs  *ui.Signal[bool]
-	AllowSampleRows *ui.Signal[bool]
-	AllowDDL        *ui.Signal[bool]
-	EnableTools     *ui.Signal[bool]
-	AITitle         *ui.Signal[bool]
+	BaseURL           *ui.Signal[string]
+	APIKey            *ui.Signal[string]
+	Model             *ui.Signal[string]
+	CompletionModel   *ui.Signal[string]
+	FixModel          *ui.Signal[string]
+	ChatTemp          *ui.Signal[float64]
+	ChatMax           *ui.Signal[float64]
+	CompletionMax     *ui.Signal[float64]
+	FixMax            *ui.Signal[float64]
+	RewriteMax        *ui.Signal[float64]
+	ContextWindow     *ui.Signal[float64]
+	AllowHistory      *ui.Signal[bool]
+	AllowErrorLogs    *ui.Signal[bool]
+	AllowSampleRows   *ui.Signal[bool]
+	AllowDDL          *ui.Signal[bool]
+	EnableTools       *ui.Signal[bool]
+	AllowInstructions *ui.Signal[bool]
+	AllowSkills       *ui.Signal[bool]
+	ProjectRoot       *ui.Signal[string]
+	AITitle           *ui.Signal[bool]
 }
 
 func newAISettingsForm() *aiSettingsForm {
 	return &aiSettingsForm{
-		BaseURL:         ui.NewSignal(""),
-		APIKey:          ui.NewSignal(""),
-		Model:           ui.NewSignal(""),
-		CompletionModel: ui.NewSignal(""),
-		FixModel:        ui.NewSignal(""),
-		ChatTemp:        ui.NewSignal(0.2),
-		ChatMax:         ui.NewSignal(float64(4096)),
-		CompletionMax:   ui.NewSignal(float64(160)),
-		FixMax:          ui.NewSignal(float64(4096)),
-		RewriteMax:      ui.NewSignal(float64(1600)),
-		ContextWindow:   ui.NewSignal(float64(0)),
-		AllowHistory:    ui.NewSignal(false),
-		AllowErrorLogs:  ui.NewSignal(false),
-		AllowSampleRows: ui.NewSignal(false),
-		AllowDDL:        ui.NewSignal(false),
-		EnableTools:     ui.NewSignal(false),
-		AITitle:         ui.NewSignal(false),
+		BaseURL:           ui.NewSignal(""),
+		APIKey:            ui.NewSignal(""),
+		Model:             ui.NewSignal(""),
+		CompletionModel:   ui.NewSignal(""),
+		FixModel:          ui.NewSignal(""),
+		ChatTemp:          ui.NewSignal(0.2),
+		ChatMax:           ui.NewSignal(float64(4096)),
+		CompletionMax:     ui.NewSignal(float64(160)),
+		FixMax:            ui.NewSignal(float64(4096)),
+		RewriteMax:        ui.NewSignal(float64(1600)),
+		ContextWindow:     ui.NewSignal(float64(0)),
+		AllowHistory:      ui.NewSignal(false),
+		AllowErrorLogs:    ui.NewSignal(false),
+		AllowSampleRows:   ui.NewSignal(false),
+		AllowDDL:          ui.NewSignal(false),
+		EnableTools:       ui.NewSignal(false),
+		AllowInstructions: ui.NewSignal(false),
+		AllowSkills:       ui.NewSignal(false),
+		ProjectRoot:       ui.NewSignal(""),
+		AITitle:           ui.NewSignal(false),
 	}
 }
 
@@ -75,6 +83,9 @@ func (f *aiSettingsForm) load(p app.AIPrefs) {
 	f.AllowSampleRows.Set(p.AllowSampleRows)
 	f.AllowDDL.Set(p.AllowDDL)
 	f.EnableTools.Set(p.EnableTools)
+	f.AllowInstructions.Set(p.AllowInstructions)
+	f.AllowSkills.Set(p.AllowSkills)
+	f.ProjectRoot.Set(p.ProjectRoot)
 	f.AITitle.Set(p.AITitle)
 }
 
@@ -96,6 +107,9 @@ func (f *aiSettingsForm) write(p *app.AIPrefs) {
 	p.AllowSampleRows = f.AllowSampleRows.Peek()
 	p.AllowDDL = f.AllowDDL.Peek()
 	p.EnableTools = f.EnableTools.Peek()
+	p.AllowInstructions = f.AllowInstructions.Peek()
+	p.AllowSkills = f.AllowSkills.Peek()
+	p.ProjectRoot = strings.TrimSpace(f.ProjectRoot.Peek())
 	p.AITitle = f.AITitle.Peek()
 }
 
