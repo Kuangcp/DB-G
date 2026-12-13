@@ -175,12 +175,26 @@ func (m *Manager) listSchemas(ctx context.Context, req *mcpgo.CallToolRequest, i
 	start := time.Now()
 	var prof app.ConnProfile
 	defer func() { m.audit(req, toolListSchemas, prof, "", start, len(out.Schemas), err) }()
+	prof, err = m.resolve(in.Connection)
+	if err != nil {
+		return nil, out, err
+	}
+	key := metadataKey(prof.ID, toolListSchemas)
+	if cached, ok := cacheLookup[ListSchemasOutput](m, key); ok {
+		if app.DebugEnabled() {
+			app.LogDebug("mcp", "metadata cache hit", "tool", toolListSchemas, "conn", prof.Name)
+		}
+		return nil, cached, nil
+	}
 	qctx, prof, sess, cleanup, err := m.session(ctx, in.Connection, metadataTimeout)
 	if err != nil {
 		return nil, out, err
 	}
 	defer cleanup()
 	out.Schemas, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).ListSchemas(qctx)
+	if err == nil {
+		cacheStore(m, key, out)
+	}
 	return nil, out, err
 }
 
@@ -188,12 +202,27 @@ func (m *Manager) listTables(ctx context.Context, req *mcpgo.CallToolRequest, in
 	start := time.Now()
 	var prof app.ConnProfile
 	defer func() { m.audit(req, toolListTables, prof, "", start, len(out.Tables), err) }()
+	prof, err = m.resolve(in.Connection)
+	if err != nil {
+		return nil, out, err
+	}
+	key := metadataKey(prof.ID, toolListTables, in.Schema,
+		strings.ToLower(strings.TrimSpace(in.Pattern)), fmt.Sprint(in.Limit), fmt.Sprint(in.Offset))
+	if cached, ok := cacheLookup[ListTablesOutput](m, key); ok {
+		if app.DebugEnabled() {
+			app.LogDebug("mcp", "metadata cache hit", "tool", toolListTables, "conn", prof.Name)
+		}
+		return nil, cached, nil
+	}
 	qctx, prof, sess, cleanup, err := m.session(ctx, in.Connection, metadataTimeout)
 	if err != nil {
 		return nil, out, err
 	}
 	defer cleanup()
 	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).ListTables(qctx, in.Schema, in.Pattern, in.Limit, in.Offset)
+	if err == nil {
+		cacheStore(m, key, out)
+	}
 	return nil, out, err
 }
 
@@ -201,12 +230,27 @@ func (m *Manager) searchObjects(ctx context.Context, req *mcpgo.CallToolRequest,
 	start := time.Now()
 	var prof app.ConnProfile
 	defer func() { m.audit(req, toolSearchObjects, prof, "", start, len(out.Objects), err) }()
+	prof, err = m.resolve(in.Connection)
+	if err != nil {
+		return nil, out, err
+	}
+	key := metadataKey(prof.ID, toolSearchObjects, in.Schema,
+		strings.ToLower(strings.TrimSpace(in.Query)), fmt.Sprint(in.Limit), fmt.Sprint(in.Offset))
+	if cached, ok := cacheLookup[SearchObjectsOutput](m, key); ok {
+		if app.DebugEnabled() {
+			app.LogDebug("mcp", "metadata cache hit", "tool", toolSearchObjects, "conn", prof.Name)
+		}
+		return nil, cached, nil
+	}
 	qctx, prof, sess, cleanup, err := m.session(ctx, in.Connection, metadataTimeout)
 	if err != nil {
 		return nil, out, err
 	}
 	defer cleanup()
 	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).SearchObjects(qctx, in.Schema, in.Query, in.Limit, in.Offset)
+	if err == nil {
+		cacheStore(m, key, out)
+	}
 	return nil, out, err
 }
 
@@ -214,12 +258,26 @@ func (m *Manager) describeTable(ctx context.Context, req *mcpgo.CallToolRequest,
 	start := time.Now()
 	var prof app.ConnProfile
 	defer func() { m.audit(req, toolDescribeTable, prof, "", start, len(out.Columns), err) }()
+	prof, err = m.resolve(in.Connection)
+	if err != nil {
+		return nil, out, err
+	}
+	key := metadataKey(prof.ID, toolDescribeTable, in.Schema, in.Table)
+	if cached, ok := cacheLookup[DescribeTableOutput](m, key); ok {
+		if app.DebugEnabled() {
+			app.LogDebug("mcp", "metadata cache hit", "tool", toolDescribeTable, "conn", prof.Name)
+		}
+		return nil, cached, nil
+	}
 	qctx, prof, sess, cleanup, err := m.session(ctx, in.Connection, metadataTimeout)
 	if err != nil {
 		return nil, out, err
 	}
 	defer cleanup()
 	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).DescribeTable(qctx, in.Schema, in.Table)
+	if err == nil {
+		cacheStore(m, key, out)
+	}
 	return nil, out, err
 }
 
@@ -227,12 +285,26 @@ func (m *Manager) tableDDL(ctx context.Context, req *mcpgo.CallToolRequest, in T
 	start := time.Now()
 	var prof app.ConnProfile
 	defer func() { m.audit(req, toolTableDDL, prof, "", start, 1, err) }()
+	prof, err = m.resolve(in.Connection)
+	if err != nil {
+		return nil, out, err
+	}
+	key := metadataKey(prof.ID, toolTableDDL, in.Schema, in.Table, strings.ToLower(strings.TrimSpace(in.Kind)))
+	if cached, ok := cacheLookup[TableDDLOutput](m, key); ok {
+		if app.DebugEnabled() {
+			app.LogDebug("mcp", "metadata cache hit", "tool", toolTableDDL, "conn", prof.Name)
+		}
+		return nil, cached, nil
+	}
 	qctx, prof, sess, cleanup, err := m.session(ctx, in.Connection, metadataTimeout)
 	if err != nil {
 		return nil, out, err
 	}
 	defer cleanup()
 	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).TableDDL(qctx, in.Schema, in.Table, in.Kind)
+	if err == nil {
+		cacheStore(m, key, out)
+	}
 	return nil, out, err
 }
 
@@ -240,12 +312,26 @@ func (m *Manager) tableStats(ctx context.Context, req *mcpgo.CallToolRequest, in
 	start := time.Now()
 	var prof app.ConnProfile
 	defer func() { m.audit(req, toolTableStats, prof, "", start, 1, err) }()
+	prof, err = m.resolve(in.Connection)
+	if err != nil {
+		return nil, out, err
+	}
+	key := metadataKey(prof.ID, toolTableStats, in.Schema, in.Table)
+	if cached, ok := cacheLookup[TableStatsOutput](m, key); ok {
+		if app.DebugEnabled() {
+			app.LogDebug("mcp", "metadata cache hit", "tool", toolTableStats, "conn", prof.Name)
+		}
+		return nil, cached, nil
+	}
 	qctx, prof, sess, cleanup, err := m.session(ctx, in.Connection, metadataTimeout)
 	if err != nil {
 		return nil, out, err
 	}
 	defer cleanup()
 	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).TableStats(qctx, in.Schema, in.Table)
+	if err == nil {
+		cacheStore(m, key, out)
+	}
 	return nil, out, err
 }
 

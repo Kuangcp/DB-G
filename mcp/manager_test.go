@@ -288,3 +288,70 @@ func TestReadOnlyStatement(t *testing.T) {
 		t.Fatal("write must be rejected")
 	}
 }
+
+func TestManagerMetadataCacheInvalidatedOnForget(t *testing.T) {
+	dir := t.TempDir()
+	dbPath := filepath.Join(dir, "cache.db")
+	if err := os.WriteFile(dbPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seed, err := engine.Open(engine.Profile{Kind: "sqlite", Name: "seed", DSN: dbPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seed.RunStatement(t.Context(), "CREATE TABLE users (id INTEGER PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	_ = seed.Close()
+
+	store := app.LoadStore(filepath.Join(dir, "connections.json"))
+	prof, err := store.AddProfile(app.ConnProfile{Name: "cache", Kind: "sqlite", Path: dbPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr := NewManager(store, app.OpenHistory(filepath.Join(dir, "history")), "test")
+	if err := mgr.Apply(Config{Enabled: true, Port: 0, Allow: []string{prof.ID}, Token: "cache-token"}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(mgr.Close)
+	status := mgr.Status()
+	client := mcpgo.NewClient(&mcpgo.Implementation{Name: "cache-test"}, nil)
+	cs, err := client.Connect(t.Context(), &mcpgo.StreamableClientTransport{
+		Endpoint: status.URL, HTTPClient: &http.Client{Transport: authTransport{token: "cache-token"}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cs.Close()
+
+	tables := structured[ListTablesOutput](t, mustCall(t, cs, toolListTables, map[string]any{"connection": "cache"}))
+	if len(tables.Tables) != 1 || tables.Tables[0].Name != "users" {
+		t.Fatalf("initial tables = %+v", tables)
+	}
+
+	// 外部建表后，60 秒 TTL 内应继续返回缓存。
+	write, err := engine.Open(engine.Profile{Kind: "sqlite", Name: "write", DSN: dbPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := write.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := write.RunStatement(t.Context(), "CREATE TABLE orders (id INTEGER PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	_ = write.Close()
+	cached := structured[ListTablesOutput](t, mustCall(t, cs, toolListTables, map[string]any{"connection": "cache"}))
+	if len(cached.Tables) != 1 {
+		t.Fatalf("cache hit expected, got %+v", cached)
+	}
+
+	mgr.Forget(prof.ID)
+	refreshed := structured[ListTablesOutput](t, mustCall(t, cs, toolListTables, map[string]any{"connection": "cache"}))
+	if len(refreshed.Tables) != 2 {
+		t.Fatalf("forget should refresh metadata: %+v", refreshed)
+	}
+}

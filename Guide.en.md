@@ -433,6 +433,9 @@ version (read asynchronously after connecting), data-source tags, and the last r
   token from `mcp.json`, exposes the same tools over stdio and forwards calls to the local HTTP server;
   the GUI must still be running. `--config-path`, `--url` and `--token` override the config; Settings
   offers a ready-made stdio JSON config.
+- Metadata tools (schemas/tables/search/describe/DDL/stats) use an in-memory 60-second cache,
+  cleared when a connection changes or is removed, the allow list changes, or the server stops.
+  `run_query` and `explain_query` are never cached.
 - Metadata lists and queries support `offset` + `nextOffset` paging; results default to 100 rows
   (max 200) and 32 KiB, cells to 4 KiB, queries to 30 seconds. Every call
   (including rejected ones) is appended to the datasource history with `source=mcp`, client and tool name.

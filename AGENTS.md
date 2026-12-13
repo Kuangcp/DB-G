@@ -54,7 +54,7 @@ main.go ──> ui ──> app ──> engine
 | `plugin/` | **sidecar 插件宿主**：manifest/安装目录扫描、进程生命周期、JSONL RPC、远端 `engine.Session` 适配；不含具体数据源实现 | 只用标准库 + `engine` + `plugin/protocol` |
 | `plugin/protocol/` | 插件 wire 协议（JSON-RPC、值编码、请求/响应 DTO），宿主与插件共用 | 只用标准库 |
 | `sql/` | **纯叶层**：SQL 词法/作用域/关系解析/标识符规则/示例 SQL | 只用标准库，**禁止 import mygo/ui/app/engine** |
-| `mcp/` | **只读 MCP server**：loopback HTTP、Bearer、工具注册、只读会话池、审计；`mcp-bridge` 只做 stdio ↔ HTTP 转发，不连库；server 只在 GUI 进程内运行 | `app` + `engine` + MCP Go SDK，**禁止 import ui/mygo** |
+| `mcp/` | **只读 MCP server**：loopback HTTP、Bearer、工具注册、只读会话池、60s 元数据缓存、审计；`mcp-bridge` 只做 stdio ↔ HTTP 转发，不连库；server 只在 GUI 进程内运行 | `app` + `engine` + MCP Go SDK，**禁止 import ui/mygo** |
 | `metrics/` | **纯叶层**：耗时采样器与分位数 | 只用标准库 |
 | `driver/<kind>/` | 各数据源实现（`sqlite` `mysql` `postgres` `clickhouse` `rqlite` `redis`），`init()` 里 `engine.Register`；同协议的产品别名（MariaDB/TiDB、TimescaleDB/Neon/Supabase）在基类型包里用 `aliases.go` 注册 | `engine` + 驱动库，**禁止 import app/ui** |
 | `ai/` | **纯叶层**：Provider 接口、go-openai SDK 封装、上下文 DTO、提示词、检索、计划解析 | 标准库 + go-openai，**禁止 import ui/app/engine** |

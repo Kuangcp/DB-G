@@ -46,6 +46,7 @@ type Manager struct {
 	httpSrv *http.Server
 	ln      net.Listener
 	pool    *sessionPool
+	meta    *metadataCache
 	addr    string
 	running bool
 	lastErr string
@@ -53,7 +54,7 @@ type Manager struct {
 
 // NewManager 创建一个尚未启动的 MCP server。
 func NewManager(store *app.ConnStore, history *app.History, version string) *Manager {
-	return &Manager{store: store, history: history, version: version}
+	return &Manager{store: store, history: history, version: version, meta: newMetadataCache()}
 }
 
 // Apply 应用配置。只改允许列表时不重启监听器；端口/令牌变化会重启。
@@ -76,6 +77,9 @@ func (m *Manager) Apply(cfg Config) error {
 		return err
 	}
 	if running && old.Port == cfg.Port && old.Token == cfg.Token {
+		if strings.Join(old.Allow, "\x00") != strings.Join(cfg.Allow, "\x00") {
+			m.meta.clear()
+		}
 		return nil
 	}
 	m.Stop()
@@ -145,6 +149,7 @@ func (m *Manager) Start() error {
 
 // Stop 关闭 listener 与会话池；之后 GUI 关闭时 MCP 不可用。
 func (m *Manager) Stop() {
+	m.meta.clear()
 	m.mu.Lock()
 	srv := m.httpSrv
 	pool := m.pool
@@ -167,6 +172,7 @@ func (m *Manager) Stop() {
 
 // Forget 关闭某个连接上的 MCP 会话；连接被修改或删除时调用。
 func (m *Manager) Forget(connID string) {
+	m.meta.forget(connID)
 	m.mu.Lock()
 	pool := m.pool
 	m.mu.Unlock()

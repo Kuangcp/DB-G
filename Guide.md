@@ -459,6 +459,8 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
   `table_ddl`、`table_stats`、`run_query`、`explain_query`。
 - 全程只读：驱动打开会话时施加只读（SQLite `query_only`、MySQL 只读事务、PostgreSQL 只读事务、
   ClickHouse `readonly=1`），SQL 分类器再拒绝写语句、DDL、多语句与锁定读。
+- 元数据工具（schema/表/搜索/describe/DDL/统计）使用进程内 60 秒缓存；连接修改、删除、
+  allowlist 变化或服务停止时清理。`run_query`/`explain_query` 不缓存。
 - 元数据列表和查询支持 `offset` + `nextOffset` 分页；结果默认最多 100 行（上限 200）、32 KiB，
   单元格 4 KiB，查询 30 秒超时；每次调用（包含被拒绝的）
   记入该数据源的执行历史，标记 `source=mcp`、客户端与工具名。
