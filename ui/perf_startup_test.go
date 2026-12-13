@@ -52,21 +52,23 @@ func seedPerfStore(t *testing.T) string {
 func TestStartupEmptyStorePerf(t *testing.T) {
 	skipPerf(t)
 	path := filepath.Join(t.TempDir(), "connections.json")
-	perfCase(t, "startup", "empty-store", 0, 20, func() {
+	res := perfCase(t, "startup", "empty-store", 0, 20, func() {
 		a := newRootWithStore(path)
 		tt := newRootTester(t, a, 1400, 900)
 		tt.Frame()
 	})
+	checkAllocs(t, "startup empty-store", res.Allocs, 20_000)
 	perfNotes(t, "startup", "empty-store", "headless proxy: excludes window/GPU init; median of 20 fresh roots")
 }
 
 func TestStartupSeededStorePerf(t *testing.T) {
 	skipPerf(t)
 	path := seedPerfStore(t)
-	perfCase(t, "startup", "seeded-store", 0, 20, func() {
+	res := perfCase(t, "startup", "seeded-store", 0, 20, func() {
 		a := newRootWithStore(path)
 		tt := newRootTester(t, a, 1400, 900)
 		tt.Frame()
 	})
+	checkAllocs(t, "startup seeded-store", res.Allocs, 25_000)
 	perfNotes(t, "startup", "seeded-store", "headless proxy: excludes window/GPU init; median of 20 fresh roots")
 }

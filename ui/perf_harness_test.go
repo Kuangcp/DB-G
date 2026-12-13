@@ -126,6 +126,7 @@ func perfInit() {
 // perfResult 是一次场景采样的分位数；测试用它做预算断言。
 type perfResult struct {
 	P50, P90, P95, P99, Max time.Duration
+	Allocs                  int64 // 每次操作的分配次数（样本均值）
 }
 
 // perfCase 采样 samples 次「一帧」，统计耗时与每帧分配。
@@ -198,11 +199,13 @@ func perfSample(t *testing.T, suite, name, unit string, size, samples int, warm 
 		bytes += after.TotalAlloc - before.TotalAlloc
 	}
 
+	allocsPerOp := int64(mallocs) / int64(allocSamples)
 	res := perfResult{
-		P50: metrics.Median(times),
-		P90: metrics.Pct(times, 0.90),
-		P95: metrics.Pct(times, 0.95),
-		P99: metrics.Pct(times, 0.99),
+		P50:    metrics.Median(times),
+		P90:    metrics.Pct(times, 0.90),
+		P95:    metrics.Pct(times, 0.95),
+		P99:    metrics.Pct(times, 0.99),
+		Allocs: allocsPerOp,
 	}
 	for _, d := range times {
 		if d > res.Max {
@@ -221,7 +224,7 @@ func perfSample(t *testing.T, suite, name, unit string, size, samples int, warm 
 			P95Ms:       float64(res.P95) / float64(time.Millisecond),
 			P99Ms:       float64(res.P99) / float64(time.Millisecond),
 			MaxMs:       float64(res.Max) / float64(time.Millisecond),
-			AllocsPerOp: int64(mallocs) / int64(allocSamples),
+			AllocsPerOp: allocsPerOp,
 			BytesPerOp:  int64(bytes) / int64(allocSamples),
 		})
 	}
@@ -384,6 +387,13 @@ type budgetT interface {
 func checkBudget(t budgetT, label string, got, lim time.Duration) {
 	if lim > 0 && got > lim {
 		t.Errorf("%s %v exceeds %v", label, got, lim)
+	}
+}
+
+// checkAllocs 是分配量门槛：预算按实测均值留 30%–50% 余量，只允许向上调整。
+func checkAllocs(t budgetT, label string, got, lim int64) {
+	if lim > 0 && got > lim {
+		t.Errorf("%s allocs/op = %d exceeds %d", label, got, lim)
 	}
 }
 

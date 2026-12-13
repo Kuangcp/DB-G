@@ -47,6 +47,7 @@ func TestResultGridFrameBudget(t *testing.T) {
 	tt := newPerfResultGrid(t, rows, cols)
 	res := perfCase(t, "result-grid", "steady-frame", rows, 100, func() { tt.Frame() })
 	checkBudget(t, "result-grid steady-frame p50", res.P50, 16*time.Millisecond)
+	checkAllocs(t, "result-grid steady-frame", res.Allocs, 100)
 }
 
 func TestResultGridScrollPerf(t *testing.T) {
@@ -59,4 +60,5 @@ func TestResultGridScrollPerf(t *testing.T) {
 		tt.Frame()
 	})
 	checkBudget(t, "result-grid scroll p99", res.P99, 16*time.Millisecond)
+	checkAllocs(t, "result-grid scroll", res.Allocs, 150)
 }

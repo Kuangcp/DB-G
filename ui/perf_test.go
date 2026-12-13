@@ -73,6 +73,7 @@ func TestEditorTypingPerf(t *testing.T) {
 		if lim, ok := perfBudget[size]; ok {
 			checkBudget(t, fmt.Sprintf("size=%d typing p99", size), res.P99, lim.typing)
 		}
+		checkAllocs(t, fmt.Sprintf("size=%d typing", size), res.Allocs, 2_000)
 	}
 }
 
@@ -89,6 +90,7 @@ func TestEditorScrollPerf(t *testing.T) {
 		if lim, ok := perfBudget[size]; ok {
 			checkBudget(t, fmt.Sprintf("size=%d scroll p99", size), res.P99, lim.scroll)
 		}
+		checkAllocs(t, fmt.Sprintf("size=%d scroll", size), res.Allocs, 600)
 	}
 }
 
@@ -110,11 +112,16 @@ func TestEditorFirstFramePerf(t *testing.T) {
 		if lim, ok := perfBudget[size]; ok {
 			checkBudget(t, fmt.Sprintf("size=%d first-frame", size), res.P90, lim.firstFrame)
 		}
+		allocLimit := int64(15_000)
+		if size == 3_000 {
+			allocLimit = 3_000
+		}
+		checkAllocs(t, fmt.Sprintf("size=%d first-frame", size), res.Allocs, allocLimit)
 	}
 }
 
-func TestEditorTypingWithCompletionsOpen(t *testing.T) {
-	skipPerf(t)
+func TestEditorTypingWithCompletionsOpenPerf(t *testing.T) {
+	perfGate(t)
 	for _, size := range perfSizes {
 		_, tt := newPerfEditor(t, size, 2_000)
 		res := perfCase(t, "editor", "completion-open", size, 200, func() {
@@ -124,6 +131,7 @@ func TestEditorTypingWithCompletionsOpen(t *testing.T) {
 		if lim, ok := perfBudget[size]; ok {
 			checkBudget(t, fmt.Sprintf("size=%d completion-open p99", size), res.P99, lim.completion)
 		}
+		checkAllocs(t, fmt.Sprintf("size=%d completion-open", size), res.Allocs, 4_000)
 	}
 }
 
@@ -134,5 +142,6 @@ func TestEditorSteadyFramePerf(t *testing.T) {
 		_, tt := newPerfEditor(t, size, 0)
 		res := perfCase(t, "editor", "steady-frame", size, 200, func() { tt.Frame() })
 		checkBudget(t, fmt.Sprintf("size=%d steady-frame p99", size), res.P99, steadyFrameLimit)
+		checkAllocs(t, fmt.Sprintf("size=%d steady-frame", size), res.Allocs, 100)
 	}
 }

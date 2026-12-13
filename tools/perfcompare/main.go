@@ -23,13 +23,17 @@ const (
 	colorReset = "\x1b[0m"
 	// colorThreshold 是性能变化超过多少百分比才着色；更小的变化视为噪声。
 	colorThreshold = 5.0
+	// 回归门槛：p99 变慢超过 25%、alloc/op 增加超过 10% 时 -f 退出非零。
+	failTimePct  = 25.0
+	failAllocPct = 10.0
 )
 
-const usage = "usage: perfcompare [-c] [-d] A.json B.json\n  -d  只给文件名时到 <配置目录>/perf 与 perf-ui 下查找"
+const usage = "usage: perfcompare [-c] [-f] [-d] A.json B.json\n  -f  回归超过阈值时退出 1（p99 +25%、allocs +10%）\n  -d  只给文件名时到 <配置目录>/perf 与 perf-ui 下查找"
 
 func main() {
 	color := false
 	useReportDirs := false
+	fail := false
 	var files []string
 	for _, arg := range os.Args[1:] {
 		// make perf-diff ARGS=-c,-d 会把逗号分隔的开关作为单个参数传进来。
@@ -41,6 +45,8 @@ func main() {
 			switch tok {
 			case "-c", "--color":
 				color = true
+			case "-f", "--fail":
+				fail = true
 			case "-d", "--dirs":
 				useReportDirs = true
 			case "-h", "--help":
@@ -74,7 +80,17 @@ func main() {
 		fmt.Fprintln(os.Stderr, "perfcompare:", err)
 		os.Exit(1)
 	}
-	fmt.Print(compare(a, b, color))
+	out, rows := compare(a, b, color)
+	fmt.Print(out)
+	if fail {
+		if issues := regressions(rows); len(issues) > 0 {
+			fmt.Fprintln(os.Stderr, "perfcompare: regression threshold exceeded:")
+			for _, issue := range issues {
+				fmt.Fprintln(os.Stderr, "  "+issue)
+			}
+			os.Exit(1)
+		}
+	}
 }
 
 // reportDirs 是性能报告可能落盘的目录：headless 基准写 perf/，窗口压测写 perf-ui/。
@@ -143,7 +159,7 @@ var metricSpecs = []metricSpec{
 
 // compare 把两份报告按 suite/case/size 并集对齐，一个用例一行，每个指标一组 A→B 列。
 // color 为真时，变化超过 5% 的单元标红（变慢）或标绿（变快）。
-func compare(a, b *metrics.Report, color bool) string {
+func compare(a, b *metrics.Report, color bool) (string, []caseRow) {
 	var out strings.Builder
 	fmt.Fprintf(&out, "A: %s  host=%s  go=%s  rev=%s  load=%.2f\n", a.StartedAt, a.Env.Host, a.Env.GoVersion, a.Env.Revision, a.Env.LoadAvg1)
 	fmt.Fprintf(&out, "B: %s  host=%s  go=%s  rev=%s  load=%.2f\n", b.StartedAt, b.Env.Host, b.Env.GoVersion, b.Env.Revision, b.Env.LoadAvg1)
@@ -201,7 +217,26 @@ func compare(a, b *metrics.Report, color bool) string {
 		rows = append(rows, caseRow{key: k, values: vals})
 	}
 	writeTable(&out, rows, color)
-	return out.String()
+	return out.String(), rows
+}
+
+// regressions 按固定指标顺序取 p99 与 allocs/op 的变化率；NaN（缺用例）忽略。
+func regressions(rows []caseRow) []string {
+	const (
+		p99Idx    = 2
+		allocsIdx = 3
+	)
+	var issues []string
+	for _, r := range rows {
+		label := fmt.Sprintf("%s/%s size=%d", r.key.suite, r.key.name, r.key.size)
+		if p := r.values[p99Idx].pct; !math.IsNaN(p) && p > failTimePct {
+			issues = append(issues, fmt.Sprintf("%s p99 %+.1f%% > %.0f%%", label, p, failTimePct))
+		}
+		if p := r.values[allocsIdx].pct; !math.IsNaN(p) && p > failAllocPct {
+			issues = append(issues, fmt.Sprintf("%s allocs/op %+.1f%% > %.0f%%", label, p, failAllocPct))
+		}
+	}
+	return issues
 }
 
 // writeTable 逐列计算宽度后输出；颜色码在补齐之后插入，不参与宽度。

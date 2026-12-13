@@ -51,6 +51,7 @@ func TestObjectTreeScrollPerf(t *testing.T) {
 	if res.P99 > 12*time.Millisecond {
 		t.Fatalf("tree scroll p99 = %v, want <= 12ms", res.P99)
 	}
+	checkAllocs(t, "tree scroll", res.Allocs, 25_000)
 }
 
 func TestObjectTreeSearchPerf(t *testing.T) {
@@ -59,10 +60,12 @@ func TestObjectTreeSearchPerf(t *testing.T) {
 	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	i := 0
-	perfCase(t, "tree", "search-typing", 50_000, 200, func() {
+	res := perfCase(t, "tree", "search-typing", 50_000, 200, func() {
 		i++
 		a.tree.ObjSearch.Set(fmt.Sprintf("table_%05d", i))
 		tt.Frame()
 	})
+	// 整帧渲染（不只搜索本身）：mygo beta.11 下实测约 3k allocs/op，留 2x 余量。
+	checkAllocs(t, "tree search-typing", res.Allocs, 10_000)
 	perfNotes(t, "tree", "search-typing", "ObjSearch set directly, excludes key handling")
 }
