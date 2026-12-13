@@ -1201,6 +1201,8 @@
   "mcpRotateToken": "轮换令牌",
   "mcpTokenHint": "客户端必须发送 Authorization: Bearer <令牌>。轮换后已有客户端配置需同步更新。",
   "mcpCopyConfig": "复制客户端配置",
+  "mcpCopyStdioConfig": "复制 stdio 配置",
+  "mcpStdioHint": "供只支持 command/stdio 的客户端使用；GUI 必须正在运行并已启用 MCP。",
   "mcpStatus": "状态",
   "mcpStatusRunning": "运行中：{url}",
   "mcpStatusStopped": "已停止",

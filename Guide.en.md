@@ -429,6 +429,10 @@ version (read asynchronously after connecting), data-source tags, and the last r
 - Read-only end to end: drivers open sessions read-only (SQLite `query_only`, MySQL/PG read-only
   transactions, ClickHouse `readonly=1`), and a SQL classifier rejects writes, DDL, multiple statements
   and locking reads.
+- Clients that only support command/stdio can run `db-g mcp-bridge`: it reads the port and encrypted
+  token from `mcp.json`, exposes the same tools over stdio and forwards calls to the local HTTP server;
+  the GUI must still be running. `--config-path`, `--url` and `--token` override the config; Settings
+  offers a ready-made stdio JSON config.
 - Results default to 100 rows (max 200) and 32 KiB, cells to 4 KiB, queries to 30 seconds. Every call
   (including rejected ones) is appended to the datasource history with `source=mcp`, client and tool name.
 

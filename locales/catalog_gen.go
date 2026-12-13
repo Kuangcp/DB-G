@@ -14050,6 +14050,30 @@ func (msgs Messages) McpCopyConfig() string {
 	return Catalog.Format(msgs.locale, "mcpCopyConfig", nil)
 }
 
+// McpCopyStdioConfig says "Copy stdio config"
+// in the language the app shows.
+func McpCopyStdioConfig() string {
+	return i18n.Say(func(l string) string { return In(l).McpCopyStdioConfig() })
+}
+
+// McpCopyStdioConfig says "Copy stdio config"
+// in the language of msgs.
+func (msgs Messages) McpCopyStdioConfig() string {
+	return Catalog.Format(msgs.locale, "mcpCopyStdioConfig", nil)
+}
+
+// McpStdioHint says "For clients that only support command/stdio; the GUI must be running and MCP enabled."
+// in the language the app shows.
+func McpStdioHint() string {
+	return i18n.Say(func(l string) string { return In(l).McpStdioHint() })
+}
+
+// McpStdioHint says "For clients that only support command/stdio; the GUI must be running and MCP enabled."
+// in the language of msgs.
+func (msgs Messages) McpStdioHint() string {
+	return Catalog.Format(msgs.locale, "mcpStdioHint", nil)
+}
+
 // McpStatus says "Status"
 // in the language the app shows.
 func McpStatus() string {

@@ -9,7 +9,7 @@
 - AI 只读工具调查（可选）：助手可调用 list_tables/describe_table/run_query/explain_query 多轮调查后再回答；独立只读会话、写操作与 DDL 拒绝，查询写入执行历史（source=ai）。工具调用显示为带状态/耗时/字节数的卡片，可展开结果并持久化摘要；增加单轮/累计次数、提示词与工具结果预算，同轮重复调用复用结果。
 - AI 上下文层：可选的 AGENTS.md（全局/工作区/显式项目根）与 Skills（`SKILL.md`，按需 `load_skill`）；严格模式强制关闭。
 - AI 设置新增「Skills 与 AGENTS.md」管理器：编辑/保存全局与工作区说明，列出/预览技能，预览实际上下文。
-- 只读 MCP server：设置 → MCP 启用，仅本机 HTTP + Bearer，窗口关闭即停止；支持结构/DDL/统计/查询/计划工具，按数据源授权，写操作与 DDL 拒绝，调用写入执行历史。
+- 只读 MCP server：设置 → MCP 启用，仅本机 HTTP + Bearer，窗口关闭即停止；支持结构/DDL/统计/查询/计划工具，按数据源授权，写操作与 DDL 拒绝，调用写入执行历史。新增 `db-g mcp-bridge` stdio 转发与设置页复制配置。
 - 整库 SQL 导出与导入：数据源右键导出 DDL + INSERT，可选仅结构 / 仅数据 / 结构 + 数据、按 schema 多选、
   口令加密；导入自动识别 DBGDUMP 加密格式，按方言流式切分，失败可回滚或跳过。支持 SQLite / rqlite /
   MySQL 族 / PostgreSQL 族（包含外键排序、批量 INSERT、生成列过滤、`setval` 与 `DELIMITER`）。

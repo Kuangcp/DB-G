@@ -54,7 +54,7 @@ main.go ──> ui ──> app ──> engine
 | `plugin/` | **sidecar 插件宿主**：manifest/安装目录扫描、进程生命周期、JSONL RPC、远端 `engine.Session` 适配；不含具体数据源实现 | 只用标准库 + `engine` + `plugin/protocol` |
 | `plugin/protocol/` | 插件 wire 协议（JSON-RPC、值编码、请求/响应 DTO），宿主与插件共用 | 只用标准库 |
 | `sql/` | **纯叶层**：SQL 词法/作用域/关系解析/标识符规则/示例 SQL | 只用标准库，**禁止 import mygo/ui/app/engine** |
-| `mcp/` | **只读 MCP server**：loopback HTTP、Bearer、工具注册、只读会话池、审计；只在 GUI 进程内运行 | `app` + `engine` + MCP Go SDK，**禁止 import ui/mygo** |
+| `mcp/` | **只读 MCP server**：loopback HTTP、Bearer、工具注册、只读会话池、审计；`mcp-bridge` 只做 stdio ↔ HTTP 转发，不连库；server 只在 GUI 进程内运行 | `app` + `engine` + MCP Go SDK，**禁止 import ui/mygo** |
 | `metrics/` | **纯叶层**：耗时采样器与分位数 | 只用标准库 |
 | `driver/<kind>/` | 各数据源实现（`sqlite` `mysql` `postgres` `clickhouse` `rqlite` `redis`），`init()` 里 `engine.Register`；同协议的产品别名（MariaDB/TiDB、TimescaleDB/Neon/Supabase）在基类型包里用 `aliases.go` 注册 | `engine` + 驱动库，**禁止 import app/ui** |
 | `ai/` | **纯叶层**：Provider 接口、go-openai SDK 封装、上下文 DTO、提示词、检索、计划解析 | 标准库 + go-openai，**禁止 import ui/app/engine** |
@@ -220,7 +220,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 | AI 会话 | `ai/conversations/<workspaceID>.json` | 按工作区保存多段会话与活动会话；只存文本与工具调用摘要，不存上下文快照/样本行 |
 | AI Skills | `skills/**/SKILL.md`、`ai/skills/<workspace>/**/SKILL.md`、`<projectRoot>/.agents/skills/**/SKILL.md` | Agent Skills 目录；全局/工作区/显式项目根，正文按需由 `load_skill` 读取；最多 200 个、单个 1 MiB |
 | AI 说明 | `AGENTS.md`、`ai/instructions/<workspace>.md` | 全局/工作区常驻说明；项目根目录另由设置显式绑定，只读 AGENTS.override.md / AGENTS.md / CLAUDE.md |
-| MCP 服务 | `mcp.json` | `app.MCPPrefs`；只读 MCP server 总开关、端口（默认 17831）、允许的数据源 ID、Bearer 令牌（同 `secret.key` 加密）。**只在 GUI 窗口运行期间监听；没有 headless/后台模式** |
+| MCP 服务 | `mcp.json` | `app.MCPPrefs`；只读 MCP server 总开关、端口（默认 17831）、允许的数据源 ID、Bearer 令牌（同 `secret.key` 加密）。**只在 GUI 窗口运行期间监听；没有 headless/后台模式**；`db-g mcp-bridge` 读同一份配置做 stdio 转发 |
 | 结果加载预算/分页 | `results.json` | `app.ResultPrefs`；结果集大小上限（MB，默认 8）与每页行数（默认 500，50–5000），设置页「结果」可改；驱动按页大小读取并置 `HasMore`，UI 用派生表 `LIMIT/OFFSET` 翻页 |
 | 控制台自动保存 | `console.json` | `app.ConsolePrefs`；正文停止输入后的保存延迟（秒，默认 5，范围 1-60），命令历史面板的开关与宽度也在这里；设置页「控制台」可改 |
 | 结果导出设置 | `export.json` | `app.ExportPrefs`；上次导出格式、CSV 分隔符/引用符/列名、行数上限（0 = 不限）；导出时保存，下次弹窗沿用 |

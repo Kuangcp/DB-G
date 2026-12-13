@@ -1,7 +1,7 @@
 # db-g AI 深化与 MCP 方案
 
 日期：2026-12-13
-状态：P0（只读 MCP，GUI-only）、P2 只读工具 loop 及工具卡片/预算、P3 Skills/AGENTS 上下文层及设置页管理/预览已实现；P1（stdio bridge）与 Pi 仍为草案
+状态：P0（只读 MCP，GUI-only）、P1 stdio bridge、P2 只读工具 loop 及工具卡片/预算、P3 Skills/AGENTS 上下文层及设置页管理/预览已实现；Pi 仍为草案
 关联：`docs/design/2026-11-14-mcp-readonly-design.md`、`docs/superpowers/specs/2026-11-09-ai-context-design.md`
 
 ## 0. 结论
@@ -371,7 +371,7 @@ const (
 | 阶段 | 范围 | 交付 | 验收 |
 |---|---|---|---|
 | **P0 MCP 只读 MVP** | `mcp/`、`engine.Profile.ReadOnly`、`app.ReadOnlyIssue`、`mcp.json`、设置页、审计 | 9 个工具、Bearer/Origin、只读会话池、SQLite 端到端 | 外部 MCP 客户端能列连接→列表→描述→查询→计划；写语句被拒且审计落盘；无令牌 401 |
-| **P1 MCP 可用性** | stdio bridge、`search_objects`/`table_stats`、四种驱动只读集成测试 | 只支持 stdio 的客户端可用（仍需 GUI 运行） | GUI 运行时查询；大库列表不爆上下文；PG/MySQL/CK 只读测试通过 |
+| **P1 MCP 可用性** | stdio bridge、`search_objects`/`table_stats`、四种驱动只读集成测试 | 只支持 stdio 的客户端可用（仍需 GUI 运行，已实现） | GUI 运行时查询；大库列表不爆上下文；PG/MySQL/CK 只读测试通过 |
 | **P2 原生 Agent loop** | `ai` 工具协议、SSE tool_calls、`app/aiagent`、工具卡片、停止/预算 | 只读 DB 工具 + 多轮调查（已实现） | “查最近 7 天订单下降原因”能自动列 schema→查样本→看计划；停止立即生效；工具结果不超预算 |
 | **P3 Skills + AGENTS.md** | skills 发现/解析/`load_skill`、三层 instructions、预览/严格模式、设置页编辑/预览 | 可管理、可预览的上下文层（已实现） | 放入 `SKILL.md` 后模型可见描述、命中后加载全文；全局/工作区/项目规则按序注入；严格连接全关 |
 | **P4 Pi spike（可选）** | 可选 sidecar、RPC 客户端、事件映射、`models.json` 生成、打包评估 | 可启停的 Pi 会话，只挂 db-g MCP 工具 | 流式/工具/停止/恢复可用；`bash/write/edit` 不可用；包体积与许可证清单可接受 |

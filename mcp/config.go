@@ -66,3 +66,29 @@ func ClientConfig(port int, token string) (string, error) {
 	}
 	return string(data), nil
 }
+
+// ClientConfigStdio 返回只支持 command/stdio 的 MCP 客户端配置。
+// command 为空时使用 PATH 上的 db-g；configDir 非空时显式传给 bridge。
+func ClientConfigStdio(command, configDir string) (string, error) {
+	command = strings.TrimSpace(command)
+	if command == "" {
+		command = "db-g"
+	}
+	args := []string{"mcp-bridge"}
+	if dir := strings.TrimSpace(configDir); dir != "" {
+		args = append(args, "--config-path", dir)
+	}
+	cfg := map[string]any{
+		"mcpServers": map[string]any{
+			"db-g": map[string]any{
+				"command": command,
+				"args":    args,
+			},
+		},
+	}
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}

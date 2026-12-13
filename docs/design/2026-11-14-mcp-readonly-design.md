@@ -1,10 +1,10 @@
 # db-g MCP 只读查询服务设计
 
-> 状态：P0 已实现（2026-12-13）；GUI-only、只读。stdio bridge / headless 未做。目标读者：后续实现者。
+> 状态：P0 已实现（2026-12-13）；GUI-only、只读。stdio bridge 已实现（`db-g mcp-bridge`）；headless 未做。目标读者：后续实现者。
 > 结论先行：MCP server 作为 GUI 进程内协程运行，对外只暴露 **127.0.0.1 上的 Streamable HTTP**；
 > 只读围栏以「会话级只读」为边界、SQL 分类器为提前拦截；审计写进现有 `history/<connID>.jsonl`。
-> **进程内协程的代价是：只支持能配置 HTTP MCP 的客户端**，只支持 stdio 的客户端需要 Phase 2 的
-> `db-g mcp-bridge` 薄转发进程。
+> **进程内协程的代价是：只支持能配置 HTTP MCP 的客户端**，只支持 stdio 的客户端使用
+> `db-g mcp-bridge` 薄转发进程（已实现）。
 
 ## 0. 实现状态（2026-12-13）
 
@@ -79,9 +79,9 @@ GUI 进程无法为外部 agent 提供 stdio，因此传输固定为
 }
 ```
 
-**不要写进仓库的 `.mcp.json`**（令牌会进 git）。Phase 2 提供
-`db-g mcp-bridge`：stdio ↔ 本地 HTTP 的无状态转发（读 `mcp.json` 拿端口/令牌），
-供只支持 `command` 型 MCP 的客户端使用；真正的 server 仍跟随 GUI。
+**不要写进仓库的 `.mcp.json`**（令牌会进 git）。`db-g mcp-bridge` 已提供
+stdio ↔ 本地 HTTP 的转发（读 `mcp.json` 拿端口/令牌），供只支持 `command` 型 MCP 的客户端使用；
+真正的 server 仍跟随 GUI。
 
 ## 3. 安全模型
 
@@ -243,7 +243,7 @@ MCP 使用**自己的会话池**，不复用 `root.sessions`：
 
 | 风险 | 影响 | 对策 |
 |---|---|---|
-| 客户端不支持 HTTP MCP | 无法接入 | Phase 2 的 stdio bridge；文档优先推荐支持 HTTP 的客户端 |
+| 客户端不支持 HTTP MCP | 无法接入 | 使用已提供的 `db-g mcp-bridge`；文档优先推荐支持 HTTP 的客户端 |
 | GUI 未运行 | agent 工具全失败 | 明确报错文案；不做后台常驻 |
 | `WITH` 数据修改 CTE | 只读会话应挡住，但依赖驱动/引擎 | SQLite/MySQL/PG 已由只读事务拒绝；测试覆盖 |
 | MySQL `SELECT … INTO OUTFILE` | 写服务器文件 | 分类器显式拒绝；只读账号无 `FILE` 权限 |

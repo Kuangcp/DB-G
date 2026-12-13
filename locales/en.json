@@ -1343,6 +1343,8 @@
   "mcpRotateToken": "Rotate token",
   "mcpTokenHint": "Clients must send Authorization: Bearer <token>. Rotating invalidates existing client configs.",
   "mcpCopyConfig": "Copy client config",
+  "mcpCopyStdioConfig": "Copy stdio config",
+  "mcpStdioHint": "For clients that only support command/stdio; the GUI must be running and MCP enabled.",
   "mcpStatus": "Status",
   "mcpStatusRunning": "Running at {url}",
   "@mcpStatusRunning": { "placeholders": { "url": { "type": "String" } } },

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	_ "embed"
+	"errors"
 	"flag"
 	"fmt"
 	"hash/fnv"
@@ -26,6 +28,7 @@ import (
 	_ "db-g/driver/redis"
 	_ "db-g/driver/rqlite"
 	_ "db-g/driver/sqlite"
+	"db-g/mcp"
 	"db-g/ui"
 )
 
@@ -216,8 +219,61 @@ func windowVisible(st mygo.WindowState) bool {
 	return false
 }
 
+// runMCPBridge 是只支持 stdio 的 MCP 客户端的薄转发入口；真正的 server 仍在 GUI 进程里。
+func runMCPBridge(args []string) error {
+	fs := flag.NewFlagSet("db-g mcp-bridge", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	configPath := fs.String("config-path", "", "使用指定的数据目录（读取 mcp.json 与 secret.key）")
+	url := fs.String("url", "", "覆盖 MCP HTTP endpoint（默认读 mcp.json 的端口）")
+	token := fs.String("token", "", "覆盖 Bearer token（默认读 mcp.json 的加密令牌）")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if err := app.SetConfigDir(*configPath); err != nil {
+		return err
+	}
+	opts := mcp.BridgeOptions{URL: *url, Token: *token, Version: app.Version()}
+	if strings.TrimSpace(opts.URL) == "" || strings.TrimSpace(opts.Token) == "" {
+		prefs, warn := bridgePrefs()
+		if warn != "" {
+			fmt.Fprintln(os.Stderr, "db-g mcp-bridge:", warn)
+		}
+		if strings.TrimSpace(opts.URL) == "" {
+			if !prefs.Enabled {
+				return errors.New("MCP server is disabled in settings")
+			}
+			opts.URL = mcp.BridgeURL(prefs.Port)
+		}
+		if strings.TrimSpace(opts.Token) == "" {
+			opts.Token = prefs.Token
+		}
+	}
+	if strings.TrimSpace(opts.Token) == "" {
+		return errors.New("MCP token is empty; enable MCP in db-g settings")
+	}
+	return mcp.RunBridge(context.Background(), opts, os.Stdin, os.Stdout)
+}
+
+func bridgePrefs() (app.MCPPrefs, string) {
+	vault, err := app.LoadVaultExisting(app.DefaultStorePath())
+	if err != nil {
+		return app.DefaultMCPPrefs(), "read secret.key: " + err.Error()
+	}
+	return app.LoadMCPPrefs(app.DefaultMCPPrefsPath(), vault)
+}
+
 func main() {
 	tuneMemory()
+	if len(os.Args) > 1 && os.Args[1] == "mcp-bridge" {
+		if err := runMCPBridge(os.Args[2:]); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return
+			}
+			fmt.Fprintln(os.Stderr, "db-g mcp-bridge:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	showVersion := flag.Bool("version", false, "打印版本号后退出")
 	perfUI := flag.Bool("perf-ui", false, "跑真实窗口渲染压测后退出（需要图形环境）")
 	perfDuration := flag.Duration("perf-duration", 15*time.Second, "perf-ui 的测量时长（不含 2 秒预热）")

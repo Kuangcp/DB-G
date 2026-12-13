@@ -237,6 +237,17 @@ func (a *root) mcpSection() {
 			c.WriteClipboard(cfg)
 		})
 	}
+	ui.Text(locales.McpCopyStdioConfig()).Style(s.FontWeight(s.Bold))
+	ui.Text(locales.McpStdioHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	configDir := ""
+	if app.ConfigDirOverridden() {
+		configDir = app.AppConfigDir()
+	}
+	if cfg, err := mcpserver.ClientConfigStdio("db-g", configDir); err == nil {
+		ui.Button(locales.McpCopyStdioConfig()).Style(s.Radius(cr)).Disabled(a.mcp.Prefs.Token == "").OnClick(func() {
+			c.WriteClipboard(cfg)
+		})
+	}
 	a.settingsNoticeLine("mcp")
 }
 

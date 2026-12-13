@@ -461,6 +461,9 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
   ClickHouse `readonly=1`），SQL 分类器再拒绝写语句、DDL、多语句与锁定读。
 - 结果默认最多 100 行（上限 200）、32 KiB，单元格 4 KiB，查询 30 秒超时；每次调用（包含被拒绝的）
   记入该数据源的执行历史，标记 `source=mcp`、客户端与工具名。
+- 只支持 command/stdio 的客户端用 `db-g mcp-bridge`：它从 `mcp.json` 读取端口与加密令牌，
+  在 stdio 上暴露同一组工具并转发到本机 HTTP 服务；GUI 仍需运行。可用 `--config-path`、
+  `--url`、`--token` 覆盖；设置页「复制 stdio 配置」给出现成 JSON。
 
 ### 8.7 只读工具调查（Agent loop）
 
