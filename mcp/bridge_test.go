@@ -36,6 +36,28 @@ func TestBridgeProxiesTools(t *testing.T) {
 		}}}, nil
 	})
 	upstream.AddTool(&mcpgo.Tool{
+		Name: "ping", Description: "Send a server-initiated ping request.",
+		InputSchema: map[string]any{"type": "object"},
+	}, func(ctx context.Context, req *mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
+		if err := req.Session.Ping(ctx, &mcpgo.PingParams{}); err != nil {
+			return nil, err
+		}
+		return &mcpgo.CallToolResult{Content: []mcpgo.Content{&mcpgo.TextContent{Text: "pong"}}}, nil
+	})
+	upstream.AddTool(&mcpgo.Tool{
+		Name: "progress", Description: "Emit progress.",
+		InputSchema: map[string]any{"type": "object"},
+	}, func(ctx context.Context, req *mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
+		if token := req.Params.GetProgressToken(); token != nil {
+			if err := req.Session.NotifyProgress(ctx, &mcpgo.ProgressNotificationParams{
+				ProgressToken: token, Progress: 1, Total: 2, Message: "halfway",
+			}); err != nil {
+				return nil, err
+			}
+		}
+		return &mcpgo.CallToolResult{Content: []mcpgo.Content{&mcpgo.TextContent{Text: "done"}}}, nil
+	})
+	upstream.AddTool(&mcpgo.Tool{
 		Name: "echo", Description: "Echo a value.",
 		InputSchema: map[string]any{
 			"type": "object",
@@ -71,7 +93,14 @@ func TestBridgeProxiesTools(t *testing.T) {
 		}, bridgeIn, bridgeOut)
 	}()
 
-	client := mcpgo.NewClient(&mcpgo.Implementation{Name: "test-client"}, nil)
+	progress := make(chan string, 1)
+	client := mcpgo.NewClient(&mcpgo.Implementation{Name: "test-client"}, &mcpgo.ClientOptions{
+		ProgressNotificationHandler: func(_ context.Context, req *mcpgo.ProgressNotificationClientRequest) {
+			if req != nil && req.Params != nil {
+				progress <- req.Params.Message
+			}
+		},
+	})
 	session, err := client.Connect(ctx, &mcpgo.IOTransport{Reader: bridgeToClient, Writer: clientToBridge}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -92,8 +121,17 @@ func TestBridgeProxiesTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools.Tools) != 1 || tools.Tools[0].Name != "echo" {
+	if len(tools.Tools) != 3 {
 		t.Fatalf("tools: %+v", tools.Tools)
+	}
+	foundEcho := false
+	for _, tool := range tools.Tools {
+		if tool.Name == "echo" {
+			foundEcho = true
+		}
+	}
+	if !foundEcho {
+		t.Fatalf("echo tool missing: %+v", tools.Tools)
 	}
 	resources, err := session.ListResources(ctx, nil)
 	if err != nil || len(resources.Resources) != 1 || resources.Resources[0].URI != "memo://hello" {
@@ -110,6 +148,23 @@ func TestBridgeProxiesTools(t *testing.T) {
 	prompt, err := session.GetPrompt(ctx, &mcpgo.GetPromptParams{Name: "greet"})
 	if err != nil || len(prompt.Messages) != 1 {
 		t.Fatalf("prompt: %+v err=%v", prompt, err)
+	}
+	ping, err := session.CallTool(ctx, &mcpgo.CallToolParams{Name: "ping", Arguments: map[string]any{}})
+	if err != nil || len(ping.Content) != 1 || ping.Content[0].(*mcpgo.TextContent).Text != "pong" {
+		t.Fatalf("server request result: %+v err=%v", ping, err)
+	}
+	progressArgs := &mcpgo.CallToolParams{Name: "progress", Arguments: map[string]any{}}
+	progressArgs.SetProgressToken("progress-1")
+	if _, err := session.CallTool(ctx, progressArgs); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-progress:
+		if got != "halfway" {
+			t.Fatalf("progress message = %q", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("progress notification was not proxied")
 	}
 	result, err := session.CallTool(ctx, &mcpgo.CallToolParams{
 		Name: "echo", Arguments: map[string]any{"text": "hi"},
