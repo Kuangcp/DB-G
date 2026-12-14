@@ -430,9 +430,10 @@ version (read asynchronously after connecting), data-source tags, and the last r
   transactions, ClickHouse `readonly=1`), and a SQL classifier rejects writes, DDL, multiple statements
   and locking reads.
 - Clients that only support command/stdio can run `db-g mcp-bridge`: it reads the port and encrypted
-  token from `mcp.json`, exposes the same tools over stdio and forwards calls to the local HTTP server;
-  the GUI must still be running. `--config-path`, `--url` and `--token` override the config; Settings
-  offers a ready-made stdio JSON config.
+  token from `mcp.json` and transparently forwards the full MCP JSON-RPC protocol (initialize,
+  tools/resources/prompts, notifications, progress and server-initiated requests) to the local HTTP
+  server; the GUI must still be running. `--config-path`, `--url` and `--token` override the config;
+  Settings offers a ready-made stdio JSON config.
 - Metadata tools (schemas/tables/search/describe/DDL/stats) use an in-memory 60-second cache,
   cleared when a connection changes or is removed, the allow list changes, or the server stops.
   `run_query` and `explain_query` are never cached.

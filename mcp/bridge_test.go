@@ -14,8 +14,26 @@ import (
 )
 
 func TestBridgeProxiesTools(t *testing.T) {
+	clientInfo := make(chan string, 1)
 	upstream := mcpgo.NewServer(&mcpgo.Implementation{Name: "upstream"}, &mcpgo.ServerOptions{
 		Instructions: "upstream instructions",
+		InitializedHandler: func(_ context.Context, req *mcpgo.InitializedRequest) {
+			if req != nil && req.ClientInfo() != nil {
+				clientInfo <- req.ClientInfo().Name
+			}
+		},
+	})
+	upstream.AddResource(&mcpgo.Resource{
+		URI: "memo://hello", Name: "hello", MIMEType: "text/plain",
+	}, func(context.Context, *mcpgo.ReadResourceRequest) (*mcpgo.ReadResourceResult, error) {
+		return &mcpgo.ReadResourceResult{Contents: []*mcpgo.ResourceContents{{
+			URI: "memo://hello", MIMEType: "text/plain", Text: "resource body",
+		}}}, nil
+	})
+	upstream.AddPrompt(&mcpgo.Prompt{Name: "greet", Description: "Greeting prompt."}, func(context.Context, *mcpgo.GetPromptRequest) (*mcpgo.GetPromptResult, error) {
+		return &mcpgo.GetPromptResult{Messages: []*mcpgo.PromptMessage{{
+			Role: mcpgo.Role("user"), Content: &mcpgo.TextContent{Text: "hello prompt"},
+		}}}, nil
 	})
 	upstream.AddTool(&mcpgo.Tool{
 		Name: "echo", Description: "Echo a value.",
@@ -62,12 +80,36 @@ func TestBridgeProxiesTools(t *testing.T) {
 	if info := session.InitializeResult(); info == nil || info.Instructions != "upstream instructions" {
 		t.Fatalf("initialize: %+v", info)
 	}
+	select {
+	case name := <-clientInfo:
+		if name != "test-client" {
+			t.Fatalf("upstream clientInfo = %q", name)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("upstream did not receive initialized notification")
+	}
 	tools, err := session.ListTools(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(tools.Tools) != 1 || tools.Tools[0].Name != "echo" {
 		t.Fatalf("tools: %+v", tools.Tools)
+	}
+	resources, err := session.ListResources(ctx, nil)
+	if err != nil || len(resources.Resources) != 1 || resources.Resources[0].URI != "memo://hello" {
+		t.Fatalf("resources: %+v err=%v", resources, err)
+	}
+	resource, err := session.ReadResource(ctx, &mcpgo.ReadResourceParams{URI: "memo://hello"})
+	if err != nil || len(resource.Contents) != 1 || resource.Contents[0].Text != "resource body" {
+		t.Fatalf("resource: %+v err=%v", resource, err)
+	}
+	prompts, err := session.ListPrompts(ctx, nil)
+	if err != nil || len(prompts.Prompts) != 1 || prompts.Prompts[0].Name != "greet" {
+		t.Fatalf("prompts: %+v err=%v", prompts, err)
+	}
+	prompt, err := session.GetPrompt(ctx, &mcpgo.GetPromptParams{Name: "greet"})
+	if err != nil || len(prompt.Messages) != 1 {
+		t.Fatalf("prompt: %+v err=%v", prompt, err)
 	}
 	result, err := session.CallTool(ctx, &mcpgo.CallToolParams{
 		Name: "echo", Arguments: map[string]any{"text": "hi"},

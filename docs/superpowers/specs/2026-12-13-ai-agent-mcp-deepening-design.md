@@ -1,7 +1,7 @@
 # db-g AI 深化与 MCP 方案
 
 日期：2026-12-13
-状态：P0（只读 MCP，GUI-only）、P1 stdio bridge、P2 只读工具 loop 及工具卡片/预算、P3 Skills/AGENTS 上下文层及设置页管理/预览已实现；Pi 仍为草案
+状态：P0（只读 MCP，GUI-only）、P1 stdio bridge（完整 JSON-RPC 协议代理）、P2 只读工具 loop 及工具卡片/预算、P3 Skills/AGENTS 上下文层及设置页管理/预览已实现；Pi 仍为草案
 关联：`docs/design/2026-11-14-mcp-readonly-design.md`、`docs/superpowers/specs/2026-11-09-ai-context-design.md`
 
 ## 0. 结论
