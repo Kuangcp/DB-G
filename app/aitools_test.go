@@ -102,9 +102,20 @@ func TestReadOnlyToolboxListsAndQueries(t *testing.T) {
 	if err != nil || !strings.Contains(found, `"users"`) {
 		t.Fatalf("search=%s err=%v", found, err)
 	}
+	byColumn, err := tools.Execute(context.Background(), aiCall("search_objects", `{"query":"name"}`))
+	if err != nil || !strings.Contains(byColumn, `"users"`) || !strings.Contains(byColumn, `"matched":["name"]`) {
+		t.Fatalf("column search=%s err=%v", byColumn, err)
+	}
 	ddl, err := tools.Execute(context.Background(), aiCall("table_ddl", `{"table":"users"}`))
 	if err != nil || !strings.Contains(strings.ToUpper(ddl), "CREATE") {
 		t.Fatalf("ddl=%s err=%v", ddl, err)
+	}
+	explain, err := tools.ExplainQuery(context.Background(), "SELECT * FROM users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(explain.Nodes) == 0 || explain.Nodes[0].Op == "" {
+		t.Fatalf("structured plan missing: %+v", explain)
 	}
 
 	if _, err := tools.Execute(context.Background(), aiCall("run_query", `{"sql":"DELETE FROM users"}`)); err == nil {

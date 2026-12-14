@@ -317,6 +317,28 @@ func TestAgentUsesCustomStream(t *testing.T) {
 	}
 }
 
+func TestTrimAgentConversationCompactsBeforeDropping(t *testing.T) {
+	call := ai.ToolCall{ID: "1", Name: "run_query", Arguments: `{"sql":"select 1"}`}
+	msgs := []ai.Message{
+		{Role: ai.RoleSystem, Content: "system"},
+		{Role: ai.RoleUser, Content: "question"},
+		{Role: ai.RoleAssistant, Content: "looking", ToolCalls: []ai.ToolCall{call}},
+		{Role: ai.RoleTool, Content: strings.Repeat("x", 4000), ToolCallID: "1"},
+		{Role: ai.RoleAssistant, Content: "answer"},
+	}
+	got := trimAgentConversation(msgs, 400)
+	if len(got) != 5 {
+		t.Fatalf("tool round should be compacted, not dropped: %+v", got)
+	}
+	if !strings.Contains(got[3].Content, "[compacted run_query]") ||
+		!strings.Contains(got[3].Content, "compacted; re-run if needed") {
+		t.Fatalf("tool result not compacted: %q", got[3].Content)
+	}
+	if len([]rune(got[3].Content)) >= 4000 {
+		t.Fatalf("tool result was not shortened: %d runes", len([]rune(got[3].Content)))
+	}
+}
+
 func TestTrimAgentConversationDropsOldToolRound(t *testing.T) {
 	call := ai.ToolCall{ID: "1", Name: "run_query", Arguments: `{"sql":"select 1"}`}
 	msgs := []ai.Message{

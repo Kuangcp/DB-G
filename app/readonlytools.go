@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"db-g/ai/plan"
 	"db-g/engine"
 )
 
@@ -22,6 +23,8 @@ const (
 	ReadOnlyMaxTextBytes   = 16 << 10
 	ReadOnlyMaxResultBytes = 32 << 10
 	ReadOnlyMaxCellBytes   = 4 << 10
+	// readOnlySearchColumnScans 限制一次搜索最多打开多少个对象的列目录，避免大库扫爆。
+	readOnlySearchColumnScans = 2000
 )
 
 // ConnectionInfo 是 agent 可看见的数据源摘要。
@@ -51,6 +54,8 @@ type ObjectInfo struct {
 	Kind   string `json:"kind"`
 	Name   string `json:"name"`
 	Schema string `json:"schema,omitempty"`
+	// Matched 是命中的列名；空表示按表/视图名或注释命中。
+	Matched []string `json:"matched,omitempty"`
 }
 
 type ListTablesOutput struct {
@@ -138,8 +143,44 @@ type QueryOutput struct {
 }
 
 type ExplainQueryOutput struct {
-	Text      string `json:"text"`
-	Truncated bool   `json:"truncated"`
+	Text      string         `json:"text"`
+	Truncated bool           `json:"truncated"`
+	Nodes     []PlanNodeInfo `json:"nodes,omitempty"`
+}
+
+// PlanNodeInfo 是统一计划树的结构化节点；Depth 表示树深度，节点按先序遍历平铺。
+type PlanNodeInfo struct {
+	Op          string  `json:"op"`
+	Depth       int     `json:"depth,omitempty"`
+	Relation    string  `json:"relation,omitempty"`
+	StartupCost float64 `json:"startupCost,omitempty"`
+	Cost        float64 `json:"cost,omitempty"`
+	Rows        float64 `json:"rows,omitempty"`
+	ActualMs    int64   `json:"actualMs,omitempty"`
+	ActualRows  float64 `json:"actualRows,omitempty"`
+	Loops       float64 `json:"loops,omitempty"`
+	Buffers     string  `json:"buffers,omitempty"`
+	Detail      string  `json:"detail,omitempty"`
+}
+
+func planNodeInfos(nodes []plan.PlanNode) []PlanNodeInfo {
+	if len(nodes) == 0 {
+		return nil
+	}
+	out := make([]PlanNodeInfo, 0, len(nodes))
+	var walk func([]plan.PlanNode, int)
+	walk = func(items []plan.PlanNode, depth int) {
+		for _, n := range items {
+			out = append(out, PlanNodeInfo{
+				Op: n.Op, Depth: depth, Relation: n.Relation, StartupCost: n.StartupCost, Cost: n.Cost,
+				Rows: n.Rows, ActualMs: n.Actual.Milliseconds(), ActualRows: n.ActualRows,
+				Loops: n.Loops, Buffers: n.Buffers, Detail: n.Detail,
+			})
+			walk(n.Children, depth+1)
+		}
+	}
+	walk(nodes, 0)
+	return out
 }
 
 // ReadOnlyStatement 校验并返回唯一一条只读语句。
@@ -245,6 +286,8 @@ func (t *ReadOnlyToolbox) SearchObjects(ctx context.Context, schema, query strin
 	if offset < 0 {
 		offset = 0
 	}
+	columnScans := readOnlySearchColumnScans
+	canColumns := t.Session.Caps().Has(engine.CapColumns)
 	skipped := 0
 	for _, kind := range []engine.ObjectKind{engine.ObjectTable, engine.ObjectView} {
 		objs, err := engine.ObjectsOf(ctx, t.Session, schema, kind)
@@ -252,7 +295,22 @@ func (t *ReadOnlyToolbox) SearchObjects(ctx context.Context, schema, query strin
 			return out, err
 		}
 		for _, o := range objs {
-			if !strings.Contains(strings.ToLower(o.Name+" "+o.Comment), query) {
+			matched := strings.Contains(strings.ToLower(o.Name+" "+o.Comment), query)
+			var columns []string
+			if !matched && canColumns && columnScans > 0 {
+				columnScans--
+				if cols, cerr := engine.ColumnsOf(ctx, t.Session, schema, o.Name); cerr == nil {
+					seen := map[string]bool{}
+					for _, c := range cols {
+						if strings.Contains(strings.ToLower(c.Name+" "+c.Comment), query) && !seen[c.Name] {
+							seen[c.Name] = true
+							columns = append(columns, c.Name)
+						}
+					}
+				}
+				matched = len(columns) > 0
+			}
+			if !matched {
 				continue
 			}
 			if skipped < offset {
@@ -264,7 +322,9 @@ func (t *ReadOnlyToolbox) SearchObjects(ctx context.Context, schema, query strin
 				out.NextOffset = offset + len(out.Objects)
 				return out, nil
 			}
-			out.Objects = append(out.Objects, ObjectInfo{Kind: o.Kind.String(), Name: o.Name, Schema: o.Schema})
+			out.Objects = append(out.Objects, ObjectInfo{
+				Kind: o.Kind.String(), Name: o.Name, Schema: o.Schema, Matched: columns,
+			})
 		}
 	}
 	return out, nil
@@ -485,6 +545,11 @@ func (t *ReadOnlyToolbox) ExplainQuery(ctx context.Context, sqlText string) (out
 		return out, err
 	}
 	out.Text, out.Truncated = aiToolText(res)
+	if res != nil && t.ConnKind != "" {
+		if nodes, perr := plan.Parse(t.ConnKind, res.Columns, res.Rows); perr == nil {
+			out.Nodes = planNodeInfos(nodes)
+		}
+	}
 	if len(out.Text) > ReadOnlyMaxTextBytes {
 		out.Text = aiToolClipN(out.Text, ReadOnlyMaxTextBytes)
 		out.Truncated = true

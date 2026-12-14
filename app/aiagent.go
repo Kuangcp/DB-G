@@ -895,7 +895,14 @@ func clipAgentToolResult(s string, maxTokens int) (string, bool) {
 	return string(runes[:lo]) + marker, true
 }
 
-// trimAgentConversation 在超预算时删掉最早的一整轮工具调用/结果，保留初始上下文与最近调查。
+// trimAgentConversation 在超预算时先压缩最早一轮工具结果，仍超限再整轮删除，
+// 保留初始上下文与最近调查。
+const (
+	compactedToolPrefix = "[compacted "
+	compactedToolMarker = "\n… (compacted; re-run if needed)"
+	compactedToolTokens = 240
+)
+
 func trimAgentConversation(messages []ai.Message, limit int) []ai.Message {
 	for agentTokens(messages) > limit {
 		start := -1
@@ -912,6 +919,10 @@ func trimAgentConversation(messages []ai.Message, limit int) []ai.Message {
 		for end < len(messages) && messages[end].Role == ai.RoleTool {
 			end++
 		}
+		// 先压缩最旧一轮的工具结果，保留工具名与关键片段；下一轮仍超限才整轮删除。
+		if compactAgentToolRound(messages, start, end) {
+			continue
+		}
 		next := make([]ai.Message, 0, len(messages)-(end-start))
 		next = append(next, messages[:start]...)
 		if text := messages[start].Content; text != "" {
@@ -921,6 +932,54 @@ func trimAgentConversation(messages []ai.Message, limit int) []ai.Message {
 		messages = next
 	}
 	return messages
+}
+
+func compactAgentToolRound(messages []ai.Message, start, end int) bool {
+	names := map[string]string{}
+	for _, call := range messages[start].ToolCalls {
+		names[call.ID] = call.Name
+	}
+	changed := false
+	for i := start + 1; i < end; i++ {
+		if messages[i].Role != ai.RoleTool || strings.HasPrefix(messages[i].Content, compactedToolPrefix) {
+			continue
+		}
+		messages[i].Content = compactAgentToolResult(names[messages[i].ToolCallID], messages[i].Content)
+		changed = true
+	}
+	return changed
+}
+
+func compactAgentToolResult(name, body string) string {
+	body = strings.TrimSpace(body)
+	if strings.HasPrefix(body, compactedToolPrefix) {
+		return body
+	}
+	if name == "" {
+		name = "tool"
+	}
+	if body == "" {
+		body = "(empty result)"
+	}
+	prefix := compactedToolPrefix + name + "] "
+	avail := compactedToolTokens - ai.EstimateTokens(prefix+compactedToolMarker)
+	if avail < 16 {
+		return prefix + compactedToolMarker
+	}
+	runes := []rune(body)
+	if ai.EstimateTokens(body) <= avail {
+		return prefix + body + compactedToolMarker
+	}
+	lo, hi := 0, len(runes)
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if ai.EstimateTokens(string(runes[:mid])) <= avail {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	return prefix + string(runes[:lo]) + compactedToolMarker
 }
 
 func agentTokens(messages []ai.Message) int {

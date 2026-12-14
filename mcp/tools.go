@@ -63,7 +63,7 @@ type ListTablesInput struct {
 type SearchObjectsInput struct {
 	Connection string `json:"connection" jsonschema:"datasource name from list_connections"`
 	Schema     string `json:"schema,omitempty" jsonschema:"optional schema/database"`
-	Query      string `json:"query" jsonschema:"case-insensitive table/view name or comment fragment"`
+	Query      string `json:"query" jsonschema:"case-insensitive table/view name, comment, or column name fragment"`
 	Limit      int    `json:"limit,omitempty" jsonschema:"maximum results (default 50, max 200)"`
 	Offset     int    `json:"offset,omitempty" jsonschema:"pagination offset; use nextOffset from the previous page"`
 }
@@ -399,7 +399,9 @@ func (m *Manager) explainQuery(ctx context.Context, req *mcpgo.CallToolRequest, 
 		return nil, out, err
 	}
 	defer cleanup()
-	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).ExplainQuery(qctx, in.SQL)
+	toolbox := app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil)
+	toolbox.ConnKind = prof.Kind
+	out, err = toolbox.ExplainQuery(qctx, in.SQL)
 	return nil, out, err
 }
 

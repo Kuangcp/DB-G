@@ -46,7 +46,7 @@ var readOnlyToolDefinitions = []ToolDefinition{
 	},
 	{
 		Name:         "search_objects",
-		Description:  "Search table/view names and comments by case-insensitive fragment; nextOffset pages results.",
+		Description:  "Search table/view names, comments, and column names/comments by case-insensitive fragment; nextOffset pages results.",
 		SingleSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"string"},"query":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["query"]}`),
 		MultiSchema:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"schema":{"type":"string"},"query":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["query"]}`),
 		Cacheable:    true,
@@ -95,7 +95,7 @@ var readOnlyToolDefinitions = []ToolDefinition{
 	},
 	{
 		Name:          "explain_query",
-		Description:   "Run the datasource EXPLAIN for one read-only SQL statement.",
+		Description:   "Run the datasource EXPLAIN for one read-only SQL statement; returns raw text and structured plan nodes.",
 		SingleSchema:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"sql":{"type":"string"}},"required":["sql"]}`),
 		MultiSchema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"sql":{"type":"string"}},"required":["sql"]}`),
 		NeedsApproval: true,
