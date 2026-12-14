@@ -283,3 +283,24 @@ func TestAIAgentApprovalAllForRequest(t *testing.T) {
 		t.Fatalf("allow-all: reply=%v approveAll=%v", got, a.ai.Chat.approveAll.Load())
 	}
 }
+
+func TestAIAgentProfilesIncludesEligibleConnections(t *testing.T) {
+	a := newConsoleRoot(t)
+	one := seedConsoleConn(t, a, "one")
+	two := seedConsoleConn(t, a, "two")
+	rec, err := a.consoleMgr().Create(one.ID, "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate")
+	}
+	a.ai.Prefs.EnableTools = true
+	profiles, active, ok := a.aiAgentProfiles()
+	if !ok || active.ID != one.ID || len(profiles) != 2 {
+		t.Fatalf("profiles=%+v active=%+v ok=%v", profiles, active, ok)
+	}
+	if profiles[0].ID != one.ID || profiles[1].ID != two.ID {
+		t.Fatalf("profile order: %+v", profiles)
+	}
+}

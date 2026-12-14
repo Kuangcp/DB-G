@@ -11,13 +11,12 @@ import (
 
 	"db-g/ai"
 	"db-g/app"
-	"db-g/engine"
 	"db-g/locales"
 )
 
 // startAIAgent 在一个只读工具集中跑 agent loop；会话/连接在启动时捕获。
 func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, display string, msgs []ai.Message) error {
-	profile, ok := a.aiAgentProfile()
+	profiles, profile, ok := a.aiAgentProfiles()
 	if !ok {
 		return errors.New("no read-only-capable datasource")
 	}
@@ -29,9 +28,10 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 	if a.ai.Prefs.AllowSkills {
 		skills = a.aiSkillSet()
 	}
-	specs := app.ReadOnlyToolSpecsWithSkills(skills)
+	specs := app.AgentToolSpecsWithSkills(skills)
 	a.ai.Chat.estimate += ai.EstimateToolSpecs(specs)
-	app.LogInfo("ai", "agent request", "model", model, "messages", len(msgs), "tools", len(specs), "conn", profile.Name)
+	app.LogInfo("ai", "agent request", "model", model, "messages", len(msgs), "tools", len(specs),
+		"connections", len(profiles), "conn", profile.Name)
 	approvalOn := a.ai.Prefs.AgentApproval
 	testApprove := a.ai.TestApprove
 	headless := a.headless()
@@ -62,19 +62,9 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 				}
 			}
 		}()
-		session, err := openAgentSession(ctx, profile)
-		if err != nil {
-			err = errors.New(app.RedactDSN(err.Error()))
-			select {
-			case events <- app.AgentEvent{Kind: app.AgentError, Err: err}:
-			case <-ctx.Done():
-			}
-			return
-		}
-		defer session.Close()
-		tools := app.NewReadOnlyToolbox(session, profile.ID, profile.Name, history)
-		tools.ConnKind = profile.Kind
+		tools := app.NewAgentToolbox(profiles, profile.ID, history)
 		tools.Skills = skills
+		defer tools.Close()
 		agent := &app.Agent{Provider: provider, Tools: tools}
 		emittedErr := false
 		err = agent.Run(ctx, opts, msgs, func(ev app.AgentEvent) bool {
@@ -105,21 +95,6 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 	}
 	a.consumeAgentEvents(seq, ctx, events)
 	return nil
-}
-
-// openAgentSession 为一次 agent run 开独立只读会话；不占用 UI 的会话槽。
-func openAgentSession(ctx context.Context, profile app.ConnProfile) (engine.Session, error) {
-	session, err := engine.Open(app.EngineProfile(profile, true))
-	if err != nil {
-		return nil, err
-	}
-	openCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if err := session.Open(openCtx); err != nil {
-		_ = session.Close()
-		return nil, err
-	}
-	return session, nil
 }
 
 func (a *root) consumeAgentEvents(seq uint64, ctx context.Context, events <-chan app.AgentEvent) {

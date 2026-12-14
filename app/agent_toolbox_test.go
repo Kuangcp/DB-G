@@ -1,0 +1,110 @@
+package app
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	_ "db-g/driver/sqlite"
+	"db-g/engine"
+)
+
+func TestAgentToolboxSelectsConnections(t *testing.T) {
+	dir := t.TempDir()
+	onePath, twoPath := filepath.Join(dir, "one.db"), filepath.Join(dir, "two.db")
+	for _, p := range []string{onePath, twoPath} {
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	one, err := engine.Open(engine.Profile{Kind: "sqlite", Name: "one", DSN: onePath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := one.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := one.RunStatement(t.Context(), "CREATE TABLE one_t (id INTEGER PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := one.RunStatement(t.Context(), "INSERT INTO one_t VALUES (1)"); err != nil {
+		t.Fatal(err)
+	}
+	_ = one.Close()
+	two, err := engine.Open(engine.Profile{Kind: "sqlite", Name: "two", DSN: twoPath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := two.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := two.RunStatement(t.Context(), "CREATE TABLE two_t (id INTEGER PRIMARY KEY, name TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := two.RunStatement(t.Context(), "INSERT INTO two_t VALUES (7, 'bob')"); err != nil {
+		t.Fatal(err)
+	}
+	_ = two.Close()
+
+	hist := OpenHistory(filepath.Join(dir, "history"))
+	profiles := []ConnProfile{
+		{ID: "one", Name: "one", Kind: "sqlite", Path: onePath},
+		{ID: "two", Name: "two", Kind: "sqlite", Path: twoPath},
+	}
+	tools := NewAgentToolbox(profiles, "one", hist)
+	if len(tools.Specs()) != 9 {
+		t.Fatalf("specs: %+v", tools.Specs())
+	}
+	conns, err := tools.Execute(context.Background(), aiCall("list_connections", `{}`))
+	if err != nil || !strings.Contains(conns, `"name":"two"`) || !strings.Contains(conns, `"name":"one"`) {
+		t.Fatalf("connections=%s err=%v", conns, err)
+	}
+	tables, err := tools.Execute(context.Background(), aiCall("list_tables", `{"connection":"two"}`))
+	if err != nil || !strings.Contains(tables, `"two_t"`) {
+		t.Fatalf("tables=%s err=%v", tables, err)
+	}
+	rows, err := tools.Execute(context.Background(), aiCall("run_query", `{"connection":"two","sql":"SELECT id,name FROM two_t"}`))
+	if err != nil || !strings.Contains(rows, `"bob"`) {
+		t.Fatalf("rows=%s err=%v", rows, err)
+	}
+	defaultRows, err := tools.Execute(context.Background(), aiCall("run_query", `{"sql":"SELECT id FROM one_t"}`))
+	if err != nil || !strings.Contains(defaultRows, `"rowCount":1`) {
+		t.Fatalf("default rows=%s err=%v", defaultRows, err)
+	}
+	if _, err := tools.Execute(context.Background(), aiCall("run_query", `{"connection":"missing","sql":"SELECT 1"}`)); err == nil {
+		t.Fatal("missing connection must fail")
+	}
+	calls := hist.List("two", 10)
+	if len(calls) == 0 {
+		t.Fatal("two connection query was not audited")
+	}
+	seenTwo, seenOne := false, false
+	for _, e := range hist.List("two", 10) {
+		if e.Source == "ai" && e.ConnID == "two" {
+			seenTwo = true
+		}
+	}
+	for _, e := range hist.List("one", 10) {
+		if e.Source == "ai" && e.ConnID == "one" {
+			seenOne = true
+		}
+	}
+	if !seenTwo || !seenOne {
+		t.Fatalf("audit per connection: two=%v one=%v", seenTwo, seenOne)
+	}
+	tools.mu.Lock()
+	opened := len(tools.sessions)
+	tools.mu.Unlock()
+	if opened != 2 {
+		t.Fatalf("opened sessions = %d", opened)
+	}
+	tools.Close()
+	tools.mu.Lock()
+	opened = len(tools.sessions)
+	tools.mu.Unlock()
+	if opened != 0 {
+		t.Fatalf("sessions after close = %d", opened)
+	}
+}

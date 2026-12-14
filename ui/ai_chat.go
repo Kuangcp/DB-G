@@ -321,6 +321,25 @@ func (a *root) aiAgentProfile() (app.ConnProfile, bool) {
 	return p, true
 }
 
+// aiAgentProfiles 返回当前 agent 可见的数据源：当前连接优先，其余为非严格
+// 且支持会话级只读的连接。同名连接由工具层在调用时报歧义。
+func (a *root) aiAgentProfiles() ([]app.ConnProfile, app.ConnProfile, bool) {
+	active, ok := a.aiAgentProfile()
+	if !ok {
+		return nil, app.ConnProfile{}, false
+	}
+	out := []app.ConnProfile{active}
+	seen := map[string]bool{active.ID: true}
+	for _, p := range a.store.List() {
+		if seen[p.ID] || p.AIContextStrict || !app.SupportsReadOnly(p) {
+			continue
+		}
+		seen[p.ID] = true
+		out = append(out, p)
+	}
+	return out, active, true
+}
+
 // aiToolsAllowed 报告当前连接是否允许只读工具调查。
 func (a *root) aiToolsAllowed() bool {
 	_, ok := a.aiAgentProfile()

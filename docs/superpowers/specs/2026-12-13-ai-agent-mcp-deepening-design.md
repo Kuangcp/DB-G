@@ -213,7 +213,7 @@ const (
 
 | 工具 | 来源 |
 |---|---|
-| `list_connections` / `list_schemas` / `list_tables` / `search_objects` / `describe_table` / `table_ddl` / `table_stats` / `run_query` / `explain_query` | 与 MCP 共用 `app` 层执行器；agent 的 `list_connections` 只返回当前连接 |
+| `list_connections` / `list_schemas` / `list_tables` / `search_objects` / `describe_table` / `table_ddl` / `table_stats` / `run_query` / `explain_query` | 与 MCP 共用 `app` 层执行器；agent 的 `list_connections` 返回所有非严格、支持只读的连接，工具可带 `connection` 名称 |
 | `load_skill` | 按需读取 `SKILL.md` 全文 |
 | `read_context_file` | **不做**；AGENTS.md 由系统提示词层直接注入，避免模型任意读文件 |
 

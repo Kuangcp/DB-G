@@ -447,10 +447,11 @@ version (read asynchronously after connecting), data-source tags, and the last r
   before answering; the model must support OpenAI tool calling. If it does not, the turn reports an
   error; disable the switch to return to plain single-turn answers.
 - The agent shares the same `app` read-only executor as the built-in MCP server:
-  `list_connections` (current datasource), `list_schemas`, `list_tables`, `search_objects`,
-  `describe_table`, `table_ddl`, `table_stats`, `run_query`, `explain_query`, plus `load_skill`
-  when skills are enabled. This path does not require the Settings → MCP switch or token; questions
-  stay bound to the current datasource.
+  `list_connections`, `list_schemas`, `list_tables`, `search_objects`, `describe_table`,
+  `table_ddl`, `table_stats`, `run_query`, `explain_query`, plus `load_skill` when skills are
+  enabled. `list_connections` exposes every non-strict datasource with session-level read-only
+  support; tools accept a `connection` name for cross-datasource investigation and omit it for the
+  current datasource. This path does not require the Settings → MCP switch or token.
 - Pagination is uniform `limit/offset`: `list_tables`, `search_objects` and `run_query` return
   `nextOffset` (`run_query` only for SELECT/WITH/VALUES/TABLE). Queries return at most 100 rows /
   32 KiB, with 4 KiB per cell.

@@ -473,10 +473,11 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
 
 - 设置 → AI 打开「允许只读工具调查」后，助手会先按需调用只读工具，再给出最终回答；
   模型需支持 OpenAI tool calling，不支持时会报错，关掉该开关即可恢复普通单轮回答。
-- 工具面与应用内 MCP 共用同一套 `app` 只读执行器：`list_connections`（当前连接）、`list_schemas`、
+- 工具面与应用内 MCP 共用同一套 `app` 只读执行器：`list_connections`、`list_schemas`、
   `list_tables`、`search_objects`、`describe_table`、`table_ddl`、`table_stats`、`run_query`、
-  `explain_query`，有 Skills 时再加 `load_skill`。这套工具面不依赖设置页的 MCP 开关或令牌；
-  用户提问仍只绑定当前数据源。
+  `explain_query`，有 Skills 时再加 `load_skill`。`list_connections` 返回所有非严格、
+  支持会话级只读的数据源；工具可带 `connection` 名称跨数据源调查，不传时使用当前连接。
+  这套工具面不依赖设置页的 MCP 开关或令牌。
 - 分页统一用 `limit/offset`：`list_tables`、`search_objects`、`run_query` 返回 `nextOffset`
   （`run_query` 只对 SELECT/WITH/VALUES/TABLE 生效）；查询默认 100 行、上限 200，结果 32 KiB，
   单元格 4 KiB。

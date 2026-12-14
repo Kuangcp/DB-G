@@ -30,6 +30,7 @@ var aiToolSchemas = map[string]json.RawMessage{
 	"table_stats":      json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
 	"run_query":        json.RawMessage(`{"type":"object","properties":{"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200},"offset":{"type":"integer","minimum":0}},"required":["sql"]}`),
 	"explain_query":    json.RawMessage(`{"type":"object","properties":{"sql":{"type":"string"}},"required":["sql"]}`),
+	"load_skill":       json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`),
 }
 
 // ReadOnlyToolbox 是 AI agent 的只读数据库工具集。Session 由 UI 在发起请求时捕获，
