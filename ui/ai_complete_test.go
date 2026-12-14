@@ -100,3 +100,30 @@ func TestAICompletionRetriesEmptyReply(t *testing.T) {
 		t.Fatalf("retry budgets: %v", p.maxTokens)
 	}
 }
+
+// 编辑器有选区时（Alt+\ 前选过 SQL）补全也要能弹出：mygo 的
+// showCompletions 遇到非空选区会直接关闭，光标在选区头时要先收拢成光标。
+func TestAICompletionShowsWithSelection(t *testing.T) {
+	text := "-- 中文注释\nselect * from us"
+	a, tt := focusEditor(t, text)
+	a.setSelection(0, len([]rune(text)))
+	tt.Frame()
+	p := &fakeAIProvider{events: []ai.Event{
+		{Kind: ai.EventText, Text: "FROM users"},
+		{Kind: ai.EventDone},
+	}}
+	a.ai.TestProvider = p
+	a.ai.Prefs.Model = "fake"
+	a.requestAICompletion()
+	tt.Frame()
+	if got := a.ai.Completion.suggestion; got != "FROM users" {
+		t.Fatalf("suggestion: %q", got)
+	}
+	if !tt.HasText("FROM users") {
+		t.Fatalf("completion popup missing with a selection: %q", tt.Texts())
+	}
+	body := p.req.Messages[1].Content
+	if !strings.Contains(body, "select * from us\n<CURSOR>") {
+		t.Fatalf("prompt before-cursor is not the text before the caret:\n%s", body)
+	}
+}

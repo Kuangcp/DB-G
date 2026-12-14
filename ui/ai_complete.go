@@ -18,7 +18,8 @@ import (
 type aiCompletionState struct {
 	seq        uint64
 	loading    bool
-	offset     int
+	offset     int // 光标（字节偏移），用于校验焦点/位置未变
+	start      int // 补全替换的起点（字节偏移，词首）
 	version    uint64
 	prefix     string
 	suggestion string
@@ -68,6 +69,7 @@ func (a *root) requestAICompletion() {
 		return
 	}
 	text := a.code.Text()
+	// 编辑器位置是字节偏移（rope.Text 按字节）。
 	offset := a.code.state.Cursor()
 	if offset < 0 || offset > len(text) {
 		app.LogWarn("ai", "completion skipped", "reason", "cursor out of range", "cursor", offset, "bytes", len(text))
@@ -83,7 +85,7 @@ func (a *root) requestAICompletion() {
 	}
 	st.seq++
 	seq := st.seq
-	st.offset, st.version = offset, a.code.Version()
+	st.offset, st.start, st.version = offset, start, a.code.Version()
 	snap := a.aiSnapshot()
 	st.prefix = text[start:offset]
 	st.suggestion = ""
@@ -96,7 +98,7 @@ func (a *root) requestAICompletion() {
 		for _, m := range msgs {
 			promptBytes += len(m.Content)
 		}
-		app.LogDebug("ai", "completion start", "offset", offset, "prefix", st.prefix,
+		app.LogDebug("ai", "completion start", "offset", offset, "start", st.start, "prefix", st.prefix,
 			"before_bytes", offset, "after_bytes", len(text)-offset,
 			"prompt_bytes", promptBytes, "prompt_tokens", rep.Tokens, "limit", rep.Limit)
 	}
@@ -189,6 +191,14 @@ func (a *root) showAICompletion(seq uint64) {
 		}
 		return
 	}
+	// 编辑器有选区时 completions 会直接关闭（showCompletions 只接受空选区）；
+	// 光标在选区头部时收拢成光标，让建议能显示出来。
+	if sel := a.code.state.Selection(); !sel.Empty() && sel.Head == st.offset {
+		if app.DebugEnabled() {
+			app.LogDebug("ai", "completion collapses selection", "anchor", sel.Anchor, "head", sel.Head)
+		}
+		a.code.state.SetSelections(myeditor.Selection{Anchor: st.offset, Head: st.offset})
+	}
 	label := st.suggestion
 	if i := strings.IndexByte(label, '\n'); i >= 0 {
 		label = label[:i] + " …"
@@ -208,7 +218,6 @@ func (a *root) showAICompletion(seq uint64) {
 		FilterText:    st.prefix,
 		Documentation: locales.AiCompleteDoc(),
 	}
-	start := st.offset - len(st.prefix)
-	a.code.state.ShowCompletions(start, append([]myeditor.Completion{item}, items...))
+	a.code.state.ShowCompletions(st.start, append([]myeditor.Completion{item}, items...))
 	app.LogInfo("ai", "completion ready", "chars", len(st.suggestion))
 }
