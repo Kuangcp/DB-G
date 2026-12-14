@@ -77,7 +77,8 @@ flowchart LR
 | `describe_table` | `connection, schema?, table` | `{columns, primaryKey, foreignKeys, indexes}` | 一次返回结构，减少往返；索引按 `CapIndexes` 降级 |
 | `table_ddl` | `connection, schema?, table` | `string` | 截断 8 KiB |
 | `table_stats` | `connection, schema?, table` | `{rows?, columns?, dataBytes?, indexBytes?, extra?, sql[]}` | `CapObjectStats`；只返回驱动已实现的项 |
-| `run_query` | `connection, sql, max_rows?, offset?` | `{columns, rows, rowCount, truncated, offset?, nextOffset?, elapsedMs}` | 只读；单语句；默认 100 行，上限 200；32 KiB 截断；offset 只对 SELECT/WITH/VALUES/TABLE 生效 |
+| `run_query` | `connection, sql, max_rows?, offset?` | `{columns, rows, rowCount, truncated, offset?, nextOffset?, nextCursor?, elapsedMs}` | 只读；单语句；默认 100 行，上限 200；32 KiB 截断；offset 只对 SELECT/WITH/VALUES/TABLE 生效 |
+| `fetch_more` | `connection?, cursor, max_rows?` | 同 `run_query` | 用上页 `nextCursor` 取下一页；游标绑定数据源、SQL 与 offset |
 | `explain_query` | `connection, sql` | `{format, text, plan?}` | `CapExplain`；原始/解析文本截断 16 KiB |
 
 规则：
@@ -213,7 +214,7 @@ const (
 
 | 工具 | 来源 |
 |---|---|
-| `list_connections` / `list_schemas` / `list_tables` / `search_objects` / `describe_table` / `table_ddl` / `table_stats` / `run_query` / `explain_query` | 与 MCP 共用 `app` 层执行器；agent 的 `list_connections` 返回所有非严格、支持只读的连接，工具可带 `connection` 名称 |
+| `list_connections` / `list_schemas` / `list_tables` / `search_objects` / `describe_table` / `table_ddl` / `table_stats` / `run_query` / `explain_query` | 与 MCP 共用 `app` 层执行器；agent 的 `list_connections` 返回所有非严格、支持只读的连接，工具可带 `connection` 名称；`fetch_more` 按 `nextCursor` 续页 |
 | `load_skill` | 按需读取 `SKILL.md` 全文 |
 | `read_context_file` | **不做**；AGENTS.md 由系统提示词层直接注入，避免模型任意读文件 |
 

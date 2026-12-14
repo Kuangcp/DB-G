@@ -456,12 +456,13 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
 - 只有勾选的数据源对 MCP 可见；允许列表为空时全部拒绝。支持 SQLite、MySQL 族（MySQL/MariaDB/TiDB）、
   PostgreSQL 族（PostgreSQL/TimescaleDB/Neon/Supabase）与 ClickHouse；rqlite、Redis 与插件数据源暂不暴露。
 - 工具：`list_connections`、`list_schemas`、`list_tables`、`search_objects`、`describe_table`、
-  `table_ddl`、`table_stats`、`run_query`、`explain_query`。
+  `table_ddl`、`table_stats`、`run_query`、`fetch_more`、`explain_query`。
 - 全程只读：驱动打开会话时施加只读（SQLite `query_only`、MySQL 只读事务、PostgreSQL 只读事务、
   ClickHouse `readonly=1`），SQL 分类器再拒绝写语句、DDL、多语句与锁定读。
 - 元数据工具（schema/表/搜索/describe/DDL/统计）使用进程内 60 秒缓存；连接修改、删除、
   allowlist 变化或服务停止时清理。`run_query`/`explain_query` 不缓存。
-- 元数据列表和查询支持 `offset` + `nextOffset` 分页；结果默认最多 100 行（上限 200）、32 KiB，
+- 元数据列表和查询支持 `offset` + `nextOffset` 分页；查询结果被截断时同时返回 `nextCursor`，
+  用 `fetch_more` 直接取下一页。结果默认最多 100 行（上限 200）、32 KiB，
   单元格 4 KiB，查询 30 秒超时；每次调用（包含被拒绝的）
   记入该数据源的执行历史，标记 `source=mcp`、客户端与工具名。
 - 只支持 command/stdio 的客户端用 `db-g mcp-bridge`：它从 `mcp.json` 读取端口与加密令牌，
@@ -475,12 +476,13 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
   模型需支持 OpenAI tool calling，不支持时会报错，关掉该开关即可恢复普通单轮回答。
 - 工具面与应用内 MCP 共用同一套 `app` 只读执行器：`list_connections`、`list_schemas`、
   `list_tables`、`search_objects`、`describe_table`、`table_ddl`、`table_stats`、`run_query`、
-  `explain_query`，有 Skills 时再加 `load_skill`。`list_connections` 返回所有非严格、
+  `fetch_more`、`explain_query`，有 Skills 时再加 `load_skill`。`list_connections` 返回所有非严格、
   支持会话级只读的数据源；工具可带 `connection` 名称跨数据源调查，不传时使用当前连接。
   这套工具面不依赖设置页的 MCP 开关或令牌。
 - 分页统一用 `limit/offset`：`list_tables`、`search_objects`、`run_query` 返回 `nextOffset`
-  （`run_query` 只对 SELECT/WITH/VALUES/TABLE 生效）；查询默认 100 行、上限 200，结果 32 KiB，
-  单元格 4 KiB。
+  （`run_query` 只对 SELECT/WITH/VALUES/TABLE 生效）；查询结果被截断时返回 `nextCursor`，
+  `fetch_more` 按游标读取下一页，游标绑定数据源、查询与偏移。查询默认 100 行、上限 200，
+  结果 32 KiB，单元格 4 KiB。
 - 设置 → AI →「Agent 预算」可配置「执行查询/计划/统计前询问」以及最大轮次、每轮工具调用、
   累计工具调用、工具结果 token 预算；查询/计划/统计会先在面板底部等待允许或拒绝，
   拒绝会作为错误结果回灌给模型；审批面板可勾选「本次请求全部允许」，快捷键默认
@@ -490,11 +492,11 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
 - 预算：输入提示词按模型窗口留出输出余量，工具定义与历史一起计入；超出时优先删除最旧的
   工具轮次，仍超限则中止并提示。工具结果回灌总量默认 6000 tokens，超出会截断；面板显示
   当前轮次、提示词预算、工具次数与工具结果预算。
-- `run_query` 仍走 `app.ReadOnlyIssue`：只允许一条 SELECT/SHOW/DESCRIBE/EXPLAIN 类语句，
+- `run_query` / `fetch_more` 仍走 `app.ReadOnlyIssue`：只允许一条 SELECT/SHOW/DESCRIBE/EXPLAIN 类语句，
   写操作、DDL、多语句与锁定读会被拒绝。
 - 工具调用与结果摘要显示在回答下方，并写入 AI 会话文件；摘要只保存预览，不保存完整结果。
   同一轮的工具结果会回灌给模型继续调查，后续轮次受提示词预算与裁剪控制。每次
-  `run_query` / `explain_query` 都写入执行历史，标记 `source=ai` 与工具名（被拒绝的调用也记录）。
+  `run_query` / `fetch_more` / `explain_query` 都写入执行历史，标记 `source=ai` 与工具名（被拒绝的调用也记录）。
 - Agent 使用独立的只读会话，不占用 GUI 的会话槽；连接级「只发 schema 与当前 SQL」会关闭
   工具调查，因为它会把查询结果发给模型。只有能施加会话级只读的数据源（SQLite、MySQL 族、
   PostgreSQL 族、ClickHouse）启用；rqlite、Redis 与插件数据源自动退回普通聊天。

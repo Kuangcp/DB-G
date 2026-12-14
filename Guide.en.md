@@ -425,7 +425,7 @@ version (read asynchronously after connecting), data-source tags, and the last r
   (MySQL/MariaDB/TiDB), the PostgreSQL family (PostgreSQL/TimescaleDB/Neon/Supabase) and ClickHouse are
   supported; rqlite, Redis and plugin datasources are not exposed yet.
 - Tools: `list_connections`, `list_schemas`, `list_tables`, `search_objects`, `describe_table`,
-  `table_ddl`, `table_stats`, `run_query`, `explain_query`.
+  `table_ddl`, `table_stats`, `run_query`, `fetch_more`, `explain_query`.
 - Read-only end to end: drivers open sessions read-only (SQLite `query_only`, MySQL/PG read-only
   transactions, ClickHouse `readonly=1`), and a SQL classifier rejects writes, DDL, multiple statements
   and locking reads.
@@ -437,7 +437,8 @@ version (read asynchronously after connecting), data-source tags, and the last r
 - Metadata tools (schemas/tables/search/describe/DDL/stats) use an in-memory 60-second cache,
   cleared when a connection changes or is removed, the allow list changes, or the server stops.
   `run_query` and `explain_query` are never cached.
-- Metadata lists and queries support `offset` + `nextOffset` paging; results default to 100 rows
+- Metadata lists and queries support `offset` + `nextOffset` paging; a truncated query result also
+  returns `nextCursor`, and `fetch_more` reads the next page from it. Results default to 100 rows
   (max 200) and 32 KiB, cells to 4 KiB, queries to 30 seconds. Every call
   (including rejected ones) is appended to the datasource history with `source=mcp`, client and tool name.
 
@@ -448,13 +449,14 @@ version (read asynchronously after connecting), data-source tags, and the last r
   error; disable the switch to return to plain single-turn answers.
 - The agent shares the same `app` read-only executor as the built-in MCP server:
   `list_connections`, `list_schemas`, `list_tables`, `search_objects`, `describe_table`,
-  `table_ddl`, `table_stats`, `run_query`, `explain_query`, plus `load_skill` when skills are
+  `table_ddl`, `table_stats`, `run_query`, `fetch_more`, `explain_query`, plus `load_skill` when skills are
   enabled. `list_connections` exposes every non-strict datasource with session-level read-only
   support; tools accept a `connection` name for cross-datasource investigation and omit it for the
   current datasource. This path does not require the Settings → MCP switch or token.
 - Pagination is uniform `limit/offset`: `list_tables`, `search_objects` and `run_query` return
-  `nextOffset` (`run_query` only for SELECT/WITH/VALUES/TABLE). Queries return at most 100 rows /
-  32 KiB, with 4 KiB per cell.
+  `nextOffset` (`run_query` only for SELECT/WITH/VALUES/TABLE). A truncated query result also returns
+  `nextCursor`; `fetch_more` reads the next page, bound to the datasource, query and offset. Queries
+  return at most 100 rows / 32 KiB, with 4 KiB per cell.
 - Settings → AI → “Agent budgets” configures “Ask before running queries/plans/statistics” plus max
   rounds, calls per round, total calls and the tool-result token budget. Query/plan/statistics calls
   wait at the bottom of the panel for Allow or Deny; a denial is fed back to the model as an error.
@@ -467,11 +469,11 @@ version (read asynchronously after connecting), data-source tags, and the last r
   the oldest tool round is dropped first; if it still exceeds the limit the turn stops with an error.
   Tool results are capped at 6000 tokens per request and clipped when needed. The panel shows round,
   prompt budget, tool-call count and tool-result budget.
-- `run_query` still passes `app.ReadOnlyIssue`: exactly one SELECT/SHOW/DESCRIBE/EXPLAIN-style
+- `run_query` / `fetch_more` still pass `app.ReadOnlyIssue`: exactly one SELECT/SHOW/DESCRIBE/EXPLAIN-style
   statement; writes, DDL, multiple statements and locking reads are rejected.
 - Tool calls and result summaries are shown under the answer and saved in the AI conversation file;
   only the preview is persisted, never full result rows. Tool results are fed back to the model for
-  later rounds, subject to the prompt and result budgets. Every `run_query` / `explain_query` is
+  later rounds, subject to the prompt and result budgets. Every `run_query` / `fetch_more` / `explain_query` is
   appended to execution history with `source=ai` and the tool name (rejected calls too).
 - The agent uses its own read-only session and does not occupy a GUI session slot. A connection-level
   “schema and current SQL only” policy disables tool investigation because it would send query results

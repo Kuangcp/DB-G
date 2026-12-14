@@ -22,6 +22,7 @@ const (
 	toolTableDDL        = "table_ddl"
 	toolTableStats      = "table_stats"
 	toolRunQuery        = "run_query"
+	toolFetchMore       = "fetch_more"
 	toolExplainQuery    = "explain_query"
 
 	metadataTimeout = 5 * time.Second
@@ -93,6 +94,11 @@ type RunQueryInput struct {
 	Offset     int    `json:"offset,omitempty" jsonschema:"pagination offset; use nextOffset from the previous page"`
 }
 
+type FetchMoreInput struct {
+	Cursor  string `json:"cursor" jsonschema:"nextCursor from a previous run_query/fetch_more result"`
+	MaxRows int    `json:"maxRows,omitempty" jsonschema:"maximum rows (default 100, max 200)"`
+}
+
 type ExplainQueryInput struct {
 	Connection string `json:"connection" jsonschema:"datasource name from list_connections"`
 	SQL        string `json:"sql" jsonschema:"one read-only SQL statement to explain"`
@@ -139,6 +145,9 @@ func (m *Manager) registerTools(s *mcpgo.Server) {
 
 	addTool[RunQueryInput, QueryOutput](s, readOnlyTool(toolRunQuery, "Run query",
 		"Run exactly one read-only SQL statement. offset pages SELECT/WITH/VALUES/TABLE results; writes are rejected."), m.runQuery)
+
+	addTool[FetchMoreInput, QueryOutput](s, readOnlyTool(toolFetchMore, "Fetch more",
+		"Read the next page using the nextCursor returned by run_query or fetch_more."), m.fetchMore)
 
 	addTool[ExplainQueryInput, ExplainQueryOutput](s, readOnlyTool(toolExplainQuery, "Explain query",
 		"Run the datasource's EXPLAIN for one read-only SQL statement."), m.explainQuery)
@@ -349,6 +358,27 @@ func (m *Manager) runQuery(ctx context.Context, req *mcpgo.CallToolRequest, in R
 	}
 	defer cleanup()
 	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).RunQuery(qctx, in.SQL, in.MaxRows, in.Offset)
+	return nil, out, err
+}
+
+func (m *Manager) fetchMore(ctx context.Context, req *mcpgo.CallToolRequest, in FetchMoreInput) (res *mcpgo.CallToolResult, out QueryOutput, err error) {
+	start := time.Now()
+	var prof app.ConnProfile
+	cursor, cerr := app.DecodeQueryCursor(in.Cursor)
+	if cerr != nil {
+		return nil, out, cerr
+	}
+	defer func() { m.audit(req, toolFetchMore, prof, cursor.SQL, start, out.RowCount, err) }()
+	prof, err = m.resolve(cursor.Connection)
+	if err != nil {
+		return nil, out, err
+	}
+	qctx, prof, sess, cleanup, err := m.session(ctx, cursor.Connection, 0)
+	if err != nil {
+		return nil, out, err
+	}
+	defer cleanup()
+	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).FetchMore(qctx, in.Cursor, in.MaxRows)
 	return nil, out, err
 }
 

@@ -284,6 +284,12 @@ func TestAIAgentApprovalAllForRequest(t *testing.T) {
 	}
 }
 
+func TestAIAgentApprovalCoversFetchMore(t *testing.T) {
+	if !aiNeedsApproval("fetch_more") {
+		t.Fatal("fetch_more must require approval when approval is enabled")
+	}
+}
+
 func TestAIAgentProfilesIncludesEligibleConnections(t *testing.T) {
 	a := newConsoleRoot(t)
 	one := seedConsoleConn(t, a, "one")

@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,8 +45,14 @@ func TestAgentToolboxSelectsConnections(t *testing.T) {
 	if _, err := two.RunStatement(t.Context(), "CREATE TABLE two_t (id INTEGER PRIMARY KEY, name TEXT)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := two.RunStatement(t.Context(), "INSERT INTO two_t VALUES (7, 'bob')"); err != nil {
-		t.Fatal(err)
+	for _, q := range []string{
+		"INSERT INTO two_t VALUES (7, 'bob')",
+		"INSERT INTO two_t VALUES (8, 'carol')",
+		"INSERT INTO two_t VALUES (9, 'dave')",
+	} {
+		if _, err := two.RunStatement(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
 	}
 	_ = two.Close()
 
@@ -54,7 +62,7 @@ func TestAgentToolboxSelectsConnections(t *testing.T) {
 		{ID: "two", Name: "two", Kind: "sqlite", Path: twoPath},
 	}
 	tools := NewAgentToolbox(profiles, "one", hist)
-	if len(tools.Specs()) != 9 {
+	if len(tools.Specs()) != 10 {
 		t.Fatalf("specs: %+v", tools.Specs())
 	}
 	conns, err := tools.Execute(context.Background(), aiCall("list_connections", `{}`))
@@ -65,9 +73,20 @@ func TestAgentToolboxSelectsConnections(t *testing.T) {
 	if err != nil || !strings.Contains(tables, `"two_t"`) {
 		t.Fatalf("tables=%s err=%v", tables, err)
 	}
-	rows, err := tools.Execute(context.Background(), aiCall("run_query", `{"connection":"two","sql":"SELECT id,name FROM two_t"}`))
+	rows, err := tools.Execute(context.Background(), aiCall("run_query", `{"connection":"two","sql":"SELECT id,name FROM two_t ORDER BY id","maxRows":1,"offset":0}`))
 	if err != nil || !strings.Contains(rows, `"bob"`) {
 		t.Fatalf("rows=%s err=%v", rows, err)
+	}
+	var pageOut QueryOutput
+	if err := json.Unmarshal([]byte(rows), &pageOut); err != nil || pageOut.NextCursor == "" {
+		t.Fatalf("cursor: %s err=%v", rows, err)
+	}
+	more, err := tools.Execute(context.Background(), aiCall("fetch_more", fmt.Sprintf(`{"cursor":%q}`, pageOut.NextCursor)))
+	if err != nil || !strings.Contains(more, `"carol"`) || !strings.Contains(more, `"offset":1`) {
+		t.Fatalf("fetch more=%s err=%v", more, err)
+	}
+	if _, err := tools.Execute(context.Background(), aiCall("fetch_more", fmt.Sprintf(`{"connection":"one","cursor":%q}`, pageOut.NextCursor))); err == nil {
+		t.Fatal("cross-connection cursor must be rejected")
 	}
 	defaultRows, err := tools.Execute(context.Background(), aiCall("run_query", `{"sql":"SELECT id FROM one_t"}`))
 	if err != nil || !strings.Contains(defaultRows, `"rowCount":1`) {

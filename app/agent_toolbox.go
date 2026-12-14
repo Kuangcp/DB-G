@@ -67,6 +67,33 @@ func (t *AgentToolbox) Execute(ctx context.Context, call ai.ToolCall) (string, e
 			return "", errors.New("no skills are available")
 		}
 		return t.Skills.Load(skillArgument(call.Arguments))
+	case "fetch_more":
+		var args struct {
+			Connection string `json:"connection"`
+			Cursor     string `json:"cursor"`
+		}
+		_ = json.Unmarshal([]byte(strings.TrimSpace(call.Arguments)), &args)
+		cursor, err := DecodeQueryCursor(args.Cursor)
+		if err != nil {
+			return "", err
+		}
+		name := strings.TrimSpace(args.Connection)
+		if name == "" {
+			name = cursor.Connection
+		}
+		prof, err := t.resolve(name)
+		if err != nil {
+			return "", err
+		}
+		sess, err := t.session(ctx, prof)
+		if err != nil {
+			return "", err
+		}
+		child := &ReadOnlyToolbox{
+			Session: sess, ConnID: prof.ID, ConnName: prof.Name, ConnKind: prof.Kind,
+			History: t.History, Skills: t.Skills,
+		}
+		return child.Execute(ctx, call)
 	}
 	prof, err := t.resolve(connectionArgument(call.Arguments))
 	if err != nil {
@@ -194,6 +221,7 @@ func AgentToolSpecsWithSkills(skills *SkillSet) []ai.ToolSpec {
 		{Name: "table_ddl", Description: "Return the CREATE statement for a table or view (truncated to 8 KiB).", Parameters: agentToolSchemas["table_ddl"]},
 		{Name: "table_stats", Description: "Return estimated row/column/byte statistics for a table when supported.", Parameters: agentToolSchemas["table_stats"]},
 		{Name: "run_query", Description: "Run one read-only SQL statement. offset pages SELECT/WITH/VALUES/TABLE queries.", Parameters: agentToolSchemas["run_query"]},
+		{Name: "fetch_more", Description: "Read the next page using the nextCursor from a prior run_query/fetch_more result.", Parameters: agentToolSchemas["fetch_more"]},
 		{Name: "explain_query", Description: "Run the datasource EXPLAIN for one read-only SQL statement.", Parameters: agentToolSchemas["explain_query"]},
 	}
 	if skills != nil && skills.ModelCount() > 0 {
@@ -214,5 +242,6 @@ var agentToolSchemas = map[string]json.RawMessage{
 	"table_ddl":        json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"},"schema":{"type":"string"},"table":{"type":"string"},"kind":{"type":"string","enum":["table","view","materialized-view"]}},"required":["table"]}`),
 	"table_stats":      json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"},"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
 	"run_query":        json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"},"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200},"offset":{"type":"integer","minimum":0}},"required":["sql"]}`),
+	"fetch_more":       json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"},"cursor":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200}},"required":["cursor"]}`),
 	"explain_query":    json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"},"sql":{"type":"string"}},"required":["sql"]}`),
 }

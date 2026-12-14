@@ -133,6 +133,7 @@ type QueryOutput struct {
 	Truncated  bool           `json:"truncated"`
 	Offset     int            `json:"offset,omitempty"`
 	NextOffset int            `json:"nextOffset,omitempty"`
+	NextCursor string         `json:"nextCursor,omitempty"`
 	ElapsedMs  int64          `json:"elapsedMs"`
 }
 
@@ -390,10 +391,27 @@ func (t *ReadOnlyToolbox) TableStats(ctx context.Context, schema, table string) 
 	return out, nil
 }
 
-func (t *ReadOnlyToolbox) RunQuery(ctx context.Context, sqlText string, maxRows, offset int) (out QueryOutput, err error) {
+func (t *ReadOnlyToolbox) RunQuery(ctx context.Context, sqlText string, maxRows, offset int) (QueryOutput, error) {
+	return t.runQuery(ctx, sqlText, maxRows, offset, "run_query")
+}
+
+// FetchMore 按 run_query 返回的 nextCursor 读取下一页。
+func (t *ReadOnlyToolbox) FetchMore(ctx context.Context, cursorRaw string, maxRows int) (QueryOutput, error) {
+	cursor, err := DecodeQueryCursor(cursorRaw)
+	if err != nil {
+		return QueryOutput{}, err
+	}
+	if cursor.Connection != "" && t != nil && t.ConnName != "" &&
+		!strings.EqualFold(cursor.Connection, t.ConnName) {
+		return QueryOutput{}, errors.New("query cursor belongs to another datasource")
+	}
+	return t.runQuery(ctx, cursor.SQL, maxRows, cursor.Offset, "fetch_more")
+}
+
+func (t *ReadOnlyToolbox) runQuery(ctx context.Context, sqlText string, maxRows, offset int, tool string) (out QueryOutput, err error) {
 	start := time.Now()
 	var rows int
-	defer func() { t.addHistory("run_query", sqlText, start, rows, err) }()
+	defer func() { t.addHistory(tool, sqlText, start, rows, err) }()
 	if t == nil || t.Session == nil {
 		return out, errors.New("no active datasource")
 	}
@@ -423,6 +441,11 @@ func (t *ReadOnlyToolbox) RunQuery(ctx context.Context, sqlText string, maxRows,
 	out.Offset = offset
 	if out.Truncated && out.RowCount > 0 {
 		out.NextOffset = offset + out.RowCount
+		out.NextCursor = EncodeQueryCursor(QueryCursor{
+			Connection: t.ConnName,
+			SQL:        query,
+			Offset:     out.NextOffset,
+		})
 	}
 	rows = out.RowCount
 	return out, nil

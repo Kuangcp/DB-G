@@ -29,6 +29,7 @@ var aiToolSchemas = map[string]json.RawMessage{
 	"table_ddl":        json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"table":{"type":"string"},"kind":{"type":"string","enum":["table","view","materialized-view"]}},"required":["table"]}`),
 	"table_stats":      json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
 	"run_query":        json.RawMessage(`{"type":"object","properties":{"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200},"offset":{"type":"integer","minimum":0}},"required":["sql"]}`),
+	"fetch_more":       json.RawMessage(`{"type":"object","properties":{"cursor":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200}},"required":["cursor"]}`),
 	"explain_query":    json.RawMessage(`{"type":"object","properties":{"sql":{"type":"string"}},"required":["sql"]}`),
 	"load_skill":       json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`),
 }
@@ -67,6 +68,7 @@ func ReadOnlyToolSpecsWithSkills(skills *SkillSet) []ai.ToolSpec {
 		{Name: "table_ddl", Description: "Return the CREATE statement for a table or view (truncated to 8 KiB).", Parameters: aiToolSchemas["table_ddl"]},
 		{Name: "table_stats", Description: "Return estimated row/column/byte statistics for a table when supported.", Parameters: aiToolSchemas["table_stats"]},
 		{Name: "run_query", Description: "Run exactly one read-only SQL statement. offset pages SELECT/WITH/VALUES/TABLE queries.", Parameters: aiToolSchemas["run_query"]},
+		{Name: "fetch_more", Description: "Read the next page using the nextCursor from a prior run_query/fetch_more result.", Parameters: aiToolSchemas["fetch_more"]},
 		{Name: "explain_query", Description: "Run the datasource EXPLAIN for one read-only SQL statement.", Parameters: aiToolSchemas["explain_query"]},
 	}
 	if skills != nil && skills.ModelCount() > 0 {
@@ -188,6 +190,19 @@ func (t *ReadOnlyToolbox) Execute(ctx context.Context, call ai.ToolCall) (string
 			return "", err
 		}
 		out, err := t.RunQuery(ctx, args.SQL, args.MaxRows, args.Offset)
+		if err != nil {
+			return "", err
+		}
+		return marshalToolOutput(out)
+	case "fetch_more":
+		var args struct {
+			Cursor  string `json:"cursor"`
+			MaxRows int    `json:"maxRows"`
+		}
+		if err := decodeToolArgs(call.Arguments, &args); err != nil {
+			return "", err
+		}
+		out, err := t.FetchMore(ctx, args.Cursor, args.MaxRows)
 		if err != nil {
 			return "", err
 		}

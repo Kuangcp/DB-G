@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,7 +44,7 @@ func TestReadOnlyToolboxListsAndQueries(t *testing.T) {
 	hist := OpenHistory(t.TempDir())
 	tools := NewReadOnlyToolbox(sess, "tool-id", "tool", hist)
 	tools.ConnKind = "sqlite"
-	if len(tools.Specs()) != 9 {
+	if len(tools.Specs()) != 10 {
 		t.Fatalf("specs: %+v", tools.Specs())
 	}
 
@@ -85,6 +87,17 @@ func TestReadOnlyToolboxListsAndQueries(t *testing.T) {
 		!strings.Contains(page, `"rowCount":1`) {
 		t.Fatalf("page: %s", page)
 	}
+	var pageOut QueryOutput
+	if err := json.Unmarshal([]byte(page), &pageOut); err != nil || pageOut.NextCursor == "" {
+		t.Fatalf("page cursor: %s err=%v", page, err)
+	}
+	more, err := tools.Execute(context.Background(), aiCall("fetch_more", fmt.Sprintf(`{"cursor":%q}`, pageOut.NextCursor)))
+	if err != nil || !strings.Contains(more, `"offset":2`) || !strings.Contains(more, `"carol"`) {
+		t.Fatalf("fetch more: %s err=%v", more, err)
+	}
+	if _, err := tools.Execute(context.Background(), aiCall("fetch_more", `{"cursor":"not-a-cursor"}`)); err == nil {
+		t.Fatal("invalid cursor must be rejected")
+	}
 	found, err := tools.Execute(context.Background(), aiCall("search_objects", `{"query":"use"}`))
 	if err != nil || !strings.Contains(found, `"users"`) {
 		t.Fatalf("search=%s err=%v", found, err)
@@ -98,20 +111,23 @@ func TestReadOnlyToolboxListsAndQueries(t *testing.T) {
 		t.Fatal("write must be rejected")
 	}
 	entries := hist.List("tool-id", 20)
-	var sawQuery, sawRejected bool
+	var sawQuery, sawFetch, sawRejected bool
 	for _, e := range entries {
-		if e.Source != "ai" || e.Tool != "run_query" {
+		if e.Source != "ai" {
 			continue
 		}
-		if e.OK && e.Rows == 1 && strings.Contains(e.SQL, "SELECT id") {
+		if e.Tool == "run_query" && e.OK && e.Rows == 1 && strings.Contains(e.SQL, "SELECT id") {
 			sawQuery = true
 		}
-		if !e.OK && strings.Contains(e.SQL, "DELETE") {
+		if e.Tool == "fetch_more" && e.OK && e.Rows == 1 && strings.Contains(e.SQL, "SELECT id") {
+			sawFetch = true
+		}
+		if e.Tool == "run_query" && !e.OK && strings.Contains(e.SQL, "DELETE") {
 			sawRejected = true
 		}
 	}
-	if !sawQuery || !sawRejected {
-		t.Fatalf("tool history: query=%v rejected=%v entries=%+v", sawQuery, sawRejected, entries)
+	if !sawQuery || !sawFetch || !sawRejected {
+		t.Fatalf("tool history: query=%v fetch=%v rejected=%v entries=%+v", sawQuery, sawFetch, sawRejected, entries)
 	}
 	if _, err := tools.Execute(context.Background(), aiCall("run_query", `{"sql":"SELECT 1; SELECT 2"}`)); err == nil {
 		t.Fatal("multi statement must be rejected")
@@ -145,7 +161,7 @@ func TestToolboxLoadsSkills(t *testing.T) {
 		// Specs requires a session; use the static helper instead.
 	}
 	static := ReadOnlyToolSpecsWithSkills(skills)
-	if len(static) != 10 || static[9].Name != "load_skill" {
+	if len(static) != 11 || static[10].Name != "load_skill" {
 		t.Fatalf("static specs: %+v", static)
 	}
 	body, err := tools.Execute(context.Background(), aiCall("load_skill", `{"name":"plan"}`))

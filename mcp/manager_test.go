@@ -116,7 +116,7 @@ func TestManagerReadOnlyToolsAndAudit(t *testing.T) {
 	wantTools := map[string]bool{
 		toolListConnections: true, toolListSchemas: true, toolListTables: true,
 		toolSearchObjects: true, toolDescribeTable: true, toolTableDDL: true,
-		toolTableStats: true, toolRunQuery: true, toolExplainQuery: true,
+		toolTableStats: true, toolRunQuery: true, toolFetchMore: true, toolExplainQuery: true,
 	}
 	for _, tool := range tools.Tools {
 		delete(wantTools, tool.Name)
@@ -181,8 +181,14 @@ func TestManagerReadOnlyToolsAndAudit(t *testing.T) {
 	page := structured[QueryOutput](t, mustCall(t, cs, toolRunQuery, map[string]any{
 		"connection": "dev", "sql": "SELECT id, name FROM users ORDER BY id", "maxRows": 1, "offset": 1,
 	}))
-	if page.RowCount != 1 || page.Offset != 1 || page.NextOffset != 2 || !page.Truncated {
+	if page.RowCount != 1 || page.Offset != 1 || page.NextOffset != 2 || !page.Truncated || page.NextCursor == "" {
 		t.Fatalf("page = %+v", page)
+	}
+	more := structured[QueryOutput](t, mustCall(t, cs, toolFetchMore, map[string]any{
+		"cursor": page.NextCursor,
+	}))
+	if more.RowCount != 1 || more.Offset != 2 || !strings.Contains(more.Rows[0][1].(string), "carol") {
+		t.Fatalf("fetch more = %+v", more)
 	}
 
 	explain := structured[ExplainQueryOutput](t, mustCall(t, cs, toolExplainQuery, map[string]any{

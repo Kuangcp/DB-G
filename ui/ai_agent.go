@@ -275,7 +275,7 @@ func (a *root) requestAgentApproval(win interface {
 
 func aiNeedsApproval(name string) bool {
 	switch name {
-	case "run_query", "explain_query", "table_stats":
+	case "run_query", "fetch_more", "explain_query", "table_stats":
 		return true
 	}
 	return false
