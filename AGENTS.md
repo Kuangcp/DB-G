@@ -13,15 +13,15 @@ db-g 是 Go + [mygo](https://github.com/egoist/mygo) 的数据库客户端。
 
 ## 工具链（不要改动）
 
-- Go 1.27：`go1.27` 在 PATH 上（`go version` = go1.27.3），Makefile 用的就是它。
+- Go 1.27：`go` 在 PATH 上（`go version` = go1.27.5），Makefile 用的就是它。
 - **CGO 必须关**：本机 cgo 链接有 `.sframe` 问题，`CGO_ENABLED=0` 是唯一可靠组合。
 - mygo 工具已由 `go.mod` 的 `tool github.com/egoist/mygo/cmd/mygo` 提供，用 `go tool mygo …` 调用。
 
 ```bash
-make run      # 交互窗口（CGO_ENABLED=0 go1.27 run .）
-make build    # CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go1.27 build → ./db-g
-make install  # go1.27 install
-make test     # CGO_ENABLED=0 go1.27 test -skip 'Perf$|FrameBudget$' ./...（功能测试）
+make run      # 交互窗口（CGO_ENABLED=0 go run .）
+make build    # CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build → ./db-g
+make install  # go install
+make test     # CGO_ENABLED=0 go test -skip 'Perf$|FrameBudget$' ./...（功能测试）
 make vet      # go vet + go tool mygo vet .（UI 生命周期检查，无输出即通过）
 make ci       # gofmt + gen-check + mod-check + vet/mygo vet + staticcheck + l10n + 覆盖率门槛 + 英文界面 + 交叉编译
 make race-check # CGO_ENABLED=1 的 race 检查（全部包；CI 独立 job 跑）
