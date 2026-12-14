@@ -116,18 +116,24 @@ func (t *AgentToolbox) Execute(ctx context.Context, call ai.ToolCall) (string, e
 	if ToolCacheable(call.Name) {
 		cacheKey = prof.ID + "\x00" + call.Name + "\x00" + call.Arguments
 		if value, ok := t.cacheGet(cacheKey); ok {
+			t.auditToolCall(prof, call, toolAuditSQL(call), 0, 0, nil)
 			return value, nil
 		}
 	}
 	sess, err := t.session(ctx, prof)
 	if err != nil {
+		t.auditToolCall(prof, call, toolAuditSQL(call), 0, 0, err)
 		return "", err
 	}
 	child := &ReadOnlyToolbox{
 		Session: sess, ConnID: prof.ID, ConnName: prof.Name, ConnKind: prof.Kind,
 		History: t.History, Skills: t.Skills,
 	}
+	start := time.Now()
 	value, err := child.Execute(ctx, call)
+	if ToolCacheable(call.Name) {
+		t.auditToolCall(prof, call, toolAuditSQL(call), time.Since(start), 0, err)
+	}
 	if err == nil && cacheKey != "" {
 		t.cachePut(cacheKey, value)
 	}
@@ -137,6 +143,93 @@ func (t *AgentToolbox) Execute(ctx context.Context, call ai.ToolCall) (string, e
 // ToolConcurrency 允许 agent 在同一轮并行执行多个只读工具；驱动会话自身串行化同连接语句。
 func (t *AgentToolbox) ToolConcurrency() int {
 	return 4
+}
+
+// AuditTool 记录参数校验失败或用户拒绝的调用；真正执行的查询由 ReadOnlyToolbox 写，
+// 元数据由 Execute 写。
+func (t *AgentToolbox) AuditTool(_ context.Context, audit ToolAudit) {
+	if t == nil || t.History == nil {
+		return
+	}
+	if audit.Call.Name == "list_connections" || audit.Call.Name == "load_skill" {
+		return
+	}
+	prof, err := t.resolveForAudit(audit.Call)
+	if err != nil || prof.ID == "" {
+		return
+	}
+	err = audit.Err
+	if err == nil && audit.Reason != "" {
+		err = errors.New(audit.Reason)
+	}
+	t.auditToolCall(prof, audit.Call, toolAuditSQL(audit.Call), audit.Duration, 0, err)
+}
+
+func (t *AgentToolbox) auditToolCall(prof ConnProfile, call ai.ToolCall, sql string, dur time.Duration, rows int, err error) {
+	if t == nil || t.History == nil || prof.ID == "" {
+		return
+	}
+	entry := HistoryEntry{
+		ConnID: prof.ID, ConnName: prof.Name, SQL: sql, DurMS: dur.Milliseconds(),
+		OK: err == nil, Rows: rows, Source: "ai", Tool: call.Name,
+	}
+	if err != nil {
+		entry.Err = RedactDSN(err.Error())
+		LogWarn("ai", "tool failed", "tool", call.Name, "conn", prof.Name, "dur_ms", entry.DurMS, "err", entry.Err)
+	} else {
+		LogInfo("ai", "tool ok", "tool", call.Name, "conn", prof.Name, "dur_ms", entry.DurMS)
+	}
+	if herr := t.History.Add(entry); herr != nil {
+		LogWarn("ai", "tool history write failed", "tool", call.Name, "err", herr.Error())
+	}
+}
+
+func (t *AgentToolbox) resolveForAudit(call ai.ToolCall) (ConnProfile, error) {
+	name := connectionArgument(call.Arguments)
+	if call.Name == "fetch_more" {
+		var args struct {
+			Connection string `json:"connection"`
+			Cursor     string `json:"cursor"`
+		}
+		if json.Unmarshal([]byte(strings.TrimSpace(call.Arguments)), &args) == nil {
+			if args.Connection != "" {
+				name = args.Connection
+			} else if cursor, err := DecodeQueryCursor(args.Cursor); err == nil {
+				name = cursor.Connection
+			}
+		}
+	}
+	return t.resolve(name)
+}
+
+func toolAuditSQL(call ai.ToolCall) string {
+	args := strings.Join(strings.Fields(call.Arguments), " ")
+	switch call.Name {
+	case "run_query", "explain_query":
+		var parsed struct {
+			SQL string `json:"sql"`
+		}
+		if json.Unmarshal([]byte(call.Arguments), &parsed) == nil {
+			if sql := strings.TrimSpace(parsed.SQL); sql != "" {
+				return aiToolClipN(sql, 2000)
+			}
+		}
+	case "fetch_more":
+		var parsed struct {
+			Cursor string `json:"cursor"`
+		}
+		if json.Unmarshal([]byte(call.Arguments), &parsed) == nil {
+			if cursor, err := DecodeQueryCursor(parsed.Cursor); err == nil {
+				if sql := strings.TrimSpace(cursor.SQL); sql != "" {
+					return aiToolClipN(sql, 2000)
+				}
+			}
+		}
+	}
+	if args == "" {
+		return call.Name
+	}
+	return aiToolClipN(call.Name+" "+args, 2000)
 }
 
 // Close 关闭本次 agent 打开的全部只读会话。

@@ -3,12 +3,14 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"db-g/ai"
 	_ "db-g/driver/sqlite"
 	"db-g/engine"
 )
@@ -125,6 +127,63 @@ func TestAgentToolboxSelectsConnections(t *testing.T) {
 	tools.mu.Unlock()
 	if opened != 0 {
 		t.Fatalf("sessions after close = %d", opened)
+	}
+}
+
+func TestAgentToolboxAuditsMetadataAndDenials(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "audit.db")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seed, err := engine.Open(engine.Profile{Kind: "sqlite", Name: "seed", DSN: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seed.RunStatement(t.Context(), "CREATE TABLE users (id INTEGER PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	_ = seed.Close()
+
+	hist := OpenHistory(filepath.Join(dir, "history"))
+	tools := NewAgentToolbox([]ConnProfile{{
+		ID: "audit", Name: "audit", Kind: "sqlite", Path: path,
+	}}, "audit", hist)
+	defer tools.Close()
+
+	if _, err := tools.Execute(t.Context(), aiCall("list_tables", `{}`)); err != nil {
+		t.Fatal(err)
+	}
+	var metadata *HistoryEntry
+	for i := range hist.List("audit", 20) {
+		e := hist.List("audit", 20)[i]
+		if e.Tool == "list_tables" && e.Source == "ai" && e.OK {
+			metadata = &e
+			break
+		}
+	}
+	if metadata == nil || !strings.Contains(metadata.SQL, "list_tables") {
+		t.Fatalf("metadata call not audited: %+v", hist.List("audit", 20))
+	}
+
+	tools.AuditTool(t.Context(), ToolAudit{
+		Call:   ai.ToolCall{Name: "run_query", Arguments: `{"sql":"SELECT 1"}`},
+		Err:    errors.New("denied by user"),
+		Reason: "denied",
+	})
+	var denied *HistoryEntry
+	for _, e := range hist.List("audit", 20) {
+		if e.Tool == "run_query" && !e.OK && strings.Contains(e.Err, "denied") {
+			x := e
+			denied = &x
+			break
+		}
+	}
+	if denied == nil || denied.Source != "ai" {
+		t.Fatalf("denied call not audited: %+v", hist.List("audit", 20))
 	}
 }
 

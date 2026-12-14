@@ -60,6 +60,8 @@ type AgentOptions struct {
 	Stream func(context.Context, ai.Request) (<-chan ai.Event, error)
 	// RunID 用于把同一轮调查的请求、工具与收尾串起来；空串表示不追踪。
 	RunID string
+	// OnMetrics 接收每轮与整次调查的结构化指标；回调在 agent goroutine 上执行。
+	OnMetrics func(AgentMetrics)
 	// Approve 在真正执行工具前询问用户；nil 表示自动允许。
 	Approve func(ctx context.Context, call ai.ToolCall) (bool, error)
 }
@@ -78,6 +80,24 @@ const (
 	// AgentRequest 在每次真正发请求前发出，携带完整的 messages/tools 供调试查看器记录。
 	AgentRequest
 )
+
+// AgentMetrics 是一轮或整次调查的结构化指标；Round=0 表示整次汇总。
+type AgentMetrics struct {
+	RunID            string
+	Round            int
+	Rounds           int
+	RunDuration      time.Duration
+	ModelDuration    time.Duration
+	ToolDuration     time.Duration
+	PromptTokens     int
+	CompletionTokens int
+	TotalTokens      int
+	ToolCalls        int
+	ToolErrors       int
+	ToolCached       int
+	ToolDenied       int
+	ApprovalWait     time.Duration
+}
 
 // AgentBudget 是一轮请求前的预算快照，供 UI 显示进度。
 type AgentBudget struct {
@@ -194,6 +214,72 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 	runCtx, cancelRun := context.WithTimeout(ctx, opts.MaxDuration)
 	defer cancelRun()
 
+	runStart := time.Now()
+	var runMetrics AgentMetrics
+	runMetrics.RunID = opts.RunID
+	defer func() {
+		runMetrics.RunDuration = time.Since(runStart)
+		if opts.OnMetrics != nil {
+			opts.OnMetrics(runMetrics)
+		}
+		LogInfo("ai", "agent run metrics", "run", opts.RunID,
+			"dur_ms", runMetrics.RunDuration.Milliseconds(), "rounds", runMetrics.Rounds,
+			"model_ms", runMetrics.ModelDuration.Milliseconds(), "tool_ms", runMetrics.ToolDuration.Milliseconds(),
+			"prompt_tokens", runMetrics.PromptTokens, "completion_tokens", runMetrics.CompletionTokens,
+			"tool_calls", runMetrics.ToolCalls, "tool_errors", runMetrics.ToolErrors,
+			"cached", runMetrics.ToolCached, "denied", runMetrics.ToolDenied,
+			"error_rate", metricRate(runMetrics.ToolErrors, runMetrics.ToolCalls),
+			"cache_rate", metricRate(runMetrics.ToolCached, runMetrics.ToolCalls),
+			"approval_ms", runMetrics.ApprovalWait.Milliseconds())
+	}()
+
+	var round int
+	var roundStart time.Time
+	var toolStart time.Time
+	var roundModel, roundTool, roundApproval time.Duration
+	var roundPrompt, roundCompletion int
+	var roundCalls, roundErrors, roundCached, roundDenied int
+	roundLogged := false
+	logRound := func() {
+		if round <= 0 || roundLogged {
+			return
+		}
+		roundLogged = true
+		if !toolStart.IsZero() {
+			roundTool += time.Since(toolStart)
+			toolStart = time.Time{}
+		}
+		m := AgentMetrics{
+			RunID: opts.RunID, Round: round, RunDuration: time.Since(roundStart),
+			ModelDuration: roundModel, ToolDuration: roundTool,
+			PromptTokens: roundPrompt, CompletionTokens: roundCompletion,
+			TotalTokens: roundPrompt + roundCompletion,
+			ToolCalls:   roundCalls, ToolErrors: roundErrors, ToolCached: roundCached,
+			ToolDenied: roundDenied, ApprovalWait: roundApproval,
+		}
+		if opts.OnMetrics != nil {
+			opts.OnMetrics(m)
+		}
+		LogInfo("ai", "agent metrics", "run", opts.RunID, "round", round,
+			"dur_ms", m.RunDuration.Milliseconds(), "model_ms", m.ModelDuration.Milliseconds(),
+			"tool_ms", m.ToolDuration.Milliseconds(), "prompt_tokens", m.PromptTokens,
+			"completion_tokens", m.CompletionTokens, "tool_calls", m.ToolCalls,
+			"tool_errors", m.ToolErrors, "cached", m.ToolCached, "denied", m.ToolDenied,
+			"error_rate", metricRate(m.ToolErrors, m.ToolCalls), "cache_rate", metricRate(m.ToolCached, m.ToolCalls),
+			"approval_ms", m.ApprovalWait.Milliseconds())
+		runMetrics.Rounds++
+		runMetrics.ModelDuration += roundModel
+		runMetrics.ToolDuration += roundTool
+		runMetrics.PromptTokens += roundPrompt
+		runMetrics.CompletionTokens += roundCompletion
+		runMetrics.TotalTokens += roundPrompt + roundCompletion
+		runMetrics.ToolCalls += roundCalls
+		runMetrics.ToolErrors += roundErrors
+		runMetrics.ToolCached += roundCached
+		runMetrics.ToolDenied += roundDenied
+		runMetrics.ApprovalWait += roundApproval
+	}
+
 	totalCalls := 0
 	toolResultTokens := 0
 	invalidArgs := 0
@@ -213,17 +299,20 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 		}
 	}
 	finish := func(round int, reason string) error {
+		logRound()
 		return a.finalAnswer(ctx, opts, stream, conversation, round, reason,
 			totalTokens, outputTokens, budget(round, 0, false, true, reason), emit)
 	}
 	finishLoop := func(round int, reason string) error {
+		logRound()
 		b := budget(round, 0, false, true, reason)
 		b.Loop = true
 		return a.finalAnswer(ctx, opts, stream, conversation, round, reason,
 			totalTokens, outputTokens, b, emit)
 	}
 
-	for round := 1; round <= opts.MaxRounds; round++ {
+	for round = 1; round <= opts.MaxRounds; round++ {
+		roundLogged = true
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -233,6 +322,12 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 			}
 			return runCtx.Err()
 		}
+		roundStart = time.Now()
+		toolStart = time.Time{}
+		roundModel, roundTool, roundApproval = 0, 0, 0
+		roundPrompt, roundCompletion = 0, 0
+		roundCalls, roundErrors, roundCached, roundDenied = 0, 0, 0, 0
+		roundLogged = false
 		trimmed := false
 		if promptBudget > 0 {
 			before := len(conversation)
@@ -240,6 +335,7 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 			trimmed = len(conversation) < before
 		}
 		promptTokens := agentTokens(conversation) + specTokens
+		roundPrompt = promptTokens
 		if opts.MaxPromptTokens > 0 && promptTokens > opts.MaxPromptTokens {
 			return finish(round, "prompt budget exhausted")
 		}
@@ -274,7 +370,9 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 		if !emit(AgentEvent{Kind: AgentRequest, Request: cloneAgentRequest(req), RunID: opts.RunID, Round: round}) {
 			return ctx.Err()
 		}
+		modelStart := time.Now()
 		text, calls, usage, err := a.runModelTurn(runCtx, stream, req, round, emit)
+		roundModel += time.Since(modelStart)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -287,15 +385,18 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 		if usage != nil {
 			totalTokens += usageTotal(usage)
 			outputTokens += usage.CompletionTokens
+			roundCompletion = usage.CompletionTokens
 		} else {
 			estimated := estimateAgentOutput(text, calls)
 			totalTokens += promptTokens + estimated
 			outputTokens += estimated
+			roundCompletion = estimated
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if len(calls) == 0 {
+			logRound()
 			emit(AgentEvent{Kind: AgentDone, Round: round})
 			return nil
 		}
@@ -344,6 +445,7 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 		}
 		previousRoundSig = roundSig
 
+		toolStart = time.Now()
 		allowed := len(calls)
 		limitReason := ""
 		if allowed > opts.MaxToolCalls {
@@ -369,6 +471,7 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 			return finish(round, limitReason)
 		}
 		totalCalls += allowed
+		roundCalls += allowed
 		for i := range allowed {
 			call := calls[i]
 			if !emit(AgentEvent{Kind: AgentToolCall, ToolCall: &call, Round: round}) {
@@ -397,10 +500,14 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 					return budgetErr
 				}
 				outcomes[i].result = "error: " + RedactDSN(verr.Error())
+				roundErrors++
+				a.auditTool(runCtx, call, verr, 0, "invalid")
 				continue
 			}
 			if opts.Approve != nil {
+				approveStart := time.Now()
 				approved, aerr := opts.Approve(runCtx, call)
+				roundApproval += time.Since(approveStart)
 				if aerr != nil {
 					if ctx.Err() != nil {
 						return ctx.Err()
@@ -415,6 +522,8 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 				if !approved {
 					outcomes[i].result = "error: " + locales.AiToolDeniedResult()
 					outcomes[i].denied = true
+					roundDenied++
+					a.auditTool(runCtx, call, errors.New("denied by user"), 0, "denied")
 					continue
 				}
 			}
@@ -471,9 +580,11 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 				outcome.ok = src.ok
 				outcome.denied = src.denied
 				outcome.cached = true
+				roundCached++
 			} else if outcome.needsExec {
 				outcome.ok = outcome.err == nil
 				if outcome.err != nil {
+					roundErrors++
 					var inputErr *ToolInputError
 					if errors.As(outcome.err, &inputErr) {
 						invalidArgs++
@@ -525,6 +636,7 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 		for _, key := range roundKeys {
 			callHistory[key]++
 		}
+		logRound()
 	}
 	return finish(opts.MaxRounds, fmt.Sprintf("maximum rounds reached (%d)", opts.MaxRounds))
 }
@@ -665,6 +777,13 @@ func estimateAgentOutput(text string, calls []ai.ToolCall) int {
 		total += 4 + ai.EstimateTokens(call.Name+call.Arguments)
 	}
 	return total
+}
+
+func metricRate(n, total int) float64 {
+	if total <= 0 {
+		return 0
+	}
+	return float64(n) / float64(total)
 }
 
 // agentToolValidators 把工具参数 schema 解析成可复用的校验器；坏 schema 只跳过，不影响调用。
@@ -820,4 +939,10 @@ func (a *Agent) execute(ctx context.Context, call ai.ToolCall) (string, error) {
 		return "", fmt.Errorf("tool %q is unavailable", call.Name)
 	}
 	return a.Tools.Execute(ctx, call)
+}
+
+func (a *Agent) auditTool(ctx context.Context, call ai.ToolCall, err error, dur time.Duration, reason string) {
+	if auditor, ok := a.Tools.(ToolAuditor); ok {
+		auditor.AuditTool(ctx, ToolAudit{Call: call, Err: err, Duration: dur, Reason: reason})
+	}
 }

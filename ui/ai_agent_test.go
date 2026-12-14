@@ -372,10 +372,20 @@ func TestAIChatAgentApprovalDenied(t *testing.T) {
 	if len(assistant.cards) != 1 || assistant.cards[0].Status != "denied" {
 		t.Fatalf("approval state: %+v", assistant.cards)
 	}
+	denied := false
 	for _, e := range a.history.List(prof.ID, 10) {
 		if e.Source == "ai" && e.Tool == "run_query" {
-			t.Fatalf("denied call executed: %+v", e)
+			if e.OK {
+				t.Fatalf("denied call recorded as executed: %+v", e)
+			}
+			if !strings.Contains(e.Err, "denied") {
+				t.Fatalf("denied audit missing reason: %+v", e)
+			}
+			denied = true
 		}
+	}
+	if !denied {
+		t.Fatal("denied call was not audited")
 	}
 }
 

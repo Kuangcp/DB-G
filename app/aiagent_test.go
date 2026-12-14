@@ -513,6 +513,74 @@ func TestAgentRunsIndependentToolsInParallel(t *testing.T) {
 	}
 }
 
+func TestAgentEmitsMetrics(t *testing.T) {
+	call := ai.ToolCall{ID: "call-1", Name: "run_query", Arguments: `{"sql":"select 1"}`}
+	provider := &scriptedProvider{responses: [][]ai.Event{
+		{{Kind: ai.EventToolCall, ToolCall: &call}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventText, Text: "done"}, {Kind: ai.EventDone}},
+	}}
+	tools := &fakeToolbox{specs: []ai.ToolSpec{{Name: "run_query"}}}
+	var metrics []AgentMetrics
+	err := (&Agent{Provider: provider, Tools: tools}).Run(context.Background(), AgentOptions{
+		Model: "fake", RunID: "run-test",
+		OnMetrics: func(m AgentMetrics) { metrics = append(metrics, m) },
+	}, nil, func(AgentEvent) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rounds int
+	var total *AgentMetrics
+	for i := range metrics {
+		m := metrics[i]
+		if m.RunID != "run-test" {
+			t.Fatalf("run id: %+v", m)
+		}
+		if m.Round == 0 {
+			total = &metrics[i]
+			continue
+		}
+		rounds++
+		if m.Round == 1 && m.ToolCalls != 1 {
+			t.Fatalf("round 1 tools: %+v", m)
+		}
+		if m.PromptTokens <= 0 || m.CompletionTokens <= 0 || m.RunDuration < 0 {
+			t.Fatalf("round tokens: %+v", m)
+		}
+	}
+	if rounds != 2 {
+		t.Fatalf("round metrics = %d", rounds)
+	}
+	if total == nil || total.Rounds != 2 || total.ToolCalls != 1 || total.TotalTokens <= 0 ||
+		total.RunDuration < 0 {
+		t.Fatalf("total metrics: %+v", total)
+	}
+}
+
+func TestAgentEmitsMetricsWithToolError(t *testing.T) {
+	call := ai.ToolCall{ID: "call-1", Name: "run_query"}
+	provider := &scriptedProvider{responses: [][]ai.Event{
+		{{Kind: ai.EventToolCall, ToolCall: &call}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventText, Text: "done"}, {Kind: ai.EventDone}},
+	}}
+	tools := &fakeToolbox{specs: []ai.ToolSpec{{Name: "run_query"}}, err: errors.New("boom")}
+	var total *AgentMetrics
+	err := (&Agent{Provider: provider, Tools: tools}).Run(context.Background(), AgentOptions{
+		Model: "fake",
+		OnMetrics: func(m AgentMetrics) {
+			if m.Round == 0 {
+				x := m
+				total = &x
+			}
+		},
+	}, nil, func(AgentEvent) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total == nil || total.ToolErrors != 1 {
+		t.Fatalf("tool error metric: %+v", total)
+	}
+}
+
 func TestAgentToolValidationAcceptsValidArguments(t *testing.T) {
 	specs := []ai.ToolSpec{
 		{Name: "run_query", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200}},"required":["sql"]}`)},

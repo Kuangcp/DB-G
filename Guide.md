@@ -532,8 +532,16 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
 - `run_query` / `fetch_more` 仍走 `app.ReadOnlyIssue`：只允许一条 SELECT/SHOW/DESCRIBE/EXPLAIN 类语句，
   写操作、DDL、多语句与锁定读会被拒绝。
 - 工具调用与结果摘要显示在回答下方，并写入 AI 会话文件；摘要只保存预览，不保存完整结果。
-  同一轮的工具结果会回灌给模型继续调查，后续轮次受提示词预算与裁剪控制。每次
-  `run_query` / `fetch_more` / `explain_query` 都写入执行历史，标记 `source=ai` 与工具名（被拒绝的调用也记录）。
+  同一轮的工具结果会回灌给模型继续调查，后续轮次受提示词预算与裁剪控制。
+- 执行历史统一记录 `source=ai` 与工具名：`run_query` / `fetch_more` / `explain_query` 由查询执行器写，
+  列 schema/表/搜索/结构/DDL/统计由 AgentToolbox 写；参数校验失败与用户拒绝也会写入
+  `ok=false` 与脱敏错误，字段格式与 MCP 审计一致。
+- 每轮与整次调查输出结构化指标日志（run、round、耗时、模型/工具耗时、prompt/completion token、
+  工具调用/错误/缓存/拒绝数、错误率、缓存命中率、审批等待）。`AgentOptions.OnMetrics` 同时提供
+  同样的结构化回调，便于测试或未来接 OTel span。
+- 确定性 eval 场景在 `app/agent_eval_test.go`（首批 13 个）：schema/表发现、对象搜索、DDL/统计、计划诊断、
+  非法参数恢复、工具错误恢复、审批拒绝、单轮/总工具预算、预算收尾、重复调用收尾；固定 provider
+  与工具结果，CI 可直接回归。
 - Agent 使用独立的只读会话，不占用 GUI 的会话槽；连接级「只发 schema 与当前 SQL」会关闭
   工具调查，因为它会把查询结果发给模型。只有能施加会话级只读的数据源（SQLite、MySQL 族、
   PostgreSQL 族、ClickHouse）启用；rqlite、Redis 与插件数据源自动退回普通聊天。
