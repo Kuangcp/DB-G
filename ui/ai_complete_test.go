@@ -127,3 +127,53 @@ func TestAICompletionShowsWithSelection(t *testing.T) {
 		t.Fatalf("prompt before-cursor is not the text before the caret:\n%s", body)
 	}
 }
+
+// AI 补全很慢，等待期间光标可以移走：结果仍按记住的位置插入，并把当前
+// 光标按插入长度平移，而不是丢弃候选或把用户拉回旧位置。
+func TestAICompletionAppliesAfterCursorMoved(t *testing.T) {
+	const text = "select * from us"
+	a, tt := focusEditor(t, text)
+	start := strings.Index(text, "us")
+	a.ai.Completion = aiCompletionState{
+		seq:        7,
+		offset:     len(text),
+		start:      start,
+		console:    a.code.active,
+		version:    a.code.Version(),
+		prefix:     "us",
+		suggestion: "users",
+	}
+	a.setSelection(0, 0)
+	tt.Frame()
+	a.showAICompletion(7)
+	tt.Frame()
+	if got := a.code.Text(); got != "select * from users" {
+		t.Fatalf("completion not applied at the remembered position: %q", got)
+	}
+	if got := a.code.state.Cursor(); got != 0 {
+		t.Fatalf("user caret should stay where it was, got %d", got)
+	}
+}
+
+// 切到别的控制台后，旧补全不能插进新控制台的正文。
+func TestAICompletionDropsAfterConsoleSwitch(t *testing.T) {
+	const text = "select * from us"
+	a, tt := focusEditor(t, text)
+	start := strings.Index(text, "us")
+	a.ai.Completion = aiCompletionState{
+		seq:        8,
+		offset:     len(text),
+		start:      start,
+		console:    "other-console",
+		version:    a.code.Version(),
+		prefix:     "us",
+		suggestion: "users",
+	}
+	a.setSelection(0, 0)
+	tt.Frame()
+	a.showAICompletion(8)
+	tt.Frame()
+	if got := a.code.Text(); got != text {
+		t.Fatalf("completion must not apply after a console switch: %q", got)
+	}
+}

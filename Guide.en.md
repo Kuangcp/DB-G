@@ -341,8 +341,10 @@ version (read asynchronously after connecting), data-source tags, and the last r
 
 - Press `Alt+\` in the editor or click “AI completion” in the toolbar to request a suggestion from the
   current statement/cursor context.
-- The suggestion appears first in the completion menu (Detail “AI”) and is inserted only with Tab; stale
-  suggestions are dropped when the cursor or document version changes.
+- The suggestion appears first in the completion menu (Detail “AI”) and is inserted only with Tab.
+- While the model is slow you can keep working: if the document is unchanged and you are still in the same
+  console, the result is inserted at the **requested caret** and your current caret shifts by the inserted
+  length (`Ctrl+Z` undoes it); switching consoles or editing the document drops the stale suggestion.
 
 ### 7.3 Execution plans
 

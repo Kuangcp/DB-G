@@ -16090,6 +16090,18 @@ func (msgs Messages) AiCompleteDoc() string {
 	return Catalog.Format(msgs.locale, "aiCompleteDoc", nil)
 }
 
+// AiCompleteInserted says "AI completion inserted at the remembered caret (Ctrl+Z to undo)"
+// in the language the app shows.
+func AiCompleteInserted() string {
+	return i18n.Say(func(l string) string { return In(l).AiCompleteInserted() })
+}
+
+// AiCompleteInserted says "AI completion inserted at the remembered caret (Ctrl+Z to undo)"
+// in the language of msgs.
+func (msgs Messages) AiCompleteInserted() string {
+	return Catalog.Format(msgs.locale, "aiCompleteInserted", nil)
+}
+
 // AiKindFix says "Fix"
 // in the language the app shows.
 func AiKindFix() string {

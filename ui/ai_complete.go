@@ -18,8 +18,9 @@ import (
 type aiCompletionState struct {
 	seq        uint64
 	loading    bool
-	offset     int // 光标（字节偏移），用于校验焦点/位置未变
-	start      int // 补全替换的起点（字节偏移，词首）
+	offset     int    // 光标（字节偏移），用于校验焦点/位置未变
+	start      int    // 补全替换的起点（字节偏移，词首）
+	console    string // 发请求时的控制台；切标签后不能往别的正文里插
 	version    uint64
 	prefix     string
 	suggestion string
@@ -86,6 +87,7 @@ func (a *root) requestAICompletion() {
 	st.seq++
 	seq := st.seq
 	st.offset, st.start, st.version = offset, start, a.code.Version()
+	st.console = a.code.active
 	snap := a.aiSnapshot()
 	st.prefix = text[start:offset]
 	st.suggestion = ""
@@ -173,6 +175,44 @@ func (a *root) requestAICompletion() {
 	})
 }
 
+// applyAICompletionAt 在记住的位置插入候选，并保留用户当前的光标/选区
+// （按插入长度平移），不把正在别处操作的用户拉回旧位置。
+func (a *root) applyAICompletionAt(st *aiCompletionState) {
+	text := a.code.Text()
+	if st.start < 0 || st.offset > len(text) || st.start > st.offset {
+		return
+	}
+	if text[st.start:st.offset] != st.prefix {
+		if app.DebugEnabled() {
+			app.LogDebug("ai", "completion dropped", "reason", "remembered text changed")
+		}
+		return
+	}
+	saved := a.code.state.Selections()
+	tail := len(text) - st.offset
+	a.code.Replace(st.start, st.offset, st.suggestion)
+	delta := len(st.suggestion) - (st.offset - st.start)
+	shift := func(pos int) int {
+		switch {
+		case pos > st.offset:
+			return pos + delta
+		case pos > st.start:
+			return st.start + len(st.suggestion)
+		default:
+			return pos
+		}
+	}
+	for i := range saved {
+		saved[i] = myeditor.Selection{Anchor: shift(saved[i].Anchor), Head: shift(saved[i].Head)}
+	}
+	if len(saved) > 0 {
+		a.code.state.SetSelections(saved...)
+	}
+	app.LogInfo("ai", "completion applied at remembered caret",
+		"start", st.start, "replaced", st.offset-st.start, "inserted", len(st.suggestion), "tail", tail)
+	a.toastInfo(locales.AiCompleteInserted())
+}
+
 // showAICompletion 在编辑器里弹出 AI 候选；光标/版本变了就丢弃。
 func (a *root) showAICompletion(seq uint64) {
 	st := &a.ai.Completion
@@ -183,12 +223,25 @@ func (a *root) showAICompletion(seq uint64) {
 		}
 		return
 	}
-	if a.code.Version() != st.version || a.code.state.Cursor() != st.offset {
+	if a.code.active != st.console {
 		if app.DebugEnabled() {
-			app.LogDebug("ai", "completion dropped", "reason", "text or cursor moved",
-				"version", a.code.Version(), "want_version", st.version,
-				"cursor", a.code.state.Cursor(), "want_cursor", st.offset)
+			app.LogDebug("ai", "completion dropped", "reason", "console switched",
+				"console", a.code.active, "want_console", st.console)
 		}
+		return
+	}
+	// 正文被改过就不能安全插入旧位置，丢弃。
+	if a.code.Version() != st.version {
+		if app.DebugEnabled() {
+			app.LogDebug("ai", "completion dropped", "reason", "text changed",
+				"version", a.code.Version(), "want_version", st.version)
+		}
+		return
+	}
+	// AI 补全可能等几十秒。光标移走了不再把候选弹在新光标处，而是直接按
+	// 记住的位置插入：用户等待期间可以继续操作，结果仍落在原来的词上。
+	if a.code.state.Cursor() != st.offset {
+		a.applyAICompletionAt(st)
 		return
 	}
 	// 编辑器有选区时 completions 会直接关闭（showCompletions 只接受空选区）；

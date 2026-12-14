@@ -1371,6 +1371,7 @@
   "aiKindComplete": "补全",
   "aiCursorStats": "光标前 {before}B · 光标后 {after}B",
   "aiCompleteDoc": "AI 补全（Alt+\\）",
+  "aiCompleteInserted": "AI 补全已插入到原光标位置（Ctrl+Z 可撤销）",
   "aiKindFix": "修复",
   "aiFailureStats": "失败 SQL {sql}B · 错误 {err}B",
   "aiNoSQLBlock": "模型没有返回可用的 SQL 代码块",

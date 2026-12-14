@@ -1552,6 +1552,7 @@
   "aiCursorStats": "{before}B before cursor · {after}B after",
   "@aiCursorStats": { "placeholders": { "before": { "type": "int" }, "after": { "type": "int" } } },
   "aiCompleteDoc": "AI Completion (Alt+\\)",
+  "aiCompleteInserted": "AI completion inserted at the remembered caret (Ctrl+Z to undo)",
   "aiKindFix": "Fix",
   "aiFailureStats": "failed SQL {sql}B · error {err}B",
   "@aiFailureStats": { "placeholders": { "sql": { "type": "int" }, "err": { "type": "int" } } },
