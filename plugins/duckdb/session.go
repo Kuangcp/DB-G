@@ -42,20 +42,12 @@ func openDuckSession(p protocol.Profile) (*duckSession, error) {
 		return nil, err
 	}
 	ensureLibrary()
-	db, err := sql.Open("duckdb", dsn)
+	db, err := openDuckDB(dsn)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
-	db.SetConnMaxIdleTime(0)
-	db.SetConnMaxLifetime(0)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := db.PingContext(ctx); err != nil {
-		_ = db.Close()
-		return nil, err
-	}
 	s := &duckSession{db: db, path: p.DSN, txs: map[string]*sql.Tx{}}
 	name := strings.TrimSpace(p.DSN)
 	if name == ":memory:" || name == "" {
@@ -71,6 +63,35 @@ func openDuckSession(p protocol.Profile) (*duckSession, error) {
 	s.version = strings.TrimPrefix(s.version, "v")
 	s.major = versionMajor(s.version)
 	return s, nil
+}
+
+// openDuckDB 打开数据库连接。go-pduckdb 在 purego.RegisterLibFunc 遇到缺失符号时
+// 直接 panic（共享库版本与插件不匹配），这里转成错误，让宿主/测试走正常失败与跳过路径。
+func openDuckDB(dsn string) (db *sql.DB, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if db != nil {
+				_ = db.Close()
+				db = nil
+			}
+			err = fmt.Errorf("duckdb: shared library is incompatible with this plugin (set DUCKDB_LIBRARY_PATH to a supported build): %v", r)
+		}
+	}()
+	db, err = sql.Open("duckdb", dsn)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	db.SetConnMaxIdleTime(0)
+	db.SetConnMaxLifetime(0)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := db.PingContext(ctx); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return db, nil
 }
 
 // prepareDatabaseFile 把 0 字节的占位文件视为“新建数据库”。DuckDB 不会初始化

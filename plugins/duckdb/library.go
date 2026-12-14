@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 )
 
@@ -37,6 +38,25 @@ func ensureLibrary() {
 			}
 		}
 	})
+}
+
+// libraryLoadFailed 判断错误是否来自“共享库缺失或版本不兼容”。普通运行下这类
+// 错误应当跳过依赖真实 DuckDB 的测试；DBG_REQUIRE_INTEGRATION=1 时仍由调用方失败。
+func libraryLoadFailed(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	for _, marker := range []string{
+		"failed to load DuckDB library",
+		"cannot open shared object file",
+		"shared library is incompatible",
+	} {
+		if strings.Contains(msg, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func libraryName() string {
