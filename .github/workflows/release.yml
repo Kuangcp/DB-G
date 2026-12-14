@@ -22,6 +22,10 @@
 # macOS is one universal bundle: the .app and the disk image need macOS
 # (codesign, hdiutil), so unlike the other targets it cannot build on
 # ubuntu-latest. Its update archive holds the signed .app.
+#
+# A tag with a prerelease suffix (v1.1.0-beta) is published as a GitHub
+# prerelease and never "latest", so stable auto-update and the
+# latest/download plugin catalog keep pointing at the stable line.
 name: Release
 
 on:
@@ -51,8 +55,8 @@ jobs:
           set -eu
           tag="${GITHUB_REF_NAME}"
           version="${tag#v}"
-          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
-            echo "ERROR: tag $tag must look like v<major>.<minor>.<patch> (no macOS) or v<major>.<minor>.<patch>.<patch> (with macOS)"
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$'; then
+            echo "ERROR: tag $tag must look like v<major>.<minor>.<patch>[-<pre>] (no macOS) or v<major>.<minor>.<patch>.<patch>[-<pre>] (with macOS)"
             exit 1
           fi
           esc=$(printf '%s' "$version" | sed 's/\./\\./g')
@@ -66,8 +70,10 @@ jobs:
             exit 1
           fi
           # Four parts mean macOS is part of this release; three parts do not.
+          # A prerelease suffix does not change the part count.
+          base="${version%%-*}"
           macos=false
-          case "$version" in *.*.*.*) macos=true ;; esac
+          case "$base" in *.*.*.*) macos=true ;; esac
           matrix='[{"target":"linux/amd64","dir":"linux-amd64","os":"ubuntu-latest"},{"target":"windows/amd64","dir":"windows-amd64","os":"ubuntu-latest"}]'
           if [ "$macos" = true ]; then
             # Universal bundle: one download for Apple silicon and Intel. Build
@@ -83,8 +89,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            pre=()
+            case "${GITHUB_REF_NAME#v}" in *-*) pre=(--prerelease --latest=false) ;; esac
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --draft --verify-tag --title "DB-G ${GITHUB_REF_NAME#v}" --generate-notes
+              --draft --verify-tag --title "DB-G ${GITHUB_REF_NAME#v}" --generate-notes "${pre[@]}"
           fi
 
   build:
@@ -171,7 +179,8 @@ jobs:
             '.version == $version and (.url | contains("/" + $tag + "/"))' \
             "$manifest" > /dev/null
           if [ "${{ matrix.target }}" = "linux/amd64" ]; then
-            test -f "$dir/db-g_${RELEASE_VERSION}_amd64.deb"
+            # mygo writes a prerelease as 1.1.0-beta -> db-g_1.1.0~beta_amd64.deb.
+            test -n "$(find "$dir" -maxdepth 1 -name 'db-g_*_amd64.deb' -print -quit)"
             test -f "$dir/install.sh"
             got=$("$dir/db-g" -version)
             echo "$got"
@@ -232,6 +241,9 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # The plugin is pure Go + a shared library it loads at runtime, so every
+      # target cross-compiles on Linux; macOS runners are not needed and would
+      # drop the darwin packages when the macOS app leg is skipped.
       matrix:
         include:
           - target: linux/amd64
@@ -250,14 +262,14 @@ jobs:
             lib: duckdb.dll
           - target: darwin/amd64
             dir: darwin-amd64
-            os: macos-latest
+            os: ubuntu-latest
             goos: darwin
             goarch: amd64
             duckdb_asset: duckdb-shared-libs-osx-universal.tar.gz
             lib: libduckdb.dylib
           - target: darwin/arm64
             dir: darwin-arm64
-            os: macos-latest
+            os: ubuntu-latest
             goos: darwin
             goarch: arm64
             duckdb_asset: duckdb-shared-libs-osx-universal.tar.gz
@@ -416,7 +428,6 @@ jobs:
           expected=(
             "db-g-${version}-linux-amd64.tar.gz"
             "db-g-${version}-windows-amd64.tar.gz"
-            "db-g_${version}_amd64.deb"
             "db-g-setup-${version}-amd64.exe"
             "update-linux-amd64.json"
             "update-windows-amd64.json"
@@ -425,6 +436,10 @@ jobs:
             "SHA256SUMS"
             "PKGBUILD"
           )
+          # A prerelease's .deb uses ~ instead of - (db-g_1.1.0~beta_amd64.deb).
+          deb=$(find artifacts -type f -name 'db-g_*_amd64.deb' -printf '%f\n' -quit)
+          test -n "$deb"
+          expected+=("$deb")
           if [ "${{ needs.draft-release.outputs.macos }}" = "true" ]; then
             expected+=(
               "db-g-${version}-darwin-universal.tar.gz"
@@ -451,6 +466,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          state=(--prerelease=false --latest=true)
+          case "${GITHUB_REF_NAME#v}" in *-*) state=(--prerelease=true --latest=false) ;; esac
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --draft=false --prerelease=false --latest=true \
+            --draft=false "${state[@]}" \
             --title "DB-G ${GITHUB_REF_NAME#v}"

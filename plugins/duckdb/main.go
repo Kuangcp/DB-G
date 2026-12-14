@@ -18,6 +18,9 @@ import (
 	"db-g/plugin/protocol"
 )
 
+// pluginVersion 必须与 manifest.json 的 version 保持一致。
+const pluginVersion = "1.0.3"
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] != "--stdio" {
 		fmt.Fprintln(os.Stderr, "duckdb plugin expects --stdio")
@@ -79,7 +82,7 @@ func (s *server) handle(msg protocol.Message) (any, *protocol.RPCError) {
 	case protocol.MethodHello:
 		return protocol.HelloResult{
 			PluginID:      "io.db-g.duckdb",
-			PluginVersion: "1.0.2",
+			PluginVersion: pluginVersion,
 			Protocol:      protocol.ProtocolVersion,
 			Kinds:         []string{"duckdb"},
 		}, nil

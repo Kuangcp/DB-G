@@ -23,7 +23,7 @@ func TestHostToDuckDBPlugin(t *testing.T) {
 	_ = check.Close()
 
 	root := t.TempDir()
-	version := "1.0.2"
+	version := pluginVersion
 	dir := filepath.Join(root, "io.db-g.duckdb", version)
 	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
 		t.Fatal(err)
