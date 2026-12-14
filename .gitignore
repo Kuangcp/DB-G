@@ -17,6 +17,7 @@ dist/
 
 # make test-short 生成的覆盖率报告
 coverage.out
+coverage-plugins.out
 
 # 本地数据库导出/调试用的 SQL（不提交）
 文献测试_*.sql

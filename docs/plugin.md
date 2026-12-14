@@ -27,6 +27,7 @@
 
 ```text
 plugins/<name>/
+├── go.mod            # 独立 module：module db-g/plugins/<name> + replace db-g => ../..
 ├── main.go           # --stdio 入口、JSONL 循环、方法分发
 ├── session.go        # 单个会话：Open/Close/RunStatement/可选接口
 ├── manifest.json     # 清单，源目录不写 target
@@ -34,6 +35,11 @@ plugins/<name>/
 ├── integration_test.go
 └── README.md
 ```
+
+插件必须是独立 Go module：宿主只提供 `engine` / `plugin/protocol` 等接口，插件的
+数据库驱动依赖（例如 DuckDB 的 `go-pduckdb`）只出现在插件自己的 `go.mod`，
+不会进入宿主 `/go.mod` 或宿主二进制。官方插件源码放在本仓库时用
+`replace db-g => ../..` 引用宿主接口。
 
 宿主侧只依赖：
 
@@ -258,21 +264,24 @@ UI 侧通常不需要改代码；以下情况才需要本体改动：
 
 ### 6.1 构建插件可执行文件
 
-示例：
+示例（在插件自己的 module 目录里构建）：
 
 ```bash
 # Linux amd64
+cd plugins/mydb
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
-  go build -trimpath -o /tmp/mydb/bin/db-g-plugin-mydb ./plugins/mydb
+  go build -trimpath -o /tmp/mydb/bin/db-g-plugin-mydb .
 
 # Windows amd64（entrypoint 必须是 .exe）
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
-  go build -trimpath -o /tmp/mydb/bin/db-g-plugin-mydb.exe ./plugins/mydb
+  go build -trimpath -o /tmp/mydb/bin/db-g-plugin-mydb.exe .
 
 # macOS 按架构构建（推荐），不要用占位库
 CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 \
-  go build -trimpath -o /tmp/mydb/bin/db-g-plugin-mydb ./plugins/mydb
+  go build -trimpath -o /tmp/mydb/bin/db-g-plugin-mydb .
 ```
+
+也可以在仓库根目录用 `go -C plugins/mydb build …`，效果相同。
 
 ### 6.2 包目录
 
@@ -372,7 +381,8 @@ go run ./tools/plugincatalog \
 基础：
 
 ```bash
-go test ./plugin/... ./plugins/mydb
+go test ./plugin/...
+(cd plugins/mydb && go test ./...)
 make ci
 make test
 ```
@@ -381,7 +391,7 @@ make test
 
 ```bash
 DUCKDB_LIBRARY_PATH=/path/to/libduckdb.so \
-  CGO_ENABLED=0 go test ./plugins/duckdb -run TestHostToDuckDBPlugin -v
+  CGO_ENABLED=0 go -C plugins/duckdb test -run TestHostToDuckDBPlugin -v .
 ```
 
 新增插件至少覆盖：

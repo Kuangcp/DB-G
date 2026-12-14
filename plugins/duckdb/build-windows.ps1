@@ -34,26 +34,30 @@ Copy-Item -Force (Join-Path $here "manifest.json") (Join-Path $outDir "manifest.
 $env:CGO_ENABLED = "0"
 $env:GOOS = "windows"
 $env:GOARCH = "amd64"
+Push-Location $here
+try {
+    go build -trimpath -o (Join-Path $binDir "db-g-plugin-duckdb.exe") .
+} finally {
+    Pop-Location
+}
+if ($LASTEXITCODE -ne 0) { throw "go build failed" }
+
+if ($DuckDBLib -ne "") {
+    if (-not (Test-Path $DuckDBLib)) { throw "DuckDB library not found: $DuckDBLib" }
+    New-Item -ItemType Directory -Force -Path $libDir | Out-Null
+    Copy-Item -Force $DuckDBLib (Join-Path $libDir "duckdb.dll")
+}
+
 Push-Location $root
 try {
-    go build -trimpath -o (Join-Path $binDir "db-g-plugin-duckdb.exe") ".\plugins\duckdb"
-    if ($LASTEXITCODE -ne 0) { throw "go build failed" }
-
-    if ($DuckDBLib -ne "") {
-        if (-not (Test-Path $DuckDBLib)) { throw "DuckDB library not found: $DuckDBLib" }
-        New-Item -ItemType Directory -Force -Path $libDir | Out-Null
-        Copy-Item -Force $DuckDBLib (Join-Path $libDir "duckdb.dll")
-    }
-
     go run ".\tools\pluginpack" `
         -in $outDir `
         -out $package `
         -target windows/amd64
-    if ($LASTEXITCODE -ne 0) { throw "pluginpack failed" }
-}
-finally {
+} finally {
     Pop-Location
 }
+if ($LASTEXITCODE -ne 0) { throw "pluginpack failed" }
 
 Write-Host "Built: $package"
 Write-Host "Install it from Settings -> Plugins -> Install from file."

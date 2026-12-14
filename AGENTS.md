@@ -113,6 +113,10 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 - 插件是**独立进程**，不是 Go `plugin` / CGO 共享库：`plugin/` 负责 manifest 扫描、
   进程生命周期、stdio JSONL RPC；插件实现放在 `plugins/<id>/` 或独立仓库，
   本体不 import。
+- `plugins/<id>/` 是**独立 Go module**（`module db-g/plugins/<id>` + `replace db-g => ../..`），
+  插件的驱动依赖只出现在插件 `go.mod`：宿主 `go.mod` 与宿主二进制不得携带
+  DuckDB/`go-pduckdb` 这类插件专用依赖。构建/测试/静态检查/跨平台编译都要进插件目录
+  （`go -C plugins/<id> …` 或 `make duckdb-plugin`）。
 - 安装布局：`<config>/plugins/<pluginID>/<version>/manifest.json`，`active.json`
   指定激活版本；`active.json` 缺失时取最高版本。清单、entrypoint、协议版本与
   `engines.db-g` 在 `plugin.Store` 校验，损坏插件只跳过并记 warning。

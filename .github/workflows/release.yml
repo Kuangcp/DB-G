@@ -279,10 +279,10 @@ jobs:
           cp "$DUCKDB_LIB_PATH" "$out/lib/${{ matrix.lib }}"
           case "${{ matrix.target }}" in
             windows/amd64)
-              CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o "$out/bin/db-g-plugin-duckdb.exe" ./plugins/duckdb
+              CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go -C plugins/duckdb build -trimpath -o "$PWD/$out/bin/db-g-plugin-duckdb.exe" .
               ;;
             *)
-              CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go build -trimpath -o "$out/bin/db-g-plugin-duckdb" ./plugins/duckdb
+              CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go -C plugins/duckdb build -trimpath -o "$PWD/$out/bin/db-g-plugin-duckdb" .
               ;;
           esac
           go run ./tools/pluginpack \

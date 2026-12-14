@@ -44,6 +44,7 @@ CONFIG_DIR ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g
 # DuckDB sidecar 插件：构建到 dist/plugins，供手工安装或后续插件中心使用。
 # 共享库可用 DUCKDB_LIB=/path/to/libduckdb.so 一起复制；否则运行插件的机器需设置
 # DUCKDB_LIBRARY_PATH 或使用系统安装的 libduckdb。
+DUCKDB_PLUGIN_DIR := plugins/duckdb
 DUCKDB_PLUGIN_VERSION ?= 1.0.2
 DUCKDB_PLUGIN_OUT ?= dist/plugins/duckdb/$(DUCKDB_PLUGIN_VERSION)
 DUCKDB_PLUGIN_CONFIG ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g.dev/plugins/io.db-g.duckdb/$(DUCKDB_PLUGIN_VERSION)
@@ -55,8 +56,8 @@ PLUGIN_EXE := db-g-plugin-duckdb.exe
 endif
 duckdb-plugin:
 	@mkdir -p "$(DUCKDB_PLUGIN_OUT)/bin"
-	CGO_ENABLED=0 GOOS=$(PLUGIN_GOOS) GOARCH=$(PLUGIN_GOARCH) $(GO) build -trimpath -o "$(DUCKDB_PLUGIN_OUT)/bin/$(PLUGIN_EXE)" ./plugins/duckdb
-	cp plugins/duckdb/manifest.json "$(DUCKDB_PLUGIN_OUT)/manifest.json"
+	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 GOOS=$(PLUGIN_GOOS) GOARCH=$(PLUGIN_GOARCH) $(GO) build -trimpath -o "$(CURDIR)/$(DUCKDB_PLUGIN_OUT)/bin/$(PLUGIN_EXE)" .
+	cp $(DUCKDB_PLUGIN_DIR)/manifest.json "$(DUCKDB_PLUGIN_OUT)/manifest.json"
 	@if [ -n "$(DUCKDB_LIB)" ]; then \
 		mkdir -p "$(DUCKDB_PLUGIN_OUT)/lib"; \
 		cp "$(DUCKDB_LIB)" "$(DUCKDB_PLUGIN_OUT)/lib/"; \
@@ -105,15 +106,18 @@ TEST_FLAGS := -count=1 -timeout=$(TEST_TIMEOUT)
 PERF_SKIP := Perf$$|FrameBudget$$
 test:
 	CGO_ENABLED=0 $(GO) test $(TEST_FLAGS) -skip '$(PERF_SKIP)' ./...
+	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 $(GO) test $(TEST_FLAGS) -skip '$(PERF_SKIP)' ./...
 
 # CI 用的短测试：跳过慢/环境相关的用例，并顺便产出覆盖率、校验下限。
 # 覆盖率基线只许上调：新代码若把总覆盖率拉低，这里失败，而不是悄悄退化。
 COVERAGE_MIN ?= 59.5
 COVERAGE_PROFILE ?= coverage.out
+COVERAGE_PLUGIN_PROFILE ?= coverage-plugins.out
 test-short:
 	CGO_ENABLED=0 $(GO) test $(TEST_FLAGS) -short -coverprofile=$(COVERAGE_PROFILE) ./...
-	@total=$$(CGO_ENABLED=0 $(GO) tool cover -func=$(COVERAGE_PROFILE) | awk '/^total:/ {gsub(/%/,"",$$3); print $$3}'); \
-	if [ -z "$$total" ]; then echo "coverage: cannot parse total from $(COVERAGE_PROFILE)"; exit 1; fi; \
+	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 $(GO) test $(TEST_FLAGS) -short -coverprofile=$(CURDIR)/$(COVERAGE_PLUGIN_PROFILE) ./...
+	@total=$$(awk 'FNR>1 {n+=$$2; if ($$3+0 > 0) c+=$$2} END {if (n>0) printf "%.1f", 100*c/n}' $(COVERAGE_PROFILE) $(COVERAGE_PLUGIN_PROFILE)); \
+	if [ -z "$$total" ]; then echo "coverage: cannot compute total from $(COVERAGE_PROFILE), $(COVERAGE_PLUGIN_PROFILE)"; exit 1; fi; \
 	awk -v got="$$total" -v min="$(COVERAGE_MIN)" 'BEGIN { if (got+0 < min+0) { printf "coverage check failed: %.1f%% < %.1f%% (baseline only moves up)\n", got, min; exit 1 } printf "coverage: %.1f%% (min %.1f%%)\n", got, min }'
 
 # 英文目录的界面用例默认被 TestMain 跳过；这里用英文 locale 单独跑一遍，
@@ -125,20 +129,28 @@ test-en:
 # 发布目标包含 Windows 与 macOS；平台相关文件只靠 linux 构建不会被编译到。
 CROSS_TARGETS := windows/amd64 darwin/amd64 darwin/arm64
 cross-check:
-	@set -e; for target in $(CROSS_TARGETS); do \
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	for target in $(CROSS_TARGETS); do \
 		os=$${target%/*}; arch=$${target#*/}; \
 		echo "cross build $$os/$$arch"; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build ./...; \
+		(cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -o "$$tmp" ./...); \
 	done
 
 # 静态检查：staticcheck 由 go.mod 的 tool 指令提供，版本随仓库锁定。
+# 插件是独立 module，用宿主构建出的 staticcheck 二进制在插件目录里跑。
 staticcheck:
 	CGO_ENABLED=0 $(GO) tool staticcheck ./...
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	CGO_ENABLED=0 $(GO) build -o "$$tmp/staticcheck" honnef.co/go/tools/cmd/staticcheck; \
+	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 "$$tmp/staticcheck" ./...
 
-# 模块健康：go.mod/go.sum 必须与源码一致，依赖缓存校验通过。
+# 模块健康：go.mod/go.sum 必须与源码一致，依赖缓存校验通过；宿主与插件各自独立。
+# 插件用本地 replace 引用宿主，go mod verify 无法校验本地替换目录，只做 tidy 一致性检查。
 mod-check:
 	$(GO) mod verify
 	$(GO) mod tidy -diff
+	cd $(DUCKDB_PLUGIN_DIR) && $(GO) mod tidy -diff
 
 # fuzz 冒烟：每个目标单独跑（go test 一次只支持一个 -fuzz），种子语料在普通 go test 里也会执行。
 FUZZ_TIME ?= 15s
@@ -152,17 +164,19 @@ INTEGRATION_PKGS ?= ./driver/... ./mcp
 integration:
 	CGO_ENABLED=0 DBG_REQUIRE_INTEGRATION=1 $(GO) test $(TEST_FLAGS) $(INTEGRATION_PKGS)
 integration-duckdb:
-	CGO_ENABLED=0 DBG_REQUIRE_INTEGRATION=1 $(GO) test $(TEST_FLAGS) ./plugins/duckdb
+	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 DBG_REQUIRE_INTEGRATION=1 $(GO) test $(TEST_FLAGS) .
 
 # 并发检查：覆盖所有包；CI 的 race job 单独用 CGO_ENABLED=1 跑。
 RACE_PKGS ?= ./...
 RACE_TIMEOUT ?= 10m
 race-check:
 	CGO_ENABLED=1 $(GO) test -race -count=1 -short -timeout=$(RACE_TIMEOUT) $(RACE_PKGS)
+	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=1 $(GO) test -race -count=1 -short -timeout=$(RACE_TIMEOUT) ./...
 
 vet:
 	CGO_ENABLED=0 $(GO) vet ./...
 	$(GO) tool mygo vet .
+	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 $(GO) vet ./...
 
 # 国际化：status 列出全部中文字面量，check 只报 ui/app 的未翻译项（CI 用）
 i18n-status:

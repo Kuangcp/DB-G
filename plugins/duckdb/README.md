@@ -1,7 +1,9 @@
 # DuckDB 插件
 
 这是 db-g 的第一个 sidecar 数据源插件。本体不链接 DuckDB，插件通过
-`plugin/protocol` 的 stdio JSONL 协议提供服务。
+`plugin/protocol` 的 stdio JSONL 协议提供服务。插件是独立 Go module
+（`db-g/plugins/duckdb`，`replace db-g => ../..`），`go-pduckdb` 只出现在
+`plugins/duckdb/go.mod`，不会进入宿主 `go.mod` 或宿主二进制。
 
 通用插件开发规范和踩坑见 `docs/plugin.md`。
 
@@ -99,5 +101,5 @@ export DBG_PLUGIN_TRUSTED_KEYS="base64-public-key[,base64-public-key]"
 
 ```bash
 # 有共享库时跑完整集成测试
-DUCKDB_LIBRARY_PATH=/path/to/libduckdb.so CGO_ENABLED=0 go test ./plugins/duckdb
+DUCKDB_LIBRARY_PATH=/path/to/libduckdb.so CGO_ENABLED=0 go -C plugins/duckdb test -v .
 ```
