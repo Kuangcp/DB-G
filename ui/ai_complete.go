@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -22,6 +23,33 @@ type aiCompletionState struct {
 	prefix     string
 	suggestion string
 	cancel     context.CancelFunc
+}
+
+// completionRetryTokens 是空回答后重试一次的输出上限。推理模型会把输出额度
+// 花在 reasoning 上，用户配置的补全上限（常见 160/1024）可能全被吃掉，
+// 于是流里只有推理、没有可插入的文本。重试只给足额度，不改用户设置。
+const completionRetryTokens = 4096
+
+// streamCompletion 跑一次补全请求；空回答时用更大的输出上限重试一次。
+// 返回答案、错误与是否重试过。
+func streamCompletion(ctx context.Context, cancel context.CancelFunc, p ai.Provider, req ai.Request,
+	read func(<-chan ai.Event) (string, error)) (string, error, bool) {
+	attempt := func(r ai.Request) (string, error) {
+		ch, err := openAIStream(ctx, cancel, p, r)
+		if err != nil {
+			return "", err
+		}
+		return read(ch)
+	}
+	answer, err := attempt(req)
+	if err == nil || !errors.Is(err, ai.ErrEmptyReply) || req.MaxTokens >= completionRetryTokens {
+		return answer, err, false
+	}
+	app.LogWarn("ai", "completion empty, retrying with larger output",
+		"from", req.MaxTokens, "to", completionRetryTokens)
+	req.MaxTokens = completionRetryTokens
+	answer, err = attempt(req)
+	return answer, err, true
 }
 
 // requestAICompletion 以当前光标为位置发起一次 AI 补全。
@@ -127,20 +155,17 @@ func (a *root) requestAICompletion() {
 	var (
 		answer    string
 		streamErr error
+		retried   bool
 	)
 	a.runBackground(func() {
-		ch, openErr := openAIStream(ctx, cancel, provider, req)
-		if openErr != nil {
-			streamErr = openErr
-			return
-		}
-		answer, streamErr = read(ch)
+		answer, streamErr, retried = streamCompletion(ctx, cancel, provider, req, read)
 	}, func() {
 		if streamErr != nil && ctx.Err() != nil {
 			return
 		}
-		if streamErr != nil {
-			app.LogWarn("ai", "completion failed", "err", streamErr.Error())
+		if app.DebugEnabled() {
+			app.LogDebug("ai", "completion stream done", "retried", retried,
+				"max_tokens", req.MaxTokens, "bytes", len(answer), "err", streamErr != nil)
 		}
 		consume(answer, streamErr)
 	})

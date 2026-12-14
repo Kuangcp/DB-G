@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -58,5 +59,44 @@ func TestAICompletionIgnoresStaleVersion(t *testing.T) {
 	a.showAICompletion(a.ai.Completion.seq)
 	if !strings.Contains(a.code.Text(), "where id = 1") {
 		t.Fatalf("editor text changed unexpectedly: %q", a.code.Text())
+	}
+}
+
+// emptyReplyProvider 第一次只回空回答，第二次才给内容；记录每次请求的输出上限。
+type emptyReplyProvider struct {
+	maxTokens []int
+}
+
+func (p *emptyReplyProvider) Models(context.Context) ([]string, error) { return nil, nil }
+
+func (p *emptyReplyProvider) Stream(_ context.Context, req ai.Request) (<-chan ai.Event, error) {
+	p.maxTokens = append(p.maxTokens, req.MaxTokens)
+	ch := make(chan ai.Event, 2)
+	if len(p.maxTokens) == 1 {
+		ch <- ai.Event{Kind: ai.EventError, Err: ai.ErrEmptyReply}
+	} else {
+		ch <- ai.Event{Kind: ai.EventText, Text: "FROM users"}
+		ch <- ai.Event{Kind: ai.EventDone}
+	}
+	close(ch)
+	return ch, nil
+}
+
+// 补全上限被推理吃光（空回答）时，自动用更大的输出上限重试一次。
+func TestAICompletionRetriesEmptyReply(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := &emptyReplyProvider{}
+	a.ai.TestProvider = p
+	a.ai.Prefs.Model = "fake"
+	a.ai.Prefs.CompletionMaxTokens = 160
+	text := "select * from us"
+	a.setActiveText(text)
+	a.setSelection(len(text), len(text))
+	a.requestAICompletion()
+	if got := a.ai.Completion.suggestion; got != "FROM users" {
+		t.Fatalf("suggestion: %q", got)
+	}
+	if len(p.maxTokens) != 2 || p.maxTokens[0] != 160 || p.maxTokens[1] != completionRetryTokens {
+		t.Fatalf("retry budgets: %v", p.maxTokens)
 	}
 }
