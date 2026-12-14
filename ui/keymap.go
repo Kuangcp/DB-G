@@ -77,8 +77,6 @@ var keyActions = []keyAction{
 		Active: func(a *root) bool { return a.tree.Selecting || a.tree.BatchDeleteOpen }},
 	{ID: "completion", Label: locales.KeyCompletion, Scope: scopeEditor,
 		Def: []chord{{ui.Ctrl, ui.KeySpace}}},
-	{ID: "aiComplete", Label: locales.KeyAIComplete, Scope: scopeEditor,
-		Def: []chord{{ui.Alt, ui.KeyBackslash}}},
 	{ID: "aiRewrite", Label: locales.KeyAIRewrite, Scope: scopeEditor,
 		Def: []chord{{ui.Ctrl, ui.KeyK}}},
 }

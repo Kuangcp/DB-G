@@ -67,7 +67,7 @@ func (a *root) keyActionEnabled(id string) bool {
 		return true
 	}
 	switch id {
-	case "format", "completion", "aiComplete", "aiRewrite", "viewDDL", "setNull":
+	case "format", "completion", "aiRewrite", "viewDDL", "setNull":
 		return false
 	}
 	return true
@@ -166,11 +166,6 @@ func (a *root) runKeyAction(id string) {
 		a.formatActive()
 	case "commentLine":
 		a.toggleCommentDown()
-	case "aiComplete":
-		if app.DebugEnabled() {
-			app.LogDebug("ai", "aiComplete key action", "console", a.activeConsoleConnID())
-		}
-		a.requestAICompletion()
 	case "aiRewrite":
 		a.openAIRewrite()
 	case "copyCell":

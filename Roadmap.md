@@ -15,6 +15,7 @@
 | — | AI：助手、内联补全、执行计划、SQL 修复与改写、高危拦截 | ✅ 已完成 |
 | — | AI 只读工具调查（Agent loop：多数据源、与 MCP 同源工具面、limit/offset 与 nextCursor/fetch_more 分页、工具卡片、审批与可配置预算） | ✅ 已完成（2026-12-13，可选开关） |
 | — | AI 上下文层：Skills（SKILL.md + load_skill）与 AGENTS.md 全局/工作区/项目根；设置页管理/预览 | ✅ 已完成（2026-12-13，可选开关） |
+| — | 内联 AI 补全：入口暂时下线（`Alt+\`、工具条），重新设计异步等待/位置记忆/延迟体验 | 待重新设计（2026-12-14） |
 | — | 只读 MCP server（GUI-only、本机 HTTP + stdio bridge、Bearer、按数据源授权、会话只读、审计、resources/prompts/completions；四驱动集成） | ✅ 已完成（2026-12-13） |
 | — | Git 同步：连接与内部控制台双向同步、AES-GCM、敏感扫描 | ✅ 已完成 |
 | — | 发布安装包、自动更新与 Linux 自举安装 | ✅ 已完成 |
@@ -97,7 +98,7 @@
 - 右侧 AI 助手面板：Chat-to-SQL，默认本地 Ollama、兼容任意 OpenAI 协议服务；只发 schema +
   当前 SQL，样本行 / DDL / 历史 / 错误按需开启，连接级「只发 schema 与当前 SQL」；
   上下文预算分层裁剪、token 回灌校准、真实外键一跳扩展、流式回复、会话按工作区保存。
-- 内联补全（`Alt+\`）、选中 SQL 改写（`Ctrl+K`）、失败 SQL 修复、执行计划交给 AI 诊断。
+- 内联补全（`Alt+\`）入口暂时下线，重新设计异步等待与插入交互；选中 SQL 改写（`Ctrl+K`）、失败 SQL 修复、执行计划交给 AI 诊断。
 - AI 生成的 SQL 先做本地自检（缺失表/列提示）并叠加高危规则；UPDATE/DELETE 无 WHERE、
   恒真条件、DROP/TRUNCATE 默认弹窗提醒，可按连接直接阻断。
 

@@ -339,12 +339,8 @@ version (read asynchronously after connecting), data-source tags, and the last r
 
 ### 7.2 Inline AI completion
 
-- Press `Alt+\` in the editor or click “AI completion” in the toolbar to request a suggestion from the
-  current statement/cursor context.
-- The suggestion appears first in the completion menu (Detail “AI”) and is inserted only with Tab.
-- While the model is slow you can keep working: if the document is unchanged and you are still in the same
-  console, the result is inserted at the **requested caret** and your current caret shifts by the inserted
-  length (`Ctrl+Z` undoes it); switching consoles or editing the document drops the stale suggestion.
+- The entry points (`Alt+\` and the toolbar button) are temporarily disabled while the async flow is
+  redesigned; the request, suggestion and remembered-caret insertion code is kept for the redesign.
 
 ### 7.3 Execution plans
 
@@ -631,7 +627,6 @@ in the same scope automatically unbind the old action. Only non-default actions 
 | Comment/uncomment | `Ctrl+/` | Editor |
 | Format | `Ctrl+Shift+F` | Editor |
 | Trigger completion | `Ctrl+Space` | Editor |
-| Inline AI completion | `Alt+\` | Editor |
 | AI rewrite selected SQL | `Ctrl+K` | Editor |
 | Find/replace | `Ctrl+F` | Editor |
 

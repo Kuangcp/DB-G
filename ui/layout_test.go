@@ -430,7 +430,7 @@ func TestLayoutSidebarFullHeightConnRow(t *testing.T) {
 	if ws.X <= exec.X {
 		t.Fatalf("工作区切换器应在执行按钮右侧: ws=%v exec=%v", ws, exec)
 	}
-	for _, label := range []string{locales.TopFind(), locales.KeyFormat(), locales.TopAIComplete()} {
+	for _, label := range []string{locales.TopFind(), locales.KeyFormat()} {
 		tool, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("找不到编辑工具 %q: %v", label, tt.Texts())
@@ -497,7 +497,7 @@ func TestSidebarSearchAlignsWithConsoleTabs(t *testing.T) {
 	}
 }
 
-// 查找/格式化/AI 补全在第二行右侧，不悬浮在编辑区上；工作区切换器在这行最右边。
+// 查找/格式化在第二行右侧，不悬浮在编辑区上；工作区切换器在这行最右边。
 func TestEditorToolsOnConnRow(t *testing.T) {
 	a, _ := topBarTestRoot(t)
 	tt := newRootTester(t, a, 1400, 800)
@@ -518,7 +518,7 @@ func TestEditorToolsOnConnRow(t *testing.T) {
 	if !ok {
 		t.Fatalf("缺少工作区切换器: %v", tt.Texts())
 	}
-	for _, label := range []string{locales.TopFind(), locales.KeyFormat(), locales.TopAIComplete()} {
+	for _, label := range []string{locales.TopFind(), locales.KeyFormat()} {
 		tool, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("找不到编辑工具 %q: %v", label, tt.Texts())

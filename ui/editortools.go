@@ -7,8 +7,9 @@ import (
 	"db-g/locales"
 )
 
-// editorToolButtons 是查找/格式化/AI 补全三个图标，放在顶栏下第二行的最右侧。
-// 命令式控制台只保留查找：SQL 格式化与 SQL 补全不适用。
+// editorToolButtons 是查找/格式化两个图标，放在顶栏下第二行的最右侧。
+// 命令式控制台只保留查找（及其命令历史）：SQL 格式化不适用。
+// 内联 AI 补全入口暂时下线，等交互重新设计后再恢复。
 func (a *root) editorToolButtons(commands bool) {
 	ui.Row().Style(s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 		iconButtonPlain(iconSearch, locales.TopFind(), s.Palette.TextMuted).OnClick(func() {
@@ -28,9 +29,6 @@ func (a *root) editorToolButtons(commands bool) {
 		}
 		iconButtonPlain(iconFormat, locales.KeyFormat(), s.Palette.TextMuted).OnClick(func() {
 			a.formatActive()
-		})
-		iconButtonPlain(iconSparkles, locales.TopAIComplete(), s.Palette.TextMuted).OnClick(func() {
-			a.requestAICompletion()
 		})
 	})
 }
