@@ -15,6 +15,9 @@ go.work.sum
 
 dist/
 
+# 本地 DuckDB 共享库（打包时用 DUCKDB_LIB 指定，不提交）
+plugins/lib/
+
 # make test-short 生成的覆盖率报告
 coverage.out
 coverage-plugins.out

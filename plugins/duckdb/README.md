@@ -87,7 +87,7 @@ unzip -l dist/plugins/duckdb-1.0.3-linux-amd64.dbgp
 
 ## Windows 构建
 
-1. 从 DuckDB 官方 release 下载
+1. 从 DuckDB 官方 release 下载 [Releases · duckdb/duckdb](https://github.com/duckdb/duckdb/releases) 
    `duckdb-shared-libs-windows-amd64.tar.gz`，解压得到 `duckdb.dll`（amd64）。
    如果系统已有 `duckdb.dll`，也可以直接设置 `DUCKDB_LIBRARY_PATH`。
 2. 在仓库根目录运行：
