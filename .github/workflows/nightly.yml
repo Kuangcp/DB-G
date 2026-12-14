@@ -132,7 +132,6 @@ jobs:
     timeout-minutes: 30
     env:
       CGO_ENABLED: "0"
-      XDG_CONFIG_HOME: ${{ runner.temp }}/config
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -142,6 +141,8 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Performance budgets
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/config
         run: make perf GO=go PERF_ROUNDS=1
       - name: Upload perf report
         if: always()
