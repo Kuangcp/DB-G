@@ -54,6 +54,11 @@ func (a *root) openAIRewrite() {
 		start: start, end: end, version: a.code.Version(),
 	}
 	sig.Set(true)
+	if app.DebugEnabled() {
+		app.LogDebug("ai", "rewrite opened", "selection", hasSel,
+			"start", start, "end", end, "target_len", end-start)
+	}
+	a.bumpOverlay()
 }
 
 // startAIRewrite 发送一次改写请求；上下文与对话共用（同样的表结构、当前 SQL）。
@@ -62,11 +67,13 @@ func (a *root) startAIRewrite() {
 	instruction := strings.TrimSpace(st.instruction.Peek())
 	if instruction == "" {
 		st.err = locales.AiRewriteNeedInstruction()
+		a.bumpOverlay()
 		return
 	}
 	provider, err := a.aiProviderFor()
 	if err != nil {
 		st.err = err.Error()
+		a.bumpOverlay()
 		return
 	}
 	snap := a.aiSnapshot()
@@ -74,6 +81,13 @@ func (a *root) startAIRewrite() {
 	a.recordAIRequest("rewrite", locales.AiKindRewrite(), a.aiTaskModel("fix"), rep,
 		aiContextNote(rep, locales.AiRewriteStats(len(st.target.Peek()), len(instruction))), msgs)
 	st.loading, st.err, st.result, st.lint, st.diff = true, "", "", aiSQLReport{}, nil
+	a.bumpOverlay()
+	if app.DebugEnabled() {
+		app.LogDebug("ai", "rewrite start", "model", a.aiTaskModel("fix"),
+			"target_len", len(st.target.Peek()), "instruction_len", len(instruction),
+			"max_tokens", a.aiTaskMaxTokens("rewrite"),
+			"reasoning", a.aiTaskReasoningEffort("fix"))
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	st.seq++
 	seq := st.seq
@@ -125,6 +139,10 @@ func (a *root) finishAIRewrite(seq uint64, raw string, err error) {
 	st := &a.ai.Rewrite
 	if seq != st.seq {
 		return
+	}
+	defer a.bumpOverlay()
+	if app.DebugEnabled() {
+		app.LogDebug("ai", "rewrite finish", "raw_len", len(raw), "err", err != nil)
 	}
 	st.loading, st.cancel = false, nil
 	if err != nil {
@@ -211,6 +229,7 @@ func (a *root) stopAIRewrite() {
 		st.cancel = nil
 	}
 	st.loading = false
+	a.bumpOverlay()
 }
 
 // applyAIRewrite 把结果替换原文，或追加到原文之后；原文变了就拒绝。
@@ -223,6 +242,7 @@ func (a *root) applyAIRewrite(appendMode bool) {
 	if a.code.Version() != st.version || st.start < 0 || st.end > len(text) ||
 		st.start > st.end || text[st.start:st.end] != st.target.Peek() {
 		st.err = locales.AiRewriteChanged()
+		a.bumpOverlay()
 		return
 	}
 	if appendMode {
@@ -272,39 +292,49 @@ func (a *root) aiRewriteModal() {
 
 		ui.Text(locales.AiOriginal()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		ui.TextArea(st.target).Lines(4, 8).ReadOnly(true).Style(style.Width(style.Fill))
-		switch {
-		case st.loading:
-			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Spinner()
-				ui.Text(locales.AiGenerating())
-				ui.Spacer()
-				ui.Button(locales.AiStop()).OnClick(func() {
-					a.stopAIRewrite()
+		// 请求状态（生成中/错误/diff/应用按钮）不是信号，必须由 bumpOverlay 驱动
+		// 这一块重画；否则发送后弹窗永远停在打开时的样子，只有「取消」可用。
+		ui.Dynamic(func() {
+			a.overlayVersion.Get()
+			switch {
+			case st.loading:
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Spinner()
+					ui.Text(locales.AiGenerating())
+					ui.Spacer()
+					ui.Button(locales.AiStop()).OnClick(func() {
+						a.stopAIRewrite()
+					})
 				})
-			})
-		case st.err != "":
-			ui.Text(st.err).Style(style.TextColor(style.Palette.Danger), style.FontSize(12), style.SingleLine(true)).Tooltip(st.err)
-		}
-		if !st.lint.Empty() {
-			showAILintButton(a, st.lint)
-		}
-		if st.diff != nil {
-			ui.Text(locales.AiDiff()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-			myeditor.DiffView(st.diff).Style(style.Grow(1)).Style(style.Width(style.Fill))
-		}
-		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			ui.Button(locales.CommonCancel()).OnClick(func() {
-				a.stopAIRewrite()
-				st.open.Set(false)
-			})
-			if st.result != "" && !st.loading {
-				ui.Button(locales.AiAppendAfter()).OnClick(func() {
-					a.applyAIRewrite(true)
-				})
-				ui.PrimaryButton(locales.AiReplaceSelection()).OnClick(func() {
-					a.applyAIRewrite(false)
-				})
+			case st.err != "":
+				ui.Text(st.err).Style(style.TextColor(style.Palette.Danger), style.FontSize(12), style.SingleLine(true)).Tooltip(st.err)
 			}
+			if !st.lint.Empty() {
+				showAILintButton(a, st.lint)
+			}
+			if st.diff != nil {
+				ui.Text(locales.AiDiff()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+				myeditor.DiffView(st.diff).Style(style.Grow(1)).Style(style.Width(style.Fill))
+			}
+			ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+				ui.PrimaryButton(locales.AiRewriteSend()).
+					Disabled(func() bool {
+						return st.loading || strings.TrimSpace(st.instruction.Get()) == ""
+					}).
+					OnClick(func() { a.startAIRewrite() })
+				ui.Button(locales.CommonCancel()).OnClick(func() {
+					a.stopAIRewrite()
+					st.open.Set(false)
+				})
+				if st.result != "" && !st.loading {
+					ui.Button(locales.AiAppendAfter()).OnClick(func() {
+						a.applyAIRewrite(true)
+					})
+					ui.PrimaryButton(locales.AiReplaceSelection()).OnClick(func() {
+						a.applyAIRewrite(false)
+					})
+				}
+			})
 		})
 	})
 }

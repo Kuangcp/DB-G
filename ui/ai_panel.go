@@ -94,7 +94,13 @@ func (a *root) aiPanel() {
 				showAILintButton(a, st.lint)
 			}
 			if st.err != "" {
-				ui.Text(st.err).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(st.err)
+				ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
+					ui.Text(st.err).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true), s.Grow(1)).Tooltip(st.err)
+					iconButtonPlain(iconClose, locales.CommonClose(), s.Palette.TextMuted).OnClick(func() {
+						st.err = ""
+						a.bumpAIChat()
+					})
+				})
 			}
 		})
 		ui.TextArea(st.input).
@@ -179,7 +185,17 @@ func (a *root) aiMessage(m *aiChatMessage) {
 			}
 		}
 		if m.err != "" {
-			ui.Text(m.err).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(m.err)
+			ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
+				ui.Text(m.err).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true), s.Grow(1)).Tooltip(m.err)
+				iconButtonPlain(iconClose, locales.CommonClose(), s.Palette.TextMuted).OnClick(func() {
+					m.err = ""
+					if a.ai.Chat.err != "" {
+						a.ai.Chat.err = ""
+					}
+					a.saveAIChat()
+					a.bumpAIChat()
+				})
+			})
 		}
 		if m.done && m.text != "" {
 			ui.Row().Style(s.Gap(4), s.Align(s.Center)).Children(func() {

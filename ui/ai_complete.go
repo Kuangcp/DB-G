@@ -3,6 +3,7 @@ package ui
 import (
 	"context"
 	"strings"
+	"time"
 
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -28,14 +29,20 @@ func (a *root) requestAICompletion() {
 	if a.commandConsole() {
 		return
 	}
+	if app.DebugEnabled() {
+		app.LogDebug("ai", "completion action", "model", a.aiTaskModel("completion"),
+			"max_tokens", a.aiTaskMaxTokens("completion"), "cursor", a.code.state.Cursor())
+	}
 	provider, err := a.aiProviderFor()
 	if err != nil {
-		a.consoleErr = err.Error()
+		app.LogWarn("ai", "completion provider failed", "err", err.Error())
+		a.toastError(aiErrorText(err))
 		return
 	}
 	text := a.code.Text()
 	offset := a.code.state.Cursor()
 	if offset < 0 || offset > len(text) {
+		app.LogWarn("ai", "completion skipped", "reason", "cursor out of range", "cursor", offset, "bytes", len(text))
 		return
 	}
 	start := offset
@@ -56,6 +63,15 @@ func (a *root) requestAICompletion() {
 	msgs, rep := ai.BuildCompletion(snap, text[:offset], text[offset:], a.aiBudget("completion", a.aiTaskMaxTokens("completion")))
 	a.recordAIRequest("completion", locales.AiKindComplete(), a.aiTaskModel("completion"), rep,
 		aiContextNote(rep, locales.AiCursorStats(offset, len(text)-offset)), msgs)
+	if app.DebugEnabled() {
+		promptBytes := 0
+		for _, m := range msgs {
+			promptBytes += len(m.Content)
+		}
+		app.LogDebug("ai", "completion start", "offset", offset, "prefix", st.prefix,
+			"before_bytes", offset, "after_bytes", len(text)-offset,
+			"prompt_bytes", promptBytes, "prompt_tokens", rep.Tokens, "limit", rep.Limit)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	st.cancel = cancel
 	req := ai.Request{
@@ -64,21 +80,35 @@ func (a *root) requestAICompletion() {
 		Temperature: 0,
 		MaxTokens:   a.aiTaskMaxTokens("completion"),
 	}
+	started := time.Now()
 	consume := func(text string, err error) {
 		if seq != a.ai.Completion.seq {
+			if app.DebugEnabled() {
+				app.LogDebug("ai", "completion dropped", "reason", "stale sequence", "seq", seq, "current", a.ai.Completion.seq)
+			}
 			return
 		}
 		a.ai.Completion.loading = false
 		a.ai.Completion.cancel = nil
 		if err != nil {
-			a.consoleErr = aiErrorText(err)
+			app.LogWarn("ai", "completion failed", "err", err.Error(),
+				"dur_ms", time.Since(started).Milliseconds(), "raw_bytes", len(text))
+			a.toastError(aiErrorText(err))
 			return
 		}
 		got := ai.ExtractCompletion(text)
 		if got == "" {
+			// 流正常结束但没有可插入的文本（推理占满额度、只回了围栏等）。
+			app.LogWarn("ai", "completion empty", "raw_bytes", len(text),
+				"dur_ms", time.Since(started).Milliseconds())
+			a.toastError(locales.AiEmptyReply())
 			return
 		}
 		a.ai.Completion.suggestion = got
+		if app.DebugEnabled() {
+			app.LogDebug("ai", "completion answer", "raw_bytes", len(text), "chars", len([]rune(got)),
+				"dur_ms", time.Since(started).Milliseconds())
+		}
 		a.showAICompletion(seq)
 	}
 	read := func(ch <-chan ai.Event) (string, error) {
@@ -120,9 +150,18 @@ func (a *root) requestAICompletion() {
 func (a *root) showAICompletion(seq uint64) {
 	st := &a.ai.Completion
 	if seq != st.seq || st.suggestion == "" {
+		if app.DebugEnabled() {
+			app.LogDebug("ai", "completion dropped", "reason", "stale or empty",
+				"seq", seq, "current", st.seq, "suggestion", len(st.suggestion))
+		}
 		return
 	}
 	if a.code.Version() != st.version || a.code.state.Cursor() != st.offset {
+		if app.DebugEnabled() {
+			app.LogDebug("ai", "completion dropped", "reason", "text or cursor moved",
+				"version", a.code.Version(), "want_version", st.version,
+				"cursor", a.code.state.Cursor(), "want_cursor", st.offset)
+		}
 		return
 	}
 	label := st.suggestion

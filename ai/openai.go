@@ -287,7 +287,6 @@ func readSSE(ctx context.Context, body io.Reader, emit func(Event) bool) {
 	frames := 0
 	gotText := false
 	gotTool := false
-	finishReason := ""
 	toolOrder := []int{}
 	toolCalls := map[int]*wireToolCall{}
 	for scanner.Scan() {
@@ -304,7 +303,10 @@ func readSSE(ctx context.Context, body io.Reader, emit func(Event) bool) {
 		}
 		if payload == "[DONE]" {
 			emitToolCalls(toolCalls, toolOrder, emit)
-			if !gotText && !gotTool && finishReason == "length" {
+			// 没有任何可见内容或工具调用：不论 finish_reason 是什么都算空回答。
+			// 推理模型把额度烧在 reasoning 上、或兼容服务只回空帧时，调用方
+			// 否则会静默拿到空串，用户看不到任何解释。
+			if !gotText && !gotTool {
 				emit(Event{Kind: EventError, Err: ErrEmptyReply})
 			} else {
 				emit(Event{Kind: EventDone})
@@ -349,9 +351,6 @@ func readSSE(ctx context.Context, body io.Reader, emit func(Event) bool) {
 				}
 				gotTool = true
 			}
-			if choice.FinishReason != "" {
-				finishReason = choice.FinishReason
-			}
 		}
 		if env.Usage != nil {
 			emitUsage(env.Usage, emit)
@@ -367,7 +366,7 @@ func readSSE(ctx context.Context, body io.Reader, emit func(Event) bool) {
 	switch {
 	case frames == 0:
 		emit(Event{Kind: EventError, Err: ErrEmptyStream})
-	case !gotText && !gotTool && finishReason == "length":
+	case !gotText && !gotTool:
 		emit(Event{Kind: EventError, Err: ErrEmptyReply})
 	default:
 		emitToolCalls(toolCalls, toolOrder, emit)

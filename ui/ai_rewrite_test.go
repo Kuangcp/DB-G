@@ -9,6 +9,7 @@ import (
 
 	"db-g/ai"
 	"db-g/app"
+	"db-g/locales"
 )
 
 func TestCtrlKOpensRewriteForSelection(t *testing.T) {
@@ -30,6 +31,9 @@ func TestCtrlKOpensRewriteForSelection(t *testing.T) {
 	}
 	if !tt.HasText("AI 改写 SQL") || !tt.HasText("Ctrl+Enter 发送指令") {
 		t.Fatalf("modal missing: %q", tt.Texts())
+	}
+	if !tt.HasText(locales.AiRewriteSend()) {
+		t.Fatalf("modal should offer a send button: %q", tt.Texts())
 	}
 }
 
@@ -57,6 +61,10 @@ func TestAIRewriteReplacesSelection(t *testing.T) {
 	}
 	if got := a.ai.Rewrite.result; got != "SELECT id FROM users WHERE id = 1" {
 		t.Fatalf("result: %q", got)
+	}
+	tt.Frame()
+	if !tt.HasText(locales.AiReplaceSelection()) || !tt.HasText(locales.AiAppendAfter()) {
+		t.Fatalf("rewrite modal did not refresh after the result: %q", tt.Texts())
 	}
 	body := p.req.Messages[1].Content
 	for _, want := range []string{"SQL to Rewrite", "只查 id", sql} {

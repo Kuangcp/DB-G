@@ -15394,13 +15394,13 @@ func (msgs Messages) AiTimeout() string {
 	return Catalog.Format(msgs.locale, "aiTimeout", nil)
 }
 
-// AiEmptyReply says "The model produced no answer; its output limit may have been spent on reasoning. Raise the chat/fix max output or low…"
+// AiEmptyReply says "The model returned no visible answer: the output limit may have been spent on reasoning, or the model rejected the re…"
 // in the language the app shows.
 func AiEmptyReply() string {
 	return i18n.Say(func(l string) string { return In(l).AiEmptyReply() })
 }
 
-// AiEmptyReply says "The model produced no answer; its output limit may have been spent on reasoning. Raise the chat/fix max output or low…"
+// AiEmptyReply says "The model returned no visible answer: the output limit may have been spent on reasoning, or the model rejected the re…"
 // in the language of msgs.
 func (msgs Messages) AiEmptyReply() string {
 	return Catalog.Format(msgs.locale, "aiEmptyReply", nil)
@@ -16268,6 +16268,18 @@ func AiRewriteHint() string {
 // in the language of msgs.
 func (msgs Messages) AiRewriteHint() string {
 	return Catalog.Format(msgs.locale, "aiRewriteHint", nil)
+}
+
+// AiRewriteSend says "Send"
+// in the language the app shows.
+func AiRewriteSend() string {
+	return i18n.Say(func(l string) string { return In(l).AiRewriteSend() })
+}
+
+// AiRewriteSend says "Send"
+// in the language of msgs.
+func (msgs Messages) AiRewriteSend() string {
+	return Catalog.Format(msgs.locale, "aiRewriteSend", nil)
 }
 
 // AiRewriteSendHint says "Ctrl+Enter sends the instruction; the text is unchanged until you apply"

@@ -383,6 +383,26 @@ func TestOpenAIProviderStreamTruncatedReasoning(t *testing.T) {
 	}
 }
 
+// 只流出推理内容、finish_reason=stop 的兼容服务也算空回答：补全会静默拿不到
+// 文本，必须报错才能让用户看到原因。
+func TestOpenAIProviderStreamEmptyWithStop(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"thinking…\"},\"finish_reason\":\"stop\"}]}\n\n")
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+	defer srv.Close()
+
+	p := NewOpenAIProvider(OpenAIConfig{BaseURL: srv.URL + "/v1"})
+	ch, err := p.Stream(context.Background(), Request{Model: "m", Messages: []Message{{Role: RoleUser, Content: "hi"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, streamErr := collectStream(t, ch); !errors.Is(streamErr, ErrEmptyReply) {
+		t.Fatalf("stream error: %v", streamErr)
+	}
+}
+
 func TestOpenAIProviderStreamToolCalls(t *testing.T) {
 	var body map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

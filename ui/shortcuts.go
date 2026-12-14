@@ -167,6 +167,9 @@ func (a *root) runKeyAction(id string) {
 	case "commentLine":
 		a.toggleCommentDown()
 	case "aiComplete":
+		if app.DebugEnabled() {
+			app.LogDebug("ai", "aiComplete key action", "console", a.activeConsoleConnID())
+		}
 		a.requestAICompletion()
 	case "aiRewrite":
 		a.openAIRewrite()
