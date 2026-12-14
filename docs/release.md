@@ -137,8 +137,8 @@ MYGO_UPDATER_PRIVATE_KEY="$(cat ~/.config/db-g/update-keys/mygo-update.key)" \
 | `update-linux-amd64.json` / `update-windows-amd64.json` / `update-darwin-universal.json` | 签名更新清单，应用从这里检查新版本 |
 | `install.sh` / `install-macos.sh` / `install.ps1` / `SHA256SUMS` / `PKGBUILD` | 安装与校验辅助文件 |
 
-预发布的 Debian 包用 `~` 表示预发布顺序，例如 `db-g_1.1.0~beta_amd64.deb`；Release
-workflow 按通配查找，不写死文件名。
+预发布的 Debian 包用 `~` 表示预发布顺序，例如 `db-g_1.1.0~beta_amd64.deb`；GitHub Release
+会把资产名里的 `~` 改写成 `.`（`db-g_1.1.0.beta_amd64.deb`），workflow 在核对时做同样归一化。
 
 macOS 资产（`.dmg`、`darwin-universal` 归档、`update-darwin-universal.json`、`install-macos.sh`）
 只在四段标签的发布里存在；三段标签的发布没有它们，`publish` 的资产核对也会按矩阵跳过。

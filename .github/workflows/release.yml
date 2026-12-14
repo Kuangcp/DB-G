@@ -437,9 +437,10 @@ jobs:
             "PKGBUILD"
           )
           # A prerelease's .deb uses ~ instead of - (db-g_1.1.0~beta_amd64.deb).
+          # GitHub rewrites ~ to . in asset names, so compare the uploaded name.
           deb=$(find artifacts -type f -name 'db-g_*_amd64.deb' -printf '%f\n' -quit)
           test -n "$deb"
-          expected+=("$deb")
+          expected+=("$(printf '%s' "$deb" | tr '~' '.')")
           if [ "${{ needs.draft-release.outputs.macos }}" = "true" ]; then
             expected+=(
               "db-g-${version}-darwin-universal.tar.gz"
