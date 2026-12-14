@@ -173,6 +173,13 @@ func (a *root) aiSection() {
 	taskNum(locales.AiAgentMaxRunSeconds(), form.AgentRunSeconds, 30, 3600, 30)
 	taskNum(locales.AiAgentMaxTotalTokens(), form.AgentTotalTokens, 8000, 2000000, 10000)
 	taskNum(locales.AiAgentMaxOutputTokens(), form.AgentOutputTokens, 1000, 200000, 1000)
+	ui.Checkbox(form.AgentRestrict, locales.AiAgentRestrictConnections()).Tooltip(locales.AiAgentRestrictHint()).OnChange(func() {
+		a.aiFormChanged()
+	})
+	ui.Text(locales.AiAgentRestrictHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	if form.AgentRestrict.Peek() {
+		a.aiAgentAllowList()
+	}
 
 	ui.Divider()
 	ui.Text(locales.AiPrivacyHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
@@ -200,6 +207,49 @@ func (a *root) aiSection() {
 	if a.ai.Warn != "" {
 		ui.Text(a.ai.Warn).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.ai.Warn)
 	}
+}
+
+// aiAgentAllowList 渲染 agent 可见数据源的多选列表；只列出支持会话只读的连接。
+func (a *root) aiAgentAllowList() {
+	if a.store == nil {
+		return
+	}
+	ui.Text(locales.AiAgentAllowedConnections()).Style(s.FontSize(12), s.FontWeight(s.Bold))
+	rows := 0
+	for _, p := range a.store.List() {
+		if p.AIContextStrict || !app.SupportsReadOnly(p) {
+			continue
+		}
+		rows++
+		p := p
+		on := ui.NewSignal(a.agentConnAllowed(p.ID))
+		ui.Checkbox(on, p.Name+" · "+p.Kind).Style(s.FontSize(11)).OnChange(func() {
+			a.setAgentAllowed(p.ID, on.Peek())
+		})
+	}
+	if rows == 0 {
+		ui.Text(locales.AiAgentAllowedEmpty()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	}
+}
+
+func (a *root) setAgentAllowed(id string, on bool) {
+	allow := a.ai.Prefs.AgentAllowedConnections[:0]
+	found := false
+	for _, existing := range a.ai.Prefs.AgentAllowedConnections {
+		if existing == id {
+			found = true
+			if on {
+				allow = append(allow, existing)
+			}
+			continue
+		}
+		allow = append(allow, existing)
+	}
+	if on && !found {
+		allow = append(allow, id)
+	}
+	a.ai.Prefs.AgentAllowedConnections = allow
+	a.aiFormChanged()
 }
 
 // aiFormChanged 把 AI 设置表单写回持久化偏好并落盘。

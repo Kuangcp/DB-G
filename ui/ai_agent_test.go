@@ -443,6 +443,68 @@ func TestAIAgentApprovalCoversFetchMore(t *testing.T) {
 	}
 }
 
+func TestAIAgentProfilesRespectsAllowlist(t *testing.T) {
+	a := newConsoleRoot(t)
+	one := seedConsoleConn(t, a, "one")
+	two := seedConsoleConn(t, a, "two")
+	rec, err := a.consoleMgr().Create(one.ID, "one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate")
+	}
+	a.ai.Prefs.EnableTools = true
+	a.ai.Prefs.AgentRestrictConnections = true
+	a.ai.Prefs.AgentAllowedConnections = []string{one.ID}
+	profiles, active, ok := a.aiAgentProfiles()
+	if !ok || active.ID != one.ID || len(profiles) != 1 || profiles[0].ID != one.ID {
+		t.Fatalf("allowed profiles=%+v active=%+v ok=%v", profiles, active, ok)
+	}
+	a.ai.Prefs.AgentAllowedConnections = []string{two.ID}
+	if _, _, ok := a.aiAgentProfiles(); ok {
+		t.Fatal("active datasource outside the allowlist must disable the agent")
+	}
+}
+
+func TestAIAgentApprovalToolScope(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.ai.Chat.open = true
+	a.ai.Chat.approved = map[string]bool{}
+	reply := make(chan bool, 1)
+	a.ai.Chat.approval = &aiApproval{
+		Call:      ai.ToolCall{Name: "run_query", Arguments: `{"sql":"SELECT 1"}`},
+		Reply:     reply,
+		AllowTool: ui.NewSignal(true),
+	}
+	tt := newRootTester(t, a, 1200, 700)
+	tt.Frame()
+	tt.Click(locales.AiApprove())
+	if got := <-reply; !got {
+		t.Fatal("approve did not reply true")
+	}
+	if !a.ai.Chat.approved["run_query"] {
+		t.Fatalf("tool scope not recorded: %+v", a.ai.Chat.approved)
+	}
+}
+
+type testUpdateWin struct{}
+
+func (testUpdateWin) Update(func()) {}
+
+func TestAIAgentApprovalSkipsAlreadyApprovedTool(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.ai.Chat.approved = map[string]bool{"run_query": true}
+	ok, err := a.requestAgentApproval(testUpdateWin{}, false, true, nil, 1,
+		context.Background(), ai.ToolCall{Name: "run_query"})
+	if err != nil || !ok {
+		t.Fatalf("already approved tool: ok=%v err=%v", ok, err)
+	}
+	if a.ai.Chat.approval != nil {
+		t.Fatal("approval panel must not open for an already approved tool")
+	}
+}
+
 func TestAIAgentProfilesIncludesEligibleConnections(t *testing.T) {
 	a := newConsoleRoot(t)
 	one := seedConsoleConn(t, a, "one")

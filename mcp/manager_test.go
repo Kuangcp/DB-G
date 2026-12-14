@@ -132,6 +132,9 @@ func TestManagerReadOnlyToolsAndAudit(t *testing.T) {
 	}
 	for _, tool := range tools.Tools {
 		delete(wantTools, tool.Name)
+		if tool.Description != app.ToolDescription(tool.Name) {
+			t.Fatalf("tool %s description drifted: %q", tool.Name, tool.Description)
+		}
 		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
 			t.Fatalf("tool %s must be annotated read-only: %+v", tool.Name, tool.Annotations)
 		}

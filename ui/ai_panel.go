@@ -229,6 +229,9 @@ func (a *root) aiApprovalView(ap *aiApproval) {
 			ui.Text(ap.Call.Name).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 		})
 		ui.Text(locales.AiApprovalHint()).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+		if ap.AllowTool != nil {
+			ui.Checkbox(ap.AllowTool, locales.AiApprovalAllowTool()).Style(s.FontSize(10.5))
+		}
 		if ap.AllowAll != nil {
 			ui.Checkbox(ap.AllowAll, locales.AiApprovalAllowAll()).Style(s.FontSize(10.5))
 		}

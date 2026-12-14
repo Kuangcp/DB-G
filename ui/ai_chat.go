@@ -6,6 +6,7 @@ import (
 	"math"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -31,9 +32,10 @@ type aiChatMessage struct {
 
 // aiApproval 是一次等待用户确认的工具调用。
 type aiApproval struct {
-	Call     ai.ToolCall
-	Reply    chan bool
-	AllowAll *ui.Signal[bool]
+	Call      ai.ToolCall
+	Reply     chan bool
+	AllowAll  *ui.Signal[bool]
+	AllowTool *ui.Signal[bool]
 }
 
 // aiToolCard 是消息里的一个工具调用卡片；完整结果只在内存里，落盘只存摘要。
@@ -62,8 +64,10 @@ type aiChatState struct {
 	cancel     context.CancelFunc
 	seq        uint64
 	err        string
-	approval   *aiApproval // 等待用户确认的工具调用
-	approveAll atomic.Bool // 本次请求已选择全部允许
+	approval   *aiApproval     // 等待用户确认的工具调用
+	approveAll atomic.Bool     // 本次请求已选择全部允许
+	approved   map[string]bool // 本次请求已按工具名允许
+	approvedMu sync.Mutex
 	lastCtx    string
 	lint       aiSQLReport // 最近一次插入 SQL 的本地自检结果
 	preparing  bool        // 正在补齐 DDL 等上下文
@@ -351,10 +355,23 @@ func (a *root) aiAgentProfile() (app.ConnProfile, bool) {
 		return app.ConnProfile{}, false
 	}
 	p, ok := a.store.Get(a.activeConnID())
-	if !ok || p.AIContextStrict || !app.SupportsReadOnly(p) {
+	if !ok || p.AIContextStrict || !app.SupportsReadOnly(p) || !a.agentConnAllowed(p.ID) {
 		return app.ConnProfile{}, false
 	}
 	return p, true
+}
+
+// agentConnAllowed 报告数据源是否在 agent 的显式 allowlist 内；未启用限制时全部允许。
+func (a *root) agentConnAllowed(id string) bool {
+	if !a.ai.Prefs.AgentRestrictConnections {
+		return true
+	}
+	for _, allowed := range a.ai.Prefs.AgentAllowedConnections {
+		if allowed == id {
+			return true
+		}
+	}
+	return false
 }
 
 // aiAgentProfiles 返回当前 agent 可见的数据源：当前连接优先，其余为非严格
@@ -367,7 +384,7 @@ func (a *root) aiAgentProfiles() ([]app.ConnProfile, app.ConnProfile, bool) {
 	out := []app.ConnProfile{active}
 	seen := map[string]bool{active.ID: true}
 	for _, p := range a.store.List() {
-		if seen[p.ID] || p.AIContextStrict || !app.SupportsReadOnly(p) {
+		if seen[p.ID] || p.AIContextStrict || !app.SupportsReadOnly(p) || !a.agentConnAllowed(p.ID) {
 			continue
 		}
 		seen[p.ID] = true
@@ -421,6 +438,9 @@ func (a *root) beginAIRequest(task, kind string, rep ai.PromptReport, note, disp
 	a.ai.Chat.usage = ai.Usage{}
 	a.ai.Chat.usageCounted = false
 	a.ai.Chat.approveAll.Store(false)
+	a.ai.Chat.approvedMu.Lock()
+	a.ai.Chat.approved = map[string]bool{}
+	a.ai.Chat.approvedMu.Unlock()
 	a.ai.Chat.estimate = 0
 	for _, m := range msgs {
 		a.ai.Chat.estimate += ai.EstimateTokens(m.Content)

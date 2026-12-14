@@ -249,7 +249,7 @@ func (a *root) requestAgentApproval(win interface {
 	if testApprove != nil {
 		return testApprove(call), nil
 	}
-	if a.ai.Chat.approveAll.Load() {
+	if a.ai.Chat.approveAll.Load() || a.agentToolApproved(call.Name) {
 		return true, nil
 	}
 	if !enabled || headless || win == nil || !aiNeedsApproval(call.Name) {
@@ -266,6 +266,9 @@ func (a *root) requestAgentApproval(win interface {
 		}
 		if ap.AllowAll == nil {
 			ap.AllowAll = myui.NewSignal(false)
+		}
+		if ap.AllowTool == nil {
+			ap.AllowTool = myui.NewSignal(false)
 		}
 		a.ai.Chat.approval = ap
 		a.bumpAIChat()
@@ -285,11 +288,22 @@ func (a *root) requestAgentApproval(win interface {
 }
 
 func aiNeedsApproval(name string) bool {
-	switch name {
-	case "run_query", "fetch_more", "explain_query", "table_stats":
-		return true
+	return app.ToolNeedsApproval(name)
+}
+
+func (a *root) agentToolApproved(name string) bool {
+	a.ai.Chat.approvedMu.Lock()
+	defer a.ai.Chat.approvedMu.Unlock()
+	return a.ai.Chat.approved[name]
+}
+
+func (a *root) approveAgentTool(name string) {
+	a.ai.Chat.approvedMu.Lock()
+	defer a.ai.Chat.approvedMu.Unlock()
+	if a.ai.Chat.approved == nil {
+		a.ai.Chat.approved = map[string]bool{}
 	}
-	return false
+	a.ai.Chat.approved[name] = true
 }
 
 func (a *root) resolveAgentApproval(ok bool) {
@@ -297,10 +311,22 @@ func (a *root) resolveAgentApproval(ok bool) {
 	if ap == nil {
 		return
 	}
+	if ok && ap.AllowTool != nil && ap.AllowTool.Peek() {
+		a.approveAgentTool(ap.Call.Name)
+	}
 	if ok && ap.AllowAll != nil && ap.AllowAll.Peek() {
 		a.ai.Chat.approveAll.Store(true)
 	}
 	a.ai.Chat.approval = nil
+	scope := "once"
+	if !ok {
+		scope = "denied"
+	} else if ap.AllowAll != nil && ap.AllowAll.Peek() {
+		scope = "request"
+	} else if ap.AllowTool != nil && ap.AllowTool.Peek() {
+		scope = "tool"
+	}
+	app.LogInfo("ai", "tool approval", "tool", ap.Call.Name, "allowed", ok, "scope", scope)
 	select {
 	case ap.Reply <- ok:
 	default:

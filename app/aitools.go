@@ -20,20 +20,6 @@ const (
 	aiToolTextBytes = 16 << 10
 )
 
-var aiToolSchemas = map[string]json.RawMessage{
-	"list_connections": json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
-	"list_schemas":     json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
-	"list_tables":      json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"string"},"pattern":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}}}`),
-	"search_objects":   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"string"},"query":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["query"]}`),
-	"describe_table":   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
-	"table_ddl":        json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"string"},"table":{"type":"string"},"kind":{"type":"string","enum":["table","view","materialized-view"]}},"required":["table"]}`),
-	"table_stats":      json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
-	"run_query":        json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200},"offset":{"type":"integer","minimum":0}},"required":["sql"]}`),
-	"fetch_more":       json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"cursor":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200}},"required":["cursor"]}`),
-	"explain_query":    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"sql":{"type":"string"}},"required":["sql"]}`),
-	"load_skill":       json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string"}},"required":["name"]}`),
-}
-
 // ReadOnlyToolbox 是 AI agent 的只读数据库工具集。Session 由 UI 在发起请求时捕获，
 // 工具只执行 SELECT/元数据查询；写操作与 DDL 永远不暴露。
 type ReadOnlyToolbox struct {
@@ -59,25 +45,7 @@ func ReadOnlyToolSpecs() []ai.ToolSpec {
 
 // ReadOnlyToolSpecsWithSkills 返回与 MCP 对齐的只读工具面；当前连接由 agent 隐式绑定。
 func ReadOnlyToolSpecsWithSkills(skills *SkillSet) []ai.ToolSpec {
-	specs := []ai.ToolSpec{
-		{Name: "list_connections", Description: "List the datasource bound to this agent session.", Parameters: aiToolSchemas["list_connections"]},
-		{Name: "list_schemas", Description: "List schemas/databases in the current datasource. Returns an empty list for single-schema sources.", Parameters: aiToolSchemas["list_schemas"]},
-		{Name: "list_tables", Description: "List tables and views. Use pattern or search_objects for large schemas; nextOffset pages results.", Parameters: aiToolSchemas["list_tables"]},
-		{Name: "search_objects", Description: "Search table/view names and comments by case-insensitive fragment; nextOffset pages results.", Parameters: aiToolSchemas["search_objects"]},
-		{Name: "describe_table", Description: "Describe columns, primary key, foreign keys, and indexes of a table or view.", Parameters: aiToolSchemas["describe_table"]},
-		{Name: "table_ddl", Description: "Return the CREATE statement for a table or view (truncated to 8 KiB).", Parameters: aiToolSchemas["table_ddl"]},
-		{Name: "table_stats", Description: "Return estimated row/column/byte statistics for a table when supported.", Parameters: aiToolSchemas["table_stats"]},
-		{Name: "run_query", Description: "Run exactly one read-only SQL statement. offset pages SELECT/WITH/VALUES/TABLE queries.", Parameters: aiToolSchemas["run_query"]},
-		{Name: "fetch_more", Description: "Read the next page using the nextCursor from a prior run_query/fetch_more result.", Parameters: aiToolSchemas["fetch_more"]},
-		{Name: "explain_query", Description: "Run the datasource EXPLAIN for one read-only SQL statement.", Parameters: aiToolSchemas["explain_query"]},
-	}
-	if skills != nil && skills.ModelCount() > 0 {
-		specs = append(specs, ai.ToolSpec{
-			Name: "load_skill", Description: "Load the full instructions for an available skill by name.",
-			Parameters: aiToolSchemas["load_skill"],
-		})
-	}
-	return specs
+	return ToolSpecs(false, skills)
 }
 
 // Specs 返回暴露给模型的工具定义；没有会话时为空。

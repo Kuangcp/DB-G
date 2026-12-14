@@ -123,34 +123,34 @@ func readOnlyTool(name, title, description string) *mcpgo.Tool {
 
 func (m *Manager) registerTools(s *mcpgo.Server) {
 	addTool[NoArgs, ListConnectionsOutput](s, readOnlyTool(toolListConnections, "List connections",
-		"List datasources exposed to MCP. Names are the only identifiers accepted by other tools."), m.listConnections)
+		app.ToolDescription(toolListConnections)), m.listConnections)
 
 	addTool[ListSchemasInput, ListSchemasOutput](s, readOnlyTool(toolListSchemas, "List schemas",
-		"List schemas/databases of a datasource. Returns an empty list for single-schema sources."), m.listSchemas)
+		app.ToolDescription(toolListSchemas)), m.listSchemas)
 
 	addTool[ListTablesInput, ListTablesOutput](s, readOnlyTool(toolListTables, "List tables",
-		"List tables and views in a schema. Use search_objects and limit/offset for large schemas; nextOffset pages results."), m.listTables)
+		app.ToolDescription(toolListTables)), m.listTables)
 
 	addTool[SearchObjectsInput, SearchObjectsOutput](s, readOnlyTool(toolSearchObjects, "Search objects",
-		"Search table/view names and comments by case-insensitive fragment; nextOffset pages results."), m.searchObjects)
+		app.ToolDescription(toolSearchObjects)), m.searchObjects)
 
 	addTool[DescribeTableInput, DescribeTableOutput](s, readOnlyTool(toolDescribeTable, "Describe table",
-		"Describe columns, primary key, foreign keys, and indexes of a table or view."), m.describeTable)
+		app.ToolDescription(toolDescribeTable)), m.describeTable)
 
 	addTool[TableDDLInput, TableDDLOutput](s, readOnlyTool(toolTableDDL, "Table DDL",
-		"Return the CREATE statement for a table or view (truncated to 8 KiB)."), m.tableDDL)
+		app.ToolDescription(toolTableDDL)), m.tableDDL)
 
 	addTool[TableStatsInput, TableStatsOutput](s, readOnlyTool(toolTableStats, "Table statistics",
-		"Return estimated row/column/byte statistics for a table when the datasource supports them."), m.tableStats)
+		app.ToolDescription(toolTableStats)), m.tableStats)
 
 	addTool[RunQueryInput, QueryOutput](s, readOnlyTool(toolRunQuery, "Run query",
-		"Run exactly one read-only SQL statement. offset pages SELECT/WITH/VALUES/TABLE results; writes are rejected."), m.runQuery)
+		app.ToolDescription(toolRunQuery)), m.runQuery)
 
 	addTool[FetchMoreInput, QueryOutput](s, readOnlyTool(toolFetchMore, "Fetch more",
-		"Read the next page using the nextCursor returned by run_query or fetch_more."), m.fetchMore)
+		app.ToolDescription(toolFetchMore)), m.fetchMore)
 
 	addTool[ExplainQueryInput, ExplainQueryOutput](s, readOnlyTool(toolExplainQuery, "Explain query",
-		"Run the datasource's EXPLAIN for one read-only SQL statement."), m.explainQuery)
+		app.ToolDescription(toolExplainQuery)), m.explainQuery)
 }
 
 // addTool 与 mcpgo.AddTool 相同，但把返回给客户端的错误统一脱敏。

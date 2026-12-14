@@ -41,6 +41,7 @@ type aiSettingsForm struct {
 	AgentRunSeconds   *ui.Signal[float64]
 	AgentTotalTokens  *ui.Signal[float64]
 	AgentOutputTokens *ui.Signal[float64]
+	AgentRestrict     *ui.Signal[bool]
 }
 
 func newAISettingsForm() *aiSettingsForm {
@@ -73,6 +74,7 @@ func newAISettingsForm() *aiSettingsForm {
 		AgentRunSeconds:   ui.NewSignal(600.0),
 		AgentTotalTokens:  ui.NewSignal(200000.0),
 		AgentOutputTokens: ui.NewSignal(32000.0),
+		AgentRestrict:     ui.NewSignal(false),
 	}
 }
 
@@ -111,6 +113,7 @@ func (f *aiSettingsForm) load(p app.AIPrefs) {
 	f.AgentRunSeconds.Set(float64(p.AgentMaxRunSeconds))
 	f.AgentTotalTokens.Set(float64(p.AgentMaxTotalTokens))
 	f.AgentOutputTokens.Set(float64(p.AgentMaxOutputTokens))
+	f.AgentRestrict.Set(p.AgentRestrictConnections)
 }
 
 // write 把表单当前值写回持久化偏好（不落盘）。
@@ -143,6 +146,7 @@ func (f *aiSettingsForm) write(p *app.AIPrefs) {
 	p.AgentMaxRunSeconds = int(f.AgentRunSeconds.Peek())
 	p.AgentMaxTotalTokens = int(f.AgentTotalTokens.Peek())
 	p.AgentMaxOutputTokens = int(f.AgentOutputTokens.Peek())
+	p.AgentRestrictConnections = f.AgentRestrict.Peek()
 }
 
 // aiReasoningEfforts 是 reasoning_effort 的取值；界面用本地化标签展示。

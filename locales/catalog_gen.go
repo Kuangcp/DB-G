@@ -14650,6 +14650,18 @@ func (msgs Messages) AiApprovalAllowAll() string {
 	return Catalog.Format(msgs.locale, "aiApprovalAllowAll", nil)
 }
 
+// AiApprovalAllowTool says "Allow this tool for the rest of this request"
+// in the language the app shows.
+func AiApprovalAllowTool() string {
+	return i18n.Say(func(l string) string { return In(l).AiApprovalAllowTool() })
+}
+
+// AiApprovalAllowTool says "Allow this tool for the rest of this request"
+// in the language of msgs.
+func (msgs Messages) AiApprovalAllowTool() string {
+	return Catalog.Format(msgs.locale, "aiApprovalAllowTool", nil)
+}
+
 // AiApprove says "Allow"
 // in the language the app shows.
 func AiApprove() string {
@@ -16592,6 +16604,54 @@ func AiAgentMaxOutputTokens() string {
 // in the language of msgs.
 func (msgs Messages) AiAgentMaxOutputTokens() string {
 	return Catalog.Format(msgs.locale, "aiAgentMaxOutputTokens", nil)
+}
+
+// AiAgentRestrictConnections says "Limit the agent to selected datasources"
+// in the language the app shows.
+func AiAgentRestrictConnections() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentRestrictConnections() })
+}
+
+// AiAgentRestrictConnections says "Limit the agent to selected datasources"
+// in the language of msgs.
+func (msgs Messages) AiAgentRestrictConnections() string {
+	return Catalog.Format(msgs.locale, "aiAgentRestrictConnections", nil)
+}
+
+// AiAgentRestrictHint says "When off, the agent can see every non-strict datasource that supports session-level read-only access."
+// in the language the app shows.
+func AiAgentRestrictHint() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentRestrictHint() })
+}
+
+// AiAgentRestrictHint says "When off, the agent can see every non-strict datasource that supports session-level read-only access."
+// in the language of msgs.
+func (msgs Messages) AiAgentRestrictHint() string {
+	return Catalog.Format(msgs.locale, "aiAgentRestrictHint", nil)
+}
+
+// AiAgentAllowedConnections says "Visible datasources"
+// in the language the app shows.
+func AiAgentAllowedConnections() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentAllowedConnections() })
+}
+
+// AiAgentAllowedConnections says "Visible datasources"
+// in the language of msgs.
+func (msgs Messages) AiAgentAllowedConnections() string {
+	return Catalog.Format(msgs.locale, "aiAgentAllowedConnections", nil)
+}
+
+// AiAgentAllowedEmpty says "No datasource supports session-level read-only access."
+// in the language the app shows.
+func AiAgentAllowedEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentAllowedEmpty() })
+}
+
+// AiAgentAllowedEmpty says "No datasource supports session-level read-only access."
+// in the language of msgs.
+func (msgs Messages) AiAgentAllowedEmpty() string {
+	return Catalog.Format(msgs.locale, "aiAgentAllowedEmpty", nil)
 }
 
 // AiContextWindowHint says "Used only to trim prompts; set it to the model's real context length. Larger values send more schema/history."

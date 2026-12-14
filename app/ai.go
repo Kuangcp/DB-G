@@ -44,6 +44,9 @@ type AIPrefs struct {
 	AgentMaxRunSeconds   int `json:"agentMaxRunSeconds,omitempty"`
 	AgentMaxTotalTokens  int `json:"agentMaxTotalTokens,omitempty"`
 	AgentMaxOutputTokens int `json:"agentMaxOutputTokens,omitempty"`
+	// AgentRestrictConnections 为 true 时，agent 只能看到 AgentAllowedConnections 里的数据源。
+	AgentRestrictConnections bool     `json:"agentRestrictConnections,omitempty"`
+	AgentAllowedConnections  []string `json:"agentAllowedConnections,omitempty"`
 	// ContextWindow 是模型上下文窗口（token）；0 = 使用 ai.DefaultContextWindow。
 	ContextWindow int `json:"contextWindow,omitempty"`
 	// 任务级模型：空串表示继承主 Model。
@@ -156,7 +159,25 @@ func NormalizeAIPrefs(p AIPrefs) AIPrefs {
 	if p.AgentMaxOutputTokens > p.AgentMaxTotalTokens {
 		p.AgentMaxOutputTokens = p.AgentMaxTotalTokens
 	}
+	p.AgentAllowedConnections = normalizeAIConnIDs(p.AgentAllowedConnections)
 	return p
+}
+
+func normalizeAIConnIDs(ids []string) []string {
+	if len(ids) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(ids))
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
 }
 
 // DefaultAIPrefsPath 返回 ai.json 路径。

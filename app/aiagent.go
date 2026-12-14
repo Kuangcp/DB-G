@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	jsonschema "github.com/google/jsonschema-go/jsonschema"
@@ -343,53 +344,51 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 		}
 		previousRoundSig = roundSig
 
-		seen := map[string]aiCachedToolResult{}
-		for i, call := range calls {
-			if ctx.Err() != nil {
-				return ctx.Err()
+		allowed := len(calls)
+		limitReason := ""
+		if allowed > opts.MaxToolCalls {
+			allowed = opts.MaxToolCalls
+			limitReason = fmt.Sprintf("tool call budget exhausted (max %d per round)", opts.MaxToolCalls)
+		}
+		if remaining := opts.MaxTotalToolCalls - totalCalls; allowed > remaining {
+			allowed = remaining
+			limitReason = fmt.Sprintf("tool call budget exhausted (max %d total)", opts.MaxTotalToolCalls)
+		}
+		if allowed < 0 {
+			allowed = 0
+		}
+		if toolResultTokens >= opts.MaxToolResultTokens {
+			allowed = 0
+			limitReason = fmt.Sprintf("tool result budget exhausted (max %d tokens)", opts.MaxToolResultTokens)
+		}
+		if allowed <= 0 {
+			if limitReason == "" {
+				limitReason = "tool call budget exhausted"
 			}
-			if runCtx.Err() != nil {
-				if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-					conversation = appendSyntheticToolResults(conversation, calls[i:], "time budget exhausted")
-					return finish(round, "time budget exhausted")
-				}
-				return runCtx.Err()
-			}
-			budgetStop := ""
-			switch {
-			case i >= opts.MaxToolCalls:
-				budgetStop = fmt.Sprintf("tool call budget exhausted (max %d per round)", opts.MaxToolCalls)
-			case totalCalls >= opts.MaxTotalToolCalls:
-				budgetStop = fmt.Sprintf("tool call budget exhausted (max %d total)", opts.MaxTotalToolCalls)
-			case toolResultTokens >= opts.MaxToolResultTokens:
-				budgetStop = fmt.Sprintf("tool result budget exhausted (max %d tokens)", opts.MaxToolResultTokens)
-			}
-			if budgetStop != "" {
-				conversation = appendSyntheticToolResults(conversation, calls[i:], budgetStop)
-				return finish(round, budgetStop)
-			}
-			totalCalls++
+			conversation = appendSyntheticToolResults(conversation, calls, limitReason)
+			return finish(round, limitReason)
+		}
+		totalCalls += allowed
+		for i := range allowed {
+			call := calls[i]
 			if !emit(AgentEvent{Kind: AgentToolCall, ToolCall: &call, Round: round}) {
 				return ctx.Err()
 			}
-			key := call.Name + "\x00" + strings.TrimSpace(call.Arguments)
-			if cached, ok := seen[key]; ok {
-				result := cached.text
-				truncated := false
-				result, truncated = clipAgentToolResult(result, opts.MaxToolResultTokens-toolResultTokens)
-				toolResultTokens += ai.EstimateTokens(result)
-				if !emit(AgentEvent{
-					Kind: AgentToolResult, ToolCall: &call, ToolResult: result, Round: round,
-					Duration: cached.duration, ResultBytes: len(result), OK: cached.ok,
-					Cached: true, Denied: cached.denied, Truncated: truncated || cached.truncated,
-				}) {
-					return ctx.Err()
-				}
-				conversation = append(conversation, ai.Message{
-					Role: ai.RoleTool, Content: result, ToolCallID: call.ID,
-				})
+		}
+
+		outcomes := make([]agentToolOutcome, len(calls))
+		for i := range calls {
+			outcomes[i] = agentToolOutcome{key: toolCallKey(calls[i])}
+		}
+		firstByKey := map[string]int{}
+		plans := make([]agentToolPlan, 0, allowed)
+		for i := range allowed {
+			call := calls[i]
+			key := outcomes[i].key
+			if _, ok := firstByKey[key]; ok {
 				continue
 			}
+			firstByKey[key] = i
 			if verr := validateAgentToolArguments(validators, call); verr != nil {
 				invalidArgs++
 				if invalidArgs >= 2 {
@@ -397,96 +396,131 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 					emit(AgentEvent{Kind: AgentError, Err: budgetErr, Round: round})
 					return budgetErr
 				}
-				result := "error: " + RedactDSN(verr.Error())
-				truncated := false
-				result, truncated = clipAgentToolResult(result, opts.MaxToolResultTokens-toolResultTokens)
-				toolResultTokens += ai.EstimateTokens(result)
-				seen[key] = aiCachedToolResult{text: result, ok: false, truncated: truncated}
-				if !emit(AgentEvent{
-					Kind: AgentToolResult, ToolCall: &call, ToolResult: result, Round: round,
-					ResultBytes: len(result), OK: false, Truncated: truncated,
-				}) {
-					return ctx.Err()
-				}
-				conversation = append(conversation, ai.Message{
-					Role: ai.RoleTool, Content: result, ToolCallID: call.ID,
-				})
+				outcomes[i].result = "error: " + RedactDSN(verr.Error())
 				continue
 			}
 			if opts.Approve != nil {
-				allowed, aerr := opts.Approve(runCtx, call)
+				approved, aerr := opts.Approve(runCtx, call)
 				if aerr != nil {
 					if ctx.Err() != nil {
 						return ctx.Err()
 					}
 					if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-						conversation = appendSyntheticToolResults(conversation, calls[i:], "time budget exhausted")
+						conversation = appendSyntheticToolResults(conversation, calls, "time budget exhausted")
 						return finish(round, "time budget exhausted")
 					}
 					emit(AgentEvent{Kind: AgentError, Err: aerr, Round: round})
 					return aerr
 				}
-				if !allowed {
-					result := "error: " + locales.AiToolDeniedResult()
-					truncated := false
-					result, truncated = clipAgentToolResult(result, opts.MaxToolResultTokens-toolResultTokens)
-					toolResultTokens += ai.EstimateTokens(result)
-					seen[key] = aiCachedToolResult{text: result, ok: false, denied: true, truncated: truncated}
-					if !emit(AgentEvent{
-						Kind: AgentToolResult, ToolCall: &call, ToolResult: result, Round: round,
-						ResultBytes: len(result), OK: false, Denied: true, Truncated: truncated,
-					}) {
-						return ctx.Err()
-					}
-					conversation = append(conversation, ai.Message{
-						Role: ai.RoleTool, Content: result, ToolCallID: call.ID,
-					})
+				if !approved {
+					outcomes[i].result = "error: " + locales.AiToolDeniedResult()
+					outcomes[i].denied = true
 					continue
 				}
 			}
-			start := time.Now()
-			result, err := a.execute(runCtx, call)
-			if runCtx.Err() != nil {
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-					conversation = appendSyntheticToolResults(conversation, calls[i:], "time budget exhausted")
-					return finish(round, "time budget exhausted")
-				}
-				return runCtx.Err()
+			outcomes[i].needsExec = true
+			plans = append(plans, agentToolPlan{index: i, call: call})
+		}
+
+		concurrency := 1
+		if p, ok := a.Tools.(interface{ ToolConcurrency() int }); ok {
+			if n := p.ToolConcurrency(); n > concurrency {
+				concurrency = n
 			}
-			duration := time.Since(start)
-			ok := err == nil
-			if err != nil {
-				var inputErr *ToolInputError
-				if errors.As(err, &inputErr) {
-					invalidArgs++
-					if invalidArgs >= 2 {
-						budgetErr := errors.New("tool arguments were invalid twice; stopping the agent")
-						emit(AgentEvent{Kind: AgentError, Err: budgetErr, Round: round})
-						return budgetErr
+		}
+		if concurrency > 1 && len(plans) > 1 {
+			sem := make(chan struct{}, concurrency)
+			var wg sync.WaitGroup
+			for _, plan := range plans {
+				plan := plan
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					sem <- struct{}{}
+					defer func() { <-sem }()
+					outcome := &outcomes[plan.index]
+					start := time.Now()
+					result, err := a.execute(runCtx, plan.call)
+					outcome.duration = time.Since(start)
+					outcome.result = result
+					outcome.err = err
+				}()
+			}
+			wg.Wait()
+		} else {
+			for _, plan := range plans {
+				outcome := &outcomes[plan.index]
+				start := time.Now()
+				result, err := a.execute(runCtx, plan.call)
+				outcome.duration = time.Since(start)
+				outcome.result = result
+				outcome.err = err
+			}
+		}
+
+		for i := range allowed {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			outcome := &outcomes[i]
+			if first, ok := firstByKey[outcome.key]; ok && first != i {
+				src := outcomes[first]
+				outcome.result = src.result
+				outcome.err = src.err
+				outcome.duration = src.duration
+				outcome.ok = src.ok
+				outcome.denied = src.denied
+				outcome.cached = true
+			} else if outcome.needsExec {
+				outcome.ok = outcome.err == nil
+				if outcome.err != nil {
+					var inputErr *ToolInputError
+					if errors.As(outcome.err, &inputErr) {
+						invalidArgs++
+						if invalidArgs >= 2 {
+							budgetErr := errors.New("tool arguments were invalid twice; stopping the agent")
+							emit(AgentEvent{Kind: AgentError, Err: budgetErr, Round: round})
+							return budgetErr
+						}
+					} else {
+						invalidArgs = 0
 					}
+					outcome.result = "error: " + RedactDSN(outcome.err.Error())
 				} else {
 					invalidArgs = 0
 				}
-				result = "error: " + RedactDSN(err.Error())
-			} else {
-				invalidArgs = 0
 			}
+			if toolResultTokens >= opts.MaxToolResultTokens {
+				conversation = appendSyntheticToolResults(conversation, calls[i:], "tool result budget exhausted")
+				return finish(round, "tool result budget exhausted")
+			}
+			result := outcome.result
 			truncated := false
 			result, truncated = clipAgentToolResult(result, opts.MaxToolResultTokens-toolResultTokens)
 			toolResultTokens += ai.EstimateTokens(result)
-			seen[key] = aiCachedToolResult{text: result, ok: ok, duration: duration, truncated: truncated}
 			if !emit(AgentEvent{
-				Kind: AgentToolResult, ToolCall: &call, ToolResult: result, Round: round,
-				Duration: duration, ResultBytes: len(result), OK: ok, Truncated: truncated,
+				Kind: AgentToolResult, ToolCall: &calls[i], ToolResult: result, Round: round,
+				Duration: outcome.duration, ResultBytes: len(result), OK: outcome.ok,
+				Cached: outcome.cached, Denied: outcome.denied, Truncated: truncated,
 			}) {
 				return ctx.Err()
 			}
 			conversation = append(conversation, ai.Message{
-				Role: ai.RoleTool, Content: result, ToolCallID: call.ID,
+				Role: ai.RoleTool, Content: result, ToolCallID: calls[i].ID,
 			})
+		}
+		if allowed < len(calls) {
+			conversation = appendSyntheticToolResults(conversation, calls[allowed:], limitReason)
+			return finish(round, limitReason)
+		}
+		if runCtx.Err() != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+				return finish(round, "time budget exhausted")
+			}
+			return runCtx.Err()
 		}
 		for _, key := range roundKeys {
 			callHistory[key]++
@@ -697,12 +731,20 @@ func cloneAgentRequest(req ai.Request) *ai.Request {
 	return &out
 }
 
-type aiCachedToolResult struct {
-	text      string
+type agentToolPlan struct {
+	index int
+	call  ai.ToolCall
+}
+
+type agentToolOutcome struct {
+	key       string
+	result    string
+	err       error
+	duration  time.Duration
 	ok        bool
 	denied    bool
-	duration  time.Duration
-	truncated bool
+	cached    bool
+	needsExec bool
 }
 
 // clipAgentToolResult 把单次工具结果压进本轮剩余预算，保留 UTF-8 边界。

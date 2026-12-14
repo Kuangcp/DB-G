@@ -463,6 +463,56 @@ func TestAgentPromptBudgetExceeded(t *testing.T) {
 	}
 }
 
+type barrierToolbox struct {
+	started chan struct{}
+	release chan struct{}
+}
+
+func (b *barrierToolbox) Specs() []ai.ToolSpec {
+	return []ai.ToolSpec{{Name: "describe_table"}}
+}
+
+func (b *barrierToolbox) ToolConcurrency() int { return 3 }
+
+func (b *barrierToolbox) Execute(context.Context, ai.ToolCall) (string, error) {
+	b.started <- struct{}{}
+	<-b.release
+	return `{"ok":true}`, nil
+}
+
+func TestAgentRunsIndependentToolsInParallel(t *testing.T) {
+	first := ai.ToolCall{ID: "a", Name: "describe_table", Arguments: `{"table":"a"}`}
+	second := ai.ToolCall{ID: "b", Name: "describe_table", Arguments: `{"table":"b"}`}
+	third := ai.ToolCall{ID: "c", Name: "describe_table", Arguments: `{"table":"c"}`}
+	provider := &scriptedProvider{responses: [][]ai.Event{
+		{
+			{Kind: ai.EventToolCall, ToolCall: &first},
+			{Kind: ai.EventToolCall, ToolCall: &second},
+			{Kind: ai.EventToolCall, ToolCall: &third},
+			{Kind: ai.EventDone},
+		},
+		{{Kind: ai.EventText, Text: "done"}, {Kind: ai.EventDone}},
+	}}
+	tools := &barrierToolbox{started: make(chan struct{}, 3), release: make(chan struct{})}
+	done := make(chan error, 1)
+	go func() {
+		done <- (&Agent{Provider: provider, Tools: tools}).Run(context.Background(), AgentOptions{
+			Model: "fake",
+		}, nil, func(AgentEvent) bool { return true })
+	}()
+	for range 3 {
+		select {
+		case <-tools.started:
+		case <-time.After(2 * time.Second):
+			t.Fatal("independent tools did not start concurrently")
+		}
+	}
+	close(tools.release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAgentToolValidationAcceptsValidArguments(t *testing.T) {
 	specs := []ai.ToolSpec{
 		{Name: "run_query", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200}},"required":["sql"]}`)},

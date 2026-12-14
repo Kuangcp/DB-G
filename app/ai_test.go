@@ -33,7 +33,8 @@ func TestLoadAIPrefsDefaultsAndRoundTrip(t *testing.T) {
 	if !prefs.AgentApproval || prefs.AgentMaxRounds != 6 || prefs.AgentMaxToolCalls != 8 ||
 		prefs.AgentMaxTotalToolCalls != 12 || prefs.AgentMaxToolResultTokens != 6000 ||
 		prefs.AgentMaxRunSeconds != 600 || prefs.AgentMaxTotalTokens != 200000 ||
-		prefs.AgentMaxOutputTokens != 32000 {
+		prefs.AgentMaxOutputTokens != 32000 || prefs.AgentRestrictConnections ||
+		len(prefs.AgentAllowedConnections) != 0 {
 		t.Fatalf("agent defaults: %+v", prefs)
 	}
 
@@ -93,6 +94,7 @@ func TestNormalizeAIPrefsMigratesOldOutputLimits(t *testing.T) {
 		AgentMaxRounds: 99, AgentMaxToolCalls: 99,
 		AgentMaxTotalToolCalls: 99, AgentMaxToolResultTokens: 99999,
 		AgentMaxRunSeconds: 99999, AgentMaxTotalTokens: 9999999, AgentMaxOutputTokens: 9999999,
+		AgentAllowedConnections: []string{" a ", "a", "", "b"},
 	})
 	if custom.ChatMaxTokens != 1200 || custom.FixMaxTokens != 1200 {
 		t.Fatalf("explicit limits overwritten: %+v", custom)
@@ -107,6 +109,10 @@ func TestNormalizeAIPrefsMigratesOldOutputLimits(t *testing.T) {
 	if custom.AgentMaxRunSeconds != 3600 || custom.AgentMaxTotalTokens != 2000000 ||
 		custom.AgentMaxOutputTokens != 200000 {
 		t.Fatalf("agent run limits not clamped: %+v", custom)
+	}
+	if len(custom.AgentAllowedConnections) != 2 || custom.AgentAllowedConnections[0] != "a" ||
+		custom.AgentAllowedConnections[1] != "b" {
+		t.Fatalf("agent allowlist not normalized: %+v", custom.AgentAllowedConnections)
 	}
 }
 

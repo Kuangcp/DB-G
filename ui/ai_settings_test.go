@@ -129,6 +129,31 @@ func TestAISettingsReasoningEffort(t *testing.T) {
 	}
 }
 
+func TestAISettingsAgentAllowList(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "allow-me")
+	a.ai.Prefs = app.DefaultAIPrefs()
+	a.ai.Settings.load(a.ai.Prefs)
+	a.ai.Settings.AgentRestrict.Set(true)
+	tt := openSettingsSection(t, a, "AI")
+	tt.Frame()
+	for _, want := range []string{
+		locales.AiAgentRestrictConnections(), locales.AiAgentAllowedConnections(), prof.Name,
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("agent allowlist setting missing %q: %q", want, tt.Texts())
+		}
+	}
+	a.setAgentAllowed(prof.ID, true)
+	if len(a.ai.Prefs.AgentAllowedConnections) != 1 || a.ai.Prefs.AgentAllowedConnections[0] != prof.ID {
+		t.Fatalf("allowlist not updated: %+v", a.ai.Prefs.AgentAllowedConnections)
+	}
+	a.setAgentAllowed(prof.ID, false)
+	if len(a.ai.Prefs.AgentAllowedConnections) != 0 {
+		t.Fatalf("allowlist not cleared: %+v", a.ai.Prefs.AgentAllowedConnections)
+	}
+}
+
 func TestAISettingsAgentBudgets(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.ai.Prefs = app.DefaultAIPrefs()
@@ -140,7 +165,7 @@ func TestAISettingsAgentBudgets(t *testing.T) {
 		locales.AiAgentMaxRounds(), locales.AiAgentMaxToolCalls(),
 		locales.AiAgentMaxTotalToolCalls(), locales.AiAgentMaxToolResultTokens(),
 		locales.AiAgentMaxRunSeconds(), locales.AiAgentMaxTotalTokens(),
-		locales.AiAgentMaxOutputTokens(),
+		locales.AiAgentMaxOutputTokens(), locales.AiAgentRestrictConnections(),
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("agent budget setting missing %q: %q", want, tt.Texts())
@@ -151,11 +176,13 @@ func TestAISettingsAgentBudgets(t *testing.T) {
 	a.ai.Settings.AgentRunSeconds.Set(900)
 	a.ai.Settings.AgentTotalTokens.Set(150000)
 	a.ai.Settings.AgentOutputTokens.Set(24000)
+	a.ai.Settings.AgentRestrict.Set(true)
 	a.ai.Settings.AgentApproval.Set(false)
 	a.aiFormChanged()
 	if a.ai.Prefs.AgentMaxRounds != 4 || a.ai.Prefs.AgentMaxToolResultTokens != 8000 ||
 		a.ai.Prefs.AgentMaxRunSeconds != 900 || a.ai.Prefs.AgentMaxTotalTokens != 150000 ||
-		a.ai.Prefs.AgentMaxOutputTokens != 24000 || a.ai.Prefs.AgentApproval {
+		a.ai.Prefs.AgentMaxOutputTokens != 24000 || !a.ai.Prefs.AgentRestrictConnections ||
+		a.ai.Prefs.AgentApproval {
 		t.Fatalf("agent prefs not written: %+v", a.ai.Prefs)
 	}
 }

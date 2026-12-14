@@ -113,7 +113,7 @@ func (t *AgentToolbox) Execute(ctx context.Context, call ai.ToolCall) (string, e
 		return "", err
 	}
 	cacheKey := ""
-	if agentMetadataTool(call.Name) {
+	if ToolCacheable(call.Name) {
 		cacheKey = prof.ID + "\x00" + call.Name + "\x00" + call.Arguments
 		if value, ok := t.cacheGet(cacheKey); ok {
 			return value, nil
@@ -134,6 +134,11 @@ func (t *AgentToolbox) Execute(ctx context.Context, call ai.ToolCall) (string, e
 	return value, err
 }
 
+// ToolConcurrency 允许 agent 在同一轮并行执行多个只读工具；驱动会话自身串行化同连接语句。
+func (t *AgentToolbox) ToolConcurrency() int {
+	return 4
+}
+
 // Close 关闭本次 agent 打开的全部只读会话。
 func (t *AgentToolbox) Close() {
 	if t == nil {
@@ -149,14 +154,6 @@ func (t *AgentToolbox) Close() {
 	t.cacheMu.Lock()
 	t.cache = map[string]agentCacheEntry{}
 	t.cacheMu.Unlock()
-}
-
-func agentMetadataTool(name string) bool {
-	switch name {
-	case "list_schemas", "list_tables", "search_objects", "describe_table", "table_ddl", "table_stats":
-		return true
-	}
-	return false
 }
 
 func (t *AgentToolbox) cacheGet(key string) (string, bool) {
@@ -288,36 +285,5 @@ func skillArgument(raw string) string {
 
 // AgentToolSpecsWithSkills 是带可选 connection 参数的工具定义。
 func AgentToolSpecsWithSkills(skills *SkillSet) []ai.ToolSpec {
-	specs := []ai.ToolSpec{
-		{Name: "list_connections", Description: "List datasources available to this agent; use the name as the connection argument.", Parameters: agentToolSchemas["list_connections"]},
-		{Name: "list_schemas", Description: "List schemas/databases in a datasource. Omit connection for the current one.", Parameters: agentToolSchemas["list_schemas"]},
-		{Name: "list_tables", Description: "List tables and views; nextOffset pages results.", Parameters: agentToolSchemas["list_tables"]},
-		{Name: "search_objects", Description: "Search table/view names and comments; nextOffset pages results.", Parameters: agentToolSchemas["search_objects"]},
-		{Name: "describe_table", Description: "Describe columns, primary key, foreign keys, and indexes.", Parameters: agentToolSchemas["describe_table"]},
-		{Name: "table_ddl", Description: "Return the CREATE statement for a table or view (truncated to 8 KiB).", Parameters: agentToolSchemas["table_ddl"]},
-		{Name: "table_stats", Description: "Return estimated row/column/byte statistics for a table when supported.", Parameters: agentToolSchemas["table_stats"]},
-		{Name: "run_query", Description: "Run one read-only SQL statement. offset pages SELECT/WITH/VALUES/TABLE queries.", Parameters: agentToolSchemas["run_query"]},
-		{Name: "fetch_more", Description: "Read the next page using the nextCursor from a prior run_query/fetch_more result.", Parameters: agentToolSchemas["fetch_more"]},
-		{Name: "explain_query", Description: "Run the datasource EXPLAIN for one read-only SQL statement.", Parameters: agentToolSchemas["explain_query"]},
-	}
-	if skills != nil && skills.ModelCount() > 0 {
-		specs = append(specs, ai.ToolSpec{
-			Name: "load_skill", Description: "Load the full instructions for an available skill by name.",
-			Parameters: aiToolSchemas["load_skill"],
-		})
-	}
-	return specs
-}
-
-var agentToolSchemas = map[string]json.RawMessage{
-	"list_connections": json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
-	"list_schemas":     json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"}}}`),
-	"list_tables":      json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"schema":{"type":"string"},"pattern":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}}}`),
-	"search_objects":   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"schema":{"type":"string"},"query":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["query"]}`),
-	"describe_table":   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
-	"table_ddl":        json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"schema":{"type":"string"},"table":{"type":"string"},"kind":{"type":"string","enum":["table","view","materialized-view"]}},"required":["table"]}`),
-	"table_stats":      json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
-	"run_query":        json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200},"offset":{"type":"integer","minimum":0}},"required":["sql"]}`),
-	"fetch_more":       json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"cursor":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200}},"required":["cursor"]}`),
-	"explain_query":    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"sql":{"type":"string"}},"required":["sql"]}`),
+	return ToolSpecs(true, skills)
 }
