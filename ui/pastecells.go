@@ -1,13 +1,40 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
+	"db-g/app"
 	"db-g/engine"
 	"db-g/locales"
 )
+
+// logPasteState 记录结果网格粘贴的前置状态。快捷键没到、到了被拦、或数据
+// 不对时，一条 DEBUG 日志就能定位是哪一步，不必再猜。
+func (a *root) logPasteState(stage string) {
+	var r *engine.QueryResult
+	if rt := a.currentRuntime(); rt != nil {
+		r = rt.Result()
+	}
+	rows, cols := -1, -1
+	isQuery := false
+	if r != nil {
+		rows, cols = len(r.Rows), len(r.Columns)
+		isQuery = r.IsQuery
+	}
+	chosen := 0
+	if a.grid.chosen != nil {
+		chosen = a.grid.chosen.PeekLen()
+	}
+	app.LogDebug("write", "paste state", "stage", stage,
+		"viewer", a.viewerActive(), "runtime", a.currentRuntimeID(),
+		"result", r != nil, "is_query", isQuery, "rows", rows, "cols", cols,
+		"plan", a.grid.plan != nil, "readonly", a.grid.readonly,
+		"chosen", chosen, "row", a.grid.row, "cursor_col", a.cursorDataCol(r),
+		"edits", a.editSet().Count())
+}
 
 // pasteCells 把剪贴板内容当作单元格改动写进当前結果的待提交改动集（Ctrl+V）：
 //   - 单值：填满当前选中的每个单元格（单格选中就是改那一格）；
@@ -19,6 +46,9 @@ import (
 func (a *root) pasteCells(r *engine.QueryResult) {
 	defer a.resultChanged()
 	c := ui.Current()
+	if app.DebugEnabled() {
+		a.logPasteState("pasteCells entry")
+	}
 	if r == nil || !r.IsQuery {
 		return
 	}
@@ -30,8 +60,12 @@ func (a *root) pasteCells(r *engine.QueryResult) {
 		a.gridErr(locales.EditBatchUnavailable(reason))
 		return
 	}
-	values := pasteGridText(c.Clipboard().Text())
+	clip := c.Clipboard().Text()
+	values := pasteGridText(clip)
 	if len(values) == 0 {
+		if app.DebugEnabled() {
+			app.LogDebug("write", "paste skipped", "reason", "empty clipboard grid")
+		}
 		return
 	}
 
@@ -47,6 +81,10 @@ func (a *root) pasteCells(r *engine.QueryResult) {
 	}
 	if len(shownRows) == 0 {
 		if a.grid.row < 0 || a.grid.row >= totalRows {
+			if app.DebugEnabled() {
+				app.LogDebug("write", "paste skipped", "reason", "no selected row",
+					"data_rows", len(dataRows), "inserts", inserts, "row", a.grid.row)
+			}
 			return
 		}
 		shownRows = []int{a.grid.row}
@@ -59,12 +97,29 @@ func (a *root) pasteCells(r *engine.QueryResult) {
 		}
 	}
 	if len(selCols) == 0 {
+		if app.DebugEnabled() {
+			app.LogDebug("write", "paste skipped", "reason", "no selected column",
+				"cells_cursor", a.grid.state.Cells.Cursor)
+		}
 		return
+	}
+	if app.DebugEnabled() {
+		app.LogDebug("write", "paste target", "clipboard_len", len(clip),
+			"values", len(values), "value_width", len(values[0]), "value_len", len(values[0][0]),
+			"shown_rows", len(shownRows), "shown_first", shownRows[0],
+			"sel_cols", len(selCols), "sel_first", selCols[0],
+			"data_rows", len(dataRows), "inserts", inserts)
 	}
 
 	// 网格与选区对齐：单值广播，形状一致直接映射，单格选区按左上角展开。
 	grid, rows, cols, ok := alignPasteGrid(values, shownRows, selCols, totalRows, len(r.Columns))
 	if !ok {
+		if app.DebugEnabled() {
+			app.LogDebug("write", "paste skipped", "reason", "shape mismatch",
+				"values", len(values), "value_width", len(values[0]),
+				"shown_rows", len(shownRows), "sel_cols", len(selCols),
+				"total_rows", totalRows, "cols", len(r.Columns))
+		}
 		a.gridErr(locales.EditPasteMismatch(len(shownRows), len(selCols)))
 		return
 	}
@@ -78,6 +133,9 @@ func (a *root) pasteCells(r *engine.QueryResult) {
 		} else {
 			targets[i] = -1 - (displayRow - len(dataRows))
 		}
+	}
+	if app.DebugEnabled() {
+		app.LogDebug("write", "paste mapping", "display_rows", rows, "result_rows", targets, "cols", cols)
 	}
 
 	es := a.editSet()
@@ -106,7 +164,11 @@ func (a *root) pasteCells(r *engine.QueryResult) {
 					a.gridErr(msg)
 					return
 				}
-				if a.sameCell(col, a.editCellValue(row, col), next) {
+				if cur := a.editCellValue(row, col); a.sameCell(col, cur, next) {
+					if app.DebugEnabled() {
+						app.LogDebug("write", "paste insert cell unchanged", "row", row, "col", col,
+							"text_len", len(text), "next_type", fmt.Sprintf("%T", next))
+					}
 					continue
 				}
 				es.SetInsertCell(idx, col, next)
@@ -115,6 +177,10 @@ func (a *root) pasteCells(r *engine.QueryResult) {
 			continue
 		}
 		if row >= len(r.Rows) || es.Deletes[row] {
+			if app.DebugEnabled() {
+				app.LogDebug("write", "paste row skipped", "row", row,
+					"out_of_range", row >= len(r.Rows), "deleted", row >= 0 && row < len(es.Deletes) && es.Deletes[row])
+			}
 			continue
 		}
 		for j, col := range cols {
@@ -130,7 +196,12 @@ func (a *root) pasteCells(r *engine.QueryResult) {
 				a.gridErr(msg)
 				return
 			}
-			if a.sameCell(col, a.editCellValue(row, col), next) {
+			if cur := a.editCellValue(row, col); a.sameCell(col, cur, next) {
+				if app.DebugEnabled() {
+					app.LogDebug("write", "paste cell unchanged", "row", row, "col", col,
+						"text_len", len(grid[i][j]), "next_type", fmt.Sprintf("%T", next),
+						"next_len", len(fmt.Sprint(next)), "current_len", len(fmt.Sprint(cur)))
+				}
 				continue
 			}
 			if a.sameCell(col, next, cellValueOf(r, row, col)) {
@@ -140,6 +211,10 @@ func (a *root) pasteCells(r *engine.QueryResult) {
 			es.SetCell(row, col, next)
 			changed++
 		}
+	}
+	if app.DebugEnabled() {
+		app.LogDebug("write", "paste done", "changed", changed, "skipped", skipped,
+			"targets", len(targets), "cols", len(cols))
 	}
 	if changed > 0 {
 		a.setEditStatus(locales.EditPastedCells(changed))

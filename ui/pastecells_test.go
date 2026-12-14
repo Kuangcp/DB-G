@@ -291,3 +291,28 @@ func TestPasteBlockIntoInsertRow(t *testing.T) {
 		t.Fatalf("pasted insert row = %#v", ins)
 	}
 }
+
+// AI 面板打开（并排的非模态区域）但焦点在结果表格时，Ctrl+V 仍要粘贴到单元格。
+// 曾经用 Chat.open 判断，面板一开结果区粘贴就静默失效。
+func TestPasteWithAIPanelOpen(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(),
+		"INSERT INTO users (id, name) VALUES (1, 'alice'), (2, 'bob')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
+	a.ai.Chat.open = true
+	a.bumpAILayout()
+	tt.Frame()
+	if err := tt.Click("alice"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.SetClipboard("alice2")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+	if got := a.editSet().Cells[app.CellKey{Row: 0, Col: 1}]; got != "alice2" {
+		t.Fatalf("AI 面板打开时粘贴失效: %#v", a.editSet().Cells)
+	}
+}

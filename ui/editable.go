@@ -781,6 +781,9 @@ func (a *root) beginEditAt(r *engine.QueryResult, row, col int) {
 // startInlineEdit 进入表格内联编辑（短内容）。时间列的单元格另外准备一个
 // 日期/时间选择浮层，输入框照旧可以直接改文本。
 func (a *root) startInlineEdit(row, col int, text string) {
+	if app.DebugEnabled() {
+		app.LogDebug("write", "inline edit start", "row", row, "col", col, "text_len", len(text))
+	}
 	a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol = true, row, col
 	a.edit.InlineText.Set(text)
 	a.edit.InlineHadFocus = false
@@ -794,6 +797,9 @@ func (a *root) startInlineEdit(row, col int, text string) {
 // stopInlineEdit 退出内联编辑，不提交。
 func (a *root) stopInlineEdit() {
 	defer a.resultChanged()
+	if app.DebugEnabled() {
+		app.LogDebug("write", "inline edit stop", "row", a.edit.InlineRow, "col", a.edit.InlineCol)
+	}
 	a.edit.InlineOn = false
 	a.edit.InlineRow, a.edit.InlineCol = -1, -1
 	a.edit.InlineText.Set("")

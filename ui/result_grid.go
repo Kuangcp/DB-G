@@ -393,6 +393,14 @@ func resultTableFor[V ui.ListValue[gridRow]](a *root, items V, cols []ui.TableCo
 		if len(keys) == 1 {
 			a.grid.row = keys[0]
 		}
+		if app.DebugEnabled() {
+			first := -1
+			if len(keys) > 0 {
+				first = keys[0]
+			}
+			cursor := a.grid.cells.Get().Cursor
+			app.LogDebug("ui", "grid chosen", "rows", len(keys), "first", first, "cursor_col", cursor)
+		}
 	})
 	ui.Effect(func() { a.grid.state.Cells = a.grid.cells.Get() })
 	el := a.withResultFont(tbl.Element).Style(style.Grow(1)).IgnoreInput(locked)

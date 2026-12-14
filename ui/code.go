@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
+	"db-g/app"
 	"db-g/engine"
 	"db-g/locales"
 )
@@ -209,6 +210,15 @@ func (c *codeEditor) View() ui.Element {
 		}
 	})
 	el := myeditor.View(st).Label(locales.TopEditor()).Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, 0, pad, 0))
+	if app.DebugEnabled() {
+		// 诊断：Ctrl+V 落到 SQL 编辑器说明结果网格没拿到焦点，粘贴会被编辑器吃掉。
+		el.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyV && k.Mods&(ui.Ctrl|ui.Super) != 0 {
+				app.LogDebug("ui", "editor got paste key", "mods", k.Mods)
+			}
+			return false
+		})
+	}
 	if len(sels) > 0 || scrollX != 0 || scrollY != 0 || focused {
 		ui.Current().Post(func() {
 			if len(sels) > 0 {
