@@ -46,6 +46,8 @@ type ConnProfile struct {
 	// AIContextStrict 为 true 时，该连接只发送 schema 与当前 SQL：
 	// 即使全局 AI 设置允许，也不发送 DDL、样本、历史与错误日志。
 	AIContextStrict bool `json:"aiContextStrict,omitempty"`
+	// AIMaskColumns 是 AI/MCP 结果里按列名脱敏的列（大小写不敏感）。
+	AIMaskColumns []string `json:"aiMaskColumns,omitempty"`
 	// Tags 是数据源标签（最多 MaxConnTags 个），用于结果区底栏标记。
 	Tags []ConnTag `json:"tags,omitempty"`
 	// LastUsedAt 是最近一次成功建立连接的 Unix 毫秒时间；0 = 从未连接。

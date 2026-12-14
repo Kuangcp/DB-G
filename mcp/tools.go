@@ -204,7 +204,7 @@ func (m *Manager) listSchemas(ctx context.Context, req *mcpgo.CallToolRequest, i
 		return nil, out, err
 	}
 	defer cleanup()
-	out.Schemas, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).ListSchemas(qctx)
+	out.Schemas, err = newReadOnlyToolbox(sess, prof).ListSchemas(qctx)
 	if err == nil {
 		cacheStore(m, key, out)
 	}
@@ -232,7 +232,7 @@ func (m *Manager) listTables(ctx context.Context, req *mcpgo.CallToolRequest, in
 		return nil, out, err
 	}
 	defer cleanup()
-	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).ListTables(qctx, in.Schema, in.Pattern, in.Limit, in.Offset)
+	out, err = newReadOnlyToolbox(sess, prof).ListTables(qctx, in.Schema, in.Pattern, in.Limit, in.Offset)
 	if err == nil {
 		cacheStore(m, key, out)
 	}
@@ -260,7 +260,7 @@ func (m *Manager) searchObjects(ctx context.Context, req *mcpgo.CallToolRequest,
 		return nil, out, err
 	}
 	defer cleanup()
-	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).SearchObjects(qctx, in.Schema, in.Query, in.Limit, in.Offset)
+	out, err = newReadOnlyToolbox(sess, prof).SearchObjects(qctx, in.Schema, in.Query, in.Limit, in.Offset)
 	if err == nil {
 		cacheStore(m, key, out)
 	}
@@ -287,7 +287,7 @@ func (m *Manager) describeTable(ctx context.Context, req *mcpgo.CallToolRequest,
 		return nil, out, err
 	}
 	defer cleanup()
-	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).DescribeTable(qctx, in.Schema, in.Table)
+	out, err = newReadOnlyToolbox(sess, prof).DescribeTable(qctx, in.Schema, in.Table)
 	if err == nil {
 		cacheStore(m, key, out)
 	}
@@ -314,7 +314,7 @@ func (m *Manager) tableDDL(ctx context.Context, req *mcpgo.CallToolRequest, in T
 		return nil, out, err
 	}
 	defer cleanup()
-	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).TableDDL(qctx, in.Schema, in.Table, in.Kind)
+	out, err = newReadOnlyToolbox(sess, prof).TableDDL(qctx, in.Schema, in.Table, in.Kind)
 	if err == nil {
 		cacheStore(m, key, out)
 	}
@@ -341,7 +341,7 @@ func (m *Manager) tableStats(ctx context.Context, req *mcpgo.CallToolRequest, in
 		return nil, out, err
 	}
 	defer cleanup()
-	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).TableStats(qctx, in.Schema, in.Table)
+	out, err = newReadOnlyToolbox(sess, prof).TableStats(qctx, in.Schema, in.Table)
 	if err == nil {
 		cacheStore(m, key, out)
 	}
@@ -361,7 +361,7 @@ func (m *Manager) runQuery(ctx context.Context, req *mcpgo.CallToolRequest, in R
 		return nil, out, err
 	}
 	defer cleanup()
-	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).RunQuery(qctx, in.SQL, in.MaxRows, in.Offset)
+	out, err = newReadOnlyToolbox(sess, prof).RunQuery(qctx, in.SQL, in.MaxRows, in.Offset)
 	return nil, out, err
 }
 
@@ -382,7 +382,7 @@ func (m *Manager) fetchMore(ctx context.Context, req *mcpgo.CallToolRequest, in 
 		return nil, out, err
 	}
 	defer cleanup()
-	out, err = app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).FetchMore(qctx, in.Cursor, in.MaxRows)
+	out, err = newReadOnlyToolbox(sess, prof).FetchMore(qctx, in.Cursor, in.MaxRows)
 	return nil, out, err
 }
 
@@ -399,14 +399,20 @@ func (m *Manager) explainQuery(ctx context.Context, req *mcpgo.CallToolRequest, 
 		return nil, out, err
 	}
 	defer cleanup()
-	toolbox := app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil)
-	toolbox.ConnKind = prof.Kind
+	toolbox := newReadOnlyToolbox(sess, prof)
 	out, err = toolbox.ExplainQuery(qctx, in.SQL)
 	return nil, out, err
 }
 
 func readOnlyStatement(raw string) (string, error) {
 	return app.ReadOnlyStatement(raw)
+}
+
+func newReadOnlyToolbox(sess engine.Session, prof app.ConnProfile) *app.ReadOnlyToolbox {
+	toolbox := app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil)
+	toolbox.ConnKind = prof.Kind
+	toolbox.MaskColumns = prof.AIMaskColumns
+	return toolbox
 }
 
 func queryTimeout(prof app.ConnProfile) time.Duration {

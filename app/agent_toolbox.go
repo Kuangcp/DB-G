@@ -104,7 +104,7 @@ func (t *AgentToolbox) Execute(ctx context.Context, call ai.ToolCall) (string, e
 		}
 		child := &ReadOnlyToolbox{
 			Session: sess, ConnID: prof.ID, ConnName: prof.Name, ConnKind: prof.Kind,
-			History: t.History, Skills: t.Skills,
+			History: t.History, Skills: t.Skills, MaskColumns: prof.AIMaskColumns,
 		}
 		return child.Execute(ctx, call)
 	}
@@ -127,7 +127,7 @@ func (t *AgentToolbox) Execute(ctx context.Context, call ai.ToolCall) (string, e
 	}
 	child := &ReadOnlyToolbox{
 		Session: sess, ConnID: prof.ID, ConnName: prof.Name, ConnKind: prof.Kind,
-		History: t.History, Skills: t.Skills,
+		History: t.History, Skills: t.Skills, MaskColumns: prof.AIMaskColumns,
 	}
 	start := time.Now()
 	value, err := child.Execute(ctx, call)

@@ -37,6 +37,7 @@ type connShareProfile struct {
 	QueryTimeout    int       `json:"queryTimeout,omitempty"`
 	GuardBlock      bool      `json:"guardBlock,omitempty"`
 	AIContextStrict bool      `json:"aiContextStrict,omitempty"`
+	AIMaskColumns   []string  `json:"aiMaskColumns,omitempty"`
 	Tags            []ConnTag `json:"tags,omitempty"`
 }
 
@@ -69,6 +70,7 @@ func ExportConnProfile(p ConnProfile) string {
 			QueryTimeout:    p.QueryTimeout,
 			GuardBlock:      p.GuardBlock,
 			AIContextStrict: p.AIContextStrict,
+			AIMaskColumns:   NormalizeAIMaskColumns(p.AIMaskColumns),
 			Tags:            NormalizeTags(p.Tags),
 		},
 	}
@@ -111,6 +113,7 @@ func ParseConnProfileExport(raw string) (ConnProfile, error) {
 		QueryTimeout:    s.QueryTimeout,
 		GuardBlock:      s.GuardBlock,
 		AIContextStrict: s.AIContextStrict,
+		AIMaskColumns:   NormalizeAIMaskColumns(s.AIMaskColumns),
 		Tags:            NormalizeTags(s.Tags),
 	}, nil
 }

@@ -4078,6 +4078,42 @@ func (msgs Messages) ConnFormAIStrictTip() string {
 	return Catalog.Format(msgs.locale, "connFormAIStrictTip", nil)
 }
 
+// ConnFormAIMaskColumns says "AI masked columns"
+// in the language the app shows.
+func ConnFormAIMaskColumns() string {
+	return i18n.Say(func(l string) string { return In(l).ConnFormAIMaskColumns() })
+}
+
+// ConnFormAIMaskColumns says "AI masked columns"
+// in the language of msgs.
+func (msgs Messages) ConnFormAIMaskColumns() string {
+	return Catalog.Format(msgs.locale, "connFormAIMaskColumns", nil)
+}
+
+// ConnFormAIMaskColumnsPlaceholder says "e.g. email, phone"
+// in the language the app shows.
+func ConnFormAIMaskColumnsPlaceholder() string {
+	return i18n.Say(func(l string) string { return In(l).ConnFormAIMaskColumnsPlaceholder() })
+}
+
+// ConnFormAIMaskColumnsPlaceholder says "e.g. email, phone"
+// in the language of msgs.
+func (msgs Messages) ConnFormAIMaskColumnsPlaceholder() string {
+	return Catalog.Format(msgs.locale, "connFormAIMaskColumnsPlaceholder", nil)
+}
+
+// ConnFormAIMaskColumnsTip says "AI and MCP query results replace values in these columns with [redacted]; case-insensitive."
+// in the language the app shows.
+func ConnFormAIMaskColumnsTip() string {
+	return i18n.Say(func(l string) string { return In(l).ConnFormAIMaskColumnsTip() })
+}
+
+// ConnFormAIMaskColumnsTip says "AI and MCP query results replace values in these columns with [redacted]; case-insensitive."
+// in the language of msgs.
+func (msgs Messages) ConnFormAIMaskColumnsTip() string {
+	return Catalog.Format(msgs.locale, "connFormAIMaskColumnsTip", nil)
+}
+
 // ConnFormBlockGuard says "Block high-risk SQL directly (warn by default)"
 // in the language the app shows.
 func ConnFormBlockGuard() string {
@@ -14710,6 +14746,18 @@ func (msgs Messages) AiToolTruncated() string {
 	return Catalog.Format(msgs.locale, "aiToolTruncated", nil)
 }
 
+// AiToolEvidence says "evidence"
+// in the language the app shows.
+func AiToolEvidence() string {
+	return i18n.Say(func(l string) string { return In(l).AiToolEvidence() })
+}
+
+// AiToolEvidence says "evidence"
+// in the language of msgs.
+func (msgs Messages) AiToolEvidence() string {
+	return Catalog.Format(msgs.locale, "aiToolEvidence", nil)
+}
+
 // AiToolMeta says "{ms} ms · {bytes} B"
 // in the language the app shows.
 func AiToolMeta(ms int, bytes int) string {
@@ -15236,6 +15284,30 @@ func AiSend() string {
 // in the language of msgs.
 func (msgs Messages) AiSend() string {
 	return Catalog.Format(msgs.locale, "aiSend", nil)
+}
+
+// AiResume says "Resume"
+// in the language the app shows.
+func AiResume() string {
+	return i18n.Say(func(l string) string { return In(l).AiResume() })
+}
+
+// AiResume says "Resume"
+// in the language of msgs.
+func (msgs Messages) AiResume() string {
+	return Catalog.Format(msgs.locale, "aiResume", nil)
+}
+
+// AiResumePrompt says "Continue the previous investigation using the recorded tool evidence; do not repeat completed queries."
+// in the language the app shows.
+func AiResumePrompt() string {
+	return i18n.Say(func(l string) string { return In(l).AiResumePrompt() })
+}
+
+// AiResumePrompt says "Continue the previous investigation using the recorded tool evidence; do not repeat completed queries."
+// in the language of msgs.
+func (msgs Messages) AiResumePrompt() string {
+	return Catalog.Format(msgs.locale, "aiResumePrompt", nil)
 }
 
 // AiCopy says "Copy"

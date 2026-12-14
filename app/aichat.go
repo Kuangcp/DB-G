@@ -28,10 +28,13 @@ type AIMessageRecord struct {
 
 // AIToolRecord 是一条持久化的工具调用摘要。
 type AIToolRecord struct {
-	Name      string `json:"name"`
-	Args      string `json:"args,omitempty"`
-	Status    string `json:"status,omitempty"`
-	Result    string `json:"result,omitempty"`
+	Name   string `json:"name"`
+	Args   string `json:"args,omitempty"`
+	Status string `json:"status,omitempty"`
+	Result string `json:"result,omitempty"`
+	// Full 是有界的完整工具结果 artifact；用于重启后展开/复现，最多 8000 字符。
+	Full      string `json:"full,omitempty"`
+	Evidence  string `json:"evidence,omitempty"`
 	DurMS     int64  `json:"durMs,omitempty"`
 	Bytes     int    `json:"bytes,omitempty"`
 	Round     int    `json:"round,omitempty"`

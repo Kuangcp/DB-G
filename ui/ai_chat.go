@@ -45,7 +45,8 @@ type aiToolCard struct {
 	Args      string
 	Status    string // running | ok | error | stopped
 	Result    string // 摘要
-	Full      string // 内存完整结果
+	Full      string // 内存/持久化完整结果（有界）
+	Evidence  string // 可回链的数据源/SQL/行范围摘要
 	DurMS     int64
 	Bytes     int
 	Round     int
@@ -372,6 +373,29 @@ func (a *root) agentConnAllowed(id string) bool {
 		}
 	}
 	return false
+}
+
+// canResumeAI 报告上一次调查是否因停止/预算/循环而结束，可以带着已记录证据继续。
+func (a *root) canResumeAI() bool {
+	n := len(a.ai.Chat.messages)
+	if n < 2 || a.ai.Chat.streaming || a.ai.Chat.preparing {
+		return false
+	}
+	last := a.ai.Chat.messages[n-1]
+	if last.role != "assistant" || !last.done {
+		return false
+	}
+	return last.err == locales.AiStopped() ||
+		strings.Contains(last.budget, locales.AiAgentBudgetFinal()) ||
+		strings.Contains(last.budget, locales.AiAgentLoopFinal())
+}
+
+func (a *root) resumeAIChat() {
+	if !a.canResumeAI() {
+		return
+	}
+	a.ai.Chat.input.Set(locales.AiResumePrompt())
+	a.sendAI()
 }
 
 // aiAgentProfiles 返回当前 agent 可见的数据源：当前连接优先，其余为非严格
@@ -877,9 +901,14 @@ func aiToolCardsFromRecords(records []app.AIToolRecord) []aiToolCard {
 		if status == "" {
 			status = "ok"
 		}
+		full := r.Full
+		if full == "" {
+			full = r.Result
+		}
 		out = append(out, aiToolCard{
 			Name: r.Name, Args: r.Args, Status: status, Result: r.Result,
-			Full: r.Result, DurMS: r.DurMS, Bytes: r.Bytes, Round: r.Round,
+			Full: full, Evidence: r.Evidence,
+			DurMS: r.DurMS, Bytes: r.Bytes, Round: r.Round,
 			Cached: r.Cached, Truncated: r.Truncated,
 		})
 	}
@@ -892,8 +921,13 @@ func aiToolRecordsFromCards(cards []aiToolCard) []app.AIToolRecord {
 	}
 	out := make([]app.AIToolRecord, 0, len(cards))
 	for _, card := range cards {
+		full := card.Full
+		if full == card.Result {
+			full = ""
+		}
 		out = append(out, app.AIToolRecord{
 			Name: card.Name, Args: truncateRunes(card.Args, 2000), Status: card.Status, Result: card.Result,
+			Full: truncateRunes(full, 8000), Evidence: card.Evidence,
 			DurMS: card.DurMS, Bytes: card.Bytes, Round: card.Round,
 			Cached: card.Cached, Truncated: card.Truncated,
 		})

@@ -551,6 +551,7 @@ func (a *root) fillConnForm(p app.ConnProfile) {
 	}
 	a.connForm.Guard.Set(p.GuardBlock)
 	a.connForm.AIStrict.Set(p.AIContextStrict)
+	a.connForm.MaskColumns.Set(strings.Join(p.AIMaskColumns, ", "))
 	a.connProto = connProtoIndexFor(p.Kind, p.Protocol)
 	a.setConnTagForm(p.Tags)
 }

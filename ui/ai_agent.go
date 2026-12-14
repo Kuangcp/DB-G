@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -190,6 +191,7 @@ func (a *root) applyAgentEvent(seq uint64, ev app.AgentEvent) {
 		card.Status = status
 		card.Result = formatAgentResult(ev.ToolResult)
 		card.Full = ev.ToolResult
+		card.Evidence = toolEvidenceSummary(ev.ToolResult)
 		card.DurMS = ev.Duration.Milliseconds()
 		card.Bytes = ev.ResultBytes
 		card.Cached = ev.Cached
@@ -373,6 +375,41 @@ func markAIToolCards(msg *aiChatMessage, status string) {
 			msg.cards[i].Status = status
 		}
 	}
+}
+
+func toolEvidenceSummary(result string) string {
+	var payload struct {
+		Evidence *struct {
+			Connection string `json:"connection"`
+			Schema     string `json:"schema"`
+			Table      string `json:"table"`
+			SQL        string `json:"sql"`
+			Offset     int    `json:"offset"`
+			RowCount   int    `json:"rowCount"`
+		} `json:"evidence"`
+	}
+	if json.Unmarshal([]byte(result), &payload) != nil || payload.Evidence == nil {
+		return ""
+	}
+	e := payload.Evidence
+	parts := make([]string, 0, 4)
+	if e.Connection != "" {
+		parts = append(parts, e.Connection)
+	}
+	if e.Table != "" {
+		table := e.Table
+		if e.Schema != "" {
+			table = e.Schema + "." + table
+		}
+		parts = append(parts, table)
+	}
+	if e.SQL != "" {
+		parts = append(parts, "SQL: "+truncateRunes(e.SQL, 120))
+	}
+	if e.Offset > 0 || e.RowCount > 0 {
+		parts = append(parts, fmt.Sprintf("offset %d · %d rows", e.Offset, e.RowCount))
+	}
+	return strings.Join(parts, " · ")
 }
 
 func formatAgentBudget(b *app.AgentBudget) string {

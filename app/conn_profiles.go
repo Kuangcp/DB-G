@@ -12,6 +12,31 @@ import (
 	"db-g/locales"
 )
 
+// NormalizeAIMaskColumns 去空白、去重（大小写不敏感），保留首次出现的写法。
+func NormalizeAIMaskColumns(cols []string) []string {
+	if len(cols) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(cols))
+	out := make([]string, 0, len(cols))
+	for _, col := range cols {
+		col = strings.TrimSpace(col)
+		if col == "" {
+			continue
+		}
+		key := strings.ToLower(col)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, col)
+		if len(out) >= 64 {
+			break
+		}
+	}
+	return out
+}
+
 func validateProfile(p ConnProfile) error {
 	if p.Name == "" {
 		return errors.New(locales.AppConnNameEmpty())
@@ -107,6 +132,7 @@ func (s *ConnStore) Add(p ConnProfile) error {
 // 供需要立刻引用新连接的调用方使用。
 func (s *ConnStore) AddProfile(p ConnProfile) (ConnProfile, error) {
 	p.Tags = NormalizeTags(p.Tags)
+	p.AIMaskColumns = NormalizeAIMaskColumns(p.AIMaskColumns)
 	if err := validateProfile(p); err != nil {
 		return ConnProfile{}, err
 	}
@@ -139,6 +165,7 @@ func (s *ConnStore) AddProfile(p ConnProfile) (ConnProfile, error) {
 // Update 按 ID 更新连接（校验同 Add）；换了文件夹时移到该文件夹末尾。
 func (s *ConnStore) Update(p ConnProfile) error {
 	p.Tags = NormalizeTags(p.Tags)
+	p.AIMaskColumns = NormalizeAIMaskColumns(p.AIMaskColumns)
 	if err := validateProfile(p); err != nil {
 		return err
 	}

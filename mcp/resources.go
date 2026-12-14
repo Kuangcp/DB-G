@@ -111,7 +111,7 @@ func (m *Manager) readResource(ctx context.Context, req *mcpgo.ReadResourceReque
 	}
 	prof = gotProf
 	defer cleanup()
-	tools := app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil)
+	tools := newReadOnlyToolbox(sess, prof)
 
 	switch {
 	case len(parts) == 2 && parts[1] == "schemas":

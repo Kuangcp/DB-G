@@ -79,6 +79,10 @@ func TestAIChatAgentRunsReadOnlyTool(t *testing.T) {
 		!strings.Contains(card.Full, "rows") || card.Args == "" {
 		t.Fatalf("tool card: %+v", card)
 	}
+	if card.Evidence == "" || !strings.Contains(card.Evidence, "agent") ||
+		!strings.Contains(card.Evidence, "SELECT COUNT") {
+		t.Fatalf("tool evidence: %q", card.Evidence)
+	}
 	if assistant.budget == "" || !strings.Contains(assistant.budget, "轮") {
 		t.Fatalf("agent budget: %q", assistant.budget)
 	}
@@ -149,6 +153,56 @@ func TestAIChatAgentRecordsDebugRounds(t *testing.T) {
 	body := a.ai.Debug.body.Peek()
 	if !strings.Contains(body, locales.AiDebugToolCalls()) || !strings.Contains(body, "run_query") {
 		t.Fatalf("debug body missing tool calls: %q", body)
+	}
+}
+
+func TestAIToolCardsRestoreFullAndEvidence(t *testing.T) {
+	cards := aiToolCardsFromRecords([]app.AIToolRecord{{
+		Name: "run_query", Result: "summary", Full: `{"rows":[[1]]}`, Evidence: "dev · SQL: select 1",
+		Status: "ok",
+	}})
+	if len(cards) != 1 || cards[0].Full != `{"rows":[[1]]}` || cards[0].Evidence != "dev · SQL: select 1" {
+		t.Fatalf("restored card: %+v", cards)
+	}
+}
+
+func TestAIChatResumeStoppedRun(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "resume")
+	rec, err := a.consoleMgr().Create(prof.ID, "Resume")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate")
+	}
+	a.ai.Prefs.Model = "fake"
+	a.ai.Chat.open = true
+	a.ai.Chat.messages = []aiChatMessage{
+		{role: "user", text: "count users", done: true},
+		{role: "assistant", text: "partial", done: true, err: locales.AiStopped()},
+	}
+	p := &fakeAIProvider{events: []ai.Event{
+		{Kind: ai.EventText, Text: "answer"},
+		{Kind: ai.EventDone},
+	}}
+	a.ai.TestProvider = p
+	if !a.canResumeAI() {
+		t.Fatal("stopped run should be resumable")
+	}
+	a.resumeAIChat()
+	if p.calls != 1 {
+		t.Fatalf("resume calls = %d", p.calls)
+	}
+	lastUser := ""
+	for i := len(a.ai.Chat.messages) - 1; i >= 0; i-- {
+		if a.ai.Chat.messages[i].role == "user" {
+			lastUser = a.ai.Chat.messages[i].text
+			break
+		}
+	}
+	if lastUser != locales.AiResumePrompt() {
+		t.Fatalf("resume prompt = %q", lastUser)
 	}
 }
 

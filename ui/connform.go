@@ -32,10 +32,11 @@ type connFormState struct {
 	TLSCA   *ui.Signal[string] // 自定义 CA 证书路径
 	Timeout *ui.Signal[string] // 查询超时（秒，空 = 默认 30）
 
-	TLS         *ui.Signal[bool] // 启用 SSL/TLS（除 sqlite 外的数据源）
-	TLSInsecure *ui.Signal[bool] // 跳过证书校验
-	Guard       *ui.Signal[bool] // 高危 SQL 硬阻断
-	AIStrict    *ui.Signal[bool] // 连接级 AI 只发 schema + SQL
+	TLS         *ui.Signal[bool]   // 启用 SSL/TLS（除 sqlite 外的数据源）
+	TLSInsecure *ui.Signal[bool]   // 跳过证书校验
+	Guard       *ui.Signal[bool]   // 高危 SQL 硬阻断
+	AIStrict    *ui.Signal[bool]   // 连接级 AI 只发 schema + SQL
+	MaskColumns *ui.Signal[string] // AI/MCP 结果按列名脱敏
 
 	Tags     []connTagDraft
 	TagInput string // 标签输入框正文
@@ -70,5 +71,6 @@ func newConnFormState() connFormState {
 		TLSInsecure: ui.NewSignal(false),
 		Guard:       ui.NewSignal(false),
 		AIStrict:    ui.NewSignal(false),
+		MaskColumns: ui.NewSignal(""),
 	}
 }

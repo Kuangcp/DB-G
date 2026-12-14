@@ -98,7 +98,7 @@ func (m *Manager) schemasForCompletion(ctx context.Context, name string) []strin
 		return nil
 	}
 	defer cleanup()
-	out, err := app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).ListSchemas(qctx)
+	out, err := newReadOnlyToolbox(sess, prof).ListSchemas(qctx)
 	if err != nil {
 		return nil
 	}
@@ -125,7 +125,7 @@ func (m *Manager) tablesForCompletion(ctx context.Context, name, schema string) 
 		return nil
 	}
 	defer cleanup()
-	out, err := app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil).ListTables(qctx, schema, "", app.ReadOnlyMaxList, 0)
+	out, err := newReadOnlyToolbox(sess, prof).ListTables(qctx, schema, "", app.ReadOnlyMaxList, 0)
 	if err != nil {
 		return nil
 	}

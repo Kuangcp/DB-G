@@ -128,6 +128,11 @@ func (a *root) aiPanel() {
 						a.sendAI()
 					})
 				}
+				if a.canResumeAI() {
+					ui.Button(locales.AiResume()).Style(s.FontSize(11)).OnClick(func() {
+						a.resumeAIChat()
+					})
+				}
 				ui.Button(locales.AiPreviewContext()).Style(s.FontSize(11)).Disabled(st.preparing).OnClick(func() {
 					a.openAIPreview()
 				})
@@ -302,6 +307,10 @@ func (a *root) aiToolCardView(card *aiToolCard) {
 		})
 		if args := formatAgentArgs(card.Args); args != "" {
 			ui.Text(args).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(card.Args)
+		}
+		if card.Evidence != "" {
+			ui.Text(locales.AiToolEvidence()+" · "+card.Evidence).
+				Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(card.Evidence)
 		}
 		if card.Expanded {
 			if card.Full != "" {

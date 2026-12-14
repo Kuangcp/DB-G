@@ -31,6 +31,8 @@ type ReadOnlyToolbox struct {
 	History *History
 	// Skills 是可按需加载的技能；nil 时不暴露 load_skill。
 	Skills *SkillSet
+	// MaskColumns 是结果中按列名脱敏的列；大小写不敏感。
+	MaskColumns []string
 }
 
 // NewReadOnlyToolbox 创建工具集；session 为 nil 时 Specs 返回空，agent 退化为普通聊天。

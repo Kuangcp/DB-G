@@ -193,6 +193,15 @@ func (a *root) connModal() {
 					})
 					ui.Checkbox(a.connForm.Guard, locales.ConnFormBlockGuard())
 					ui.Checkbox(a.connForm.AIStrict, locales.ConnFormAIStrict()).Tooltip(locales.ConnFormAIStrictTip())
+					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Text(locales.ConnFormAIMaskColumns()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Width(150))
+						ui.Spacer()
+						ui.TextInput(a.connForm.MaskColumns).
+							Placeholder(locales.ConnFormAIMaskColumnsPlaceholder()).
+							Label(locales.ConnFormAIMaskColumns()).
+							Style(s.Radius(radius), s.Width(s.Fill))
+					})
+					ui.Text(locales.ConnFormAIMaskColumnsTip()).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 
 					if a.connForm.Err != "" {
 						ui.Text(a.connForm.Err).Style(s.TextColor(s.Palette.Danger))
@@ -432,6 +441,7 @@ func (a *root) connFormProfile() (app.ConnProfile, error) {
 	p.QueryTimeout = sec
 	p.GuardBlock = a.connForm.Guard.Get()
 	p.AIContextStrict = a.connForm.AIStrict.Get()
+	p.AIMaskColumns = splitMaskColumns(a.connForm.MaskColumns.Get())
 	p.Tags = a.connTagFormList()
 	meta := kindMeta(a.connForm.Kind)
 	if meta.LocalFile {
@@ -691,6 +701,10 @@ func defaultPort(kind string) int {
 	return kindMeta(kind).DefaultPort
 }
 
+func splitMaskColumns(raw string) []string {
+	return app.NormalizeAIMaskColumns(strings.Split(raw, ","))
+}
+
 // openNewConnForm 重置新建连接表单；folderID 为空表示根级。
 func (a *root) openNewConnForm(folderID string) {
 	a.connForm.Open, a.connForm.ID, a.connForm.Err = true, "", ""
@@ -713,6 +727,7 @@ func (a *root) openNewConnForm(folderID string) {
 	a.connForm.TLSInsecure.Set(false)
 	a.connForm.Guard.Set(false)
 	a.connForm.AIStrict.Set(false)
+	a.connForm.MaskColumns.Set("")
 	a.connForm.Folder.Set(folderID)
 	a.resetConnTagForm()
 	a.resetConnTest()

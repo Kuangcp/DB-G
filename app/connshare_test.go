@@ -12,7 +12,8 @@ func TestExportConnProfileRoundTrip(t *testing.T) {
 		User: "u", Password: "p@ss", Database: "app", Params: "sslmode=require",
 		TLS: true, TLSCA: "/etc/ca.pem", TLSInsecure: true,
 		QueryTimeout: 12, GuardBlock: true, AIContextStrict: true,
-		FolderID: "folder-1", LastUsedAt: 1700000000123,
+		AIMaskColumns: []string{"email", "phone"},
+		FolderID:      "folder-1", LastUsedAt: 1700000000123,
 		Tags: []ConnTag{{Label: "prod", Color: "red"}},
 	}
 	raw := ExportConnProfile(p)
@@ -30,7 +31,8 @@ func TestExportConnProfileRoundTrip(t *testing.T) {
 		got.User != p.User || got.Password != p.Password || got.Database != p.Database ||
 		got.Params != p.Params || got.TLS != p.TLS || got.TLSCA != p.TLSCA ||
 		got.TLSInsecure != p.TLSInsecure || got.QueryTimeout != p.QueryTimeout ||
-		got.GuardBlock != p.GuardBlock || got.AIContextStrict != p.AIContextStrict {
+		got.GuardBlock != p.GuardBlock || got.AIContextStrict != p.AIContextStrict ||
+		len(got.AIMaskColumns) != 2 || got.AIMaskColumns[0] != "email" || got.AIMaskColumns[1] != "phone" {
 		t.Fatalf("往返后字段不一致:\n got=%+v\nwant=%+v", got, p)
 	}
 	if len(got.Tags) != 1 || got.Tags[0].Label != "prod" || got.Tags[0].Color != "red" {

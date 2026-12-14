@@ -103,12 +103,14 @@ type DescribeTableOutput struct {
 	ForeignKeys []ForeignKeyInfo     `json:"foreignKeys,omitempty"`
 	Indexes     []IndexInfo          `json:"indexes,omitempty"`
 	Warnings    []string             `json:"warnings,omitempty"`
+	Evidence    *Evidence            `json:"evidence,omitempty"`
 }
 
 type TableDDLOutput struct {
-	Kind      string `json:"kind"`
-	DDL       string `json:"ddl"`
-	Truncated bool   `json:"truncated"`
+	Kind      string    `json:"kind"`
+	DDL       string    `json:"ddl"`
+	Truncated bool      `json:"truncated"`
+	Evidence  *Evidence `json:"evidence,omitempty"`
 }
 
 type ExtraStat struct {
@@ -124,6 +126,7 @@ type TableStatsOutput struct {
 	Extra        []ExtraStat `json:"extra,omitempty"`
 	SQL          []string    `json:"sql,omitempty"`
 	ExactRowsSQL string      `json:"exactRowsSql,omitempty"`
+	Evidence     *Evidence   `json:"evidence,omitempty"`
 }
 
 type ResultColumn struct {
@@ -140,12 +143,14 @@ type QueryOutput struct {
 	NextOffset int            `json:"nextOffset,omitempty"`
 	NextCursor string         `json:"nextCursor,omitempty"`
 	ElapsedMs  int64          `json:"elapsedMs"`
+	Evidence   *Evidence      `json:"evidence,omitempty"`
 }
 
 type ExplainQueryOutput struct {
 	Text      string         `json:"text"`
 	Truncated bool           `json:"truncated"`
 	Nodes     []PlanNodeInfo `json:"nodes,omitempty"`
+	Evidence  *Evidence      `json:"evidence,omitempty"`
 }
 
 // PlanNodeInfo 是统一计划树的结构化节点；Depth 表示树深度，节点按先序遍历平铺。
@@ -378,6 +383,7 @@ func (t *ReadOnlyToolbox) DescribeTable(ctx context.Context, schema, table strin
 			out.Warnings = append(out.Warnings, "foreign keys: "+RedactDSN(ferr.Error()))
 		}
 	}
+	out.Evidence = t.evidence("describe_table", schema, table, "", 0, 0)
 	return out, nil
 }
 
@@ -418,6 +424,7 @@ func (t *ReadOnlyToolbox) TableDDL(ctx context.Context, schema, table, kind stri
 			out.DDL = aiToolClipN(out.DDL, ReadOnlyMaxDDLBytes)
 			out.Truncated = true
 		}
+		out.Evidence = t.evidence("table_ddl", schema, table, "", 0, 0)
 		return out, nil
 	}
 	return out, lastErr
@@ -448,6 +455,7 @@ func (t *ReadOnlyToolbox) TableStats(ctx context.Context, schema, table string) 
 	}
 	out.SQL = stats.SQL
 	out.ExactRowsSQL = stats.ExactRowsSQL
+	out.Evidence = t.evidence("table_stats", schema, table, "", 0, 0)
 	return out, nil
 }
 
@@ -498,6 +506,7 @@ func (t *ReadOnlyToolbox) runQuery(ctx context.Context, sqlText string, maxRows,
 		return out, errors.New("statement did not produce a query result")
 	}
 	out = buildToolQueryOutput(res, maxRows, time.Since(start))
+	out = t.maskQueryOutput(out)
 	out.Offset = offset
 	if out.Truncated && out.RowCount > 0 {
 		out.NextOffset = offset + out.RowCount
@@ -508,6 +517,7 @@ func (t *ReadOnlyToolbox) runQuery(ctx context.Context, sqlText string, maxRows,
 		})
 	}
 	rows = out.RowCount
+	out.Evidence = t.evidence(tool, "", "", query, offset, out.RowCount)
 	return out, nil
 }
 
@@ -554,7 +564,31 @@ func (t *ReadOnlyToolbox) ExplainQuery(ctx context.Context, sqlText string) (out
 		out.Text = aiToolClipN(out.Text, ReadOnlyMaxTextBytes)
 		out.Truncated = true
 	}
+	out.Evidence = t.evidence("explain_query", "", "", query, 0, 0)
 	return out, nil
+}
+
+func (t *ReadOnlyToolbox) maskQueryOutput(out QueryOutput) QueryOutput {
+	if t == nil || len(t.MaskColumns) == 0 || len(out.Rows) == 0 {
+		return out
+	}
+	masked := make([]bool, len(out.Columns))
+	for i, col := range out.Columns {
+		for _, name := range t.MaskColumns {
+			if strings.EqualFold(col.Name, name) {
+				masked[i] = true
+				break
+			}
+		}
+	}
+	for r := range out.Rows {
+		for i, hide := range masked {
+			if hide && i < len(out.Rows[r]) {
+				out.Rows[r][i] = "[redacted]"
+			}
+		}
+	}
+	return out
 }
 
 func buildToolQueryOutput(res *engine.QueryResult, maxRows int, elapsed time.Duration) QueryOutput {

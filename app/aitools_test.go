@@ -117,6 +117,11 @@ func TestReadOnlyToolboxListsAndQueries(t *testing.T) {
 	if len(explain.Nodes) == 0 || explain.Nodes[0].Op == "" {
 		t.Fatalf("structured plan missing: %+v", explain)
 	}
+	tools.MaskColumns = []string{"name"}
+	masked, err := tools.Execute(context.Background(), aiCall("run_query", `{"sql":"SELECT id, name FROM users"}`))
+	if err != nil || strings.Contains(masked, "alice") || !strings.Contains(masked, "[redacted]") {
+		t.Fatalf("masked rows=%s err=%v", masked, err)
+	}
 
 	if _, err := tools.Execute(context.Background(), aiCall("run_query", `{"sql":"DELETE FROM users"}`)); err == nil {
 		t.Fatal("write must be rejected")
