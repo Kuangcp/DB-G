@@ -253,6 +253,39 @@ func (a *root) aiDialogueParts() (string, []ai.Message) {
 	return summary, all[len(all)-maxAIDialogueMessages:]
 }
 
+// maxAIDialogueToolCards 是跨轮保留的工具调用摘要条数；只带摘要，完整结果仍只在内存卡片里。
+const maxAIDialogueToolCards = 6
+
+// aiToolEvidence 把最近几轮已完成的工具卡片压成给下一轮模型看的证据摘要。
+func (a *root) aiToolEvidence() string {
+	var lines []string
+	for i := len(a.ai.Chat.messages) - 1; i >= 0 && len(lines) < maxAIDialogueToolCards; i-- {
+		m := a.ai.Chat.messages[i]
+		if !m.done || m.role != "assistant" {
+			continue
+		}
+		for j := len(m.cards) - 1; j >= 0 && len(lines) < maxAIDialogueToolCards; j-- {
+			card := m.cards[j]
+			if card.Status == "running" || card.Name == "" {
+				continue
+			}
+			line := "- " + card.Name
+			if args := strings.Join(strings.Fields(card.Args), " "); args != "" {
+				line += " " + truncateRunes(args, 120)
+			}
+			line += " → " + card.Status
+			if result := strings.Join(strings.Fields(card.Result), " "); result != "" {
+				line += ": " + truncateRunes(result, 200)
+			}
+			lines = append(lines, line)
+		}
+	}
+	for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
+		lines[i], lines[j] = lines[j], lines[i]
+	}
+	return strings.Join(lines, "\n")
+}
+
 // chatSnapshot 是 Chat/预览专用快照：在普通上下文上附最近对话。
 func (a *root) chatSnapshot() ai.ContextSnapshot {
 	return a.chatSnapshotWith(a.aiEgressPolicy())
@@ -262,6 +295,9 @@ func (a *root) chatSnapshot() ai.ContextSnapshot {
 func (a *root) chatSnapshotWith(opts aiEgressPolicy) ai.ContextSnapshot {
 	snap := a.aiSnapshotWith(opts)
 	snap.DialogueSummary, snap.Dialogue = a.aiDialogueParts()
+	if a.aiToolsAllowed() {
+		snap.ToolEvidence = a.aiToolEvidence()
+	}
 	snap.Result = a.aiResultContextWith(opts.samples)
 	snap.Plan = a.aiPlanContext()
 	if opts.skills && a.aiToolsAllowed() {

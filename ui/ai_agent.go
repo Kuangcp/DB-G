@@ -20,7 +20,7 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 	if !ok {
 		return errors.New("no read-only-capable datasource")
 	}
-	model, seq, ctx, _, provider, err := a.beginAIRequest(task, kind, rep, note, display, msgs)
+	model, seq, ctx, cancel, provider, err := a.beginAIRequest(task, kind, rep, note, display, msgs)
 	if err != nil {
 		return err
 	}
@@ -46,6 +46,13 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 		MaxTotalToolCalls:   a.ai.Prefs.AgentMaxTotalToolCalls,
 		MaxToolResultTokens: a.ai.Prefs.AgentMaxToolResultTokens,
 		MaxPromptTokens:     a.aiBudget("chat", a.aiTaskMaxTokens("chat")).Limit(),
+		MaxDuration:         time.Duration(a.ai.Prefs.AgentMaxRunSeconds) * time.Second,
+		MaxTotalTokens:      a.ai.Prefs.AgentMaxTotalTokens,
+		MaxOutputTokens:     a.ai.Prefs.AgentMaxOutputTokens,
+		RunID:               fmt.Sprintf("agent-%d", seq),
+		Stream: func(ctx context.Context, req ai.Request) (<-chan ai.Event, error) {
+			return openAIStream(ctx, cancel, provider, req)
+		},
 		Approve: func(ctx context.Context, call ai.ToolCall) (bool, error) {
 			return a.requestAgentApproval(win, headless, approvalOn, testApprove, seq, ctx, call)
 		},
@@ -139,6 +146,10 @@ func (a *root) consumeAgentEvents(seq uint64, ctx context.Context, events <-chan
 
 func (a *root) applyAgentEvent(seq uint64, ev app.AgentEvent) {
 	if seq != a.ai.Chat.seq {
+		return
+	}
+	if ev.Kind == app.AgentRequest {
+		a.recordAIAgentRound(seq, ev)
 		return
 	}
 	n := len(a.ai.Chat.messages)
@@ -351,6 +362,17 @@ func formatAgentBudget(b *app.AgentBudget) string {
 	}
 	if b.MaxToolResultTokens > 0 {
 		parts = append(parts, locales.AiAgentToolTokens(b.ToolResultTokens, b.MaxToolResultTokens))
+	}
+	if b.MaxTotalTokens > 0 {
+		parts = append(parts, locales.AiAgentTotalTokens(b.TotalTokens, b.MaxTotalTokens))
+	}
+	if b.MaxOutputTokens > 0 {
+		parts = append(parts, locales.AiAgentOutputTokens(b.OutputTokens, b.MaxOutputTokens))
+	}
+	if b.Loop {
+		parts = append(parts, locales.AiAgentLoopFinal())
+	} else if b.Final {
+		parts = append(parts, locales.AiAgentBudgetFinal())
 	}
 	if b.Trimmed {
 		parts = append(parts, locales.AiAgentTrimmed())

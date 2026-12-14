@@ -23,7 +23,10 @@ type aiDebugEntry struct {
 	Note     string
 	At       time.Time
 	Messages []ai.Message
-	Tokens   int // 所有消息的粗略 token 估算
+	Tokens   int // 所有消息（含 tool calls）的粗略 token 估算
+	Round    int
+	RunID    string
+	Final    bool
 }
 
 // aiDebugState 是「最近 AI 请求」查看器的瞬态状态。
@@ -44,10 +47,7 @@ func (a *root) recordAIRequest(task, kind, model string, rep ai.PromptReport, no
 	if len(msgs) == 0 {
 		return
 	}
-	total := 0
-	for _, m := range msgs {
-		total += ai.EstimateTokens(m.Content)
-	}
+	total := estimateDebugMessages(msgs)
 	if app.DebugEnabled() {
 		app.LogDebug("ai", "context budget", "task", task, "model", model,
 			"msgs", len(msgs), "tokens", total, "limit", rep.Limit,
@@ -62,12 +62,44 @@ func (a *root) recordAIRequest(task, kind, model string, rep ai.PromptReport, no
 			"truncated_extra", rep.TruncatedExtra, "truncated_plan", rep.TruncatedPlan,
 			"truncated_text", rep.TruncatedText)
 	}
-	st := &a.ai.Debug
-	st.draft = nil
-	st.entries = append([]aiDebugEntry{{
+	a.pushAIDebugEntry(aiDebugEntry{
 		Kind: kind, Model: model, Note: note, At: time.Now(),
 		Messages: append([]ai.Message(nil), msgs...), Tokens: total,
-	}}, st.entries...)
+	})
+}
+
+// recordAIAgentRound 把 agent 每一轮实际发送的 messages（含 tool calls/results）记入查看器。
+func (a *root) recordAIAgentRound(seq uint64, ev app.AgentEvent) {
+	if ev.Request == nil || seq != a.ai.Chat.seq {
+		return
+	}
+	parts := []string{}
+	if ev.RunID != "" {
+		parts = append(parts, locales.AiDebugRun(ev.RunID))
+	}
+	parts = append(parts, locales.AiDebugTools(len(ev.Request.Tools)))
+	if ev.Final {
+		parts = append(parts, locales.AiDebugFinalAnswer())
+	}
+	entry := aiDebugEntry{
+		Kind: locales.AiDebugAgentRound(ev.Round), Model: a.ai.Chat.reqModel,
+		Note: strings.Join(parts, " · "), At: time.Now(),
+		Messages: ev.Request.Messages, Tokens: estimateDebugMessages(ev.Request.Messages),
+		Round: ev.Round, RunID: ev.RunID, Final: ev.Final,
+	}
+	a.pushAIDebugEntry(entry)
+	if app.DebugEnabled() {
+		app.LogDebug("ai", "agent request trace", "run", ev.RunID, "round", ev.Round,
+			"msgs", len(ev.Request.Messages), "tools", len(ev.Request.Tools),
+			"tokens", entry.Tokens, "final", ev.Final)
+	}
+}
+
+// pushAIDebugEntry 把一条请求快照插到列表最前面；查看器打开时跟随到最新一条。
+func (a *root) pushAIDebugEntry(entry aiDebugEntry) {
+	st := &a.ai.Debug
+	st.draft = nil
+	st.entries = append([]aiDebugEntry{entry}, st.entries...)
 	if len(st.entries) > maxAIDebugEntries {
 		st.entries = st.entries[:maxAIDebugEntries]
 	}
@@ -85,6 +117,17 @@ func (a *root) recordAIRequest(task, kind, model string, rep ai.PromptReport, no
 		st.sel = 0
 	}
 	a.selectAIDebug(st.sel)
+}
+
+func estimateDebugMessages(msgs []ai.Message) int {
+	total := 0
+	for _, m := range msgs {
+		total += ai.EstimateTokens(m.Content)
+		for _, call := range m.ToolCalls {
+			total += 4 + ai.EstimateTokens(call.Name+call.Arguments)
+		}
+	}
+	return total
 }
 
 // aiBudget 把设置里的上下文窗口和本次输出上限合成一次请求预算。
@@ -209,6 +252,15 @@ func (a *root) selectAIDebug(idx int) {
 	}
 	for i, m := range e.Messages {
 		fmt.Fprintf(&b, "\n===== [%d] %s · ~%d tokens =====\n%s\n", i+1, m.Role, ai.EstimateTokens(m.Content), m.Content)
+		if len(m.ToolCalls) > 0 {
+			fmt.Fprintf(&b, "\n%s:\n", locales.AiDebugToolCalls())
+			for _, call := range m.ToolCalls {
+				fmt.Fprintf(&b, "- id=%s name=%s arguments=%s\n", call.ID, call.Name, call.Arguments)
+			}
+		}
+		if m.ToolCallID != "" {
+			fmt.Fprintf(&b, "%s: %s\n", locales.AiDebugToolCallID(), m.ToolCallID)
+		}
 	}
 	st.body.Set(b.String())
 }

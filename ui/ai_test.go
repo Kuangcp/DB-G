@@ -19,6 +19,7 @@ import (
 
 type fakeAIProvider struct {
 	req       ai.Request
+	reqs      []ai.Request
 	events    []ai.Event
 	responses [][]ai.Event
 	err       error
@@ -40,6 +41,7 @@ func (f *fakeAIProvider) Models(context.Context) ([]string, error) {
 func (f *fakeAIProvider) Stream(_ context.Context, req ai.Request) (<-chan ai.Event, error) {
 	f.calls++
 	f.req = req
+	f.reqs = append(f.reqs, req)
 	if f.err != nil {
 		return nil, f.err
 	}

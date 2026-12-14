@@ -2,10 +2,14 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
+
+	jsonschema "github.com/google/jsonschema-go/jsonschema"
 
 	"db-g/ai"
 	"db-g/locales"
@@ -16,6 +20,14 @@ const (
 	defaultAgentToolCalls       = 8
 	defaultAgentTotalToolCalls  = 12
 	defaultAgentToolResultToken = 6000
+	// 整次调查的硬上限：避免模型反复调查时不收敛。
+	defaultAgentRunDuration    = 10 * time.Minute
+	defaultAgentMaxTotalTokens = 200000
+	defaultAgentMaxOutputToken = 32000
+	// 预算用尽后的收尾回答单独限时；用户取消仍会立即中止。
+	finalAnswerTimeout     = 60 * time.Second
+	finalAnswerMinTokens   = 256
+	finalAnswerInstruction = "The agent budget is exhausted (%s). Answer now using only the evidence already gathered. Do not call tools; if the evidence is insufficient, state what is missing."
 )
 
 // ToolExecutor 是 agent 在服务端执行工具的接口；只读 DB 工具由 ReadOnlyToolbox 实现。
@@ -38,6 +50,15 @@ type AgentOptions struct {
 	MaxPromptTokens int
 	// MaxToolResultTokens 限制整次请求回灌的工具结果总量；超出时截断并停止继续调用。
 	MaxToolResultTokens int
+	// MaxDuration / MaxTotalTokens / MaxOutputTokens 是整次调查的硬上限；
+	// 0 表示使用默认值。预算用尽时不再报错，而是做一次无工具的收尾回答。
+	MaxDuration     time.Duration
+	MaxTotalTokens  int
+	MaxOutputTokens int
+	// Stream 可替换 Provider.Stream；UI 用它套上重试与空闲看门狗。
+	Stream func(context.Context, ai.Request) (<-chan ai.Event, error)
+	// RunID 用于把同一轮调查的请求、工具与收尾串起来；空串表示不追踪。
+	RunID string
 	// Approve 在真正执行工具前询问用户；nil 表示自动允许。
 	Approve func(ctx context.Context, call ai.ToolCall) (bool, error)
 }
@@ -53,6 +74,8 @@ const (
 	AgentBudgetUpdate
 	AgentDone
 	AgentError
+	// AgentRequest 在每次真正发请求前发出，携带完整的 messages/tools 供调试查看器记录。
+	AgentRequest
 )
 
 // AgentBudget 是一轮请求前的预算快照，供 UI 显示进度。
@@ -65,7 +88,15 @@ type AgentBudget struct {
 	MaxToolCalls        int
 	ToolResultTokens    int
 	MaxToolResultTokens int
+	TotalTokens         int
+	MaxTotalTokens      int
+	OutputTokens        int
+	MaxOutputTokens     int
 	Trimmed             bool
+	// Final 表示这是预算用尽后的收尾回答；StopReason 说明是哪一个预算。
+	Final      bool
+	Loop       bool
+	StopReason string
 }
 
 // AgentEvent 是 UI 消费的 agent 事件。
@@ -84,6 +115,10 @@ type AgentEvent struct {
 	Denied      bool
 	Truncated   bool
 	Err         error
+	// Request 由 AgentRequest 携带；是实际发出的请求快照。
+	Request *ai.Request
+	RunID   string
+	Final   bool
 }
 
 // Agent 跑“模型 → 工具 → 模型”的最小只读循环。
@@ -112,10 +147,24 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 	if opts.MaxToolResultTokens <= 0 {
 		opts.MaxToolResultTokens = defaultAgentToolResultToken
 	}
+	if opts.MaxDuration <= 0 {
+		opts.MaxDuration = defaultAgentRunDuration
+	}
+	if opts.MaxTotalTokens <= 0 {
+		opts.MaxTotalTokens = defaultAgentMaxTotalTokens
+	}
+	if opts.MaxOutputTokens <= 0 {
+		opts.MaxOutputTokens = defaultAgentMaxOutputToken
+	}
+	stream := opts.Stream
+	if stream == nil {
+		stream = a.Provider.Stream
+	}
 	var specs []ai.ToolSpec
 	if a.Tools != nil {
 		specs = a.Tools.Specs()
 	}
+	validators := agentToolValidators(specs)
 	conversation := append([]ai.Message(nil), messages...)
 	if len(specs) > 0 {
 		instruction := "You can call the provided read-only datasource tools. " +
@@ -141,10 +190,48 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 			promptBudget = 512
 		}
 	}
+	runCtx, cancelRun := context.WithTimeout(ctx, opts.MaxDuration)
+	defer cancelRun()
+
 	totalCalls := 0
 	toolResultTokens := 0
 	invalidArgs := 0
+	totalTokens := 0
+	outputTokens := 0
+	callHistory := map[string]int{}
+	previousRoundSig := ""
+	budget := func(round, promptTokens int, trimmed, final bool, reason string) *AgentBudget {
+		return &AgentBudget{
+			Round: round, Rounds: opts.MaxRounds,
+			PromptTokens: promptTokens, MaxPromptTokens: opts.MaxPromptTokens,
+			ToolCalls: totalCalls, MaxToolCalls: opts.MaxTotalToolCalls,
+			ToolResultTokens: toolResultTokens, MaxToolResultTokens: opts.MaxToolResultTokens,
+			TotalTokens: totalTokens, MaxTotalTokens: opts.MaxTotalTokens,
+			OutputTokens: outputTokens, MaxOutputTokens: opts.MaxOutputTokens,
+			Trimmed: trimmed, Final: final, StopReason: reason,
+		}
+	}
+	finish := func(round int, reason string) error {
+		return a.finalAnswer(ctx, opts, stream, conversation, round, reason,
+			totalTokens, outputTokens, budget(round, 0, false, true, reason), emit)
+	}
+	finishLoop := func(round int, reason string) error {
+		b := budget(round, 0, false, true, reason)
+		b.Loop = true
+		return a.finalAnswer(ctx, opts, stream, conversation, round, reason,
+			totalTokens, outputTokens, b, emit)
+	}
+
 	for round := 1; round <= opts.MaxRounds; round++ {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if runCtx.Err() != nil {
+			if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+				return finish(round, "time budget exhausted")
+			}
+			return runCtx.Err()
+		}
 		trimmed := false
 		if promptBudget > 0 {
 			before := len(conversation)
@@ -153,66 +240,56 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 		}
 		promptTokens := agentTokens(conversation) + specTokens
 		if opts.MaxPromptTokens > 0 && promptTokens > opts.MaxPromptTokens {
-			err := fmt.Errorf("AI agent prompt budget exceeded (%d > %d tokens)", promptTokens, opts.MaxPromptTokens)
-			emit(AgentEvent{Kind: AgentError, Err: err})
-			return err
+			return finish(round, "prompt budget exhausted")
 		}
-		if !emit(AgentEvent{Kind: AgentBudgetUpdate, Budget: &AgentBudget{
-			Round: round, Rounds: opts.MaxRounds,
-			PromptTokens: promptTokens, MaxPromptTokens: opts.MaxPromptTokens,
-			ToolCalls: totalCalls, MaxToolCalls: opts.MaxTotalToolCalls,
-			ToolResultTokens: toolResultTokens, MaxToolResultTokens: opts.MaxToolResultTokens,
-			Trimmed: trimmed,
-		}}) {
+		if opts.MaxTotalTokens > 0 && totalTokens+promptTokens > opts.MaxTotalTokens {
+			return finish(round, "token budget exhausted")
+		}
+		maxTokens := opts.MaxTokens
+		if opts.MaxOutputTokens > 0 {
+			remaining := opts.MaxOutputTokens - outputTokens
+			if remaining <= 0 {
+				return finish(round, "output token budget exhausted")
+			}
+			if maxTokens <= 0 || maxTokens > remaining {
+				maxTokens = remaining
+			}
+			if maxTokens < finalAnswerMinTokens {
+				maxTokens = finalAnswerMinTokens
+			}
+		}
+		if !emit(AgentEvent{Kind: AgentBudgetUpdate, Budget: budget(round, promptTokens, trimmed, false, "")}) {
 			return ctx.Err()
 		}
 		req := ai.Request{
 			Model:           opts.Model,
 			Messages:        conversation,
 			Temperature:     opts.Temperature,
-			MaxTokens:       opts.MaxTokens,
+			MaxTokens:       maxTokens,
 			ReasoningEffort: opts.ReasoningEffort,
 			Tools:           specs,
 			ToolChoice:      toolChoice,
 		}
-		ch, err := a.Provider.Stream(ctx, req)
+		if !emit(AgentEvent{Kind: AgentRequest, Request: cloneAgentRequest(req), RunID: opts.RunID, Round: round}) {
+			return ctx.Err()
+		}
+		text, calls, usage, err := a.runModelTurn(runCtx, stream, req, round, emit)
 		if err != nil {
-			emit(AgentEvent{Kind: AgentError, Err: err})
-			return err
-		}
-		if ch == nil {
-			err := errors.New("AI provider returned no stream")
-			emit(AgentEvent{Kind: AgentError, Err: err})
-			return err
-		}
-		var text strings.Builder
-		var calls []ai.ToolCall
-		for ev := range ch {
-			switch ev.Kind {
-			case ai.EventText:
-				text.WriteString(ev.Text)
-				if !emit(AgentEvent{Kind: AgentText, Text: ev.Text, Round: round}) {
-					return ctx.Err()
-				}
-			case ai.EventToolCall:
-				if ev.ToolCall == nil {
-					continue
-				}
-				calls = append(calls, *ev.ToolCall)
-			case ai.EventUsage:
-				if ev.Usage != nil {
-					if !emit(AgentEvent{Kind: AgentUsage, Usage: ev.Usage, Round: round}) {
-						return ctx.Err()
-					}
-				}
-			case ai.EventError:
-				if ev.Err == nil {
-					ev.Err = errors.New("AI agent failed")
-				}
-				emit(AgentEvent{Kind: AgentError, Err: ev.Err, Round: round})
-				return ev.Err
-			case ai.EventDone:
+			if ctx.Err() != nil {
+				return ctx.Err()
 			}
+			if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+				return finish(round, "time budget exhausted")
+			}
+			return err
+		}
+		if usage != nil {
+			totalTokens += usageTotal(usage)
+			outputTokens += usage.CompletionTokens
+		} else {
+			estimated := estimateAgentOutput(text, calls)
+			totalTokens += promptTokens + estimated
+			outputTokens += estimated
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -229,19 +306,67 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 			}
 		}
 		conversation = append(conversation, ai.Message{
-			Role: ai.RoleAssistant, Content: text.String(), ToolCalls: calls,
+			Role: ai.RoleAssistant, Content: text, ToolCalls: calls,
 		})
+		if runCtx.Err() != nil {
+			if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+				conversation = appendSyntheticToolResults(conversation, calls, "time budget exhausted")
+				return finish(round, "time budget exhausted")
+			}
+			return runCtx.Err()
+		}
+		if opts.MaxTotalTokens > 0 && totalTokens > opts.MaxTotalTokens {
+			conversation = appendSyntheticToolResults(conversation, calls, "token budget exhausted")
+			return finish(round, "token budget exhausted")
+		}
+		if opts.MaxOutputTokens > 0 && outputTokens > opts.MaxOutputTokens {
+			conversation = appendSyntheticToolResults(conversation, calls, "output token budget exhausted")
+			return finish(round, "output token budget exhausted")
+		}
+		roundKeys := agentToolCallKeys(calls)
+		roundSig := strings.Join(roundKeys, "\n")
+		if round > 1 && roundSig != "" {
+			loop := roundSig == previousRoundSig
+			if !loop {
+				loop = true
+				for _, key := range roundKeys {
+					if callHistory[key] < 2 {
+						loop = false
+						break
+					}
+				}
+			}
+			if loop {
+				conversation = appendSyntheticToolResults(conversation, calls, "repeated tool calls without progress")
+				return finishLoop(round, "repeated tool calls without progress")
+			}
+		}
+		previousRoundSig = roundSig
+
 		seen := map[string]aiCachedToolResult{}
 		for i, call := range calls {
-			if i >= opts.MaxToolCalls {
-				err := fmt.Errorf("too many tool calls in one round (max %d)", opts.MaxToolCalls)
-				emit(AgentEvent{Kind: AgentError, Err: err, Round: round})
-				return err
+			if ctx.Err() != nil {
+				return ctx.Err()
 			}
-			if totalCalls >= opts.MaxTotalToolCalls {
-				err := fmt.Errorf("tool call budget exhausted (max %d)", opts.MaxTotalToolCalls)
-				emit(AgentEvent{Kind: AgentError, Err: err, Round: round})
-				return err
+			if runCtx.Err() != nil {
+				if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+					conversation = appendSyntheticToolResults(conversation, calls[i:], "time budget exhausted")
+					return finish(round, "time budget exhausted")
+				}
+				return runCtx.Err()
+			}
+			budgetStop := ""
+			switch {
+			case i >= opts.MaxToolCalls:
+				budgetStop = fmt.Sprintf("tool call budget exhausted (max %d per round)", opts.MaxToolCalls)
+			case totalCalls >= opts.MaxTotalToolCalls:
+				budgetStop = fmt.Sprintf("tool call budget exhausted (max %d total)", opts.MaxTotalToolCalls)
+			case toolResultTokens >= opts.MaxToolResultTokens:
+				budgetStop = fmt.Sprintf("tool result budget exhausted (max %d tokens)", opts.MaxToolResultTokens)
+			}
+			if budgetStop != "" {
+				conversation = appendSyntheticToolResults(conversation, calls[i:], budgetStop)
+				return finish(round, budgetStop)
 			}
 			totalCalls++
 			if !emit(AgentEvent{Kind: AgentToolCall, ToolCall: &call, Round: round}) {
@@ -249,11 +374,6 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 			}
 			key := call.Name + "\x00" + strings.TrimSpace(call.Arguments)
 			if cached, ok := seen[key]; ok {
-				if toolResultTokens >= opts.MaxToolResultTokens {
-					err := fmt.Errorf("tool result budget exhausted (max %d tokens)", opts.MaxToolResultTokens)
-					emit(AgentEvent{Kind: AgentError, Err: err, Round: round})
-					return err
-				}
 				result := cached.text
 				truncated := false
 				result, truncated = clipAgentToolResult(result, opts.MaxToolResultTokens-toolResultTokens)
@@ -270,16 +390,38 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 				})
 				continue
 			}
-			if toolResultTokens >= opts.MaxToolResultTokens {
-				err := fmt.Errorf("tool result budget exhausted (max %d tokens)", opts.MaxToolResultTokens)
-				emit(AgentEvent{Kind: AgentError, Err: err, Round: round})
-				return err
+			if verr := validateAgentToolArguments(validators, call); verr != nil {
+				invalidArgs++
+				if invalidArgs >= 2 {
+					budgetErr := errors.New("tool arguments were invalid twice; stopping the agent")
+					emit(AgentEvent{Kind: AgentError, Err: budgetErr, Round: round})
+					return budgetErr
+				}
+				result := "error: " + RedactDSN(verr.Error())
+				truncated := false
+				result, truncated = clipAgentToolResult(result, opts.MaxToolResultTokens-toolResultTokens)
+				toolResultTokens += ai.EstimateTokens(result)
+				seen[key] = aiCachedToolResult{text: result, ok: false, truncated: truncated}
+				if !emit(AgentEvent{
+					Kind: AgentToolResult, ToolCall: &call, ToolResult: result, Round: round,
+					ResultBytes: len(result), OK: false, Truncated: truncated,
+				}) {
+					return ctx.Err()
+				}
+				conversation = append(conversation, ai.Message{
+					Role: ai.RoleTool, Content: result, ToolCallID: call.ID,
+				})
+				continue
 			}
 			if opts.Approve != nil {
-				allowed, aerr := opts.Approve(ctx, call)
+				allowed, aerr := opts.Approve(runCtx, call)
 				if aerr != nil {
 					if ctx.Err() != nil {
 						return ctx.Err()
+					}
+					if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+						conversation = appendSyntheticToolResults(conversation, calls[i:], "time budget exhausted")
+						return finish(round, "time budget exhausted")
 					}
 					emit(AgentEvent{Kind: AgentError, Err: aerr, Round: round})
 					return aerr
@@ -303,9 +445,16 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 				}
 			}
 			start := time.Now()
-			result, err := a.execute(ctx, call)
-			if ctx.Err() != nil {
-				return ctx.Err()
+			result, err := a.execute(runCtx, call)
+			if runCtx.Err() != nil {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+					conversation = appendSyntheticToolResults(conversation, calls[i:], "time budget exhausted")
+					return finish(round, "time budget exhausted")
+				}
+				return runCtx.Err()
 			}
 			duration := time.Since(start)
 			ok := err == nil
@@ -339,10 +488,213 @@ func (a *Agent) Run(ctx context.Context, opts AgentOptions, messages []ai.Messag
 				Role: ai.RoleTool, Content: result, ToolCallID: call.ID,
 			})
 		}
+		for _, key := range roundKeys {
+			callHistory[key]++
+		}
 	}
-	err := fmt.Errorf("AI agent stopped after %d rounds", opts.MaxRounds)
-	emit(AgentEvent{Kind: AgentError, Err: err})
-	return err
+	return finish(opts.MaxRounds, fmt.Sprintf("maximum rounds reached (%d)", opts.MaxRounds))
+}
+
+// runModelTurn 消费一轮模型流；流错误由这里发出 AgentError，调用方只处理返回错误。
+func (a *Agent) runModelTurn(ctx context.Context, stream func(context.Context, ai.Request) (<-chan ai.Event, error), req ai.Request, round int, emit func(AgentEvent) bool) (string, []ai.ToolCall, *ai.Usage, error) {
+	ch, err := stream(ctx, req)
+	if err != nil {
+		if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			emit(AgentEvent{Kind: AgentError, Err: err, Round: round})
+		}
+		return "", nil, nil, err
+	}
+	if ch == nil {
+		err := errors.New("AI provider returned no stream")
+		emit(AgentEvent{Kind: AgentError, Err: err, Round: round})
+		return "", nil, nil, err
+	}
+	var text strings.Builder
+	var calls []ai.ToolCall
+	var usage *ai.Usage
+	for ev := range ch {
+		switch ev.Kind {
+		case ai.EventText:
+			text.WriteString(ev.Text)
+			if !emit(AgentEvent{Kind: AgentText, Text: ev.Text, Round: round}) {
+				return "", nil, nil, ctx.Err()
+			}
+		case ai.EventToolCall:
+			if ev.ToolCall != nil {
+				calls = append(calls, *ev.ToolCall)
+			}
+		case ai.EventUsage:
+			if ev.Usage != nil {
+				usage = ev.Usage
+				if !emit(AgentEvent{Kind: AgentUsage, Usage: ev.Usage, Round: round}) {
+					return "", nil, nil, ctx.Err()
+				}
+			}
+		case ai.EventError:
+			if ev.Err == nil {
+				ev.Err = errors.New("AI agent failed")
+			}
+			emit(AgentEvent{Kind: AgentError, Err: ev.Err, Round: round})
+			return "", nil, nil, ev.Err
+		case ai.EventDone:
+		}
+	}
+	if ctx.Err() != nil {
+		return "", nil, nil, ctx.Err()
+	}
+	return text.String(), calls, usage, nil
+}
+
+// finalAnswer 在某个预算耗尽后做一次无工具收尾；用户取消仍然立即生效。
+func (a *Agent) finalAnswer(parent context.Context, opts AgentOptions, stream func(context.Context, ai.Request) (<-chan ai.Event, error), conversation []ai.Message, round int, reason string, totalTokens, outputTokens int, b *AgentBudget, emit func(AgentEvent) bool) error {
+	if parent.Err() != nil {
+		return parent.Err()
+	}
+	conversation = append(conversation, ai.Message{
+		Role:    ai.RoleUser,
+		Content: fmt.Sprintf(finalAnswerInstruction, reason),
+	})
+	promptTokens := agentTokens(conversation)
+	if b != nil {
+		b.PromptTokens = promptTokens
+		b.TotalTokens = totalTokens
+		b.OutputTokens = outputTokens
+	}
+	if opts.MaxPromptTokens > 0 && promptTokens > opts.MaxPromptTokens {
+		err := fmt.Errorf("AI agent prompt budget exceeded (%d > %d tokens)", promptTokens, opts.MaxPromptTokens)
+		emit(AgentEvent{Kind: AgentError, Err: err, Round: round})
+		return err
+	}
+	if b != nil && !emit(AgentEvent{Kind: AgentBudgetUpdate, Budget: b}) {
+		return parent.Err()
+	}
+	ctx, cancel := context.WithTimeout(parent, finalAnswerTimeout)
+	defer cancel()
+	maxTokens := opts.MaxTokens
+	if opts.MaxOutputTokens > 0 {
+		remaining := opts.MaxOutputTokens - outputTokens
+		if remaining < finalAnswerMinTokens {
+			remaining = finalAnswerMinTokens
+		}
+		if maxTokens <= 0 || maxTokens > remaining {
+			maxTokens = remaining
+		}
+	}
+	req := ai.Request{
+		Model:           opts.Model,
+		Messages:        conversation,
+		Temperature:     opts.Temperature,
+		MaxTokens:       maxTokens,
+		ReasoningEffort: opts.ReasoningEffort,
+	}
+	if !emit(AgentEvent{Kind: AgentRequest, Request: cloneAgentRequest(req), RunID: opts.RunID, Round: round, Final: true}) {
+		return parent.Err()
+	}
+	_, _, _, err := a.runModelTurn(ctx, stream, req, round, emit)
+	if err != nil {
+		if parent.Err() != nil {
+			return parent.Err()
+		}
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			emit(AgentEvent{Kind: AgentError, Err: err, Round: round})
+		}
+		return err
+	}
+	emit(AgentEvent{Kind: AgentDone, Round: round})
+	return nil
+}
+
+// appendSyntheticToolResults 给未执行的调用补上 tool 消息，保持 OpenAI 协议完整。
+func appendSyntheticToolResults(conversation []ai.Message, calls []ai.ToolCall, reason string) []ai.Message {
+	content := "error: " + reason + "; do not retry, answer with the evidence already gathered"
+	for _, call := range calls {
+		conversation = append(conversation, ai.Message{
+			Role: ai.RoleTool, Content: content, ToolCallID: call.ID,
+		})
+	}
+	return conversation
+}
+
+func usageTotal(u *ai.Usage) int {
+	if u == nil {
+		return 0
+	}
+	if u.TotalTokens > 0 {
+		return u.TotalTokens
+	}
+	return u.PromptTokens + u.CompletionTokens
+}
+
+func estimateAgentOutput(text string, calls []ai.ToolCall) int {
+	total := ai.EstimateTokens(text)
+	for _, call := range calls {
+		total += 4 + ai.EstimateTokens(call.Name+call.Arguments)
+	}
+	return total
+}
+
+// agentToolValidators 把工具参数 schema 解析成可复用的校验器；坏 schema 只跳过，不影响调用。
+func agentToolValidators(specs []ai.ToolSpec) map[string]*jsonschema.Resolved {
+	validators := map[string]*jsonschema.Resolved{}
+	for _, spec := range specs {
+		if len(spec.Parameters) == 0 {
+			continue
+		}
+		var schema jsonschema.Schema
+		if err := json.Unmarshal(spec.Parameters, &schema); err != nil {
+			continue
+		}
+		resolved, err := schema.Resolve(nil)
+		if err != nil {
+			continue
+		}
+		validators[spec.Name] = resolved
+	}
+	return validators
+}
+
+func validateAgentToolArguments(validators map[string]*jsonschema.Resolved, call ai.ToolCall) error {
+	resolved := validators[call.Name]
+	if resolved == nil {
+		return nil
+	}
+	raw := strings.TrimSpace(call.Arguments)
+	if raw == "" || raw == "null" {
+		raw = "{}"
+	}
+	var value any
+	if err := json.Unmarshal([]byte(raw), &value); err != nil {
+		return &ToolInputError{Err: fmt.Errorf("%v; fix the JSON arguments to match the tool schema", err)}
+	}
+	if err := resolved.Validate(value); err != nil {
+		return &ToolInputError{Err: fmt.Errorf("%v; fix the JSON arguments to match the tool schema", err)}
+	}
+	return nil
+}
+
+func agentToolCallKeys(calls []ai.ToolCall) []string {
+	keys := make([]string, 0, len(calls))
+	for _, call := range calls {
+		keys = append(keys, toolCallKey(call))
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func toolCallKey(call ai.ToolCall) string {
+	return call.Name + "\x00" + strings.TrimSpace(call.Arguments)
+}
+
+func cloneAgentRequest(req ai.Request) *ai.Request {
+	out := req
+	out.Messages = append([]ai.Message(nil), req.Messages...)
+	for i := range out.Messages {
+		if len(out.Messages[i].ToolCalls) > 0 {
+			out.Messages[i].ToolCalls = append([]ai.ToolCall(nil), out.Messages[i].ToolCalls...)
+		}
+	}
+	out.Tools = append([]ai.ToolSpec(nil), req.Tools...)
+	return &out
 }
 
 type aiCachedToolResult struct {

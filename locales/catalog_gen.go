@@ -14482,6 +14482,42 @@ func (msgs Messages) AiAgentToolTokens(tokens int, limit int) string {
 	return Catalog.Format(msgs.locale, "aiAgentToolTokens", map[string]any{"tokens": tokens, "limit": limit})
 }
 
+// AiAgentTotalTokens says "total {tokens}/{limit} tok"
+// in the language the app shows.
+func AiAgentTotalTokens(tokens int, limit int) string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentTotalTokens(tokens, limit) })
+}
+
+// AiAgentTotalTokens says "total {tokens}/{limit} tok"
+// in the language of msgs.
+func (msgs Messages) AiAgentTotalTokens(tokens int, limit int) string {
+	return Catalog.Format(msgs.locale, "aiAgentTotalTokens", map[string]any{"tokens": tokens, "limit": limit})
+}
+
+// AiAgentOutputTokens says "output {tokens}/{limit} tok"
+// in the language the app shows.
+func AiAgentOutputTokens(tokens int, limit int) string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentOutputTokens(tokens, limit) })
+}
+
+// AiAgentOutputTokens says "output {tokens}/{limit} tok"
+// in the language of msgs.
+func (msgs Messages) AiAgentOutputTokens(tokens int, limit int) string {
+	return Catalog.Format(msgs.locale, "aiAgentOutputTokens", map[string]any{"tokens": tokens, "limit": limit})
+}
+
+// AiAgentBudgetFinal says "budget reached · final answer"
+// in the language the app shows.
+func AiAgentBudgetFinal() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentBudgetFinal() })
+}
+
+// AiAgentBudgetFinal says "budget reached · final answer"
+// in the language of msgs.
+func (msgs Messages) AiAgentBudgetFinal() string {
+	return Catalog.Format(msgs.locale, "aiAgentBudgetFinal", nil)
+}
+
 // AiAgentTrimmed says "trimmed"
 // in the language the app shows.
 func AiAgentTrimmed() string {
@@ -16522,6 +16558,42 @@ func (msgs Messages) AiAgentMaxToolResultTokens() string {
 	return Catalog.Format(msgs.locale, "aiAgentMaxToolResultTokens", nil)
 }
 
+// AiAgentMaxRunSeconds says "Max run time (seconds)"
+// in the language the app shows.
+func AiAgentMaxRunSeconds() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentMaxRunSeconds() })
+}
+
+// AiAgentMaxRunSeconds says "Max run time (seconds)"
+// in the language of msgs.
+func (msgs Messages) AiAgentMaxRunSeconds() string {
+	return Catalog.Format(msgs.locale, "aiAgentMaxRunSeconds", nil)
+}
+
+// AiAgentMaxTotalTokens says "Total token budget (input + output)"
+// in the language the app shows.
+func AiAgentMaxTotalTokens() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentMaxTotalTokens() })
+}
+
+// AiAgentMaxTotalTokens says "Total token budget (input + output)"
+// in the language of msgs.
+func (msgs Messages) AiAgentMaxTotalTokens() string {
+	return Catalog.Format(msgs.locale, "aiAgentMaxTotalTokens", nil)
+}
+
+// AiAgentMaxOutputTokens says "Output token budget"
+// in the language the app shows.
+func AiAgentMaxOutputTokens() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentMaxOutputTokens() })
+}
+
+// AiAgentMaxOutputTokens says "Output token budget"
+// in the language of msgs.
+func (msgs Messages) AiAgentMaxOutputTokens() string {
+	return Catalog.Format(msgs.locale, "aiAgentMaxOutputTokens", nil)
+}
+
 // AiContextWindowHint says "Used only to trim prompts; set it to the model's real context length. Larger values send more schema/history."
 // in the language the app shows.
 func AiContextWindowHint() string {
@@ -16714,6 +16786,90 @@ func AiDebugTokenHint() string {
 // in the language of msgs.
 func (msgs Messages) AiDebugTokenHint() string {
 	return Catalog.Format(msgs.locale, "aiDebugTokenHint", nil)
+}
+
+// AiDebugAgentRound says "agent round {round}"
+// in the language the app shows.
+func AiDebugAgentRound(round int) string {
+	return i18n.Say(func(l string) string { return In(l).AiDebugAgentRound(round) })
+}
+
+// AiDebugAgentRound says "agent round {round}"
+// in the language of msgs.
+func (msgs Messages) AiDebugAgentRound(round int) string {
+	return Catalog.Format(msgs.locale, "aiDebugAgentRound", map[string]any{"round": round})
+}
+
+// AiDebugRun says "run {id}"
+// in the language the app shows.
+func AiDebugRun(id string) string {
+	return i18n.Say(func(l string) string { return In(l).AiDebugRun(id) })
+}
+
+// AiDebugRun says "run {id}"
+// in the language of msgs.
+func (msgs Messages) AiDebugRun(id string) string {
+	return Catalog.Format(msgs.locale, "aiDebugRun", map[string]any{"id": id})
+}
+
+// AiDebugTools says "{n} tools"
+// in the language the app shows.
+func AiDebugTools(n int) string {
+	return i18n.Say(func(l string) string { return In(l).AiDebugTools(n) })
+}
+
+// AiDebugTools says "{n} tools"
+// in the language of msgs.
+func (msgs Messages) AiDebugTools(n int) string {
+	return Catalog.Format(msgs.locale, "aiDebugTools", map[string]any{"n": n})
+}
+
+// AiDebugFinalAnswer says "final answer"
+// in the language the app shows.
+func AiDebugFinalAnswer() string {
+	return i18n.Say(func(l string) string { return In(l).AiDebugFinalAnswer() })
+}
+
+// AiDebugFinalAnswer says "final answer"
+// in the language of msgs.
+func (msgs Messages) AiDebugFinalAnswer() string {
+	return Catalog.Format(msgs.locale, "aiDebugFinalAnswer", nil)
+}
+
+// AiDebugToolCalls says "tool calls"
+// in the language the app shows.
+func AiDebugToolCalls() string {
+	return i18n.Say(func(l string) string { return In(l).AiDebugToolCalls() })
+}
+
+// AiDebugToolCalls says "tool calls"
+// in the language of msgs.
+func (msgs Messages) AiDebugToolCalls() string {
+	return Catalog.Format(msgs.locale, "aiDebugToolCalls", nil)
+}
+
+// AiDebugToolCallID says "tool_call_id"
+// in the language the app shows.
+func AiDebugToolCallID() string {
+	return i18n.Say(func(l string) string { return In(l).AiDebugToolCallID() })
+}
+
+// AiDebugToolCallID says "tool_call_id"
+// in the language of msgs.
+func (msgs Messages) AiDebugToolCallID() string {
+	return Catalog.Format(msgs.locale, "aiDebugToolCallID", nil)
+}
+
+// AiAgentLoopFinal says "repeated tool calls · final answer"
+// in the language the app shows.
+func AiAgentLoopFinal() string {
+	return i18n.Say(func(l string) string { return In(l).AiAgentLoopFinal() })
+}
+
+// AiAgentLoopFinal says "repeated tool calls · final answer"
+// in the language of msgs.
+func (msgs Messages) AiAgentLoopFinal() string {
+	return Catalog.Format(msgs.locale, "aiAgentLoopFinal", nil)
 }
 
 // AiDebugCopyAll says "Copy All"

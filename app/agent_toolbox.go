@@ -83,7 +83,9 @@ func (t *AgentToolbox) Execute(ctx context.Context, call ai.ToolCall) (string, e
 			Connection string `json:"connection"`
 			Cursor     string `json:"cursor"`
 		}
-		_ = json.Unmarshal([]byte(strings.TrimSpace(call.Arguments)), &args)
+		if err := decodeToolArgs(call.Arguments, &args); err != nil {
+			return "", err
+		}
 		cursor, err := DecodeQueryCursor(args.Cursor)
 		if err != nil {
 			return "", err
@@ -308,14 +310,14 @@ func AgentToolSpecsWithSkills(skills *SkillSet) []ai.ToolSpec {
 }
 
 var agentToolSchemas = map[string]json.RawMessage{
-	"list_connections": json.RawMessage(`{"type":"object","properties":{}}`),
-	"list_schemas":     json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"}}}`),
-	"list_tables":      json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"},"schema":{"type":"string"},"pattern":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}}}`),
-	"search_objects":   json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"},"schema":{"type":"string"},"query":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["query"]}`),
-	"describe_table":   json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"},"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
-	"table_ddl":        json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"},"schema":{"type":"string"},"table":{"type":"string"},"kind":{"type":"string","enum":["table","view","materialized-view"]}},"required":["table"]}`),
-	"table_stats":      json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"},"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
-	"run_query":        json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"},"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200},"offset":{"type":"integer","minimum":0}},"required":["sql"]}`),
-	"fetch_more":       json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"},"cursor":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200}},"required":["cursor"]}`),
-	"explain_query":    json.RawMessage(`{"type":"object","properties":{"connection":{"type":"string"},"sql":{"type":"string"}},"required":["sql"]}`),
+	"list_connections": json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+	"list_schemas":     json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"}}}`),
+	"list_tables":      json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"schema":{"type":"string"},"pattern":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}}}`),
+	"search_objects":   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"schema":{"type":"string"},"query":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["query"]}`),
+	"describe_table":   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
+	"table_ddl":        json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"schema":{"type":"string"},"table":{"type":"string"},"kind":{"type":"string","enum":["table","view","materialized-view"]}},"required":["table"]}`),
+	"table_stats":      json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
+	"run_query":        json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200},"offset":{"type":"integer","minimum":0}},"required":["sql"]}`),
+	"fetch_more":       json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"cursor":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200}},"required":["cursor"]}`),
+	"explain_query":    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"connection":{"type":"string"},"sql":{"type":"string"}},"required":["sql"]}`),
 }

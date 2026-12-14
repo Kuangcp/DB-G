@@ -21,17 +21,17 @@ const (
 )
 
 var aiToolSchemas = map[string]json.RawMessage{
-	"list_connections": json.RawMessage(`{"type":"object","properties":{}}`),
-	"list_schemas":     json.RawMessage(`{"type":"object","properties":{}}`),
-	"list_tables":      json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"pattern":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}}}`),
-	"search_objects":   json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"query":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["query"]}`),
-	"describe_table":   json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
-	"table_ddl":        json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"table":{"type":"string"},"kind":{"type":"string","enum":["table","view","materialized-view"]}},"required":["table"]}`),
-	"table_stats":      json.RawMessage(`{"type":"object","properties":{"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
-	"run_query":        json.RawMessage(`{"type":"object","properties":{"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200},"offset":{"type":"integer","minimum":0}},"required":["sql"]}`),
-	"fetch_more":       json.RawMessage(`{"type":"object","properties":{"cursor":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200}},"required":["cursor"]}`),
-	"explain_query":    json.RawMessage(`{"type":"object","properties":{"sql":{"type":"string"}},"required":["sql"]}`),
-	"load_skill":       json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]}`),
+	"list_connections": json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+	"list_schemas":     json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+	"list_tables":      json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"string"},"pattern":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}}}`),
+	"search_objects":   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"string"},"query":{"type":"string"},"limit":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["query"]}`),
+	"describe_table":   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
+	"table_ddl":        json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"string"},"table":{"type":"string"},"kind":{"type":"string","enum":["table","view","materialized-view"]}},"required":["table"]}`),
+	"table_stats":      json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"schema":{"type":"string"},"table":{"type":"string"}},"required":["table"]}`),
+	"run_query":        json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200},"offset":{"type":"integer","minimum":0}},"required":["sql"]}`),
+	"fetch_more":       json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"cursor":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200}},"required":["cursor"]}`),
+	"explain_query":    json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"sql":{"type":"string"}},"required":["sql"]}`),
+	"load_skill":       json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string"}},"required":["name"]}`),
 }
 
 // ReadOnlyToolbox 是 AI agent 的只读数据库工具集。Session 由 UI 在发起请求时捕获，

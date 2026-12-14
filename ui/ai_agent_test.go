@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,6 +100,157 @@ func TestAIChatAgentRunsReadOnlyTool(t *testing.T) {
 	if len(msgs) < 2 || msgs[len(msgs)-1].Role != ai.RoleTool {
 		t.Fatalf("second request messages: %+v", msgs)
 	}
+}
+
+func TestAIChatAgentRecordsDebugRounds(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "debug")
+	a.history = app.OpenHistory(t.TempDir())
+	rec, err := a.consoleMgr().Create(prof.ID, "Debug")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate")
+	}
+	a.session.Catalog.finish(prof.ID, []string{"users"}, nil, "")
+	a.session.Catalog.finishColumns(prof.ID, "users", []engine.Column{
+		{Name: "id", Type: "INTEGER", PrimaryKey: true},
+	}, "")
+	call := ai.ToolCall{ID: "call-1", Name: "run_query", Arguments: `{"sql":"SELECT COUNT(*) FROM users"}`}
+	p := &fakeAIProvider{responses: [][]ai.Event{
+		{{Kind: ai.EventToolCall, ToolCall: &call}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventText, Text: "zero"}, {Kind: ai.EventDone}},
+	}}
+	a.ai.TestProvider = p
+	a.ai.Prefs.Model = "fake"
+	a.ai.Prefs.EnableTools = true
+	a.ai.Chat.open = true
+	a.ai.Chat.input.Set("count users")
+
+	a.sendAI()
+
+	var second *aiDebugEntry
+	for i := range a.ai.Debug.entries {
+		if a.ai.Debug.entries[i].Round == 2 {
+			second = &a.ai.Debug.entries[i]
+			break
+		}
+	}
+	if second == nil {
+		t.Fatalf("round 2 not recorded: %+v", a.ai.Debug.entries)
+	}
+	if second.RunID == "" || second.Final {
+		t.Fatalf("debug metadata: %+v", second)
+	}
+	if len(second.Messages) < 2 || second.Messages[len(second.Messages)-1].Role != ai.RoleTool {
+		t.Fatalf("round 2 messages missing tool result: %+v", second.Messages)
+	}
+	body := a.ai.Debug.body.Peek()
+	if !strings.Contains(body, locales.AiDebugToolCalls()) || !strings.Contains(body, "run_query") {
+		t.Fatalf("debug body missing tool calls: %q", body)
+	}
+}
+
+func TestAIChatAgentRetriesStreamOnce(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "retry")
+	a.history = app.OpenHistory(t.TempDir())
+	rec, err := a.consoleMgr().Create(prof.ID, "Retry")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate")
+	}
+	call := ai.ToolCall{ID: "call-1", Name: "run_query", Arguments: `{"sql":"SELECT 1"}`}
+	p := &retryAgentProvider{responses: [][]ai.Event{
+		{{Kind: ai.EventToolCall, ToolCall: &call}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventText, Text: "retried answer"}, {Kind: ai.EventDone}},
+	}}
+	a.ai.TestProvider = p
+	a.ai.Prefs.Model = "fake"
+	a.ai.Prefs.EnableTools = true
+	a.ai.Chat.open = true
+	a.ai.Chat.input.Set("retry?")
+
+	a.sendAI()
+
+	if p.calls != 3 {
+		t.Fatalf("provider calls = %d, want 3 (one failed attempt + two rounds)", p.calls)
+	}
+	if len(a.ai.Chat.messages) != 2 || !a.ai.Chat.messages[1].done ||
+		!strings.Contains(a.ai.Chat.messages[1].text, "retried answer") {
+		t.Fatalf("messages: %+v", a.ai.Chat.messages)
+	}
+}
+
+func TestAIChatAgentCarriesToolEvidenceToNextTurn(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "evidence")
+	a.history = app.OpenHistory(t.TempDir())
+	rec, err := a.consoleMgr().Create(prof.ID, "Evidence")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate")
+	}
+	a.session.Catalog.finish(prof.ID, []string{"users"}, nil, "")
+	a.session.Catalog.finishColumns(prof.ID, "users", []engine.Column{
+		{Name: "id", Type: "INTEGER", PrimaryKey: true},
+	}, "")
+	call := ai.ToolCall{ID: "call-1", Name: "run_query", Arguments: `{"sql":"SELECT COUNT(*) FROM users"}`}
+	p := &fakeAIProvider{responses: [][]ai.Event{
+		{{Kind: ai.EventToolCall, ToolCall: &call}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventText, Text: "users=0"}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventText, Text: "follow-up answer"}, {Kind: ai.EventDone}},
+	}}
+	a.ai.TestProvider = p
+	a.ai.Prefs.Model = "fake"
+	a.ai.Prefs.EnableTools = true
+	a.ai.Chat.open = true
+	a.ai.Chat.input.Set("how many users?")
+
+	a.sendAI()
+	if len(p.reqs) != 2 {
+		t.Fatalf("first turn requests: %d", len(p.reqs))
+	}
+	a.ai.Chat.input.Set("why?")
+	a.sendAI()
+	if len(p.reqs) != 3 {
+		t.Fatalf("second turn requests: %d", len(p.reqs))
+	}
+	system := p.reqs[2].Messages[0]
+	if system.Role != ai.RoleSystem || !strings.Contains(system.Content, "Earlier tool evidence") ||
+		!strings.Contains(system.Content, "run_query") || !strings.Contains(system.Content, "COUNT(*)") {
+		t.Fatalf("tool evidence missing from follow-up prompt: %+v", system)
+	}
+}
+
+type retryAgentProvider struct {
+	calls     int
+	responses [][]ai.Event
+}
+
+func (p *retryAgentProvider) Models(context.Context) ([]string, error) { return []string{"fake"}, nil }
+
+func (p *retryAgentProvider) Stream(_ context.Context, _ ai.Request) (<-chan ai.Event, error) {
+	p.calls++
+	if p.calls == 1 {
+		return nil, errors.New("temporary stream failure")
+	}
+	idx := p.calls - 2
+	if idx >= len(p.responses) {
+		idx = len(p.responses) - 1
+	}
+	events := p.responses[idx]
+	ch := make(chan ai.Event, len(events))
+	for _, ev := range events {
+		ch <- ev
+	}
+	close(ch)
+	return ch, nil
 }
 
 func TestAIChatAgentDisabledForStrictConnection(t *testing.T) {

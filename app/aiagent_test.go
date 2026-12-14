@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"db-g/ai"
 	"db-g/locales"
@@ -156,17 +158,36 @@ func TestAgentToolErrorIsFedBack(t *testing.T) {
 	}
 }
 
-func TestAgentStopsAfterMaxRounds(t *testing.T) {
+func TestAgentFinishesAfterMaxRounds(t *testing.T) {
 	call := ai.ToolCall{ID: "loop", Name: "run_query"}
 	provider := &scriptedProvider{responses: [][]ai.Event{
 		{{Kind: ai.EventToolCall, ToolCall: &call}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventText, Text: "final answer"}, {Kind: ai.EventDone}},
 	}}
 	agent := &Agent{Provider: provider, Tools: &fakeToolbox{}}
-	err := agent.Run(context.Background(), AgentOptions{Model: "fake", MaxRounds: 1}, nil, func(AgentEvent) bool {
+	var text strings.Builder
+	err := agent.Run(context.Background(), AgentOptions{Model: "fake", MaxRounds: 1}, nil, func(ev AgentEvent) bool {
+		if ev.Kind == AgentText {
+			text.WriteString(ev.Text)
+		}
 		return true
 	})
-	if err == nil || !strings.Contains(err.Error(), "stopped after 1 rounds") {
-		t.Fatalf("err = %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text.String() != "final answer" {
+		t.Fatalf("final text: %q", text.String())
+	}
+	if len(provider.requests) != 2 {
+		t.Fatalf("requests: %d", len(provider.requests))
+	}
+	final := provider.requests[1]
+	if len(final.Tools) != 0 || final.ToolChoice != "" {
+		t.Fatalf("final answer must not expose tools: %+v", final)
+	}
+	if len(final.Messages) == 0 || final.Messages[len(final.Messages)-1].Role != ai.RoleUser ||
+		!strings.Contains(final.Messages[len(final.Messages)-1].Content, "budget is exhausted") {
+		t.Fatalf("missing final instruction: %+v", final.Messages)
 	}
 }
 
@@ -177,6 +198,122 @@ func TestAgentProviderError(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "network") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+type blockingAgentProvider struct {
+	calls int
+}
+
+func (p *blockingAgentProvider) Models(context.Context) ([]string, error) {
+	return []string{"fake"}, nil
+}
+
+func (p *blockingAgentProvider) Stream(ctx context.Context, _ ai.Request) (<-chan ai.Event, error) {
+	p.calls++
+	ch := make(chan ai.Event, 2)
+	if p.calls == 1 {
+		go func() {
+			<-ctx.Done()
+			close(ch)
+		}()
+		return ch, nil
+	}
+	ch <- ai.Event{Kind: ai.EventText, Text: "final answer"}
+	ch <- ai.Event{Kind: ai.EventDone}
+	close(ch)
+	return ch, nil
+}
+
+func TestAgentWallClockBudgetFinishes(t *testing.T) {
+	provider := &blockingAgentProvider{}
+	var text strings.Builder
+	err := (&Agent{Provider: provider}).Run(context.Background(), AgentOptions{
+		Model: "fake", MaxDuration: 20 * time.Millisecond, MaxRounds: 2,
+	}, nil, func(ev AgentEvent) bool {
+		if ev.Kind == AgentText {
+			text.WriteString(ev.Text)
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if provider.calls != 2 {
+		t.Fatalf("provider calls: %d", provider.calls)
+	}
+	if text.String() != "final answer" {
+		t.Fatalf("final text: %q", text.String())
+	}
+}
+
+func TestAgentTotalTokenBudgetFinishes(t *testing.T) {
+	call := ai.ToolCall{ID: "call-1", Name: "run_query", Arguments: `{"sql":"select 1"}`}
+	provider := &scriptedProvider{responses: [][]ai.Event{
+		{
+			{Kind: ai.EventToolCall, ToolCall: &call},
+			{Kind: ai.EventUsage, Usage: &ai.Usage{PromptTokens: 1200, CompletionTokens: 300, TotalTokens: 1500}},
+			{Kind: ai.EventDone},
+		},
+		{{Kind: ai.EventText, Text: "final answer"}, {Kind: ai.EventDone}},
+	}}
+	tools := &fakeToolbox{specs: []ai.ToolSpec{{Name: "run_query"}}}
+	var text strings.Builder
+	err := (&Agent{Provider: provider, Tools: tools}).Run(context.Background(), AgentOptions{
+		Model: "fake", MaxRounds: 2, MaxTotalTokens: 1000, MaxOutputTokens: 32000,
+	}, nil, func(ev AgentEvent) bool {
+		if ev.Kind == AgentText {
+			text.WriteString(ev.Text)
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tools.calls) != 0 {
+		t.Fatalf("executed %d calls, want 0", len(tools.calls))
+	}
+	if text.String() != "final answer" {
+		t.Fatalf("final text: %q", text.String())
+	}
+	if len(provider.requests) != 2 {
+		t.Fatalf("requests: %d", len(provider.requests))
+	}
+	if len(provider.requests[1].Tools) != 0 {
+		t.Fatalf("final answer must not expose tools: %+v", provider.requests[1])
+	}
+	if !strings.Contains(provider.requests[1].Messages[len(provider.requests[1].Messages)-2].Content, "token budget exhausted") {
+		t.Fatalf("missing synthetic token-budget result: %+v", provider.requests[1].Messages)
+	}
+}
+
+func TestAgentUsesCustomStream(t *testing.T) {
+	provider := &scriptedProvider{err: errors.New("provider stream must not be called")}
+	agent := &Agent{Provider: provider}
+	var text strings.Builder
+	err := agent.Run(context.Background(), AgentOptions{
+		Model: "fake",
+		Stream: func(context.Context, ai.Request) (<-chan ai.Event, error) {
+			ch := make(chan ai.Event, 2)
+			ch <- ai.Event{Kind: ai.EventText, Text: "custom"}
+			ch <- ai.Event{Kind: ai.EventDone}
+			close(ch)
+			return ch, nil
+		},
+	}, nil, func(ev AgentEvent) bool {
+		if ev.Kind == AgentText {
+			text.WriteString(ev.Text)
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text.String() != "custom" {
+		t.Fatalf("text: %q", text.String())
+	}
+	if len(provider.requests) != 0 {
+		t.Fatalf("provider.Stream was called: %d", len(provider.requests))
 	}
 }
 
@@ -247,20 +384,42 @@ func TestAgentDedupesSameToolCallInRound(t *testing.T) {
 	}
 }
 
-func TestAgentTotalToolCallBudget(t *testing.T) {
-	call := ai.ToolCall{ID: "call", Name: "run_query", Arguments: `{"sql":"select 1"}`}
+func TestAgentTotalToolCallBudgetFinishes(t *testing.T) {
+	first := ai.ToolCall{ID: "call-1", Name: "run_query", Arguments: `{"sql":"select 1"}`}
+	second := ai.ToolCall{ID: "call-2", Name: "run_query", Arguments: `{"sql":"select 2"}`}
 	provider := &scriptedProvider{responses: [][]ai.Event{
-		{{Kind: ai.EventToolCall, ToolCall: &call}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventToolCall, ToolCall: &first}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventToolCall, ToolCall: &second}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventText, Text: "final answer"}, {Kind: ai.EventDone}},
 	}}
 	tools := &fakeToolbox{specs: []ai.ToolSpec{{Name: "run_query"}}}
+	var text strings.Builder
 	err := (&Agent{Provider: provider, Tools: tools}).Run(context.Background(), AgentOptions{
-		Model: "fake", MaxRounds: 5, MaxTotalToolCalls: 2,
-	}, nil, func(AgentEvent) bool { return true })
-	if err == nil || !strings.Contains(err.Error(), "tool call budget exhausted") {
-		t.Fatalf("err = %v", err)
+		Model: "fake", MaxRounds: 5, MaxTotalToolCalls: 1,
+	}, nil, func(ev AgentEvent) bool {
+		if ev.Kind == AgentText {
+			text.WriteString(ev.Text)
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(tools.calls) != 2 {
-		t.Fatalf("executed %d calls, want 2", len(tools.calls))
+	if len(tools.calls) != 1 {
+		t.Fatalf("executed %d calls, want 1", len(tools.calls))
+	}
+	if text.String() != "final answer" {
+		t.Fatalf("final text: %q", text.String())
+	}
+	if len(provider.requests) != 3 {
+		t.Fatalf("requests: %d", len(provider.requests))
+	}
+	final := provider.requests[2]
+	if len(final.Tools) != 0 {
+		t.Fatalf("final answer must not expose tools: %+v", final)
+	}
+	if !strings.Contains(final.Messages[len(final.Messages)-2].Content, "tool call budget exhausted") {
+		t.Fatalf("missing synthetic tool result: %+v", final.Messages)
 	}
 }
 
@@ -304,10 +463,160 @@ func TestAgentPromptBudgetExceeded(t *testing.T) {
 	}
 }
 
-func TestAgentStopsAfterTwoInvalidArgumentErrors(t *testing.T) {
-	call := ai.ToolCall{ID: "call", Name: "run_query", Arguments: `{bad`}
+func TestAgentToolValidationAcceptsValidArguments(t *testing.T) {
+	specs := []ai.ToolSpec{
+		{Name: "run_query", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"sql":{"type":"string"},"maxRows":{"type":"integer","minimum":1,"maximum":200}},"required":["sql"]}`)},
+		{Name: "list_connections", Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`)},
+	}
+	validators := agentToolValidators(specs)
+	for _, call := range []ai.ToolCall{
+		{Name: "run_query", Arguments: `{"sql":"select 1","maxRows":10}`},
+		{Name: "run_query", Arguments: `{"sql":"select 1"}`},
+		{Name: "list_connections", Arguments: `{}`},
+		{Name: "list_connections", Arguments: ``},
+	} {
+		if err := validateAgentToolArguments(validators, call); err != nil {
+			t.Fatalf("valid call %s %s rejected: %v", call.Name, call.Arguments, err)
+		}
+	}
+	for _, call := range []ai.ToolCall{
+		{Name: "run_query", Arguments: `{}`},
+		{Name: "run_query", Arguments: `{"sql":1}`},
+		{Name: "run_query", Arguments: `{"sql":"select 1","maxRows":500}`},
+		{Name: "run_query", Arguments: `{"sql":"select 1","extra":true}`},
+	} {
+		if err := validateAgentToolArguments(validators, call); err == nil {
+			t.Fatalf("invalid call %s %s accepted", call.Name, call.Arguments)
+		}
+	}
+}
+
+func TestAgentValidatesToolArguments(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{"sql":{"type":"string"}},"required":["sql"],"additionalProperties":false}`)
+	cases := []struct {
+		name string
+		args string
+	}{
+		{"missing required", `{}`},
+		{"wrong type", `{"sql":123}`},
+		{"extra property", `{"sql":"select 1","extra":true}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			call := ai.ToolCall{ID: "call-1", Name: "run_query", Arguments: tc.args}
+			provider := &scriptedProvider{responses: [][]ai.Event{
+				{{Kind: ai.EventToolCall, ToolCall: &call}, {Kind: ai.EventDone}},
+				{{Kind: ai.EventText, Text: "fixed"}, {Kind: ai.EventDone}},
+			}}
+			tools := &fakeToolbox{specs: []ai.ToolSpec{{Name: "run_query", Parameters: schema}}}
+			var result string
+			err := (&Agent{Provider: provider, Tools: tools}).Run(context.Background(), AgentOptions{Model: "fake"}, nil, func(ev AgentEvent) bool {
+				if ev.Kind == AgentToolResult {
+					result = ev.ToolResult
+				}
+				return true
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(tools.calls) != 0 {
+				t.Fatalf("invalid arguments reached the executor: %+v", tools.calls)
+			}
+			if !strings.Contains(result, "invalid tool arguments") || !strings.Contains(result, "fix the JSON arguments") {
+				t.Fatalf("validation error not fed back: %q", result)
+			}
+			msgs := provider.requests[1].Messages
+			if len(msgs) == 0 || msgs[len(msgs)-1].Role != ai.RoleTool ||
+				!strings.Contains(msgs[len(msgs)-1].Content, "invalid tool arguments") {
+				t.Fatalf("tool error missing from follow-up: %+v", msgs)
+			}
+		})
+	}
+}
+
+func TestAgentDetectsRepeatedToolRound(t *testing.T) {
+	call := ai.ToolCall{ID: "call-1", Name: "run_query", Arguments: `{"sql":"select 1"}`}
 	provider := &scriptedProvider{responses: [][]ai.Event{
 		{{Kind: ai.EventToolCall, ToolCall: &call}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventToolCall, ToolCall: &call}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventText, Text: "final answer"}, {Kind: ai.EventDone}},
+	}}
+	tools := &fakeToolbox{specs: []ai.ToolSpec{{Name: "run_query"}}}
+	var text strings.Builder
+	sawLoop := false
+	err := (&Agent{Provider: provider, Tools: tools}).Run(context.Background(), AgentOptions{
+		Model: "fake", MaxRounds: 4,
+	}, nil, func(ev AgentEvent) bool {
+		if ev.Kind == AgentText {
+			text.WriteString(ev.Text)
+		}
+		if ev.Kind == AgentBudgetUpdate && ev.Budget != nil && ev.Budget.Loop {
+			sawLoop = true
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tools.calls) != 1 {
+		t.Fatalf("executed %d calls, want 1", len(tools.calls))
+	}
+	if !sawLoop {
+		t.Fatal("loop budget event missing")
+	}
+	if text.String() != "final answer" {
+		t.Fatalf("final text: %q", text.String())
+	}
+	if len(provider.requests) != 3 {
+		t.Fatalf("requests: %d", len(provider.requests))
+	}
+	final := provider.requests[2]
+	if len(final.Tools) != 0 {
+		t.Fatalf("final answer must not expose tools: %+v", final)
+	}
+	if !strings.Contains(final.Messages[len(final.Messages)-2].Content, "repeated tool calls") {
+		t.Fatalf("missing synthetic loop result: %+v", final.Messages)
+	}
+}
+
+func TestAgentDetectsThirdNonConsecutiveRepeat(t *testing.T) {
+	a := ai.ToolCall{ID: "a", Name: "run_query", Arguments: `{"sql":"select 1"}`}
+	b := ai.ToolCall{ID: "b", Name: "run_query", Arguments: `{"sql":"select 2"}`}
+	provider := &scriptedProvider{responses: [][]ai.Event{
+		{{Kind: ai.EventToolCall, ToolCall: &a}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventToolCall, ToolCall: &b}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventToolCall, ToolCall: &a}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventToolCall, ToolCall: &b}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventToolCall, ToolCall: &a}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventText, Text: "final answer"}, {Kind: ai.EventDone}},
+	}}
+	tools := &fakeToolbox{specs: []ai.ToolSpec{{Name: "run_query"}}}
+	sawLoop := false
+	err := (&Agent{Provider: provider, Tools: tools}).Run(context.Background(), AgentOptions{
+		Model: "fake", MaxRounds: 6,
+	}, nil, func(ev AgentEvent) bool {
+		if ev.Kind == AgentBudgetUpdate && ev.Budget != nil && ev.Budget.Loop {
+			sawLoop = true
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sawLoop {
+		t.Fatal("third repeat was not detected")
+	}
+	if len(tools.calls) != 4 {
+		t.Fatalf("executed %d calls, want 4", len(tools.calls))
+	}
+}
+
+func TestAgentStopsAfterTwoInvalidArgumentErrors(t *testing.T) {
+	first := ai.ToolCall{ID: "call-1", Name: "run_query", Arguments: `{bad1`}
+	second := ai.ToolCall{ID: "call-2", Name: "run_query", Arguments: `{bad2`}
+	provider := &scriptedProvider{responses: [][]ai.Event{
+		{{Kind: ai.EventToolCall, ToolCall: &first}, {Kind: ai.EventDone}},
+		{{Kind: ai.EventToolCall, ToolCall: &second}, {Kind: ai.EventDone}},
 	}}
 	tools := &fakeToolbox{specs: []ai.ToolSpec{{Name: "run_query"}}, err: &ToolInputError{Err: errors.New("bad json")}}
 	err := (&Agent{Provider: provider, Tools: tools}).Run(context.Background(), AgentOptions{

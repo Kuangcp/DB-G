@@ -192,13 +192,15 @@ type ContextSnapshot struct {
 	Dialogue []Message
 	// DialogueSummary 是更早对话的确定性摘要，放在 system 消息里。
 	DialogueSummary string
-	ActiveSQL       string
-	Selection       string
-	Result          *ResultContext
-	Plan            *PlanContext
-	History         []HistoryItem
-	Errors          []ErrorItem
-	Samples         []TableSample
+	// ToolEvidence 是最近几轮工具调用的摘要，供跨轮追问复用；正文可能已过期。
+	ToolEvidence string
+	ActiveSQL    string
+	Selection    string
+	Result       *ResultContext
+	Plan         *PlanContext
+	History      []HistoryItem
+	Errors       []ErrorItem
+	Samples      []TableSample
 	// Instructions 是常驻项目说明（AGENTS.md 等）。
 	Instructions []InstructionContext
 	// Skills 是可按需加载的技能描述；正文由 load_skill 工具读取。

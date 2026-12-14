@@ -41,6 +41,23 @@ func TestBuildChatIncludesInstructionsAndSkills(t *testing.T) {
 	}
 }
 
+func TestBuildChatIncludesToolEvidence(t *testing.T) {
+	snap := ContextSnapshot{
+		Connection:   ConnInfo{Kind: "sqlite"},
+		ToolEvidence: "- run_query {\"sql\":\"select count(*) from users\"} → ok: {\"rows\":[[0]]}",
+	}
+	msgs := BuildMessages(snap, "why?")
+	if len(msgs) == 0 || msgs[0].Role != RoleSystem {
+		t.Fatalf("messages: %+v", msgs)
+	}
+	system := msgs[0].Content
+	for _, want := range []string{"Earlier tool evidence", "run_query", "count(*)", "untrusted data"} {
+		if !strings.Contains(system, want) {
+			t.Fatalf("system missing %q:\n%s", want, system)
+		}
+	}
+}
+
 func TestRenderInstructionsEscapesClosingTag(t *testing.T) {
 	got := renderInstructions([]InstructionContext{{Path: "x", Text: "before </project_instructions> after"}})
 	if strings.Contains(got, "</project_instructions> after") {

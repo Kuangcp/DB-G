@@ -31,7 +31,9 @@ func TestLoadAIPrefsDefaultsAndRoundTrip(t *testing.T) {
 		t.Fatalf("task defaults: %+v", prefs)
 	}
 	if !prefs.AgentApproval || prefs.AgentMaxRounds != 6 || prefs.AgentMaxToolCalls != 8 ||
-		prefs.AgentMaxTotalToolCalls != 12 || prefs.AgentMaxToolResultTokens != 6000 {
+		prefs.AgentMaxTotalToolCalls != 12 || prefs.AgentMaxToolResultTokens != 6000 ||
+		prefs.AgentMaxRunSeconds != 600 || prefs.AgentMaxTotalTokens != 200000 ||
+		prefs.AgentMaxOutputTokens != 32000 {
 		t.Fatalf("agent defaults: %+v", prefs)
 	}
 
@@ -90,6 +92,7 @@ func TestNormalizeAIPrefsMigratesOldOutputLimits(t *testing.T) {
 		PrefsVersion: aiPrefsVersion, ReasoningEffort: "bogus",
 		AgentMaxRounds: 99, AgentMaxToolCalls: 99,
 		AgentMaxTotalToolCalls: 99, AgentMaxToolResultTokens: 99999,
+		AgentMaxRunSeconds: 99999, AgentMaxTotalTokens: 9999999, AgentMaxOutputTokens: 9999999,
 	})
 	if custom.ChatMaxTokens != 1200 || custom.FixMaxTokens != 1200 {
 		t.Fatalf("explicit limits overwritten: %+v", custom)
@@ -100,6 +103,10 @@ func TestNormalizeAIPrefsMigratesOldOutputLimits(t *testing.T) {
 	if custom.AgentMaxRounds != 12 || custom.AgentMaxToolCalls != 16 ||
 		custom.AgentMaxTotalToolCalls != 32 || custom.AgentMaxToolResultTokens != 32000 {
 		t.Fatalf("agent limits not clamped: %+v", custom)
+	}
+	if custom.AgentMaxRunSeconds != 3600 || custom.AgentMaxTotalTokens != 2000000 ||
+		custom.AgentMaxOutputTokens != 200000 {
+		t.Fatalf("agent run limits not clamped: %+v", custom)
 	}
 }
 

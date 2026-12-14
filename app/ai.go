@@ -40,6 +40,10 @@ type AIPrefs struct {
 	AgentMaxToolCalls        int `json:"agentMaxToolCalls,omitempty"`
 	AgentMaxTotalToolCalls   int `json:"agentMaxTotalToolCalls,omitempty"`
 	AgentMaxToolResultTokens int `json:"agentMaxToolResultTokens,omitempty"`
+	// 整次调查的硬上限；0 在读取时补默认值。
+	AgentMaxRunSeconds   int `json:"agentMaxRunSeconds,omitempty"`
+	AgentMaxTotalTokens  int `json:"agentMaxTotalTokens,omitempty"`
+	AgentMaxOutputTokens int `json:"agentMaxOutputTokens,omitempty"`
 	// ContextWindow 是模型上下文窗口（token）；0 = 使用 ai.DefaultContextWindow。
 	ContextWindow int `json:"contextWindow,omitempty"`
 	// 任务级模型：空串表示继承主 Model。
@@ -75,6 +79,9 @@ func DefaultAIPrefs() AIPrefs {
 		AgentMaxToolCalls:        8,
 		AgentMaxTotalToolCalls:   12,
 		AgentMaxToolResultTokens: 6000,
+		AgentMaxRunSeconds:       600,
+		AgentMaxTotalTokens:      200000,
+		AgentMaxOutputTokens:     32000,
 	}
 }
 
@@ -130,6 +137,24 @@ func NormalizeAIPrefs(p AIPrefs) AIPrefs {
 		p.AgentMaxToolResultTokens = 6000
 	} else if p.AgentMaxToolResultTokens > 32000 {
 		p.AgentMaxToolResultTokens = 32000
+	}
+	if p.AgentMaxRunSeconds <= 0 {
+		p.AgentMaxRunSeconds = 600
+	} else if p.AgentMaxRunSeconds > 3600 {
+		p.AgentMaxRunSeconds = 3600
+	}
+	if p.AgentMaxTotalTokens <= 0 {
+		p.AgentMaxTotalTokens = 200000
+	} else if p.AgentMaxTotalTokens > 2000000 {
+		p.AgentMaxTotalTokens = 2000000
+	}
+	if p.AgentMaxOutputTokens <= 0 {
+		p.AgentMaxOutputTokens = 32000
+	} else if p.AgentMaxOutputTokens > 200000 {
+		p.AgentMaxOutputTokens = 200000
+	}
+	if p.AgentMaxOutputTokens > p.AgentMaxTotalTokens {
+		p.AgentMaxOutputTokens = p.AgentMaxTotalTokens
 	}
 	return p
 }

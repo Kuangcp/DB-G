@@ -139,6 +139,8 @@ func TestAISettingsAgentBudgets(t *testing.T) {
 		locales.AiAgentTitle(), locales.AiAgentApproval(),
 		locales.AiAgentMaxRounds(), locales.AiAgentMaxToolCalls(),
 		locales.AiAgentMaxTotalToolCalls(), locales.AiAgentMaxToolResultTokens(),
+		locales.AiAgentMaxRunSeconds(), locales.AiAgentMaxTotalTokens(),
+		locales.AiAgentMaxOutputTokens(),
 	} {
 		if !tt.HasText(want) {
 			t.Fatalf("agent budget setting missing %q: %q", want, tt.Texts())
@@ -146,10 +148,14 @@ func TestAISettingsAgentBudgets(t *testing.T) {
 	}
 	a.ai.Settings.AgentRounds.Set(4)
 	a.ai.Settings.AgentResultTokens.Set(8000)
+	a.ai.Settings.AgentRunSeconds.Set(900)
+	a.ai.Settings.AgentTotalTokens.Set(150000)
+	a.ai.Settings.AgentOutputTokens.Set(24000)
 	a.ai.Settings.AgentApproval.Set(false)
 	a.aiFormChanged()
 	if a.ai.Prefs.AgentMaxRounds != 4 || a.ai.Prefs.AgentMaxToolResultTokens != 8000 ||
-		a.ai.Prefs.AgentApproval {
+		a.ai.Prefs.AgentMaxRunSeconds != 900 || a.ai.Prefs.AgentMaxTotalTokens != 150000 ||
+		a.ai.Prefs.AgentMaxOutputTokens != 24000 || a.ai.Prefs.AgentApproval {
 		t.Fatalf("agent prefs not written: %+v", a.ai.Prefs)
 	}
 }

@@ -170,6 +170,9 @@ func (a *root) aiSection() {
 	taskNum(locales.AiAgentMaxToolCalls(), form.AgentToolCalls, 1, 16, 1)
 	taskNum(locales.AiAgentMaxTotalToolCalls(), form.AgentTotalCalls, 1, 32, 1)
 	taskNum(locales.AiAgentMaxToolResultTokens(), form.AgentResultTokens, 1000, 32000, 500)
+	taskNum(locales.AiAgentMaxRunSeconds(), form.AgentRunSeconds, 30, 3600, 30)
+	taskNum(locales.AiAgentMaxTotalTokens(), form.AgentTotalTokens, 8000, 2000000, 10000)
+	taskNum(locales.AiAgentMaxOutputTokens(), form.AgentOutputTokens, 1000, 200000, 1000)
 
 	ui.Divider()
 	ui.Text(locales.AiPrivacyHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
