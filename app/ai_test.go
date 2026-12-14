@@ -95,6 +95,11 @@ func TestNormalizeAIPrefsMigratesOldOutputLimits(t *testing.T) {
 		AgentMaxTotalToolCalls: 99, AgentMaxToolResultTokens: 99999,
 		AgentMaxRunSeconds: 99999, AgentMaxTotalTokens: 9999999, AgentMaxOutputTokens: 9999999,
 		AgentAllowedConnections: []string{" a ", "a", "", "b"},
+		MCPClientServers: []MCPClientServer{
+			{Name: " fs ", Command: "npx", AllowTools: []string{" read ", "read"}},
+			{Name: "fs", Command: "dup"},
+			{Name: "", Command: "bad"},
+		},
 	})
 	if custom.ChatMaxTokens != 1200 || custom.FixMaxTokens != 1200 {
 		t.Fatalf("explicit limits overwritten: %+v", custom)
@@ -113,6 +118,10 @@ func TestNormalizeAIPrefsMigratesOldOutputLimits(t *testing.T) {
 	if len(custom.AgentAllowedConnections) != 2 || custom.AgentAllowedConnections[0] != "a" ||
 		custom.AgentAllowedConnections[1] != "b" {
 		t.Fatalf("agent allowlist not normalized: %+v", custom.AgentAllowedConnections)
+	}
+	if len(custom.MCPClientServers) != 1 || custom.MCPClientServers[0].Name != "fs" ||
+		len(custom.MCPClientServers[0].AllowTools) != 1 || custom.MCPClientServers[0].AllowTools[0] != "read" {
+		t.Fatalf("MCP clients not normalized: %+v", custom.MCPClientServers)
 	}
 }
 

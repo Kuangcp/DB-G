@@ -154,6 +154,27 @@ func TestAISettingsAgentAllowList(t *testing.T) {
 	}
 }
 
+func TestAISettingsMCPClients(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.ai.Prefs = app.DefaultAIPrefs()
+	a.ai.Settings.load(a.ai.Prefs)
+	tt := openSettingsSection(t, a, "AI")
+	tt.Frame()
+	if !tt.HasText(locales.AiMCPClientsTitle()) {
+		t.Fatalf("MCP client settings missing: %q", tt.Texts())
+	}
+	a.ai.Settings.MCPClients.Set(`[{"name":"fs","command":"npx","args":["server"],"allowTools":["read"]}]`)
+	a.applyMCPClients()
+	if len(a.ai.Prefs.MCPClientServers) != 1 || a.ai.Prefs.MCPClientServers[0].Name != "fs" {
+		t.Fatalf("MCP clients not applied: %+v", a.ai.Prefs.MCPClientServers)
+	}
+	a.ai.Settings.MCPClients.Set(`{bad`)
+	a.applyMCPClients()
+	if len(a.ai.Prefs.MCPClientServers) != 1 || a.ai.Warn == "" {
+		t.Fatalf("invalid MCP JSON should keep prefs: %+v warn=%q", a.ai.Prefs.MCPClientServers, a.ai.Warn)
+	}
+}
+
 func TestAISettingsAgentBudgets(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.ai.Prefs = app.DefaultAIPrefs()

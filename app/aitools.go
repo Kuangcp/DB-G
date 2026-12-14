@@ -20,6 +20,10 @@ const (
 	aiToolTextBytes = 16 << 10
 )
 
+// ToolSpec / ToolCall 是给外部工具适配器（MCP client）使用的稳定别名，避免它们直接依赖 ai 包。
+type ToolSpec = ai.ToolSpec
+type ToolCall = ai.ToolCall
+
 // ReadOnlyToolbox 是 AI agent 的只读数据库工具集。Session 由 UI 在发起请求时捕获，
 // 工具只执行 SELECT/元数据查询；写操作与 DDL 永远不暴露。
 type ReadOnlyToolbox struct {

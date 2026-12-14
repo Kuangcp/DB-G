@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"time"
@@ -180,6 +181,16 @@ func (a *root) aiSection() {
 	if form.AgentRestrict.Peek() {
 		a.aiAgentAllowList()
 	}
+	ui.Divider()
+	ui.Text(locales.AiMCPClientsTitle()).Style(s.FontWeight(s.Bold))
+	ui.Text(locales.AiMCPClientsHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	ui.TextArea(form.MCPClients).Lines(4, 10).Style(s.Width(s.Fill))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Spacer()
+		ui.Button(locales.AiMCPClientsApply()).Style(s.FontSize(11)).OnClick(func() {
+			a.applyMCPClients()
+		})
+	})
 
 	ui.Divider()
 	ui.Text(locales.AiPrivacyHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
@@ -250,6 +261,30 @@ func (a *root) setAgentAllowed(id string, on bool) {
 	}
 	a.ai.Prefs.AgentAllowedConnections = allow
 	a.aiFormChanged()
+}
+
+func (a *root) applyMCPClients() {
+	raw := strings.TrimSpace(a.ai.Settings.MCPClients.Peek())
+	if raw == "" {
+		raw = "[]"
+	}
+	var servers []app.MCPClientServer
+	if err := json.Unmarshal([]byte(raw), &servers); err != nil {
+		a.ai.Warn = locales.AiMCPClientsInvalid(err.Error())
+		a.settingsChanged()
+		return
+	}
+	servers = app.NormalizeMCPClientServers(servers)
+	a.ai.Prefs.MCPClientServers = servers
+	if servers == nil {
+		servers = []app.MCPClientServer{}
+	}
+	if data, err := json.MarshalIndent(servers, "", "  "); err == nil {
+		a.ai.Settings.MCPClients.Set(string(data))
+	}
+	a.ai.Warn = ""
+	a.saveAIPrefs()
+	a.settingsChanged()
 }
 
 // aiFormChanged 把 AI 设置表单写回持久化偏好并落盘。

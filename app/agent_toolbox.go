@@ -22,6 +22,8 @@ type AgentToolbox struct {
 	DefaultID string
 	History   *History
 	Skills    *SkillSet
+	// External 是可选的只读外部工具集（如 MCP client）；nil 时不影响内置工具。
+	External ExternalToolExecutor
 	// Open 可在测试中替换；nil 时按生产只读 profile 打开独立会话。
 	Open func(context.Context, ConnProfile) (engine.Session, error)
 
@@ -36,6 +38,14 @@ type AgentToolbox struct {
 type agentCacheEntry struct {
 	value   string
 	expires time.Time
+}
+
+// ExternalToolExecutor 是内置只读工具之外的外部工具集（当前用于 MCP client）。
+type ExternalToolExecutor interface {
+	Specs() []ai.ToolSpec
+	Handles(name string) bool
+	Execute(ctx context.Context, call ai.ToolCall) (string, error)
+	Close()
 }
 
 // NewAgentToolbox 创建多数据源只读工具集；DefaultID 是未显式指定连接时的默认项。
@@ -62,13 +72,20 @@ func NewAgentToolbox(profiles []ConnProfile, defaultID string, history *History)
 
 // Specs 返回带可选 connection 参数的多数据源工具定义。
 func (t *AgentToolbox) Specs() []ai.ToolSpec {
-	return AgentToolSpecsWithSkills(t.Skills)
+	specs := AgentToolSpecsWithSkills(t.Skills)
+	if t != nil && t.External != nil {
+		specs = append(specs, t.External.Specs()...)
+	}
+	return specs
 }
 
 // Execute 按 connection 名称选择数据源；未指定时使用当前连接。
 func (t *AgentToolbox) Execute(ctx context.Context, call ai.ToolCall) (string, error) {
 	if t == nil {
 		return "", errors.New("no tool context")
+	}
+	if t.External != nil && t.External.Handles(call.Name) {
+		return t.External.Execute(ctx, call)
 	}
 	switch call.Name {
 	case "list_connections":
@@ -149,6 +166,9 @@ func (t *AgentToolbox) ToolConcurrency() int {
 // 元数据由 Execute 写。
 func (t *AgentToolbox) AuditTool(_ context.Context, audit ToolAudit) {
 	if t == nil || t.History == nil {
+		return
+	}
+	if t.External != nil && t.External.Handles(audit.Call.Name) {
 		return
 	}
 	if audit.Call.Name == "list_connections" || audit.Call.Name == "load_skill" {
@@ -243,6 +263,10 @@ func (t *AgentToolbox) Close() {
 	t.mu.Unlock()
 	for _, s := range sessions {
 		_ = s.Close()
+	}
+	if t.External != nil {
+		t.External.Close()
+		t.External = nil
 	}
 	t.cacheMu.Lock()
 	t.cache = map[string]agentCacheEntry{}

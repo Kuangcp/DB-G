@@ -16726,6 +16726,54 @@ func (msgs Messages) AiAgentAllowedEmpty() string {
 	return Catalog.Format(msgs.locale, "aiAgentAllowedEmpty", nil)
 }
 
+// AiMCPClientsTitle says "External MCP servers"
+// in the language the app shows.
+func AiMCPClientsTitle() string {
+	return i18n.Say(func(l string) string { return In(l).AiMCPClientsTitle() })
+}
+
+// AiMCPClientsTitle says "External MCP servers"
+// in the language of msgs.
+func (msgs Messages) AiMCPClientsTitle() string {
+	return Catalog.Format(msgs.locale, "aiMCPClientsTitle", nil)
+}
+
+// AiMCPClientsHint says "Advanced: JSON array of objects with name, command, args, allowTools. Only stdio servers whose tools declare read-onl…"
+// in the language the app shows.
+func AiMCPClientsHint() string {
+	return i18n.Say(func(l string) string { return In(l).AiMCPClientsHint() })
+}
+
+// AiMCPClientsHint says "Advanced: JSON array of objects with name, command, args, allowTools. Only stdio servers whose tools declare read-onl…"
+// in the language of msgs.
+func (msgs Messages) AiMCPClientsHint() string {
+	return Catalog.Format(msgs.locale, "aiMCPClientsHint", nil)
+}
+
+// AiMCPClientsApply says "Apply MCP clients"
+// in the language the app shows.
+func AiMCPClientsApply() string {
+	return i18n.Say(func(l string) string { return In(l).AiMCPClientsApply() })
+}
+
+// AiMCPClientsApply says "Apply MCP clients"
+// in the language of msgs.
+func (msgs Messages) AiMCPClientsApply() string {
+	return Catalog.Format(msgs.locale, "aiMCPClientsApply", nil)
+}
+
+// AiMCPClientsInvalid says "Invalid MCP client JSON: {err}"
+// in the language the app shows.
+func AiMCPClientsInvalid(err string) string {
+	return i18n.Say(func(l string) string { return In(l).AiMCPClientsInvalid(err) })
+}
+
+// AiMCPClientsInvalid says "Invalid MCP client JSON: {err}"
+// in the language of msgs.
+func (msgs Messages) AiMCPClientsInvalid(err string) string {
+	return Catalog.Format(msgs.locale, "aiMCPClientsInvalid", map[string]any{"err": err})
+}
+
 // AiContextWindowHint says "Used only to trim prompts; set it to the model's real context length. Larger values send more schema/history."
 // in the language the app shows.
 func AiContextWindowHint() string {

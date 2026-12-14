@@ -551,6 +551,10 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
 - 确定性 eval 场景在 `app/agent_eval_test.go`（首批 13 个）：schema/表发现、对象搜索、DDL/统计、计划诊断、
   非法参数恢复、工具错误恢复、审批拒绝、单轮/总工具预算、预算收尾、重复调用收尾；固定 provider
   与工具结果，CI 可直接回归。
+- 设置 → AI →「外部 MCP 服务」可用 JSON 配置 stdio server：`name`、`command`、`args`、`allowTools`。
+  每次 agent 调查按需启动进程，只暴露声明 `readOnlyHint` 且命中 allowTools 的工具；工具名加
+  `mcp_<server>_<tool>` 前缀避免冲突。连接/列工具失败只记 warning，不影响内置工具；调查结束
+  关闭会话与进程。当前只支持 stdio，不支持 HTTP/OAuth 外部 server。
 - Agent 使用独立的只读会话，不占用 GUI 的会话槽；连接级「只发 schema 与当前 SQL」会关闭
   工具调查，因为它会把查询结果发给模型。只有能施加会话级只读的数据源（SQLite、MySQL 族、
   PostgreSQL 族、ClickHouse）启用；rqlite、Redis 与插件数据源自动退回普通聊天。

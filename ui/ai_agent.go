@@ -13,6 +13,7 @@ import (
 	"db-g/ai"
 	"db-g/app"
 	"db-g/locales"
+	"db-g/mcp"
 )
 
 // startAIAgent 在一个只读工具集中跑 agent loop；会话/连接在启动时捕获。
@@ -59,6 +60,7 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 		},
 	}
 	history := a.history
+	mcpServers := append([]app.MCPClientServer(nil), a.ai.Prefs.MCPClientServers...)
 	events := make(chan app.AgentEvent, 64)
 	go func() {
 		defer close(events)
@@ -72,6 +74,9 @@ func (a *root) startAIAgent(task, kind string, rep ai.PromptReport, note, displa
 		}()
 		tools := app.NewAgentToolbox(profiles, profile.ID, history)
 		tools.Skills = skills
+		if len(mcpServers) > 0 {
+			tools.External = mcp.NewClientSet(ctx, mcpServers)
+		}
 		defer tools.Close()
 		agent := &app.Agent{Provider: provider, Tools: tools}
 		emittedErr := false

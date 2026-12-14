@@ -47,6 +47,8 @@ type AIPrefs struct {
 	// AgentRestrictConnections 为 true 时，agent 只能看到 AgentAllowedConnections 里的数据源。
 	AgentRestrictConnections bool     `json:"agentRestrictConnections,omitempty"`
 	AgentAllowedConnections  []string `json:"agentAllowedConnections,omitempty"`
+	// MCPClientServers 是显式配置的外部只读 MCP server（stdio）。
+	MCPClientServers []MCPClientServer `json:"mcpClientServers,omitempty"`
 	// ContextWindow 是模型上下文窗口（token）；0 = 使用 ai.DefaultContextWindow。
 	ContextWindow int `json:"contextWindow,omitempty"`
 	// 任务级模型：空串表示继承主 Model。
@@ -160,7 +162,54 @@ func NormalizeAIPrefs(p AIPrefs) AIPrefs {
 		p.AgentMaxOutputTokens = p.AgentMaxTotalTokens
 	}
 	p.AgentAllowedConnections = normalizeAIConnIDs(p.AgentAllowedConnections)
+	p.MCPClientServers = NormalizeMCPClientServers(p.MCPClientServers)
 	return p
+}
+
+// MCPClientServer 是显式配置的外部 MCP server；只接受 stdio command。
+type MCPClientServer struct {
+	Name       string   `json:"name"`
+	Command    string   `json:"command"`
+	Args       []string `json:"args,omitempty"`
+	AllowTools []string `json:"allowTools,omitempty"`
+}
+
+// NormalizeMCPClientServers 去空白/重名，拒绝没有 name 或 command 的项，最多 8 个。
+func NormalizeMCPClientServers(in []MCPClientServer) []MCPClientServer {
+	if len(in) == 0 {
+		return nil
+	}
+	seen := map[string]bool{}
+	out := make([]MCPClientServer, 0, len(in))
+	for _, server := range in {
+		server.Name = strings.TrimSpace(server.Name)
+		server.Command = strings.TrimSpace(server.Command)
+		if server.Name == "" || server.Command == "" || seen[strings.ToLower(server.Name)] {
+			continue
+		}
+		seen[strings.ToLower(server.Name)] = true
+		args := make([]string, 0, len(server.Args))
+		for _, arg := range server.Args {
+			args = append(args, strings.TrimSpace(arg))
+		}
+		server.Args = args
+		allow := make([]string, 0, len(server.AllowTools))
+		allowSeen := map[string]bool{}
+		for _, name := range server.AllowTools {
+			name = strings.TrimSpace(name)
+			if name == "" || allowSeen[name] {
+				continue
+			}
+			allowSeen[name] = true
+			allow = append(allow, name)
+		}
+		server.AllowTools = allow
+		out = append(out, server)
+		if len(out) >= 8 {
+			break
+		}
+	}
+	return out
 }
 
 func normalizeAIConnIDs(ids []string) []string {

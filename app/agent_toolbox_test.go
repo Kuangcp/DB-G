@@ -233,3 +233,38 @@ func TestAgentToolboxCachesMetadata(t *testing.T) {
 		t.Fatalf("metadata cache should reuse the session: opens=%d", opens)
 	}
 }
+
+type fakeExternalTools struct {
+	spec   ai.ToolSpec
+	calls  int
+	closed bool
+}
+
+func (f *fakeExternalTools) Specs() []ai.ToolSpec     { return []ai.ToolSpec{f.spec} }
+func (f *fakeExternalTools) Handles(name string) bool { return name == f.spec.Name }
+func (f *fakeExternalTools) Execute(context.Context, ai.ToolCall) (string, error) {
+	f.calls++
+	return `{"external":true}`, nil
+}
+func (f *fakeExternalTools) Close() { f.closed = true }
+
+func TestAgentToolboxRoutesExternalTools(t *testing.T) {
+	ext := &fakeExternalTools{spec: ai.ToolSpec{Name: "mcp_fs_read", Description: "read"}}
+	tools := NewAgentToolbox(nil, "", nil)
+	tools.External = ext
+	defer tools.Close()
+	specs := tools.Specs()
+	found := false
+	for _, spec := range specs {
+		if spec.Name == "mcp_fs_read" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("external spec missing: %+v", specs)
+	}
+	out, err := tools.Execute(t.Context(), aiCall("mcp_fs_read", `{}`))
+	if err != nil || out != `{"external":true}` || ext.calls != 1 {
+		t.Fatalf("external execute = %q err=%v calls=%d", out, err, ext.calls)
+	}
+}

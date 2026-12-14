@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/json"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -42,6 +43,7 @@ type aiSettingsForm struct {
 	AgentTotalTokens  *ui.Signal[float64]
 	AgentOutputTokens *ui.Signal[float64]
 	AgentRestrict     *ui.Signal[bool]
+	MCPClients        *ui.Signal[string]
 }
 
 func newAISettingsForm() *aiSettingsForm {
@@ -75,6 +77,7 @@ func newAISettingsForm() *aiSettingsForm {
 		AgentTotalTokens:  ui.NewSignal(200000.0),
 		AgentOutputTokens: ui.NewSignal(32000.0),
 		AgentRestrict:     ui.NewSignal(false),
+		MCPClients:        ui.NewSignal("[]"),
 	}
 }
 
@@ -114,6 +117,12 @@ func (f *aiSettingsForm) load(p app.AIPrefs) {
 	f.AgentTotalTokens.Set(float64(p.AgentMaxTotalTokens))
 	f.AgentOutputTokens.Set(float64(p.AgentMaxOutputTokens))
 	f.AgentRestrict.Set(p.AgentRestrictConnections)
+	servers := p.MCPClientServers
+	if servers == nil {
+		servers = []app.MCPClientServer{}
+	}
+	data, _ := json.MarshalIndent(servers, "", "  ")
+	f.MCPClients.Set(string(data))
 }
 
 // write 把表单当前值写回持久化偏好（不落盘）。
