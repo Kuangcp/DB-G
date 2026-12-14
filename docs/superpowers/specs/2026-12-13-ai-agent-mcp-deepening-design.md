@@ -81,6 +81,7 @@ flowchart LR
 | `fetch_more` | `connection?, cursor, max_rows?` | 同 `run_query` | 用上页 `nextCursor` 取下一页；游标绑定数据源、SQL 与 offset |
 | resources | `db-g://connections`、`.../{connection}/schemas`、`.../tables`、`.../schemas/{schema}/tables`、`.../tables/{table}`、`.../tables/{table}/ddl` | JSON | 只读元数据，不返回行数据/DSN/密码 |
 | prompts | `investigate_database`、`diagnose_query`、`schema_overview` | 文本消息 | 生成只读调查步骤，不直接执行数据库操作 |
+| completions | prompt `connection`；resource `connection`/`schema`/`table` | `{values,total,hasMore}` | 只从 allowlist 与已解析上下文补全，最多 100 项 |
 | `explain_query` | `connection, sql` | `{format, text, plan?}` | `CapExplain`；原始/解析文本截断 16 KiB |
 
 规则：

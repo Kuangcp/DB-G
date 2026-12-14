@@ -448,6 +448,9 @@ version (read asynchronously after connecting), data-source tags, and the last r
 - Prompts: `investigate_database` (question + optional datasource), `diagnose_query` (SQL + error +
   optional datasource) and `schema_overview` (optional datasource and focus) generate investigation
   steps; they do not execute database operations themselves.
+- Completions: prompt `connection` arguments return allowlisted datasource names; resource templates
+  complete `connection`, `schema` and `table` from already-resolved context. Results cap at 100 values
+  with `total`/`hasMore`; metadata completions share the 60-second cache.
 
 ### 8.7 Read-only tool investigation (agent loop)
 

@@ -105,7 +105,8 @@ func (m *Manager) Start() error {
 	server := mcpgo.NewServer(&mcpgo.Implementation{
 		Name: "db-g", Version: m.version,
 	}, &mcpgo.ServerOptions{
-		Instructions: "Read-only datasource access. Use list_connections, schema tools, run_query/explain_query, and fetch_more for nextCursor pages. Metadata is also available as db-g:// resources and the server offers investigation prompts.",
+		Instructions:      "Read-only datasource access. Use list_connections, schema tools, run_query/explain_query, and fetch_more for nextCursor pages. Metadata is also available as db-g:// resources and the server offers investigation prompts.",
+		CompletionHandler: m.complete,
 	})
 	pool := newSessionPool()
 	m.server = server

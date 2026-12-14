@@ -181,6 +181,35 @@ func TestManagerReadOnlyToolsAndAudit(t *testing.T) {
 		t.Fatalf("schema overview prompt = %+v err=%v", overview, err)
 	}
 
+	connCompletion, err := cs.Complete(t.Context(), &mcpgo.CompleteParams{
+		Ref:      &mcpgo.CompleteReference{Type: "ref/prompt", Name: promptInvestigate},
+		Argument: mcpgo.CompleteParamsArgument{Name: "connection", Value: "D"},
+	})
+	if err != nil || len(connCompletion.Completion.Values) != 1 || connCompletion.Completion.Values[0] != "dev" {
+		t.Fatalf("connection completion = %+v err=%v", connCompletion, err)
+	}
+	tableCompletion, err := cs.Complete(t.Context(), &mcpgo.CompleteParams{
+		Ref:      &mcpgo.CompleteReference{Type: "ref/resource", URI: resourceTableTemplate},
+		Argument: mcpgo.CompleteParamsArgument{Name: "table", Value: "u"},
+		Context:  &mcpgo.CompleteContext{Arguments: map[string]string{"connection": "dev", "schema": "main"}},
+	})
+	if err != nil || len(tableCompletion.Completion.Values) != 1 || tableCompletion.Completion.Values[0] != "users" {
+		t.Fatalf("table completion = %+v err=%v", tableCompletion, err)
+	}
+	resourceConnCompletion, err := cs.Complete(t.Context(), &mcpgo.CompleteParams{
+		Ref:      &mcpgo.CompleteReference{Type: "ref/resource", URI: resourceSchemasTemplate},
+		Argument: mcpgo.CompleteParamsArgument{Name: "connection", Value: "de"},
+	})
+	if err != nil || len(resourceConnCompletion.Completion.Values) != 1 || resourceConnCompletion.Completion.Total != 1 {
+		t.Fatalf("resource connection completion = %+v err=%v", resourceConnCompletion, err)
+	}
+	if _, err := cs.Complete(t.Context(), &mcpgo.CompleteParams{
+		Ref:      &mcpgo.CompleteReference{Type: "ref/prompt", Name: "missing"},
+		Argument: mcpgo.CompleteParamsArgument{Name: "connection"},
+	}); err == nil {
+		t.Fatal("unknown prompt completion must fail")
+	}
+
 	tables := structured[ListTablesOutput](t, mustCall(t, cs, toolListTables, map[string]any{"connection": "dev"}))
 	if len(tables.Tables) != 2 {
 		t.Fatalf("tables = %+v", tables)

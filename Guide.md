@@ -471,6 +471,8 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
   `.../schemas/{schema}/tables/{table}/ddl` 返回只读元数据 JSON（不暴露行数据、DSN 或密码）。
 - Prompts：`investigate_database`（问题 + 可选数据源）、`diagnose_query`（SQL + 错误 + 可选数据源）、
   `schema_overview`（可选数据源与关注点），只生成调查步骤，不直接执行数据库操作。
+- Completions：prompt 的 `connection` 参数返回 allowlist 中的数据源名；资源模板按已解析的
+  `connection`/`schema` 返回 schema/table 候选，最长 100 项并带 `total`/`hasMore`。元数据候选走 60 秒缓存。
 - 只支持 command/stdio 的客户端用 `db-g mcp-bridge`：它从 `mcp.json` 读取端口与加密令牌，
   把完整 MCP JSON-RPC（initialize、tools/resources/prompts、通知、进度、服务端主动请求）
   透明转发到本机 HTTP 服务；GUI 仍需运行。可用 `--config-path`、`--url`、`--token` 覆盖；
