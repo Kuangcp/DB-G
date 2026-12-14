@@ -150,8 +150,11 @@ func (s *ClientSet) Execute(ctx context.Context, call app.ToolCall) (string, err
 	defer tool.session.mu.Unlock()
 	qctx, cancel := context.WithTimeout(ctx, mcpClientCallTimeout)
 	defer cancel()
+	start := time.Now()
 	res, err := tool.session.session.CallTool(qctx, &mcpgo.CallToolParams{Name: tool.name, Arguments: args})
+	dur := time.Since(start)
 	if err != nil {
+		app.LogWarn("mcp", "client tool failed", "server", tool.session.name, "tool", tool.name, "dur_ms", dur.Milliseconds(), "err", app.RedactDSN(err.Error()))
 		return "", err
 	}
 	text := mcpClientResultText(res)
@@ -159,8 +162,10 @@ func (s *ClientSet) Execute(ctx context.Context, call app.ToolCall) (string, err
 		if text == "" {
 			text = "MCP tool returned an error"
 		}
+		app.LogWarn("mcp", "client tool failed", "server", tool.session.name, "tool", tool.name, "dur_ms", dur.Milliseconds(), "err", app.RedactDSN(text))
 		return "", errors.New(text)
 	}
+	app.LogInfo("mcp", "client tool ok", "server", tool.session.name, "tool", tool.name, "dur_ms", dur.Milliseconds())
 	return text, nil
 }
 

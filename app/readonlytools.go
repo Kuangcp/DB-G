@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -56,6 +57,7 @@ type ObjectInfo struct {
 	Schema string `json:"schema,omitempty"`
 	// Matched 是命中的列名；空表示按表/视图名或注释命中。
 	Matched []string `json:"matched,omitempty"`
+	Score   int      `json:"score,omitempty"`
 }
 
 type ListTablesOutput struct {
@@ -293,46 +295,102 @@ func (t *ReadOnlyToolbox) SearchObjects(ctx context.Context, schema, query strin
 	}
 	columnScans := readOnlySearchColumnScans
 	canColumns := t.Session.Caps().Has(engine.CapColumns)
-	skipped := 0
+	type match struct {
+		info  ObjectInfo
+		score int
+	}
+	var matches []match
 	for _, kind := range []engine.ObjectKind{engine.ObjectTable, engine.ObjectView} {
 		objs, err := engine.ObjectsOf(ctx, t.Session, schema, kind)
 		if err != nil {
 			return out, err
 		}
 		for _, o := range objs {
-			matched := strings.Contains(strings.ToLower(o.Name+" "+o.Comment), query)
-			var columns []string
-			if !matched && canColumns && columnScans > 0 {
+			score, columns := searchObjectScore(o, query)
+			if canColumns && columnScans > 0 {
 				columnScans--
 				if cols, cerr := engine.ColumnsOf(ctx, t.Session, schema, o.Name); cerr == nil {
-					seen := map[string]bool{}
-					for _, c := range cols {
-						if strings.Contains(strings.ToLower(c.Name+" "+c.Comment), query) && !seen[c.Name] {
-							seen[c.Name] = true
-							columns = append(columns, c.Name)
-						}
-					}
+					score += searchColumnScore(cols, query, &columns)
 				}
-				matched = len(columns) > 0
 			}
-			if !matched {
+			if score <= 0 {
 				continue
 			}
-			if skipped < offset {
-				skipped++
-				continue
-			}
-			if len(out.Objects) >= limit {
-				out.Truncated = true
-				out.NextOffset = offset + len(out.Objects)
-				return out, nil
-			}
-			out.Objects = append(out.Objects, ObjectInfo{
-				Kind: o.Kind.String(), Name: o.Name, Schema: o.Schema, Matched: columns,
+			matches = append(matches, match{
+				info:  ObjectInfo{Kind: o.Kind.String(), Name: o.Name, Schema: o.Schema, Matched: columns, Score: score},
+				score: score,
 			})
 		}
 	}
+	sort.SliceStable(matches, func(i, j int) bool {
+		if matches[i].score != matches[j].score {
+			return matches[i].score > matches[j].score
+		}
+		if matches[i].info.Name != matches[j].info.Name {
+			return matches[i].info.Name < matches[j].info.Name
+		}
+		return matches[i].info.Kind < matches[j].info.Kind
+	})
+	if offset >= len(matches) {
+		return out, nil
+	}
+	end := offset + limit
+	if end > len(matches) {
+		end = len(matches)
+	}
+	for _, m := range matches[offset:end] {
+		out.Objects = append(out.Objects, m.info)
+	}
+	if end < len(matches) {
+		out.Truncated = true
+		out.NextOffset = end
+	}
 	return out, nil
+}
+
+func searchObjectScore(o engine.DBObject, query string) (int, []string) {
+	name := strings.ToLower(o.Name)
+	comment := strings.ToLower(o.Comment)
+	switch {
+	case name == query:
+		return 1000, nil
+	case strings.HasPrefix(name, query):
+		return 700, nil
+	case strings.Contains(name, query):
+		return 500, nil
+	case strings.Contains(comment, query):
+		return 300, nil
+	}
+	return 0, nil
+}
+
+func searchColumnScore(cols []engine.Column, query string, matched *[]string) int {
+	score := 0
+	seen := map[string]bool{}
+	for _, c := range cols {
+		name := strings.ToLower(c.Name)
+		comment := strings.ToLower(c.Comment)
+		columnScore := 0
+		switch {
+		case name == query:
+			columnScore = 400
+		case strings.HasPrefix(name, query):
+			columnScore = 250
+		case strings.Contains(name, query):
+			columnScore = 150
+		case strings.Contains(comment, query):
+			columnScore = 80
+		}
+		if columnScore == 0 {
+			continue
+		}
+		score += columnScore
+		if !seen[c.Name] {
+			seen[c.Name] = true
+			*matched = append(*matched, c.Name)
+		}
+	}
+	return score
 }
 
 func (t *ReadOnlyToolbox) DescribeTable(ctx context.Context, schema, table string) (DescribeTableOutput, error) {

@@ -196,7 +196,7 @@ func (a *root) applyAgentEvent(seq uint64, ev app.AgentEvent) {
 		card.Status = status
 		card.Result = formatAgentResult(ev.ToolResult)
 		card.Full = ev.ToolResult
-		card.Evidence = toolEvidenceSummary(ev.ToolResult)
+		card.Evidence, card.EvidenceSQL = toolEvidence(ev.ToolResult)
 		card.DurMS = ev.Duration.Milliseconds()
 		card.Bytes = ev.ResultBytes
 		card.Cached = ev.Cached
@@ -382,7 +382,7 @@ func markAIToolCards(msg *aiChatMessage, status string) {
 	}
 }
 
-func toolEvidenceSummary(result string) string {
+func toolEvidence(result string) (string, string) {
 	var payload struct {
 		Evidence *struct {
 			Connection string `json:"connection"`
@@ -394,7 +394,7 @@ func toolEvidenceSummary(result string) string {
 		} `json:"evidence"`
 	}
 	if json.Unmarshal([]byte(result), &payload) != nil || payload.Evidence == nil {
-		return ""
+		return "", ""
 	}
 	e := payload.Evidence
 	parts := make([]string, 0, 4)
@@ -414,7 +414,7 @@ func toolEvidenceSummary(result string) string {
 	if e.Offset > 0 || e.RowCount > 0 {
 		parts = append(parts, fmt.Sprintf("offset %d · %d rows", e.Offset, e.RowCount))
 	}
-	return strings.Join(parts, " · ")
+	return strings.Join(parts, " · "), e.SQL
 }
 
 func formatAgentBudget(b *app.AgentBudget) string {

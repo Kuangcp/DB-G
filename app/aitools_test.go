@@ -35,6 +35,7 @@ func TestReadOnlyToolboxListsAndQueries(t *testing.T) {
 		"INSERT INTO users (id, name) VALUES (2, 'bob')",
 		"INSERT INTO users (id, name) VALUES (3, 'carol')",
 		"CREATE TABLE orders (id INTEGER PRIMARY KEY)",
+		"CREATE TABLE members (id INTEGER PRIMARY KEY, users_id INTEGER)",
 	} {
 		if _, err := sess.RunStatement(context.Background(), q); err != nil {
 			t.Fatal(err)
@@ -105,6 +106,18 @@ func TestReadOnlyToolboxListsAndQueries(t *testing.T) {
 	byColumn, err := tools.Execute(context.Background(), aiCall("search_objects", `{"query":"name"}`))
 	if err != nil || !strings.Contains(byColumn, `"users"`) || !strings.Contains(byColumn, `"matched":["name"]`) {
 		t.Fatalf("column search=%s err=%v", byColumn, err)
+	}
+	ranked, err := tools.Execute(context.Background(), aiCall("search_objects", `{"query":"users"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rankedOut SearchObjectsOutput
+	if err := json.Unmarshal([]byte(ranked), &rankedOut); err != nil {
+		t.Fatal(err)
+	}
+	if len(rankedOut.Objects) < 2 || rankedOut.Objects[0].Name != "users" ||
+		rankedOut.Objects[0].Score <= rankedOut.Objects[1].Score {
+		t.Fatalf("ranked search: %+v", rankedOut.Objects)
 	}
 	ddl, err := tools.Execute(context.Background(), aiCall("table_ddl", `{"table":"users"}`))
 	if err != nil || !strings.Contains(strings.ToUpper(ddl), "CREATE") {

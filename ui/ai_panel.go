@@ -309,8 +309,17 @@ func (a *root) aiToolCardView(card *aiToolCard) {
 			ui.Text(args).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(card.Args)
 		}
 		if card.Evidence != "" {
-			ui.Text(locales.AiToolEvidence()+" · "+card.Evidence).
-				Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(card.Evidence)
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Text(locales.AiToolEvidence()+" · "+card.Evidence).
+					Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1)).Tooltip(card.Evidence)
+				if card.EvidenceSQL != "" {
+					ui.Button(locales.AiInsertSQL()).Style(s.FontSize(10)).OnClick(func() {
+						if a.insertAISQL(card.EvidenceSQL) {
+							a.bumpAIChat()
+						}
+					})
+				}
+			})
 		}
 		if card.Expanded {
 			if card.Full != "" {

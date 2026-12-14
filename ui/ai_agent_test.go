@@ -80,8 +80,8 @@ func TestAIChatAgentRunsReadOnlyTool(t *testing.T) {
 		t.Fatalf("tool card: %+v", card)
 	}
 	if card.Evidence == "" || !strings.Contains(card.Evidence, "agent") ||
-		!strings.Contains(card.Evidence, "SELECT COUNT") {
-		t.Fatalf("tool evidence: %q", card.Evidence)
+		!strings.Contains(card.Evidence, "SELECT COUNT") || !strings.Contains(card.EvidenceSQL, "SELECT COUNT") {
+		t.Fatalf("tool evidence: %q sql=%q", card.Evidence, card.EvidenceSQL)
 	}
 	if assistant.budget == "" || !strings.Contains(assistant.budget, "轮") {
 		t.Fatalf("agent budget: %q", assistant.budget)
@@ -159,9 +159,10 @@ func TestAIChatAgentRecordsDebugRounds(t *testing.T) {
 func TestAIToolCardsRestoreFullAndEvidence(t *testing.T) {
 	cards := aiToolCardsFromRecords([]app.AIToolRecord{{
 		Name: "run_query", Result: "summary", Full: `{"rows":[[1]]}`, Evidence: "dev · SQL: select 1",
-		Status: "ok",
+		EvidenceSQL: "select 1", Status: "ok",
 	}})
-	if len(cards) != 1 || cards[0].Full != `{"rows":[[1]]}` || cards[0].Evidence != "dev · SQL: select 1" {
+	if len(cards) != 1 || cards[0].Full != `{"rows":[[1]]}` || cards[0].Evidence != "dev · SQL: select 1" ||
+		cards[0].EvidenceSQL != "select 1" {
 		t.Fatalf("restored card: %+v", cards)
 	}
 }

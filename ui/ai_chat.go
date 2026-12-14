@@ -40,19 +40,20 @@ type aiApproval struct {
 
 // aiToolCard 是消息里的一个工具调用卡片；完整结果只在内存里，落盘只存摘要。
 type aiToolCard struct {
-	ID        string
-	Name      string
-	Args      string
-	Status    string // running | ok | error | stopped
-	Result    string // 摘要
-	Full      string // 内存/持久化完整结果（有界）
-	Evidence  string // 可回链的数据源/SQL/行范围摘要
-	DurMS     int64
-	Bytes     int
-	Round     int
-	Cached    bool
-	Truncated bool
-	Expanded  bool
+	ID          string
+	Name        string
+	Args        string
+	Status      string // running | ok | error | stopped
+	Result      string // 摘要
+	Full        string // 内存/持久化完整结果（有界）
+	Evidence    string // 可回链的数据源/SQL/行范围摘要
+	EvidenceSQL string // 证据里的 SQL，可一键插回控制台
+	DurMS       int64
+	Bytes       int
+	Round       int
+	Cached      bool
+	Truncated   bool
+	Expanded    bool
 }
 
 // aiChatState 是右侧 AI 面板的瞬态状态。
@@ -907,7 +908,7 @@ func aiToolCardsFromRecords(records []app.AIToolRecord) []aiToolCard {
 		}
 		out = append(out, aiToolCard{
 			Name: r.Name, Args: r.Args, Status: status, Result: r.Result,
-			Full: full, Evidence: r.Evidence,
+			Full: full, Evidence: r.Evidence, EvidenceSQL: r.EvidenceSQL,
 			DurMS: r.DurMS, Bytes: r.Bytes, Round: r.Round,
 			Cached: r.Cached, Truncated: r.Truncated,
 		})
@@ -927,7 +928,7 @@ func aiToolRecordsFromCards(cards []aiToolCard) []app.AIToolRecord {
 		}
 		out = append(out, app.AIToolRecord{
 			Name: card.Name, Args: truncateRunes(card.Args, 2000), Status: card.Status, Result: card.Result,
-			Full: truncateRunes(full, 8000), Evidence: card.Evidence,
+			Full: truncateRunes(full, 8000), Evidence: card.Evidence, EvidenceSQL: card.EvidenceSQL,
 			DurMS: card.DurMS, Bytes: card.Bytes, Round: card.Round,
 			Cached: card.Cached, Truncated: card.Truncated,
 		})

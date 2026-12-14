@@ -493,7 +493,7 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
   （`run_query` 只对 SELECT/WITH/VALUES/TABLE 生效）；查询结果被截断时返回 `nextCursor`，
   `fetch_more` 按游标读取下一页，游标绑定数据源、查询与偏移。查询默认 100 行、上限 200，
   结果 32 KiB，单元格 4 KiB。`search_objects` 同时搜索表/视图名、注释与列名/列注释，
-  列命中时返回 `matched` 列名；单次最多扫描 2000 个对象的列目录。
+  列命中时返回 `matched` 列名；结果按名称/注释/列名的精确、前缀、包含命中排序，并带 `score`；单次最多扫描 2000 个对象的列目录。
 - `explain_query` 在原始 `text` 之外返回结构化 `nodes`（先序平铺、`depth` 表示层级），
   含算子、关系、启动/总成本、估算行数、实际耗时/行数、loops、buffers 与详情。
 - 设置 → AI →「Agent 预算」可配置「执行查询/计划/统计前询问」以及最大轮次、每轮工具调用、
@@ -533,7 +533,8 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
 - 最近 6 次工具调用的名称、参数摘要与结果摘要会作为「Earlier tool evidence」附到下一轮对话的
   system 提示词里，追问时不必重复调查；摘要标记为可能过期、不可信的数据。
 - 工具结果带 `evidence`（数据源、schema/表、SQL、offset/行数、时间）；工具卡片显示来源摘要，
-  完整工具结果作为有界 artifact 随 AI 会话落盘（最多 8000 字符），重启后可展开/复现。
+  证据里有 SQL 时可直接「插入 SQL」回控制台；完整工具结果作为有界 artifact 随 AI 会话落盘
+  （最多 8000 字符），重启后可展开/复现。
 - 连接档案的「AI 脱敏列」按列名（大小写不敏感）把 AI/MCP 查询结果值替换为 `[redacted]`；
   只影响结果行，不改变表结构展示。
 - 停止、预算收尾或循环收尾后，AI 面板出现「继续调查」：用已记录的工具证据和对话重新发起调查，
@@ -554,7 +555,8 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
 - 设置 → AI →「外部 MCP 服务」可用 JSON 配置 stdio server：`name`、`command`、`args`、`allowTools`。
   每次 agent 调查按需启动进程，只暴露声明 `readOnlyHint` 且命中 allowTools 的工具；工具名加
   `mcp_<server>_<tool>` 前缀避免冲突。连接/列工具失败只记 warning，不影响内置工具；调查结束
-  关闭会话与进程。当前只支持 stdio，不支持 HTTP/OAuth 外部 server。
+  关闭会话与进程。每次外部工具调用记录 server/tool/耗时/成功失败到日志。当前只支持 stdio，
+  不支持 HTTP/OAuth 外部 server。
 - Agent 使用独立的只读会话，不占用 GUI 的会话槽；连接级「只发 schema 与当前 SQL」会关闭
   工具调查，因为它会把查询结果发给模型。只有能施加会话级只读的数据源（SQLite、MySQL 族、
   PostgreSQL 族、ClickHouse）启用；rqlite、Redis 与插件数据源自动退回普通聊天。
