@@ -18,7 +18,11 @@ type mcpState struct {
 	Manager   *mcpserver.Manager
 	Warn      string
 	ShowToken bool
+	// AllowScroll 固定高度数据源列表的滚动位置；数据源多时不拉长设置页。
+	AllowScroll *ui.ScrollState
 }
+
+const mcpAllowListHeight float32 = 200
 
 func (a *root) initMCP(path string) {
 	a.mcp.PrefsPath = path
@@ -175,21 +179,34 @@ func (a *root) mcpSection() {
 	ui.Divider()
 	ui.Text(locales.McpAllow()).Style(s.FontWeight(s.Bold))
 	ui.Text(locales.McpAllowHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-	eligible := 0
+	if a.mcp.AllowScroll == nil {
+		a.mcp.AllowScroll = ui.NewScrollState()
+	}
+	var eligibleProfiles []app.ConnProfile
 	if a.store != nil {
 		for _, p := range a.store.List() {
-			if !mcpserver.Eligible(p) {
-				continue
+			if mcpserver.Eligible(p) {
+				eligibleProfiles = append(eligibleProfiles, p)
 			}
-			eligible++
-			on := ui.NewSignal(slicesContains(a.mcp.Prefs.Allow, p.ID))
-			ui.Checkbox(on, p.Name).Tooltip(p.Kind).OnChange(func() {
-				a.setMCPAllow(p.ID, on.Peek())
-			})
 		}
 	}
-	if eligible == 0 {
+	if len(eligibleProfiles) == 0 {
 		ui.Text(locales.McpNoEligible()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	} else {
+		ui.ScrollView().TrackScroll(a.mcp.AllowScroll).
+			Style(s.Width(s.Fill), s.Height(mcpAllowListHeight), s.Background(s.Palette.Background),
+				s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(cr)).
+			Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(6, 8), s.Gap(2)).Children(func() {
+					for _, p := range eligibleProfiles {
+						p := p
+						on := ui.NewSignal(slicesContains(a.mcp.Prefs.Allow, p.ID))
+						ui.Checkbox(on, p.Name).Tooltip(p.Kind).OnChange(func() {
+							a.setMCPAllow(p.ID, on.Peek())
+						})
+					}
+				})
+			})
 	}
 
 	ui.Divider()

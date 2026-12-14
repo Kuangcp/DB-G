@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -53,5 +54,26 @@ func TestMCPSettingsLifecycle(t *testing.T) {
 	}
 	if st := a.mcp.Manager.Status(); st.Running {
 		t.Fatalf("MCP still running: %+v", st)
+	}
+}
+
+func TestMCPSettingsAllowListScrolls(t *testing.T) {
+	a := newConsoleRoot(t)
+	for i := 0; i < 12; i++ {
+		seedConsoleConn(t, a, fmt.Sprintf("mcp-source-%02d", i))
+	}
+	tt := openSettingsSection(t, a, locales.SettingsMCP())
+	if a.mcp.AllowScroll == nil || a.mcp.AllowScroll.MaxY() <= 0 {
+		t.Fatalf("allow list should scroll: %+v", a.mcp.AllowScroll)
+	}
+	if !tt.HasText("mcp-source-00") || !tt.HasText("mcp-source-11") {
+		t.Fatalf("sources missing: %q", tt.Texts())
+	}
+	if row, ok := tt.Find("mcp-source-00"); ok {
+		tt.Wheel(row.X+row.W/2, row.Y+row.H/2, 0, 600)
+		tt.Frame()
+		if a.mcp.AllowScroll.Y() <= 0 {
+			t.Fatalf("wheel inside allow list did not scroll it: y=%v", a.mcp.AllowScroll.Y())
+		}
 	}
 }

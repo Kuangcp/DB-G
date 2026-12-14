@@ -453,7 +453,7 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
   没有后台或 headless 模式。
 - 端口默认 17831，可改；启用时生成 32 字节 Bearer 令牌（本机加密保存），所有请求必须带
   `Authorization: Bearer <令牌>`。设置页可显示/复制/轮换令牌，并一键复制客户端 JSON 配置。
-- 只有勾选的数据源对 MCP 可见；允许列表为空时全部拒绝。支持 SQLite、MySQL 族（MySQL/MariaDB/TiDB）、
+- 只有勾选的数据源对 MCP 可见；允许列表固定高度、内部滚动，数据源很多时不会拉长设置页。允许列表为空时全部拒绝。支持 SQLite、MySQL 族（MySQL/MariaDB/TiDB）、
   PostgreSQL 族（PostgreSQL/TimescaleDB/Neon/Supabase）与 ClickHouse；rqlite、Redis 与插件数据源暂不暴露。
 - 工具：`list_connections`、`list_schemas`、`list_tables`、`search_objects`、`describe_table`、
   `table_ddl`、`table_stats`、`run_query`、`fetch_more`、`explain_query`。

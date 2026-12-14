@@ -421,7 +421,7 @@ version (read asynchronously after connecting), data-source tags, and the last r
 - The default port is 17831. Enabling generates a 32-byte bearer token (encrypted locally); every request
   must send `Authorization: Bearer <token>`. Settings can show/copy/rotate the token and copy a client
   JSON config.
-- Only checked datasources are visible; an empty allow list exposes nothing. SQLite, the MySQL family
+- Only checked datasources are visible; the allow list has a fixed height and scrolls internally, so many datasources do not stretch the settings page. An empty allow list exposes nothing. SQLite, the MySQL family
   (MySQL/MariaDB/TiDB), the PostgreSQL family (PostgreSQL/TimescaleDB/Neon/Supabase) and ClickHouse are
   supported; rqlite, Redis and plugin datasources are not exposed yet.
 - Tools: `list_connections`, `list_schemas`, `list_tables`, `search_objects`, `describe_table`,
