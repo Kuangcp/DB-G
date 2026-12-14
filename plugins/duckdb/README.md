@@ -32,6 +32,59 @@ make duckdb-plugin-install
 发布包应把 `libduckdb.so` / `duckdb.dll` / `libduckdb.dylib` 放在插件根目录的
 `lib/` 下；本体不携带它。
 
+## Linux 构建
+
+发布包需要把官方 `libduckdb.so` 放到插件根目录的 `lib/` 下。先取与
+`.github/workflows/release.yml` 一致的 DuckDB 版本（当前 `v2.0.1`）：
+
+```bash
+DUCKDB_VERSION=v2.0.1
+curl -fsSL --retry 3 -o /tmp/duckdb-libs.tar.gz \
+  "https://github.com/duckdb/duckdb/releases/download/${DUCKDB_VERSION}/duckdb-shared-libs-linux-amd64.tar.gz"
+mkdir -p /tmp/duckdb-libs
+tar -xzf /tmp/duckdb-libs.tar.gz -C /tmp/duckdb-libs
+DUCKDB_LIB=$(find /tmp/duckdb-libs -name libduckdb.so -print -quit)
+test -n "$DUCKDB_LIB"
+```
+
+然后在仓库根目录打包：
+
+```bash
+make duckdb-plugin-package DUCKDB_LIB="$DUCKDB_LIB"
+# 产出 dist/plugins/duckdb-1.0.2-linux-amd64.dbgp
+```
+
+包内布局：
+
+```
+duckdb-1.0.2-linux-amd64.dbgp
+├── manifest.json
+├── bin/db-g-plugin-duckdb
+└── lib/libduckdb.so
+```
+
+其他命令：
+
+```bash
+# 只构建到 dist/plugins/duckdb/1.0.2/，不打包
+make duckdb-plugin DUCKDB_LIB="$DUCKDB_LIB"
+
+# 安装到开发配置目录 ~/.config/db-g.dev/plugins/io.db-g.duckdb/1.0.2/
+make duckdb-plugin-install DUCKDB_LIB="$DUCKDB_LIB"
+
+# 检查包内容
+unzip -l dist/plugins/duckdb-1.0.2-linux-amd64.dbgp
+```
+
+注意：
+
+- 不要依赖系统 `/usr/lib/libduckdb.so` 打包：发行版仓库里的版本可能早于
+  go-pduckdb v0.4.0 需要的 API，加载时会报
+  `undefined symbol: duckdb_param_logical_type`。打包时始终显式传 `DUCKDB_LIB`。
+- arm64 把下载资产换成 `duckdb-shared-libs-linux-arm64.tar.gz`，并在 arm64 主机
+  （或 `GOARCH=arm64` 的构建环境）执行同一条 `make` 命令。
+- `.dbgp` 的安装走 DB-G → 设置 → 插件 → 从文件安装；插件中心下载的包还需要目录签名。
+
 ## Windows 构建
 
 1. 从 DuckDB 官方 release 下载
