@@ -133,6 +133,54 @@ func TestManagerReadOnlyToolsAndAudit(t *testing.T) {
 		t.Fatalf("connections = %+v", conns)
 	}
 
+	resources, err := cs.ListResources(t.Context(), nil)
+	if err != nil || len(resources.Resources) != 1 || resources.Resources[0].URI != resourceConnectionsURI {
+		t.Fatalf("resources = %+v err=%v", resources, err)
+	}
+	templates, err := cs.ListResourceTemplates(t.Context(), nil)
+	if err != nil || len(templates.ResourceTemplates) != 5 {
+		t.Fatalf("resource templates = %+v err=%v", templates, err)
+	}
+	resourceConns := structured[ListConnectionsOutput](t, readResourceAsTool(t, cs, resourceConnectionsURI))
+	if len(resourceConns.Connections) != 1 || resourceConns.Connections[0].Name != "dev" {
+		t.Fatalf("connections resource = %+v", resourceConns)
+	}
+	resourceTables := structured[ListTablesOutput](t, readResourceAsTool(t, cs, "db-g://connections/dev/tables"))
+	if len(resourceTables.Tables) != 2 {
+		t.Fatalf("tables resource = %+v", resourceTables)
+	}
+	resourceTable := structured[DescribeTableOutput](t, readResourceAsTool(t, cs, "db-g://connections/dev/schemas/main/tables/users"))
+	if len(resourceTable.Columns) != 2 || resourceTable.Table != "users" {
+		t.Fatalf("table resource = %+v", resourceTable)
+	}
+	resourceDDL := structured[TableDDLOutput](t, readResourceAsTool(t, cs, "db-g://connections/dev/schemas/main/tables/users/ddl"))
+	if !strings.Contains(strings.ToUpper(resourceDDL.DDL), "CREATE TABLE") {
+		t.Fatalf("ddl resource = %+v", resourceDDL)
+	}
+	if _, err := cs.ReadResource(t.Context(), &mcpgo.ReadResourceParams{URI: "db-g://connections/nope/schemas"}); err == nil {
+		t.Fatal("unallowed resource must fail")
+	}
+
+	prompts, err := cs.ListPrompts(t.Context(), nil)
+	if err != nil || len(prompts.Prompts) != 3 {
+		t.Fatalf("prompts = %+v err=%v", prompts, err)
+	}
+	investigate, err := cs.GetPrompt(t.Context(), &mcpgo.GetPromptParams{
+		Name: "investigate_database", Arguments: map[string]string{"question": "why did orders drop?", "connection": "dev"},
+	})
+	if err != nil || len(investigate.Messages) != 1 {
+		t.Fatalf("investigate prompt = %+v err=%v", investigate, err)
+	}
+	if text, ok := investigate.Messages[0].Content.(*mcpgo.TextContent); !ok || !strings.Contains(text.Text, "why did orders drop?") {
+		t.Fatalf("investigate message = %+v", investigate.Messages[0].Content)
+	}
+	if _, err := cs.GetPrompt(t.Context(), &mcpgo.GetPromptParams{Name: "investigate_database"}); err == nil {
+		t.Fatal("missing prompt argument must fail")
+	}
+	if overview, err := cs.GetPrompt(t.Context(), &mcpgo.GetPromptParams{Name: "schema_overview"}); err != nil || len(overview.Messages) != 1 {
+		t.Fatalf("schema overview prompt = %+v err=%v", overview, err)
+	}
+
 	tables := structured[ListTablesOutput](t, mustCall(t, cs, toolListTables, map[string]any{"connection": "dev"}))
 	if len(tables.Tables) != 2 {
 		t.Fatalf("tables = %+v", tables)
@@ -221,6 +269,18 @@ func TestManagerReadOnlyToolsAndAudit(t *testing.T) {
 	if !sawQuery || !sawRejected {
 		t.Fatalf("audit missing query=%v rejected=%v: %+v", sawQuery, sawRejected, calls)
 	}
+}
+
+func readResourceAsTool(t *testing.T, cs *mcpgo.ClientSession, uri string) *mcpgo.CallToolResult {
+	t.Helper()
+	res, err := cs.ReadResource(t.Context(), &mcpgo.ReadResourceParams{URI: uri})
+	if err != nil {
+		t.Fatalf("read resource %s: %v", uri, err)
+	}
+	if len(res.Contents) != 1 {
+		t.Fatalf("resource contents = %+v", res.Contents)
+	}
+	return &mcpgo.CallToolResult{Content: []mcpgo.Content{&mcpgo.TextContent{Text: res.Contents[0].Text}}}
 }
 
 func mustCall(t *testing.T, cs *mcpgo.ClientSession, name string, args map[string]any) *mcpgo.CallToolResult {

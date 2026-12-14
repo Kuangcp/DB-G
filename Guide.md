@@ -463,8 +463,14 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
   allowlist 变化或服务停止时清理。`run_query`/`explain_query` 不缓存。
 - 元数据列表和查询支持 `offset` + `nextOffset` 分页；查询结果被截断时同时返回 `nextCursor`，
   用 `fetch_more` 直接取下一页。结果默认最多 100 行（上限 200）、32 KiB，
-  单元格 4 KiB，查询 30 秒超时；每次调用（包含被拒绝的）
+  单元格 4 KiB，查询 30 秒超时；每次工具调用（包含被拒绝的）
   记入该数据源的执行历史，标记 `source=mcp`、客户端与工具名。
+- Resources：`db-g://connections` 列出可见数据源；模板
+  `db-g://connections/{connection}/schemas`、`.../tables`、
+  `.../schemas/{schema}/tables`、`.../schemas/{schema}/tables/{table}`、
+  `.../schemas/{schema}/tables/{table}/ddl` 返回只读元数据 JSON（不暴露行数据、DSN 或密码）。
+- Prompts：`investigate_database`（问题 + 可选数据源）、`diagnose_query`（SQL + 错误 + 可选数据源）、
+  `schema_overview`（可选数据源与关注点），只生成调查步骤，不直接执行数据库操作。
 - 只支持 command/stdio 的客户端用 `db-g mcp-bridge`：它从 `mcp.json` 读取端口与加密令牌，
   把完整 MCP JSON-RPC（initialize、tools/resources/prompts、通知、进度、服务端主动请求）
   透明转发到本机 HTTP 服务；GUI 仍需运行。可用 `--config-path`、`--url`、`--token` 覆盖；

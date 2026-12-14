@@ -439,8 +439,15 @@ version (read asynchronously after connecting), data-source tags, and the last r
   `run_query` and `explain_query` are never cached.
 - Metadata lists and queries support `offset` + `nextOffset` paging; a truncated query result also
   returns `nextCursor`, and `fetch_more` reads the next page from it. Results default to 100 rows
-  (max 200) and 32 KiB, cells to 4 KiB, queries to 30 seconds. Every call
+  (max 200) and 32 KiB, cells to 4 KiB, queries to 30 seconds. Every tool call
   (including rejected ones) is appended to the datasource history with `source=mcp`, client and tool name.
+- Resources: `db-g://connections` lists visible datasources; the templates
+  `db-g://connections/{connection}/schemas`, `.../tables`,
+  `.../schemas/{schema}/tables`, `.../schemas/{schema}/tables/{table}` and
+  `.../schemas/{schema}/tables/{table}/ddl` return read-only metadata JSON (never rows, DSNs or passwords).
+- Prompts: `investigate_database` (question + optional datasource), `diagnose_query` (SQL + error +
+  optional datasource) and `schema_overview` (optional datasource and focus) generate investigation
+  steps; they do not execute database operations themselves.
 
 ### 8.7 Read-only tool investigation (agent loop)
 

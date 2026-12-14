@@ -79,6 +79,8 @@ flowchart LR
 | `table_stats` | `connection, schema?, table` | `{rows?, columns?, dataBytes?, indexBytes?, extra?, sql[]}` | `CapObjectStats`；只返回驱动已实现的项 |
 | `run_query` | `connection, sql, max_rows?, offset?` | `{columns, rows, rowCount, truncated, offset?, nextOffset?, nextCursor?, elapsedMs}` | 只读；单语句；默认 100 行，上限 200；32 KiB 截断；offset 只对 SELECT/WITH/VALUES/TABLE 生效 |
 | `fetch_more` | `connection?, cursor, max_rows?` | 同 `run_query` | 用上页 `nextCursor` 取下一页；游标绑定数据源、SQL 与 offset |
+| resources | `db-g://connections`、`.../{connection}/schemas`、`.../tables`、`.../schemas/{schema}/tables`、`.../tables/{table}`、`.../tables/{table}/ddl` | JSON | 只读元数据，不返回行数据/DSN/密码 |
+| prompts | `investigate_database`、`diagnose_query`、`schema_overview` | 文本消息 | 生成只读调查步骤，不直接执行数据库操作 |
 | `explain_query` | `connection, sql` | `{format, text, plan?}` | `CapExplain`；原始/解析文本截断 16 KiB |
 
 规则：

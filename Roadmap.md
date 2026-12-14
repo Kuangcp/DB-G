@@ -15,7 +15,7 @@
 | — | AI：助手、内联补全、执行计划、SQL 修复与改写、高危拦截 | ✅ 已完成 |
 | — | AI 只读工具调查（Agent loop：多数据源、与 MCP 同源工具面、limit/offset 与 nextCursor/fetch_more 分页、工具卡片、审批与可配置预算） | ✅ 已完成（2026-12-13，可选开关） |
 | — | AI 上下文层：Skills（SKILL.md + load_skill）与 AGENTS.md 全局/工作区/项目根；设置页管理/预览 | ✅ 已完成（2026-12-13，可选开关） |
-| — | 只读 MCP server（GUI-only、本机 HTTP + stdio bridge、Bearer、按数据源授权、会话只读、审计；四驱动集成） | ✅ 已完成（2026-12-13） |
+| — | 只读 MCP server（GUI-only、本机 HTTP + stdio bridge、Bearer、按数据源授权、会话只读、审计、resources/prompts；四驱动集成） | ✅ 已完成（2026-12-13） |
 | — | Git 同步：连接与内部控制台双向同步、AES-GCM、敏感扫描 | ✅ 已完成 |
 | — | 发布安装包、自动更新与 Linux 自举安装 | ✅ 已完成 |
 | — | 性能体检：无头 `make perf` 与真实窗口 `make perf-ui` | ✅ 已完成（2026-11-28） |
