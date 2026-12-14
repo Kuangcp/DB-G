@@ -331,7 +331,7 @@ func (a *root) rerunSync() {
 func (a *root) syncKeyModal() {
 
 	ui.Dialog(a.dialogFlag(&a.gitSync.KeyOpen), func(panel ui.Element) {
-		panel.Style(s.Width(620), s.Height(300))
+		panel.Style(s.Width(620), s.MaxWidth(620), s.Height(300))
 		ui.Text(locales.SyncKeyTitle()).Style(s.FontWeight(s.Bold))
 		if a.gitSync.KeyImportOnly {
 			ui.Text(locales.SyncKeyRemoteHasData()).

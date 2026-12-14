@@ -246,7 +246,7 @@ func (a *root) aiRewriteModal() {
 		return
 	}
 	ui.Dialog(st.open, func(panel ui.Element) {
-		panel.Style(style.Width(920), style.Height(640))
+		panel.Style(style.Width(920), style.MaxWidth(920), style.Height(640))
 		ui.Watch(st.open.Get, func(v, _ bool) {
 			if !v {
 				a.stopAIRewrite()

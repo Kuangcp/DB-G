@@ -74,3 +74,30 @@ func TestAIRecordsAllFeatures(t *testing.T) {
 		}
 	}
 }
+
+// 「查看上下文」弹窗要定宽，否则长消息被挤成一条窄柱。
+func TestAIDebugModalIsWide(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.ai.TestProvider = &fakeAIProvider{events: []ai.Event{
+		{Kind: ai.EventText, Text: "```sql\nSELECT 1;\n```"},
+		{Kind: ai.EventDone},
+	}}
+	a.ai.Prefs.Model = "fake"
+	a.ai.Chat.open = true
+	a.ai.Chat.input.Set("查一下")
+	a.sendAI()
+	a.openAIDebug()
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	title, ok := tt.Find("最近 AI 请求")
+	if !ok {
+		t.Fatalf("debug modal missing: %q", tt.Texts())
+	}
+	closeBtn, ok := tt.Find("关闭")
+	if !ok {
+		t.Fatalf("close button missing: %q", tt.Texts())
+	}
+	if gap := closeBtn.X - title.X; gap < 600 {
+		t.Fatalf("debug modal too narrow: title x=%.0f, close x=%.0f", title.X, closeBtn.X)
+	}
+}

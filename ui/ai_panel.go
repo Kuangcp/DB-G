@@ -52,7 +52,10 @@ func (a *root) aiPanel() {
 			if a.ai.Warn != "" {
 				ui.Text(a.ai.Warn).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.ai.Warn)
 			}
-			if st.scroll.Y() >= st.scroll.MaxY() {
+			// 跟随底部要 untracked：这个 Dynamic 会重建面板，若把滚动位置读成
+			// 依赖，滚轮/拖动每动一下都会重建整块内容，滚动条在拖动中途被换掉，
+			// 表现就是「拖不动」。
+			if ui.Untrack(func() bool { return st.scroll.Y() >= st.scroll.MaxY() }) {
 				st.scroll.ScrollTo(0, math.MaxFloat32)
 			}
 			ui.ScrollView().TrackScroll(st.scroll).Style(s.Grow(1)).Children(func() {
@@ -350,10 +353,17 @@ func (a *root) aiHistoryList() {
 	if st.historyLimit < 20 {
 		st.historyLimit = 20
 	}
-	if st.historyScroll.MaxY() > 0 && st.historyScroll.Y() >= st.historyScroll.MaxY()-24 &&
-		st.historyLimit < len(convs) {
-		st.historyLimit += 20
-	}
+	// 同上：滚动位置不能进 Dynamic 的依赖，否则拖动滚动条时整块面板反复重建。
+	// 加载更多用独立的 Watch 监听滚动位置，只为真正到底时重建一次。
+	total := len(convs)
+	ui.WatchFunc(func() bool {
+		return st.historyScroll.MaxY() > 0 && st.historyScroll.Y() >= st.historyScroll.MaxY()-24
+	}, func(near, _ bool) {
+		if near && st.historyLimit < total {
+			st.historyLimit += 20
+			a.bumpAIChat()
+		}
+	}, nil)
 	if st.historyLimit > len(convs) {
 		st.historyLimit = len(convs)
 	}

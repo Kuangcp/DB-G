@@ -197,7 +197,7 @@ func (a *root) aiFixModal() {
 
 	open := a.dialogFlag(&a.ai.Fix.open)
 	ui.Dialog(open, func(panel ui.Element) {
-		panel.Style(style.Width(920), style.Height(620))
+		panel.Style(style.Width(920), style.MaxWidth(920), style.Height(620))
 		ui.Text(locales.AiFixTitle()).Style(style.FontWeight(style.Bold))
 		switch {
 		case a.ai.Fix.loading:

@@ -223,6 +223,7 @@ func (a *root) aiDebugModal() {
 		title = locales.AiPreviewDraft()
 	}
 	ui.Dialog(a.dialogFlag(&st.open), func(panel ui.Element) {
+		panel.Style(s.Width(920), s.MaxWidth(920), s.Height(640))
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Text(title).Style(s.FontWeight(s.Bold))
 			ui.Text(locales.AiDebugHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))

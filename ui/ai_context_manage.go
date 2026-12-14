@@ -283,7 +283,7 @@ func (a *root) aiContextPreviewModal() {
 		return
 	}
 	ui.Dialog(a.dialogFlag(&st.previewOpen), func(panel ui.Element) {
-		panel.Style(s.Width(680), s.Height(460))
+		panel.Style(s.Width(680), s.MaxWidth(680), s.Height(460))
 		ui.Text(st.previewTitle).Style(s.FontWeight(s.Bold))
 		ui.TextArea(st.previewBody).Lines(18, 26).ReadOnly(true).Style(s.Grow(1), s.Width(s.Fill))
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {

@@ -80,7 +80,7 @@ func (a *root) snippetEditorModal() {
 		title = locales.SnippetsEditTitle()
 	}
 	ui.Dialog(a.dialogFlag(&st.Open), func(panel ui.Element) {
-		panel.Style(s.Width(640), s.Height(420))
+		panel.Style(s.Width(640), s.MaxWidth(640), s.Height(420))
 		ui.Text(title).Style(s.FontWeight(s.Bold))
 		ui.Text(locales.SnippetsEditorHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 

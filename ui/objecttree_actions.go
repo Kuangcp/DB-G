@@ -318,7 +318,7 @@ func (a *root) ddlPanel() {
 	}
 	c := ui.Current()
 	ui.Dialog(open, func(panel ui.Element) {
-		panel.Style(s.Width(ddlPanelWidth), s.Height(ddlPanelHeight))
+		panel.Style(s.Width(ddlPanelWidth), s.MaxWidth(ddlPanelWidth), s.Height(ddlPanelHeight))
 		ui.Text(locales.TreeDDLTitle(a.modal.DDLTitle)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 		myeditor.View(a.ddlViewState()).Style(s.Width(s.Fill), s.Height(ddlPanelHeight-110)).AutoFocus()
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
