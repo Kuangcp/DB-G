@@ -9,7 +9,7 @@
 - AI 只读工具调查（可选）：助手与内置 MCP 共用只读执行器，工具面补齐 list_connections/list_schemas/search_objects/table_ddl/table_stats，支持按 connection 名称跨数据源调查，统一 limit/offset 与 nextOffset 分页，截断结果返回 nextCursor 并用 fetch_more 取下一页；独立只读会话、写操作与 DDL 拒绝，查询写入执行历史（source=ai）。工具调用显示为带状态/耗时/字节数的卡片，可展开结果并持久化摘要；增加单轮/累计次数、提示词与工具结果预算、执行查询/计划/统计前审批（支持「本次请求全部允许」与可改绑快捷键），并可在设置页配置预算，同轮重复调用复用结果。
 - AI 上下文层：可选的 AGENTS.md（全局/工作区/显式项目根）与 Skills（`SKILL.md`，按需 `load_skill`）；严格模式强制关闭。
 - AI 设置新增「Skills 与 AGENTS.md」管理器：编辑/保存全局与工作区说明，列出/预览技能，预览实际上下文。
-- 只读 MCP server：设置 → MCP 启用，仅本机 HTTP + Bearer，窗口关闭即停止；支持结构/DDL/统计/查询/计划工具，增加只读元数据 resources、调查 prompts 与 prompt/resource completions，按数据源授权，写操作与 DDL 拒绝，调用写入执行历史。新增 `db-g mcp-bridge` 完整 JSON-RPC 协议代理与设置页复制配置；元数据工具增加 60 秒进程内缓存；夜间集成覆盖 SQLite/MySQL/PostgreSQL/ClickHouse 的 MCP 只读工具与只读会话边界。
+- 只读 MCP server：设置 → MCP 启用，仅本机 HTTP + Bearer，窗口关闭即停止；支持结构/DDL/统计/查询/计划工具，增加只读元数据 resources、调查 prompts 与 prompt/resource completions，按数据源授权，写操作与 DDL 拒绝，调用写入执行历史。新增 `db-g mcp-bridge` 完整 JSON-RPC 协议代理与设置页复制配置；元数据工具增加 60 秒进程内缓存；Agent 元数据使用 60 秒 run 内缓存；MCP 工具支持 progress token 的 start/finish 通知，动态 resource 读取写入审计；夜间集成覆盖 SQLite/MySQL/PostgreSQL/ClickHouse 的 MCP 只读工具与只读会话边界。
 - 整库 SQL 导出与导入：数据源右键导出 DDL + INSERT，可选仅结构 / 仅数据 / 结构 + 数据、按 schema 多选、
   口令加密；导入自动识别 DBGDUMP 加密格式，按方言流式切分，失败可回滚或跳过。支持 SQLite / rqlite /
   MySQL 族 / PostgreSQL 族（包含外键排序、批量 INSERT、生成列过滤、`setval` 与 `DELIMITER`）。

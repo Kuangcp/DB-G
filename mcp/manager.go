@@ -270,10 +270,17 @@ func (m *Manager) config() Config {
 }
 
 func (m *Manager) clientName(req *mcpgo.CallToolRequest) string {
-	if req == nil || req.Session == nil {
+	if req == nil {
 		return ""
 	}
-	params := req.Session.InitializeParams()
+	return m.clientNameForSession(req.Session)
+}
+
+func (m *Manager) clientNameForSession(sess *mcpgo.ServerSession) string {
+	if sess == nil {
+		return ""
+	}
+	params := sess.InitializeParams()
 	if params == nil || params.ClientInfo == nil {
 		return ""
 	}

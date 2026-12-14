@@ -1,12 +1,14 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	mcpgo "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -99,7 +101,17 @@ func TestManagerReadOnlyToolsAndAudit(t *testing.T) {
 		t.Fatalf("unauthorized status = %d", resp.StatusCode)
 	}
 
-	client := mcpgo.NewClient(&mcpgo.Implementation{Name: "test-client", Version: "1"}, nil)
+	progress := make(chan *mcpgo.ProgressNotificationParams, 8)
+	client := mcpgo.NewClient(&mcpgo.Implementation{Name: "test-client", Version: "1"}, &mcpgo.ClientOptions{
+		ProgressNotificationHandler: func(_ context.Context, req *mcpgo.ProgressNotificationClientRequest) {
+			if req != nil && req.Params != nil {
+				select {
+				case progress <- req.Params:
+				default:
+				}
+			}
+		},
+	})
 	cs, err := client.Connect(t.Context(), &mcpgo.StreamableClientTransport{
 		Endpoint:   status.URL,
 		HTTPClient: &http.Client{Transport: authTransport{token: "secret"}},
@@ -126,6 +138,27 @@ func TestManagerReadOnlyToolsAndAudit(t *testing.T) {
 	}
 	if len(wantTools) != 0 {
 		t.Fatalf("missing tools: %v", wantTools)
+	}
+
+	if _, err := cs.CallTool(t.Context(), &mcpgo.CallToolParams{
+		Name:      toolListSchemas,
+		Arguments: map[string]any{"connection": "dev"},
+		Meta:      mcpgo.Meta{"progressToken": "progress-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var updates []*mcpgo.ProgressNotificationParams
+	for len(updates) < 2 {
+		select {
+		case update := <-progress:
+			updates = append(updates, update)
+		case <-time.After(time.Second):
+			t.Fatalf("progress updates = %+v", updates)
+		}
+	}
+	if updates[0].ProgressToken != "progress-1" || updates[0].Progress != 0 ||
+		updates[1].Progress != 1 || updates[1].Total != 1 {
+		t.Fatalf("progress updates = %+v", updates)
 	}
 
 	conns := structured[ListConnectionsOutput](t, mustCall(t, cs, toolListConnections, nil))
@@ -159,6 +192,16 @@ func TestManagerReadOnlyToolsAndAudit(t *testing.T) {
 	}
 	if _, err := cs.ReadResource(t.Context(), &mcpgo.ReadResourceParams{URI: "db-g://connections/nope/schemas"}); err == nil {
 		t.Fatal("unallowed resource must fail")
+	}
+	var sawResourceAudit bool
+	for _, call := range history.List(prof.ID, 100) {
+		if call.Source == "mcp" && call.Tool == "resource" && call.SQL == "db-g://connections/dev/tables" {
+			sawResourceAudit = true
+			break
+		}
+	}
+	if !sawResourceAudit {
+		t.Fatalf("resource read missing from audit: %+v", history.List(prof.ID, 100))
 	}
 
 	prompts, err := cs.ListPrompts(t.Context(), nil)

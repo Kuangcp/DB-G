@@ -463,8 +463,10 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
   allowlist 变化或服务停止时清理。`run_query`/`explain_query` 不缓存。
 - 元数据列表和查询支持 `offset` + `nextOffset` 分页；查询结果被截断时同时返回 `nextCursor`，
   用 `fetch_more` 直接取下一页。结果默认最多 100 行（上限 200）、32 KiB，
-  单元格 4 KiB，查询 30 秒超时；每次工具调用（包含被拒绝的）
+  单元格 4 KiB，查询 30 秒超时；每次工具调用（包含被拒绝的）以及动态资源读取
   记入该数据源的执行历史，标记 `source=mcp`、客户端与工具名。
+- 客户端在工具调用里带 `progressToken` 时，db-g 会发送 start/finish 进度通知（不包含 SQL 或结果）；
+  资源读取不发送工具进度。
 - Resources：`db-g://connections` 列出可见数据源；模板
   `db-g://connections/{connection}/schemas`、`.../tables`、
   `.../schemas/{schema}/tables`、`.../schemas/{schema}/tables/{table}`、
@@ -497,6 +499,8 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
   `Ctrl+Shift+Enter`（可在设置 → 快捷键改绑）。
 - 每次工具调用显示为卡片：运行/成功/失败/停止状态、参数、耗时、结果字节数与结果摘要；
   可展开完整结果。同一轮内相同工具与参数会复用结果，不重复执行。
+- AgentToolbox 在一次调查内对 schema/表/搜索/结构/DDL/统计做 60 秒内存缓存，命中后不再开会话或打库；
+  查询、取更多与 Skills 不缓存。
 - 预算：输入提示词按模型窗口留出输出余量，工具定义与历史一起计入；超出时优先删除最旧的
   工具轮次，仍超限则中止并提示。工具结果回灌总量默认 6000 tokens，超出会截断；面板显示
   当前轮次、提示词预算、工具次数与工具结果预算。

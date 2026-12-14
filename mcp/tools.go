@@ -157,9 +157,13 @@ func (m *Manager) registerTools(s *mcpgo.Server) {
 // 驱动错误里可能带 DSN/密码，不能原样进 agent 上下文。
 func addTool[In, Out any](s *mcpgo.Server, tool *mcpgo.Tool, h mcpgo.ToolHandlerFor[In, Out]) {
 	mcpgo.AddTool[In, Out](s, tool, func(ctx context.Context, req *mcpgo.CallToolRequest, in In) (*mcpgo.CallToolResult, Out, error) {
+		notifyToolProgress(ctx, req, tool.Name, 0, 1, tool.Name+" started")
 		res, out, err := h(ctx, req, in)
 		if err != nil {
 			err = errors.New(app.RedactDSN(err.Error()))
+			notifyToolProgress(ctx, req, tool.Name, 1, 1, tool.Name+" failed")
+		} else {
+			notifyToolProgress(ctx, req, tool.Name, 1, 1, tool.Name+" finished")
 		}
 		return res, out, err
 	})

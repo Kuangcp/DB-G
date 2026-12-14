@@ -440,7 +440,10 @@ version (read asynchronously after connecting), data-source tags, and the last r
 - Metadata lists and queries support `offset` + `nextOffset` paging; a truncated query result also
   returns `nextCursor`, and `fetch_more` reads the next page from it. Results default to 100 rows
   (max 200) and 32 KiB, cells to 4 KiB, queries to 30 seconds. Every tool call
-  (including rejected ones) is appended to the datasource history with `source=mcp`, client and tool name.
+  (including rejected ones) and dynamic resource read is appended to the datasource history with
+  `source=mcp`, client and tool name.
+- When a client supplies a `progressToken` for a tool call, db-g sends start/finish progress
+  notifications without SQL or result content; resource reads do not emit tool progress.
 - Resources: `db-g://connections` lists visible datasources; the templates
   `db-g://connections/{connection}/schemas`, `.../tables`,
   `.../schemas/{schema}/tables`, `.../schemas/{schema}/tables/{table}` and
@@ -475,6 +478,9 @@ version (read asynchronously after connecting), data-source tags, and the last r
 - Every call is a card showing running/ok/error/stopped status, arguments, duration, result bytes and
   a result preview; expand it for the full result. Identical name + arguments in one round reuse the
   previous result instead of executing again.
+- The agent toolbox caches schema/table/search/describe/DDL/statistics results for 60 seconds within one
+  investigation, so repeats skip both the database and session open; queries, fetch-more and skills are
+  never cached.
 - Budgets: the prompt reserves room for output and counts tool definitions with history. Over budget,
   the oldest tool round is dropped first; if it still exceeds the limit the turn stops with an error.
   Tool results are capped at 6000 tokens per request and clipped when needed. The panel shows round,

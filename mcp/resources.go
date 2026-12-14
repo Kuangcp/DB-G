@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	mcpgo "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -71,8 +72,12 @@ func (m *Manager) registerResources(s *mcpgo.Server) {
 	}, m.readResource)
 }
 
-func (m *Manager) readResource(ctx context.Context, req *mcpgo.ReadResourceRequest) (*mcpgo.ReadResourceResult, error) {
+func (m *Manager) readResource(ctx context.Context, req *mcpgo.ReadResourceRequest) (result *mcpgo.ReadResourceResult, err error) {
+	start := time.Now()
 	uri := req.Params.URI
+	var prof app.ConnProfile
+	var rows int
+	defer func() { m.auditResource(req, prof, uri, start, rows, err) }()
 	if uri == resourceConnectionsURI {
 		profiles, skipped := m.allowedProfiles()
 		out := app.ListConnectionsOutput{Connections: []app.ConnectionInfo{}, Skipped: skipped}
@@ -86,24 +91,25 @@ func (m *Manager) readResource(ctx context.Context, req *mcpgo.ReadResourceReque
 		return jsonResource(uri, out)
 	}
 
-	u, err := url.Parse(uri)
-	if err != nil || u.Scheme != "db-g" || u.Host != resourceConnectionReadName {
+	u, perr := url.Parse(uri)
+	if perr != nil || u.Scheme != "db-g" || u.Host != resourceConnectionReadName {
 		return nil, mcpgo.ResourceNotFoundError(uri)
 	}
-	parts, err := resourcePathParts(u)
-	if err != nil || len(parts) < 2 {
+	parts, perr := resourcePathParts(u)
+	if perr != nil || len(parts) < 2 {
 		return nil, mcpgo.ResourceNotFoundError(uri)
 	}
 	connName := parts[0]
-	prof, err := m.resolve(connName)
+	prof, err = m.resolve(connName)
 	if err != nil {
 		return nil, mcpgo.ResourceNotFoundError(uri)
 	}
 
-	qctx, prof, sess, cleanup, err := m.session(ctx, connName, metadataTimeout)
+	qctx, gotProf, sess, cleanup, err := m.session(ctx, connName, metadataTimeout)
 	if err != nil {
 		return nil, resourceError(err)
 	}
+	prof = gotProf
 	defer cleanup()
 	tools := app.NewReadOnlyToolbox(sess, prof.ID, prof.Name, nil)
 
@@ -113,24 +119,28 @@ func (m *Manager) readResource(ctx context.Context, req *mcpgo.ReadResourceReque
 		if err != nil {
 			return nil, resourceError(err)
 		}
+		rows = len(schemas)
 		return jsonResource(uri, app.ListSchemasOutput{Schemas: schemas})
 	case len(parts) == 2 && parts[1] == "tables":
 		out, err := tools.ListTables(qctx, "", "", app.ReadOnlyDefaultList, 0)
 		if err != nil {
 			return nil, resourceError(err)
 		}
+		rows = len(out.Tables)
 		return jsonResource(uri, out)
 	case len(parts) == 4 && parts[1] == "schemas" && parts[3] == "tables":
 		out, err := tools.ListTables(qctx, parts[2], "", app.ReadOnlyDefaultList, 0)
 		if err != nil {
 			return nil, resourceError(err)
 		}
+		rows = len(out.Tables)
 		return jsonResource(uri, out)
 	case len(parts) == 5 && parts[1] == "schemas" && parts[3] == "tables":
 		out, err := tools.DescribeTable(qctx, parts[2], parts[4])
 		if err != nil {
 			return nil, resourceError(err)
 		}
+		rows = len(out.Columns)
 		return jsonResource(uri, out)
 	case len(parts) == 6 && parts[1] == "schemas" && parts[3] == "tables" && parts[5] == "ddl":
 		out, err := tools.TableDDL(qctx, parts[2], parts[4], "")
@@ -141,6 +151,7 @@ func (m *Manager) readResource(ctx context.Context, req *mcpgo.ReadResourceReque
 		if err != nil {
 			return nil, resourceError(err)
 		}
+		rows = 1
 		return jsonResource(uri, out)
 	}
 	return nil, mcpgo.ResourceNotFoundError(uri)
@@ -160,6 +171,35 @@ func resourcePathParts(u *url.URL) ([]string, error) {
 		parts[i] = p
 	}
 	return parts, nil
+}
+
+func (m *Manager) auditResource(req *mcpgo.ReadResourceRequest, prof app.ConnProfile, uri string, start time.Time, rows int, err error) {
+	if m == nil || prof.ID == "" {
+		return
+	}
+	dur := time.Since(start).Milliseconds()
+	entry := app.HistoryEntry{
+		ConnID: prof.ID, ConnName: prof.Name, SQL: uri, DurMS: dur,
+		OK: err == nil, Rows: rows, Source: "mcp", Tool: "resource",
+	}
+	if req != nil {
+		entry.Client = m.clientNameForSession(req.Session)
+	}
+	if err != nil {
+		entry.Err = app.RedactDSN(err.Error())
+	}
+	if m.history != nil {
+		if herr := m.history.Add(entry); herr != nil {
+			app.LogWarn("mcp", "resource audit write failed", "uri", uri, "err", herr.Error())
+		}
+	}
+	if err != nil {
+		app.LogWarn("mcp", "resource failed", "conn", prof.Name, "uri", uri,
+			"dur_ms", dur, "err", entry.Err)
+		return
+	}
+	app.LogInfo("mcp", "resource ok", "conn", prof.Name, "uri", uri,
+		"dur_ms", dur, "rows", rows)
 }
 
 func resourceError(err error) error {

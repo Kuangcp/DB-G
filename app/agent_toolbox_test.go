@@ -127,3 +127,50 @@ func TestAgentToolboxSelectsConnections(t *testing.T) {
 		t.Fatalf("sessions after close = %d", opened)
 	}
 }
+
+func TestAgentToolboxCachesMetadata(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cache.db")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seed, err := engine.Open(engine.Profile{Kind: "sqlite", Name: "seed", DSN: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := seed.RunStatement(t.Context(), "CREATE TABLE users (id INTEGER PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	_ = seed.Close()
+
+	tools := NewAgentToolbox([]ConnProfile{{
+		ID: "cache", Name: "cache", Kind: "sqlite", Path: path,
+	}}, "cache", nil)
+	opens := 0
+	tools.Open = func(ctx context.Context, p ConnProfile) (engine.Session, error) {
+		opens++
+		sess, err := engine.Open(EngineProfile(p, true))
+		if err != nil {
+			return nil, err
+		}
+		if err := sess.Open(ctx); err != nil {
+			_ = sess.Close()
+			return nil, err
+		}
+		return sess, nil
+	}
+	defer tools.Close()
+
+	for i := 0; i < 2; i++ {
+		out, err := tools.Execute(t.Context(), aiCall("list_tables", `{}`))
+		if err != nil || !strings.Contains(out, `"users"`) {
+			t.Fatalf("list_tables #%d = %q err=%v", i+1, out, err)
+		}
+	}
+	if opens != 1 {
+		t.Fatalf("metadata cache should reuse the session: opens=%d", opens)
+	}
+}

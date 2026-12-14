@@ -13,6 +13,8 @@ import (
 	"db-g/engine"
 )
 
+const agentMetadataTTL = 60 * time.Second
+
 // AgentToolbox 是一次原生 agent 运行的多数据源只读工具集。
 // 连接在首次调用时懒打开只读会话，run 结束时统一关闭。
 type AgentToolbox struct {
@@ -26,6 +28,14 @@ type AgentToolbox struct {
 	mu       sync.Mutex
 	sessions map[string]engine.Session
 	openFn   func(context.Context, ConnProfile) (engine.Session, error)
+
+	cacheMu sync.Mutex
+	cache   map[string]agentCacheEntry
+}
+
+type agentCacheEntry struct {
+	value   string
+	expires time.Time
 }
 
 // NewAgentToolbox 创建多数据源只读工具集；DefaultID 是未显式指定连接时的默认项。
@@ -46,6 +56,7 @@ func NewAgentToolbox(profiles []ConnProfile, defaultID string, history *History)
 	return &AgentToolbox{
 		Profiles: profiles, DefaultID: defaultID, History: history,
 		sessions: map[string]engine.Session{}, openFn: open,
+		cache: map[string]agentCacheEntry{},
 	}
 }
 
@@ -99,6 +110,13 @@ func (t *AgentToolbox) Execute(ctx context.Context, call ai.ToolCall) (string, e
 	if err != nil {
 		return "", err
 	}
+	cacheKey := ""
+	if agentMetadataTool(call.Name) {
+		cacheKey = prof.ID + "\x00" + call.Name + "\x00" + call.Arguments
+		if value, ok := t.cacheGet(cacheKey); ok {
+			return value, nil
+		}
+	}
 	sess, err := t.session(ctx, prof)
 	if err != nil {
 		return "", err
@@ -107,7 +125,11 @@ func (t *AgentToolbox) Execute(ctx context.Context, call ai.ToolCall) (string, e
 		Session: sess, ConnID: prof.ID, ConnName: prof.Name, ConnKind: prof.Kind,
 		History: t.History, Skills: t.Skills,
 	}
-	return child.Execute(ctx, call)
+	value, err := child.Execute(ctx, call)
+	if err == nil && cacheKey != "" {
+		t.cachePut(cacheKey, value)
+	}
+	return value, err
 }
 
 // Close 关闭本次 agent 打开的全部只读会话。
@@ -122,6 +144,58 @@ func (t *AgentToolbox) Close() {
 	for _, s := range sessions {
 		_ = s.Close()
 	}
+	t.cacheMu.Lock()
+	t.cache = map[string]agentCacheEntry{}
+	t.cacheMu.Unlock()
+}
+
+func agentMetadataTool(name string) bool {
+	switch name {
+	case "list_schemas", "list_tables", "search_objects", "describe_table", "table_ddl", "table_stats":
+		return true
+	}
+	return false
+}
+
+func (t *AgentToolbox) cacheGet(key string) (string, bool) {
+	if t == nil || key == "" {
+		return "", false
+	}
+	t.cacheMu.Lock()
+	defer t.cacheMu.Unlock()
+	entry, ok := t.cache[key]
+	if !ok {
+		return "", false
+	}
+	if !entry.expires.After(time.Now()) {
+		delete(t.cache, key)
+		return "", false
+	}
+	return entry.value, true
+}
+
+func (t *AgentToolbox) cachePut(key, value string) {
+	if t == nil || key == "" {
+		return
+	}
+	t.cacheMu.Lock()
+	defer t.cacheMu.Unlock()
+	if t.cache == nil {
+		t.cache = map[string]agentCacheEntry{}
+	}
+	now := time.Now()
+	for k, entry := range t.cache {
+		if !entry.expires.After(now) {
+			delete(t.cache, k)
+		}
+	}
+	if len(t.cache) >= 256 {
+		for k := range t.cache {
+			delete(t.cache, k)
+			break
+		}
+	}
+	t.cache[key] = agentCacheEntry{value: value, expires: now.Add(agentMetadataTTL)}
 }
 
 func (t *AgentToolbox) connectionsOutput() ListConnectionsOutput {
