@@ -72,6 +72,9 @@ type gridState struct {
 	filterOpen bool
 	filterCol  int
 	filterText *my.Signal[string]
+
+	sortOrders      *my.Signal[[]my.SortOrder]
+	quickFilterText *my.Signal[string]
 }
 
 // newGridState 返回一块空网格的状态。
@@ -106,6 +109,12 @@ func (g *gridState) ensure() {
 	}
 	if g.filterText == nil {
 		g.filterText = my.NewSignal("")
+	}
+	if g.sortOrders == nil {
+		g.sortOrders = my.NewSignalFunc([]my.SortOrder(nil), slices.Equal)
+	}
+	if g.quickFilterText == nil {
+		g.quickFilterText = my.NewSignal("")
 	}
 }
 
@@ -174,7 +183,7 @@ func (a *root) syncGridTable() {
 	cols := make([]my.TableColumn, 0, len(r.Columns)+1)
 	cols = append(cols, my.TableColumn{Title: "#", ID: "#", Width: rowHeaderWidth, Fixed: true, Align: style.End})
 	for i, name := range r.Columns {
-		cols = append(cols, my.TableColumn{Title: name, ID: name, Width: widths[i], MinWidth: minColumnWidth})
+		cols = append(cols, my.TableColumn{Title: name, ID: name, Width: widths[i], MinWidth: minColumnWidth, Sortable: true})
 	}
 	g.data = gridTableData{result: r, rows: g.view.apply(r), inserts: len(a.editSet().Inserts), cols: cols, locked: refreshing}
 	sig := a.gridRuntimeID() + "\x00" + strings.Join(r.Columns, "\x00")

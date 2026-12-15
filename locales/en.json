@@ -655,6 +655,7 @@
   "filterTitleColumn": "Filter: {name}",
   "@filterTitleColumn": { "placeholders": { "name": { "type": "String" } } },
   "filterPlaceholder": "Contains… (empty clears)",
+  "resultQuickFilter": "Filter result rows…",
   "filterApply": "Apply",
   "exportFullHint": "This reruns the statement to read all rows; the data may differ slightly from the screen.",
   "exportExitTitle": "Export in Progress; Quit Anyway?",

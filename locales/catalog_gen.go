@@ -6814,6 +6814,18 @@ func (msgs Messages) FilterPlaceholder() string {
 	return Catalog.Format(msgs.locale, "filterPlaceholder", nil)
 }
 
+// ResultQuickFilter says "Filter result rows…"
+// in the language the app shows.
+func ResultQuickFilter() string {
+	return i18n.Say(func(l string) string { return In(l).ResultQuickFilter() })
+}
+
+// ResultQuickFilter says "Filter result rows…"
+// in the language of msgs.
+func (msgs Messages) ResultQuickFilter() string {
+	return Catalog.Format(msgs.locale, "resultQuickFilter", nil)
+}
+
 // FilterApply says "Apply"
 // in the language the app shows.
 func FilterApply() string {

@@ -631,8 +631,8 @@ func TestNewExecutionDiscardsEditState(t *testing.T) {
 	if _, ok := a.editSet().Cells[app.CellKey{Row: 0, Col: 1}]; ok {
 		t.Fatal("old pending cell leaked into the new result")
 	}
-	if a.grid.view.sortCol != -1 || len(a.grid.view.filters) != 0 {
-		t.Fatalf("view cache leaked: sort=%d filters=%v", a.grid.view.sortCol, a.grid.view.filters)
+	if len(a.grid.view.sorts) != 0 || len(a.grid.view.filters) != 0 || a.grid.view.quick != "" {
+		t.Fatalf("view cache leaked: sorts=%v filters=%v quick=%q", a.grid.view.sorts, a.grid.view.filters, a.grid.view.quick)
 	}
 }
 

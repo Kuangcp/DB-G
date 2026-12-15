@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,11 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 				a.editToolbar(r)
 			})
 			ui.Divider()
+			ui.TextInput(a.grid.quickFilterText).Placeholder(locales.ResultQuickFilter()).
+				Style(style.Width(170), style.FontSize(12)).OnChange(func() {
+				a.grid.view.setQuickFilter(a.grid.quickFilterText.Peek())
+				a.syncGridTable()
+			})
 			a.pinButton()
 			iconButtonPlain(iconDownload, locales.ExportMenu(), style.Transparent).Disabled(a.exportState.Busy).OnClick(func() {
 				a.openExportDialog()
@@ -91,17 +97,16 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 				m.Item(locales.CopyColumnName()).OnClick(func() { c.WriteClipboard(r.Columns[idx]) })
 			}
 			m.Item(locales.SortAsc()).OnClick(func() {
-				a.grid.view.sortBy(r, idx, false)
-				a.resultChanged()
+				a.applyGridSorts(r, []ui.SortOrder{{Column: r.Columns[idx]}})
 			})
 			m.Item(locales.SortDesc()).OnClick(func() {
-				a.grid.view.sortBy(r, idx, true)
-				a.resultChanged()
+				a.applyGridSorts(r, []ui.SortOrder{{Column: r.Columns[idx], Descending: true}})
 			})
-			m.Item(locales.SortClear()).OnClick(func() {
-				a.grid.view.sortBy(r, -1, false)
-				a.resultChanged()
-			})
+			if len(a.grid.view.sorts) > 0 {
+				m.Item(locales.SortClear()).OnClick(func() {
+					a.applyGridSorts(r, nil)
+				})
+			}
 			m.Item(locales.FilterMenu()).OnClick(func() {
 				a.grid.filterCol = idx
 				a.setDialogFlag(&a.grid.filterOpen, true)
@@ -217,6 +222,9 @@ func (a *root) resetGridSelection(r *engine.QueryResult) {
 	}
 	a.grid.last = r
 	a.grid.view.clear()
+	a.grid.ensure()
+	a.grid.sortOrders.Set(nil)
+	a.grid.quickFilterText.Set("")
 	a.grid.chosen.Clear()
 	a.stopInlineEdit()
 	a.grid.state.Cells = ui.ColumnRange{}
@@ -234,7 +242,7 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 	displayRows := a.grid.view.apply(r)
 	editSet := a.editSet()
 	widths := a.columnWidths(r)
-	cols := gridColumns(r, widths)
+	cols := gridColumns(r, widths, mode == gridConsole)
 	locked := a.isRefreshing(a.gridRuntime())
 	a.grid.ensure()
 	savedX := ui.Untrack(func() float32 { return a.grid.hscroll.X() })
@@ -243,7 +251,15 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 		items[i] = gridRow{Pos: i, Gen: 1}
 	}
 	a.grid.data = gridTableData{result: r, rows: displayRows, inserts: len(editSet.Inserts), cols: cols, locked: locked}
-	resultTableFor(a, items, cols, locked, nil, savedX)
+	resultTableFor(a, items, cols, locked, nil, savedX, mode == gridConsole)
+}
+
+// applyGridSorts 设定客户端排序并同步表头排序信号（列名 → 优先级）。
+func (a *root) applyGridSorts(r *engine.QueryResult, orders []ui.SortOrder) {
+	a.grid.ensure()
+	a.grid.view.setSortOrders(r, orders)
+	a.grid.sortOrders.Set(orders)
+	a.resultChanged()
 }
 
 // buildResultTable 构造控制台的持久结果表格（只建一次，之后只换 items）。
@@ -252,15 +268,16 @@ func (a *root) buildResultTable() {
 	if d.result == nil {
 		return
 	}
-	resultTableFor(a, a.grid.items, d.cols, d.locked, a.grid.hidden, 0)
+	resultTableFor(a, a.grid.items, d.cols, d.locked, a.grid.hidden, 0, true)
 }
 
 // gridColumns 是结果表格的列定义：第 0 列固定行号，其后按结果列名与测量宽度。
-func gridColumns(r *engine.QueryResult, widths []float32) []ui.TableColumn {
+// 只有控制台结果支持表头点击排序；表视图的数据排序在服务端 ORDER BY。
+func gridColumns(r *engine.QueryResult, widths []float32, sortable bool) []ui.TableColumn {
 	cols := make([]ui.TableColumn, 0, len(r.Columns)+1)
 	cols = append(cols, ui.TableColumn{Title: "#", ID: "#", Width: rowHeaderWidth, Fixed: true, Align: style.End})
 	for i, name := range r.Columns {
-		cols = append(cols, ui.TableColumn{Title: name, ID: name, Width: widths[i], MinWidth: minColumnWidth})
+		cols = append(cols, ui.TableColumn{Title: name, ID: name, Width: widths[i], MinWidth: minColumnWidth, Sortable: sortable})
 	}
 	return cols
 }
@@ -277,8 +294,9 @@ func resultCellsStyle() ui.CellsStyle {
 
 // resultTableFor 是控制台与表视图共用的表格装配：行数据可以是一次性切片，
 // 也可以是控制台的 items 信号；其余单元格、选择、菜单与滚动行为完全一致。
-func resultTableFor[V ui.ListValue[gridRow]](a *root, items V, cols []ui.TableColumn, locked bool, hidden *ui.Signal[bool], restoreX float32) {
+func resultTableFor[V ui.ListValue[gridRow]](a *root, items V, cols []ui.TableColumn, locked bool, hidden *ui.Signal[bool], restoreX float32, sortable bool) {
 	c := ui.Current()
+	a.grid.ensure()
 	kind := a.gridKind()
 	accentText, accent := themeOf(c).AccentText, themeOf(c).Accent
 	// 持久表格只建一次、行在挂载时读 tb.look；样式必须在建表前就位，
@@ -372,6 +390,17 @@ func resultTableFor[V ui.ListValue[gridRow]](a *root, items V, cols []ui.TableCo
 			}
 			ui.Current().After(0, func() { a.activateResultCell(r, pos, pointerCol, action) })
 		})
+	if sortable {
+		tbl.SortBy(a.grid.sortOrders)
+		ui.WatchFunc(func() []ui.SortOrder { return a.grid.sortOrders.Get() }, func(orders, _ []ui.SortOrder) {
+			r := a.grid.data.result
+			if r == nil || slices.Equal(orders, a.grid.view.sortOrders(r)) {
+				return
+			}
+			a.grid.view.setSortOrders(r, orders)
+			a.resultChanged()
+		}, func(x, y []ui.SortOrder) bool { return slices.Equal(x, y) })
+	}
 	tbl.HeaderMenu(func(m *ui.Menu, col int) {
 		if header := a.grid.state.HeaderMenu; header != nil {
 			header(m, col)

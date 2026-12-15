@@ -590,6 +590,7 @@
   "filterTitle": "筛选",
   "filterTitleColumn": "筛选：{name}",
   "filterPlaceholder": "包含…（留空清除）",
+  "resultQuickFilter": "过滤结果行…",
   "filterApply": "应用",
   "exportFullHint": "会重新执行当前语句读取全部结果，数据可能与屏幕上略有差异。",
   "exportExitTitle": "正在导出，确定退出？",
