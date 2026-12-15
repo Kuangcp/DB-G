@@ -190,17 +190,23 @@ func (a *root) openCellViewer(r *engine.QueryResult, row, col int) {
 	if pending, ok := a.editSet().Cells[app.CellKey{Row: row, Col: col}]; ok {
 		v = pending
 	}
-	text, isJSON := formatCellText(cellStringFor(a.gridKind(), r, col, v))
-	a.cellView.Title = r.Columns[col]
+	tz := ""
+	if hint, ok := app.TimeZoneHint(a.gridKind(), resultColumnType(r, col), v); ok {
+		tz = locales.CellViewerTimeZone(hint)
+	}
+	a.showCellViewer(r.Columns[col], cellStringFor(a.gridKind(), r, col, v), tz)
+}
+
+// showCellViewer 弹出完整内容查看器；结果网格与 Redis 键值表共用。
+func (a *root) showCellViewer(title, raw, timeZone string) {
+	text, isJSON := formatCellText(raw)
+	a.cellView.Title = title
 	if isJSON {
 		a.cellView.Title += "（JSON）"
 	}
 	a.cellView.Text = text
 	a.fitCellModal(text, isJSON)
-	a.cellView.TimeZone = ""
-	if hint, ok := app.TimeZoneHint(a.gridKind(), resultColumnType(r, col), v); ok {
-		a.cellView.TimeZone = locales.CellViewerTimeZone(hint)
-	}
+	a.cellView.TimeZone = timeZone
 	a.cellView.JSONOK = false
 	a.cellView.JSONRoot, a.cellView.JSONRows = nil, nil
 	a.cellView.JSONExpanded, a.cellView.JSONTruncated = nil, false

@@ -19,6 +19,9 @@ import (
 const (
 	keyspacePageSize = 200
 	keyspaceMaxKeys  = 5000
+	// keyspaceScanMaxRounds 是一次加载/点击「加载更多键」最多连续 SCAN 的轮数：
+	// MATCH 过滤可能在服务端返回空页但游标未结束，连续扫几轮才能拿到匹配键。
+	keyspaceScanMaxRounds = 10
 )
 
 type keyNode struct {
@@ -55,16 +58,17 @@ func (n *keyNode) insert(k engine.KeyInfo, sep string) {
 }
 
 type keyspaceState struct {
-	match   *ui.Signal[string] // 输入框里的模式
-	applied string             // 已提交给 SCAN 的模式
-	keys    map[string]engine.KeyInfo
-	root    *keyNode
-	cursor  string
-	done    bool
-	loaded  bool
-	loading bool
-	err     string
-	seq     uint64
+	match      *ui.Signal[string] // 输入框里的模式
+	applied    string             // 已提交给 SCAN 的模式
+	keys       map[string]engine.KeyInfo
+	root       *keyNode
+	cursor     string
+	done       bool
+	loaded     bool
+	loading    bool
+	roundEmpty bool // 本轮连续扫描达到上限仍未找到匹配键
+	err        string
+	seq        uint64
 
 	count        int64
 	countKnown   bool
@@ -174,6 +178,9 @@ func (a *root) keyspaceTree(p app.ConnProfile, schema string, depth int) {
 
 	if st.loaded && len(st.keys) == 0 && st.done && st.err == "" {
 		a.treeInfoRow(locales.KeyspaceEmpty(), depth, style.Palette.TextMuted)
+	}
+	if st.roundEmpty {
+		a.treeInfoRow(locales.KeyspaceRoundEmpty(keyspaceScanMaxRounds), depth, style.Palette.TextMuted)
 	}
 	a.keyNodeRows(p, schema, st.root, depth, st.applied)
 	if len(st.keys) > keyspaceMaxKeys {
@@ -398,7 +405,7 @@ func (a *root) reloadKeyspace(p app.ConnProfile, schema string) {
 	st.seq++
 	st.keys = map[string]engine.KeyInfo{}
 	st.root = newKeyNode("", "")
-	st.cursor, st.done, st.loaded, st.loading, st.err = "", false, false, false, ""
+	st.cursor, st.done, st.loaded, st.loading, st.roundEmpty, st.err = "", false, false, false, false, ""
 	st.countKnown, st.countErr, st.countLoading = false, "", false
 	a.loadKeyspace(p, schema, true)
 }
@@ -419,17 +426,34 @@ func (a *root) loadKeyspace(p app.ConnProfile, schema string, reset bool) {
 		st.seq++
 		st.keys = map[string]engine.KeyInfo{}
 		st.root = newKeyNode("", "")
-		st.cursor, st.done, st.loaded, st.err = "", false, false, ""
+		st.cursor, st.done, st.loaded, st.roundEmpty, st.err = "", false, false, false, ""
 	}
 	st.loading = true
+	st.roundEmpty = false
 	seq := st.seq
 	cursor, match := st.cursor, st.applied
-	var page engine.KeyScan
-	var err error
+	var (
+		keys      []engine.KeyInfo
+		restarted bool
+		err       error
+	)
+	done := st.done
 	a.runBackground(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		page, err = scanner.ScanKeys(ctx, schema, cursor, match, keyspacePageSize)
+		for range keyspaceScanMaxRounds {
+			var page engine.KeyScan
+			page, err = scanner.ScanKeys(ctx, schema, cursor, match, keyspacePageSize)
+			if err != nil {
+				return
+			}
+			restarted = restarted || page.Restarted
+			cursor, done = page.Cursor, page.Done
+			keys = append(keys, page.Keys...)
+			if len(page.Keys) > 0 || page.Done {
+				break
+			}
+		}
 	}, func() {
 		if st.seq != seq {
 			return
@@ -442,11 +466,12 @@ func (a *root) loadKeyspace(p app.ConnProfile, schema string, reset bool) {
 			return
 		}
 		st.err = ""
-		for _, k := range page.Keys {
+		for _, k := range keys {
 			st.add(k, p.KeySep)
 		}
-		st.cursor, st.done = page.Cursor, page.Done
-		if page.Restarted {
+		st.cursor, st.done = cursor, done
+		st.roundEmpty = len(keys) == 0 && !done
+		if restarted {
 			app.LogWarn("catalog", "redis keyspace restarted", "conn", p.ID, "db", schema)
 			a.toastInfo(locales.KeyspaceRestarted())
 		}

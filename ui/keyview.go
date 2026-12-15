@@ -50,6 +50,9 @@ type keyTab struct {
 	deleteOpen bool
 
 	// stream 追加/删除条目的临时状态（内容仍走 KeyMutator，不混进通用编辑集）。
+	grid         *keyGridState
+	pendingPaste *engine.KeyEdit
+
 	streamOpen  bool
 	streamID    *ui.Signal[string]
 	streamRows  []keyEditRow
@@ -110,8 +113,8 @@ func (a *root) openKeyTab(p app.ConnProfile, db, key string) {
 	k := parent.keys[key]
 	if k == nil {
 		k = &keyTab{
-			parent: parent, id: keyTabID(p.ID, db, key),
-			connID: p.ID, db: db, key: key, pageSize: keyspacePageSize,
+			parent: parent, id: keyTabID(p.ID, db, key), connID: p.ID, db: db, key: key, pageSize: keyspacePageSize,
+			grid:            newKeyGridState(),
 			streamID:        ui.NewSignal(""),
 			ttlText:         ui.NewSignal(""),
 			renameText:      ui.NewSignal(""),
@@ -299,6 +302,7 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 		t.value = kv
 		t.typ = kv.Type
 		t.offset = offset
+		a.resetKeyGrid(t, kv)
 		t.binary = false
 		t.binaryFields = false
 		if kv.Type == "string" {
@@ -337,7 +341,7 @@ func (a *root) keyReload(t *keyTab) {
 	t.groupsSeq++
 	t.pendingGroup, t.pending, t.pendingErr, t.pendingLoading = "", nil, "", false
 	t.pendingSeq++
-	t.conflict, t.conflictOp, t.err = false, "", ""
+	t.conflict, t.conflictOp, t.pendingPaste, t.err = false, "", nil, ""
 	a.loadKeyTab(t, 0, "", "", "")
 }
 
@@ -583,11 +587,16 @@ func (a *root) keyValueTable(t *keyTab) {
 	if kv == nil || len(kv.Columns) == 0 {
 		return
 	}
+	grid := a.keyGridEnsure(t)
 	// stream 的行是“条目的一个字段”；list 的行是元素本身。两者都在行首放删除动作。
 	rowAction := a.keyEditable(t) && (kv.Type == "stream" || kv.Type == "list")
+	dataOffset := 0
+	if rowAction {
+		dataOffset = 1
+	}
 	cols := make([]ui.TableColumn, 0, len(kv.Columns)+1)
 	if rowAction {
-		cols = append(cols, ui.TableColumn{Title: "", ID: "del", Width: 36})
+		cols = append(cols, ui.TableColumn{Title: "", ID: "del", Width: 36, Fixed: true})
 	}
 	for _, name := range kv.Columns {
 		cols = append(cols, ui.TableColumn{Title: name, ID: name, Width: keyColumnWidth(name)})
@@ -616,7 +625,7 @@ func (a *root) keyValueTable(t *keyTab) {
 	for i := range rows {
 		rows[i] = i
 	}
-	ui.Table(rows, func(i int) int { return i }, cols, func(row, col int) {
+	tbl := ui.Table(rows, func(i int) int { return i }, cols, func(row, col int) {
 		if row < 0 || row >= len(kv.Rows) {
 			return
 		}
@@ -640,16 +649,74 @@ func (a *root) keyValueTable(t *keyTab) {
 			})
 			return
 		}
-		dataCol := col
-		if rowAction {
-			dataCol--
-		}
-		if dataCol < 0 || dataCol >= len(kv.Rows[row]) {
+		dataCol := col - dataOffset
+		if dataCol < 0 || dataCol >= len(kv.Columns) || dataCol >= len(kv.Rows[row]) {
 			return
 		}
-		ui.Text(escapeControlChars(cellTextDisplay(kv.Rows[row][dataCol]))).Style(s.SingleLine(true))
-	}).Key("keyvalue:"+t.id).
-		Style(s.Grow(1), s.Width(s.Fill))
+		ui.Text(keyCellTextDisplay(kv.Rows[row][dataCol])).Style(s.SingleLine(true))
+	})
+	tbl.HeaderCell(func(cell ui.Element, col int) {
+		grid.headerCells[col] = cell
+		if col < len(cols) {
+			grid.headerIDs[col] = cols[col].ID
+		}
+	})
+	tbl.CellsStyle(resultCellsStyle()).
+		SelectMany(grid.chosen).CellSelect(grid.cells).Columns(grid.layout).
+		OnActivate(func(row int) {
+			if row < 0 || row >= len(kv.Rows) {
+				return
+			}
+			pointerCol := -1
+			if a.pointerDouble {
+				pointerCol = a.keyPointerColumn(t, kv)
+			}
+			ui.Current().After(0, func() {
+				if !a.keyAlive(t) || t.value != kv {
+					return
+				}
+				dataCol := pointerCol
+				if dataCol < 0 {
+					dataCol = a.keyCursorColumn(t, kv)
+				}
+				if dataCol < 0 || dataCol >= len(kv.Columns) {
+					return
+				}
+				action := a.mouseActionFor(a.resultClickMods)
+				if action == mouseCellEdit && t.edit == nil && a.keyEditable(t) && keyCellEditable(kv, dataCol) {
+					a.keyBeginEdit(t)
+					return
+				}
+				a.openKeyCellViewer(t, row, dataCol)
+			})
+		})
+	tbl.CellMenu(func(m *ui.Menu, row, col int) {
+		a.keyCellMenu(t, kv, m, row, col, dataOffset)
+	})
+	tbl.Element.TrackScroll(grid.hscroll)
+	tbl.Key("keyvalue:"+t.id).Style(s.Grow(1), s.Width(s.Fill))
+}
+
+// keyCellEditable 报告键值表某数据列是否能通过编辑模式修改。
+func keyCellEditable(kv *engine.KeyValue, dataCol int) bool {
+	if kv == nil || dataCol < 0 || dataCol >= len(kv.Columns) {
+		return false
+	}
+	if kv.Type == "stream" {
+		return false
+	}
+	name := kv.Columns[dataCol]
+	switch kv.Type {
+	case "list":
+		return name == "value"
+	case "hash":
+		return name == "field" || name == "value"
+	case "set":
+		return name == "member"
+	case "zset":
+		return name == "score" || name == "member"
+	}
+	return false
 }
 
 func keyColumnWidth(name string) float32 {

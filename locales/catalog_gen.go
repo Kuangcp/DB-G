@@ -11302,6 +11302,18 @@ func (msgs Messages) KeyspaceRestarted() string {
 	return Catalog.Format(msgs.locale, "keyspaceRestarted", nil)
 }
 
+// KeyspaceRoundEmpty says "No matching keys after {n} SCAN rounds; click “Load More Keys” to continue"
+// in the language the app shows.
+func KeyspaceRoundEmpty(n int) string {
+	return i18n.Say(func(l string) string { return In(l).KeyspaceRoundEmpty(n) })
+}
+
+// KeyspaceRoundEmpty says "No matching keys after {n} SCAN rounds; click “Load More Keys” to continue"
+// in the language of msgs.
+func (msgs Messages) KeyspaceRoundEmpty(n int) string {
+	return Catalog.Format(msgs.locale, "keyspaceRoundEmpty", map[string]any{"n": n})
+}
+
 // KeyspaceTooMany says "Too many keys loaded; narrow the MATCH pattern"
 // in the language the app shows.
 func KeyspaceTooMany() string {
@@ -11540,6 +11552,42 @@ func KeyBinaryFieldsLocked() string {
 // in the language of msgs.
 func (msgs Messages) KeyBinaryFieldsLocked() string {
 	return Catalog.Format(msgs.locale, "keyBinaryFieldsLocked", nil)
+}
+
+// KeyPasteUnsupported says "This key type does not support pasting into cells"
+// in the language the app shows.
+func KeyPasteUnsupported() string {
+	return i18n.Say(func(l string) string { return In(l).KeyPasteUnsupported() })
+}
+
+// KeyPasteUnsupported says "This key type does not support pasting into cells"
+// in the language of msgs.
+func (msgs Messages) KeyPasteUnsupported() string {
+	return Catalog.Format(msgs.locale, "keyPasteUnsupported", nil)
+}
+
+// KeyPasteFieldEmpty says "Field/member cannot be empty"
+// in the language the app shows.
+func KeyPasteFieldEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).KeyPasteFieldEmpty() })
+}
+
+// KeyPasteFieldEmpty says "Field/member cannot be empty"
+// in the language of msgs.
+func (msgs Messages) KeyPasteFieldEmpty() string {
+	return Catalog.Format(msgs.locale, "keyPasteFieldEmpty", nil)
+}
+
+// KeyPasteScoreInvalid says "Invalid score: {score}"
+// in the language the app shows.
+func KeyPasteScoreInvalid(score string) string {
+	return i18n.Say(func(l string) string { return In(l).KeyPasteScoreInvalid(score) })
+}
+
+// KeyPasteScoreInvalid says "Invalid score: {score}"
+// in the language of msgs.
+func (msgs Messages) KeyPasteScoreInvalid(score string) string {
+	return Catalog.Format(msgs.locale, "keyPasteScoreInvalid", map[string]any{"score": score})
 }
 
 // KeyBinaryReadOnly says "Binary value is shown escaped; editing is disabled"

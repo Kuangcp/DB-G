@@ -105,6 +105,16 @@ func (a *root) runKeyAction(id string) {
 				a.reloadKeyspace(p, t.db)
 			}
 			return
+		case "copyCell":
+			if k := a.activeKeyTab(); k != nil && k.edit == nil && !a.cellView.Open {
+				a.copyKeySelection(k)
+			}
+			return
+		case "pasteCells":
+			if k := a.activeKeyTab(); k != nil && k.edit == nil && !a.cellView.Open {
+				a.pasteKeySelection(k)
+			}
+			return
 		case "nextConsole", "commandPalette", "cancelSelection", "toggleResults":
 		default:
 			return

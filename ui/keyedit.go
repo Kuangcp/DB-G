@@ -193,6 +193,7 @@ func (a *root) keyCancelEdit(t *keyTab) {
 	t.edit = nil
 	t.conflict = false
 	t.conflictOp = ""
+	t.pendingPaste = nil
 	t.err = ""
 }
 
@@ -1026,6 +1027,12 @@ func (a *root) keyForceConflict(t *keyTab) {
 		a.keyListDelete(t, t.listDelIndex, true)
 	case "list-insert":
 		a.keyListInsert(t, true)
+	case "paste":
+		if t.pendingPaste != nil {
+			e := *t.pendingPaste
+			e.Force = true
+			a.applyKeyViewEdit(t, e)
+		}
 	}
 }
 
