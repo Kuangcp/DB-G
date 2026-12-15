@@ -14,7 +14,10 @@ import (
 	"db-g/engine"
 )
 
-var fakeExe string
+var (
+	fakeExe     string
+	resourceExe string
+)
 
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "db-g-plugin-test-")
@@ -34,6 +37,17 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	fakeExe = exe
+	resourceExe = filepath.Join(dir, "resourceplugin")
+	if runtime.GOOS == "windows" {
+		resourceExe += ".exe"
+	}
+	cmd = exec.Command("go", "build", "-o", resourceExe, "./testdata/resourceplugin")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "build resource plugin: %v\n%s\n", err, out)
+		os.RemoveAll(dir)
+		os.Exit(1)
+	}
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
@@ -60,7 +74,6 @@ func installFakePlugin(t *testing.T, root string, version string) Manifest {
 			"object-stats", "foreign-keys", "explain", "explain-analyze",
 			"server-info", "stream",
 		},
-		Profile: "relational-explain-stream",
 	}}
 	dir := writePlugin(t, root, m.ID, m.Version, m)
 	data, err := os.ReadFile(fakeExe)
@@ -509,7 +522,7 @@ func TestManagerRegistersOnlySupportedCaps(t *testing.T) {
 	// 阻断其它插件；这里同时验证无效 meta 的聚合错误。
 	m := newTestManager(t, time.Minute)
 	m.SetManifests([]Manifest{{
-		ManifestVersion: 1, ID: "bad", Name: "Bad", Version: "1.0.0", Protocol: 1,
+		ManifestVersion: 2, ID: "bad", Name: "Bad", Version: "1.0.0", Protocol: 2,
 		Entrypoint: "bin/plugin",
 		Kinds:      []KindSpec{{Kind: "badkind", ObjectTypes: []string{"bogus"}}},
 	}})
@@ -525,7 +538,7 @@ func TestManagerDuplicateKindKeepsFirst(t *testing.T) {
 	m := newTestManager(t, time.Minute)
 	mk := func(id, label string) Manifest {
 		return Manifest{
-			ManifestVersion: 1, ID: id, Name: id, Version: "1.0.0", Protocol: 1,
+			ManifestVersion: 2, ID: id, Name: id, Version: "1.0.0", Protocol: 2,
 			Entrypoint: "bin/plugin",
 			Kinds:      []KindSpec{{Kind: "dupkind", Label: label}},
 		}
@@ -560,5 +573,136 @@ func TestHostCloseStopsProcesses(t *testing.T) {
 	m.Close()
 	if _, err := s.RunStatement(ctx, "SELECT"); err == nil {
 		t.Fatal("session after host close must fail")
+	}
+}
+
+func installResourcePlugin(t *testing.T, root, version string) Manifest {
+	t.Helper()
+	m := validManifest("io.db-g.resourceplugin", version)
+	m.Name = "Resource"
+	entry := "bin/plugin"
+	if runtime.GOOS == "windows" {
+		entry = "bin/plugin.exe"
+	}
+	m.Entrypoint = entry
+	m.Kinds = []KindSpec{
+		{
+			Kind: "resource", Label: "Resource", Order: 910,
+			Console: "document", QueryLabel: "JSON query", QuerySyntax: "json",
+			Caps: []string{"server-info", "resources", "records", "health"},
+			Fields: []engine.ConnField{
+				{Key: "endpoint", Label: "Endpoint", Type: engine.FieldText, Required: true},
+				{Key: "token", Label: "Token", Type: engine.FieldSecret},
+			},
+		},
+		{
+			Kind: "resource-basic", Label: "Resource Basic", Order: 911,
+			Caps: []string{"resources"},
+		},
+	}
+	dir := writePlugin(t, root, m.ID, m.Version, m)
+	data, err := os.ReadFile(resourceExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, m.Entrypoint), data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestManagerV2ResourcePlugin(t *testing.T) {
+	root := t.TempDir()
+	installResourcePlugin(t, root, "2.0.0")
+	m := newTestManager(t, time.Minute)
+	if err := m.Load(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RegisterAll(); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.RemoveExternal("resource")
+	defer engine.RemoveExternal("resource-basic")
+
+	meta, ok := engine.Meta("resource")
+	if !ok || meta.Console != engine.SyntaxDocument || meta.QueryLabel != "JSON query" {
+		t.Fatalf("meta = %+v, ok=%v", meta, ok)
+	}
+	if len(meta.Fields) != 2 || meta.Fields[0].Key != "endpoint" || !meta.Fields[0].Required {
+		t.Fatalf("fields = %+v", meta.Fields)
+	}
+	if meta.Caps&(engine.CapResources|engine.CapRecords|engine.CapHealth) != engine.CapResources|engine.CapRecords|engine.CapHealth {
+		t.Fatalf("static caps = %v", meta.Caps)
+	}
+
+	raw, err := engine.Open(engine.Profile{Kind: "resource", Options: map[string]string{"endpoint": "http://x"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := raw.Open(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if !raw.Caps().Has(engine.CapResources) || !raw.Caps().Has(engine.CapRecords) {
+		t.Fatalf("caps = %v", raw.Caps())
+	}
+	info, ok := raw.(engine.ServerInfoer)
+	if !ok {
+		t.Fatal("ServerInfoer missing")
+	}
+	if got, err := info.ServerInfo(ctx); err != nil || got.Version != "2.0" {
+		t.Fatalf("server info = %+v, %v", got, err)
+	}
+	browser, ok := raw.(engine.ResourceBrowser)
+	if !ok {
+		t.Fatal("ResourceBrowser missing")
+	}
+	roots, err := browser.ResourceRoots(ctx)
+	if err != nil || len(roots) != 1 || roots[0].Name != "one" {
+		t.Fatalf("roots = %+v, %v", roots, err)
+	}
+	records, ok := raw.(engine.RecordReader)
+	if !ok {
+		t.Fatal("RecordReader missing")
+	}
+	page, err := records.RecordPage(ctx, "idx:one", "", 2)
+	if err != nil || len(page.Rows) != 2 || page.Rows[0][0] != "r0" || page.Total != 3 {
+		t.Fatalf("page = %+v, %v", page, err)
+	}
+	if page.Cursor != "r2" || page.Done {
+		t.Fatalf("page cursor = %q done=%v", page.Cursor, page.Done)
+	}
+	detail, err := records.RecordDetail(ctx, "idx:one", "r1")
+	if err != nil || string(detail.Body) != `{"id":"r1"}` {
+		t.Fatalf("detail = %+v, %v", detail, err)
+	}
+	big, err := records.RecordDetail(ctx, "idx:one", "big")
+	if err != nil || !big.Truncated || len(big.Body) != engine.MaxRecordBody {
+		t.Fatalf("big detail truncated=%v len=%d err=%v", big.Truncated, len(big.Body), err)
+	}
+	health, ok := raw.(engine.HealthReporter)
+	if !ok {
+		t.Fatal("HealthReporter missing")
+	}
+	if h, err := health.Health(ctx); err != nil || h.Status != engine.HealthOK {
+		t.Fatalf("health = %+v, %v", h, err)
+	}
+
+	// 未声明 records 的 kind 不能被断言成 RecordReader。
+	basic, err := engine.Open(engine.Profile{Kind: "resource-basic"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := basic.Open(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer basic.Close()
+	if _, ok := basic.(engine.RecordReader); ok {
+		t.Fatal("resource-basic must not expose RecordReader")
+	}
+	if _, ok := basic.(engine.ResourceBrowser); !ok {
+		t.Fatal("resource-basic should expose ResourceBrowser")
 	}
 }

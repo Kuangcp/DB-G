@@ -180,7 +180,7 @@ func (a *root) tabPanelSplit(first, second func(), secondSize bool) {
 func (a *root) consoleContent() {
 	tempMode := func() bool {
 		a.tabsVersion.Get()
-		return a.activeMonitorTab() != nil || a.activeDBTab() != nil || a.viewerActive()
+		return a.activeMonitorTab() != nil || a.activeDBTab() != nil || a.viewerActive() || a.resourceActive()
 	}
 	ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Padding(8), style.Gap(6)).Children(func() {
 		ui.DynamicOn(func() [2]int {
@@ -192,6 +192,10 @@ func (a *root) consoleContent() {
 			}
 			if t := a.activeDBTab(); t != nil {
 				a.dbTabPane(t)
+				return
+			}
+			if a.resourceActive() {
+				a.resourcePane()
 				return
 			}
 			if a.viewerActive() {

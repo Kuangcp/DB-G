@@ -153,7 +153,9 @@ func TestDuplicateConnCopiesFullProfile(t *testing.T) {
 		User: "u_brain", Password: "s3cret-pass", Database: "doctor_brain",
 		Params: "sslmode=disable", TLS: true, TLSCA: filepath.Join(t.TempDir(), "ca.pem"), TLSInsecure: true,
 		KeySep: "::", QueryTimeout: 12, GuardBlock: true, AIContextStrict: true,
-		Tags: []app.ConnTag{{Label: "prod", Color: "red"}},
+		Tags:    []app.ConnTag{{Label: "prod", Color: "red"}},
+		Options: map[string]string{"endpoint": "http://x"},
+		Secrets: map[string]string{"token": "secret"},
 	}
 	if err := a.store.Add(src); err != nil {
 		t.Fatal(err)
@@ -173,6 +175,7 @@ func TestDuplicateConnCopiesFullProfile(t *testing.T) {
 	}
 	want := src
 	want.ID, want.Name, want.LastUsedAt = dup.ID, dup.Name, 0
+	want.Secrets = nil
 	if !reflect.DeepEqual(want, dup) {
 		t.Fatalf("duplicate must copy the whole profile:\nwant %+v\n got %+v", want, dup)
 	}

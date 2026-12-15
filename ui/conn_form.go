@@ -73,48 +73,54 @@ func (a *root) connModal() {
 					}
 					meta := kindMeta(a.connForm.Kind)
 					if !meta.LocalFile {
-						showDB := !meta.NoDatabase
-						if meta.DatabaseIndex && strings.EqualFold(connProtoNameFor(a.connForm.Kind, a.connProto), "cluster") {
-							showDB = false
-						}
-						if showDB {
-							ph := locales.ConnFormDatabase()
-							if meta.DatabaseIndex {
-								ph = locales.ConnFormDatabaseIndex()
+						if len(meta.Fields) > 0 {
+							a.connPluginFields(radius, meta.Fields)
+						} else {
+							showDB := !meta.NoDatabase
+							if meta.DatabaseIndex && strings.EqualFold(connProtoNameFor(a.connForm.Kind, a.connProto), "cluster") {
+								showDB = false
 							}
-							ui.TextInput(a.connForm.DB).Placeholder(ph).Style(s.Radius(radius))
-						}
-						ui.Row().Style(s.Gap(6)).Children(func() {
-							ui.TextInput(a.connForm.Host).Placeholder(locales.ConnFormHost()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
-							ui.TextInput(a.connForm.Port).Placeholder(locales.ConnFormPort()).Style(s.Radius(radius))
-						})
-						ui.Row().Style(s.Gap(6)).Children(func() {
-							ui.TextInput(a.connForm.User).Placeholder(locales.ConnFormUser()).Style(s.Radius(radius), s.Grow(1), s.Height(s.Fill))
-							a.connPasswordInput(radius)
-						})
-						if len(meta.Protocols) > 0 {
-							// 协议决定连接方式与默认端口：ClickHouse 是 native/http/https，
-							// Redis 是 standalone/cluster/sentinel。端口跟随协议默认值。
-							ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-								ui.Text(locales.ConnFormProtocol()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-								protoSig := ui.NewSignal(a.connProto)
-								bindChange(protoSig, func(v int) {
-									a.connProto = v
-									a.applyConnProto()
-									a.bumpConnForm()
-								})
-								ui.Segmented(protoSig, protocolLabels(meta.Protocols)...).Style(s.Radius(radius))
-								ui.Spacer()
+							if showDB {
+								ph := locales.ConnFormDatabase()
+								if meta.DatabaseIndex {
+									ph = locales.ConnFormDatabaseIndex()
+								}
+								ui.TextInput(a.connForm.DB).Placeholder(ph).Style(s.Radius(radius))
+							}
+							ui.Row().Style(s.Gap(6)).Children(func() {
+								ui.TextInput(a.connForm.Host).Placeholder(locales.ConnFormHost()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
+								ui.TextInput(a.connForm.Port).Placeholder(locales.ConnFormPort()).Style(s.Radius(radius))
 							})
-						}
-						if a.connForm.Kind == "redis" {
-							ui.TextInput(a.connForm.KeySep).Placeholder(locales.ConnFormKeySep()).
-								Tooltip(locales.ConnFormKeySepTip()).Style(s.Radius(radius))
+							ui.Row().Style(s.Gap(6)).Children(func() {
+								ui.TextInput(a.connForm.User).Placeholder(locales.ConnFormUser()).Style(s.Radius(radius), s.Grow(1), s.Height(s.Fill))
+								a.connPasswordInput(radius)
+							})
+							if len(meta.Protocols) > 0 {
+								// 协议决定连接方式与默认端口：ClickHouse 是 native/http/https，
+								// Redis 是 standalone/cluster/sentinel。端口跟随协议默认值。
+								ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+									ui.Text(locales.ConnFormProtocol()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+									protoSig := ui.NewSignal(a.connProto)
+									bindChange(protoSig, func(v int) {
+										a.connProto = v
+										a.applyConnProto()
+										a.bumpConnForm()
+									})
+									ui.Segmented(protoSig, protocolLabels(meta.Protocols)...).Style(s.Radius(radius))
+									ui.Spacer()
+								})
+							}
+							if a.connForm.Kind == "redis" {
+								ui.TextInput(a.connForm.KeySep).Placeholder(locales.ConnFormKeySep()).
+									Tooltip(locales.ConnFormKeySepTip()).Style(s.Radius(radius))
+							}
 						}
 						// TLS 是通用的：MySQL/PostgreSQL/rqlite/Redis 用开关；ClickHouse 的 https
 						// 协议本身就隐含 TLS，所以只保留 CA / 跳过校验。
 						a.connTLSSection(radius, a.connForm.Kind != "clickhouse")
-						ui.TextInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
+						if len(meta.Fields) == 0 {
+							ui.TextInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
+						}
 					} else {
 						placeholder := locales.ConnFormFilePath()
 						if a.connForm.Kind == "sqlite" {
@@ -383,6 +389,7 @@ func (a *root) applyConnURL() {
 	a.connForm.URLErr = ""
 	a.connForm.Err = ""
 	a.connForm.Kind = p.Kind
+	a.initConnFields(p.Kind, nil, nil)
 	a.connForm.Host.Set(p.Host)
 	a.connForm.User.Set(p.User)
 	a.connForm.Pass.Set(p.Password)
@@ -427,6 +434,13 @@ func (a *root) applyConnURL() {
 // 和复制连接信息都用它，免得三处各读一遍表单。
 func (a *root) connFormProfile() (app.ConnProfile, error) {
 	p := app.ConnProfile{ID: a.connForm.ID, Name: a.connForm.Name.Get(), Kind: a.connForm.Kind, Path: a.connForm.Path.Get(), FolderID: a.connForm.Folder.Peek()}
+	// 插件字段表单在后续阶段接入；在此之前编辑连接必须保留已有 Options/Secrets。
+	if p.ID != "" && a.store != nil {
+		if old, ok := a.store.Get(p.ID); ok {
+			p.Options = cloneOptions(old.Options)
+			p.Secrets = cloneOptions(old.Secrets)
+		}
+	}
 	sec := 0
 	if t := strings.TrimSpace(a.connForm.Timeout.Get()); t != "" {
 		n, err := strconv.Atoi(t)
@@ -444,6 +458,7 @@ func (a *root) connFormProfile() (app.ConnProfile, error) {
 	p.AIMaskColumns = splitMaskColumns(a.connForm.MaskColumns.Get())
 	p.Tags = a.connTagFormList()
 	meta := kindMeta(a.connForm.Kind)
+	a.connFieldsProfile(&p, meta)
 	if meta.LocalFile {
 		if meta.DSNOptions {
 			p.Params = strings.TrimSpace(a.connForm.Params.Get())
@@ -634,6 +649,9 @@ func (a *root) saveConnForm() {
 	if added.ID != "" {
 		a.connectAsync(added, nil)
 		a.openDefaultConsole(added.ID)
+		if kindMeta(added.Kind).Caps.Has(engine.CapResources) {
+			a.openResourceTab(added)
+		}
 	}
 }
 
@@ -710,6 +728,7 @@ func (a *root) openNewConnForm(folderID string) {
 	a.connForm.Open, a.connForm.ID, a.connForm.Err = true, "", ""
 	a.connForm.URL, a.connForm.URLErr = "", ""
 	a.connForm.Kind = "sqlite"
+	a.initConnFields("sqlite", nil, nil)
 	a.connForm.Name.Set("")
 	a.connForm.Path.Set("")
 	a.connForm.Host.Set("")
@@ -733,4 +752,15 @@ func (a *root) openNewConnForm(folderID string) {
 	a.resetConnTest()
 	a.connOpenSig.Set(true)
 	a.bumpConnForm()
+}
+
+func cloneOptions(in map[string]string) map[string]string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
 }

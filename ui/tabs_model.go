@@ -18,6 +18,7 @@ const (
 	tabViewer
 	tabDB
 	tabMonitor
+	tabResource
 	tabGroupHeader
 )
 
@@ -239,6 +240,16 @@ func (a *root) collectTabItems() []tabStripItem {
 				ID:     t.id,
 				ConnID: t.connID,
 				Title:  t.db,
+				Active: a.tabs.ActiveTemp == t.id,
+				First:  len(items) == 0,
+			})
+		case *resourceTab:
+			items = append(items, tabStripItem{
+				Key:    "r:" + t.id,
+				Kind:   tabResource,
+				ID:     t.id,
+				ConnID: t.connID,
+				Title:  a.connName(t.connID),
 				Active: a.tabs.ActiveTemp == t.id,
 				First:  len(items) == 0,
 			})

@@ -75,6 +75,7 @@ func (a *root) cleanupRemovedConn(id string, recs []app.ConsoleRecord) {
 	a.forgetAIRelations(id)
 	a.forgetConnMeta(id)
 	a.closeViewersOf(id)
+	a.closeResourcesOf(id)
 	a.closeMonitorsOf(id)
 	a.closeSession(id, "connection removed")
 	if a.mcp.Manager != nil {
@@ -284,7 +285,11 @@ func (a *root) runSQL() {
 	if len(ranges) == 0 {
 		return
 	}
-	if a.consoleSyntax() != engine.SyntaxCommands {
+	if a.consoleSyntax() == engine.SyntaxDocument {
+		if strings.TrimSpace(text) == "" {
+			return
+		}
+	} else if a.consoleSyntax() != engine.SyntaxCommands {
 		var risks []app.SQLRisk
 		for _, st := range ranges {
 			risks = append(risks, app.CheckSQLRisks(textSlice(text, st.Start, st.End))...)
@@ -424,6 +429,16 @@ func (a *root) execRanges(text string) []app.SQLStatement {
 
 // execRangesFor 是 execRanges 的纯函数版本，便于按两种方言直接测试。
 func execRangesFor(syntax engine.ConsoleSyntax, text string, selStart, selEnd, cursor int) []app.SQLStatement {
+	if syntax == engine.SyntaxDocument {
+		start, end := 0, len(text)
+		if selStart >= 0 && selEnd > selStart && selEnd <= len(text) {
+			start, end = selStart, selEnd
+		}
+		if strings.TrimSpace(text[start:end]) == "" {
+			return nil
+		}
+		return []app.SQLStatement{{Start: start, End: end}}
+	}
 	if selStart >= 0 && selEnd > selStart && selEnd <= len(text) &&
 		strings.TrimSpace(text[selStart:selEnd]) != "" {
 		split := app.SplitStatements

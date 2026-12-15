@@ -38,6 +38,10 @@ type connFormState struct {
 	AIStrict    *ui.Signal[bool]   // 连接级 AI 只发 schema + SQL
 	MaskColumns *ui.Signal[string] // AI/MCP 结果按列名脱敏
 
+	Fields     map[string]*ui.Signal[string]
+	FieldBools map[string]*ui.Signal[bool]
+	FieldShow  map[string]*bool
+
 	Tags     []connTagDraft
 	TagInput string // 标签输入框正文
 	TagColor string // 下一个新标签使用的调色板键
@@ -55,6 +59,9 @@ func newConnFormState() connFormState {
 	return connFormState{
 		Kind:        "sqlite",
 		TagColor:    app.DefaultConnTagColor,
+		Fields:      map[string]*ui.Signal[string]{},
+		FieldBools:  map[string]*ui.Signal[bool]{},
+		FieldShow:   map[string]*bool{},
 		Name:        ui.NewSignal(""),
 		Folder:      ui.NewSignal(""),
 		Path:        ui.NewSignal(""),

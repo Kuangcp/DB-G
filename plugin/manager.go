@@ -34,6 +34,7 @@ type kindEntry struct {
 	spec       KindSpec
 	caps       engine.Capabilities
 	serverInfo bool
+	stream     bool
 }
 
 // Manager 管理已安装插件、进程与 engine 注册。
@@ -94,12 +95,12 @@ func (m *Manager) SetManifests(list []Manifest) {
 					"kept", old.manifest.ID, "skipped", mf.ID)
 				continue
 			}
-			caps, serverInfo, _, err := spec.Capabilities()
+			caps, serverInfo, stream, err := spec.Capabilities()
 			if err != nil {
 				m.log("warn", "invalid plugin capabilities", "id", mf.ID, "kind", spec.Kind, "err", err.Error())
 				continue
 			}
-			m.byKind[spec.Kind] = kindEntry{manifest: mf, spec: spec, caps: caps, serverInfo: serverInfo}
+			m.byKind[spec.Kind] = kindEntry{manifest: mf, spec: spec, caps: caps, serverInfo: serverInfo, stream: stream}
 		}
 	}
 }
@@ -182,24 +183,50 @@ func (m *Manager) newSession(kind string, profile engine.Profile) (engine.Sessio
 		profile:  profile,
 		caps:     entry.caps,
 	}
-	server := &serverInfoSession{Session: base}
-	switch entry.spec.Profile {
-	case "sql-server-info":
-		return server, nil
-	case "relational":
-		return &relationalSession{serverInfoSession: server}, nil
-	case "relational-explain":
-		return &explainSession{relationalSession: &relationalSession{serverInfoSession: server}}, nil
-	case "relational-explain-stream":
-		return &streamSession{explainSession: &explainSession{relationalSession: &relationalSession{serverInfoSession: server}}}, nil
-	case "relational-explain-stream-tx":
-		return &txSession{streamSession: &streamSession{explainSession: &explainSession{relationalSession: &relationalSession{serverInfoSession: server}}}}, nil
-	default:
-		if entry.serverInfo {
-			return server, nil
-		}
-		return base, nil
+	s := v2Base{Session: base, serverInfo: entry.serverInfo}
+	var health *healthSession
+	if entry.caps.Has(engine.CapHealth) {
+		health = &healthSession{v2Base: s}
 	}
+	if entry.caps.Has(engine.CapRecords) {
+		records := recordMethods{resourceMethods{v2Base: s}}
+		if health != nil {
+			return &recordHealthSession{recordMethods: records, HealthReporter: health}, nil
+		}
+		return &recordSession{recordMethods: records}, nil
+	}
+	if entry.caps.Has(engine.CapResources) {
+		resources := resourceMethods{v2Base: s}
+		if health != nil {
+			return &resourceHealthSession{resourceMethods: resources, HealthReporter: health}, nil
+		}
+		return &resourceSession{resourceMethods: resources}, nil
+	}
+	catalog := entry.caps&(engine.CapObjects|engine.CapColumns|engine.CapObjectDDL|engine.CapObjectStats|
+		engine.CapForeignKeys|engine.CapIndexes|engine.CapExplain|engine.CapExplainAnalyze|
+		engine.CapEditableResult) != 0
+	if catalog || entry.stream {
+		server := &serverInfoSession{Session: base}
+		rel := &relationalSession{serverInfoSession: server}
+		var out engine.Session = rel
+		var expl *explainSession
+		if entry.caps.Has(engine.CapExplain) || entry.caps.Has(engine.CapExplainAnalyze) || entry.stream {
+			expl = &explainSession{relationalSession: rel}
+			out = expl
+		}
+		if entry.stream {
+			stream := &streamSession{explainSession: expl}
+			out = stream
+			if entry.caps.Has(engine.CapEditableResult) {
+				out = &txSession{streamSession: stream}
+			}
+		}
+		return out, nil
+	}
+	if health != nil {
+		return health, nil
+	}
+	return s, nil
 }
 
 // acquire 返回插件守护进程并增加一个会话引用；必要时启动/握手。

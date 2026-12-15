@@ -38,6 +38,21 @@ func EngineProfile(p ConnProfile, readOnly bool) engine.Profile {
 		Host: p.Host, Port: p.Port, User: p.User, Password: p.Password, Database: p.Database,
 		Protocol: p.Protocol, Params: p.Params,
 		TLS: p.TLS, TLSCA: p.TLSCA, TLSInsecure: p.TLSInsecure,
-		ReadOnly: readOnly,
+		ReadOnly: readOnly, Options: MergeConnOptions(p),
 	}
+}
+
+// MergeConnOptions 把非秘密字段与秘密字段合并为插件可用的 Options。
+func MergeConnOptions(p ConnProfile) map[string]string {
+	if len(p.Options) == 0 && len(p.Secrets) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(p.Options)+len(p.Secrets))
+	for k, v := range p.Options {
+		out[k] = v
+	}
+	for k, v := range p.Secrets {
+		out[k] = v
+	}
+	return out
 }

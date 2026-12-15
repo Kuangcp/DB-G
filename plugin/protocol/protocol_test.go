@@ -122,3 +122,53 @@ func TestNotificationWithoutParams(t *testing.T) {
 		t.Fatalf("params = %s, want nil", note.Params)
 	}
 }
+
+func TestResourceAndRecordWireRoundTrip(t *testing.T) {
+	page := ResourcePage{
+		Resources: []Resource{{ID: "a", Parent: "root", Kind: "index", Name: "one", HasChildren: true}},
+		Cursor:    "next", Done: false,
+	}
+	raw, err := json.Marshal(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got ResourcePage
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Resources) != 1 || got.Resources[0].ID != "a" || !got.Resources[0].HasChildren || got.Cursor != "next" {
+		t.Fatalf("page = %+v", got)
+	}
+
+	records := RecordPage{
+		Columns: []string{"id", "body"},
+		Rows:    [][]Value{EncodeRow([]any{int64(1), []byte{1, 2}})},
+		IDs:     []string{"r1"},
+		Total:   1,
+	}
+	raw, err = json.Marshal(records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotRecords RecordPage
+	if err := json.Unmarshal(raw, &gotRecords); err != nil {
+		t.Fatal(err)
+	}
+	row, err := DecodeRow(gotRecords.Rows[0])
+	if err != nil || row[0] != int64(1) {
+		t.Fatalf("row = %#v, %v", row, err)
+	}
+
+	detail := RecordDetail{Body: []byte(`{"a":1}`), Row: EncodeRow([]any{"x"})}
+	raw, err = json.Marshal(detail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gotDetail RecordDetail
+	if err := json.Unmarshal(raw, &gotDetail); err != nil {
+		t.Fatal(err)
+	}
+	if string(gotDetail.Body) != `{"a":1}` {
+		t.Fatalf("body = %q", gotDetail.Body)
+	}
+}

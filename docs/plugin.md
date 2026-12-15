@@ -1,6 +1,6 @@
 # 数据源插件开发规范与流程
 
-更新：2026-12-13
+更新：2026-12-16
 
 本文是 sidecar 数据源插件的开发规范。协议和宿主的实现细节以
 `plugin/`、`plugin/protocol/` 和 `plugins/duckdb/` 为准；本文给出复用清单、约定和踩坑。
@@ -70,7 +70,7 @@ exec.Command(entrypoint, "--stdio")
 {
   "pluginId": "io.example.mydb",
   "pluginVersion": "1.0.0",
-  "protocol": 1,
+  "protocol": 2,
   "kinds": ["mydb"]
 }
 ```
@@ -87,7 +87,10 @@ exec.Command(entrypoint, "--stdio")
 | `shutdown` | 关闭进程；应用退出/空闲回收时发送 |
 | `session.open` | `{sessionId, profile}`，profile 是 `engine.Profile` 的 wire 形态 |
 | `session.close` | 关闭会话 |
-| `session.run` | 执行 SQL，返回一页 `QueryResult` |
+| `session.run` | 执行 SQL/查询文档，返回一页 `QueryResult` |
+| `resources.roots` / `resources.children` / `resources.detail` | 资源树浏览 |
+| `records.page` / `records.detail` | 记录分页与详情 |
+| `health.get` | 连接健康/版本 |
 | `session.stream` | 流式执行，用 `stream.chunk` 返回批次 |
 | `session.explain` | `EXPLAIN` / `EXPLAIN ANALYZE` |
 | `server.info` | 版本与当前数据库/文件 |
@@ -160,11 +163,11 @@ JSON 原生类型不能无损传输 `int64`、时间、二进制和嵌套类型�
 
 ```json
 {
-  "manifestVersion": 1,
+  "manifestVersion": 2,
   "id": "io.example.mydb",
   "name": "MyDB",
   "version": "1.0.0",
-  "protocol": 1,
+  "protocol": 2,
   "engines": { "db-g": ">=1.0.0" },
   "source": "https://example.com",
   "license": "MIT",
@@ -184,8 +187,7 @@ JSON 原生类型不能无损传输 `int64`、时间、二进制和嵌套类型�
         "objects", "columns", "indexes", "fetch-more",
         "object-ddl", "object-stats", "foreign-keys",
         "explain", "explain-analyze", "server-info", "stream"
-      ],
-      "profile": "relational-explain-stream"
+      ]
     }
   ]
 }
@@ -197,7 +199,7 @@ JSON 原生类型不能无损传输 `int64`、时间、二进制和嵌套类型�
 |---|---|
 | `id` | 插件唯一 ID，必须与目录名和进程 `hello` 一致 |
 | `version` | 插件版本；同版本不能重复安装，代码变更必须升版本 |
-| `protocol` | 当前必须是 `1` |
+| `protocol` | 当前必须是 `2` |
 | `engines.db-g` | 目前只支持空或 `>=x.y.z`；开发构建会跳过版本门槛 |
 | `entrypoint` | 包内相对路径，不能是绝对路径/`..`/symlink |
 | `target` | 由 `pluginpack` 写入，安装/加载时校验 OS/Arch |
@@ -210,27 +212,27 @@ JSON 原生类型不能无损传输 `int64`、时间、二进制和嵌套类型�
 | `noDatabase` | 不显示数据库名字段（SQLite/DuckDB 这类单文件） |
 | `objectTypes` | 表/视图/索引/序列/触发器等对象树类型 |
 | `caps` | 能力位，决定宿主调用哪些 RPC |
-| `profile` | 宿主包装器组合，见下表 |
 | `monitor` / `dump` | 是否显示监控/整库导出；远程协议当前未暴露 `Monitorer`，monitor 暂不建议声明 |
 
-`profile` 与 caps 必须匹配；不匹配 manifest 校验会失败：
+`caps` 决定宿主暴露哪些可选接口；没有 `profile` 枚举：
 
-| profile | 暴露的接口 |
+| caps | 暴露的接口 |
 |---|---|
-| `sql` | 基础 `Session` |
-| `sql-server-info` | + `ServerInfoer` |
-| `relational` | + schema/对象/列/索引/DDL/统计/外键 |
-| `relational-explain` | + `PlanExplainer` |
-| `relational-explain-stream` | + `RowStreamer` |
-| `relational-explain-stream-tx` | + `Transactional` |
+| `objects` / `columns` / `indexes` / `object-ddl` / `object-stats` / `foreign-keys` | relational 目录接口 |
+| `explain` / `explain-analyze` | `PlanExplainer` |
+| `stream` | `RowStreamer` |
+| `editable-result` | `Transactional`（必须同时声明 `stream`） |
+| `resources` / `records` / `health` | 资源树 / 记录页 / 健康检查 |
+| `server-info` | `ServerInfoer` |
+| `fetch-more` / `sql-completion` | 结果分页 / SQL 补全提示 |
 
 能力位约束：
 
-- `objects`/`columns`/`indexes`/`object-ddl`/`object-stats`/`foreign-keys` 需要 relational profile。
-- `explain`/`explain-analyze` 需要 explain profile。
-- `editable-result` 需要 tx profile；同时实现 `Transactional` 才会开放网格编辑。
-- `fetch-more`/`sql-completion` 可用于基础 profile。
+- `records` 必须同时声明 `resources`。
+- `editable-result` 必须同时声明 `stream`。
+- 关系型能力（objects/columns/explain 等）与资源能力（resources/records/health）暂不能混用。
 - `server-info`/`stream` 是接口特性，不是 engine 能力位。
+- `keys`/`key-edit` 尚未进入插件协议，声明会被拒绝。
 
 注意：`family`/`dialect` 目前主要是声明信息；SQL 高亮、补全词表仍由本体
 `sql.DialectTermMap` 按 kind 提供。需要专属 SQL 词表时，改本体 `sql/words.go`；
@@ -247,10 +249,11 @@ engine.RegisterExternal(kind, meta, factory)
 - 不需要改 `main.go` 的 blank import 列表；那是内置驱动的事。
 - 不需要手动把插件 kind 加进 `main_test.go` 的内置 kind 列表。
 - `KindSpec.Meta()` 把 quote、对象类型、本地文件、dump 等转成 `engine.DriverMeta`。
-- 宿主按 profile 构造 `remoteSession` 包装器，避免“类型断言意外成功”。
+- 宿主按 caps 构造包装器，避免“类型断言意外成功”。
 
 `app.engineProfile` → `engine.Open` → `plugin.Manager.newSession`：
 - 首次使用启动插件进程；同一插件多会话共享进程。
+- 推荐直接用 `db-g/plugin/sdk` 的 `Serve(handler)`，它负责 JSONL、取消、panic 与可选接口分发。
 - 未安装返回 `ErrPluginNotInstalled`；启动失败/崩溃按插件错误处理。
 - `localFile` 的连接探测走 `app.probeLocalFile`，不会启动插件。
 
@@ -258,7 +261,9 @@ UI 侧通常不需要改代码；以下情况才需要本体改动：
 
 - 官方品牌图标/颜色：改 `ui/dbicons.go`，第三方没有图标时使用默认。
 - 专属 SQL 方言词表/补全：改 `sql/words.go`。
-- 特殊连接字段/探测协议：改 manifest 和 `ui/conn_form.go`/`app/probe.go`。
+- 特殊连接字段：在 manifest `fields` 声明（text/secret/select/bool/number/file/textarea），宿主自动渲染。
+- `resources`/`records` 类插件点击数据源会打开资源标签；`console: none` 表示不建控制台。
+- 专属 SQL 方言词表/补全：改 `sql/words.go`。
 
 ## 6. 构建和打包
 
@@ -396,7 +401,7 @@ DUCKDB_LIBRARY_PATH=/path/to/libduckdb.so \
 
 新增插件至少覆盖：
 
-- manifest 校验、未知 caps/profile、版本不兼容。
+- manifest 校验、未知 caps、版本不兼容。
 - `hello` ID/版本/协议不匹配。
 - `session.open`、`run`、`close`，查询/写语句、分页/预算。
 - 目录/列/DDL/统计/外键/执行计划（声明的能力）。
@@ -447,7 +452,7 @@ DUCKDB_LIBRARY_PATH=/path/to/libduckdb.so \
 ## 10. 新插件最短路径
 
 1. 复制 `plugins/duckdb` 的 `main.go`/`session.go` 骨架，保留 `--stdio`。
-2. 在 `manifest.json` 声明 kind、profile、caps、对象类型和本地文件能力。
+2. 在 `manifest.json` 声明 kind、caps、fields、对象类型和本地文件能力。
 3. 在 `session.open` 打开驱动，在 `run` 实现分页/预算/结果错误。
 4. 按需实现 metadata/explain/stream/tx RPC；只声明真正实现的能力。
 5. `pluginpack` 打包，`Store.Load` + 真实宿主测试。

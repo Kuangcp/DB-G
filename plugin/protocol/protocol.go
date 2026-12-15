@@ -15,8 +15,8 @@ import (
 // Version 是 JSON-RPC 版本字段。
 const Version = "2.0"
 
-// ProtocolVersion 是宿主与插件共同实现的协议版本。
-const ProtocolVersion = 1
+// ProtocolVersion 是当前宿主与插件 SDK 实现的协议版本。
+const ProtocolVersion = 2
 
 // 方法名。v1 只覆盖基础 SQL 会话；目录/计划/流式方法按 manifest 能力位逐步启用。
 const (
@@ -46,6 +46,13 @@ const (
 	MethodStatsGet        = "stats.get"
 	MethodForeignKeysList = "foreignkeys.list"
 	MethodSequenceValues  = "sequence.values"
+
+	MethodResourcesRoots    = "resources.roots"
+	MethodResourcesChildren = "resources.children"
+	MethodResourcesDetail   = "resources.detail"
+	MethodRecordsPage       = "records.page"
+	MethodRecordsDetail     = "records.detail"
+	MethodHealthGet         = "health.get"
 
 	MethodTxBegin    = "tx.begin"
 	MethodTxExec     = "tx.exec"
@@ -150,19 +157,20 @@ type HelloResult struct {
 
 // Profile 是 engine.Profile 的 wire 形态；字段变化必须保持向后兼容。
 type Profile struct {
-	Kind        string `json:"kind"`
-	Name        string `json:"name,omitempty"`
-	DSN         string `json:"dsn,omitempty"`
-	Host        string `json:"host,omitempty"`
-	Port        int    `json:"port,omitempty"`
-	User        string `json:"user,omitempty"`
-	Password    string `json:"password,omitempty"`
-	Database    string `json:"database,omitempty"`
-	Protocol    string `json:"protocol,omitempty"`
-	Params      string `json:"params,omitempty"`
-	TLS         bool   `json:"tls,omitempty"`
-	TLSCA       string `json:"tlsca,omitempty"`
-	TLSInsecure bool   `json:"tlsInsecure,omitempty"`
+	Kind        string            `json:"kind"`
+	Name        string            `json:"name,omitempty"`
+	DSN         string            `json:"dsn,omitempty"`
+	Host        string            `json:"host,omitempty"`
+	Port        int               `json:"port,omitempty"`
+	User        string            `json:"user,omitempty"`
+	Password    string            `json:"password,omitempty"`
+	Database    string            `json:"database,omitempty"`
+	Protocol    string            `json:"protocol,omitempty"`
+	Params      string            `json:"params,omitempty"`
+	TLS         bool              `json:"tls,omitempty"`
+	TLSCA       string            `json:"tlsca,omitempty"`
+	TLSInsecure bool              `json:"tlsInsecure,omitempty"`
+	Options     map[string]string `json:"options,omitempty"`
 }
 
 // OpenParams 打开一个插件内会话。
@@ -571,3 +579,122 @@ func DecodeRow(values []Value) ([]any, error) {
 	}
 	return out, nil
 }
+
+// 资源与记录协议（v2）。
+
+// Resource 是资源树节点的 wire 形态。
+type Resource struct {
+	ID          string `json:"id"`
+	Parent      string `json:"parent,omitempty"`
+	Kind        string `json:"kind"`
+	Name        string `json:"name"`
+	Label       string `json:"label,omitempty"`
+	HasChildren bool   `json:"hasChildren,omitempty"`
+	Badge       string `json:"badge,omitempty"`
+}
+
+// ResourcePage 是一页资源节点。
+type ResourcePage struct {
+	Resources []Resource `json:"resources,omitempty"`
+	Cursor    string     `json:"cursor,omitempty"`
+	Done      bool       `json:"done,omitempty"`
+}
+
+// Property 是资源/记录的只读属性。
+type Property struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+// ResourceDetail 是资源详情。
+type ResourceDetail struct {
+	Properties []Property `json:"properties,omitempty"`
+}
+
+// RecordPage 是一页记录；Rows 使用 tagged Value 编码。
+type RecordPage struct {
+	Columns []string  `json:"columns,omitempty"`
+	Rows    [][]Value `json:"rows,omitempty"`
+	IDs     []string  `json:"ids,omitempty"`
+	Cursor  string    `json:"cursor,omitempty"`
+	Done    bool      `json:"done,omitempty"`
+	Total   int64     `json:"total,omitempty"`
+}
+
+// RecordDetail 是单条记录的完整内容；Body 是原始 JSON/文本字节。
+type RecordDetail struct {
+	Columns   []string `json:"columns,omitempty"`
+	Row       []Value  `json:"row,omitempty"`
+	Body      []byte   `json:"body,omitempty"`
+	Truncated bool     `json:"truncated,omitempty"`
+}
+
+// Health 是连接健康检查结果。
+type Health struct {
+	Status   string     `json:"status"`
+	Version  string     `json:"version,omitempty"`
+	Message  string     `json:"message,omitempty"`
+	Duration int64      `json:"durationMs,omitempty"`
+	Extras   []Property `json:"extras,omitempty"`
+}
+
+// ResourcesRootsParams 取资源根节点。
+type ResourcesRootsParams struct {
+	SessionID string `json:"sessionId"`
+	TimeoutMS int64  `json:"timeoutMs,omitempty"`
+}
+
+// ResourcesRootsResult 返回资源根节点。
+type ResourcesRootsResult struct {
+	Resources []Resource `json:"resources,omitempty"`
+}
+
+// ResourcesChildrenParams 取子资源。
+type ResourcesChildrenParams struct {
+	SessionID string `json:"sessionId"`
+	ID        string `json:"id,omitempty"`
+	Cursor    string `json:"cursor,omitempty"`
+	Filter    string `json:"filter,omitempty"`
+	Limit     int    `json:"limit,omitempty"`
+	TimeoutMS int64  `json:"timeoutMs,omitempty"`
+}
+
+// ResourceDetailParams 取资源详情。
+type ResourceDetailParams struct {
+	SessionID string `json:"sessionId"`
+	ID        string `json:"id"`
+	TimeoutMS int64  `json:"timeoutMs,omitempty"`
+}
+
+// RecordsPageParams 取资源下的一页记录。
+type RecordsPageParams struct {
+	SessionID  string `json:"sessionId"`
+	ResourceID string `json:"resourceId"`
+	Cursor     string `json:"cursor,omitempty"`
+	Limit      int    `json:"limit,omitempty"`
+	TimeoutMS  int64  `json:"timeoutMs,omitempty"`
+}
+
+// RecordsDetailParams 取单条记录详情。
+type RecordsDetailParams struct {
+	SessionID  string `json:"sessionId"`
+	ResourceID string `json:"resourceId"`
+	RecordID   string `json:"recordId"`
+	TimeoutMS  int64  `json:"timeoutMs,omitempty"`
+}
+
+// HealthParams 取连接健康状态。
+type HealthParams struct {
+	SessionID string `json:"sessionId"`
+	TimeoutMS int64  `json:"timeoutMs,omitempty"`
+}
+
+// 资源/记录相关的稳定错误码。
+const (
+	CodeResourceNotFound = "resource_not_found"
+	CodeRecordNotFound   = "record_not_found"
+	CodeStaleCursor      = "stale_cursor"
+	CodeUnsupported      = "unsupported"
+	CodeRecordTooLarge   = "record_too_large"
+)

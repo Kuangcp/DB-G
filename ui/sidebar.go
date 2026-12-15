@@ -553,6 +553,7 @@ func (a *root) fillConnForm(p app.ConnProfile) {
 	a.connForm.AIStrict.Set(p.AIContextStrict)
 	a.connForm.MaskColumns.Set(strings.Join(p.AIMaskColumns, ", "))
 	a.connProto = connProtoIndexFor(p.Kind, p.Protocol)
+	a.initConnFields(p.Kind, p.Options, p.Secrets)
 	a.setConnTagForm(p.Tags)
 }
 
@@ -588,6 +589,7 @@ func (a *root) duplicateConn(p app.ConnProfile) {
 	cloned.ID = ""
 	cloned.Name = name
 	cloned.LastUsedAt = 0
+	cloned.Secrets = nil
 	if err := a.store.Add(cloned); err != nil {
 		a.toastError(locales.ConnDupFailed(err.Error()))
 		return
@@ -694,6 +696,10 @@ var connKindDefaults = []engine.DriverMeta{
 func (a *root) openDefaultConsole(connID string) {
 	m := a.consoleMgr()
 	if m == nil || len(m.ConsolesOf(connID)) > 0 {
+		return
+	}
+	meta := kindMeta(a.connKindOf(connID))
+	if meta.Console == engine.SyntaxNone || meta.Caps.Has(engine.CapResources) {
 		return
 	}
 	rec, err := m.Create(connID, "")

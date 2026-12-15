@@ -73,3 +73,17 @@ func TestCommandLanguageSelection(t *testing.T) {
 		t.Fatalf("command line comment = %q", commandsLanguage.LineComment)
 	}
 }
+
+func TestDocumentConsoleExecRangesWholeBuffer(t *testing.T) {
+	text := "{\n  \"query\": {\"match_all\": {}},\n  \"size\": 10\n}"
+	got := execRangesFor(engine.SyntaxDocument, text, 0, 0, 0)
+	if len(got) != 1 || got[0].Start != 0 || got[0].End != len(text) {
+		t.Fatalf("document ranges = %+v", got)
+	}
+	if textSlice(text, got[0].Start, got[0].End) != text {
+		t.Fatal("document console must execute the whole buffer")
+	}
+	if got := execRangesFor(engine.SyntaxDocument, "   ", 0, 0, 0); len(got) != 0 {
+		t.Fatalf("blank document must not execute: %+v", got)
+	}
+}

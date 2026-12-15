@@ -92,7 +92,7 @@ func TestPluginAutoUpdateCheck(t *testing.T) {
 	cat := plugin.Catalog{Version: 1, Plugins: []plugin.CatalogPlugin{{
 		ID: id, Name: "UI updates",
 		Versions: []plugin.CatalogVersion{{
-			Version: "1.0.1", Protocol: 1,
+			Version: "1.0.1", Protocol: 2,
 			Artifacts: []plugin.CatalogArtifact{{
 				OS: runtime.GOOS, Arch: runtime.GOARCH,
 				SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)),
@@ -135,8 +135,8 @@ func TestPluginAutoUpdateCheck(t *testing.T) {
 func uiPluginPackage(t *testing.T, dir, id, kind, version string) string {
 	t.Helper()
 	m := plugin.Manifest{
-		ManifestVersion: 1, ID: id, Name: "UI plugin", Version: version,
-		Protocol: 1, Entrypoint: "bin/plugin",
+		ManifestVersion: 2, ID: id, Name: "UI plugin", Version: version,
+		Protocol: 2, Entrypoint: "bin/plugin",
 		Target: plugin.Target{OS: runtime.GOOS, Arch: runtime.GOARCH},
 		Kinds: []plugin.KindSpec{{
 			Kind: kind, Label: "UI plugin", LocalFile: true,

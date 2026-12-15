@@ -1,14 +1,18 @@
 {
-  "manifestVersion": 1,
+  "manifestVersion": 2,
   "id": "io.db-g.duckdb",
   "name": "DuckDB",
-  "version": "1.0.3",
-  "protocol": 1,
-  "engines": { "db-g": ">=1.0.0" },
+  "version": "1.1.0",
+  "protocol": 2,
+  "engines": {
+    "db-g": ">=1.0.0"
+  },
   "source": "https://github.com/Kuangcp/DB-G",
   "license": "MIT",
   "entrypoint": "bin/db-g-plugin-duckdb",
-  "permissions": ["local-file"],
+  "permissions": [
+    "local-file"
+  ],
   "kinds": [
     {
       "kind": "duckdb",
@@ -21,7 +25,12 @@
       "allowMissingFile": true,
       "dsnOptions": true,
       "noDatabase": true,
-      "objectTypes": ["table", "view", "index", "sequence"],
+      "objectTypes": [
+        "table",
+        "view",
+        "index",
+        "sequence"
+      ],
       "caps": [
         "objects",
         "columns",
@@ -36,7 +45,6 @@
         "stream",
         "editable-result"
       ],
-      "profile": "relational-explain-stream-tx",
       "monitor": false,
       "dump": true
     }

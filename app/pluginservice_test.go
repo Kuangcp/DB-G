@@ -20,8 +20,8 @@ import (
 func servicePackage(t *testing.T, dir, id, kind, version string) string {
 	t.Helper()
 	m := plugin.Manifest{
-		ManifestVersion: 1, ID: id, Name: "Service Test", Version: version,
-		Protocol: 1, Entrypoint: "bin/plugin",
+		ManifestVersion: 2, ID: id, Name: "Service Test", Version: version,
+		Protocol: 2, Entrypoint: "bin/plugin",
 		Target: plugin.Target{OS: runtime.GOOS, Arch: runtime.GOARCH},
 		Kinds: []plugin.KindSpec{{
 			Kind: kind, Label: "Service Test", LocalFile: true,
@@ -110,7 +110,7 @@ func TestPluginServiceCatalogInstall(t *testing.T) {
 		Plugins: []plugin.CatalogPlugin{{
 			ID: "io.test.catalog", Name: "Catalog Test",
 			Versions: []plugin.CatalogVersion{{
-				Version: "2.0.0", Protocol: 1,
+				Version: "2.0.0", Protocol: 2,
 				Artifacts: []plugin.CatalogArtifact{{
 					OS: runtime.GOOS, Arch: runtime.GOARCH,
 					SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)),

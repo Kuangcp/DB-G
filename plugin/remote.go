@@ -220,7 +220,7 @@ func (s *explainSession) Explain(ctx context.Context, sql string, opts engine.Ex
 	return resultFromWire(wire)
 }
 
-// streamSession 提供 RowStreamer；v1 用 chunk 通知，不做显式 ack 背压，
+// streamSession 提供 RowStreamer；使用 chunk 通知，不做显式 ack 背压，
 // 由管道与分块大小限制内存。
 type streamSession struct{ *explainSession }
 

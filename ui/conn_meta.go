@@ -127,6 +127,7 @@ func (a *root) switchConnKind(kind string) {
 			a.connForm.Port.Set("")
 		}
 	}
+	a.initConnFields(kind, nil, nil)
 	a.connForm.Err = ""
 	a.connForm.URLErr = ""
 	a.resetConnTest()

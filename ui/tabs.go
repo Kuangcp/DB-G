@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
+	"db-g/engine"
 	"db-g/locales"
 )
 
@@ -205,6 +206,13 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 		case tabDB:
 			ui.Icon(iconDatabase).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
 			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
+		case tabResource:
+			if kind := a.connKindOf(connID); true {
+				if icon := connKindIcon(kind); icon != nil {
+					ui.Icon(icon).Style(s.FontSize(size), s.TextColor(connKindColor(kind)))
+				}
+			}
+			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
 		case tabMonitor:
 			ui.Icon(iconActivity).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
 			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
@@ -236,6 +244,11 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 		btn.ContextMenu(func(m *ui.Menu) {
 			m.Item(locales.CommonClose()).OnClick(func() { a.closeDBTab(id) })
 		})
+	case tabResource:
+		btn.Tooltip(a.connName(connID))
+		btn.ContextMenu(func(m *ui.Menu) {
+			m.Item(locales.CommonClose()).OnClick(func() { a.closeResourceTab(id) })
+		})
 	case tabMonitor:
 		btn.Tooltip(locales.MonitorTabTooltip(item.Sub))
 		btn.ContextMenu(func(m *ui.Menu) {
@@ -251,6 +264,8 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 			a.deferActivateViewer(id)
 		case tabDB:
 			a.activateDBTab(id)
+		case tabResource:
+			a.activateResourceTab(id)
 		case tabMonitor:
 			a.deferActivateMonitor(connID)
 		}
@@ -302,6 +317,8 @@ func (a *root) activeTabReveal() (string, bool) {
 	}
 	key := ""
 	switch {
+	case a.activeResourceTab() != nil:
+		key = "r:" + activeTemp
 	case a.activeMonitorTab() != nil:
 		key = "m:" + activeTemp
 	case a.activeViewerTab() != nil:
@@ -668,6 +685,8 @@ func (a *root) tabPanelItemLabel(it tabStripItem, showConsole bool) string {
 		return it.Title + " · " + a.connName(it.ConnID)
 	case tabMonitor:
 		return it.Title + " · " + it.Sub
+	case tabResource:
+		return it.Title
 	}
 	label := it.Title
 	if showConsole && it.ShowSub && it.Sub != "" {
@@ -702,6 +721,10 @@ func (a *root) tabPanelItemRow(it tabStripItem, showConsole, collapsed bool) (ui
 	case tabMonitor:
 		if t, ok := a.tabs.tempTabOf(it.ID).(*monitorTab); ok {
 			return a.tabPanelMonitorRow(t, collapsed), true
+		}
+	case tabResource:
+		if t := a.resourceByID(it.ID); t != nil {
+			return a.tabPanelResourceRow(t, collapsed), true
 		}
 	}
 	return ui.Element{}, false
@@ -886,13 +909,16 @@ func (a *root) tabPanelMonitorRow(t *monitorTab, collapsed bool) ui.Element {
 // tabNewConsoleButton 在标签行最右侧新建控制台：用当前激活控制台所属的数据源。
 // 没有激活控制台时按钮禁用。
 func (a *root) tabNewConsoleButton() {
-	var cur app.ConsoleRecord
-	ok := false
-	if a.store != nil {
-		cur, ok = a.store.GetConsole(a.tabs.ActiveConsole)
+	connID := ""
+	if t := a.activeResourceTab(); t != nil {
+		connID = t.connID
+	} else if a.store != nil {
+		if cur, ok := a.store.GetConsole(a.tabs.ActiveConsole); ok {
+			connID = cur.ConnectionID
+		}
 	}
 	b := iconButtonPlain(iconPlus, locales.TabNewConsole(), s.Transparent)
-	if !ok {
+	if connID == "" || kindMeta(a.connKindOf(connID)).Console == engine.SyntaxNone {
 		b.Disabled(true)
 		return
 	}
@@ -901,7 +927,7 @@ func (a *root) tabNewConsoleButton() {
 		if m == nil {
 			return
 		}
-		rec, err := m.Create(cur.ConnectionID, "")
+		rec, err := m.Create(connID, "")
 		if err != nil {
 			a.reportBackgroundError(locales.ConsoleCreateFailed(err.Error()))
 			return

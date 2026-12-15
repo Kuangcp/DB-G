@@ -42,7 +42,7 @@ func TestHostToDuckDBPlugin(t *testing.T) {
 		ID:              "io.db-g.duckdb",
 		Name:            "DuckDB",
 		Version:         version,
-		Protocol:        1,
+		Protocol:        2,
 		Engines:         plugin.Engines{DBG: ">=1.0.0"},
 		Entrypoint:      "bin/" + exe,
 		Kinds: []plugin.KindSpec{{
@@ -54,7 +54,7 @@ func TestHostToDuckDBPlugin(t *testing.T) {
 				"object-stats", "foreign-keys", "explain", "explain-analyze",
 				"server-info", "stream", "editable-result",
 			},
-			Profile: "relational-explain-stream-tx", Dump: true,
+			Dump: true,
 		}},
 	}
 	data, err := json.Marshal(manifest)

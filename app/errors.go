@@ -60,6 +60,16 @@ func ErrorText(err error) string {
 		return locales.AppErrPluginCrashed()
 	case engine.ErrPluginProtocol:
 		return locales.AppErrPluginProtocol(ue.Arg)
+	case engine.ErrResourceNotFound:
+		return locales.AppErrResourceNotFound(ue.Arg)
+	case engine.ErrRecordNotFound:
+		return locales.AppErrRecordNotFound(ue.Arg)
+	case engine.ErrStaleCursor:
+		return locales.AppErrStaleCursor()
+	case engine.ErrRecordTooLarge:
+		return locales.AppErrRecordTooLarge(ue.Arg)
+	case engine.ErrUnsupportedCapability:
+		return locales.AppErrUnsupportedCapability(ue.Arg)
 	}
 	return err.Error()
 }

@@ -27,7 +27,7 @@ func TestCatalogFetchDownloadAndSignatures(t *testing.T) {
 		Version: 1,
 		Plugins: []CatalogPlugin{{
 			ID: "io.test.plugin", Name: "Test", Versions: []CatalogVersion{{
-				Version: "1.0.0", Protocol: 1,
+				Version: "1.0.0", Protocol: 2,
 				Artifacts: []CatalogArtifact{{
 					OS: runtime.GOOS, Arch: runtime.GOARCH,
 					URL: "", SHA256: hex.EncodeToString(sum[:]), Size: int64(len(artifact)),

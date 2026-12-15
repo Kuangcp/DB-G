@@ -60,6 +60,10 @@ func validateProfile(p ConnProfile) error {
 			if err := validateLocalPath(p.Path, meta.AllowMissingFile); err != nil {
 				return err
 			}
+		} else if len(meta.Fields) > 0 {
+			if err := validateConnFields(p, meta.Fields); err != nil {
+				return err
+			}
 		} else if err := validateNetworkProfile(p); err != nil {
 			return err
 		}
@@ -320,3 +324,29 @@ func (s *ConnStore) SetActive(id string) {
 }
 
 // ConsolesDir 返回控制台正文文件目录（与配置文件同级，测试天然隔离）。
+
+// validateConnFields 校验插件声明的必填连接字段；VisibleWhen 不满足的字段跳过。
+func validateConnFields(p ConnProfile, fields []engine.ConnField) error {
+	values := MergeConnOptions(p)
+	valueOf := func(key string) string {
+		if v, ok := values[key]; ok {
+			return v
+		}
+		for i := range fields {
+			if fields[i].Key == key {
+				return fields[i].Default
+			}
+		}
+		return ""
+	}
+	for i := range fields {
+		f := &fields[i]
+		if f.VisibleWhen != nil && valueOf(f.VisibleWhen.Key) != f.VisibleWhen.Equals {
+			continue
+		}
+		if f.Required && strings.TrimSpace(valueOf(f.Key)) == "" {
+			return errors.New(locales.AppConnFieldRequired(f.LabelFor("en")))
+		}
+	}
+	return nil
+}
