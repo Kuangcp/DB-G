@@ -98,7 +98,9 @@ func (a *root) schemaTree(p app.ConnProfile, lister engine.SchemaLister, depth i
 		keyspace := sess != nil && sess.Caps().Has(engine.CapKeys)
 		if keyspace {
 			row.OnPointer(func(ev ui.PointerEvent) {
-				if ev.Kind == ui.PointerPress && ev.Clicks >= 2 {
+				// 用原始输入的双击状态：第一次点击会切 schema 并重建树，
+				// 第二次按下的目标节点已变，mygo 会把 Clicks 降为 1。
+				if ev.Kind == ui.PointerPress && a.pointerDouble {
 					a.openDBTab(p, schema)
 				}
 			})

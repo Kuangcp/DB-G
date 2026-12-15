@@ -75,7 +75,9 @@ func (a *root) treeGroupRow(key, label string, defOpen bool, depth int, icon *ui
 		if icon != nil {
 			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(iconColor))
 		}
-		ui.Text(label).Style(s.SingleLine(true)).OnClick(toggle)
+		// 文案不单独接 OnClick：否则它成为按压目标，行上的 OnPointer
+		// （如 Redis DB 的双击打开键浏览器）收不到事件。
+		ui.Text(label).Style(s.SingleLine(true))
 		ui.Spacer()
 		if trailing != nil {
 			trailing()

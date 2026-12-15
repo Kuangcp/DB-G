@@ -175,6 +175,29 @@ func TestDBTabFromSidebar(t *testing.T) {
 	}
 }
 
+// 双击 DB 名称（标签文字）也要打开键浏览器：我的事件按点击目标派发，
+// 标签文字自己带 OnClick 时会成为按压目标，行上的 OnPointer 收不到双击。
+func TestDBTabOpensOnLabelDoubleClick(t *testing.T) {
+	sess := &fakeKeySession{count: 1}
+	a, p := redisTestRoot(t, sess)
+	a.tree.setConnExpanded(p.ID, true)
+	a.tree.Schemas[p.ID] = []string{"db0"}
+	tt := newRootTester(t, a, 1200, 700)
+	tt.Frame()
+	rect, ok := tt.Find("db0")
+	if !ok {
+		t.Fatalf("db0 missing: %v", tt.Texts())
+	}
+	pt := ui.Point{X: rect.X + 50, Y: rect.Y + rect.H/2}
+	// 真实双击只有两次按下：Clicks=1 后 Clicks=2。
+	tt.ClickCount(pt, 1)
+	tt.ClickCount(pt, 2)
+	tt.Frame()
+	if tb := a.activeDBTab(); tb == nil || tb.db != "db0" {
+		t.Fatalf("label double click did not open db tab: %+v", tb)
+	}
+}
+
 func TestKeyspaceVirtualFoldersAndPaging(t *testing.T) {
 	sess := &fakeKeySession{
 		count: 3,
