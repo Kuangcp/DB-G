@@ -171,3 +171,36 @@ func labelsOf(items []myeditor.Completion) []string {
 	}
 	return out
 }
+
+func TestSchemaTreeRendersBuiltinSchemaViews(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "pg", Kind: "postgres", Host: "h", Port: 5432}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	fake := &schemaFakeSession{
+		schemas: []string{"app", "information_schema"},
+		objects: map[string][]engine.DBObject{
+			"information_schema": {{Kind: engine.ObjectView, Name: "EVENTS", Schema: "information_schema"}},
+		},
+	}
+	a.testSetSession(stored.ID, fake)
+	a.tree.Schemas[stored.ID] = fake.schemas
+	openTreeConnForTest(t, a, stored)
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	if !tt.HasText("information_schema") {
+		t.Fatalf("built-in schema missing: %q", tt.Texts())
+	}
+	openTreeSchemaForTest(t, a, stored, "information_schema")
+	a.tabsChanged()
+	tt.Frame()
+	openTreeKindForTest(t, a, stored, "information_schema", engine.ObjectView)
+	a.tabsChanged()
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("EVENTS") {
+		t.Fatalf("built-in view missing: %q", tt.Texts())
+	}
+}

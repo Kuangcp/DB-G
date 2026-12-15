@@ -352,17 +352,20 @@ func trimBytes(b []byte, max int) []byte {
 	return b[:max]
 }
 
-// Schemas 列出可切换的 schema（排除系统 schema）。
+// pgSchemasQuery 列出可切换的 schema（含 pg_catalog / information_schema）；
+// 用户 schema 排在系统 schema 前面，临时/TOAST schema 仍排除。
+const pgSchemasQuery = `SELECT schema_name FROM information_schema.schemata
+	WHERE (schema_name NOT LIKE 'pg_%' OR schema_name = 'pg_catalog')
+	ORDER BY schema_name IN ('pg_catalog','information_schema'), schema_name`
+
+// Schemas 列出可切换的 schema（含内置系统 schema）。
 func (s *session) Schemas(ctx context.Context) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
 		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
 	}
-	const q = `SELECT schema_name FROM information_schema.schemata
-		WHERE schema_name NOT IN ('pg_catalog','information_schema')
-		  AND schema_name NOT LIKE 'pg_%' ORDER BY 1`
-	rows, err := s.db.QueryContext(ctx, q)
+	rows, err := s.db.QueryContext(ctx, pgSchemasQuery)
 	if err != nil {
 		return nil, err
 	}
@@ -445,13 +448,17 @@ func (s *session) schemaLocked(ctx context.Context, schema string) (string, erro
 func pgObjectQuery(kind engine.ObjectKind) (string, error) {
 	switch kind {
 	case engine.ObjectTable:
-		return `SELECT table_name, '', '',
-       COALESCE(obj_description(format('%I.%I', table_schema, table_name)::regclass, 'pg_class'), '')
-FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE'`, nil
+		return `SELECT c.relname, '', '',
+       COALESCE(obj_description(c.oid, 'pg_class'), '')
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = $1 AND c.relkind IN ('r', 'p')`, nil
 	case engine.ObjectView:
-		return `SELECT table_name, '', '',
-       COALESCE(obj_description(format('%I.%I', table_schema, table_name)::regclass, 'pg_class'), '')
-FROM information_schema.views WHERE table_schema = $1`, nil
+		return `SELECT c.relname, '', '',
+       COALESCE(obj_description(c.oid, 'pg_class'), '')
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = $1 AND c.relkind = 'v'`, nil
 	case engine.ObjectIndex:
 		return `SELECT c.relname, t.relname, '',
        COALESCE(obj_description(c.oid, 'pg_class'), '')
@@ -506,30 +513,17 @@ func (s *session) ObjectCounts(ctx context.Context, schema string) (map[engine.O
 		return nil, err
 	}
 	out := map[engine.ObjectKind]int{}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT table_type, count(*) FROM information_schema.tables WHERE table_schema = $1 GROUP BY table_type`, schema)
-	if err != nil {
+	var tables, views int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT count(*) FILTER (WHERE c.relkind IN ('r', 'p')),
+		        count(*) FILTER (WHERE c.relkind = 'v')
+		 FROM pg_class c
+		 JOIN pg_namespace n ON n.oid = c.relnamespace
+		 WHERE n.nspname = $1`, schema).Scan(&tables, &views); err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var typ string
-		var n int
-		if err := rows.Scan(&typ, &n); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		switch typ {
-		case "BASE TABLE":
-			out[engine.ObjectTable] = n
-		case "VIEW":
-			out[engine.ObjectView] = n
-		}
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, err
-	}
-	rows.Close()
+	out[engine.ObjectTable] = tables
+	out[engine.ObjectView] = views
 	var indexes int
 	if err := s.db.QueryRowContext(ctx,
 		`SELECT count(*) FROM pg_indexes WHERE schemaname = $1`, schema).Scan(&indexes); err != nil {
@@ -800,10 +794,12 @@ WHERE n.nspname = $1 AND p.proname = $2 AND p.prokind = $3`
 	// Ctrl+Q 不知道对象类型时按表来问；名字其实是视图就切到视图分支，
 	// 否则会用 information_schema.columns 拼出一个假的 CREATE TABLE。
 	if kind == engine.ObjectTable {
-		var typ string
+		var relkind string
 		if err := s.db.QueryRowContext(ctx,
-			`SELECT table_type FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`,
-			schema, name).Scan(&typ); err == nil && typ == "VIEW" {
+			`SELECT c.relkind FROM pg_class c
+			 JOIN pg_namespace n ON n.oid = c.relnamespace
+			 WHERE n.nspname = $1 AND c.relname = $2`,
+			schema, name).Scan(&relkind); err == nil && relkind == "v" {
 			kind = engine.ObjectView
 		}
 	}

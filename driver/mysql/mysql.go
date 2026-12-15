@@ -335,16 +335,18 @@ func trimBytes(b []byte, max int) []byte {
 	return b[:max]
 }
 
-// Schemas 列出可切换的库（排除系统库）。
+// mysqlSchemasQuery 列出所有库（含内置库）；用户库排在系统库前面。
+const mysqlSchemasQuery = `SELECT schema_name FROM information_schema.schemata
+	ORDER BY schema_name IN ('information_schema','mysql','performance_schema','sys'), schema_name`
+
+// Schemas 列出可切换的库（含内置系统库）。
 func (s *session) Schemas(ctx context.Context) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
 		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
 	}
-	const q = `SELECT schema_name FROM information_schema.schemata
-		WHERE schema_name NOT IN ('mysql','information_schema','performance_schema','sys') ORDER BY 1`
-	rows, err := s.db.QueryContext(ctx, q)
+	rows, err := s.db.QueryContext(ctx, mysqlSchemasQuery)
 	if err != nil {
 		return nil, err
 	}
@@ -431,7 +433,7 @@ func mysqlObjectQuery(kind engine.ObjectKind) (string, error) {
 	case engine.ObjectTable:
 		return `SELECT TABLE_NAME, '', COALESCE(TABLE_COMMENT, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE'`, nil
 	case engine.ObjectView:
-		return `SELECT TABLE_NAME, '', COALESCE(TABLE_COMMENT, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'VIEW'`, nil
+		return `SELECT TABLE_NAME, '', COALESCE(TABLE_COMMENT, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE IN ('VIEW', 'SYSTEM VIEW')`, nil
 	case engine.ObjectIndex:
 		return `SELECT INDEX_NAME, TABLE_NAME, '' FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? GROUP BY TABLE_NAME, INDEX_NAME`, nil
 	case engine.ObjectTrigger:
@@ -474,8 +476,8 @@ func (s *session) ObjectCounts(ctx context.Context, schema string) (map[engine.O
 		switch typ {
 		case "BASE TABLE":
 			out[engine.ObjectTable] = n
-		case "VIEW":
-			out[engine.ObjectView] = n
+		case "VIEW", "SYSTEM VIEW":
+			out[engine.ObjectView] += n
 		}
 	}
 	if err := rows.Err(); err != nil {

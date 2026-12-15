@@ -21,8 +21,7 @@ func (s *duckSession) schemas(ctx context.Context) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT schema_name FROM duckdb_schemas()
 		 WHERE database_name = current_database()
-		   AND schema_name NOT IN ('information_schema', 'pg_catalog')
-		 ORDER BY schema_name`)
+		 ORDER BY schema_name IN ('information_schema', 'pg_catalog'), schema_name`)
 	if err != nil {
 		return nil, err
 	}
@@ -50,8 +49,8 @@ func (s *duckSession) objectCounts(ctx context.Context, schema string) (map[stri
 	}
 	out := map[string]int{}
 	queries := map[engine.ObjectKind]string{
-		engine.ObjectTable:    `SELECT COUNT(*) FROM duckdb_tables() WHERE database_name = current_database() AND schema_name = ? AND NOT internal`,
-		engine.ObjectView:     `SELECT COUNT(*) FROM duckdb_views() WHERE database_name = current_database() AND schema_name = ? AND NOT internal`,
+		engine.ObjectTable:    `SELECT COUNT(*) FROM duckdb_tables() WHERE database_name = current_database() AND schema_name = ? AND (NOT internal OR schema_name IN ('information_schema', 'pg_catalog'))`,
+		engine.ObjectView:     `SELECT COUNT(*) FROM duckdb_views() WHERE database_name = current_database() AND schema_name = ? AND (NOT internal OR schema_name IN ('information_schema', 'pg_catalog'))`,
 		engine.ObjectIndex:    `SELECT COUNT(*) FROM duckdb_indexes() WHERE database_name = current_database() AND schema_name = ?`,
 		engine.ObjectSequence: `SELECT COUNT(*) FROM duckdb_sequences() WHERE database_name = current_database() AND schema_name = ?`,
 	}
@@ -113,11 +112,13 @@ func objectPageQuery(kind engine.ObjectKind, schema string, offset, limit int) (
 	switch kind {
 	case engine.ObjectTable:
 		query = `SELECT table_name, comment FROM duckdb_tables()
-		 WHERE database_name = current_database() AND schema_name = ? AND NOT internal
+		 WHERE database_name = current_database() AND schema_name = ?
+		   AND (NOT internal OR schema_name IN ('information_schema', 'pg_catalog'))
 		 ORDER BY table_name`
 	case engine.ObjectView:
 		query = `SELECT view_name, comment FROM duckdb_views()
-		 WHERE database_name = current_database() AND schema_name = ? AND NOT internal
+		 WHERE database_name = current_database() AND schema_name = ?
+		   AND (NOT internal OR schema_name IN ('information_schema', 'pg_catalog'))
 		 ORDER BY view_name`
 	case engine.ObjectIndex:
 		query = `SELECT index_name, table_name, comment FROM duckdb_indexes()

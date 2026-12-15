@@ -73,7 +73,7 @@ func TestDuckDBIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !contains(schemas, "main") || contains(schemas, "information_schema") {
+	if !contains(schemas, "main") || !contains(schemas, "information_schema") {
 		t.Fatalf("schemas = %v", schemas)
 	}
 	if err := s.UseSchema(ctx, "main"); err != nil {

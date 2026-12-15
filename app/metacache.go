@@ -45,7 +45,7 @@ type MetaCachePayload struct {
 func MetaFingerprint(p ConnProfile) string {
 	// 缓存结构版本：对象枚举的字段增删（如索引的所属表）会让旧快照失真，
 	// 改这个值即可让所有连接下次启动重新拉取。
-	const cacheVersion = "v3"
+	const cacheVersion = "v4"
 	return strings.Join([]string{
 		cacheVersion,
 		p.Kind, p.Path, p.Host, strconv.Itoa(p.Port), p.User,

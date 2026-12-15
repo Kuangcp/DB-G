@@ -382,7 +382,11 @@ func trimBytes(b []byte, max int) []byte {
 	return b[:max]
 }
 
-// Schemas 列出可切换的库。
+// clickhouseSchemasQuery 列出所有库（含 system / INFORMATION_SCHEMA），用户库排在前面。
+const clickhouseSchemasQuery = `SELECT name FROM system.databases
+	ORDER BY name IN ('system','INFORMATION_SCHEMA','information_schema'), name`
+
+// Schemas 列出可切换的库（含内置系统库）。
 func (s *session) Schemas(ctx context.Context) ([]string, error) {
 	db, err := s.metaConn()
 	if err != nil {
@@ -390,7 +394,7 @@ func (s *session) Schemas(ctx context.Context) ([]string, error) {
 	}
 	s.metaMu.Lock()
 	defer s.metaMu.Unlock()
-	rows, err := db.QueryContext(ctx, `SELECT name FROM system.databases WHERE name NOT IN ('system','INFORMATION_SCHEMA','information_schema') ORDER BY name`)
+	rows, err := db.QueryContext(ctx, clickhouseSchemasQuery)
 	if err != nil {
 		return nil, err
 	}

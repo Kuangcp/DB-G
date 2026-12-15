@@ -289,6 +289,11 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
 - 分组按需加载（见 1.3），只显示数据源声明支持的类型
   （表 / 视图 / 物化视图 / 索引 / 触发器 / 函数 / 存储过程 / 序列 / 事件 / 字典）；
   ClickHouse 不显示触发器与例程分组，物化视图、字典单独成组；MySQL 额外显示事件。
+- 内置系统库/schema 也会出现在树里，并排在用户库之后：MySQL 的 `information_schema` /
+  `mysql` / `performance_schema` / `sys`（其中 `information_schema` 下的 `SYSTEM VIEW`
+  归入视图组，如 `information_schema.EVENTS`）、PostgreSQL 的 `pg_catalog` /
+  `information_schema`、ClickHouse 的 `system` / `INFORMATION_SCHEMA`、DuckDB 的
+  `information_schema` / `pg_catalog`；默认 schema 仍优先用户库。
 - 分组图标按对象类型着色（表、视图、函数、触发器…各用自己的颜色），不用展开就能区分类型；
   鼠标悬浮对象行只显示对象注释（PostgreSQL / MySQL / ClickHouse 取对象注释，其余数据源无注释；没有注释就不弹提示）。
   注释超过 240 字符时悬浮提示只显示前 240 字符加省略号（tooltip 宽 320px，长注释会排成几百行、单次布局可达
