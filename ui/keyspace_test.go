@@ -7,15 +7,18 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
 	"db-g/engine"
+	"db-g/locales"
 )
 
 type fakeKeySession struct {
 	pages     []engine.KeyScan
+	stats     []engine.KeyspaceStat
 	count     int64
 	values    []engine.KeyValue
 	scanCall  int
@@ -74,6 +77,10 @@ func (f *fakeKeySession) ScanKeys(_ context.Context, _ string, cursor, match str
 }
 
 func (f *fakeKeySession) KeyCount(context.Context, string) (int64, error) { return f.count, nil }
+
+func (f *fakeKeySession) KeyspaceStats(context.Context) ([]engine.KeyspaceStat, error) {
+	return f.stats, nil
+}
 
 func (f *fakeKeySession) Commands(context.Context) []engine.CommandSpec {
 	return []engine.CommandSpec{
@@ -195,6 +202,51 @@ func TestDBTabOpensOnLabelDoubleClick(t *testing.T) {
 	tt.Frame()
 	if tb := a.activeDBTab(); tb == nil || tb.db != "db0" {
 		t.Fatalf("label double click did not open db tab: %+v", tb)
+	}
+}
+
+// DB 展开后显示 INFO keyspace 的基础统计，不再插入双击提示行。
+// 双击提示放在 DB 行的悬浮提示里，并且要停留后才出现：扫过行不弹提示。
+func TestDBRowHintWaitsForHoverRest(t *testing.T) {
+	a, p := redisTestRoot(t, &fakeKeySession{})
+	a.tree.setConnExpanded(p.ID, true)
+	a.tree.Schemas[p.ID] = []string{"db0", "db1"}
+	tt := newRootTester(t, a, 1200, 700)
+	tt.Frame()
+	if err := tt.Hover("db0"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(200 * time.Millisecond)
+	if err := tt.Hover("db1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	if tt.HasText(locales.DbOpenTabHint()) {
+		t.Fatalf("hint showed while sweeping rows: %v", tt.Texts())
+	}
+	tt.Advance(400 * time.Millisecond)
+	if !tt.HasText(locales.DbOpenTabHint()) {
+		t.Fatalf("hint missing after the pointer rested: %v", tt.Texts())
+	}
+}
+
+func TestSchemaTreeShowsRedisKeyspaceStats(t *testing.T) {
+	sess := &fakeKeySession{stats: []engine.KeyspaceStat{
+		{Database: "db0", Keys: 3, Expires: 1, AvgTTL: time.Second},
+	}}
+	a, p := redisTestRoot(t, sess)
+	a.tree.setConnExpanded(p.ID, true)
+	a.tree.Schemas[p.ID] = []string{"db0", "db1"}
+	a.tree.setOpen(schemaNodeKey(p.ID, "db0"), true)
+	tt := newRootTester(t, a, 1200, 700)
+	tt.Frame()
+	tt.Frame()
+	want := locales.KeyspaceStats(3, 1, "1.0s")
+	if !tt.HasText(want) {
+		t.Fatalf("keyspace stats %q missing: %v", want, tt.Texts())
+	}
+	if tt.HasText(locales.DbOpenTabHint()) {
+		t.Fatalf("inline double-click hint must be gone: %v", tt.Texts())
 	}
 }
 

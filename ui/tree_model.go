@@ -26,29 +26,32 @@ type treeModel struct {
 	Closed       *ui.Set[string]
 	ConnExpanded *ui.Set[string]
 
-	TableDetails     map[string]*tableDetail // 表/视图展开后的字段/索引/外键/触发器
-	IndexMeta        map[string]engine.Index // schema|表|索引名 → 索引元数据（同级索引组用）
-	IndexLoading     map[string]bool
-	Loading          map[string]bool
-	PageStarted      map[string]bool
-	GroupDone        map[string]bool // groupKey → 服务端已无更多对象（短页/到计数/到自动上限）
-	MetaRetries      map[string]int  // 元数据请求键 → 已自动重试次数
-	TableDetailStale map[string]bool // 表详情缓存过期；展开时先用旧内容再后台刷新
-	Schemas          map[string][]string
-	Keyspace         map[string]*keyspaceState // connID|db → Redis 键空间树
-	SchemaLoading    map[string]bool           // connID → schema 列表加载中
-	ConnSchema       map[string]string         // connID → 当前 schema/库（空 = 未选）
-	Err              map[string]string
-	Selected         string
-	ObjSearch        *ui.Signal[string] // 搜索词；非空时过滤连接/文件夹/已加载对象
-	FolderCollapsed  map[string]bool    // folderID → 收起；缺省 = 展开
-	MetaCache        *app.MetaCache
-	MetaCacheTried   map[string]bool
-	MetaCacheLoading map[string]bool
-	MetaCacheStale   map[string]bool
-	MetaSaveSeq      map[string]uint64
-	GroupStale       map[string]bool // 过期缓存的分组；展开时替换首页
-	Gen              uint64          // 重载/删除时递增，丢弃旧的异步结果
+	TableDetails         map[string]*tableDetail // 表/视图展开后的字段/索引/外键/触发器
+	IndexMeta            map[string]engine.Index // schema|表|索引名 → 索引元数据（同级索引组用）
+	IndexLoading         map[string]bool
+	Loading              map[string]bool
+	PageStarted          map[string]bool
+	GroupDone            map[string]bool // groupKey → 服务端已无更多对象（短页/到计数/到自动上限）
+	MetaRetries          map[string]int  // 元数据请求键 → 已自动重试次数
+	TableDetailStale     map[string]bool // 表详情缓存过期；展开时先用旧内容再后台刷新
+	Schemas              map[string][]string
+	Keyspace             map[string]*keyspaceState      // connID|db → Redis 键空间树
+	KeyspaceStats        map[string]engine.KeyspaceStat // connID|db → Redis 键空间统计
+	KeyspaceStatsLoading map[string]bool                // connID → 键空间统计加载中
+	KeyspaceStatsTried   map[string]bool                // connID → 已尝试拉取键空间统计
+	SchemaLoading        map[string]bool                // connID → schema 列表加载中
+	ConnSchema           map[string]string              // connID → 当前 schema/库（空 = 未选）
+	Err                  map[string]string
+	Selected             string
+	ObjSearch            *ui.Signal[string] // 搜索词；非空时过滤连接/文件夹/已加载对象
+	FolderCollapsed      map[string]bool    // folderID → 收起；缺省 = 展开
+	MetaCache            *app.MetaCache
+	MetaCacheTried       map[string]bool
+	MetaCacheLoading     map[string]bool
+	MetaCacheStale       map[string]bool
+	MetaSaveSeq          map[string]uint64
+	GroupStale           map[string]bool // 过期缓存的分组；展开时替换首页
+	Gen                  uint64          // 重载/删除时递增，丢弃旧的异步结果
 
 	// 批量选择模式（仅内存）：Selecting 期间行点击只切换勾选，不连接/拖拽。
 	Selecting       bool
@@ -59,32 +62,35 @@ type treeModel struct {
 
 func newTreeModel() treeModel {
 	return treeModel{
-		state:            ui.NewStore(treeState{Data: map[string]map[engine.ObjectKind][]engine.DBObject{}, Counts: map[string]map[engine.ObjectKind]int{}}),
-		Rev:              ui.NewSignal(uint64(0)),
-		Expanded:         ui.NewSet[string](),
-		Closed:           ui.NewSet[string](),
-		ConnExpanded:     ui.NewSet[string](),
-		TableDetails:     map[string]*tableDetail{},
-		IndexMeta:        map[string]engine.Index{},
-		IndexLoading:     map[string]bool{},
-		Loading:          map[string]bool{},
-		PageStarted:      map[string]bool{},
-		GroupDone:        map[string]bool{},
-		MetaRetries:      map[string]int{},
-		Schemas:          map[string][]string{},
-		Keyspace:         map[string]*keyspaceState{},
-		SchemaLoading:    map[string]bool{},
-		ConnSchema:       map[string]string{},
-		Err:              map[string]string{},
-		FolderCollapsed:  map[string]bool{},
-		MetaCacheTried:   map[string]bool{},
-		MetaCacheLoading: map[string]bool{},
-		MetaCacheStale:   map[string]bool{},
-		MetaSaveSeq:      map[string]uint64{},
-		GroupStale:       map[string]bool{},
-		TableDetailStale: map[string]bool{},
-		SelectedConns:    map[string]bool{},
-		ObjSearch:        ui.NewSignal(""),
+		state:                ui.NewStore(treeState{Data: map[string]map[engine.ObjectKind][]engine.DBObject{}, Counts: map[string]map[engine.ObjectKind]int{}}),
+		Rev:                  ui.NewSignal(uint64(0)),
+		Expanded:             ui.NewSet[string](),
+		Closed:               ui.NewSet[string](),
+		ConnExpanded:         ui.NewSet[string](),
+		TableDetails:         map[string]*tableDetail{},
+		IndexMeta:            map[string]engine.Index{},
+		IndexLoading:         map[string]bool{},
+		Loading:              map[string]bool{},
+		PageStarted:          map[string]bool{},
+		GroupDone:            map[string]bool{},
+		MetaRetries:          map[string]int{},
+		Schemas:              map[string][]string{},
+		Keyspace:             map[string]*keyspaceState{},
+		KeyspaceStats:        map[string]engine.KeyspaceStat{},
+		KeyspaceStatsLoading: map[string]bool{},
+		KeyspaceStatsTried:   map[string]bool{},
+		SchemaLoading:        map[string]bool{},
+		ConnSchema:           map[string]string{},
+		Err:                  map[string]string{},
+		FolderCollapsed:      map[string]bool{},
+		MetaCacheTried:       map[string]bool{},
+		MetaCacheLoading:     map[string]bool{},
+		MetaCacheStale:       map[string]bool{},
+		MetaSaveSeq:          map[string]uint64{},
+		GroupStale:           map[string]bool{},
+		TableDetailStale:     map[string]bool{},
+		SelectedConns:        map[string]bool{},
+		ObjSearch:            ui.NewSignal(""),
 	}
 }
 

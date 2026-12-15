@@ -11266,6 +11266,18 @@ func (msgs Messages) KeyspaceApprox(n int) string {
 	return Catalog.Format(msgs.locale, "keyspaceApprox", map[string]any{"n": n})
 }
 
+// KeyspaceStats says "{keys, plural, one {# key} other {# keys}} · {expires, plural, one {# expired} other {# expired}} · avg TTL {ttl}"
+// in the language the app shows.
+func KeyspaceStats(keys int, expires int, ttl string) string {
+	return i18n.Say(func(l string) string { return In(l).KeyspaceStats(keys, expires, ttl) })
+}
+
+// KeyspaceStats says "{keys, plural, one {# key} other {# keys}} · {expires, plural, one {# expired} other {# expired}} · avg TTL {ttl}"
+// in the language of msgs.
+func (msgs Messages) KeyspaceStats(keys int, expires int, ttl string) string {
+	return Catalog.Format(msgs.locale, "keyspaceStats", map[string]any{"keys": keys, "expires": expires, "ttl": ttl})
+}
+
 // KeyspaceEmpty says "No keys"
 // in the language the app shows.
 func KeyspaceEmpty() string {

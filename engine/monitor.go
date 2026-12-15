@@ -131,3 +131,9 @@ type MonitorDetail struct {
 type MonitorDetailer interface {
 	MonitorDetail(ctx context.Context) (*MonitorDetail, error)
 }
+
+// KeyspaceStatter 是可选能力接口：读取各逻辑库的键空间统计
+// （Redis 的 INFO keyspace：key 数、过期 key 数、平均 TTL）。
+type KeyspaceStatter interface {
+	KeyspaceStats(ctx context.Context) ([]KeyspaceStat, error)
+}

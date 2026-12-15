@@ -1077,6 +1077,8 @@
   "keyspaceLoadMore": "Load more keys",
   "keyspaceApprox": "About {n, number} keys",
   "@keyspaceApprox": { "placeholders": { "n": { "type": "int" } } },
+  "keyspaceStats": "{keys, plural, one {# key} other {# keys}} · {expires, plural, one {# expired} other {# expired}} · avg TTL {ttl}",
+  "@keyspaceStats": { "placeholders": { "keys": { "type": "int" }, "expires": { "type": "int" }, "ttl": { "type": "String" } } },
   "keyspaceEmpty": "No keys",
   "dbKeyEmpty": "Select a key on the left to view it here",
   "keyspaceRestarted": "Cluster topology changed; key list restarted",

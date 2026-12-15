@@ -97,6 +97,9 @@ func (a *root) schemaTree(p app.ConnProfile, lister engine.SchemaLister, depth i
 		sess := a.sessionFor(p.ID)
 		keyspace := sess != nil && sess.Caps().Has(engine.CapKeys)
 		if keyspace {
+			// 提示放悬浮提示里，避免每个 DB 行下面多一行文案；mygo 的
+			// Tooltip 本身有 600ms 停留延迟，扫过多行不会连带弹出。
+			row.Tooltip(locales.DbOpenTabHint())
 			row.OnPointer(func(ev ui.PointerEvent) {
 				// 用原始输入的双击状态：第一次点击会切 schema 并重建树，
 				// 第二次按下的目标节点已变，mygo 会把 Clicks 降为 1。
@@ -109,7 +112,7 @@ func (a *root) schemaTree(p app.ConnProfile, lister engine.SchemaLister, depth i
 			continue
 		}
 		if keyspace {
-			a.treeInfoRow(locales.DbOpenTabHint(), depth+1, s.Palette.TextMuted)
+			a.keyspaceStatRow(p, schema, depth+1)
 			continue
 		}
 		base := objectTreeKey(p.ID, schema)

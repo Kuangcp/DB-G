@@ -121,6 +121,77 @@ func (a *root) keyspaceFor(connID, schema string) *keyspaceState {
 	return st
 }
 
+// keyspaceStat 返回某 DB 的键空间统计快照；found 为 false 表示服务端未列出
+// 这个 DB（Redis 的 INFO keyspace 不列空库，含义是 0 个键）。
+func (a *root) keyspaceStat(connID, db string) (engine.KeyspaceStat, bool) {
+	st, ok := a.tree.KeyspaceStats[keyspaceKey(connID, db)]
+	return st, ok
+}
+
+// keyspaceStatRow 渲染 DB 节点展开后的基础统计；第一次展开时向会话拉取整条
+// 连接的 INFO keyspace，按 DB 缓存到下次刷新。
+func (a *root) keyspaceStatRow(p app.ConnProfile, schema string, depth int) {
+	if !a.tree.KeyspaceStatsTried[p.ID] && !a.tree.KeyspaceStatsLoading[p.ID] {
+		a.deferUI(func() { a.loadKeyspaceStats(p) })
+	}
+	st, found := a.keyspaceStat(p.ID, schema)
+	if !found && !a.tree.KeyspaceStatsTried[p.ID] {
+		return
+	}
+	ttl := "—"
+	if st.AvgTTL > 0 {
+		ttl = formatMonitorDuration(st.AvgTTL)
+	}
+	a.treeInfoRow(locales.KeyspaceStats(int(st.Keys), int(st.Expires), ttl), depth, style.Palette.TextMuted)
+}
+
+// loadKeyspaceStats 取一次 INFO keyspace 并按 DB 写入缓存；失败只记日志，
+// 侧栏仍显示零值统计，下次刷新再取。
+func (a *root) loadKeyspaceStats(p app.ConnProfile) {
+	if a.tree.KeyspaceStatsTried[p.ID] || a.tree.KeyspaceStatsLoading[p.ID] {
+		return
+	}
+	sess := a.sessionFor(p.ID)
+	statter, ok := sess.(engine.KeyspaceStatter)
+	if !ok {
+		return
+	}
+	if a.tree.KeyspaceStatsLoading == nil {
+		a.tree.KeyspaceStatsLoading = map[string]bool{}
+	}
+	if a.tree.KeyspaceStatsTried == nil {
+		a.tree.KeyspaceStatsTried = map[string]bool{}
+	}
+	a.tree.KeyspaceStatsLoading[p.ID] = true
+	gen := a.tree.Gen
+	var (
+		stats []engine.KeyspaceStat
+		err   error
+	)
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), schemaQueryTimeout)
+		defer cancel()
+		stats, err = statter.KeyspaceStats(ctx)
+	}, func() {
+		delete(a.tree.KeyspaceStatsLoading, p.ID)
+		a.tree.KeyspaceStatsTried[p.ID] = true
+		if gen != a.tree.Gen {
+			return
+		}
+		if err != nil {
+			app.LogWarn("catalog", "redis keyspace stats failed", "conn", p.ID, "err", err.Error())
+		} else {
+			if a.tree.KeyspaceStats == nil {
+				a.tree.KeyspaceStats = map[string]engine.KeyspaceStat{}
+			}
+			for _, st := range stats {
+				a.tree.KeyspaceStats[keyspaceKey(p.ID, st.Database)] = st
+			}
+		}
+		a.connChanged()
+	})
+}
+
 // keyspaceBody 是键空间主体（固定头 + 可滚动树）；测试与单标签渲染直接调用。
 // DB 页签里头部固定、只让树滚动，所以拆成 keyspaceHeader/keyspaceTree。
 func (a *root) keyspaceBody(p app.ConnProfile, schema string, depth int) {

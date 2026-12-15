@@ -370,6 +370,13 @@ func (a *root) forgetConnMeta(connID string) {
 	delete(a.tree.Schemas, connID)
 	delete(a.tree.ConnSchema, connID)
 	delete(a.tree.SchemaLoading, connID)
+	delete(a.tree.KeyspaceStatsLoading, connID)
+	delete(a.tree.KeyspaceStatsTried, connID)
+	for key := range a.tree.KeyspaceStats {
+		if connBaseMatch(connID, key) {
+			delete(a.tree.KeyspaceStats, key)
+		}
+	}
 	a.tree.update(func(st *treeState) {
 		for base := range st.Data {
 			if connBaseMatch(connID, base) {

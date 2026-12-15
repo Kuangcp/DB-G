@@ -30,6 +30,9 @@ func (a *root) reloadTree() {
 	a.tree.GroupStale = nil
 	a.tree.Schemas = map[string][]string{}
 	a.tree.Keyspace = map[string]*keyspaceState{}
+	a.tree.KeyspaceStats = map[string]engine.KeyspaceStat{}
+	a.tree.KeyspaceStatsLoading = map[string]bool{}
+	a.tree.KeyspaceStatsTried = map[string]bool{}
 	a.tree.SchemaLoading = map[string]bool{}
 	a.tree.MetaCacheTried = nil
 	a.tree.MetaCacheLoading = nil

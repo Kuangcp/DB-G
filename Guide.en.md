@@ -85,7 +85,9 @@ Shared capabilities:
   and destructive commands such as `FLUSHALL` / `SHUTDOWN` / `CONFIG SET` go through the same confirmation
   as risky SQL (`KEYS` suggests `SCAN`). Standalone, Cluster (comma-separated seed hosts, DB 0 only) and
   Sentinel are supported; `rediss://` enables TLS.
-- Redis databases open a key browser tab from the sidebar: a `SCAN`-paged key tree with `MATCH` filtering
+- Redis databases list in the sidebar; expanding one shows its key count, expired keys and average TTL
+  from `INFO keyspace` (refreshed with the sidebar), and the double-click hint appears on hover.
+  Double-clicking a database opens a key browser tab: a `SCAN`-paged key tree with `MATCH` filtering
   and virtual folders derived from the configurable key separator on the left, typed details on the right,
   and per-database key tabs. The key editor supports string/hash/list/set/zset/stream values, TTL, rename
   and delete, with `DUMP` fingerprint conflict checks before saving and `\xNN` escaping for binary data.

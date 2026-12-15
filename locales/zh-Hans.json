@@ -963,6 +963,8 @@
   "keyspaceLoadMore": "加载更多键",
   "keyspaceApprox": "约 {n, number} 个键",
   "@keyspaceApprox": { "placeholders": { "n": { "type": "int" } } },
+  "keyspaceStats": "{keys, plural, other {# 个键}} · {expires, plural, other {# 个过期}} · 平均 TTL {ttl}",
+  "@keyspaceStats": { "placeholders": { "keys": { "type": "int" }, "expires": { "type": "int" }, "ttl": { "type": "String" } } },
   "keyspaceEmpty": "没有键",
   "dbKeyEmpty": "从左侧选择一个键查看",
   "keyspaceRestarted": "集群拓扑变化，键列表已从头加载",
