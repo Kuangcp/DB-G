@@ -68,6 +68,8 @@ gofmt -l .        # 输出必须为空
 
 可简写为 `make test && make vet`。
 
+完整的测试分层、跳过策略、真实数据源与 Redis 手动集成命令见 [docs/Test.md](docs/Test.md)。
+
 ### 测试约定
 
 - 交互 / 布局 / 状态机优先 headless 测试（`ui.NewTester(rootView(a), 1200, 700)`），不弹真窗口。

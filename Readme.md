@@ -114,6 +114,8 @@ make perf       # 无头性能门禁（3 轮、4 核，报告写入配置目录 
 make release    # 生成 dist/ 下安装包与签名更新清单（需要 MYGO_UPDATER_PRIVATE_KEY）
 ```
 
+完整的测试分层、跳过策略、真实数据源与 Redis 手动集成命令见 [docs/Test.md](docs/Test.md)。
+
 当前无头基准的 p99 预算见 `Guide.md` 第 16 节；迁移过程与验收记录见
 `docs/superpowers/plans/2026-12-07-mygo-1.0-migration-plan.md` 与
 `docs/design/2026-12-08-manual-acceptance.md`。
