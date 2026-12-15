@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -123,13 +125,18 @@ func tabStripLabel(it tabStripItem) string {
 
 // tabStripRow 是标签条的一行：行只建一次，标题/激活/脏标记通过 Store 的 Select 绑定。
 func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
+	item := st.Peek()
+	if item.Kind == tabGroupHeader {
+		a.tabStripGroupHeader(st)
+		return
+	}
 	c := ui.Current()
 	t := themeOf(c)
-	item := st.Peek()
 	size, height := a.tabFontSize(), a.tabContentHeight()
 	key, kind, id, connID := item.Key, item.Kind, item.ID, item.ConnID
 
 	first := st.Select(func(it *tabStripItem) bool { return it.First })
+	groupStart := st.Select(func(it *tabStripItem) bool { return it.GroupStart })
 	active := st.Select(func(it *tabStripItem) bool { return it.Active })
 	dirty := st.Select(func(it *tabStripItem) bool { return it.Dirty })
 	warn := st.Select(func(it *tabStripItem) bool { return it.Warn })
@@ -140,7 +147,7 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 
 	btn := ui.ButtonBase().Label(label).Style(s.Gap(5), s.Height(height), s.Padding(2, 9))
 	btn.Style(s.Dynamic(func() s.Attr {
-		if first.Get() {
+		if first.Get() || groupStart.Get() {
 			return s.BorderWidth(0)
 		}
 		return s.Of(s.BorderWidth(0, 0, 0, 1), s.BorderColor(t.Border))
@@ -214,7 +221,7 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 		if name := a.connName(connID); name != "" {
 			btn.Tooltip(name)
 		}
-		attachTabDrag(btn, id)
+		attachTabDrag(btn, id, item.GroupKey)
 		if rec, ok := a.store.GetConsole(id); ok {
 			a.attachTabDrop(btn, rec, false)
 			a.consoleTabMenu(btn, rec)
@@ -260,6 +267,29 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 				}
 			})
 		})
+	})
+}
+
+// tabStripGroupHeader 是横向标签条里的分组占位：高亮底色 + 圆角，明确不是可点的控制台标签。
+func (a *root) tabStripGroupHeader(st *ui.Store[tabStripItem]) {
+	c := ui.Current()
+	t := themeOf(c)
+	item := st.Peek()
+	label := st.Select(func(it *tabStripItem) string { return it.Title })
+	size := max(float32(10), a.tabFontSize()-2)
+	height := max(float32(16), a.tabContentHeight()-6)
+	row := ui.Row().Style(
+		s.Align(s.Center), s.AlignSelf(s.Center), s.Gap(4),
+		s.Height(height), s.Padding(0, 7),
+		s.Margin(t.Space(0.25), t.Space(0.75)),
+		s.Radius(t.Space(1)), s.Background(t.Accent.Alpha(0.14)),
+	)
+	row.Tooltip(item.Title)
+	row.Children(func() {
+		if icon := connKindIcon(item.IconKind); icon != nil {
+			ui.Icon(icon).Style(s.FontSize(size), s.TextColor(connKindColor(item.IconKind)))
+		}
+		ui.Text(label).Style(s.FontSize(size), s.FontWeight(s.Bold), s.TextColor(t.Accent), s.SingleLine(true))
 	})
 }
 
@@ -319,15 +349,21 @@ func (a *root) tabPosition() string {
 	return app.NormalizeConsolePrefs(a.settings.ConsolePrefs).TabPosition
 }
 
+// tabGroupMode 是当前控制台标签的分组方式（none/connection/kind）。
+func (a *root) tabGroupMode() string {
+	return app.NormalizeConsolePrefs(a.settings.ConsolePrefs).TabGroup
+}
+
 // tabPanelCollapsed 报告左右布局时标签面板是否折叠。
 func (a *root) tabPanelCollapsed() bool {
 	return a.settings.ConsolePrefs.TabPanelCollapsed
 }
 
-// tabSettingsButton 是标签设置入口：下拉里先放标签位置（上/左/右）。
+// tabSettingsButton 是标签设置入口：位置与分组两个模块。
 func (a *root) tabSettingsButton() ui.Element {
 	b := iconButtonPlain(iconSettings, locales.TabSettings(), s.Palette.TextMuted)
 	b.Menu(func(m *ui.Menu) {
+		m.Item(locales.TabMenuPositionSection()).Disabled(true)
 		pos := a.tabPosition()
 		options := []struct{ pos, label string }{
 			{app.TabPositionTop, locales.TabPositionTop()},
@@ -339,8 +375,70 @@ func (a *root) tabSettingsButton() ui.Element {
 				a.setTabPosition(opt.pos)
 			})
 		}
+		m.Separator()
+		m.Item(locales.TabMenuGroupSection()).Disabled(true)
+		group := a.tabGroupMode()
+		for _, opt := range []struct{ group, label string }{
+			{app.TabGroupNone, locales.TabGroupNone()},
+			{app.TabGroupConnection, locales.TabGroupConnection()},
+			{app.TabGroupKind, locales.TabGroupKind()},
+		} {
+			m.Item(opt.label).Radio(group == opt.group).OnClick(func() {
+				a.setTabGroup(opt.group)
+			})
+		}
 	})
 	return b
+}
+
+// setTabGroup 换标签分组方式并落盘；顺序变了要重置横向滚动并重新露出活动标签。
+func (a *root) setTabGroup(group string) {
+	p := a.settings.ConsolePrefs
+	if app.NormalizeConsolePrefs(p).TabGroup == group {
+		return
+	}
+	p.TabGroup = group
+	a.setConsolePrefs(p)
+	if a.tabs.TabScroll != nil {
+		a.tabs.TabScroll.ScrollTo(0, 0)
+	}
+	a.tabs.ShownTab = ""
+	a.tabsChanged()
+	app.LogInfo("console", "tab group", "group", group)
+}
+
+// tabGroupCollapsed 报告左右面板里的某个分组是否折叠。
+func (a *root) tabGroupCollapsed(key string) bool {
+	if key == "" {
+		return false
+	}
+	for _, k := range a.settings.ConsolePrefs.TabCollapsedGroups {
+		if k == key {
+			return true
+		}
+	}
+	return false
+}
+
+// setTabGroupCollapsed 折叠/展开左右面板的一个分组并落盘。
+func (a *root) setTabGroupCollapsed(key string, collapsed bool) {
+	if key == "" {
+		return
+	}
+	p := a.settings.ConsolePrefs
+	next := make([]string, 0, len(p.TabCollapsedGroups)+1)
+	for _, k := range p.TabCollapsedGroups {
+		if k != key {
+			next = append(next, k)
+		}
+	}
+	if collapsed {
+		next = append(next, key)
+	}
+	sort.Strings(next)
+	p.TabCollapsedGroups = next
+	a.setConsolePrefs(p)
+	a.tabsChanged()
 }
 
 // setTabPosition 换标签位置并落盘；左右布局的搜索状态不跨布局保留。
@@ -505,7 +603,7 @@ func (a *root) tabPanelToggleButton(left bool) {
 	})
 }
 
-// tabPanelTabs 渲染面板里的控制台行与表视图行，按搜索关键字过滤。
+// tabPanelTabs 渲染面板里的控制台行与表视图行，按搜索关键字过滤；分组时每组先画标题。
 func (a *root) tabPanelTabs(collapsed bool) {
 	m := a.consoleMgr()
 	var open []app.ConsoleRecord
@@ -519,47 +617,35 @@ func (a *root) tabPanelTabs(collapsed bool) {
 	key, reveal := a.activeTabReveal()
 	filter := strings.TrimSpace(a.tabs.PanelFilter.Peek())
 	shown := 0
-	for _, rec := range open {
-		label := a.consoleTabLabel(rec, counts[rec.ConnectionID] > 1)
-		if !tabMatchesFilter(filter, label) {
+	for _, g := range a.groupTabItems(a.collectTabItems()) {
+		matches := make([]tabStripItem, 0, len(g.Items))
+		for _, it := range g.Items {
+			if tabMatchesFilter(filter, a.tabPanelItemLabel(it, counts[it.ConnID] > 1)) {
+				matches = append(matches, it)
+			}
+		}
+		if len(matches) == 0 {
 			continue
 		}
-		row := a.tabPanelConsoleRow(rec, counts[rec.ConnectionID] > 1, collapsed)
-		if reveal && key == "c:"+rec.ID {
-			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		groupCollapsed := a.tabGroupCollapsed(g.Key)
+		if g.Label != "" {
+			count := len(g.Items)
+			if filter != "" {
+				count = len(matches)
+			}
+			a.tabPanelGroupHeader(g, count, groupCollapsed, collapsed)
+			shown++
 		}
-		shown++
-	}
-	// 表视图与键查看器是临时标签，排在控制台之后。
-	for _, id := range a.tabs.TempOrder {
-		switch t := a.tabs.TempTabs[id].(type) {
-		case *viewerTab:
-			label := t.obj.Name + " · " + a.connName(t.connID)
-			if !tabMatchesFilter(filter, label) {
+		// 搜索时忽略折叠，命中的标签始终露出来。
+		if groupCollapsed && filter == "" {
+			continue
+		}
+		for _, it := range matches {
+			row, ok := a.tabPanelItemRow(it, counts[it.ConnID] > 1, collapsed)
+			if !ok {
 				continue
 			}
-			row := a.tabPanelViewerRow(t, collapsed)
-			if reveal && key == "v:"+t.id {
-				row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-			}
-			shown++
-		case *dbTab:
-			label := t.db + " · " + a.connName(t.connID)
-			if !tabMatchesFilter(filter, label) {
-				continue
-			}
-			row := a.tabPanelDBRow(t, collapsed)
-			if reveal && key == "d:"+t.id {
-				row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-			}
-			shown++
-		case *monitorTab:
-			label := locales.MonitorTabTitle() + " · " + t.name
-			if !tabMatchesFilter(filter, label) {
-				continue
-			}
-			row := a.tabPanelMonitorRow(t, collapsed)
-			if reveal && key == "m:"+t.tempID() {
+			if reveal && key == it.Key {
 				row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
 			shown++
@@ -573,6 +659,98 @@ func (a *root) tabPanelTabs(collapsed bool) {
 		hint = locales.TabPanelEmpty()
 	}
 	ui.Text(hint).Style(s.FontSize(max(float32(10), a.tabFontSize()-2)), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Padding(0, 2)).Tooltip(hint)
+}
+
+// tabPanelItemLabel 是面板里的过滤文字：控制台沿用标签文字，临时标签带数据源名。
+func (a *root) tabPanelItemLabel(it tabStripItem, showConsole bool) string {
+	switch it.Kind {
+	case tabViewer, tabDB:
+		return it.Title + " · " + a.connName(it.ConnID)
+	case tabMonitor:
+		return it.Title + " · " + it.Sub
+	}
+	label := it.Title
+	if showConsole && it.ShowSub && it.Sub != "" {
+		label += " / " + it.Sub
+	}
+	if it.Warn {
+		label = "⚠ " + label
+	}
+	if it.Dirty {
+		label = "● " + label
+	}
+	return label
+}
+
+// tabPanelItemRow 按标签类型渲染面板行；目标已消失时 found 为 false。
+func (a *root) tabPanelItemRow(it tabStripItem, showConsole, collapsed bool) (ui.Element, bool) {
+	switch it.Kind {
+	case tabConsole:
+		if a.store != nil {
+			if rec, ok := a.store.GetConsole(it.ID); ok {
+				return a.tabPanelConsoleRow(rec, showConsole, collapsed), true
+			}
+		}
+	case tabViewer:
+		if t := a.viewerByID(it.ID); t != nil {
+			return a.tabPanelViewerRow(t, collapsed), true
+		}
+	case tabDB:
+		if t := a.dbByID(it.ID); t != nil {
+			return a.tabPanelDBRow(t, collapsed), true
+		}
+	case tabMonitor:
+		if t, ok := a.tabs.tempTabOf(it.ID).(*monitorTab); ok {
+			return a.tabPanelMonitorRow(t, collapsed), true
+		}
+	}
+	return ui.Element{}, false
+}
+
+// tabPanelGroupHeader 是面板里的分组标题：展开时图标 + 名称 + 数量与折叠箭头，
+// 折叠时只留图标/分隔线；点击标题折叠或展开该组。
+func (a *root) tabPanelGroupHeader(g tabGroup, count int, groupCollapsed, panelCollapsed bool) {
+	c := ui.Current()
+	t := themeOf(c)
+	if panelCollapsed {
+		if g.Kind == "" {
+			ui.Row().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Border))
+			return
+		}
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center), s.Padding(t.Space(0.5), 0)).Children(func() {
+			if icon := connKindIcon(g.Kind); icon != nil {
+				ui.Icon(icon).Style(s.FontSize(14), s.TextColor(connKindColor(g.Kind))).Tooltip(g.Label)
+			}
+		})
+		return
+	}
+	size := max(float32(10), a.tabFontSize()-2)
+	label := g.Label
+	if count > 0 {
+		label += " " + strconv.Itoa(count)
+	}
+	row := ui.ButtonBase().Label(label).Tooltip(g.Label)
+	row.Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Start), s.Gap(4),
+		s.Padding(t.Space(0.75), t.Space(1.5)),
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(t.Border),
+		s.Hover(s.Background(t.SurfaceHover)))
+	row.Children(func() {
+		icon := iconChevronDown
+		tip := locales.TabGroupCollapse()
+		if groupCollapsed {
+			icon, tip = iconChevronRight, locales.TabGroupExpand()
+		}
+		ui.Icon(icon).Style(s.FontSize(size+1), s.TextColor(t.TextMuted)).Tooltip(tip)
+		if kindIcon := connKindIcon(g.Kind); kindIcon != nil {
+			ui.Icon(kindIcon).Style(s.FontSize(size+1), s.TextColor(connKindColor(g.Kind)))
+		}
+		ui.Text(g.Label).Style(s.FontSize(size), s.FontWeight(s.Bold), s.TextColor(t.TextMuted), s.SingleLine(true)).Tooltip(g.Label)
+		ui.Spacer()
+		ui.Text(strconv.Itoa(count)).Style(s.FontSize(size), s.TextColor(t.TextMuted))
+	})
+	row.OnClick(func() {
+		a.setTabGroupCollapsed(g.Key, !groupCollapsed)
+	})
 }
 
 // tabMatchesFilter 判断标签文字是否命中面板搜索关键字（大小写不敏感）。
@@ -645,7 +823,7 @@ func (a *root) tabPanelConsoleRow(rec app.ConsoleRecord, showConsole, collapsed 
 	row.OnClick(func() {
 		a.deferActivateConsole(rec.ID, "")
 	})
-	attachTabDrag(row, rec.ID)
+	attachTabDrag(row, rec.ID, a.tabGroupKey(rec.ConnectionID))
 	a.attachTabDrop(row, rec, true)
 	a.consoleTabMenu(row, rec)
 	return row
@@ -816,15 +994,18 @@ func (a *root) consoleTabMenu(btn ui.Element, rec app.ConsoleRecord) {
 	})
 }
 
-// tabDrag 是标签拖拽的值：控制台 id。
-type tabDrag struct{ id string }
+// tabDrag 是标签拖拽的值：控制台 id 与拖出时的分组键（跨组不允许落点）。
+type tabDrag struct {
+	id       string
+	groupKey string
+}
 
-func attachTabDrag(btn ui.Element, id string) {
+func attachTabDrag(btn ui.Element, id, groupKey string) {
 	btn.DragFrom(func() any {
 		if ui.Current().Modifiers()&ui.Ctrl == 0 {
 			return nil
 		}
-		return tabDrag{id: id}
+		return tabDrag{id: id, groupKey: groupKey}
 	})
 }
 
@@ -848,11 +1029,12 @@ func tabDropSpot(btn ui.Element, drag tabDrag, target app.ConsoleRecord, vertica
 	return dropAfter, true
 }
 
-// attachTabDrop 把标签接成拖拽目标：在边缘画插入线。
+// attachTabDrop 把标签接成拖拽目标：在边缘画插入线；分组模式下只接受同组落点。
 func (a *root) attachTabDrop(btn ui.Element, target app.ConsoleRecord, vertical bool) {
-	c := ui.Current()
-	_ = c
 	btn.OnDrop(func(drag tabDrag, at ui.Point) {
+		if a.tabGroupMode() != app.TabGroupNone && drag.groupKey != a.tabGroupKey(target.ConnectionID) {
+			return
+		}
 		if spot, ok := tabDropSpot(btn, drag, target, vertical, at); ok {
 			a.applyTabDrop(drag, target, spot)
 		}

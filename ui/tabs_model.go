@@ -18,6 +18,7 @@ const (
 	tabViewer
 	tabDB
 	tabMonitor
+	tabGroupHeader
 )
 
 // tabStripItem 是标签条的一行。字段保持可比较的扁平类型，
@@ -27,7 +28,9 @@ type tabStripItem struct {
 	Kind       tabKind
 	ID         string
 	ConnID     string
-	IconKind   string            // 控制台标签的数据源类型
+	GroupKey   string            // 分组键；不分组时为空
+	GroupStart bool              // 所在分组的第一个真实标签
+	IconKind   string            // 控制台标签/分组头的数据源类型
 	ObjectKind engine.ObjectKind // 表视图标签的对象类型
 	Title      string
 	Sub        string
@@ -36,6 +39,14 @@ type tabStripItem struct {
 	Warn       bool
 	Active     bool
 	First      bool
+}
+
+// tabGroup 是按当前分组方式排好的一组标签；不分组时只有一组且 Label 为空。
+type tabGroup struct {
+	Key   string
+	Label string
+	Kind  string
+	Items []tabStripItem
 }
 
 // tempTab 是控制台之外的临时标签（表视图、DB、监控）。
@@ -93,6 +104,95 @@ func (a *root) syncTabStrip() {
 	if a.tabs.Strip == nil {
 		return
 	}
+	items := a.tabStripRows()
+	a.tabs.Strip.Update(func(list *[]tabStripItem) {
+		ui.Reconcile(list, items, func(it tabStripItem) string { return it.Key })
+	})
+}
+
+// tabStripRows 是在标签条里渲染的行：分组模式下每组前插一个分组头。
+func (a *root) tabStripRows() []tabStripItem {
+	groups := a.groupTabItems(a.collectTabItems())
+	total := 0
+	for _, g := range groups {
+		total += len(g.Items) + 1
+	}
+	items := make([]tabStripItem, 0, total)
+	for _, g := range groups {
+		if g.Label == "" {
+			items = append(items, g.Items...)
+			continue
+		}
+		items = append(items, tabStripItem{
+			Key:      "g:" + g.Key,
+			Kind:     tabGroupHeader,
+			GroupKey: g.Key,
+			IconKind: g.Kind,
+			Title:    g.Label,
+			First:    len(items) == 0,
+		})
+		items = append(items, g.Items...)
+	}
+	return items
+}
+
+// groupTabItems 按当前分组设置重排标签：组顺序取首次出现的顺序，组内保持原顺序。
+// 不分组时返回单个无标题组，调用方据此跳过组头。
+func (a *root) groupTabItems(items []tabStripItem) []tabGroup {
+	if len(items) == 0 {
+		return nil
+	}
+	mode := a.tabGroupMode()
+	if mode == app.TabGroupNone {
+		return []tabGroup{{Items: items}}
+	}
+	groups := make([]tabGroup, 0, 4)
+	index := make(map[string]int, 4)
+	for _, it := range items {
+		key, label, kind := a.tabItemGroup(mode, it.ConnID)
+		if i, ok := index[key]; ok {
+			groups[i].Items = append(groups[i].Items, it)
+			continue
+		}
+		index[key] = len(groups)
+		groups = append(groups, tabGroup{Key: key, Label: label, Kind: kind, Items: []tabStripItem{it}})
+	}
+	for i := range groups {
+		for j := range groups[i].Items {
+			groups[i].Items[j].GroupKey = groups[i].Key
+			groups[i].Items[j].GroupStart = j == 0
+		}
+	}
+	return groups
+}
+
+// tabItemGroup 返回某个数据源在指定分组方式下的键、标题与类型。
+func (a *root) tabItemGroup(mode, connID string) (key, label, kind string) {
+	kind = a.connKindOf(connID)
+	switch mode {
+	case app.TabGroupConnection:
+		label = a.connName(connID)
+		if label == "" {
+			label = locales.TabGroupUnknown()
+		}
+		return "conn:" + connID, label, kind
+	case app.TabGroupKind:
+		if label = kindLabel(kind); label == "" {
+			label = locales.TabGroupUnknown()
+		}
+		return "kind:" + kind, label, kind
+	}
+	return "", "", kind
+}
+
+// tabGroupKey 返回某个数据源当前的分组键；不分组时为空。
+func (a *root) tabGroupKey(connID string) string {
+	key, _, _ := a.tabItemGroup(a.tabGroupMode(), connID)
+	return key
+}
+
+// collectTabItems 按工作区顺序收集控制台与临时标签，尚未分组。
+func (a *root) collectTabItems() []tabStripItem {
 	m := a.consoleMgr()
 	items := make([]tabStripItem, 0, len(a.tabs.TempOrder))
 	if m != nil {
@@ -156,7 +256,5 @@ func (a *root) syncTabStrip() {
 			})
 		}
 	}
-	a.tabs.Strip.Update(func(list *[]tabStripItem) {
-		ui.Reconcile(list, items, func(it tabStripItem) string { return it.Key })
-	})
+	return items
 }

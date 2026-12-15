@@ -12,6 +12,10 @@ type ConsolePrefs struct {
 	SaveDelaySeconds int `json:"saveDelaySeconds"`
 	// TabPosition 是控制台标签的位置：TabPositionTop（默认）/Left/Right。
 	TabPosition string `json:"tabPosition"`
+	// TabGroup 是控制台标签的分组方式：TabGroupNone（默认）/Connection/Kind。
+	TabGroup string `json:"tabGroup"`
+	// TabCollapsedGroups 是左右布局里已折叠的分组键。
+	TabCollapsedGroups []string `json:"tabCollapsedGroups,omitempty"`
 	// TabPanelCollapsed 是左右布局时标签面板是否折叠成图标条。
 	TabPanelCollapsed bool `json:"tabPanelCollapsed"`
 	// TabPanelWidth 是左右布局时标签面板的宽度（DIP，分隔线可拖）。
@@ -27,6 +31,13 @@ const (
 	TabPositionTop   = "top"
 	TabPositionLeft  = "left"
 	TabPositionRight = "right"
+)
+
+// 控制台标签的分组方式。
+const (
+	TabGroupNone       = "none"
+	TabGroupConnection = "connection"
+	TabGroupKind       = "kind"
 )
 
 const (
@@ -48,6 +59,7 @@ func DefaultConsolePrefs() ConsolePrefs {
 	return ConsolePrefs{
 		SaveDelaySeconds: DefaultConsoleSaveDelaySeconds,
 		TabPosition:      TabPositionTop,
+		TabGroup:         TabGroupNone,
 		TabPanelWidth:    DefaultTabPanelWidth,
 		CmdHistoryWidth:  DefaultCmdHistoryWidth,
 	}
@@ -69,6 +81,11 @@ func NormalizeConsolePrefs(p ConsolePrefs) ConsolePrefs {
 	case TabPositionLeft, TabPositionRight:
 	default:
 		p.TabPosition = TabPositionTop
+	}
+	switch p.TabGroup {
+	case TabGroupConnection, TabGroupKind:
+	default:
+		p.TabGroup = TabGroupNone
 	}
 	if p.TabPanelWidth == 0 {
 		p.TabPanelWidth = DefaultTabPanelWidth

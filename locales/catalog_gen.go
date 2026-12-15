@@ -2086,6 +2086,102 @@ func (msgs Messages) TabPositionRight() string {
 	return Catalog.Format(msgs.locale, "tabPositionRight", nil)
 }
 
+// TabMenuPositionSection says "Tab bar position"
+// in the language the app shows.
+func TabMenuPositionSection() string {
+	return i18n.Say(func(l string) string { return In(l).TabMenuPositionSection() })
+}
+
+// TabMenuPositionSection says "Tab bar position"
+// in the language of msgs.
+func (msgs Messages) TabMenuPositionSection() string {
+	return Catalog.Format(msgs.locale, "tabMenuPositionSection", nil)
+}
+
+// TabMenuGroupSection says "Grouping"
+// in the language the app shows.
+func TabMenuGroupSection() string {
+	return i18n.Say(func(l string) string { return In(l).TabMenuGroupSection() })
+}
+
+// TabMenuGroupSection says "Grouping"
+// in the language of msgs.
+func (msgs Messages) TabMenuGroupSection() string {
+	return Catalog.Format(msgs.locale, "tabMenuGroupSection", nil)
+}
+
+// TabGroupNone says "No grouping"
+// in the language the app shows.
+func TabGroupNone() string {
+	return i18n.Say(func(l string) string { return In(l).TabGroupNone() })
+}
+
+// TabGroupNone says "No grouping"
+// in the language of msgs.
+func (msgs Messages) TabGroupNone() string {
+	return Catalog.Format(msgs.locale, "tabGroupNone", nil)
+}
+
+// TabGroupConnection says "Group by datasource"
+// in the language the app shows.
+func TabGroupConnection() string {
+	return i18n.Say(func(l string) string { return In(l).TabGroupConnection() })
+}
+
+// TabGroupConnection says "Group by datasource"
+// in the language of msgs.
+func (msgs Messages) TabGroupConnection() string {
+	return Catalog.Format(msgs.locale, "tabGroupConnection", nil)
+}
+
+// TabGroupKind says "Group by datasource type"
+// in the language the app shows.
+func TabGroupKind() string {
+	return i18n.Say(func(l string) string { return In(l).TabGroupKind() })
+}
+
+// TabGroupKind says "Group by datasource type"
+// in the language of msgs.
+func (msgs Messages) TabGroupKind() string {
+	return Catalog.Format(msgs.locale, "tabGroupKind", nil)
+}
+
+// TabGroupUnknown says "Unknown datasource"
+// in the language the app shows.
+func TabGroupUnknown() string {
+	return i18n.Say(func(l string) string { return In(l).TabGroupUnknown() })
+}
+
+// TabGroupUnknown says "Unknown datasource"
+// in the language of msgs.
+func (msgs Messages) TabGroupUnknown() string {
+	return Catalog.Format(msgs.locale, "tabGroupUnknown", nil)
+}
+
+// TabGroupCollapse says "Collapse group"
+// in the language the app shows.
+func TabGroupCollapse() string {
+	return i18n.Say(func(l string) string { return In(l).TabGroupCollapse() })
+}
+
+// TabGroupCollapse says "Collapse group"
+// in the language of msgs.
+func (msgs Messages) TabGroupCollapse() string {
+	return Catalog.Format(msgs.locale, "tabGroupCollapse", nil)
+}
+
+// TabGroupExpand says "Expand group"
+// in the language the app shows.
+func TabGroupExpand() string {
+	return i18n.Say(func(l string) string { return In(l).TabGroupExpand() })
+}
+
+// TabGroupExpand says "Expand group"
+// in the language of msgs.
+func (msgs Messages) TabGroupExpand() string {
+	return Catalog.Format(msgs.locale, "tabGroupExpand", nil)
+}
+
 // TabPanelSearch says "Search Consoles"
 // in the language the app shows.
 func TabPanelSearch() string {
