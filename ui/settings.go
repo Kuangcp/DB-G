@@ -235,13 +235,46 @@ func (a *root) fontSection() {
 	a.settingsNoticeLine("font")
 }
 
-// workspaceSection 把查询结果与控制台设置合并在「工作区」分区下，各自保留标题。
+// workspaceSection 把目录树、查询结果、控制台与数据源设置合并在「工作区」分区下，各自保留标题。
 func (a *root) workspaceSection() {
+	a.treeSection()
+	ui.Divider()
 	a.resultSection()
 	ui.Divider()
 	a.consolePrefsSection()
 	ui.Divider()
 	a.profilesSection()
+}
+
+// treeSection 是左侧对象树的展示设置。
+func (a *root) treeSection() {
+	ui.Text(locales.SettingsTreeTitle()).Style(s.FontWeight(s.Bold))
+	ui.Text(locales.SettingsTreeHint()).
+		Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	hide := ui.NewSignal(a.settings.TreePrefs.HideEmpty)
+	ui.Checkbox(hide, locales.SettingsTreeHideEmpty()).OnChange(func() {
+		p := a.settings.TreePrefs
+		p.HideEmpty = hide.Peek()
+		a.setTreePrefs(p)
+	})
+	a.settingsNoticeLine("tree")
+}
+
+// setTreePrefs 更新对象树设置、刷新树并写入 tree.json。
+func (a *root) setTreePrefs(p app.TreePrefs) {
+	defer a.settingsChanged()
+	p = app.NormalizeTreePrefs(p)
+	a.settings.TreePrefs = p
+	a.tree.update(func(*treeState) {})
+	if a.settings.TreePrefsPath == "" {
+		return
+	}
+	if err := app.SaveTreePrefs(a.settings.TreePrefsPath, p); err != nil {
+		a.setSettingsNotice("tree", locales.SettingsSaveTreeFailed(err.Error()), true)
+	} else {
+		a.setSettingsNotice("tree", "", false)
+	}
+	a.updateSettingsWindow()
 }
 
 // consolePrefsSection 是控制台正文自动保存设置。

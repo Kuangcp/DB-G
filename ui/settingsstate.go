@@ -21,6 +21,8 @@ type settingsState struct {
 	ResultPrefsPath  string
 	ConsolePrefs     app.ConsolePrefs
 	ConsolePrefsPath string
+	TreePrefs        app.TreePrefs
+	TreePrefsPath    string
 	Snippets         app.SnippetPrefs // 编辑器片段（snippets.json）
 	SnippetsPath     string
 	SnippetEdit      snippetEditState // 「片段」分区的编辑弹窗

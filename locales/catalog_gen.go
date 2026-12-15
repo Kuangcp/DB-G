@@ -7870,6 +7870,42 @@ func (msgs Messages) SettingsFontUiPlaceholder() string {
 	return Catalog.Format(msgs.locale, "settingsFontUiPlaceholder", nil)
 }
 
+// SettingsTreeTitle says "Object Tree"
+// in the language the app shows.
+func SettingsTreeTitle() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsTreeTitle() })
+}
+
+// SettingsTreeTitle says "Object Tree"
+// in the language of msgs.
+func (msgs Messages) SettingsTreeTitle() string {
+	return Catalog.Format(msgs.locale, "settingsTreeTitle", nil)
+}
+
+// SettingsTreeHint says "Controls what the left datasource object tree shows."
+// in the language the app shows.
+func SettingsTreeHint() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsTreeHint() })
+}
+
+// SettingsTreeHint says "Controls what the left datasource object tree shows."
+// in the language of msgs.
+func (msgs Messages) SettingsTreeHint() string {
+	return Catalog.Format(msgs.locale, "settingsTreeHint", nil)
+}
+
+// SettingsTreeHideEmpty says "Hide empty object groups"
+// in the language the app shows.
+func SettingsTreeHideEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).SettingsTreeHideEmpty() })
+}
+
+// SettingsTreeHideEmpty says "Hide empty object groups"
+// in the language of msgs.
+func (msgs Messages) SettingsTreeHideEmpty() string {
+	return Catalog.Format(msgs.locale, "settingsTreeHideEmpty", nil)
+}
+
 // SettingsConsoleTitle says "Console"
 // in the language the app shows.
 func SettingsConsoleTitle() string {
@@ -9176,6 +9212,18 @@ func SettingsSaveResultFailed(err string) string {
 // in the language of msgs.
 func (msgs Messages) SettingsSaveResultFailed(err string) string {
 	return Catalog.Format(msgs.locale, "settingsSaveResultFailed", map[string]any{"err": err})
+}
+
+// SettingsSaveTreeFailed says "Failed to save object tree settings: {err}"
+// in the language the app shows.
+func SettingsSaveTreeFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).SettingsSaveTreeFailed(err) })
+}
+
+// SettingsSaveTreeFailed says "Failed to save object tree settings: {err}"
+// in the language of msgs.
+func (msgs Messages) SettingsSaveTreeFailed(err string) string {
+	return Catalog.Format(msgs.locale, "settingsSaveTreeFailed", map[string]any{"err": err})
 }
 
 // SettingsSaveSnippetsFailed says "Failed to save snippets: {err}"
@@ -17424,37 +17472,37 @@ func (msgs Messages) ProfileImportMenu() string {
 	return Catalog.Format(msgs.locale, "profileImportMenu", nil)
 }
 
-// ImportDBG says "Import DB-G…"
+// ImportDBG says "Import from DB-G"
 // in the language the app shows.
 func ImportDBG() string {
 	return i18n.Say(func(l string) string { return In(l).ImportDBG() })
 }
 
-// ImportDBG says "Import DB-G…"
+// ImportDBG says "Import from DB-G"
 // in the language of msgs.
 func (msgs Messages) ImportDBG() string {
 	return Catalog.Format(msgs.locale, "importDBG", nil)
 }
 
-// ImportDataGrip says "Import from DataGrip…"
+// ImportDataGrip says "Import from DataGrip"
 // in the language the app shows.
 func ImportDataGrip() string {
 	return i18n.Say(func(l string) string { return In(l).ImportDataGrip() })
 }
 
-// ImportDataGrip says "Import from DataGrip…"
+// ImportDataGrip says "Import from DataGrip"
 // in the language of msgs.
 func (msgs Messages) ImportDataGrip() string {
 	return Catalog.Format(msgs.locale, "importDataGrip", nil)
 }
 
-// ImportDBeaver says "Import from DBeaver…"
+// ImportDBeaver says "Import from DBeaver"
 // in the language the app shows.
 func ImportDBeaver() string {
 	return i18n.Say(func(l string) string { return In(l).ImportDBeaver() })
 }
 
-// ImportDBeaver says "Import from DBeaver…"
+// ImportDBeaver says "Import from DBeaver"
 // in the language of msgs.
 func (msgs Messages) ImportDBeaver() string {
 	return Catalog.Format(msgs.locale, "importDBeaver", nil)
@@ -19174,6 +19222,30 @@ func AppResultReadFailed(err string) string {
 // in the language of msgs.
 func (msgs Messages) AppResultReadFailed(err string) string {
 	return Catalog.Format(msgs.locale, "appResultReadFailed", map[string]any{"err": err})
+}
+
+// AppTreeReadFailed says "Failed to read object tree settings: {err}"
+// in the language the app shows.
+func AppTreeReadFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).AppTreeReadFailed(err) })
+}
+
+// AppTreeReadFailed says "Failed to read object tree settings: {err}"
+// in the language of msgs.
+func (msgs Messages) AppTreeReadFailed(err string) string {
+	return Catalog.Format(msgs.locale, "appTreeReadFailed", map[string]any{"err": err})
+}
+
+// AppTreeCorrupt says "Object tree settings are corrupt; using defaults: {err}"
+// in the language the app shows.
+func AppTreeCorrupt(err string) string {
+	return i18n.Say(func(l string) string { return In(l).AppTreeCorrupt(err) })
+}
+
+// AppTreeCorrupt says "Object tree settings are corrupt; using defaults: {err}"
+// in the language of msgs.
+func (msgs Messages) AppTreeCorrupt(err string) string {
+	return Catalog.Format(msgs.locale, "appTreeCorrupt", map[string]any{"err": err})
 }
 
 // AppResultCorrupt says "Result settings are corrupt; using defaults: {err}"

@@ -285,6 +285,12 @@ func newRootWithStore(storePath string) *root {
 	if consoleWarn != "" {
 		r.setSettingsNotice("console", consoleWarn, true)
 	}
+	r.settings.TreePrefsPath = paths.Tree()
+	var treeWarn string
+	r.settings.TreePrefs, treeWarn = app.LoadTreePrefs(r.settings.TreePrefsPath)
+	if treeWarn != "" {
+		r.setSettingsNotice("tree", treeWarn, true)
+	}
 	r.settings.SnippetsPath = paths.Snippets()
 	var snippetWarn string
 	r.settings.Snippets, snippetWarn = app.LoadSnippets(r.settings.SnippetsPath)

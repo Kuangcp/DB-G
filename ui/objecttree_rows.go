@@ -315,6 +315,9 @@ func (a *root) kindGroups(p app.ConnProfile, schema string, depth int) {
 			}
 			label = fmt.Sprintf("%s (%d)", g.label(), n)
 		} else if total, ok := a.treeCountOf(base, g.kind); ok {
+			if a.settings.TreePrefs.HideEmpty && total == 0 {
+				continue
+			}
 			label = fmt.Sprintf("%s (%d)", g.label(), total)
 		}
 		groupKey := base + "|" + kindKey(g.kind)

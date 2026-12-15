@@ -38,6 +38,9 @@ func (p ConfigPaths) Health() string { return filepath.Join(p.Dir, "health.json"
 // Console 返回 console.json。
 func (p ConfigPaths) Console() string { return filepath.Join(p.Dir, "console.json") }
 
+// Tree 返回 tree.json。
+func (p ConfigPaths) Tree() string { return filepath.Join(p.Dir, "tree.json") }
+
 // Snippets 返回 snippets.json。
 func (p ConfigPaths) Snippets() string { return filepath.Join(p.Dir, "snippets.json") }
 

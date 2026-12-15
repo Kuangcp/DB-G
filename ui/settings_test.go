@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
+	"db-g/engine"
 	"db-g/locales"
 	"db-g/sql"
 )
@@ -487,6 +488,50 @@ func clickRestoreAtTitle(t *testing.T, tt *testRootTester, title string) {
 	tt.Frame()
 }
 
+func TestTreeHideEmptySettingHidesZeroGroups(t *testing.T) {
+	a := newSidebarRoot(t)
+	a.settings.TreePrefsPath = filepath.Join(t.TempDir(), "tree.json")
+	p := app.ConnProfile{Name: "lib", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	a.testSetSession(stored.ID, treeFakeSession{objs: []engine.DBObject{
+		{Kind: engine.ObjectTable, Name: "users"},
+	}})
+	openTreeConnForTest(t, a, stored)
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	if !tt.HasText("表 (1)") || !tt.HasText("视图 (0)") || !tt.HasText("触发器 (0)") {
+		t.Fatalf("default tree groups missing: %q", tt.Texts())
+	}
+	stt := openSettingsSection(t, a, locales.SettingsWorkspace())
+	if !stt.HasText(locales.SettingsTreeTitle()) || !stt.HasText(locales.SettingsTreeHideEmpty()) {
+		t.Fatalf("tree settings section missing: %q", stt.Texts())
+	}
+	cb, ok := stt.AccessByRole(ui.RoleCheckBox, locales.SettingsTreeHideEmpty())
+	if !ok {
+		t.Fatalf("hide-empty checkbox missing: %q", stt.Texts())
+	}
+	stt.ClickAt(cb.Bounds.X+cb.Bounds.W/2, cb.Bounds.Y+cb.Bounds.H/2)
+	stt.Frame()
+	if !a.settings.TreePrefs.HideEmpty {
+		t.Fatal("hide-empty pref not toggled")
+	}
+	prefs, warn := app.LoadTreePrefs(a.settings.TreePrefsPath)
+	if warn != "" || !prefs.HideEmpty {
+		t.Fatalf("tree prefs not saved: %+v warn=%q", prefs, warn)
+	}
+	tt.Frame()
+	if !tt.HasText("表 (1)") {
+		t.Fatalf("non-empty group should stay: %q", tt.Texts())
+	}
+	if tt.HasText("视图 (0)") || tt.HasText("触发器 (0)") {
+		t.Fatalf("empty groups should be hidden: %q", tt.Texts())
+	}
+}
+
 func TestResultBudgetSettingAppliesAndSaves(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.settings.ResultPrefsPath = filepath.Join(t.TempDir(), "results.json")
@@ -622,7 +667,7 @@ func TestSettingsNavWidth(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	for _, title := range []string{locales.SettingsResultsTitle(), locales.SettingsConsoleTitle(), locales.SettingsProfiles()} {
+	for _, title := range []string{locales.SettingsTreeTitle(), locales.SettingsResultsTitle(), locales.SettingsConsoleTitle(), locales.SettingsProfiles()} {
 		if !tt.HasText(title) {
 			t.Fatalf("工作区分区缺少标题 %q: %v", title, tt.Texts())
 		}

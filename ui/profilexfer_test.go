@@ -120,6 +120,8 @@ func TestSettingsBundlePassphrasePrompt(t *testing.T) {
 	if !tt.HasText(locales.ProfileExportButton()) || !tt.HasText(locales.ProfileImportMenu()) {
 		t.Fatalf("数据源分区缺少导入/导出入口: %v", tt.Texts())
 	}
+	tt.Scroll(360, 300, 0, 1000)
+	tt.Frame()
 	if err := tt.Click(locales.ProfileImportMenu()); err != nil {
 		t.Fatal(err)
 	}
