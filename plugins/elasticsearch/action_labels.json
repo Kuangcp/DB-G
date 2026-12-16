@@ -1,7 +1,11 @@
 {
-  "info": {
-    "en": "Index info",
-    "zh-Hans": "查看索引信息"
+  "meta": {
+    "en": "Index metadata",
+    "zh-Hans": "查看索引元信息"
+  },
+  "mapping": {
+    "en": "Index definition",
+    "zh-Hans": "查看索引定义"
   },
   "stats": {
     "en": "Index stats",

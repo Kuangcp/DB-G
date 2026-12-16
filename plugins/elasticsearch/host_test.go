@@ -98,9 +98,13 @@ func TestHostToElasticsearchPlugin(t *testing.T) {
 	if !ok {
 		t.Fatal("ResourceActioner missing")
 	}
-	act, err := actor.RunResourceAction(ctx, children.Resources[0].ID, "info")
-	if err != nil || act.Title != "Index info" || len(act.Properties) == 0 {
-		t.Fatalf("action = %+v err=%v", act, err)
+	act, err := actor.RunResourceAction(ctx, children.Resources[0].ID, "meta")
+	if err != nil || len(act.Properties) == 0 || len(act.Body) == 0 {
+		t.Fatalf("meta action = %+v err=%v", act, err)
+	}
+	defined, err := actor.RunResourceAction(ctx, children.Resources[0].ID, "mapping")
+	if err != nil || len(defined.Properties) == 0 || len(defined.Body) == 0 {
+		t.Fatalf("mapping action = %+v err=%v", defined, err)
 	}
 	reader, ok := sess.(engine.RecordReader)
 	if !ok {

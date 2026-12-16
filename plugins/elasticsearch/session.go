@@ -313,13 +313,14 @@ func (s *esSession) Children(ctx context.Context, id, cursor, filter string, lim
 	if err != nil {
 		return nil, err
 	}
-	filter = strings.ToLower(rawFilter)
-	filtered := make([]esCatalogEntry, 0, len(entries))
-	for _, e := range entries {
-		if filter != "" && !strings.Contains(strings.ToLower(e.Name), filter) {
-			continue
+	filtered := filterCatalogEntries(entries, rawFilter)
+	// 缓存可能早于索引创建/缓存内容不完整：带搜索但一条都不匹配时强制重拉一次。
+	if rawFilter != "" && len(filtered) == 0 {
+		entries, err = s.catalogEntries(ctx, true)
+		if err != nil {
+			return nil, err
 		}
-		filtered = append(filtered, e)
+		filtered = filterCatalogEntries(entries, rawFilter)
 	}
 	if offset > len(filtered) {
 		offset = len(filtered)
@@ -340,7 +341,7 @@ func (s *esSession) Children(ctx context.Context, id, cursor, filter string, lim
 			res.Actions = indexActions(e.Status)
 		}
 		if e.Kind == "alias" {
-			res.Actions = actionSet("info", "stats", "refresh")
+			res.Actions = actionSet("meta", "mapping", "stats", "refresh")
 		}
 		page.Resources = append(page.Resources, res)
 	}
@@ -350,8 +351,30 @@ func (s *esSession) Children(ctx context.Context, id, cursor, filter string, lim
 	return page, nil
 }
 
+func filterCatalogEntries(entries []esCatalogEntry, filter string) []esCatalogEntry {
+	tokens := strings.Fields(strings.ToLower(strings.TrimSpace(filter)))
+	if len(tokens) == 0 {
+		return append([]esCatalogEntry(nil), entries...)
+	}
+	out := make([]esCatalogEntry, 0, len(entries))
+	for _, e := range entries {
+		name := strings.ToLower(e.Name)
+		matched := true
+		for _, token := range tokens {
+			if !strings.Contains(name, token) {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 func indexActions(status string) []protocol.ResourceAction {
-	ids := []string{"info", "stats", "refresh"}
+	ids := []string{"meta", "mapping", "stats", "refresh"}
 	if status == "open" {
 		ids = append(ids, "close")
 	} else if status == "close" || status == "closed" {
@@ -489,14 +512,14 @@ func (s *esSession) ResourceDetail(ctx context.Context, id string) (*protocol.Re
 	return &protocol.ResourceDetail{Properties: props}, nil
 }
 
-// RunResourceAction 实现索引右键菜单的只读/可逆操作：查看信息、统计、刷新、开/关。
+// RunResourceAction 实现索引右键菜单的只读/可逆操作：元信息、定义、统计、刷新、开/关。
 func (s *esSession) RunResourceAction(ctx context.Context, resourceID, action string) (*protocol.ResourceActionResult, error) {
 	kind, name, err := splitResourceID(resourceID)
 	if err != nil {
 		return nil, rpcError(protocol.CodeResourceNotFound, resourceID)
 	}
 	switch action {
-	case "info":
+	case "meta":
 		body, err := s.do(ctx, http.MethodGet, "/"+escapePath(name), nil, nil)
 		if err != nil {
 			return nil, err
@@ -508,7 +531,16 @@ func (s *esSession) RunResourceAction(ctx context.Context, resourceID, action st
 			{Key: "name", Label: "Name", Value: name},
 		}
 		props = append(props, indexInfoProperties(info)...)
-		return s.actionBody("Index info", props, body), nil
+		return s.actionBody("", props, body), nil
+	case "mapping":
+		body, err := s.do(ctx, http.MethodGet, "/"+escapePath(name)+"/_mapping", nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		var payload map[string]json.RawMessage
+		_ = json.Unmarshal(body, &payload)
+		props := mappingProperties(kind, name, payload)
+		return s.actionBody("", props, body), nil
 	case "stats":
 		body, err := s.do(ctx, http.MethodGet, "/"+escapePath(name)+"/_stats", nil, nil)
 		if err != nil {
@@ -517,14 +549,13 @@ func (s *esSession) RunResourceAction(ctx context.Context, resourceID, action st
 		var stats map[string]json.RawMessage
 		_ = json.Unmarshal(body, &stats)
 		props := indexStatsProperties(stats)
-		return s.actionBody("Index stats", props, body), nil
+		return s.actionBody("", props, body), nil
 	case "refresh":
 		body, err := s.do(ctx, http.MethodPost, "/"+escapePath(name)+"/_refresh", nil, []byte(`{}`))
 		if err != nil {
 			return nil, err
 		}
 		return &protocol.ResourceActionResult{
-			Title: "Refresh index",
 			Properties: []protocol.Property{
 				{Key: "index", Label: "Index", Value: name},
 				{Key: "result", Label: "Result", Value: rawString(bytes.TrimSpace(body))},
@@ -537,7 +568,7 @@ func (s *esSession) RunResourceAction(ctx context.Context, resourceID, action st
 		}
 		s.invalidateCatalog()
 		return &protocol.ResourceActionResult{
-			Title: "Close index", Refresh: true,
+			Refresh: true,
 			Properties: []protocol.Property{
 				{Key: "index", Label: "Index", Value: name},
 				{Key: "result", Label: "Result", Value: rawString(bytes.TrimSpace(body))},
@@ -550,7 +581,7 @@ func (s *esSession) RunResourceAction(ctx context.Context, resourceID, action st
 		}
 		s.invalidateCatalog()
 		return &protocol.ResourceActionResult{
-			Title: "Open index", Refresh: true,
+			Refresh: true,
 			Properties: []protocol.Property{
 				{Key: "index", Label: "Index", Value: name},
 				{Key: "result", Label: "Result", Value: rawString(bytes.TrimSpace(body))},
@@ -599,57 +630,161 @@ func indexInfoProperties(info map[string]json.RawMessage) []protocol.Property {
 	if len(info) == 0 {
 		return nil
 	}
-	var props []protocol.Property
 	// GET /<index> 的顶层是 index 名 -> {aliases,mappings,settings}
-	var entry map[string]json.RawMessage
-	for _, raw := range info {
-		if err := json.Unmarshal(raw, &entry); err == nil && entry != nil {
-			break
+	names := make([]string, 0, len(info))
+	for name, raw := range info {
+		var entry map[string]json.RawMessage
+		if json.Unmarshal(raw, &entry) != nil || entry == nil {
+			continue
 		}
-	}
-	if entry == nil {
-		entry = info
-	}
-	if rawAliases, ok := entry["aliases"]; ok {
-		var aliases map[string]json.RawMessage
-		if json.Unmarshal(rawAliases, &aliases) == nil {
-			names := make([]string, 0, len(aliases))
-			for n := range aliases {
-				names = append(names, n)
+		if _, ok := entry["settings"]; !ok {
+			if _, ok := entry["mappings"]; !ok {
+				continue
 			}
-			sort.Strings(names)
-			props = append(props, protocol.Property{Key: "aliases", Label: "Aliases", Value: strings.Join(names, ", ")})
 		}
+		names = append(names, name)
 	}
-	if rawMappings, ok := entry["mappings"]; ok {
-		var mappings map[string]json.RawMessage
-		if json.Unmarshal(rawMappings, &mappings) == nil {
-			fields := 0
-			if rawProps, ok := mappings["properties"]; ok {
-				var m map[string]json.RawMessage
-				if json.Unmarshal(rawProps, &m) == nil {
-					fields = len(m)
+	sort.Strings(names)
+	if len(names) == 0 {
+		return nil
+	}
+	var props []protocol.Property
+	if len(names) > 1 {
+		props = append(props, protocol.Property{Key: "indices", Label: "Indices", Value: strings.Join(names, ", ")})
+	}
+	aliasSet := map[string]bool{}
+	fieldCount := 0
+	seen := map[string]bool{}
+	for _, name := range names {
+		var entry map[string]json.RawMessage
+		if json.Unmarshal(info[name], &entry) != nil {
+			continue
+		}
+		if rawAliases, ok := entry["aliases"]; ok {
+			var aliases map[string]json.RawMessage
+			if json.Unmarshal(rawAliases, &aliases) == nil {
+				for alias := range aliases {
+					aliasSet[alias] = true
 				}
 			}
-			props = append(props, protocol.Property{Key: "mapping_fields", Label: "Mapping fields", Value: strconv.Itoa(fields)})
 		}
-	}
-	if rawSettings, ok := entry["settings"]; ok {
-		var settings map[string]json.RawMessage
-		if json.Unmarshal(rawSettings, &settings) == nil {
-			if rawIndex, ok := settings["index"]; ok {
-				var idx map[string]json.RawMessage
-				if json.Unmarshal(rawIndex, &idx) == nil {
-					for _, key := range []string{"number_of_shards", "number_of_replicas", "refresh_interval", "creation_date"} {
-						if v := rawString(idx[key]); v != "" {
-							props = append(props, protocol.Property{Key: key, Label: catLabel(key), Value: v})
+		if rawMappings, ok := entry["mappings"]; ok {
+			var mappings map[string]json.RawMessage
+			if json.Unmarshal(rawMappings, &mappings) == nil {
+				fields := mappingFieldPaths(mappings)
+				fieldCount += len(fields)
+				for _, field := range fields {
+					seen[field] = true
+				}
+			}
+		}
+		if rawSettings, ok := entry["settings"]; ok {
+			var settings map[string]json.RawMessage
+			if json.Unmarshal(rawSettings, &settings) == nil {
+				if rawIndex, ok := settings["index"]; ok {
+					var idx map[string]json.RawMessage
+					if json.Unmarshal(rawIndex, &idx) == nil {
+						for _, key := range []string{"number_of_shards", "number_of_replicas", "refresh_interval", "creation_date", "uuid"} {
+							if v := rawString(idx[key]); v != "" {
+								props = appendUniqueProp(props, protocol.Property{Key: key, Label: catLabel(key), Value: v})
+							}
 						}
 					}
 				}
 			}
 		}
 	}
+	if len(aliasSet) > 0 {
+		aliases := make([]string, 0, len(aliasSet))
+		for alias := range aliasSet {
+			aliases = append(aliases, alias)
+		}
+		sort.Strings(aliases)
+		props = appendUniqueProp(props, protocol.Property{Key: "aliases", Label: "Aliases", Value: strings.Join(aliases, ", ")})
+	}
+	if fieldCount > 0 {
+		props = appendUniqueProp(props, protocol.Property{Key: "mapping_fields", Label: "Mapping fields", Value: strconv.Itoa(len(seen))})
+	}
 	return props
+}
+
+func appendUniqueProp(props []protocol.Property, prop protocol.Property) []protocol.Property {
+	for i := range props {
+		if props[i].Key == prop.Key {
+			return props
+		}
+	}
+	return append(props, prop)
+}
+
+func mappingProperties(kind, name string, payload map[string]json.RawMessage) []protocol.Property {
+	props := []protocol.Property{
+		{Key: "kind", Label: "Kind", Value: kind},
+		{Key: "name", Label: "Name", Value: name},
+	}
+	indices := make([]string, 0, len(payload))
+	fieldSet := map[string]bool{}
+	for index, raw := range payload {
+		var entry struct {
+			Mappings map[string]json.RawMessage `json:"mappings"`
+		}
+		if json.Unmarshal(raw, &entry) != nil {
+			continue
+		}
+		indices = append(indices, index)
+		for _, field := range mappingFieldPaths(entry.Mappings) {
+			fieldSet[field] = true
+		}
+	}
+	sort.Strings(indices)
+	if len(indices) > 0 {
+		props = append(props, protocol.Property{Key: "indices", Label: "Indices", Value: strings.Join(indices, ", ")})
+	}
+	props = append(props, protocol.Property{Key: "mapping_fields", Label: "Mapping fields", Value: strconv.Itoa(len(fieldSet))})
+	if len(fieldSet) > 0 {
+		fields := make([]string, 0, len(fieldSet))
+		for f := range fieldSet {
+			fields = append(fields, f)
+		}
+		sort.Strings(fields)
+		const maxListedFields = 80
+		text := strings.Join(fields, ", ")
+		if len(fields) > maxListedFields {
+			text = strings.Join(fields[:maxListedFields], ", ") + " …"
+		}
+		props = append(props, protocol.Property{Key: "fields", Label: "Fields", Value: text})
+	}
+	return props
+}
+
+func mappingFieldPaths(mappings map[string]json.RawMessage) []string {
+	if len(mappings) == 0 {
+		return nil
+	}
+	rawProps, ok := mappings["properties"]
+	if !ok {
+		return nil
+	}
+	var props map[string]json.RawMessage
+	if json.Unmarshal(rawProps, &props) != nil {
+		return nil
+	}
+	out := make([]string, 0, len(props))
+	for name, raw := range props {
+		field := map[string]json.RawMessage{}
+		_ = json.Unmarshal(raw, &field)
+		out = append(out, name)
+		if nested, ok := field["properties"]; ok {
+			var nestedMap map[string]json.RawMessage
+			if json.Unmarshal(nested, &nestedMap) == nil {
+				for _, child := range mappingFieldPaths(map[string]json.RawMessage{"properties": nested}) {
+					out = append(out, name+"."+child)
+				}
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func indexStatsProperties(stats map[string]json.RawMessage) []protocol.Property {
@@ -757,6 +892,14 @@ func catLabel(key string) string {
 		return "Refresh interval"
 	case "creation_date":
 		return "Created"
+	case "fields":
+		return "Fields"
+	case "mapping_fields":
+		return "Mapping fields"
+	case "indices":
+		return "Indices"
+	case "aliases":
+		return "Aliases"
 	default:
 		return key
 	}

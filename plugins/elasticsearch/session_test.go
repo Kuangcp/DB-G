@@ -86,7 +86,10 @@ func newFakeES(t *testing.T) (*httptest.Server, *fakeES) {
 			]}}`)
 		case r.Method == http.MethodGet && (r.URL.Path == "/idx" || r.URL.Path == "/logs"):
 			name := strings.TrimPrefix(r.URL.Path, "/")
-			_, _ = io.WriteString(w, `{"`+name+`":{"aliases":{"`+name+`-alias":{}},"mappings":{"properties":{"a":{"type":"keyword"},"b":{"type":"long"}}},"settings":{"index":{"number_of_shards":"1","number_of_replicas":"0","refresh_interval":"1s","creation_date":"1700000000000"}}}}`)
+			_, _ = io.WriteString(w, `{"`+name+`":{"aliases":{"`+name+`-alias":{}},"mappings":{"properties":{"a":{"type":"keyword"},"b":{"type":"long"},"obj":{"properties":{"x":{"type":"text"}}}}},"settings":{"index":{"number_of_shards":"1","number_of_replicas":"0","refresh_interval":"1s","creation_date":"1700000000000","uuid":"abc"}}}}`)
+		case r.Method == http.MethodGet && (r.URL.Path == "/idx/_mapping" || r.URL.Path == "/logs/_mapping"):
+			name := strings.Trim(strings.TrimSuffix(r.URL.Path, "/_mapping"), "/")
+			_, _ = io.WriteString(w, `{"`+name+`":{"mappings":{"properties":{"a":{"type":"keyword"},"b":{"type":"long"},"obj":{"properties":{"x":{"type":"text"}}}}}}}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/idx/_stats":
 			_, _ = io.WriteString(w, `{"indices":{"idx":{"primaries":{"docs":{"count":3},"store":{"size_in_bytes":100},"segments":{"count":2}},"total":{"docs":{"count":3},"store":{"size_in_bytes":200},"segments":{"count":4}}}}}`)
 		case r.Method == http.MethodPost && (r.URL.Path == "/idx/_refresh" || r.URL.Path == "/idx/_close" || r.URL.Path == "/idx/_open"):
@@ -145,7 +148,7 @@ func TestElasticsearchResourcesAndDetail(t *testing.T) {
 	}
 	hasAction := false
 	for _, act := range idx.Actions {
-		if act.ID == "info" && act.Labels["zh-Hans"] == "查看索引信息" {
+		if act.ID == "meta" && act.Labels["zh-Hans"] == "查看索引元信息" {
 			hasAction = true
 		}
 	}
@@ -184,34 +187,99 @@ func TestElasticsearchResourcesAndDetail(t *testing.T) {
 	}
 }
 
+func TestElasticsearchFilterRefreshesStaleCatalog(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/":
+			_, _ = io.WriteString(w, `{"version":{"number":"8.12.0"}}`)
+		case "/_cluster/health":
+			_, _ = io.WriteString(w, `{"status":"yellow"}`)
+		case "/_cat/indices":
+			calls++
+			if calls == 1 {
+				_, _ = io.WriteString(w, `[{"index":"other-index","health":"green","status":"open"}]`)
+				return
+			}
+			_, _ = io.WriteString(w, `[{"index":"dify_dataset_doctor_disease_test","health":"yellow","status":"open"}]`)
+		case "/_cat/aliases":
+			_, _ = io.WriteString(w, `[]`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	s := openESForTest(t, srv, nil)
+	ctx := context.Background()
+	if _, err := s.Children(ctx, "root", "", "", 50); err != nil {
+		t.Fatal(err)
+	}
+	page, err := s.Children(ctx, "root", "", "dify_dataset_doctor", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Resources) != 1 || page.Resources[0].Name != "dify_dataset_doctor_disease_test" {
+		t.Fatalf("filtered resources = %+v (cat calls=%d)", page.Resources, calls)
+	}
+	if calls != 2 {
+		t.Fatalf("expected stale catalog refresh, calls=%d", calls)
+	}
+}
+
 func TestElasticsearchIndexActions(t *testing.T) {
 	srv, _ := newFakeES(t)
 	s := openESForTest(t, srv, nil)
 	ctx := context.Background()
-	info, err := s.RunResourceAction(ctx, "index:idx", "info")
+	meta, err := s.RunResourceAction(ctx, "index:idx", "meta")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Title != "Index info" || len(info.Properties) == 0 || len(info.Body) == 0 || info.Refresh {
-		t.Fatalf("info action = %+v", info)
+	if len(meta.Properties) == 0 || len(meta.Body) == 0 || meta.Refresh {
+		t.Fatalf("meta action = %+v", meta)
 	}
-	if !strings.Contains(string(info.Body), "number_of_shards") {
-		t.Fatalf("info body = %q", info.Body)
+	if !strings.Contains(string(meta.Body), "number_of_shards") {
+		t.Fatalf("meta body = %q", meta.Body)
+	}
+	foundUUID := false
+	for _, prop := range meta.Properties {
+		if prop.Key == "uuid" && prop.Value == "abc" {
+			foundUUID = true
+		}
+	}
+	if !foundUUID {
+		t.Fatalf("meta properties missing uuid: %+v", meta.Properties)
+	}
+	mapping, err := s.RunResourceAction(ctx, "index:idx", "mapping")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mapping.Properties) == 0 || len(mapping.Body) == 0 || mapping.Refresh {
+		t.Fatalf("mapping action = %+v", mapping)
+	}
+	foundFields := false
+	for _, prop := range mapping.Properties {
+		if prop.Key == "fields" && strings.Contains(prop.Value, "obj.x") {
+			foundFields = true
+		}
+	}
+	if !foundFields {
+		t.Fatalf("mapping properties missing nested field: %+v", mapping.Properties)
 	}
 	stats, err := s.RunResourceAction(ctx, "index:idx", "stats")
-	if err != nil || stats.Title != "Index stats" || len(stats.Properties) == 0 {
+	if err != nil || len(stats.Properties) == 0 {
 		t.Fatalf("stats action = %+v err=%v", stats, err)
 	}
 	refresh, err := s.RunResourceAction(ctx, "index:idx", "refresh")
-	if err != nil || refresh.Title != "Refresh index" || refresh.Refresh {
+	if err != nil || refresh.Refresh {
 		t.Fatalf("refresh action = %+v err=%v", refresh, err)
 	}
 	closed, err := s.RunResourceAction(ctx, "index:idx", "close")
-	if err != nil || closed.Title != "Close index" || !closed.Refresh {
+	if err != nil || !closed.Refresh {
 		t.Fatalf("close action = %+v err=%v", closed, err)
 	}
 	opened, err := s.RunResourceAction(ctx, "index:idx", "open")
-	if err != nil || opened.Title != "Open index" || !opened.Refresh {
+	if err != nil || !opened.Refresh {
 		t.Fatalf("open action = %+v err=%v", opened, err)
 	}
 	if _, err := s.RunResourceAction(ctx, "index:idx", "bogus"); !isRPC(err, protocol.CodeUnsupported) {
