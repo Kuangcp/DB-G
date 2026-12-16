@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,17 @@ import (
 
 	"db-g/plugin/protocol"
 )
+
+//go:embed action_labels.json
+var actionLabelsJSON []byte
+
+var actionLabels = func() map[string]map[string]string {
+	var out map[string]map[string]string
+	if err := json.Unmarshal(actionLabelsJSON, &out); err != nil {
+		return nil
+	}
+	return out
+}()
 
 const (
 	maxResourcePage = 500
@@ -351,23 +363,23 @@ func indexActions(status string) []protocol.ResourceAction {
 func actionSet(ids ...string) []protocol.ResourceAction {
 	out := make([]protocol.ResourceAction, 0, len(ids))
 	for _, id := range ids {
-		var label, zh string
-		switch id {
-		case "info":
-			label, zh = "Index info", "查看索引信息"
-		case "stats":
-			label, zh = "Index stats", "查看索引统计"
-		case "refresh":
-			label, zh = "Refresh index", "刷新索引"
-		case "close":
-			label, zh = "Close index", "关闭索引"
-		case "open":
-			label, zh = "Open index", "打开索引"
-		default:
-			continue
+		labels := actionLabels[id]
+		label := labels["en"]
+		if label == "" {
+			label = id
+		}
+		localized := make(map[string]string, len(labels))
+		for locale, text := range labels {
+			if locale == "en" {
+				continue
+			}
+			localized[locale] = text
+		}
+		if len(localized) == 0 {
+			localized = nil
 		}
 		out = append(out, protocol.ResourceAction{
-			ID: id, Label: label, Labels: map[string]string{"zh-Hans": zh},
+			ID: id, Label: label, Labels: localized,
 		})
 	}
 	return out

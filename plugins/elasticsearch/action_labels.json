@@ -1,0 +1,22 @@
+{
+  "info": {
+    "en": "Index info",
+    "zh-Hans": "查看索引信息"
+  },
+  "stats": {
+    "en": "Index stats",
+    "zh-Hans": "查看索引统计"
+  },
+  "refresh": {
+    "en": "Refresh index",
+    "zh-Hans": "刷新索引"
+  },
+  "close": {
+    "en": "Close index",
+    "zh-Hans": "关闭索引"
+  },
+  "open": {
+    "en": "Open index",
+    "zh-Hans": "打开索引"
+  }
+}
