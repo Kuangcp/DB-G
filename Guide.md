@@ -41,12 +41,18 @@
 | ClickHouse | native / HTTP / HTTPS | 只读 | 切换库 | JSON |
 | rqlite | HTTP API | SQL 可写；结果编辑关闭 | — | SQLite 方言 |
 | DuckDB | 本地文件 / `:memory:`（官方 sidecar 插件，需安装） | SQL 可写；结果编辑开启 | 切换 schema | `EXPLAIN` / `EXPLAIN ANALYZE` |
+| Elasticsearch / OpenSearch | REST API（官方 sidecar 插件，需安装） | 只读（索引/别名资源树、记录分页、JSON 查询文档） | — | — |
+| etcd | v3 HTTP/JSON 网关（官方 sidecar 插件，需安装） | 只读（前缀树、KV 分页/详情） | — | — |
 | Redis | TCP（单机 / Cluster / Sentinel） | 命令控制台与键编辑器可写 | 切换 DB 0–15（Cluster 仅 db0） | — |
 
 DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建可运行
 新建连接里输入不存在的 `.duckdb` 路径或点「新建…」即可创建；0 字节占位文件会自动初始化。
 `make duckdb-plugin-install`（需要本机 `libduckdb` 或 `DUCKDB_LIB`），插件二进制与
 共享库独立于本体安装/升级。插件能力与限制见 `plugins/duckdb/README.md`。
+Elasticsearch / OpenSearch 与 etcd 同样是官方 sidecar 插件（只读资源浏览，`make elasticsearch-plugin-install` /
+`make etcd-plugin-install`，详见 `plugins/elasticsearch/README.md` 与 `plugins/etcd/README.md`）：
+选中数据源打开资源标签，Elasticsearch 索引/别名记录页使用 `search_after` 分页并带 JSON 查询文档控制台，
+etcd 按前缀聚合下一级路径段并分页读取 KV。
 设置 → 插件可以填写目录 URL 刷新可安装项(打开分区时自动加载一次)、从 `.dbgp` 文件离线安装、
 显示下载进度、更新或卸载插件,并可直接打开已安装插件的目录;安装后对应连接类型会立即出现在新建连接列表。
 启动后会用已保存的目录自动检查一次更新,发现的更新会显示在「插件」导航旁并弹提示;更新保留旧版本,

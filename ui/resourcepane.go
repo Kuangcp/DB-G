@@ -581,8 +581,20 @@ func (a *root) resourceRecordDetail(t *resourceTab) {
 				ui.Text(locales.ResourceTruncated()).Style(s.FontSize(10), s.TextColor(th.Warning))
 			}
 		})
-		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-			ui.Text(string(t.record.Body)).Style(s.FontSize(11), s.TextColor(th.Text), s.SingleLine(false))
+		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Gap(2)).Children(func() {
+			for i, col := range t.record.Columns {
+				if col == "value" || col == "_source" || i >= len(t.record.Row) {
+					continue
+				}
+				val := resourceCellString(t.record.Row[i])
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.Text(col).Style(s.FontSize(11), s.TextColor(th.TextMuted), s.Width(100), s.SingleLine(true))
+					ui.Text(val).Style(s.FontSize(11), s.SingleLine(true)).Tooltip(val)
+				})
+			}
+			if len(t.record.Body) > 0 {
+				ui.Text(string(t.record.Body)).Style(s.FontSize(11), s.TextColor(th.Text), s.SingleLine(false))
+			}
 		})
 	})
 }

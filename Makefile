@@ -1,4 +1,4 @@
-.PHONY: run build release localRelease install test test-short test-en cross-check staticcheck mod-check fuzz integration integration-duckdb race-check vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui duckdb-plugin duckdb-plugin-package duckdb-plugin-windows duckdb-plugin-install
+.PHONY: run build release localRelease install test test-short test-en cross-check staticcheck mod-check fuzz integration integration-duckdb integration-elasticsearch integration-etcd race-check vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui duckdb-plugin duckdb-plugin-package duckdb-plugin-windows duckdb-plugin-install elasticsearch-plugin elasticsearch-plugin-package elasticsearch-plugin-install etcd-plugin etcd-plugin-package etcd-plugin-install
 
 # 本机工具链默认 go1.27；CI 用 setup-go 的 go
 GO ?= go
@@ -45,6 +45,13 @@ CONFIG_DIR ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g
 # 共享库可用 DUCKDB_LIB=/path/to/libduckdb.so 一起复制；否则运行插件的机器需设置
 # DUCKDB_LIBRARY_PATH 或使用系统安装的 libduckdb。
 DUCKDB_PLUGIN_DIR := plugins/duckdb
+PLUGIN_DIRS := plugins/duckdb plugins/elasticsearch plugins/etcd
+ELASTICSEARCH_PLUGIN_DIR := plugins/elasticsearch
+ELASTICSEARCH_PLUGIN_VERSION ?= 1.0.0
+ELASTICSEARCH_PLUGIN_OUT ?= dist/plugins/elasticsearch/$(ELASTICSEARCH_PLUGIN_VERSION)
+ETCD_PLUGIN_DIR := plugins/etcd
+ETCD_PLUGIN_VERSION ?= 1.0.0
+ETCD_PLUGIN_OUT ?= dist/plugins/etcd/$(ETCD_PLUGIN_VERSION)
 DUCKDB_PLUGIN_VERSION ?= 1.1.0
 DUCKDB_PLUGIN_OUT ?= dist/plugins/duckdb/$(DUCKDB_PLUGIN_VERSION)
 DUCKDB_PLUGIN_CONFIG ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g.dev/plugins/io.db-g.duckdb/$(DUCKDB_PLUGIN_VERSION)
@@ -81,6 +88,52 @@ duckdb-plugin-install: duckdb-plugin
 	cp -R "$(DUCKDB_PLUGIN_OUT)/." "$(DUCKDB_PLUGIN_CONFIG)/"
 	@echo "plugin installed: $(DUCKDB_PLUGIN_CONFIG)"
 
+PLUGIN_EXE_ES := db-g-plugin-elasticsearch
+ifeq ($(PLUGIN_GOOS),windows)
+PLUGIN_EXE_ES := db-g-plugin-elasticsearch.exe
+endif
+ELASTICSEARCH_PLUGIN_CONFIG ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g.dev/plugins/io.db-g.elasticsearch/$(ELASTICSEARCH_PLUGIN_VERSION)
+elasticsearch-plugin:
+	@mkdir -p "$(ELASTICSEARCH_PLUGIN_OUT)/bin"
+	cd $(ELASTICSEARCH_PLUGIN_DIR) && CGO_ENABLED=0 GOOS=$(PLUGIN_GOOS) GOARCH=$(PLUGIN_GOARCH) $(GO) build -trimpath -o "$(CURDIR)/$(ELASTICSEARCH_PLUGIN_OUT)/bin/$(PLUGIN_EXE_ES)" .
+	cp $(ELASTICSEARCH_PLUGIN_DIR)/manifest.json "$(ELASTICSEARCH_PLUGIN_OUT)/manifest.json"
+	@echo "plugin built: $(ELASTICSEARCH_PLUGIN_OUT)"
+
+elasticsearch-plugin-package: elasticsearch-plugin
+	CGO_ENABLED=0 $(GO) run ./tools/pluginpack \
+		-in "$(ELASTICSEARCH_PLUGIN_OUT)" \
+		-out "dist/plugins/elasticsearch-$(ELASTICSEARCH_PLUGIN_VERSION)-$(PLUGIN_GOOS)-$(PLUGIN_GOARCH).dbgp" \
+		-target "$(PLUGIN_GOOS)/$(PLUGIN_GOARCH)"
+	@echo "plugin package: dist/plugins/elasticsearch-$(ELASTICSEARCH_PLUGIN_VERSION)-$(PLUGIN_GOOS)-$(PLUGIN_GOARCH).dbgp"
+
+elasticsearch-plugin-install: elasticsearch-plugin
+	@mkdir -p "$(ELASTICSEARCH_PLUGIN_CONFIG)"
+	cp -R "$(ELASTICSEARCH_PLUGIN_OUT)/." "$(ELASTICSEARCH_PLUGIN_CONFIG)/"
+	@echo "plugin installed: $(ELASTICSEARCH_PLUGIN_CONFIG)"
+
+PLUGIN_EXE_ETCD := db-g-plugin-etcd
+ifeq ($(PLUGIN_GOOS),windows)
+PLUGIN_EXE_ETCD := db-g-plugin-etcd.exe
+endif
+ETCD_PLUGIN_CONFIG ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g.dev/plugins/io.db-g.etcd/$(ETCD_PLUGIN_VERSION)
+etcd-plugin:
+	@mkdir -p "$(ETCD_PLUGIN_OUT)/bin"
+	cd $(ETCD_PLUGIN_DIR) && CGO_ENABLED=0 GOOS=$(PLUGIN_GOOS) GOARCH=$(PLUGIN_GOARCH) $(GO) build -trimpath -o "$(CURDIR)/$(ETCD_PLUGIN_OUT)/bin/$(PLUGIN_EXE_ETCD)" .
+	cp $(ETCD_PLUGIN_DIR)/manifest.json "$(ETCD_PLUGIN_OUT)/manifest.json"
+	@echo "plugin built: $(ETCD_PLUGIN_OUT)"
+
+etcd-plugin-package: etcd-plugin
+	CGO_ENABLED=0 $(GO) run ./tools/pluginpack \
+		-in "$(ETCD_PLUGIN_OUT)" \
+		-out "dist/plugins/etcd-$(ETCD_PLUGIN_VERSION)-$(PLUGIN_GOOS)-$(PLUGIN_GOARCH).dbgp" \
+		-target "$(PLUGIN_GOOS)/$(PLUGIN_GOARCH)"
+	@echo "plugin package: dist/plugins/etcd-$(ETCD_PLUGIN_VERSION)-$(PLUGIN_GOOS)-$(PLUGIN_GOARCH).dbgp"
+
+etcd-plugin-install: etcd-plugin
+	@mkdir -p "$(ETCD_PLUGIN_CONFIG)"
+	cp -R "$(ETCD_PLUGIN_OUT)/." "$(ETCD_PLUGIN_CONFIG)/"
+	@echo "plugin installed: $(ETCD_PLUGIN_CONFIG)"
+
 # Linux Local Release
 lo:
 	@mkdir -p "$(CONFIG_DIR)/bin"
@@ -106,7 +159,10 @@ TEST_FLAGS := -count=1 -timeout=$(TEST_TIMEOUT)
 PERF_SKIP := Perf$$|FrameBudget$$
 test:
 	CGO_ENABLED=0 $(GO) test $(TEST_FLAGS) -skip '$(PERF_SKIP)' ./...
-	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 $(GO) test $(TEST_FLAGS) -skip '$(PERF_SKIP)' ./...
+	@set -e; for dir in $(PLUGIN_DIRS); do \
+		echo "test $$dir"; \
+		(cd $$dir && CGO_ENABLED=0 $(GO) test $(TEST_FLAGS) -skip '$(PERF_SKIP)' ./...); \
+	done
 
 # CI 用的短测试：跳过慢/环境相关的用例，并顺便产出覆盖率、校验下限。
 # 覆盖率基线只许上调：新代码若把总覆盖率拉低，这里失败，而不是悄悄退化。
@@ -115,7 +171,13 @@ COVERAGE_PROFILE ?= coverage.out
 COVERAGE_PLUGIN_PROFILE ?= coverage-plugins.out
 test-short:
 	CGO_ENABLED=0 $(GO) test $(TEST_FLAGS) -short -coverprofile=$(COVERAGE_PROFILE) ./...
-	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 $(GO) test $(TEST_FLAGS) -short -coverprofile=$(CURDIR)/$(COVERAGE_PLUGIN_PROFILE) ./...
+	@set -e; rm -f "$(COVERAGE_PLUGIN_PROFILE)"; \
+	for dir in $(PLUGIN_DIRS); do \
+		out=$$(mktemp); \
+		(cd $$dir && CGO_ENABLED=0 $(GO) test $(TEST_FLAGS) -short -coverprofile=$$out ./...); \
+		if [ -s "$(COVERAGE_PLUGIN_PROFILE)" ]; then tail -n +2 "$$out" >> "$(COVERAGE_PLUGIN_PROFILE)"; else cp "$$out" "$(COVERAGE_PLUGIN_PROFILE)"; fi; \
+		rm -f "$$out"; \
+	done
 	@total=$$(awk 'FNR>1 {n+=$$2; if ($$3+0 > 0) c+=$$2} END {if (n>0) printf "%.1f", 100*c/n}' $(COVERAGE_PROFILE) $(COVERAGE_PLUGIN_PROFILE)); \
 	if [ -z "$$total" ]; then echo "coverage: cannot compute total from $(COVERAGE_PROFILE), $(COVERAGE_PLUGIN_PROFILE)"; exit 1; fi; \
 	awk -v got="$$total" -v min="$(COVERAGE_MIN)" 'BEGIN { if (got+0 < min+0) { printf "coverage check failed: %.1f%% < %.1f%% (baseline only moves up)\n", got, min; exit 1 } printf "coverage: %.1f%% (min %.1f%%)\n", got, min }'
@@ -134,7 +196,7 @@ cross-check:
 		os=$${target%/*}; arch=$${target#*/}; \
 		echo "cross build $$os/$$arch"; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build ./...; \
-		(cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -o "$$tmp" ./...); \
+		for dir in $(PLUGIN_DIRS); do (cd $$dir && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -o "$$tmp" ./...); done; \
 	done
 
 # 静态检查：staticcheck 由 go.mod 的 tool 指令提供，版本随仓库锁定。
@@ -143,14 +205,14 @@ staticcheck:
 	CGO_ENABLED=0 $(GO) tool staticcheck ./...
 	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 	CGO_ENABLED=0 $(GO) build -o "$$tmp/staticcheck" honnef.co/go/tools/cmd/staticcheck; \
-	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 "$$tmp/staticcheck" ./...
+	for dir in $(PLUGIN_DIRS); do (cd $$dir && CGO_ENABLED=0 "$$tmp/staticcheck" ./...) || exit 1; done
 
 # 模块健康：go.mod/go.sum 必须与源码一致，依赖缓存校验通过；宿主与插件各自独立。
 # 插件用本地 replace 引用宿主，go mod verify 无法校验本地替换目录，只做 tidy 一致性检查。
 mod-check:
 	$(GO) mod verify
 	$(GO) mod tidy -diff
-	cd $(DUCKDB_PLUGIN_DIR) && $(GO) mod tidy -diff
+	@set -e; for dir in $(PLUGIN_DIRS); do (cd $$dir && $(GO) mod tidy -diff); done
 
 # fuzz 冒烟：每个目标单独跑（go test 一次只支持一个 -fuzz），种子语料在普通 go test 里也会执行。
 FUZZ_TIME ?= 15s
@@ -165,18 +227,22 @@ integration:
 	CGO_ENABLED=0 DBG_REQUIRE_INTEGRATION=1 $(GO) test $(TEST_FLAGS) $(INTEGRATION_PKGS)
 integration-duckdb:
 	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 DBG_REQUIRE_INTEGRATION=1 $(GO) test $(TEST_FLAGS) .
+integration-elasticsearch:
+	cd $(ELASTICSEARCH_PLUGIN_DIR) && CGO_ENABLED=0 DBG_REQUIRE_INTEGRATION=1 $(GO) test $(TEST_FLAGS) -run '^TestElasticsearchIntegration$$' .
+integration-etcd:
+	cd $(ETCD_PLUGIN_DIR) && CGO_ENABLED=0 DBG_REQUIRE_INTEGRATION=1 $(GO) test $(TEST_FLAGS) -run '^TestEtcdIntegration$$' .
 
 # 并发检查：覆盖所有包；CI 的 race job 单独用 CGO_ENABLED=1 跑。
 RACE_PKGS ?= ./...
 RACE_TIMEOUT ?= 10m
 race-check:
 	CGO_ENABLED=1 $(GO) test -race -count=1 -short -timeout=$(RACE_TIMEOUT) $(RACE_PKGS)
-	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=1 $(GO) test -race -count=1 -short -timeout=$(RACE_TIMEOUT) ./...
+	@set -e; for dir in $(PLUGIN_DIRS); do (cd $$dir && CGO_ENABLED=1 $(GO) test -race -count=1 -short -timeout=$(RACE_TIMEOUT) ./...); done
 
 vet:
 	CGO_ENABLED=0 $(GO) vet ./...
 	$(GO) tool mygo vet .
-	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 $(GO) vet ./...
+	@set -e; for dir in $(PLUGIN_DIRS); do (cd $$dir && CGO_ENABLED=0 $(GO) vet ./...); done
 
 # 国际化：status 列出全部中文字面量，check 只报 ui/app 的未翻译项（CI 用）
 i18n-status:
