@@ -51,8 +51,11 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
 共享库独立于本体安装/升级。插件能力与限制见 `plugins/duckdb/README.md`。
 Elasticsearch / OpenSearch 与 etcd 同样是官方 sidecar 插件（只读资源浏览，`make elasticsearch-plugin-install` /
 `make etcd-plugin-install`，详见 `plugins/elasticsearch/README.md` 与 `plugins/etcd/README.md`）：
-选中数据源打开资源标签，Elasticsearch 索引/别名列表按 50 条分页并支持索引名模糊搜索，记录页使用 `search_after`
-分页并带 JSON 查询文档控制台，索引右键可查看信息/统计、刷新及打开/关闭；etcd 按前缀聚合下一级路径段并分页读取 KV。
+选中数据源打开资源标签，左侧资源树面板与右侧详情区之间有可拖动分隔线并记住宽度；顶部基础信息固定高度内部滚动，
+右键查询结果（索引元信息/定义/统计）在中间固定高度区域显示，可选中文本并一键复制全部；记录页使用表格交互
+（选择/右键复制单元格或行），双击记录行弹出带 JSON 树高亮的详情弹窗。Elasticsearch 索引/别名列表按 50 条分页并
+支持索引名模糊搜索，记录页使用 `search_after` 分页并带 JSON 查询文档控制台，索引右键可查看元信息/定义/统计、
+刷新及打开/关闭；etcd 按前缀聚合下一级路径段并分页读取 KV。
 设置 → 插件可以填写目录 URL 刷新可安装项(打开分区时自动加载一次)、从 `.dbgp` 文件离线安装、
 显示下载进度、更新或卸载插件,并可直接打开已安装插件的目录;安装后对应连接类型会立即出现在新建连接列表。
 启动后会用已保存的目录自动检查一次更新,发现的更新会显示在「插件」导航旁并弹提示;更新保留旧版本,
@@ -60,7 +63,7 @@ Elasticsearch / OpenSearch 与 etcd 同样是官方 sidecar 插件（只读资�
 目录与插件包都校验 SHA-256 和内置发布公钥的 Ed25519 签名,插件中心会显示签名校验状态。
 插件开发规范见 `docs/plugin.md`。v2 插件可以在 manifest 里声明连接字段（普通字段写入 `options`，
 `secret` 字段加密保存）；带 `resources` 能力的插件点击左侧数据源会打开资源标签：左树、右记录页、
-详情与健康状态，搜索框只过滤已加载节点。`console: none` 的插件不创建控制台，`document` 插件把
+详情与健康状态，搜索框输入时在服务端过滤并重载当前页。`console: none` 的插件不创建控制台，`document` 插件把
 整个缓冲区作为一条查询发送。
 
 共同能力：

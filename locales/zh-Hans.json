@@ -190,6 +190,7 @@
   "resourceDetail": "记录详情",
   "resourceTruncated": "已截断",
   "resourceCopyName": "复制名称",
+  "resourceCopyAll": "复制全部结果",
   "resourceActionRunning": "执行中…",
   "resourceActionFailed": "操作失败：{err}",
   "@resourceActionFailed": { "placeholders": { "err": { "type": "String" } } },

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -55,6 +56,38 @@ type resourceTab struct {
 
 	health *engine.Health
 	filter *ui.Signal[string]
+	grid   *resourceTableState
+
+	recordModal bool
+	recordSeq   uint64
+}
+
+// resourceTableState 是资源记录表的选择与横向滚动状态。
+type resourceTableState struct {
+	chosen  *ui.Set[int]
+	cells   *ui.Signal[ui.ColumnRange]
+	layout  *ui.Signal[ui.TableLayout]
+	hscroll *ui.ScrollState
+}
+
+func newResourceTableState() *resourceTableState {
+	return &resourceTableState{
+		chosen:  ui.NewSet[int](),
+		cells:   ui.NewSignal(ui.ColumnRange{}),
+		layout:  ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal),
+		hscroll: ui.NewScrollState(),
+	}
+}
+
+func (a *root) resourceGridEnsure(t *resourceTab) *resourceTableState {
+	if t.grid == nil {
+		t.grid = newResourceTableState()
+	}
+	return t.grid
+}
+
+func (a *root) resetResourceGrid(t *resourceTab) {
+	t.grid = newResourceTableState()
 }
 
 func (t *resourceTab) tempID() string     { return t.id }
@@ -121,6 +154,7 @@ func (a *root) closeResourceTab(id string) {
 	if t == nil {
 		return
 	}
+	a.saveResourcePanePrefs()
 	delete(a.tabs.TempTabs, id)
 	for i, v := range a.tabs.TempOrder {
 		if v == id {
@@ -384,6 +418,9 @@ func (a *root) selectResource(t *resourceTab, r engine.Resource) {
 	t.selected = r.ID
 	t.detail, t.detailEr = nil, ""
 	t.pages, t.pageErr, t.record, t.recordErr = nil, "", nil, ""
+	t.recordModal = false
+	t.recordSeq++
+	a.resetResourceGrid(t)
 	t.actionTitle, t.actionProps, t.actionBody, t.actionTrunc, t.actionErr = "", nil, nil, false, ""
 	sess := a.sessionFor(t.connID)
 	if browser, ok := sess.(engine.ResourceBrowser); ok {
@@ -432,6 +469,7 @@ func (a *root) loadResourceRecords(t *resourceTab, id engine.ResourceID, cursor 
 			t.pageErr = pageErr
 		} else if cursor == "" || t.pages == nil {
 			t.pages = page
+			a.resetResourceGrid(t)
 		} else {
 			t.pages.Rows = append(t.pages.Rows, page.Rows...)
 			t.pages.IDs = append(t.pages.IDs, page.IDs...)
@@ -445,8 +483,12 @@ func (a *root) loadResourceRecord(t *resourceTab, recordID string) {
 	sess := a.sessionFor(t.connID)
 	reader, ok := sess.(engine.RecordReader)
 	if !ok {
+		t.recordModal = false
 		return
 	}
+	t.recordSeq++
+	seq := t.recordSeq
+	selected := t.selected
 	t.recordLoad, t.recordErr = true, ""
 	a.tempChanged()
 	var detail *engine.RecordDetail
@@ -454,17 +496,43 @@ func (a *root) loadResourceRecord(t *resourceTab, recordID string) {
 	a.runBackground(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		d, err := reader.RecordDetail(ctx, t.selected, recordID)
+		d, err := reader.RecordDetail(ctx, selected, recordID)
 		if err != nil {
 			detailErr = app.ErrorText(err)
 			return
 		}
 		detail = d
 	}, func() {
+		if a.resourceByID(t.id) != t || t.recordSeq != seq {
+			return
+		}
 		t.recordLoad = false
 		t.record, t.recordErr = detail, detailErr
+		if t.recordModal {
+			t.recordModal = false
+			if detailErr != "" {
+				a.toastError(detailErr)
+			} else if detail != nil {
+				a.showResourceRecordModal(detail)
+			}
+		}
 		a.tempChanged()
 	})
+}
+
+// openResourceRecordModal 双击记录行（或右键查看详情）时异步取完整记录并弹窗。
+func (a *root) openResourceRecordModal(t *resourceTab, row int) {
+	page := t.pages
+	if page == nil || row < 0 || row >= len(page.Rows) {
+		return
+	}
+	id := strconv.Itoa(row)
+	if row < len(page.IDs) && page.IDs[row] != "" {
+		id = page.IDs[row]
+	}
+	t.recordModal = true
+	t.recordErr = ""
+	a.loadResourceRecord(t, id)
 }
 
 // tabPanelResourceRow 渲染纵向标签面板里的资源标签行。
@@ -490,7 +558,7 @@ func (a *root) tabPanelResourceRow(t *resourceTab, collapsed bool) ui.Element {
 	return row
 }
 
-// resourcePane 是资源标签的整页：左树右记录/详情。
+// resourcePane 是资源标签的整页：左树 + 可拖动分隔线 + 右侧记录/详情。
 func (a *root) resourcePane() {
 	c := ui.Current()
 	th := themeOf(c)
@@ -500,53 +568,69 @@ func (a *root) resourcePane() {
 	}
 	a.maybeLoadResourceRoots(tb)
 	ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		ui.Column().Style(s.Width(240), s.Height(s.Fill), s.Gap(4), s.Padding(0, th.Space(1)),
-			s.BorderWidth(0, 1, 0, 0), s.BorderColor(th.Border)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
-				ui.Text(a.connName(tb.connID)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
-				ui.Spacer()
-				if tb.health != nil {
-					ui.Text("●").Style(s.FontSize(10), s.TextColor(healthColor(th, tb.health.Status))).Tooltip(healthText(tb.health))
-				}
-				iconButtonPlain(iconRefresh, locales.ResourceRefresh(), s.Palette.TextMuted).OnClick(func() {
-					tb.loaded, tb.roots = false, nil
-					tb.children = map[engine.ResourceID]*engine.ResourcePage{}
-					tb.known = map[engine.ResourceID]engine.Resource{}
-					tb.childErr = map[engine.ResourceID]string{}
-					tb.filterSeq++
-					a.maybeLoadResourceRoots(tb)
+		left := func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(4), s.Padding(0, th.Space(1)),
+				s.BorderWidth(0, 1, 0, 0), s.BorderColor(th.Border)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(4)).Children(func() {
+					ui.Text(a.connName(tb.connID)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+					ui.Spacer()
+					if tb.health != nil {
+						ui.Text("●").Style(s.FontSize(10), s.TextColor(healthColor(th, tb.health.Status))).Tooltip(healthText(tb.health))
+					}
+					iconButtonPlain(iconRefresh, locales.ResourceRefresh(), s.Palette.TextMuted).OnClick(func() {
+						tb.loaded, tb.roots = false, nil
+						tb.children = map[engine.ResourceID]*engine.ResourcePage{}
+						tb.known = map[engine.ResourceID]engine.Resource{}
+						tb.childErr = map[engine.ResourceID]string{}
+						tb.filterSeq++
+						a.maybeLoadResourceRoots(tb)
+						a.tempChanged()
+					})
+				})
+				ui.TextInput(tb.filter).Placeholder(locales.ResourceSearch()).Label(locales.ResourceSearch()).
+					Style(s.Radius(controlRadius())).OnChange(func() {
+					value := strings.TrimSpace(tb.filter.Peek())
+					if value == tb.filterSeen {
+						return
+					}
+					tb.filterSeen = value
 					a.tempChanged()
+					a.scheduleResourceSearch(tb)
+				})
+				ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
+					if tb.loading {
+						ui.Text(locales.ResourceLoading()).Style(s.FontSize(12), s.TextColor(th.TextMuted))
+					}
+					if !tb.loading && !tb.loaded && tb.err == "" && a.sessionFor(tb.connID) == nil {
+						ui.Text(locales.ResourceNeedConnect()).Style(s.FontSize(11), s.TextColor(th.TextMuted))
+					}
+					if tb.err != "" {
+						ui.Text(tb.err).Style(s.FontSize(11), s.TextColor(th.Danger))
+					}
+					if tb.loaded && len(tb.roots) == 0 {
+						ui.Text(locales.ResourceEmpty()).Style(s.FontSize(11), s.TextColor(th.TextMuted))
+					}
+					a.resourceNodes(tb, "", 0)
 				})
 			})
-			ui.TextInput(tb.filter).Placeholder(locales.ResourceSearch()).Label(locales.ResourceSearch()).
-				Style(s.Radius(controlRadius())).OnChange(func() {
-				value := strings.TrimSpace(tb.filter.Peek())
-				if value == tb.filterSeen {
-					return
-				}
-				tb.filterSeen = value
-				a.tempChanged()
-				a.scheduleResourceSearch(tb)
+		}
+		right := func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6), s.Padding(0, th.Space(1))).Children(func() {
+				a.resourceRecordsPane(tb)
 			})
-			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
-				if tb.loading {
-					ui.Text(locales.ResourceLoading()).Style(s.FontSize(12), s.TextColor(th.TextMuted))
-				}
-				if !tb.loading && !tb.loaded && tb.err == "" && a.sessionFor(tb.connID) == nil {
-					ui.Text(locales.ResourceNeedConnect()).Style(s.FontSize(11), s.TextColor(th.TextMuted))
-				}
-				if tb.err != "" {
-					ui.Text(tb.err).Style(s.FontSize(11), s.TextColor(th.Danger))
-				}
-				if tb.loaded && len(tb.roots) == 0 {
-					ui.Text(locales.ResourceEmpty()).Style(s.FontSize(11), s.TextColor(th.TextMuted))
-				}
-				a.resourceNodes(tb, "", 0)
-			})
+		}
+		width := a.resourcePaneWidthSignal()
+		split := ui.Split(width, left, right)
+		split.OnChange(func() {
+			a.clampResourcePaneWidth(width)
+			a.rememberResourcePaneWidth(c.Now())
 		})
-		ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Gap(6), s.Padding(0, th.Space(1))).Children(func() {
-			a.resourceRecordsPane(tb)
+		split.Style(s.Width(s.Fill), s.Height(s.Fill))
+		ui.Effect(func() {
+			_ = width.Get()
+			a.tickResourcePaneWidthAt(c)
 		})
+		a.tickResourcePaneWidthAt(c)
 	})
 }
 
@@ -657,157 +741,328 @@ func healthText(h *engine.Health) string {
 	return strings.Join(parts, " · ")
 }
 
+const (
+	resourceInfoPaneHeight     float32 = 120
+	resourceActionPaneHeight   float32 = 210
+	resourcePaneWidthSaveDelay         = 400 * time.Millisecond
+)
+
+func (a *root) resourcePaneWidthSignal() *ui.Signal[float32] {
+	p := &a.settings.ConsolePrefs
+	if p.ResourcePaneWidth == 0 {
+		p.ResourcePaneWidth = app.DefaultResourcePaneWidth
+	}
+	return ptrSignal(&p.ResourcePaneWidth)
+}
+
+func (a *root) clampResourcePaneWidth(width *ui.Signal[float32]) {
+	v := width.Peek()
+	if v < app.MinResourcePaneWidth {
+		width.Set(app.MinResourcePaneWidth)
+	} else if v > app.MaxResourcePaneWidth {
+		width.Set(app.MaxResourcePaneWidth)
+	}
+}
+
+func (a *root) rememberResourcePaneWidth(now time.Time) {
+	a.tabs.ResourcePaneWidthDirty = true
+	a.tabs.ResourcePaneWidthSaveAt = now.Add(resourcePaneWidthSaveDelay)
+}
+
+func (a *root) tickResourcePaneWidthAt(c *ui.Context) {
+	if !a.tabs.ResourcePaneWidthDirty {
+		return
+	}
+	now := c.Now()
+	if now.Before(a.tabs.ResourcePaneWidthSaveAt) {
+		c.After(a.tabs.ResourcePaneWidthSaveAt.Sub(now), func() { a.tickResourcePaneWidthAt(c) })
+		return
+	}
+	a.saveResourcePanePrefs()
+}
+
+func (a *root) saveResourcePanePrefs() {
+	if !a.tabs.ResourcePaneWidthDirty {
+		return
+	}
+	a.tabs.ResourcePaneWidthDirty = false
+	a.tabs.ResourcePaneWidthSaveAt = time.Time{}
+	p := a.settings.ConsolePrefs
+	if p.ResourcePaneWidth < app.MinResourcePaneWidth {
+		p.ResourcePaneWidth = app.MinResourcePaneWidth
+	}
+	if p.ResourcePaneWidth > app.MaxResourcePaneWidth {
+		p.ResourcePaneWidth = app.MaxResourcePaneWidth
+	}
+	a.setConsolePrefs(p)
+}
+
 func (a *root) resourceRecordsPane(t *resourceTab) {
 	th := themeOf(ui.Current())
 	if t.selected == "" {
 		ui.Text(locales.ResourceSelectHint()).Style(s.TextColor(th.TextMuted))
 		return
 	}
-	if t.detail != nil {
-		for _, p := range t.detail.Properties {
-			ui.Row().Style(s.Gap(8)).Children(func() {
-				ui.Text(p.Label).Style(s.FontSize(11), s.TextColor(th.TextMuted), s.Width(120), s.SingleLine(true))
-				ui.Text(p.Value).Style(s.FontSize(11), s.SingleLine(true)).Tooltip(p.Value)
-			})
+	a.resourceInfoPane(t)
+	a.resourceActionPane(t)
+	a.resourceRecordSection(t)
+}
+
+// resourceInfoPane 是所选资源的基础信息：固定高度，内容在内部滚动，避免把记录区挤下去。
+func (a *root) resourceInfoPane(t *resourceTab) {
+	th := themeOf(ui.Current())
+	title := string(t.selected)
+	if r, ok := t.known[t.selected]; ok && r.DisplayName() != "" {
+		title = r.DisplayName()
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Height(resourceInfoPaneHeight), s.Gap(2),
+		s.Padding(0, 0, 4, 0), s.BorderWidth(0, 0, 1, 0), s.BorderColor(th.Border)).Children(func() {
+		ui.Text(title).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+		if t.detailEr != "" {
+			ui.Text(t.detailEr).Style(s.FontSize(11), s.TextColor(th.Danger))
+			return
+		}
+		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Gap(2)).Children(func() {
+			if t.detail == nil {
+				return
+			}
+			for _, p := range t.detail.Properties {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					ui.Text(p.Label).Style(s.FontSize(11), s.TextColor(th.TextMuted), s.Width(120), s.SingleLine(true)).Tooltip(p.Label)
+					ui.Text(p.Value).Style(s.FontSize(11), s.SingleLine(true), s.Grow(1)).Tooltip(p.Value)
+				})
+			}
+		})
+	})
+}
+
+func resourceActionCopyText(t *resourceTab) string {
+	var b strings.Builder
+	if t.actionTitle != "" {
+		b.WriteString(t.actionTitle)
+		b.WriteString("\n")
+	}
+	for _, p := range t.actionProps {
+		b.WriteString(p.Label)
+		b.WriteString(": ")
+		b.WriteString(p.Value)
+		b.WriteString("\n")
+	}
+	if len(t.actionBody) > 0 {
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		b.Write(t.actionBody)
+		if !strings.HasSuffix(string(t.actionBody), "\n") {
+			b.WriteString("\n")
 		}
 	}
-	if t.detailEr != "" {
-		ui.Text(t.detailEr).Style(s.FontSize(11), s.TextColor(th.Danger))
+	return b.String()
+}
+
+// resourceActionPane 展示索引统计/元信息/定义等右键查询结果：正文可选、整块可一键复制。
+func (a *root) resourceActionPane(t *resourceTab) {
+	th := themeOf(ui.Current())
+	hasContent := t.actionTitle != "" || len(t.actionProps) > 0 || len(t.actionBody) > 0
+	if !t.actionLoad && t.actionErr == "" && !hasContent {
+		return
 	}
-	if t.actionLoad {
+	if t.actionLoad && !hasContent {
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Spinner()
 			ui.Text(locales.ResourceActionRunning()).Style(s.FontSize(11), s.TextColor(th.TextMuted))
 		})
-	}
-	if t.actionErr != "" {
-		ui.Text(t.actionErr).Style(s.FontSize(11), s.TextColor(th.Danger))
-	}
-	if t.actionTitle != "" || len(t.actionProps) > 0 || len(t.actionBody) > 0 {
-		ui.Column().Style(s.Gap(4), s.MaxHeight(240)).Children(func() {
-			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-				if t.actionTitle != "" {
-					ui.Text(t.actionTitle).Style(s.FontWeight(s.Bold))
-				}
-				if t.actionTrunc {
-					ui.Text(locales.ResourceTruncated()).Style(s.FontSize(10), s.TextColor(th.Warning))
-				}
-			})
-			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Gap(2)).Children(func() {
-				for _, p := range t.actionProps {
-					ui.Row().Style(s.Gap(8)).Children(func() {
-						ui.Text(p.Label).Style(s.FontSize(11), s.TextColor(th.TextMuted), s.Width(120), s.SingleLine(true))
-						ui.Text(p.Value).Style(s.FontSize(11), s.SingleLine(true)).Tooltip(p.Value)
-					})
-				}
-				if len(t.actionBody) > 0 {
-					ui.Text(string(t.actionBody)).Style(s.FontSize(11), s.TextColor(th.Text), s.SingleLine(false))
-				}
-			})
-		})
-	}
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-		ui.Text(locales.ResourceRecords()).Style(s.FontWeight(s.Bold))
-		if t.pages != nil && t.pages.Total >= 0 {
-			ui.Text(strconv.FormatInt(t.pages.Total, 10)).Style(s.FontSize(11), s.TextColor(th.TextMuted))
-		}
-		ui.Spacer()
-		if t.pageLoad {
-			ui.Spinner()
-		}
-	})
-	if t.pageErr != "" {
-		ui.Text(t.pageErr).Style(s.FontSize(11), s.TextColor(th.Danger))
-	}
-	if t.pages == nil {
-		if !t.pageLoad {
-			ui.Text(locales.ResourceNoRecords()).Style(s.FontSize(11), s.TextColor(th.TextMuted))
-		}
 		return
 	}
-	a.resourceRecordTable(t)
-	if !t.pages.Done {
-		ui.Button(locales.ResourceLoadMore()).Style(s.FontSize(11)).OnClick(func() {
-			a.loadResourceRecords(t, t.selected, t.pages.Cursor)
-		})
+	if t.actionErr != "" && !hasContent {
+		ui.Text(t.actionErr).Style(s.FontSize(11), s.TextColor(th.Danger))
+		return
 	}
-	a.resourceRecordDetail(t)
+	ui.Column().Style(s.Width(s.Fill), s.Height(resourceActionPaneHeight), s.Gap(4),
+		s.Padding(0, 0, 4, 0), s.BorderWidth(0, 0, 1, 0), s.BorderColor(th.Border)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+			if t.actionTitle != "" {
+				ui.Text(t.actionTitle).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1)).Selectable()
+			} else {
+				ui.Spacer()
+			}
+			if t.actionTrunc {
+				ui.Text(locales.ResourceTruncated()).Style(s.FontSize(10), s.TextColor(th.Warning))
+			}
+			if hasContent {
+				all := resourceActionCopyText(t)
+				iconButtonPlain(iconCopy, locales.ResourceCopyAll(), s.Palette.TextMuted).OnClick(func() {
+					ui.Current().WriteClipboard(all)
+				})
+			}
+		})
+		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Gap(2)).Children(func() {
+			if t.actionErr != "" {
+				ui.Text(t.actionErr).Style(s.FontSize(11), s.TextColor(th.Danger)).Selectable()
+			}
+			for _, p := range t.actionProps {
+				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+					ui.Text(p.Label).Style(s.FontSize(11), s.TextColor(th.TextMuted), s.Width(120)).Selectable()
+					ui.Text(p.Value).Style(s.FontSize(11), s.Grow(1)).Selectable()
+				})
+			}
+			if len(t.actionBody) > 0 {
+				ui.Text(string(t.actionBody)).Style(s.Font("monospace"), s.FontSize(11),
+					s.TextColor(th.Text), s.Width(s.Fill), s.SingleLine(false)).Selectable()
+			}
+		})
+	})
+}
+
+func (a *root) resourceRecordSection(t *resourceTab) {
+	th := themeOf(ui.Current())
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Gap(4)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Text(locales.ResourceRecords()).Style(s.FontWeight(s.Bold))
+			if t.pages != nil && t.pages.Total >= 0 {
+				ui.Text(strconv.FormatInt(t.pages.Total, 10)).Style(s.FontSize(11), s.TextColor(th.TextMuted))
+			}
+			ui.Spacer()
+			if t.pageLoad || t.recordLoad {
+				ui.Spinner()
+			}
+		})
+		if t.pageErr != "" {
+			ui.Text(t.pageErr).Style(s.FontSize(11), s.TextColor(th.Danger))
+		}
+		if t.recordErr != "" {
+			ui.Text(t.recordErr).Style(s.FontSize(11), s.TextColor(th.Danger))
+		}
+		if t.pages == nil {
+			if !t.pageLoad {
+				ui.Text(locales.ResourceNoRecords()).Style(s.FontSize(11), s.TextColor(th.TextMuted))
+			}
+			return
+		}
+		a.resourceRecordTable(t)
+		if !t.pages.Done {
+			ui.Button(locales.ResourceLoadMore()).Style(s.FontSize(11)).OnClick(func() {
+				a.loadResourceRecords(t, t.selected, t.pages.Cursor)
+			})
+		}
+	})
+}
+
+func resourceRecordColumnWidth(name string) float32 {
+	switch name {
+	case "_source":
+		return 420
+	case "_index":
+		return 180
+	case "_id":
+		return 220
+	case "_score", "_version", "_seq_no":
+		return 80
+	}
+	return 160
+}
+
+func resourceRecordRowText(page *engine.RecordPage, row int) string {
+	if page == nil || row < 0 || row >= len(page.Rows) {
+		return ""
+	}
+	vals := page.Rows[row]
+	parts := make([]string, len(vals))
+	for i, v := range vals {
+		parts[i] = tsvField(resourceCellString(v))
+	}
+	return strings.Join(parts, "\t")
 }
 
 func (a *root) resourceRecordTable(t *resourceTab) {
 	th := themeOf(ui.Current())
 	page := t.pages
-	ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-		for i, rowVals := range page.Rows {
-			i := i
-			vals := rowVals
-			row := ui.ButtonBase().Label(strings.Join(resourceCellStrings(vals), " | "))
-			row.Style(s.Width(s.Fill), s.Justify(s.Start), s.Gap(8), s.Padding(3, 4))
-			row.Style(s.Hover(s.Background(th.SurfaceHover)))
-			row.Children(func() {
-				for j := range page.Columns {
-					var text string
-					if j < len(vals) {
-						text = resourceCellString(vals[j])
-					}
-					ui.Text(text).Style(s.Grow(1), s.FontSize(11), s.SingleLine(true)).Tooltip(text)
-				}
-			})
-			row.OnClick(func() {
-				id := strconv.Itoa(i)
-				if i < len(page.IDs) && page.IDs[i] != "" {
-					id = page.IDs[i]
-				}
-				a.loadResourceRecord(t, id)
+	if page == nil {
+		return
+	}
+	g := a.resourceGridEnsure(t)
+	cols := make([]ui.TableColumn, 0, len(page.Columns)+1)
+	cols = append(cols, ui.TableColumn{Title: "#", ID: "#", Width: rowHeaderWidth, Fixed: true, Align: s.End})
+	for _, name := range page.Columns {
+		cols = append(cols, ui.TableColumn{Title: name, ID: name, Width: resourceRecordColumnWidth(name), MinWidth: minColumnWidth})
+	}
+	rows := make([]int, len(page.Rows))
+	for i := range rows {
+		rows[i] = i
+	}
+	tbl := ui.Table(rows, func(row int) int { return row }, cols, func(row, col int) {
+		if row < 0 || row >= len(page.Rows) {
+			return
+		}
+		if col == 0 {
+			ui.Text(strconv.Itoa(row + 1)).Style(s.TextColor(th.TextMuted))
+			return
+		}
+		dataCol := col - 1
+		if dataCol >= len(page.Columns) || dataCol >= len(page.Rows[row]) {
+			return
+		}
+		ui.Text(resourceCellString(page.Rows[row][dataCol])).Style(s.SingleLine(true))
+	})
+	tbl.CellsStyle(resultCellsStyle()).SelectMany(g.chosen).CellSelect(g.cells).Columns(g.layout)
+	tbl.OnActivate(func(row int) {
+		a.openResourceRecordModal(t, row)
+	})
+	tbl.CellMenu(func(m *ui.Menu, row, col int) {
+		if row < 0 || row >= len(page.Rows) {
+			return
+		}
+		dataCol := col - 1
+		if dataCol >= 0 && dataCol < len(page.Rows[row]) {
+			val := resourceCellString(page.Rows[row][dataCol])
+			m.Item(locales.CopyCell()).OnClick(func() {
+				ui.Current().WriteClipboard(val)
 			})
 		}
-	})
-}
-
-func (a *root) resourceRecordDetail(t *resourceTab) {
-	th := themeOf(ui.Current())
-	if t.recordLoad {
-		ui.Spinner()
-		return
-	}
-	if t.recordErr != "" {
-		ui.Text(t.recordErr).Style(s.FontSize(11), s.TextColor(th.Danger))
-		return
-	}
-	if t.record == nil {
-		return
-	}
-	ui.Column().Style(s.Gap(4), s.MaxHeight(220)).Children(func() {
-		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
-			ui.Text(locales.ResourceDetail()).Style(s.FontWeight(s.Bold))
-			if t.record.Truncated {
-				ui.Text(locales.ResourceTruncated()).Style(s.FontSize(10), s.TextColor(th.Warning))
-			}
+		m.Item(locales.CopyRow()).OnClick(func() {
+			ui.Current().WriteClipboard(resourceRecordRowText(page, row))
 		})
-		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Gap(2)).Children(func() {
-			for i, col := range t.record.Columns {
-				if col == "value" || col == "_source" || i >= len(t.record.Row) {
-					continue
-				}
-				val := resourceCellString(t.record.Row[i])
-				ui.Row().Style(s.Gap(8)).Children(func() {
-					ui.Text(col).Style(s.FontSize(11), s.TextColor(th.TextMuted), s.Width(100), s.SingleLine(true))
-					ui.Text(val).Style(s.FontSize(11), s.SingleLine(true)).Tooltip(val)
-				})
-			}
-			if len(t.record.Body) > 0 {
-				ui.Text(string(t.record.Body)).Style(s.FontSize(11), s.TextColor(th.Text), s.SingleLine(false))
-			}
+		m.Separator()
+		m.Item(locales.ResourceDetail()).OnClick(func() {
+			a.openResourceRecordModal(t, row)
 		})
 	})
+	tbl.Element.TrackScroll(g.hscroll)
+	tbl.Key("resource-records:"+t.id).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill))
 }
 
-func resourceCellStrings(vals []any) []string {
-	out := make([]string, len(vals))
-	for i, v := range vals {
-		out[i] = resourceCellString(v)
+// showResourceRecordModal 把完整记录拼成 JSON（保留元信息并把 _source 内嵌为对象），
+// 复用单元格查看器的 JSON 树高亮/折叠/搜索。
+func (a *root) showResourceRecordModal(detail *engine.RecordDetail) {
+	title := locales.ResourceDetail()
+	if detail.Truncated {
+		title += " (" + locales.ResourceTruncated() + ")"
 	}
-	return out
+	payload := map[string]any{}
+	for i, col := range detail.Columns {
+		if i >= len(detail.Row) {
+			continue
+		}
+		if col == "_source" && len(detail.Body) > 0 {
+			var src any
+			if json.Unmarshal(detail.Body, &src) == nil {
+				payload[col] = src
+			} else {
+				payload[col] = string(detail.Body)
+			}
+			continue
+		}
+		payload[col] = detail.Row[i]
+	}
+	if len(payload) > 0 {
+		if data, err := json.MarshalIndent(payload, "", "  "); err == nil {
+			a.showCellViewer(title, string(data), "")
+			return
+		}
+	}
+	if len(detail.Body) > 0 {
+		a.showCellViewer(title, string(detail.Body), "")
+	}
 }
 
 func resourceCellString(v any) string {

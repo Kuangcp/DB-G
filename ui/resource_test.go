@@ -3,7 +3,12 @@ package ui
 import (
 	"context"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
 	"db-g/engine"
@@ -11,7 +16,8 @@ import (
 )
 
 type uiResourceSession struct {
-	opened bool
+	opened      bool
+	detailProps []engine.Property
 }
 
 func (s *uiResourceSession) Open(context.Context) error { s.opened = true; return nil }
@@ -32,6 +38,9 @@ func (s *uiResourceSession) ResourceChildren(context.Context, engine.ResourceID,
 	return &engine.ResourcePage{Done: true}, nil
 }
 func (s *uiResourceSession) ResourceDetail(context.Context, engine.ResourceID) (*engine.ResourceDetail, error) {
+	if len(s.detailProps) > 0 {
+		return &engine.ResourceDetail{Properties: s.detailProps}, nil
+	}
 	return &engine.ResourceDetail{Properties: []engine.Property{{Key: "health", Label: "Health", Value: "green"}}}, nil
 }
 func (s *uiResourceSession) RecordPage(context.Context, engine.ResourceID, string, int) (*engine.RecordPage, error) {
@@ -41,7 +50,11 @@ func (s *uiResourceSession) RecordPage(context.Context, engine.ResourceID, strin
 	}, nil
 }
 func (s *uiResourceSession) RecordDetail(context.Context, engine.ResourceID, string) (*engine.RecordDetail, error) {
-	return &engine.RecordDetail{Body: []byte(`{"id":"r1"}`)}, nil
+	return &engine.RecordDetail{
+		Columns: []string{"_index", "_id", "_source"},
+		Row:     []any{"idx-one", "doc1", `{"id":"r1"}`},
+		Body:    []byte(`{"id":"r1"}`),
+	}, nil
 }
 func (s *uiResourceSession) Health(context.Context) (engine.Health, error) {
 	return engine.Health{Status: engine.HealthOK, Version: "1.0"}, nil
@@ -67,6 +80,37 @@ func registerUIResourceKind(t *testing.T) string {
 	}
 	t.Cleanup(func() { engine.RemoveExternal(kind) })
 	return kind
+}
+
+func TestResourceInfoPaneStaysFixedWithManyProperties(t *testing.T) {
+	a := newSidebarRoot(t)
+	kind := registerUIResourceKind(t)
+	p := app.ConnProfile{Name: "资源库", Kind: kind, Options: map[string]string{"endpoint": "http://x"}}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	p = a.store.List()[0]
+	props := make([]engine.Property, 40)
+	for i := range props {
+		props[i] = engine.Property{Key: fmt.Sprintf("k%d", i), Label: fmt.Sprintf("Label %d", i), Value: fmt.Sprintf("value %d", i)}
+	}
+	a.testSetSession(p.ID, &uiResourceSession{detailProps: props})
+	a.openResourceTab(p)
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("idx-one"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	row, ok := tt.Find("hello")
+	if !ok {
+		t.Fatalf("record table should remain visible with many info properties: %v", tt.Texts())
+	}
+	if row.Y > 420 {
+		t.Fatalf("info pane pushed record table too far down: %.1f", row.Y)
+	}
 }
 
 func TestResourceTabBrowse(t *testing.T) {
@@ -100,6 +144,89 @@ func TestResourceTabBrowse(t *testing.T) {
 	}
 	if a.tabs.ActiveTemp != resourceTabID(p.ID) {
 		t.Fatalf("resource tab not active: %q", a.tabs.ActiveTemp)
+	}
+	row, ok := tt.Find("hello")
+	if !ok {
+		t.Fatalf("record cell missing: %v", tt.Texts())
+	}
+	tt.ClickAtWith(0, row.X+4, row.Y+4)
+	tt.ClickAtWith(0, row.X+4, row.Y+4)
+	tt.Frame()
+	tt.Frame()
+	if !a.cellView.Open || !a.cellView.JSONOK {
+		t.Fatalf("double-click record should open JSON modal: open=%v json=%v err=%v",
+			a.cellView.Open, a.cellView.JSONOK, tt.Texts())
+	}
+	if !strings.Contains(a.cellView.Text, `"id": "r1"`) || !strings.Contains(a.cellView.Text, `"_source"`) {
+		t.Fatalf("record modal text = %q", a.cellView.Text)
+	}
+}
+
+func TestResourcePaneSplitDragAndPersist(t *testing.T) {
+	a := newSidebarRoot(t)
+	a.settings.ConsolePrefsPath = filepath.Join(t.TempDir(), "console.json")
+	kind := registerUIResourceKind(t)
+	p := app.ConnProfile{Name: "资源库", Kind: kind, Options: map[string]string{"endpoint": "http://x"}}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	p = a.store.List()[0]
+	a.testSetSession(p.ID, &uiResourceSession{})
+	a.openResourceTab(p)
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	tt.Frame()
+	leftRow, ok := tt.Find("idx-one")
+	if !ok {
+		t.Fatalf("left tree item missing: %v", tt.Texts())
+	}
+	hint, ok := tt.Find(locales.ResourceSelectHint())
+	if !ok {
+		t.Fatalf("right hint missing: %v", tt.Texts())
+	}
+	midY := leftRow.Y + leftRow.H/2
+	var div ui.Rect
+	found := false
+	for _, n := range tt.AccessAll() {
+		if n.Role != ui.RoleSplitter || midY < n.Bounds.Y || midY > n.Bounds.Y+n.Bounds.H {
+			continue
+		}
+		if n.Bounds.X < leftRow.X || n.Bounds.X > hint.X {
+			continue
+		}
+		if !found || absf(n.Bounds.X-(leftRow.X+leftRow.W)) < absf(div.X-(leftRow.X+leftRow.W)) {
+			div, found = n.Bounds, true
+		}
+	}
+	if !found {
+		t.Fatalf("resource split divider not found: left=%+v hint=%+v", leftRow, hint)
+	}
+	beforeW := a.settings.ConsolePrefs.ResourcePaneWidth
+	divX, divY := div.X+div.W/2, div.Y+div.H/2
+	tt.Press(divX, divY)
+	tt.Frame()
+	for k := 1; k <= 4; k++ {
+		tt.Move(divX+float32(10*k), divY)
+		tt.Frame()
+	}
+	tt.Release(divX+40, divY)
+	tt.Frame()
+	if a.settings.ConsolePrefs.ResourcePaneWidth <= beforeW {
+		t.Fatalf("drag right should widen resource pane: %v -> %v", beforeW, a.settings.ConsolePrefs.ResourcePaneWidth)
+	}
+	leftAfter, _ := tt.Find("idx-one")
+	hintAfter, _ := tt.Find(locales.ResourceSelectHint())
+	if leftAfter.W <= leftRow.W {
+		t.Fatalf("left pane should widen: %v -> %v", leftRow.W, leftAfter.W)
+	}
+	if hintAfter.X <= hint.X {
+		t.Fatalf("right pane should shift right: %v -> %v", hint.X, hintAfter.X)
+	}
+	tt.Advance(resourcePaneWidthSaveDelay + 100*time.Millisecond)
+	prefs, warn := app.LoadConsolePrefs(a.settings.ConsolePrefsPath)
+	if warn != "" || prefs.ResourcePaneWidth != a.settings.ConsolePrefs.ResourcePaneWidth {
+		t.Fatalf("resource pane width not persisted: prefs=%+v want=%v warn=%q",
+			prefs, a.settings.ConsolePrefs.ResourcePaneWidth, warn)
 	}
 }
 
@@ -223,8 +350,10 @@ func TestResourceTabPagingSearchAndActions(t *testing.T) {
 	if !tt.HasText("idx-059") {
 		t.Fatalf("second page missing: %v", tt.Texts())
 	}
-	tab.filter.Set("055")
-	a.scheduleResourceSearch(tab)
+	if err := tt.Focus(locales.ResourceSearch()); err != nil {
+		t.Fatalf("focus search: %v", err)
+	}
+	tt.Type("055")
 	tt.Frame()
 	tt.Frame()
 	if got := sess.filters[len(sess.filters)-1]; got != "055" {
@@ -243,6 +372,12 @@ func TestResourceTabPagingSearchAndActions(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("index body info") {
 		t.Fatalf("action result not shown: %v", tt.Texts())
+	}
+	if err := tt.Click(locales.ResourceCopyAll()); err != nil {
+		t.Fatalf("copy action button: %v", err)
+	}
+	if got := tt.Clipboard(); !strings.Contains(got, "index body info") || !strings.Contains(got, "Index info") {
+		t.Fatalf("copied action text = %q", got)
 	}
 }
 

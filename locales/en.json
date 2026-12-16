@@ -194,6 +194,7 @@
   "resourceDetail": "Record detail",
   "resourceTruncated": "truncated",
   "resourceCopyName": "Copy name",
+  "resourceCopyAll": "Copy all action content",
   "resourceActionRunning": "Running…",
   "resourceActionFailed": "Action failed: {err}",
   "@resourceActionFailed": { "placeholders": { "err": { "type": "String" } } },

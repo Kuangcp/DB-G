@@ -2182,6 +2182,18 @@ func (msgs Messages) ResourceCopyName() string {
 	return Catalog.Format(msgs.locale, "resourceCopyName", nil)
 }
 
+// ResourceCopyAll says "Copy all action content"
+// in the language the app shows.
+func ResourceCopyAll() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceCopyAll() })
+}
+
+// ResourceCopyAll says "Copy all action content"
+// in the language of msgs.
+func (msgs Messages) ResourceCopyAll() string {
+	return Catalog.Format(msgs.locale, "resourceCopyAll", nil)
+}
+
 // ResourceActionRunning says "Running…"
 // in the language the app shows.
 func ResourceActionRunning() string {
