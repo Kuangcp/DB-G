@@ -551,13 +551,17 @@ func (a *root) tabsPanelNow(left bool) {
 	c := ui.Current()
 	t := themeOf(c)
 	collapsed := a.tabPanelCollapsed()
-	width := a.settings.ConsolePrefs.TabPanelWidth
-	if collapsed {
-		width = tabPanelCollapsedWidth
-	}
-	panel := ui.Column().Direction(ui.LeftToRight).Style(s.Width(width), s.Height(s.Fill), s.Background(s.Palette.
+	// 展开态由外层 Split 决定面板宽度，面板自身必须 Fill 跟随分隔线拖动；
+	// 只有折叠态（不走 Split）才固定成图标条宽度，否则拖动时分隔线在动、
+	// 面板内容宽度却不变（右侧还会留下空白）。
+	panel := ui.Column().Direction(ui.LeftToRight).Style(s.Height(s.Fill), s.Background(s.Palette.
 		Surface), s.Padding(0, t.Space(1)), s.Gap(t.Space(0.5)), s.BorderColor(s.Palette.
 		Border))
+	if collapsed {
+		panel.Style(s.Width(tabPanelCollapsedWidth))
+	} else {
+		panel.Style(s.Width(s.Fill))
+	}
 	if left {
 		panel.Style(s.BorderWidth(0, 1, 0, 0))
 	} else {

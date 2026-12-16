@@ -143,7 +143,11 @@ func TestTabPanelOnRightSide(t *testing.T) {
 		t.Fatalf("内容区被镜像成从右到左了: conn=%v panel=%v", conn, row)
 	}
 	// 分隔线跟着鼠标：往左拖，面板变宽、左边界左移。
-	beforeW, beforeX := a.settings.ConsolePrefs.TabPanelWidth, row.X
+	beforeW, beforeX, beforeRowW := a.settings.ConsolePrefs.TabPanelWidth, row.X, row.W
+	edBefore, ok := tt.Find(locales.TopEditor())
+	if !ok {
+		t.Fatalf("缺少编辑器: %v", tt.Texts())
+	}
 	div, ok := panelDivider(tt, row.X)
 	if !ok {
 		t.Fatalf("no divider: %v", tt.Texts())
@@ -163,6 +167,16 @@ func TestTabPanelOnRightSide(t *testing.T) {
 	}
 	if row2.X >= beforeX {
 		t.Fatalf("分隔线应跟着鼠标左移: panelX %v -> %v", beforeX, row2.X)
+	}
+	if row2.W <= beforeRowW {
+		t.Fatalf("右面板内容宽度应随拖动变宽: %v -> %v", beforeRowW, row2.W)
+	}
+	if absf((row2.X+row2.W)-(row.X+row.W)) > 2 {
+		t.Fatalf("右面板拖宽后右边缘应贴住窗口右侧，不能留空白: before right=%v after right=%v", row.X+row.W, row2.X+row2.W)
+	}
+	edAfter, ok := tt.Find(locales.TopEditor())
+	if !ok || edAfter.W >= edBefore.W {
+		t.Fatalf("编辑区宽度应随拖动变窄: %v -> %v", edBefore.W, edAfter.W)
 	}
 }
 
@@ -269,8 +283,13 @@ func TestTabPanelRowLeftAlignedAndResizable(t *testing.T) {
 	if txt.X+txt.W/2 >= row.X+row.W/2 {
 		t.Fatalf("控制台名应在行左半边（居中会被推到中间/右侧）: text=%v row=%v", txt, row)
 	}
-	// 按住面板与内容之间的分隔线向右拖，面板应变宽。
+	// 按住面板与内容之间的分隔线向右拖，面板与面板行一起变宽、编辑区变窄。
 	before := a.settings.ConsolePrefs.TabPanelWidth
+	beforeRowW := row.W
+	edBefore, ok := tt.Find(locales.TopEditor())
+	if !ok {
+		t.Fatalf("缺少编辑器: %v", tt.Texts())
+	}
 	div, ok := panelDivider(tt, row.X+row.W)
 	if !ok {
 		t.Fatalf("no divider: %v", tt.Texts())
@@ -287,6 +306,14 @@ func TestTabPanelRowLeftAlignedAndResizable(t *testing.T) {
 	tt.Frame()
 	if got := a.settings.ConsolePrefs.TabPanelWidth; got <= before {
 		t.Fatalf("拖动分隔线应加宽面板: %v -> %v", before, got)
+	}
+	row2, _ := tt.Find("本地 / 一")
+	if row2.W <= beforeRowW {
+		t.Fatalf("左侧面板内容宽度应随拖动变宽: %v -> %v", beforeRowW, row2.W)
+	}
+	edAfter, ok := tt.Find(locales.TopEditor())
+	if !ok || edAfter.W >= edBefore.W {
+		t.Fatalf("编辑区宽度应随拖动变窄: %v -> %v", edBefore.W, edAfter.W)
 	}
 	// 停手后延迟落盘。
 	tt.Advance(tabPanelWidthSaveDelay + 100*time.Millisecond)
