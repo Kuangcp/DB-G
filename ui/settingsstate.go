@@ -50,6 +50,7 @@ type settingsState struct {
 	PluginStatus       string
 	PluginStatusErr    bool
 	PluginBusy         bool
+	PluginCancel       func() // 正在进行的目录加载/更新检查取消函数（nil = 不可取消）
 	PluginLoaded       bool
 	PluginConfirm      string // 正在确认卸载的插件 id
 	PluginAutoTried    bool   // 打开插件分区时是否已自动刷新过

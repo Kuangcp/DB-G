@@ -502,6 +502,30 @@ func (msgs Messages) PluginsCancel() string {
 	return Catalog.Format(msgs.locale, "pluginsCancel", nil)
 }
 
+// PluginsCancelLoad says "Cancel loading"
+// in the language the app shows.
+func PluginsCancelLoad() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsCancelLoad() })
+}
+
+// PluginsCancelLoad says "Cancel loading"
+// in the language of msgs.
+func (msgs Messages) PluginsCancelLoad() string {
+	return Catalog.Format(msgs.locale, "pluginsCancelLoad", nil)
+}
+
+// PluginsCanceled says "Canceled"
+// in the language the app shows.
+func PluginsCanceled() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsCanceled() })
+}
+
+// PluginsCanceled says "Canceled"
+// in the language of msgs.
+func (msgs Messages) PluginsCanceled() string {
+	return Catalog.Format(msgs.locale, "pluginsCanceled", nil)
+}
+
 // PluginsBusy says "Working…"
 // in the language the app shows.
 func PluginsBusy() string {

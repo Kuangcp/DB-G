@@ -40,6 +40,8 @@
   "@pluginsConfirmUninstall": { "placeholders": { "name": { "type": "String" } } },
   "pluginsConfirm": "卸载",
   "pluginsCancel": "取消",
+  "pluginsCancelLoad": "取消加载",
+  "pluginsCanceled": "已取消",
   "pluginsBusy": "处理中…",
   "pluginsCatalogLoading": "正在加载目录…",
   "pluginsCatalogLoaded": "有 {n} 个可安装项",

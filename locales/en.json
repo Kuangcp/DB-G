@@ -44,6 +44,8 @@
   "@pluginsConfirmUninstall": { "placeholders": { "name": { "type": "String" } } },
   "pluginsConfirm": "Uninstall",
   "pluginsCancel": "Cancel",
+  "pluginsCancelLoad": "Cancel loading",
+  "pluginsCanceled": "Canceled",
   "pluginsBusy": "Working…",
   "pluginsCatalogLoading": "Loading catalog…",
   "pluginsCatalogLoaded": "{n} plugin(s) available",

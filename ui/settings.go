@@ -1010,7 +1010,7 @@ func (a *root) applyImportedTheme(prefs app.ThemePrefs, warn []string) {
 
 // pickExportTheme 弹保存对话框导出主题。
 func (a *root) pickExportTheme() {
-	win := a.win
+	win := a.settingsDialogParent()
 	if win == nil {
 		return
 	}
@@ -1020,37 +1020,43 @@ func (a *root) pickExportTheme() {
 			Parent: win, Title: locales.SettingsExportThemeTitle(), DefaultPath: "db-g-theme.json",
 		})
 		if err != nil || path == "" {
+			a.safeUpdate(win, func() { a.refocusSettings() })
 			return
 		}
 		err = exportThemeFile(path, prefs)
 		a.safeUpdate(win, func() {
 			if err != nil {
 				a.reportSettingsResult("theme", locales.SettingsExportFailed(err.Error()), true)
+				a.refocusSettings()
 				return
 			}
 			a.reportSettingsResult("theme", locales.SettingsExported(path), false)
+			a.refocusSettings()
 		})
 	}()
 }
 
 // pickImportTheme 弹选择对话框导入主题。
 func (a *root) pickImportTheme() {
-	win := a.win
+	win := a.settingsDialogParent()
 	if win == nil {
 		return
 	}
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: locales.SettingsImportThemeTitle()})
 		if err != nil || len(paths) == 0 {
+			a.safeUpdate(win, func() { a.refocusSettings() })
 			return
 		}
 		prefs, warn, err := importThemeFile(paths[0])
 		a.safeUpdate(win, func() {
 			if err != nil {
 				a.reportSettingsResult("theme", locales.SettingsImportFailed(err.Error()), true)
+				a.refocusSettings()
 				return
 			}
 			a.applyImportedTheme(prefs, warn)
+			a.refocusSettings()
 		})
 	}()
 }
