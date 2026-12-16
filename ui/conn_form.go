@@ -428,6 +428,7 @@ func (a *root) applyConnURL() {
 	a.connForm.ShowPass = false
 	a.resetConnTest()
 	a.connForm.URL = ""
+	a.bumpConnForm()
 }
 
 // connFormProfile 把表单当前内容读成一份连接档案（只读，不落盘）：保存、测试连接

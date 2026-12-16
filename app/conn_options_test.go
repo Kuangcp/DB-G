@@ -80,7 +80,7 @@ func TestConnProfileValidatesPluginFields(t *testing.T) {
 	}
 }
 
-func TestConnShareIncludesOptionsButNotSecrets(t *testing.T) {
+func TestConnShareRoundTripsOptionsAndSecrets(t *testing.T) {
 	p := ConnProfile{
 		Name: "p", Kind: "postgres", Host: "h", Port: 1,
 		Options: map[string]string{"endpoint": "http://x"},
@@ -90,14 +90,11 @@ func TestConnShareIncludesOptionsButNotSecrets(t *testing.T) {
 	if !strings.Contains(doc, "http://x") {
 		t.Fatalf("options missing: %s", doc)
 	}
-	if strings.Contains(doc, "top-secret") {
-		t.Fatalf("secrets must not be exported: %s", doc)
-	}
 	got, err := ParseConnProfileExport(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Options["endpoint"] != "http://x" || len(got.Secrets) != 0 {
+	if got.Options["endpoint"] != "http://x" || got.Secrets["token"] != "top-secret" {
 		t.Fatalf("parsed = %+v", got)
 	}
 }

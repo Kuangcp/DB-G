@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
+	"db-g/engine"
 	"db-g/locales"
 )
 
@@ -14,32 +15,43 @@ func (a *root) exportConnForm() {
 	p, err := a.connFormProfile()
 	if err != nil {
 		a.connForm.TestMsg, a.connForm.TestErr = err.Error(), true
+		a.bumpConnForm()
 		return
 	}
 	text := app.ExportConnProfile(p)
 	if text == "" {
 		a.connForm.TestMsg, a.connForm.TestErr = locales.ConnFormImportInvalid(), true
+		a.bumpConnForm()
 		return
 	}
 	c.WriteClipboard(text)
 	a.connForm.TestMsg, a.connForm.TestErr = locales.ConnFormExported(), false
+	a.bumpConnForm()
+}
+
+func knownConnKind(kind string) bool {
+	if _, ok := engine.Meta(kind); ok {
+		return true
+	}
+	_, ok := defaultKindMeta(kind)
+	return ok
 }
 
 // importConnForm 从剪贴板读取 db-g 连接配置并覆盖当前表单；失败不改动已填字段。
 func (a *root) importConnForm() {
 	c := ui.Current()
 	p, err := app.ParseConnProfileExport(c.Clipboard().Text())
-	if err == nil {
-		if _, ok := defaultKindMeta(p.Kind); !ok {
-			err = app.ErrConnShareInvalid
-		}
+	if err == nil && !knownConnKind(p.Kind) {
+		err = app.ErrConnShareInvalid
 	}
 	if err != nil {
 		a.connForm.TestMsg, a.connForm.TestErr = locales.ConnFormImportInvalid(), true
+		a.bumpConnForm()
 		return
 	}
 	a.fillConnForm(p)
 	a.connForm.URL, a.connForm.URLErr = "", ""
 	a.resetConnTest()
 	a.connForm.TestMsg, a.connForm.TestErr = locales.ConnFormImported(), false
+	a.bumpConnForm()
 }

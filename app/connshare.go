@@ -32,6 +32,7 @@ type connShareProfile struct {
 	KeySep          string            `json:"keySep,omitempty"`
 	Params          string            `json:"params,omitempty"`
 	Options         map[string]string `json:"options,omitempty"`
+	Secrets         map[string]string `json:"secrets,omitempty"`
 	TLS             bool              `json:"tls,omitempty"`
 	TLSCA           string            `json:"tlsCA,omitempty"`
 	TLSInsecure     bool              `json:"tlsInsecure,omitempty"`
@@ -66,6 +67,7 @@ func ExportConnProfile(p ConnProfile) string {
 			KeySep:          p.KeySep,
 			Params:          p.Params,
 			Options:         cloneStringMap(p.Options),
+			Secrets:         cloneStringMap(p.Secrets),
 			TLS:             p.TLS,
 			TLSCA:           p.TLSCA,
 			TLSInsecure:     p.TLSInsecure,
@@ -110,6 +112,7 @@ func ParseConnProfileExport(raw string) (ConnProfile, error) {
 		KeySep:          s.KeySep,
 		Params:          s.Params,
 		Options:         cloneStringMap(s.Options),
+		Secrets:         cloneStringMap(s.Secrets),
 		TLS:             s.TLS,
 		TLSCA:           s.TLSCA,
 		TLSInsecure:     s.TLSInsecure,

@@ -555,6 +555,8 @@ func (a *root) fillConnForm(p app.ConnProfile) {
 	a.connProto = connProtoIndexFor(p.Kind, p.Protocol)
 	a.initConnFields(p.Kind, p.Options, p.Secrets)
 	a.setConnTagForm(p.Tags)
+	// 插件字段用重建后的信号渲染，必须 bump 才会重建控件；否则只看到 Name 等旧信号。
+	a.bumpConnForm()
 }
 
 // openConnEdit 用已有档案填好编辑弹窗，并清掉上次测试连接的状态。
