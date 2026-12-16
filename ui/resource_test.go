@@ -82,6 +82,37 @@ func registerUIResourceKind(t *testing.T) string {
 	return kind
 }
 
+func TestActivateConsoleLeavesResourceTab(t *testing.T) {
+	a := newConsoleRoot(t)
+	kind := registerUIResourceKind(t)
+	p := app.ConnProfile{Name: "资源库", Kind: kind, Options: map[string]string{"endpoint": "http://x"}}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	p = a.store.List()[0]
+	a.testSetSession(p.ID, &uiResourceSession{})
+	rec, err := a.consoleMgr().Create(p.ID, "控制台")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate console failed")
+	}
+	a.openResourceTab(p)
+	if !a.tempActive() || a.activeResourceTab() == nil {
+		t.Fatalf("resource tab should be active: active=%q", a.tabs.ActiveTemp)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("switch back to console failed")
+	}
+	if a.tempActive() || a.activeResourceTab() != nil {
+		t.Fatalf("resource tab still active after console switch: active=%q", a.tabs.ActiveTemp)
+	}
+	if a.tabs.ActiveConsole != rec.ID {
+		t.Fatalf("console not active: got=%q want=%q", a.tabs.ActiveConsole, rec.ID)
+	}
+}
+
 func TestResourceInfoPaneStaysFixedWithManyProperties(t *testing.T) {
 	a := newSidebarRoot(t)
 	kind := registerUIResourceKind(t)

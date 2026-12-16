@@ -244,7 +244,7 @@ func (a *root) leaveTemp() {
 		a.leaveViewer()
 		return
 	}
-	if a.activeDBTab() != nil || a.activeMonitorTab() != nil {
+	if a.activeDBTab() != nil || a.activeMonitorTab() != nil || a.activeResourceTab() != nil {
 		a.closeActiveTemp()
 	}
 }
