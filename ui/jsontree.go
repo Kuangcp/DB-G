@@ -17,6 +17,10 @@ import (
 // 但树本身仍要按这个上限截断，避免超大文档把内存吃满。
 const maxJSONTreeRows = 5000
 
+// maxJSONTreeValueRunes 是 JSON 树里单个值的展示上限；超出后保留省略号，
+// 完整原文仍可通过「复制原文」取得。展示时允许折行，避免长文本在窄弹窗里被截断。
+const maxJSONTreeValueRunes = 4000
+
 // jsonTreeNode 是 JSON 树的一个节点。渲染时先展平成 jsonTreeRow 列表，
 // 交给虚拟列表，折叠只重建列表，不递归构建界面。
 type jsonTreeNode struct {
@@ -292,7 +296,7 @@ func (a *root) jsonRowsView() {
 				label = locales.JsonCollapseKey(display)
 			}
 		}
-		rowEl := ui.Row().Style(style.Padding(1, 6), style.Align(style.Center)).Children(func() {
+		rowEl := ui.Row().Style(style.Padding(2, 6), style.Align(style.Start), style.Width(style.Fill)).Children(func() {
 			ui.Box().Style(style.Width(float32(node.depth) * 14))
 			if len(node.children) > 0 {
 				icon := iconChevronRight
@@ -309,11 +313,15 @@ func (a *root) jsonRowsView() {
 			} else {
 				// 键名不参与收缩，只让值占剩余宽度并在不够时省略。
 				a.withResultFont(ui.Text(cutRunes(node.key, 120)).Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
-					Accent), style.SingleLine(true), style.NoShrink(true)))
+					Accent), style.SingleLine(true), style.NoShrink(true), style.MaxWidth(240))).Tooltip(node.key)
 				a.withResultFont(ui.Text(": ").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
 					TextMuted), style.NoShrink(true)))
 			}
-			a.withResultFont(ui.Text(cutRunes(node.summary, 600)).Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(jsonTreeValueColor(t, node.kind)), style.SingleLine(true), style.Grow(1)))
+			// 值占满剩余宽度并按弹窗宽度折行；BreakAll 让没有空格的 JSON/URL 也能断开。
+			a.withResultFont(ui.Text(cutRunes(node.summary, maxJSONTreeValueRunes)).Style(
+				style.Font("monospace"), style.FontSize(11.5),
+				style.TextColor(jsonTreeValueColor(t, node.kind)),
+				style.SingleLine(false), style.BreakAll(true), style.Grow(1), style.MinWidth(0)))
 		})
 		rowEl.Label(label)
 		rowEl.OnClick(func() {
@@ -327,7 +335,7 @@ func (a *root) jsonRowsView() {
 			a.cellView.FindHits[a.cellView.FindCur] == node {
 			lr.Element().Style(style.Background(style.Palette.Accent.Alpha(0.16)))
 		}
-	}).RowHeight(22).RowStyle(style.Of(style.Direction(style.Horizontal))).Style(style.Grow(1))
+	}).EstimatedRowHeight(22).RowStyle(style.Of(style.Direction(style.Horizontal))).Style(style.Grow(1))
 }
 
 // toggleJSONRow 展开/折叠一个 JSON 节点，只重建可见行列表。

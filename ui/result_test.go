@@ -523,6 +523,48 @@ func TestCellViewerJSONTree(t *testing.T) {
 	}
 }
 
+// JSON 树里的长值按弹窗宽度折行，多行展示而不是单行截断。
+func TestCellViewerJSONLongValueWraps(t *testing.T) {
+	a := newTestRoot()
+	long := strings.Repeat("用于普通感冒或流行性感冒引起的发热，也用于缓解轻至中度疼痛。", 4)
+	payload := `{"indications":"` + long + `"}`
+	a.con.SetOutcome(&engine.QueryResult{
+		IsQuery: true,
+		Columns: []string{"payload"},
+		Rows:    [][]any{{payload}},
+	}, "")
+	tt := newRootTester(t, a, 900, 700)
+	tt.Frame()
+	a.openCellViewer(a.con.Result(), 0, 0)
+	a.cellView.ModalW = 460
+	a.bumpCellView()
+	tt.Frame()
+	if !a.cellView.JSONOK {
+		t.Fatal("JSON expected as tree")
+	}
+	if len(a.cellView.JSONRows) < 2 {
+		t.Fatalf("JSON rows = %d, want root + indications", len(a.cellView.JSONRows))
+	}
+	var valueH float32
+	for _, row := range a.cellView.JSONRows {
+		if row.node.key == "indications" {
+			if !strings.Contains(row.node.summary, long) {
+				t.Fatalf("long value was cut: %q", row.node.summary)
+			}
+		}
+	}
+	for _, n := range tt.AccessAll() {
+		if strings.Contains(n.Name, long) || n.Name == "indications" {
+			if n.Bounds.H > valueH {
+				valueH = n.Bounds.H
+			}
+		}
+	}
+	if valueH <= 24 {
+		t.Fatalf("long JSON value should wrap to multiple lines, got height %.1f", valueH)
+	}
+}
+
 // 多行多列选区：Ctrl+C 按 TSV 复制，右键可复制 CSV/含表头 TSV，并可导出选区。
 func TestResultSelectionCopyAndExport(t *testing.T) {
 	a := newTestRoot()
