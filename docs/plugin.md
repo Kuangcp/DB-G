@@ -262,7 +262,7 @@ UI 侧通常不需要改代码；以下情况才需要本体改动：
 - 官方品牌图标/颜色：改 `ui/dbicons.go`，第三方没有图标时使用默认。
 - 专属 SQL 方言词表/补全：改 `sql/words.go`。
 - 特殊连接字段：在 manifest `fields` 声明（text/secret/select/bool/number/file/textarea），宿主自动渲染。
-- `resources`/`records` 类插件点击数据源会打开资源标签；`console: none` 表示不建控制台。
+- `resources`/`records` 类插件：`console: none` 点击数据源直接打开资源标签；声明控制台语法时侧栏展开显示「控制台」分组与「资源浏览」入口。
 - 专属 SQL 方言词表/补全：改 `sql/words.go`。
 
 ## 6. 构建和打包

@@ -265,7 +265,7 @@ func (a *root) connect(p app.ConnProfile) error {
 	}
 	a.installSession(p, sess)
 	a.applyProbe(p, probe)
-	if a.tree.connExpanded(p.ID) {
+	if a.shouldEnsureConnTree(p) {
 		a.ensureConnTree(p)
 	}
 	return nil
@@ -344,7 +344,7 @@ func (a *root) finishConnect(p app.ConnProfile, sess engine.Session, probe connP
 		a.installSession(p, sess)
 		a.applyProbe(p, probe)
 		a.resourceConnReady(p.ID)
-		if a.tree.connExpanded(p.ID) {
+		if a.shouldEnsureConnTree(p) {
 			a.ensureConnTree(p)
 		}
 	}

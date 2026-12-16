@@ -2230,6 +2230,18 @@ func (msgs Messages) ResourceActionFailed(err string) string {
 	return Catalog.Format(msgs.locale, "resourceActionFailed", map[string]any{"err": err})
 }
 
+// ResourceSection says "Resources"
+// in the language the app shows.
+func ResourceSection() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceSection() })
+}
+
+// ResourceSection says "Resources"
+// in the language of msgs.
+func (msgs Messages) ResourceSection() string {
+	return Catalog.Format(msgs.locale, "resourceSection", nil)
+}
+
 // TabEmptyHint says "Create or open a console under a datasource on the left"
 // in the language the app shows.
 func TabEmptyHint() string {

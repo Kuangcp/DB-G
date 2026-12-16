@@ -44,7 +44,7 @@ func connTestProbe(kind string) string {
 	switch kindMeta(kind).Console {
 	case engine.SyntaxCommands:
 		return "PING"
-	case engine.SyntaxDocument, engine.SyntaxNone:
+	case engine.SyntaxDocument, engine.SyntaxRequests, engine.SyntaxNone:
 		return ""
 	}
 	return "SELECT 1"

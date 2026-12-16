@@ -516,7 +516,15 @@ func (a *root) connRow(p app.ConnProfile, depth int, idx *connTreeIndex) {
 	attachTreeDrag(row, treeDrag{kind: treeDragConn, id: p.ID})
 	a.attachTreeDrop(row, "conn", p.ID, idx)
 	if expanded {
+		meta := kindMeta(p.Kind)
 		ui.Column().Style(s.PaddingStart(float32((depth + 1) * folderIndent))).Children(func() {
+			if meta.Caps.Has(engine.CapResources) {
+				if meta.Console != engine.SyntaxNone {
+					a.consoleSection(p)
+				}
+				a.resourceSection(p)
+				return
+			}
 			a.consoleSection(p)
 			a.objectGroups(p, 0)
 		})
@@ -602,6 +610,9 @@ func (a *root) duplicateConn(p app.ConnProfile) {
 
 // consoleSection 是数据源下的控制台汇总：展开后列出该数据源的全部控制台（打开与否两种状态）。
 func (a *root) consoleSection(p app.ConnProfile) {
+	if kindMeta(p.Kind).Console == engine.SyntaxNone {
+		return
+	}
 	m := a.consoleMgr()
 	if m == nil {
 		return
@@ -629,6 +640,32 @@ func (a *root) consoleSection(p app.ConnProfile) {
 	for _, rec := range recs {
 		a.consoleRow(rec, m.IsOpen(rec.ID), 1)
 	}
+}
+
+// resourceSection 是资源类插件的资源浏览入口：点击打开/激活该数据源的资源标签。
+// 控制台插件（如 ES）把它放在「控制台」分组旁，替代普通数据源的对象树分组。
+func (a *root) resourceSection(p app.ConnProfile) {
+	open := a.resourceByID(resourceTabID(p.ID)) != nil
+	row := a.treeRowBase(locales.ResourceSection()).Style(s.PaddingStart(4))
+	row.Children(func() {
+		dot := ui.Text("●")
+		if open {
+			dot.Style(s.TextColor(s.Palette.Success))
+		} else {
+			dot.Style(s.TextColor(s.Palette.TextMuted))
+		}
+		ui.Icon(iconTable).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+		name := ui.Text(locales.ResourceSection()).Style(s.SingleLine(true))
+		if open {
+			name.Style(s.FontWeight(s.Bold))
+		} else {
+			name.Style(s.TextColor(s.Palette.TextMuted))
+		}
+		ui.Spacer()
+	})
+	row.OnClick(func() {
+		a.openResourceTab(p)
+	})
 }
 
 // consoleRow 渲染一个控制台：已打开加粗，点击打开或激活，右键关闭/重命名/删除。
@@ -701,7 +738,7 @@ func (a *root) openDefaultConsole(connID string) {
 		return
 	}
 	meta := kindMeta(a.connKindOf(connID))
-	if meta.Console == engine.SyntaxNone || meta.Caps.Has(engine.CapResources) {
+	if meta.Console == engine.SyntaxNone {
 		return
 	}
 	rec, err := m.Create(connID, "")

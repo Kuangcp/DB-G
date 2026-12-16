@@ -196,6 +196,7 @@
   "resourceActionRunning": "执行中…",
   "resourceActionFailed": "操作失败：{err}",
   "@resourceActionFailed": { "placeholders": { "err": { "type": "String" } } },
+  "resourceSection": "资源浏览",
   "tabEmptyHint": "在左侧数据源下新建或打开控制台",
   "tabToolbarLabel": "控制台标签",
   "tabNewConsole": "基于当前控制台新建",

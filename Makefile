@@ -47,7 +47,7 @@ CONFIG_DIR ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g
 DUCKDB_PLUGIN_DIR := plugins/duckdb
 PLUGIN_DIRS := plugins/duckdb plugins/elasticsearch plugins/etcd
 ELASTICSEARCH_PLUGIN_DIR := plugins/elasticsearch
-ELASTICSEARCH_PLUGIN_VERSION ?= 1.0.0
+ELASTICSEARCH_PLUGIN_VERSION ?= 1.2.0
 ELASTICSEARCH_PLUGIN_OUT ?= dist/plugins/elasticsearch/$(ELASTICSEARCH_PLUGIN_VERSION)
 ETCD_PLUGIN_DIR := plugins/etcd
 ETCD_PLUGIN_VERSION ?= 1.0.0
@@ -86,7 +86,10 @@ duckdb-plugin-windows:
 duckdb-plugin-install: duckdb-plugin
 	@mkdir -p "$(DUCKDB_PLUGIN_CONFIG)"
 	cp -R "$(DUCKDB_PLUGIN_OUT)/." "$(DUCKDB_PLUGIN_CONFIG)/"
-	@echo "plugin installed: $(DUCKDB_PLUGIN_CONFIG)"
+	@printf '{"version":"%s"}' "$(DUCKDB_PLUGIN_VERSION)" > "$(dir $(DUCKDB_PLUGIN_CONFIG))active.json.tmp"
+	@chmod 600 "$(dir $(DUCKDB_PLUGIN_CONFIG))active.json.tmp"
+	@mv "$(dir $(DUCKDB_PLUGIN_CONFIG))active.json.tmp" "$(dir $(DUCKDB_PLUGIN_CONFIG))active.json"
+	@echo "plugin installed & activated: $(DUCKDB_PLUGIN_CONFIG)"
 
 PLUGIN_EXE_ES := db-g-plugin-elasticsearch
 ifeq ($(PLUGIN_GOOS),windows)
@@ -109,7 +112,10 @@ elasticsearch-plugin-package: elasticsearch-plugin
 elasticsearch-plugin-install: elasticsearch-plugin
 	@mkdir -p "$(ELASTICSEARCH_PLUGIN_CONFIG)"
 	cp -R "$(ELASTICSEARCH_PLUGIN_OUT)/." "$(ELASTICSEARCH_PLUGIN_CONFIG)/"
-	@echo "plugin installed: $(ELASTICSEARCH_PLUGIN_CONFIG)"
+	@printf '{"version":"%s"}' "$(ELASTICSEARCH_PLUGIN_VERSION)" > "$(dir $(ELASTICSEARCH_PLUGIN_CONFIG))active.json.tmp"
+	@chmod 600 "$(dir $(ELASTICSEARCH_PLUGIN_CONFIG))active.json.tmp"
+	@mv "$(dir $(ELASTICSEARCH_PLUGIN_CONFIG))active.json.tmp" "$(dir $(ELASTICSEARCH_PLUGIN_CONFIG))active.json"
+	@echo "plugin installed & activated: $(ELASTICSEARCH_PLUGIN_CONFIG)"
 
 PLUGIN_EXE_ETCD := db-g-plugin-etcd
 ifeq ($(PLUGIN_GOOS),windows)
@@ -132,7 +138,10 @@ etcd-plugin-package: etcd-plugin
 etcd-plugin-install: etcd-plugin
 	@mkdir -p "$(ETCD_PLUGIN_CONFIG)"
 	cp -R "$(ETCD_PLUGIN_OUT)/." "$(ETCD_PLUGIN_CONFIG)/"
-	@echo "plugin installed: $(ETCD_PLUGIN_CONFIG)"
+	@printf '{"version":"%s"}' "$(ETCD_PLUGIN_VERSION)" > "$(dir $(ETCD_PLUGIN_CONFIG))active.json.tmp"
+	@chmod 600 "$(dir $(ETCD_PLUGIN_CONFIG))active.json.tmp"
+	@mv "$(dir $(ETCD_PLUGIN_CONFIG))active.json.tmp" "$(dir $(ETCD_PLUGIN_CONFIG))active.json"
+	@echo "plugin installed & activated: $(ETCD_PLUGIN_CONFIG)"
 
 # Linux Local Release
 lo:

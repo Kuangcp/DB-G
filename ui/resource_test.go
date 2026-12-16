@@ -546,3 +546,138 @@ func TestConnFormPluginFields(t *testing.T) {
 		t.Fatalf("form save button missing")
 	}
 }
+
+func registerUIResourceConsoleKind(t *testing.T) string {
+	t.Helper()
+	kind := "test-resource-console-ui"
+	err := engine.RegisterExternal(kind, engine.DriverMeta{
+		Label: "Resource Console", Console: engine.SyntaxRequests,
+		Caps: engine.CapResources | engine.CapRecords | engine.CapHealth,
+		Fields: []engine.ConnField{
+			{Key: "endpoint", Label: "Endpoint", Type: engine.FieldText, Required: true},
+		},
+	}, func(engine.Profile) (engine.Session, error) {
+		return &uiResourceSession{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { engine.RemoveExternal(kind) })
+	return kind
+}
+
+func TestResourceConsolePluginSidebar(t *testing.T) {
+	a := newSidebarRoot(t)
+	kind := registerUIResourceConsoleKind(t)
+	p := app.ConnProfile{Name: "ES", Kind: kind, Options: map[string]string{"endpoint": "http://x"}}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	p = a.store.List()[0]
+	a.testSetSession(p.ID, &uiResourceSession{})
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+
+	// 资源类插件带控制台时，点击数据源展开侧栏而不是强制打开资源标签。
+	if err := tt.Click("ES"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if !a.tree.connExpanded(p.ID) {
+		t.Fatal("resource console datasource must expand")
+	}
+	if a.activeResourceTab() != nil {
+		t.Fatal("expanding must not open the resource tab")
+	}
+	if !tt.HasText(locales.ConsoleSection()) || !tt.HasText(locales.ResourceSection()) {
+		t.Fatalf("expanded children missing: %q", tt.Texts())
+	}
+
+	// 控制台分组下的 + 能创建并激活控制台，多个控制台都显示在树下。
+	if err := tt.Click(locales.ConsoleNew()); err != nil {
+		t.Fatalf("new console button: %v", err)
+	}
+	tt.Frame()
+	tt.Frame()
+	recs := a.consoleMgr().ConsolesOf(p.ID)
+	if len(recs) != 1 {
+		t.Fatalf("console created via sidebar = %+v", recs)
+	}
+	if a.tabs.ActiveConsole != recs[0].ID {
+		t.Fatalf("new console not active: got=%q want=%q", a.tabs.ActiveConsole, recs[0].ID)
+	}
+	second, err := a.consoleMgr().Create(p.ID, "Second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.connChanged()
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("Second") {
+		t.Fatalf("second console missing from sidebar: %q", tt.Texts())
+	}
+	if err := tt.Click("Second"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if a.tabs.ActiveConsole != second.ID {
+		t.Fatalf("clicking second console did not activate it: got=%q want=%q", a.tabs.ActiveConsole, second.ID)
+	}
+
+	// 资源浏览入口仍可打开资源标签。
+	if err := tt.Click(locales.ResourceSection()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if a.activeResourceTab() == nil {
+		t.Fatal("resource section click must open resource tab")
+	}
+	if !tt.HasText("idx-one") {
+		t.Fatalf("resource tab content missing: %q", tt.Texts())
+	}
+	a.toggleExpandConn(p)
+	if a.tree.connExpanded(p.ID) {
+		t.Fatal("second toggle must collapse")
+	}
+}
+
+func TestResourceConsolePluginNewConnOpensConsole(t *testing.T) {
+	a := newSidebarRoot(t)
+	kind := registerUIResourceConsoleKind(t)
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	a.openNewConnForm("")
+	a.switchConnKind(kind)
+	a.connForm.Name.Set("ES")
+	a.connForm.Fields["endpoint"].Set("http://x")
+	tt.Frame()
+	if err := tt.Click("保存"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	conns := a.store.List()
+	if len(conns) != 1 {
+		t.Fatalf("store = %+v", conns)
+	}
+	recs := a.consoleMgr().ConsolesOf(conns[0].ID)
+	if len(recs) != 1 {
+		t.Fatalf("resource console conn must get a default console, got %+v", recs)
+	}
+	if a.tabs.ActiveConsole != recs[0].ID {
+		t.Fatalf("default console not active: got=%q want=%q", a.tabs.ActiveConsole, recs[0].ID)
+	}
+	if a.activeResourceTab() != nil {
+		t.Fatal("new resource console conn must not auto-open the resource tab")
+	}
+	if err := tt.Click("ES"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.tree.connExpanded(conns[0].ID) {
+		t.Fatal("new resource console conn must expand from the sidebar")
+	}
+}

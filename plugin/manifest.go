@@ -76,7 +76,7 @@ type KindSpec struct {
 	Monitor                 bool               `json:"monitor,omitempty"`
 	Dump                    bool               `json:"dump,omitempty"`
 	TableDDLIncludesIndexes bool               `json:"tableDDLIncludesIndexes,omitempty"`
-	Console                 string             `json:"console,omitempty"` // sql（默认）/ commands / document / none
+	Console                 string             `json:"console,omitempty"` // sql（默认）/ commands / document / requests / none
 	QueryLabel              string             `json:"queryLabel,omitempty"`
 	QuerySyntax             string             `json:"querySyntax,omitempty"` // sql/json/text
 	Fields                  []engine.ConnField `json:"fields,omitempty"`
@@ -144,7 +144,7 @@ func (k *KindSpec) validate() error {
 		return fmt.Errorf("unknown quote style %q", k.Quote)
 	}
 	switch k.Console {
-	case "", "sql", "commands", "document", "none":
+	case "", "sql", "commands", "document", "requests", "none":
 	default:
 		return fmt.Errorf("unknown console syntax %q", k.Console)
 	}
@@ -333,6 +333,8 @@ func (k KindSpec) Meta() (engine.DriverMeta, error) {
 		meta.Console = engine.SyntaxCommands
 	case "document":
 		meta.Console = engine.SyntaxDocument
+	case "requests":
+		meta.Console = engine.SyntaxRequests
 	case "none":
 		meta.Console = engine.SyntaxNone
 	}

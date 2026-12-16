@@ -59,7 +59,7 @@ func TestHostToElasticsearchPlugin(t *testing.T) {
 	defer engine.RemoveExternal("opensearch")
 
 	meta, ok := engine.Meta("elasticsearch")
-	if !ok || meta.Console != engine.SyntaxDocument || len(meta.Fields) != 6 || meta.Icon == nil {
+	if !ok || meta.Console != engine.SyntaxRequests || len(meta.Fields) != 6 || meta.Icon == nil {
 		t.Fatalf("meta = %+v ok=%v", meta, ok)
 	}
 	if _, ok := engine.Meta("opensearch"); !ok {
@@ -121,6 +121,10 @@ func TestHostToElasticsearchPlugin(t *testing.T) {
 	res, err := sess.RunStatement(ctx, `{"index":"logs"}`)
 	if err != nil || !res.IsQuery || len(res.Rows) != 3 || !res.HasMore {
 		t.Fatalf("run = %+v err=%v", res, err)
+	}
+	reqRes, err := sess.RunStatement(ctx, "GET /_cluster/health")
+	if err != nil || !reqRes.IsQuery || len(reqRes.Rows) != 1 || reqRes.Columns[0] != "active_shards" {
+		t.Fatalf("request run = %+v err=%v", reqRes, err)
 	}
 	health, ok := sess.(engine.HealthReporter)
 	if !ok {

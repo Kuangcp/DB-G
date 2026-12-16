@@ -200,6 +200,7 @@
   "resourceActionRunning": "Running…",
   "resourceActionFailed": "Action failed: {err}",
   "@resourceActionFailed": { "placeholders": { "err": { "type": "String" } } },
+  "resourceSection": "Resources",
   "tabEmptyHint": "Create or open a console under a datasource on the left",
   "tabToolbarLabel": "Console Tabs",
   "tabNewConsole": "New Console from Current Datasource",

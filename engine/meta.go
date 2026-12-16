@@ -11,6 +11,9 @@ const (
 	SyntaxCommands
 	// SyntaxDocument 把整个缓冲区作为一条查询文档执行（JSON DSL、PromQL）。
 	SyntaxDocument
+	// SyntaxRequests 把空行分隔的多条请求文档按光标执行当前一条或按选区执行全部
+	// （Elasticsearch REST 控制台）。
+	SyntaxRequests
 	// SyntaxNone 表示该数据源没有控制台，只提供资源浏览。
 	SyntaxNone
 )

@@ -285,11 +285,30 @@ func (a *root) runSQL() {
 	if len(ranges) == 0 {
 		return
 	}
-	if a.consoleSyntax() == engine.SyntaxDocument {
+	switch a.consoleSyntax() {
+	case engine.SyntaxDocument:
 		if strings.TrimSpace(text) == "" {
 			return
 		}
-	} else if a.consoleSyntax() != engine.SyntaxCommands {
+	case engine.SyntaxRequests:
+		// 请求的只读边界与语法由插件校验；这里不做 SQL 风险判断。
+	case engine.SyntaxCommands:
+		if risks := a.commandRisks(ranges, text); len(risks) > 0 {
+			blocked := false
+			if p, ok := a.store.Get(a.activeConnID()); ok {
+				blocked = p.GuardBlock
+			}
+			a.modal.GuardBlocked, a.modal.GuardRisks = blocked, risks
+			a.modal.GuardCommand = true
+			a.modal.GuardSQL = ""
+			a.setDialogFlag(&a.modal.GuardOpen, true)
+			if blocked {
+				a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
+				app.LogWarn("exec", "risky command blocked", "rule", risks[0].Rule)
+			}
+			return
+		}
+	default:
 		var risks []app.SQLRisk
 		for _, st := range ranges {
 			risks = append(risks, app.CheckSQLRisks(textSlice(text, st.Start, st.End))...)
@@ -309,20 +328,6 @@ func (a *root) runSQL() {
 			}
 			return
 		}
-	} else if risks := a.commandRisks(ranges, text); len(risks) > 0 {
-		blocked := false
-		if p, ok := a.store.Get(a.activeConnID()); ok {
-			blocked = p.GuardBlock
-		}
-		a.modal.GuardBlocked, a.modal.GuardRisks = blocked, risks
-		a.modal.GuardCommand = true
-		a.modal.GuardSQL = ""
-		a.setDialogFlag(&a.modal.GuardOpen, true)
-		if blocked {
-			a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
-			app.LogWarn("exec", "risky command blocked", "rule", risks[0].Rule)
-		}
-		return
 	}
 	a.runSQLNow()
 }
@@ -429,6 +434,22 @@ func (a *root) execRanges(text string) []app.SQLStatement {
 
 // execRangesFor 是 execRanges 的纯函数版本，便于按两种方言直接测试。
 func execRangesFor(syntax engine.ConsoleSyntax, text string, selStart, selEnd, cursor int) []app.SQLStatement {
+	if syntax == engine.SyntaxRequests {
+		if selStart >= 0 && selEnd > selStart && selEnd <= len(text) &&
+			strings.TrimSpace(text[selStart:selEnd]) != "" {
+			parts := app.SplitRequests(text[selStart:selEnd])
+			out := make([]app.SQLStatement, 0, len(parts))
+			for _, st := range parts {
+				out = append(out, app.SQLStatement{Start: st.Start + selStart, End: st.End + selStart})
+			}
+			return out
+		}
+		st, ok := app.RequestAt(text, cursor)
+		if !ok {
+			return nil
+		}
+		return []app.SQLStatement{st}
+	}
 	if syntax == engine.SyntaxDocument {
 		start, end := 0, len(text)
 		if selStart >= 0 && selEnd > selStart && selEnd <= len(text) {

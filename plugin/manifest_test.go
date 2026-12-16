@@ -257,6 +257,21 @@ func TestManifestV2FieldsAndMeta(t *testing.T) {
 	}
 }
 
+func TestManifestRequestsConsoleMeta(t *testing.T) {
+	m := validV2Manifest("v2requests")
+	m.Kinds[0].Console = "requests"
+	if err := m.Validate(""); err != nil {
+		t.Fatal(err)
+	}
+	meta, err := m.Kinds[0].Meta()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta.Console != engine.SyntaxRequests {
+		t.Fatalf("requests console meta = %v", meta.Console)
+	}
+}
+
 func TestManifestV2RejectsInvalid(t *testing.T) {
 	m := validV2Manifest("v2kind")
 	m.Kinds[0].Caps = []string{"records"}

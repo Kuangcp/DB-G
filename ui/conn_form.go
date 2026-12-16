@@ -650,7 +650,7 @@ func (a *root) saveConnForm() {
 	if added.ID != "" {
 		a.connectAsync(added, nil)
 		a.openDefaultConsole(added.ID)
-		if kindMeta(added.Kind).Caps.Has(engine.CapResources) {
+		if meta := kindMeta(added.Kind); meta.Caps.Has(engine.CapResources) && meta.Console == engine.SyntaxNone {
 			a.openResourceTab(added)
 		}
 	}

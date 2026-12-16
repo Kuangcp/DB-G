@@ -33,7 +33,7 @@ func (a *root) loadMetaCache(p app.ConnProfile) {
 		delete(a.tree.MetaCacheLoading, p.ID)
 		if hit {
 			a.applyMetaPayload(p, payload, stale)
-			if a.tree.connExpanded(p.ID) {
+			if a.shouldEnsureConnTree(p) {
 				a.ensureConnTree(p)
 			}
 		}
@@ -350,10 +350,8 @@ func (a *root) refreshConnMeta(connID string) {
 	}
 	a.forgetAIDDL(connID)
 	a.forgetAIRelations(connID)
-	if a.tree.connExpanded(connID) {
-		if p, ok := a.store.Get(connID); ok {
-			a.ensureConnTree(p)
-		}
+	if p, ok := a.store.Get(connID); ok && a.shouldEnsureConnTree(p) {
+		a.ensureConnTree(p)
 	}
 	app.LogInfo("catalog", "metadata refreshed", "conn", connID)
 }

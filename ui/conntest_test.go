@@ -340,6 +340,7 @@ func TestConnTestSkipsProbeForDocumentAndNone(t *testing.T) {
 		runnable bool
 	}{
 		{"test-doc-ui", engine.SyntaxDocument, false},
+		{"test-req-ui", engine.SyntaxRequests, false},
 		{"test-none-ui", engine.SyntaxNone, false},
 	} {
 		sess := &probeDocSession{}

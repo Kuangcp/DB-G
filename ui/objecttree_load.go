@@ -45,7 +45,7 @@ func (a *root) reloadTree() {
 	// 重载后树里已展开的连接/分组要重新装载；视图不再在构建期补加载。
 	if a.store != nil {
 		for _, p := range a.store.List() {
-			if a.tree.connExpanded(p.ID) {
+			if a.shouldEnsureConnTree(p) {
 				a.ensureConnTree(p)
 			}
 		}
@@ -67,7 +67,8 @@ func (a *root) treeCountOf(base string, kind engine.ObjectKind) (int, bool) {
 
 // expandConnAndTree 连上数据源（没连的话）并展开它的树：点数据源名走这里。
 func (a *root) expandConnAndTree(p app.ConnProfile) {
-	if kindMeta(p.Kind).Caps.Has(engine.CapResources) {
+	meta := kindMeta(p.Kind)
+	if meta.Caps.Has(engine.CapResources) && meta.Console == engine.SyntaxNone {
 		a.tree.setConnExpanded(p.ID, false)
 		a.openResourceTab(p)
 		a.connectAsync(p, func(err error) {
@@ -84,7 +85,10 @@ func (a *root) expandConnAndTree(p app.ConnProfile) {
 	}
 	a.expandConn(p)
 	// 建连是异步的：已经连着就立即装载；否则 finishConnect 会再触发一次。
-	a.ensureConnTree(p)
+	// 资源类插件不使用对象树，展开只显示控制台与资源浏览入口。
+	if !meta.Caps.Has(engine.CapResources) {
+		a.ensureConnTree(p)
+	}
 	a.connChanged()
 }
 
@@ -98,7 +102,8 @@ func (a *root) expandConn(p app.ConnProfile) {
 }
 
 func (a *root) toggleExpandConn(p app.ConnProfile) {
-	if kindMeta(p.Kind).Caps.Has(engine.CapResources) {
+	meta := kindMeta(p.Kind)
+	if meta.Caps.Has(engine.CapResources) && meta.Console == engine.SyntaxNone {
 		a.openResourceTab(p)
 		a.connectAsync(p, func(err error) {
 			if err == nil {
@@ -114,9 +119,17 @@ func (a *root) toggleExpandConn(p app.ConnProfile) {
 			delete(a.tree.Err, p.ID)
 		}
 		a.expandConn(p)
-		a.ensureConnTree(p)
+		if !meta.Caps.Has(engine.CapResources) {
+			a.ensureConnTree(p)
+		}
 	}
 	a.connChanged()
+}
+
+// shouldEnsureConnTree 报告建连完成后是否要装载对象树：资源类插件展示的是
+// 控制台与资源标签，不走对象树加载。
+func (a *root) shouldEnsureConnTree(p app.ConnProfile) bool {
+	return a.tree.connExpanded(p.ID) && !kindMeta(p.Kind).Caps.Has(engine.CapResources)
 }
 
 // loadAllObjectKinds 是驱动不支持计数/分页时的兜底：一次拉全量。

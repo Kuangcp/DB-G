@@ -120,6 +120,13 @@ func TestElasticsearchIntegration(t *testing.T) {
 	if err != nil || len(res.Rows) != 3 {
 		t.Fatalf("run = %+v err=%v", res, err)
 	}
+	reqRes, err := s.Run(ctx, protocol.RunParams{
+		SQL:      "POST /" + index + "/_search\n{\"query\":{\"match_all\":{}}}",
+		PageSize: 10,
+	})
+	if err != nil || len(reqRes.Rows) != 3 {
+		t.Fatalf("request console run = %+v err=%v", reqRes, err)
+	}
 	h, err := s.Health(ctx)
 	if err != nil || h.Status == "error" || h.Version == "" {
 		t.Fatalf("health = %+v err=%v", h, err)

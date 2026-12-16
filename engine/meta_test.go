@@ -10,7 +10,7 @@ func TestDriverMetaConsoleDefault(t *testing.T) {
 	if m.Console != SyntaxCommands {
 		t.Fatalf("explicit console = %v", m.Console)
 	}
-	for _, syntax := range []ConsoleSyntax{SyntaxDocument, SyntaxNone} {
+	for _, syntax := range []ConsoleSyntax{SyntaxDocument, SyntaxRequests, SyntaxNone} {
 		m := DriverMeta{Console: syntax}.Normalized()
 		if m.Console != syntax {
 			t.Fatalf("explicit console %v = %v", syntax, m.Console)

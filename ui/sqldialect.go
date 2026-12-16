@@ -93,7 +93,7 @@ func tokenizeCommandLine(line string, state uint64, tokens []myeditor.Token) ([]
 // languageForKind 按控制台方言选编辑器语言：SQL 用数据源方言高亮，
 // 命令式控制台用 Commands 的最小词法。
 func languageForKind(kind string, syntax engine.ConsoleSyntax) *myeditor.Language {
-	if syntax == engine.SyntaxCommands || syntax == engine.SyntaxDocument {
+	if syntax == engine.SyntaxCommands || syntax == engine.SyntaxDocument || syntax == engine.SyntaxRequests {
 		return commandsLanguage
 	}
 	return sqlLanguageForKind(kind)
