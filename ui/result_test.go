@@ -1075,6 +1075,50 @@ func TestCellViewerResizeAndWrap(t *testing.T) {
 	}
 }
 
+// 向左上逐步拖动缩窄查看弹窗时，尺寸应单调平滑变化，不能来回弹跳。
+func TestCellViewerResizeDragNarrowIsMonotonic(t *testing.T) {
+	a := newTestRoot()
+	text := strings.Repeat("x", 300) + "\n" + strings.Repeat("short line of text\n", 40)
+	a.con.SetOutcome(&engine.QueryResult{IsQuery: true, Columns: []string{"body"}, Rows: [][]any{{text}}}, "")
+	tt := newRootTester(t, a, 1000, 800)
+	tt.Frame()
+	a.openCellViewer(a.con.Result(), 0, 0)
+	tt.Frame()
+	grip, ok := tt.Find(locales.CellViewerResize())
+	if !ok {
+		t.Fatalf("resize grip missing: %v", tt.Texts())
+	}
+	contentVer := a.cellView.Version.Get()
+	x, y := grip.X+grip.W/2, grip.Y+grip.H/2
+	tt.Press(x, y)
+	prevW, prevH := a.cellView.ModalW, a.cellView.ModalH
+	prevGripX, prevGripY := grip.X, grip.Y
+	for step := 1; step <= 6; step++ {
+		x -= 16
+		y -= 12
+		tt.Move(x, y)
+		tt.Frame()
+		w, h := a.cellView.ModalW, a.cellView.ModalH
+		g, _ := tt.Find(locales.CellViewerResize())
+		if g.X >= prevGripX || g.Y >= prevGripY {
+			t.Fatalf("step %d panel did not shrink visually in place: grip %.1f,%.1f -> %.1f,%.1f",
+				step, prevGripX, prevGripY, g.X, g.Y)
+		}
+		prevGripX, prevGripY = g.X, g.Y
+		if w >= prevW || h >= prevH {
+			t.Fatalf("step %d should shrink monotonically: %.1fx%.1f -> %.1fx%.1f", step, prevW, prevH, w, h)
+		}
+		if prevW-w > 40 || prevH-h > 32 {
+			t.Fatalf("step %d jumped instead of tracking pointer: %.1fx%.1f -> %.1fx%.1f", step, prevW, prevH, w, h)
+		}
+		prevW, prevH = w, h
+	}
+	tt.Release(x, y)
+	if a.cellView.Version.Get() != contentVer {
+		t.Fatal("resizing must not rebuild modal content")
+	}
+}
+
 // 大 JSON 用虚拟列表：只挂载视口内的行，展开/折叠不阻塞。
 func TestCellViewerJSONVirtualRows(t *testing.T) {
 	a := newTestRoot()

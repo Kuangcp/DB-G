@@ -525,7 +525,7 @@ func (a *root) editCellModal() {
 				a.setDialogFlag(&a.edit.CellOpen, false)
 			})
 		})
-		a.cellModalGrip()
+		a.cellModalGrip(panel)
 	})
 }
 

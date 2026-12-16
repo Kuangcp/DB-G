@@ -298,7 +298,7 @@ func paintCellModalGrip(p *ui.Painter, r ui.Rect, col style.Color) {
 
 // cellModalGrip 是弹窗右下角的拖拽调整大小手柄。面板在窗口里居中，
 // 所以右下角要跟住指针，宽高按两倍增量变化。
-func (a *root) cellModalGrip() {
+func (a *root) cellModalGrip(panel ui.Element) {
 	c := ui.Current()
 	a.cellModalSize()
 	grip := ui.Box().Style(style.Position(style.Absolute), style.Right(2), style.Bottom(2), style.Width(18), style.Height(18), style.Cursor(style.CursorResizeNWSE)).
@@ -318,18 +318,21 @@ func (a *root) cellModalGrip() {
 	grip.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			dragging, lastX, lastY = true, ev.X, ev.Y
+			// 弹窗居中缩放时右下角会跟着移动；用窗口坐标，元素内坐标会反馈抖动。
+			dragging, lastX, lastY = true, ev.Window.X, ev.Window.Y
 		case ui.PointerMove:
 			if !dragging {
 				return
 			}
-			dx, dy := ev.X-lastX, ev.Y-lastY
-			lastX, lastY = ev.X, ev.Y
+			dx, dy := ev.Window.X-lastX, ev.Window.Y-lastY
+			lastX, lastY = ev.Window.X, ev.Window.Y
 			sz := ui.Untrack(func() ui.Size { return c.Size().Get() })
-			a.cellView.ModalW = min(max(a.cellView.ModalW+2*dx, cellModalMinW), sz.Width-40)
-			a.cellView.ModalH = min(max(a.cellView.ModalH+2*dy, cellModalMinH), sz.Height-40)
-			a.bumpCellView()
-		case ui.PointerRelease:
+			maxW := max(sz.Width-40, cellModalMinW)
+			maxH := max(sz.Height-40, cellModalMinH)
+			a.cellView.ModalW = min(max(a.cellView.ModalW+2*dx, cellModalMinW), maxW)
+			a.cellView.ModalH = min(max(a.cellView.ModalH+2*dy, cellModalMinH), maxH)
+			panel.Style(style.Width(a.cellView.ModalW), style.Height(a.cellView.ModalH))
+		case ui.PointerRelease, ui.PointerCancel:
 			dragging = false
 		}
 	})
@@ -444,6 +447,6 @@ func (a *root) cellViewer() {
 				}
 			})
 		})
-		a.cellModalGrip()
+		a.cellModalGrip(panel)
 	})
 }
