@@ -210,7 +210,12 @@ func (a *root) OpenSQLFiles(paths []string) {
 }
 
 // FocusWindow 把主窗口带到前台（第二个实例启动时用）。
+// 设置窗口打开时优先聚焦设置窗口，不让主窗口盖住它。
 func (a *root) FocusWindow() {
+	if a.settings.Win != nil {
+		a.settings.Win.Focus()
+		return
+	}
 	if a.hasWindow() {
 		a.win.Focus()
 	}
@@ -245,7 +250,8 @@ func (a *root) handleDroppedFiles(paths []string) {
 	}
 	if len(pending) > 0 {
 		// 文件管理器拖入后窗口可能不在最前：先把主窗口带到前台，方便直接选数据源。
-		if a.hasWindow() {
+		// 设置窗口打开时不抢焦点，避免把设置窗口挡到后面。
+		if a.hasWindow() && a.settings.Win == nil {
 			a.win.Focus()
 		}
 		a.external.PickPaths = pending

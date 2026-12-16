@@ -64,14 +64,14 @@ const settingsNavWidth float32 = 120
 func (a *root) settingsView() {
 	a.applyTheme()
 	a.applyMenuPresentation()
-	ui.DynamicOn(func() int { return a.settingsVersion.Get() }, func(int) {
+	ui.DynamicOn(func() int { return a.settings.Version.Get() }, func(int) {
 		a.setWindowTheme()
 		a.settingsViewBody()
 	})
 	// 同步密钥/敏感信息弹窗由设置页触发，必须在这里也渲染；主窗口此时可能在后面。
 	// 它们各自跟随打开信号，但视图体读取开关仍需在跟踪作用域里。
 	ui.Dynamic(func() {
-		a.settingsVersion.Get()
+		a.settings.Version.Get()
 		a.syncKeyModal()
 		a.bundlePassModal()
 		a.syncFindingsModal()
@@ -1010,7 +1010,7 @@ func (a *root) applyImportedTheme(prefs app.ThemePrefs, warn []string) {
 
 // pickExportTheme 弹保存对话框导出主题。
 func (a *root) pickExportTheme() {
-	win := a.win
+	win := a.settingsDialogParent()
 	if win == nil {
 		return
 	}
@@ -1020,37 +1020,43 @@ func (a *root) pickExportTheme() {
 			Parent: win, Title: locales.SettingsExportThemeTitle(), DefaultPath: "db-g-theme.json",
 		})
 		if err != nil || path == "" {
+			a.safeUpdate(win, func() { a.refocusSettings() })
 			return
 		}
 		err = exportThemeFile(path, prefs)
 		a.safeUpdate(win, func() {
 			if err != nil {
 				a.reportSettingsResult("theme", locales.SettingsExportFailed(err.Error()), true)
+				a.refocusSettings()
 				return
 			}
 			a.reportSettingsResult("theme", locales.SettingsExported(path), false)
+			a.refocusSettings()
 		})
 	}()
 }
 
 // pickImportTheme 弹选择对话框导入主题。
 func (a *root) pickImportTheme() {
-	win := a.win
+	win := a.settingsDialogParent()
 	if win == nil {
 		return
 	}
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: locales.SettingsImportThemeTitle()})
 		if err != nil || len(paths) == 0 {
+			a.safeUpdate(win, func() { a.refocusSettings() })
 			return
 		}
 		prefs, warn, err := importThemeFile(paths[0])
 		a.safeUpdate(win, func() {
 			if err != nil {
 				a.reportSettingsResult("theme", locales.SettingsImportFailed(err.Error()), true)
+				a.refocusSettings()
 				return
 			}
 			a.applyImportedTheme(prefs, warn)
+			a.refocusSettings()
 		})
 	}()
 }

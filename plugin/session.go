@@ -13,8 +13,8 @@ import (
 
 // Session 是一个插件内会话的宿主侧代理，实现 engine.Session。
 //
-// 目录/计划/流式等可选接口尚未在 v1 宿主实现；manifest 声明这些能力会在
-// KindSpec.validate 阶段被拒绝，避免类型断言误判。
+// 目录/计划/流式/资源等可选接口由 Manager 按 manifest caps 构造的包装器提供；
+// 未声明的能力不会出现在包装链里，避免类型断言误判。
 type Session struct {
 	manager  *Manager
 	manifest Manifest
@@ -109,6 +109,7 @@ func wireProfile(p engine.Profile) protocol.Profile {
 		Host: p.Host, Port: p.Port, User: p.User, Password: p.Password,
 		Database: p.Database, Protocol: p.Protocol, Params: p.Params,
 		TLS: p.TLS, TLSCA: p.TLSCA, TLSInsecure: p.TLSInsecure,
+		Options: p.Options,
 	}
 }
 
@@ -171,6 +172,16 @@ func mapRPCError(err error) error {
 		return engine.NewUserError(engine.ErrQueryGone, rpc.Message)
 	case string(engine.ErrPluginCrashed):
 		return engine.NewUserError(engine.ErrPluginCrashed, rpc.Message)
+	case protocol.CodeResourceNotFound:
+		return engine.NewUserError(engine.ErrResourceNotFound, rpc.Message)
+	case protocol.CodeRecordNotFound:
+		return engine.NewUserError(engine.ErrRecordNotFound, rpc.Message)
+	case protocol.CodeStaleCursor:
+		return engine.NewUserError(engine.ErrStaleCursor, rpc.Message)
+	case protocol.CodeRecordTooLarge:
+		return engine.NewUserError(engine.ErrRecordTooLarge, rpc.Message)
+	case protocol.CodeUnsupported:
+		return engine.NewUserError(engine.ErrUnsupportedCapability, rpc.Message)
 	}
 	return err
 }

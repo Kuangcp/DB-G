@@ -44,6 +44,106 @@ func TestPluginCenterSection(t *testing.T) {
 	}
 }
 
+func TestPluginCenterCancelCatalogLoad(t *testing.T) {
+	a := newTestRoot()
+	svc := app.NewPluginService(t.TempDir(), "1.0.0")
+	defer svc.Close()
+	a.SetPluginService(svc)
+	a.settings.PluginURL.Set("https://example.com/catalog.json")
+	var queued []func()
+	a.session.BgRun = func(work, done func()) {
+		queued = append(queued, func() { work(); done() })
+	}
+	a.refreshPluginCatalog()
+	if !a.settings.PluginBusy || a.settings.PluginCancel == nil {
+		t.Fatalf("catalog load not started: busy=%v cancel=%v", a.settings.PluginBusy, a.settings.PluginCancel != nil)
+	}
+	tt := newTester(t, a.pluginCenterSection, 760, 600)
+	tt.Frame()
+	if !tt.HasText(locales.PluginsCancelLoad()) {
+		t.Fatalf("cancel loading button missing: %q", tt.Texts())
+	}
+	if err := tt.Click(locales.PluginsCancelLoad()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.settings.PluginBusy || a.settings.PluginCancel != nil {
+		t.Fatalf("cancel did not clear busy state: busy=%v cancel=%v", a.settings.PluginBusy, a.settings.PluginCancel != nil)
+	}
+	if a.settings.PluginStatusErr || a.settings.PluginStatus != locales.PluginsCanceled() {
+		t.Fatalf("cancel status = %q err=%v", a.settings.PluginStatus, a.settings.PluginStatusErr)
+	}
+	if !tt.HasText(locales.PluginsImport()) {
+		t.Fatalf("import button missing after cancel: %q", tt.Texts())
+	}
+	if len(queued) != 1 {
+		t.Fatalf("queued work = %d", len(queued))
+	}
+	queued[0]() // 旧请求完成也不能覆盖取消状态
+	if a.settings.PluginBusy || a.settings.PluginStatus != locales.PluginsCanceled() {
+		t.Fatalf("stale catalog result applied: busy=%v status=%q", a.settings.PluginBusy, a.settings.PluginStatus)
+	}
+}
+
+func TestPluginCenterImportCancelsCatalogLoad(t *testing.T) {
+	a := newTestRoot()
+	svc := app.NewPluginService(t.TempDir(), "1.0.0")
+	defer svc.Close()
+	a.SetPluginService(svc)
+	a.settings.PluginURL.Set("https://example.com/catalog.json")
+	var queued []func()
+	a.session.BgRun = func(work, done func()) {
+		queued = append(queued, func() { work(); done() })
+	}
+	a.refreshPluginCatalog()
+	tt := newTester(t, a.pluginCenterSection, 760, 600)
+	tt.Frame()
+	if err := tt.Click(locales.PluginsImport()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.settings.PluginBusy || a.settings.PluginCancel != nil {
+		t.Fatalf("import click did not cancel catalog load: busy=%v cancel=%v", a.settings.PluginBusy, a.settings.PluginCancel != nil)
+	}
+	if a.settings.PluginStatusErr {
+		t.Fatalf("cancel status err = %v", a.settings.PluginStatusErr)
+	}
+	if len(queued) == 1 {
+		queued[0]()
+	}
+	if a.settings.PluginBusy {
+		t.Fatal("stale catalog result re-enabled busy")
+	}
+}
+
+func TestPluginInstallRefocusesSettings(t *testing.T) {
+	config := t.TempDir()
+	const id, kind = "io.test.ui.focus", "test.ui.focus"
+	svc := app.NewPluginService(config, "1.0.0")
+	svc.CatalogURL = ""
+	if err := svc.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	defer engine.RemoveExternal(kind)
+	a := newTestRoot()
+	a.SetPluginService(svc)
+	f := &fakeSettingsWin{}
+	a.settings.Win = f
+	pkg := uiPluginPackage(t, t.TempDir(), id, kind, "1.0.0")
+	a.installPluginPath(pkg)
+	if !a.settings.PluginLoaded && a.settings.PluginStatus == "" {
+		t.Fatalf("install produced no status")
+	}
+	if f.focuses == 0 {
+		t.Fatal("installing a plugin from settings must refocus the settings window")
+	}
+	a.FocusWindow()
+	if f.focuses < 2 {
+		t.Fatal("FocusWindow must focus the open settings window instead of the main window")
+	}
+}
+
 func TestPluginCenterRequiresCatalogURL(t *testing.T) {
 	a := newTestRoot()
 	svc := app.NewPluginService(t.TempDir(), "1.0.0")
@@ -92,7 +192,7 @@ func TestPluginAutoUpdateCheck(t *testing.T) {
 	cat := plugin.Catalog{Version: 1, Plugins: []plugin.CatalogPlugin{{
 		ID: id, Name: "UI updates",
 		Versions: []plugin.CatalogVersion{{
-			Version: "1.0.1", Protocol: 1,
+			Version: "1.0.1", Protocol: 2,
 			Artifacts: []plugin.CatalogArtifact{{
 				OS: runtime.GOOS, Arch: runtime.GOARCH,
 				SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)),
@@ -135,8 +235,8 @@ func TestPluginAutoUpdateCheck(t *testing.T) {
 func uiPluginPackage(t *testing.T, dir, id, kind, version string) string {
 	t.Helper()
 	m := plugin.Manifest{
-		ManifestVersion: 1, ID: id, Name: "UI plugin", Version: version,
-		Protocol: 1, Entrypoint: "bin/plugin",
+		ManifestVersion: 2, ID: id, Name: "UI plugin", Version: version,
+		Protocol: 2, Entrypoint: "bin/plugin",
 		Target: plugin.Target{OS: runtime.GOOS, Arch: runtime.GOARCH},
 		Kinds: []plugin.KindSpec{{
 			Kind: kind, Label: "UI plugin", LocalFile: true,

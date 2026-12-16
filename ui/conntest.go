@@ -38,9 +38,14 @@ func (a *root) cancelConnTest() {
 
 // connTestProbe 返回「测试连接」最后那条探针语句。命令式数据源（Redis）
 // 用通用的 PING；Cluster 模式不允许 SELECT，且 SELECT 会切库。
+// 文档式控制台（JSON DSL 等）与无控制台的数据源没有通用探针，返回空串，
+// 由 Open（插件握手/鉴权/连通性检查）完成验证。
 func connTestProbe(kind string) string {
-	if kindMeta(kind).Console == engine.SyntaxCommands {
+	switch kindMeta(kind).Console {
+	case engine.SyntaxCommands:
 		return "PING"
+	case engine.SyntaxDocument, engine.SyntaxNone:
+		return ""
 	}
 	return "SELECT 1"
 }
@@ -73,8 +78,10 @@ func (a *root) testConnForm() {
 		if err := sess.Open(ctx); err != nil {
 			return locales.ConnTestFailed(app.ErrorText(err)), true
 		}
-		if _, err := sess.RunStatement(ctx, connTestProbe(p.Kind)); err != nil {
-			return locales.ConnTestFailed(app.ErrorText(err)), true
+		if probe := connTestProbe(p.Kind); probe != "" {
+			if _, err := sess.RunStatement(ctx, probe); err != nil {
+				return locales.ConnTestFailed(app.ErrorText(err)), true
+			}
 		}
 		return locales.ConnTestOK(int(time.Since(start).Milliseconds())), false
 	}

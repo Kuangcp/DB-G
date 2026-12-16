@@ -69,6 +69,17 @@ func TestConsolePrefsDefaultAndNormalize(t *testing.T) {
 			t.Fatalf("Normalize history width %v = %v, want %v", in, got, want)
 		}
 	}
+	for in, want := range map[float32]float32{
+		0:                          DefaultResourcePaneWidth,
+		-10:                        MinResourcePaneWidth,
+		MinResourcePaneWidth - 1:   MinResourcePaneWidth,
+		DefaultResourcePaneWidth:   DefaultResourcePaneWidth,
+		MaxResourcePaneWidth + 100: MaxResourcePaneWidth,
+	} {
+		if got := NormalizeConsolePrefs(ConsolePrefs{ResourcePaneWidth: in}).ResourcePaneWidth; got != want {
+			t.Fatalf("Normalize resource pane width %v = %v, want %v", in, got, want)
+		}
+	}
 }
 
 func TestConsolePrefsRoundTrip(t *testing.T) {
@@ -81,13 +92,15 @@ func TestConsolePrefsRoundTrip(t *testing.T) {
 	if err := SaveConsolePrefs(path, ConsolePrefs{
 		SaveDelaySeconds: 12, TabPosition: TabPositionLeft, TabGroup: TabGroupKind, TabPanelCollapsed: true,
 		TabCollapsedGroups: []string{"kind:sqlite"}, CmdHistoryOpen: true, CmdHistoryWidth: 400,
+		ResourcePaneWidth: 360,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	prefs, warn = LoadConsolePrefs(path)
 	if warn != "" || prefs.SaveDelaySeconds != 12 || prefs.TabPosition != TabPositionLeft ||
 		prefs.TabGroup != TabGroupKind ||
-		!prefs.TabPanelCollapsed || !prefs.CmdHistoryOpen || prefs.CmdHistoryWidth != 400 {
+		!prefs.TabPanelCollapsed || !prefs.CmdHistoryOpen || prefs.CmdHistoryWidth != 400 ||
+		prefs.ResourcePaneWidth != 360 {
 		t.Fatalf("load: %+v warn=%q", prefs, warn)
 	}
 	if len(prefs.TabCollapsedGroups) != 1 || prefs.TabCollapsedGroups[0] != "kind:sqlite" {

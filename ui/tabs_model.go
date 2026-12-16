@@ -18,6 +18,7 @@ const (
 	tabViewer
 	tabDB
 	tabMonitor
+	tabResource
 	tabGroupHeader
 )
 
@@ -59,25 +60,28 @@ type tempTab interface {
 // tabsModel 是控制台运行态、标签/工作区视图与结果 tab 的状态。
 // 视图通过访问器读它；结构变化由 tabsChanged 驱动，内容变化走 tempVersion。
 type tabsModel struct {
-	Consoles         map[string]*app.Console // 运行态 id → 执行状态
-	ActiveConsole    string
-	MRU              []string           // 最近使用的标签（控制台 id 或 "vw:"+viewerID）
-	TempTabs         map[string]tempTab // 临时标签（表视图/DB/监控，只在内存；键视图挂在 DB 页签内部）
-	TempOrder        []string           // 临时标签的创建顺序
-	ActiveTemp       string             // 非空 = 当前展示的是临时标签
-	ConsoleGrid      *gridState         // 控制台自己的结果网格状态
-	TabScroll        *ui.ScrollState    // 标签行的横向滚动位置
-	TabScrollUntil   time.Time          // 标签行滚动条显示到什么时候（滚完 2 秒后消失）
-	TabScrollShown   bool
-	TabScrollHeld    bool                      // 本帧标签行滚动条是否可见
-	TabScrollHideSeq uint64                    // 滚动条隐藏定时器的代数（新滚动让旧定时器失效）
-	Strip            *ui.Store[[]tabStripItem] // 标签条的行模型，ForStore 按 Key 保留行
-	ScrollShown      *ui.Signal[bool]          // 标签行滚动条可见性，Watch 更新实际滚动条
-	PanelSearch      bool                      // 左右布局的标签面板是否展开搜索框
-	PanelFilter      *ui.Signal[string]        // 标签面板的搜索关键字
-	PanelWidthDirty  bool                      // 分隔线拖动后宽度还没落盘
-	PanelWidthSaveAt time.Time                 // 落盘延迟截止时间（拖动停下再写）
-	ShownTab         string                    // 上次已经滚动到可视区的活动标签键（避免每帧抢滚动）
+	Consoles                map[string]*app.Console // 运行态 id → 执行状态
+	ActiveConsole           string
+	MRU                     []string           // 最近使用的标签（控制台 id 或 "vw:"+viewerID）
+	TempTabs                map[string]tempTab // 临时标签（表视图/DB/监控，只在内存；键视图挂在 DB 页签内部）
+	TempOrder               []string           // 临时标签的创建顺序
+	ActiveTemp              string             // 非空 = 当前展示的是临时标签
+	ConsoleGrid             *gridState         // 控制台自己的结果网格状态
+	TabScroll               *ui.ScrollState    // 标签行的横向滚动位置
+	TabScrollUntil          time.Time          // 标签行滚动条显示到什么时候（滚完 2 秒后消失）
+	TabScrollShown          bool
+	TabScrollHeld           bool                      // 本帧标签行滚动条是否可见
+	TabScrollHideSeq        uint64                    // 滚动条隐藏定时器的代数（新滚动让旧定时器失效）
+	Strip                   *ui.Store[[]tabStripItem] // 标签条的行模型，ForStore 按 Key 保留行
+	ScrollShown             *ui.Signal[bool]          // 标签行滚动条可见性，Watch 更新实际滚动条
+	PanelSearch             bool                      // 左右布局的标签面板是否展开搜索框
+	PanelFilter             *ui.Signal[string]        // 标签面板的搜索关键字
+	PanelWidthDirty         bool                      // 分隔线拖动后宽度还没落盘
+	PanelWidthSaveAt        time.Time                 // 落盘延迟截止时间（拖动停下再写）
+	ResourcePaneWidthDirty  bool
+	ResourcePaneWidthSaveAt time.Time
+	ResourcePaneWidthInit   bool   // 首次渲染把缺省值写进信号
+	ShownTab                string // 上次已经滚动到可视区的活动标签键（避免每帧抢滚动）
 
 	LastVer         map[string]uint64
 	LastCaret       [2]int
@@ -90,6 +94,24 @@ type tabsModel struct {
 	ActiveStmt      int
 	LastExecSQL     string                // 最近一次执行的语句（取更多/复制 INSERT 用）
 	PageStates      map[string]*pageState // runtimeID → 分页状态
+
+	Version     *ui.Signal[int] // 标签/工作区结构变化版本
+	TempVersion *ui.Signal[int] // 临时标签内容变化版本
+}
+
+func newTabsModel() tabsModel {
+	return tabsModel{
+		Consoles:    map[string]*app.Console{},
+		TempTabs:    map[string]tempTab{},
+		LastVer:     map[string]uint64{},
+		PageStates:  map[string]*pageState{},
+		TabScroll:   ui.NewScrollState(),
+		Strip:       ui.NewStore([]tabStripItem(nil)),
+		ScrollShown: ui.NewSignal(false),
+		PanelFilter: ui.NewSignal(""),
+		Version:     ui.NewSignal(0),
+		TempVersion: ui.NewSignal(0),
+	}
 }
 
 // tempTabOf 返回指定 id 的临时标签；不存在返回 nil。
@@ -239,6 +261,16 @@ func (a *root) collectTabItems() []tabStripItem {
 				ID:     t.id,
 				ConnID: t.connID,
 				Title:  t.db,
+				Active: a.tabs.ActiveTemp == t.id,
+				First:  len(items) == 0,
+			})
+		case *resourceTab:
+			items = append(items, tabStripItem{
+				Key:    "r:" + t.id,
+				Kind:   tabResource,
+				ID:     t.id,
+				ConnID: t.connID,
+				Title:  a.connName(t.connID),
 				Active: a.tabs.ActiveTemp == t.id,
 				First:  len(items) == 0,
 			})

@@ -26,6 +26,8 @@ type Profile struct {
 	// ReadOnly 要求驱动在打开会话时施加只读限制（MCP/只读连接用）。
 	// 它不属于 ConnProfile，也不会写回连接档案。
 	ReadOnly bool
+	// Options 是插件声明的连接字段合并值；秘密字段由宿主解密后一并放入。
+	Options map[string]string
 }
 
 // Session 是协议无关的数据源会话契约；实现由 driver 包提供。

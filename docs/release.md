@@ -70,11 +70,11 @@ Release workflow 的 `plugins` job 会从 DuckDB 官方 Release 下载共享库�
 ```sh
 go run ./tools/plugincatalog \
   -manifest plugins/duckdb/manifest.json \
-  -tag v1.0.3 \
-  -artifact linux/amd64=dist/plugins/duckdb-1.0.3-linux-amd64.dbgp \
-  -artifact windows/amd64=dist/plugins/duckdb-1.0.3-windows-amd64.dbgp \
-  -artifact darwin/amd64=dist/plugins/duckdb-1.0.3-darwin-amd64.dbgp \
-  -artifact darwin/arm64=dist/plugins/duckdb-1.0.3-darwin-arm64.dbgp \
+  -tag v1.1.0 \
+  -artifact linux/amd64=dist/plugins/duckdb-1.1.0-linux-amd64.dbgp \
+  -artifact windows/amd64=dist/plugins/duckdb-1.1.0-windows-amd64.dbgp \
+  -artifact darwin/amd64=dist/plugins/duckdb-1.1.0-darwin-amd64.dbgp \
+  -artifact darwin/arm64=dist/plugins/duckdb-1.1.0-darwin-arm64.dbgp \
   -out dist/plugins/official/plugin-catalog.json \
   -key "$MYGO_UPDATER_PRIVATE_KEY"
 ```

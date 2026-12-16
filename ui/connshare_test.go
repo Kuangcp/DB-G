@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"db-g/app"
+	"db-g/engine"
 	"db-g/locales"
 )
 
@@ -69,6 +70,75 @@ func TestConnFormExportImportRoundTrip(t *testing.T) {
 	}
 	if a.connForm.TestErr || a.connForm.TestMsg != locales.ConnFormImported() {
 		t.Fatalf("导入反馈: msg=%q err=%v", a.connForm.TestMsg, a.connForm.TestErr)
+	}
+}
+
+func TestConnFormPluginFieldsExportImportRoundTrip(t *testing.T) {
+	a, tt := openConnModal(t)
+	kind := "test-share-plugin"
+	if err := engine.RegisterExternal(kind, engine.DriverMeta{
+		Label: "Share Plugin",
+		Fields: []engine.ConnField{
+			{Key: "endpoints", Label: "Endpoints", Type: engine.FieldText, Required: true},
+			{Key: "auth", Label: "Auth", Type: engine.FieldSelect, Default: "none", Options: []engine.ConnFieldOption{{Value: "none", Label: "None"}, {Value: "basic", Label: "Basic"}}},
+			{Key: "username", Label: "Username", Type: engine.FieldText, VisibleWhen: &engine.ConnFieldCondition{Key: "auth", Equals: "basic"}},
+			{Key: "password", Label: "Password", Type: engine.FieldSecret, VisibleWhen: &engine.ConnFieldCondition{Key: "auth", Equals: "basic"}},
+			{Key: "index_pattern", Label: "Default index", Type: engine.FieldText, Default: "*"},
+		},
+	}, func(engine.Profile) (engine.Session, error) { return nil, nil }); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { engine.RemoveExternal(kind) })
+	a.connForm.Kind = kind
+	a.initConnFields(kind, nil, nil)
+	a.connForm.Name.Set("ES 测试")
+	a.connForm.Fields["endpoints"].Set("http://192.168.16.111:9200")
+	a.connForm.Fields["auth"].Set("basic")
+	a.bumpConnForm()
+	tt.Frame()
+	a.connForm.Fields["username"].Set("rag-test")
+	a.connForm.Fields["password"].Set("rag123")
+	a.connForm.Fields["index_pattern"].Set("logs-*")
+	tt.Frame()
+	chooseConnMore(t, tt, locales.ConnFormExport())
+	tt.Frame()
+	raw := tt.Clipboard()
+	parsed, err := app.ParseConnProfileExport(raw)
+	if err != nil {
+		t.Fatalf("parse export: %v\n%s", err, raw)
+	}
+	if parsed.Options["endpoints"] != "http://192.168.16.111:9200" || parsed.Options["index_pattern"] != "logs-*" {
+		t.Fatalf("exported options = %+v", parsed.Options)
+	}
+	if parsed.Secrets["password"] != "rag123" {
+		t.Fatalf("exported secrets = %+v", parsed.Secrets)
+	}
+	a.connForm.Kind = "sqlite"
+	a.connForm.Fields["endpoints"].Set("")
+	a.bumpConnForm()
+	tt.Frame()
+	beforeVer := a.connForm.Ver.Get()
+	chooseConnMore(t, tt, locales.ConnFormImport())
+	tt.Frame()
+	if a.connForm.Ver.Get() == beforeVer {
+		t.Fatal("import did not rebuild the connection form")
+	}
+	if a.connForm.Kind != kind || a.connForm.Name.Get() != "ES 测试" {
+		t.Fatalf("imported form kind=%q name=%q", a.connForm.Kind, a.connForm.Name.Get())
+	}
+	if a.connForm.Fields["endpoints"].Get() != "http://192.168.16.111:9200" ||
+		a.connForm.Fields["username"].Get() != "rag-test" ||
+		a.connForm.Fields["password"].Get() != "rag123" ||
+		a.connForm.Fields["index_pattern"].Get() != "logs-*" {
+		t.Fatalf("imported fields = endpoints=%q user=%q pass=%q index=%q",
+			a.connForm.Fields["endpoints"].Get(), a.connForm.Fields["username"].Get(),
+			a.connForm.Fields["password"].Get(), a.connForm.Fields["index_pattern"].Get())
+	}
+	if a.connForm.TestErr || a.connForm.TestMsg != locales.ConnFormImported() {
+		t.Fatalf("import feedback: msg=%q err=%v", a.connForm.TestMsg, a.connForm.TestErr)
+	}
+	if !tt.HasText("Username") || !tt.HasText("Password") {
+		t.Fatalf("imported conditional plugin fields not rendered: %v", tt.Texts())
 	}
 }
 

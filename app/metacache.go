@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,10 +47,16 @@ func MetaFingerprint(p ConnProfile) string {
 	// 缓存结构版本：对象枚举的字段增删（如索引的所属表）会让旧快照失真，
 	// 改这个值即可让所有连接下次启动重新拉取。
 	const cacheVersion = "v4"
+	options := make([]string, 0, len(p.Options))
+	for k, v := range p.Options {
+		options = append(options, k+"="+v)
+	}
+	sort.Strings(options)
 	return strings.Join([]string{
 		cacheVersion,
 		p.Kind, p.Path, p.Host, strconv.Itoa(p.Port), p.User,
 		p.Database, p.Protocol, p.Params,
+		strings.Join(options, "\x01"),
 	}, "\x00")
 }
 

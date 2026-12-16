@@ -487,8 +487,8 @@ func (a *root) editCellModal() {
 	ui.Dialog(a.dialogFlag(&a.edit.CellOpen), func(panel ui.Element) {
 		// 与查看弹窗一样：面板尺寸走信号，拖拽手柄才能实时改大小。
 		panel.Style(
-			style.Width(func() float32 { a.cellViewVersion.Get(); return a.cellView.ModalW }),
-			style.Height(func() float32 { a.cellViewVersion.Get(); return a.cellView.ModalH }),
+			style.Width(func() float32 { a.cellView.Version.Get(); return a.cellView.ModalW }),
+			style.Height(func() float32 { a.cellView.Version.Get(); return a.cellView.ModalH }),
 			style.MinWidth(cellModalMinW), style.MinHeight(cellModalMinH),
 			style.MaxWidth(func() float32 {
 				sz := c.Size().Get()
@@ -525,7 +525,7 @@ func (a *root) editCellModal() {
 				a.setDialogFlag(&a.edit.CellOpen, false)
 			})
 		})
-		a.cellModalGrip()
+		a.cellModalGrip(panel)
 	})
 }
 

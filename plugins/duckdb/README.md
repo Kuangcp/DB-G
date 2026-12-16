@@ -10,7 +10,7 @@
 ## 构建与安装
 
 ```bash
-# 构建到 dist/plugins/duckdb/1.0.3/
+# 构建到 dist/plugins/duckdb/1.1.0/
 make duckdb-plugin
 
 # 如需把共享库一起打包（推荐发布时）：
@@ -19,7 +19,7 @@ make duckdb-plugin DUCKDB_LIB=/path/to/libduckdb.so
 # 打成可在插件中心“从文件安装”的 .dbgp
 make duckdb-plugin-package DUCKDB_LIB=/path/to/libduckdb.so
 
-# 直接安装到开发构建的配置目录 ~/.config/db-g.dev/plugins/io.db-g.duckdb/1.0.3/
+# 直接安装到开发构建的配置目录 ~/.config/db-g.dev/plugins/io.db-g.duckdb/1.1.0/
 make duckdb-plugin-install
 ```
 
@@ -51,13 +51,13 @@ test -n "$DUCKDB_LIB"
 
 ```bash
 make duckdb-plugin-package DUCKDB_LIB="$DUCKDB_LIB"
-# 产出 dist/plugins/duckdb-1.0.3-linux-amd64.dbgp
+# 产出 dist/plugins/duckdb-1.1.0-linux-amd64.dbgp
 ```
 
 包内布局：
 
 ```
-duckdb-1.0.3-linux-amd64.dbgp
+duckdb-1.1.0-linux-amd64.dbgp
 ├── manifest.json
 ├── bin/db-g-plugin-duckdb
 └── lib/libduckdb.so
@@ -66,14 +66,14 @@ duckdb-1.0.3-linux-amd64.dbgp
 其他命令：
 
 ```bash
-# 只构建到 dist/plugins/duckdb/1.0.3/，不打包
+# 只构建到 dist/plugins/duckdb/1.1.0/，不打包
 make duckdb-plugin DUCKDB_LIB="$DUCKDB_LIB"
 
-# 安装到开发配置目录 ~/.config/db-g.dev/plugins/io.db-g.duckdb/1.0.3/
+# 安装到开发配置目录 ~/.config/db-g.dev/plugins/io.db-g.duckdb/1.1.0/
 make duckdb-plugin-install DUCKDB_LIB="$DUCKDB_LIB"
 
 # 检查包内容
-unzip -l dist/plugins/duckdb-1.0.3-linux-amd64.dbgp
+unzip -l dist/plugins/duckdb-1.1.0-linux-amd64.dbgp
 ```
 
 注意：
@@ -94,18 +94,18 @@ unzip -l dist/plugins/duckdb-1.0.3-linux-amd64.dbgp
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\plugins\duckdb\build-windows.ps1 `
-  -Version 1.0.3 -DuckDBLib C:\path\to\duckdb.dll
+  -Version 1.1.0 -DuckDBLib C:\path\to\duckdb.dll
 ```
 
 3. 打开 DB-G → 设置 → 插件 → 从文件安装，选择
-   `dist\plugins\duckdb-1.0.3-windows-amd64.dbgp`。
+   `dist\plugins\duckdb-1.1.0-windows-amd64.dbgp`。
 
 也可以在 Linux/macOS 上交叉构建 Windows 包（没有 DLL，需在 Windows 上另放或设置
 `DUCKDB_LIBRARY_PATH`）：
 
 ```bash
 make duckdb-plugin-windows
-# 产出 dist/plugins/duckdb-1.0.3-windows-amd64.dbgp
+# 产出 dist/plugins/duckdb-1.1.0-windows-amd64.dbgp
 ```
 
 脚本会生成 `bin\db-g-plugin-duckdb.exe`、`lib\duckdb.dll`，并把 manifest 的

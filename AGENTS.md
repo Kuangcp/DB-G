@@ -122,11 +122,11 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
   `engines.db-g` 在 `plugin.Store` 校验，损坏插件只跳过并记 warning。
 - 安装后的 kind 通过 `engine.RegisterExternal` 注册；卸载用 `engine.RemoveExternal`。
   插件不能覆盖内置 kind。`engine.Open` 对未知 kind 返回 `ErrPluginNotInstalled`。
-- v1 宿主实现 `sql` / `sql-server-info` / `relational` / `relational-explain` /
-  `relational-explain-stream` profile；目录、执行计划、流式分别由
-  `relationalSession` / `explainSession` / `streamSession` 包装器提供。manifest 的
-  caps 必须与 profile 匹配，不能声明未实现的 `CapEditableResult` / Redis 键能力。
-- 插件能力位、目录方法、计划与流式协议集中在 `plugin/protocol`；新增可选接口时先
+- 插件协议与 manifest 只支持 **v2**：没有 `profile` 枚举，能力完全由 `caps` 决定。
+  关系型 caps 走 `relationalSession` / `explainSession` / `streamSession` / `txSession`；
+  `resources` / `records` / `health` 走通用资源包装器。关系型与资源能力暂不能混用。
+  `keys` / `key-edit` 仍未进入插件协议。DuckDB 插件已迁到 v2 relational caps。
+- 插件能力位、目录方法、计划、流式与资源协议集中在 `plugin/protocol`；新增可选接口时先
   扩协议和宿主包装器，再改 manifest。DuckDB 插件在 `plugins/duckdb/`，用
   `make duckdb-plugin` 构建；共享库由插件包 `lib/` 或 `DUCKDB_LIBRARY_PATH` 提供。
 - 一个插件 ID 在本应用运行期间复用一个守护进程；多会话复用，空闲 5 分钟退出，

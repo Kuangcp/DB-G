@@ -58,7 +58,7 @@ func (a *root) drawOverlays() {
 	ui.Dynamic(func() {
 		a.setWindowTheme()
 		a.themeVersion.Get()
-		a.tabsVersion.Get()
+		a.tabs.Version.Get()
 		a.overlayVersion.Get()
 		a.resultVersion.Get()
 		a.modals.draw()
@@ -91,7 +91,7 @@ func (a *root) drawShell() {
 
 // mainPane 画侧栏右侧的主区域；AI 面板打开时与它左右分屏。
 func (a *root) mainPane() {
-	ui.DynamicOn(func() int { return a.aiLayoutVersion.Get() }, func(int) {
+	ui.DynamicOn(func() int { return a.ai.LayoutVersion.Get() }, func(int) {
 		if a.ai.Chat.open {
 			ui.SplitPercent(a.ai.Chat.split, func() {
 				a.consoleShell()
@@ -179,12 +179,12 @@ func (a *root) tabPanelSplit(first, second func(), secondSize bool) {
 // 切走时只 Hidden，编辑器节点与滚动状态不重建。
 func (a *root) consoleContent() {
 	tempMode := func() bool {
-		a.tabsVersion.Get()
-		return a.activeMonitorTab() != nil || a.activeDBTab() != nil || a.viewerActive()
+		a.tabs.Version.Get()
+		return a.activeMonitorTab() != nil || a.activeDBTab() != nil || a.viewerActive() || a.resourceActive()
 	}
 	ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Padding(8), style.Gap(6)).Children(func() {
 		ui.DynamicOn(func() [2]int {
-			return [2]int{a.tabsVersion.Get(), a.tempVersion.Get()}
+			return [2]int{a.tabs.Version.Get(), a.tabs.TempVersion.Get()}
 		}, func([2]int) {
 			if a.activeMonitorTab() != nil {
 				a.monitorPane()
@@ -192,6 +192,10 @@ func (a *root) consoleContent() {
 			}
 			if t := a.activeDBTab(); t != nil {
 				a.dbTabPane(t)
+				return
+			}
+			if a.resourceActive() {
+				a.resourcePane()
 				return
 			}
 			if a.viewerActive() {
@@ -227,16 +231,16 @@ func (a *root) editorResultsArea() {
 		a.externalBanner()
 		ui.Box().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
 			ed := a.code.ViewWithDots()
-			if a.tabsVersion != nil {
+			if a.tabs.Version != nil {
 				ed.Hidden(func() bool {
-					a.tabsVersion.Get()
+					a.tabs.Version.Get()
 					return a.emptyWorkspaceNoConsole()
 				})
 			}
-			if a.tabsVersion != nil {
+			if a.tabs.Version != nil {
 				// 空工作区没有控制台：用不透明空态盖住编辑器，旧正文不可见。
 				ui.Show(func() bool {
-					a.tabsVersion.Get()
+					a.tabs.Version.Get()
 					return a.emptyWorkspaceNoConsole()
 				}, func() { a.emptyEditorPane() })
 			}

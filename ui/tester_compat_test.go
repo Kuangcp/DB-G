@@ -114,8 +114,10 @@ func tabsFingerprint(a *root) string {
 	b.WriteString(a.modal.Target)
 	b.WriteString(fmt.Sprint(a.modal.ReloadConfirmOpen, a.modal.ReloadConsoleID))
 	b.WriteString(fmt.Sprint(a.exportState.Open, a.exportState.Busy, a.exportState.CloseConfirm, a.exportState.Rows.Load(), a.exportState.Status, a.exportState.Path))
+	// ModalW/ModalH 是拖拽尺寸，生产里直接更新弹窗面板样式；不代表标签结构变化，
+	// 放进指纹会让测试每步触发 tabsChanged，从而重建弹窗并打断指针捕获。
 	b.WriteString(fmt.Sprint(a.cellView.Open, a.cellView.Wrap, a.cellView.FindOpen, a.cellView.Text, a.cellView.JSONOK,
-		a.cellView.ModalW, a.cellView.ModalH, a.cellView.FindQuery.Get(), len(a.cellView.FindHits), len(a.cellView.JSONRows), a.cellView.FindCur))
+		a.cellView.FindQuery.Get(), len(a.cellView.FindHits), len(a.cellView.JSONRows), a.cellView.FindCur))
 	rt := a.currentRuntime()
 	if rt != nil {
 		b.WriteString(fmt.Sprint(rt.Running(), rt.Err(), rt.Canceling(), rt.LastResult()))

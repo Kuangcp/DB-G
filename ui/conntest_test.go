@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -8,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
+	"db-g/engine"
 	"db-g/locales"
 )
 
@@ -314,6 +317,60 @@ func TestConnTestProbeUsesPingForCommands(t *testing.T) {
 		if got := connTestProbe(kind); got != "SELECT 1" {
 			t.Fatalf("%s probe = %q, want SELECT 1", kind, got)
 		}
+	}
+}
+
+type probeDocSession struct {
+	ran bool
+}
+
+func (s *probeDocSession) Open(context.Context) error { return nil }
+func (s *probeDocSession) Close() error               { return nil }
+func (s *probeDocSession) Caps() engine.Capabilities  { return 0 }
+func (s *probeDocSession) RunStatement(context.Context, string) (*engine.QueryResult, error) {
+	s.ran = true
+	return nil, errors.New("document console must not run SQL probe")
+}
+
+// 文档式/无控制台插件测试连接不跑 SELECT 1；Open 已经验证连通性与鉴权。
+func TestConnTestSkipsProbeForDocumentAndNone(t *testing.T) {
+	for _, tc := range []struct {
+		kind     string
+		syntax   engine.ConsoleSyntax
+		runnable bool
+	}{
+		{"test-doc-ui", engine.SyntaxDocument, false},
+		{"test-none-ui", engine.SyntaxNone, false},
+	} {
+		sess := &probeDocSession{}
+		err := engine.RegisterExternal(tc.kind, engine.DriverMeta{
+			Label: "Test", Console: tc.syntax,
+			Fields: []engine.ConnField{{Key: "endpoint", Label: "Endpoint", Type: engine.FieldText, Required: true}},
+		}, func(engine.Profile) (engine.Session, error) { return sess, nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := connTestProbe(tc.kind); got != "" {
+			t.Fatalf("%s probe = %q, want empty", tc.kind, got)
+		}
+		a, tt := openConnModal(t)
+		a.connForm.Kind = tc.kind
+		a.initConnFields(tc.kind, nil, nil)
+		a.connForm.Name.Set("doc")
+		a.connForm.Fields["endpoint"].Set("http://example")
+		a.bumpConnForm()
+		tt.Frame()
+		if err := tt.Click("测试"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if a.connForm.TestErr || !strings.HasPrefix(a.connForm.TestMsg, "连接成功") {
+			t.Fatalf("%s test connection = %q (err=%v)", tc.kind, a.connForm.TestMsg, a.connForm.TestErr)
+		}
+		if sess.ran {
+			t.Fatalf("%s must not execute a probe statement", tc.kind)
+		}
+		engine.RemoveExternal(tc.kind)
 	}
 }
 

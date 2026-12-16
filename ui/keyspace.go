@@ -196,7 +196,7 @@ func (a *root) loadKeyspaceStats(p app.ConnProfile) {
 // DB 页签里头部固定、只让树滚动，所以拆成 keyspaceHeader/keyspaceTree。
 func (a *root) keyspaceBody(p app.ConnProfile, schema string, depth int) {
 	ui.Dynamic(func() {
-		a.tempVersion.Get()
+		a.tabs.TempVersion.Get()
 		a.keyspaceHeader(p, schema, depth)
 		a.keyspaceTree(p, schema, depth)
 	})

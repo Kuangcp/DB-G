@@ -17,6 +17,9 @@ const (
 	CapIndexes
 	CapKeys
 	CapKeyEdit
+	CapResources
+	CapRecords
+	CapHealth
 )
 
 type capabilityInfo struct {
@@ -39,6 +42,9 @@ var capabilityInfos = []capabilityInfo{
 	{CapIndexes, "indexes"},
 	{CapKeys, "keys"},
 	{CapKeyEdit, "key-edit"},
+	{CapResources, "resources"},
+	{CapRecords, "records"},
+	{CapHealth, "health"},
 }
 
 func (c Capabilities) Has(x Capabilities) bool { return c&x != 0 }

@@ -153,7 +153,9 @@ func TestDuplicateConnCopiesFullProfile(t *testing.T) {
 		User: "u_brain", Password: "s3cret-pass", Database: "doctor_brain",
 		Params: "sslmode=disable", TLS: true, TLSCA: filepath.Join(t.TempDir(), "ca.pem"), TLSInsecure: true,
 		KeySep: "::", QueryTimeout: 12, GuardBlock: true, AIContextStrict: true,
-		Tags: []app.ConnTag{{Label: "prod", Color: "red"}},
+		Tags:    []app.ConnTag{{Label: "prod", Color: "red"}},
+		Options: map[string]string{"endpoint": "http://x"},
+		Secrets: map[string]string{"token": "secret"},
 	}
 	if err := a.store.Add(src); err != nil {
 		t.Fatal(err)
@@ -173,6 +175,7 @@ func TestDuplicateConnCopiesFullProfile(t *testing.T) {
 	}
 	want := src
 	want.ID, want.Name, want.LastUsedAt = dup.ID, dup.Name, 0
+	want.Secrets = nil
 	if !reflect.DeepEqual(want, dup) {
 		t.Fatalf("duplicate must copy the whole profile:\nwant %+v\n got %+v", want, dup)
 	}
@@ -520,7 +523,7 @@ func TestSidebarRefreshesAfterConnMutations(t *testing.T) {
 		t.Fatalf("删除连接后侧栏未刷新: %q", tt.Texts())
 	}
 
-	before := a.connVersion.Get()
+	before := a.session.ConnVersion.Get()
 	if err := tt.RightClick("改名库"); err != nil {
 		t.Fatal(err)
 	}
@@ -528,7 +531,7 @@ func TestSidebarRefreshesAfterConnMutations(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.connVersion.Get() == before {
+	if a.session.ConnVersion.Get() == before {
 		t.Fatal("刷新元数据后必须重建侧栏")
 	}
 }
@@ -1875,7 +1878,7 @@ func TestConnEditModalOpens(t *testing.T) {
 	a.openConnEdit(p)
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
-	if !a.connOpenSig.Peek() {
+	if !a.connForm.OpenSig.Peek() {
 		t.Fatal("edit modal signal not set")
 	}
 	want := locales.ConnFormTitle(kindLabel(p.Kind))

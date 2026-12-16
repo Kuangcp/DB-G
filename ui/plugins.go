@@ -49,8 +49,19 @@ func (a *root) pluginCenterSection() {
 			Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill))
 		ui.Button(locales.PluginsRefresh()).Style(s.Radius(cr)).Disabled(a.settings.PluginBusy).
 			OnClick(func() { a.refreshPluginCatalog() })
-		ui.Button(locales.PluginsImport()).Style(s.Radius(cr)).Disabled(a.settings.PluginBusy).
-			OnClick(func() { a.pickPluginPackage() })
+		if a.settings.PluginCancel != nil {
+			ui.Button(locales.PluginsCancelLoad()).Style(s.Radius(cr)).
+				OnClick(func() { a.cancelPluginLoad(true) })
+		}
+		// 目录加载/更新检查期间也允许直接选本地包：先取消等待再打开文件对话框。
+		ui.Button(locales.PluginsImport()).Style(s.Radius(cr)).
+			Disabled(a.settings.PluginBusy && a.settings.PluginCancel == nil).
+			OnClick(func() {
+				if a.settings.PluginCancel != nil {
+					a.cancelPluginLoad(false)
+				}
+				a.pickPluginPackage()
+			})
 	})
 	if a.settings.PluginBusy || a.settings.PluginProgress > 0 {
 		ui.ProgressBar(a.settings.PluginProgress).Style(s.Width(s.Fill), s.Height(6)).Label(locales.PluginsBusy())
@@ -174,9 +185,36 @@ func (a *root) pluginCenterSection() {
 	}
 }
 
+// cancelPluginLoad 取消正在进行的目录加载或自动更新检查，并丢弃其回调。
+// showStatus 为 true 时在状态行显示“已取消”。
+func (a *root) cancelPluginLoad(showStatus bool) {
+	cancel := a.settings.PluginCancel
+	a.settings.PluginCancel = nil
+	if cancel != nil {
+		cancel()
+	}
+	a.nextAsyncSeq("plugin-catalog")
+	a.nextAsyncSeq("plugin-update-check")
+	a.settings.PluginAutoTried = true
+	active := a.settings.PluginBusy || a.settings.PluginChecking
+	a.settings.PluginBusy = false
+	a.settings.PluginChecking = false
+	if active {
+		if showStatus {
+			a.settings.PluginStatus, a.settings.PluginStatusErr = locales.PluginsCanceled(), false
+		} else {
+			a.settings.PluginStatus, a.settings.PluginStatusErr = "", false
+		}
+		a.settingsChanged()
+	}
+}
+
 func (a *root) refreshPluginCatalog() {
 	if a.plugins == nil {
 		return
+	}
+	if a.settings.PluginCancel != nil {
+		a.cancelPluginLoad(false)
 	}
 	url := strings.TrimSpace(a.settings.PluginURL.Get())
 	if err := a.plugins.SetCatalogURL(url); err != nil {
@@ -194,12 +232,14 @@ func (a *root) refreshPluginCatalog() {
 	a.settings.PluginBusy = true
 	a.settings.PluginStatus, a.settings.PluginStatusErr = locales.PluginsCatalogLoading(), false
 	a.settingsChanged()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	a.settings.PluginCancel = cancel
 	runAsync(a, "plugin-catalog", func() ([]app.PluginOffer, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 		return a.plugins.Refresh(ctx)
 	}, func(offers []app.PluginOffer, err error) {
 		a.settings.PluginBusy = false
+		a.settings.PluginCancel = nil
 		if err != nil {
 			a.settings.PluginStatus, a.settings.PluginStatusErr = locales.PluginsCatalogFailed(app.ErrorText(err)), true
 		} else {
@@ -223,12 +263,14 @@ func (a *root) startPluginUpdateCheck() {
 	}
 	a.settings.PluginChecking = true
 	a.settingsChanged()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	a.settings.PluginCancel = cancel
 	runAsync(a, "plugin-update-check", func() ([]app.PluginOffer, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
 		return a.plugins.Refresh(ctx)
 	}, func(offers []app.PluginOffer, err error) {
 		a.settings.PluginChecking = false
+		a.settings.PluginCancel = nil
 		if err != nil {
 			app.LogDebug("plugin", "update check failed", "err", err.Error())
 			a.settingsChanged()
@@ -378,7 +420,7 @@ func (a *root) installPluginPath(path string) {
 	}, func(info app.PluginInfo, err error) {
 		a.settings.PluginBusy = false
 		if err != nil {
-			a.settings.PluginStatus, a.settings.PluginStatusErr = locales.PluginsActivateFailed(app.ErrorText(err)), true
+			a.settings.PluginStatus, a.settings.PluginStatusErr = locales.PluginsInstallFailed(app.ErrorText(err)), true
 		} else {
 			a.syncPluginOffer(info)
 			a.settings.PluginUpdateCount = pluginUpdateCount(a.settings.PluginOffers)
@@ -386,6 +428,8 @@ func (a *root) installPluginPath(path string) {
 			a.connChanged()
 		}
 		a.settingsChanged()
+		// 插件加载完成后把设置窗口留在最前面，避免主窗口抢焦点挡住结果。
+		a.refocusSettings()
 	})
 }
 
@@ -422,7 +466,11 @@ func (a *root) pickPluginPackage() {
 	if a.headless() || a.plugins == nil {
 		return
 	}
-	win := a.win
+	// 设置页发起的文件对话框以设置窗口为父窗口，关闭后焦点回到设置窗口而不是主窗口。
+	win := a.settingsDialogParent()
+	if win == nil {
+		return
+	}
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent:  win,
@@ -430,8 +478,12 @@ func (a *root) pickPluginPackage() {
 			Filters: []mygo.FileFilter{{Name: "DB-G plugin", Extensions: []string{"dbgp"}}},
 		})
 		if err != nil || len(paths) == 0 {
+			a.safeUpdate(win, func() { a.refocusSettings() })
 			return
 		}
-		a.safeUpdate(win, func() { a.installPluginPath(paths[0]) })
+		a.safeUpdate(win, func() {
+			a.installPluginPath(paths[0])
+			a.refocusSettings()
+		})
 	}()
 }

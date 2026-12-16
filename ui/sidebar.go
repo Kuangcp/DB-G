@@ -20,7 +20,7 @@ func (a *root) sidebar() {
 		a.pruneSelection()
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
-		ui.DynamicOn(func() int { return a.connVersion.Get() }, func(int) {
+		ui.DynamicOn(func() int { return a.session.ConnVersion.Get() }, func(int) {
 			ui.Toolbar(func() {
 				if a.tree.Selecting {
 					a.selectionToolbar()
@@ -88,7 +88,7 @@ func (a *root) sidebar() {
 		})
 	})
 	ui.Dynamic(func() {
-		a.connVersion.Get()
+		a.session.ConnVersion.Get()
 		a.overlayVersion.Get()
 		a.connModal()
 		a.folderModal()
@@ -112,12 +112,12 @@ func (a *root) treeRowsKey() string {
 	var b strings.Builder
 	b.WriteString(strconv.FormatUint(a.tree.rev(), 10))
 	b.WriteByte('|')
-	if a.connVersion != nil {
-		b.WriteString(strconv.Itoa(a.connVersion.Get()))
+	if a.session.ConnVersion != nil {
+		b.WriteString(strconv.Itoa(a.session.ConnVersion.Get()))
 	}
 	b.WriteByte('|')
-	if a.tabsVersion != nil {
-		b.WriteString(strconv.Itoa(a.tabsVersion.Get()))
+	if a.tabs.Version != nil {
+		b.WriteString(strconv.Itoa(a.tabs.Version.Get()))
 	}
 	b.WriteByte('|')
 	b.WriteString(a.tree.ObjSearch.Get())
@@ -553,7 +553,10 @@ func (a *root) fillConnForm(p app.ConnProfile) {
 	a.connForm.AIStrict.Set(p.AIContextStrict)
 	a.connForm.MaskColumns.Set(strings.Join(p.AIMaskColumns, ", "))
 	a.connProto = connProtoIndexFor(p.Kind, p.Protocol)
+	a.initConnFields(p.Kind, p.Options, p.Secrets)
 	a.setConnTagForm(p.Tags)
+	// 插件字段用重建后的信号渲染，必须 bump 才会重建控件；否则只看到 Name 等旧信号。
+	a.bumpConnForm()
 }
 
 // openConnEdit 用已有档案填好编辑弹窗，并清掉上次测试连接的状态。
@@ -563,7 +566,7 @@ func (a *root) openConnEdit(p app.ConnProfile) {
 	a.fillConnForm(p)
 	a.connForm.Folder.Set(p.FolderID)
 	a.resetConnTest()
-	a.connOpenSig.Set(true)
+	a.connForm.OpenSig.Set(true)
 	a.bumpConnForm()
 }
 
@@ -588,6 +591,7 @@ func (a *root) duplicateConn(p app.ConnProfile) {
 	cloned.ID = ""
 	cloned.Name = name
 	cloned.LastUsedAt = 0
+	cloned.Secrets = nil
 	if err := a.store.Add(cloned); err != nil {
 		a.toastError(locales.ConnDupFailed(err.Error()))
 		return
@@ -694,6 +698,10 @@ var connKindDefaults = []engine.DriverMeta{
 func (a *root) openDefaultConsole(connID string) {
 	m := a.consoleMgr()
 	if m == nil || len(m.ConsolesOf(connID)) > 0 {
+		return
+	}
+	meta := kindMeta(a.connKindOf(connID))
+	if meta.Console == engine.SyntaxNone || meta.Caps.Has(engine.CapResources) {
 		return
 	}
 	rec, err := m.Create(connID, "")

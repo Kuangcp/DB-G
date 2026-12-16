@@ -23,8 +23,8 @@ func TestBuildCatalogSignsArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := plugin.Manifest{
-		ManifestVersion: 1, ID: "io.db-g.duckdb", Name: "DuckDB", Version: "1.0.2",
-		Protocol: 1, Entrypoint: "bin/plugin",
+		ManifestVersion: 2, ID: "io.db-g.duckdb", Name: "DuckDB", Version: "1.0.2",
+		Protocol: 2, Entrypoint: "bin/plugin",
 		Kinds: []plugin.KindSpec{{Kind: "duckdb", Label: "DuckDB"}},
 	}
 	cat, err := buildCatalog(m, map[string]string{"linux/amd64": path}, "https://example.test/releases/download/v1.0.0", "", "DB-G", "", priv)

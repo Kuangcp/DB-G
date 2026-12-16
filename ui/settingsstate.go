@@ -50,6 +50,7 @@ type settingsState struct {
 	PluginStatus       string
 	PluginStatusErr    bool
 	PluginBusy         bool
+	PluginCancel       func() // 正在进行的目录加载/更新检查取消函数（nil = 不可取消）
 	PluginLoaded       bool
 	PluginConfirm      string // 正在确认卸载的插件 id
 	PluginAutoTried    bool   // 打开插件分区时是否已自动刷新过
@@ -65,4 +66,21 @@ type settingsState struct {
 	Requested     bool
 	Win           settingsWin
 	OpenWin       func(mygo.WindowOptions) settingsWin // 测试注入；nil = 真实窗口
+	Version       *ui.Signal[int]                      // 设置窗口内容变化版本
+}
+
+func newSettingsState() settingsState {
+	return settingsState{
+		Section:       ui.NewSignal(0),
+		Chords:        defaultChords(),
+		SnippetEdit:   newSnippetEditState(),
+		MouseBindings: defaultMouseBindings(),
+		FontPrefs:     app.DefaultFontPrefs(),
+		ResultPrefs:   app.DefaultResultPrefs(),
+		ConsolePrefs:  app.DefaultConsolePrefs(),
+		ExportPrefs:   app.DefaultExportPrefs(),
+		ThemePrefs:    app.DefaultThemePrefs(),
+		PluginURL:     ui.NewSignal(""),
+		Version:       ui.NewSignal(0),
+	}
 }

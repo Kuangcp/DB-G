@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -17,8 +18,8 @@ import (
 	"db-g/plugin/protocol"
 )
 
-// ManifestVersion 是当前支持的插件清单版本。
-const ManifestVersion = 1
+// ManifestVersion 是当前插件清单版本。
+const ManifestVersion = 2
 
 // Manifest 是插件包内的 manifest.json。一个包只服务一个平台。
 type Manifest struct {
@@ -54,30 +55,33 @@ type Target struct {
 
 // KindSpec 是一个插件数据源的展示/能力声明。
 type KindSpec struct {
-	Kind                    string         `json:"kind"`
-	Label                   string         `json:"label,omitempty"`
-	Order                   int            `json:"order,omitempty"`
-	Family                  string         `json:"family,omitempty"`
-	Dialect                 string         `json:"dialect,omitempty"`
-	Quote                   string         `json:"quote,omitempty"` // double（默认）/ backtick
-	DefaultPort             int            `json:"defaultPort,omitempty"`
-	DefaultProtocol         string         `json:"defaultProtocol,omitempty"`
-	Protocols               []string       `json:"protocols,omitempty"`
-	ProtocolPorts           map[string]int `json:"protocolPorts,omitempty"`
-	NoDatabase              bool           `json:"noDatabase,omitempty"`
-	LocalFile               bool           `json:"localFile,omitempty"`
-	AllowMissingFile        bool           `json:"allowMissingFile,omitempty"`
-	DSNOptions              bool           `json:"dsnOptions,omitempty"`
-	NoSchema                bool           `json:"noSchema,omitempty"`
-	CountExpr               string         `json:"countExpr,omitempty"`
-	ObjectTypes             []string       `json:"objectTypes,omitempty"`
-	Caps                    []string       `json:"caps,omitempty"`
-	Monitor                 bool           `json:"monitor,omitempty"`
-	Dump                    bool           `json:"dump,omitempty"`
-	TableDDLIncludesIndexes bool           `json:"tableDDLIncludesIndexes,omitempty"`
-	Console                 string         `json:"console,omitempty"` // sql（默认）/ commands
-	// Profile 是宿主支持的能力组合；v1 宿主只实现 sql / sql-server-info。
-	Profile string `json:"profile,omitempty"`
+	Kind                    string             `json:"kind"`
+	Label                   string             `json:"label,omitempty"`
+	Order                   int                `json:"order,omitempty"`
+	Family                  string             `json:"family,omitempty"`
+	Dialect                 string             `json:"dialect,omitempty"`
+	Quote                   string             `json:"quote,omitempty"` // double（默认）/ backtick
+	DefaultPort             int                `json:"defaultPort,omitempty"`
+	DefaultProtocol         string             `json:"defaultProtocol,omitempty"`
+	Protocols               []string           `json:"protocols,omitempty"`
+	ProtocolPorts           map[string]int     `json:"protocolPorts,omitempty"`
+	NoDatabase              bool               `json:"noDatabase,omitempty"`
+	LocalFile               bool               `json:"localFile,omitempty"`
+	AllowMissingFile        bool               `json:"allowMissingFile,omitempty"`
+	DSNOptions              bool               `json:"dsnOptions,omitempty"`
+	NoSchema                bool               `json:"noSchema,omitempty"`
+	CountExpr               string             `json:"countExpr,omitempty"`
+	ObjectTypes             []string           `json:"objectTypes,omitempty"`
+	Caps                    []string           `json:"caps,omitempty"`
+	Monitor                 bool               `json:"monitor,omitempty"`
+	Dump                    bool               `json:"dump,omitempty"`
+	TableDDLIncludesIndexes bool               `json:"tableDDLIncludesIndexes,omitempty"`
+	Console                 string             `json:"console,omitempty"` // sql（默认）/ commands / document / none
+	QueryLabel              string             `json:"queryLabel,omitempty"`
+	QuerySyntax             string             `json:"querySyntax,omitempty"` // sql/json/text
+	Fields                  []engine.ConnField `json:"fields,omitempty"`
+	Icon                    *engine.IconSpec   `json:"icon,omitempty"`
+	BrandColor              string             `json:"brandColor,omitempty"` // #RRGGBB
 }
 
 // Validate 检查清单的基本合法性；dir 非空时同时检查 entrypoint 是目录内的普通文件。
@@ -140,60 +144,141 @@ func (k *KindSpec) validate() error {
 		return fmt.Errorf("unknown quote style %q", k.Quote)
 	}
 	switch k.Console {
-	case "", "sql", "commands":
+	case "", "sql", "commands", "document", "none":
 	default:
 		return fmt.Errorf("unknown console syntax %q", k.Console)
 	}
-	switch k.Profile {
-	case "", "sql", "sql-server-info", "relational", "relational-explain", "relational-explain-stream", "relational-explain-stream-tx":
+	switch k.QuerySyntax {
+	case "", "sql", "json", "text":
 	default:
-		return fmt.Errorf("profile %q is not supported by this host", k.Profile)
+		return fmt.Errorf("unknown query syntax %q", k.QuerySyntax)
 	}
-	profile := k.Profile
-	if profile == "" {
-		profile = "sql"
-	}
-	txProfile := profile == "relational-explain-stream-tx"
-	relational := profile == "relational" || profile == "relational-explain" || profile == "relational-explain-stream" || txProfile
-	explain := profile == "relational-explain" || profile == "relational-explain-stream" || txProfile
-	stream := profile == "relational-explain-stream" || txProfile
+	var caps engine.Capabilities
+	stream := false
 	for _, name := range k.Caps {
 		switch name {
 		case "server-info":
 			continue
 		case "stream":
-			if !stream {
-				return fmt.Errorf("capability %q requires relational-explain-stream", name)
-			}
+			stream = true
 			continue
 		}
 		bit, ok := engine.CapabilityByName(name)
 		if !ok {
 			return fmt.Errorf("unknown capability %q", name)
 		}
+		caps |= bit
 		switch bit {
-		case engine.CapFetchMore, engine.CapSQLCompletion:
-		case engine.CapObjects, engine.CapColumns, engine.CapIndexes, engine.CapObjectDDL,
-			engine.CapObjectStats, engine.CapForeignKeys:
-			if !relational {
-				return fmt.Errorf("capability %q requires a relational profile", name)
-			}
-		case engine.CapExplain, engine.CapExplainAnalyze:
-			if !explain {
-				return fmt.Errorf("capability %q requires an explain profile", name)
-			}
-		case engine.CapEditableResult:
-			if !txProfile {
-				return fmt.Errorf("capability %q requires relational-explain-stream-tx", name)
-			}
+		case engine.CapFetchMore, engine.CapSQLCompletion, engine.CapEditableResult,
+			engine.CapExplain, engine.CapExplainAnalyze, engine.CapObjects,
+			engine.CapColumns, engine.CapObjectDDL, engine.CapObjectStats,
+			engine.CapForeignKeys, engine.CapIndexes,
+			engine.CapResources, engine.CapRecords, engine.CapHealth:
+		case engine.CapKeys, engine.CapKeyEdit:
+			return fmt.Errorf("capability %q is not supported by this host yet", name)
 		default:
 			return fmt.Errorf("capability %q is not supported by this host", name)
 		}
+	}
+	if caps.Has(engine.CapRecords) && !caps.Has(engine.CapResources) {
+		return errors.New("capability records requires resources")
+	}
+	if caps.Has(engine.CapEditableResult) && !stream {
+		return errors.New("capability editable-result requires stream")
+	}
+	catalog := caps&(engine.CapObjects|engine.CapColumns|engine.CapObjectDDL|engine.CapObjectStats|
+		engine.CapForeignKeys|engine.CapIndexes|engine.CapExplain|engine.CapExplainAnalyze|
+		engine.CapEditableResult) != 0
+	if catalog && (caps.Has(engine.CapResources) || caps.Has(engine.CapRecords) || caps.Has(engine.CapHealth)) {
+		return errors.New("relational and resource capabilities cannot be mixed yet")
+	}
+	if stream && !catalog {
+		return errors.New("capability stream requires a relational session")
+	}
+	if err := validateFields(k.Fields); err != nil {
+		return err
+	}
+	if err := validateIcon(k.Icon, k.BrandColor); err != nil {
+		return err
 	}
 	for _, name := range k.ObjectTypes {
 		if _, ok := parseObjectKind(name); !ok {
 			return fmt.Errorf("unknown object type %q", name)
 		}
+	}
+	return nil
+}
+
+var (
+	connFieldKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+	iconPathPattern     = regexp.MustCompile(`^[MmLlHhVvCcSsQqTtAaZz0-9eE+\-.,\s]*$`)
+	brandColorPattern   = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
+)
+
+func validateFields(fields []engine.ConnField) error {
+	seen := make(map[string]bool, len(fields))
+	for i := range fields {
+		f := &fields[i]
+		if !connFieldKeyPattern.MatchString(f.Key) {
+			return fmt.Errorf("field key %q must match [a-z][a-z0-9_]*", f.Key)
+		}
+		if seen[f.Key] {
+			return fmt.Errorf("duplicate field key %q", f.Key)
+		}
+		seen[f.Key] = true
+		if strings.TrimSpace(f.Label) == "" {
+			return fmt.Errorf("field %q has empty label", f.Key)
+		}
+		switch f.Type {
+		case engine.FieldText, engine.FieldSecret, engine.FieldNumber, engine.FieldBool,
+			engine.FieldSelect, engine.FieldFile, engine.FieldTextarea:
+		default:
+			return fmt.Errorf("field %q has unknown type %q", f.Key, f.Type)
+		}
+		if f.Type == engine.FieldSelect && len(f.Options) == 0 {
+			return fmt.Errorf("select field %q needs options", f.Key)
+		}
+		switch f.Width {
+		case "", "full", "half":
+		default:
+			return fmt.Errorf("field %q has unknown width %q", f.Key, f.Width)
+		}
+	}
+	for i := range fields {
+		cond := fields[i].VisibleWhen
+		if cond == nil {
+			continue
+		}
+		if !seen[cond.Key] {
+			return fmt.Errorf("field %q visibleWhen references unknown field %q", fields[i].Key, cond.Key)
+		}
+	}
+	return nil
+}
+
+func validateIcon(icon *engine.IconSpec, color string) error {
+	if icon != nil {
+		parts := strings.Fields(icon.ViewBox)
+		if len(parts) != 4 {
+			return fmt.Errorf("icon viewBox %q must have four numbers", icon.ViewBox)
+		}
+		for _, part := range parts {
+			if _, err := strconv.ParseFloat(part, 32); err != nil {
+				return fmt.Errorf("icon viewBox %q is not numeric", icon.ViewBox)
+			}
+		}
+		if strings.TrimSpace(icon.Path) == "" {
+			return errors.New("icon path is empty")
+		}
+		if !iconPathPattern.MatchString(icon.Path) {
+			return errors.New("icon path contains unsupported characters")
+		}
+		if icon.Stroke < 0 {
+			return errors.New("icon stroke must be >= 0")
+		}
+	}
+	if color != "" && !brandColorPattern.MatchString(color) {
+		return fmt.Errorf("brandColor %q must be #RRGGBB", color)
 	}
 	return nil
 }
@@ -237,11 +322,25 @@ func (k KindSpec) Meta() (engine.DriverMeta, error) {
 		Monitor:                 k.Monitor,
 		Dump:                    k.Dump,
 		TableDDLIncludesIndexes: k.TableDDLIncludesIndexes,
+		QueryLabel:              k.QueryLabel,
+		QuerySyntax:             k.QuerySyntax,
+		Fields:                  append([]engine.ConnField(nil), k.Fields...),
+		Icon:                    k.Icon,
+		BrandColor:              k.BrandColor,
 	}
 	switch k.Console {
 	case "commands":
 		meta.Console = engine.SyntaxCommands
+	case "document":
+		meta.Console = engine.SyntaxDocument
+	case "none":
+		meta.Console = engine.SyntaxNone
 	}
+	caps, _, _, err := k.Capabilities()
+	if err != nil {
+		return engine.DriverMeta{}, err
+	}
+	meta.Caps = caps
 	switch k.Quote {
 	case "backtick":
 		meta.QuoteIdent = func(s string) string {
@@ -319,7 +418,7 @@ func (k KindSpec) Capabilities() (caps engine.Capabilities, serverInfo, stream b
 	return caps, serverInfo, stream, nil
 }
 
-// CheckCoreVersion 检查清单的 engines.db-g；v1 只支持 ">=x.y.z" 与空。
+// CheckCoreVersion 检查清单的 engines.db-g；当前只支持 ">=x.y.z" 与空。
 func (m Manifest) CheckCoreVersion(core string) error {
 	rangeText := strings.TrimSpace(m.Engines.DBG)
 	if rangeText == "" {

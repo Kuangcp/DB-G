@@ -15,11 +15,11 @@ import (
 
 func testManifest(id, version string) Manifest {
 	return Manifest{
-		ManifestVersion: 1,
+		ManifestVersion: 2,
 		ID:              id,
 		Name:            "Test",
 		Version:         version,
-		Protocol:        1,
+		Protocol:        2,
 		Entrypoint:      "bin/plugin",
 		Target:          Target{OS: runtime.GOOS, Arch: runtime.GOARCH},
 		Kinds: []KindSpec{{

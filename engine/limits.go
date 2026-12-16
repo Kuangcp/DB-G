@@ -48,3 +48,12 @@ func ResultBudget(ctx context.Context) int {
 	}
 	return DefaultResultBudgetMB << 20
 }
+
+// 资源/记录页上限（插件协议 v2）。插件必须遵守，宿主会再次裁剪。
+const (
+	MaxResourcePage = 500
+	MaxRecordPage   = 200
+	MaxRecordBody   = 1 << 20
+	MaxResourceID   = 512
+	MaxCursor       = 4 << 10
+)

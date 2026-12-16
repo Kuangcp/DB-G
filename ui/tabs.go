@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
+	"db-g/engine"
 	"db-g/locales"
 )
 
@@ -205,6 +206,13 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 		case tabDB:
 			ui.Icon(iconDatabase).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
 			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
+		case tabResource:
+			if kind := a.connKindOf(connID); true {
+				if icon := connKindIcon(kind); icon != nil {
+					ui.Icon(icon).Style(s.FontSize(size), s.TextColor(connKindColor(kind)))
+				}
+			}
+			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
 		case tabMonitor:
 			ui.Icon(iconActivity).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
 			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
@@ -236,6 +244,11 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 		btn.ContextMenu(func(m *ui.Menu) {
 			m.Item(locales.CommonClose()).OnClick(func() { a.closeDBTab(id) })
 		})
+	case tabResource:
+		btn.Tooltip(a.connName(connID))
+		btn.ContextMenu(func(m *ui.Menu) {
+			m.Item(locales.CommonClose()).OnClick(func() { a.closeResourceTab(id) })
+		})
 	case tabMonitor:
 		btn.Tooltip(locales.MonitorTabTooltip(item.Sub))
 		btn.ContextMenu(func(m *ui.Menu) {
@@ -251,6 +264,8 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 			a.deferActivateViewer(id)
 		case tabDB:
 			a.activateDBTab(id)
+		case tabResource:
+			a.activateResourceTab(id)
 		case tabMonitor:
 			a.deferActivateMonitor(connID)
 		}
@@ -302,6 +317,8 @@ func (a *root) activeTabReveal() (string, bool) {
 	}
 	key := ""
 	switch {
+	case a.activeResourceTab() != nil:
+		key = "r:" + activeTemp
 	case a.activeMonitorTab() != nil:
 		key = "m:" + activeTemp
 	case a.activeViewerTab() != nil:
@@ -338,7 +355,7 @@ func (a *root) tabsRow() {
 		a.tabSettingsButton()
 		a.consoleTabsNow()
 		// 只让右侧新建按钮跟随活动控制台；标签行本身由 Store 局部更新。
-		ui.DynamicOn(func() int { return a.tabsVersion.Get() }, func(int) {
+		ui.DynamicOn(func() int { return a.tabs.Version.Get() }, func(int) {
 			a.tabNewConsoleButton()
 		})
 	})
@@ -524,7 +541,7 @@ func (a *root) clampTabPanelWidth() {
 // left 表示面板在内容左侧，边框与折叠箭头方向随之翻转。
 func (a *root) tabsPanel(left bool) {
 	ui.DynamicOn(func() [2]int {
-		return [2]int{a.tabsVersion.Get(), a.layoutVersion.Get()}
+		return [2]int{a.tabs.Version.Get(), a.layoutVersion.Get()}
 	}, func([2]int) {
 		a.tabsPanelNow(left)
 	})
@@ -534,13 +551,17 @@ func (a *root) tabsPanelNow(left bool) {
 	c := ui.Current()
 	t := themeOf(c)
 	collapsed := a.tabPanelCollapsed()
-	width := a.settings.ConsolePrefs.TabPanelWidth
-	if collapsed {
-		width = tabPanelCollapsedWidth
-	}
-	panel := ui.Column().Direction(ui.LeftToRight).Style(s.Width(width), s.Height(s.Fill), s.Background(s.Palette.
+	// 展开态由外层 Split 决定面板宽度，面板自身必须 Fill 跟随分隔线拖动；
+	// 只有折叠态（不走 Split）才固定成图标条宽度，否则拖动时分隔线在动、
+	// 面板内容宽度却不变（右侧还会留下空白）。
+	panel := ui.Column().Direction(ui.LeftToRight).Style(s.Height(s.Fill), s.Background(s.Palette.
 		Surface), s.Padding(0, t.Space(1)), s.Gap(t.Space(0.5)), s.BorderColor(s.Palette.
 		Border))
+	if collapsed {
+		panel.Style(s.Width(tabPanelCollapsedWidth))
+	} else {
+		panel.Style(s.Width(s.Fill))
+	}
 	if left {
 		panel.Style(s.BorderWidth(0, 1, 0, 0))
 	} else {
@@ -668,6 +689,8 @@ func (a *root) tabPanelItemLabel(it tabStripItem, showConsole bool) string {
 		return it.Title + " · " + a.connName(it.ConnID)
 	case tabMonitor:
 		return it.Title + " · " + it.Sub
+	case tabResource:
+		return it.Title
 	}
 	label := it.Title
 	if showConsole && it.ShowSub && it.Sub != "" {
@@ -702,6 +725,10 @@ func (a *root) tabPanelItemRow(it tabStripItem, showConsole, collapsed bool) (ui
 	case tabMonitor:
 		if t, ok := a.tabs.tempTabOf(it.ID).(*monitorTab); ok {
 			return a.tabPanelMonitorRow(t, collapsed), true
+		}
+	case tabResource:
+		if t := a.resourceByID(it.ID); t != nil {
+			return a.tabPanelResourceRow(t, collapsed), true
 		}
 	}
 	return ui.Element{}, false
@@ -886,13 +913,16 @@ func (a *root) tabPanelMonitorRow(t *monitorTab, collapsed bool) ui.Element {
 // tabNewConsoleButton 在标签行最右侧新建控制台：用当前激活控制台所属的数据源。
 // 没有激活控制台时按钮禁用。
 func (a *root) tabNewConsoleButton() {
-	var cur app.ConsoleRecord
-	ok := false
-	if a.store != nil {
-		cur, ok = a.store.GetConsole(a.tabs.ActiveConsole)
+	connID := ""
+	if t := a.activeResourceTab(); t != nil {
+		connID = t.connID
+	} else if a.store != nil {
+		if cur, ok := a.store.GetConsole(a.tabs.ActiveConsole); ok {
+			connID = cur.ConnectionID
+		}
 	}
 	b := iconButtonPlain(iconPlus, locales.TabNewConsole(), s.Transparent)
-	if !ok {
+	if connID == "" || kindMeta(a.connKindOf(connID)).Console == engine.SyntaxNone {
 		b.Disabled(true)
 		return
 	}
@@ -901,7 +931,7 @@ func (a *root) tabNewConsoleButton() {
 		if m == nil {
 			return
 		}
-		rec, err := m.Create(cur.ConnectionID, "")
+		rec, err := m.Create(connID, "")
 		if err != nil {
 			a.reportBackgroundError(locales.ConsoleCreateFailed(err.Error()))
 			return

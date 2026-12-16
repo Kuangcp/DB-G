@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"github.com/egoist/mygo/ui"
+
 	"db-g/ai"
 	"db-g/app"
 )
@@ -40,4 +42,19 @@ type aiState struct {
 	Context    aiContextState
 	// TestApprove 供 headless 测试注入工具审批结果；nil 时 headless 自动允许。
 	TestApprove func(ai.ToolCall) bool
+
+	LayoutVersion *ui.Signal[int] // AI 面板开关/分屏变化版本
+	ChatVersion   *ui.Signal[int] // AI 会话内容变化版本
+}
+
+func newAIState() aiState {
+	return aiState{
+		Settings:      newAISettingsForm(),
+		Chat:          aiChatState{split: ui.NewSignal(float32(68)), input: ui.NewSignal(""), historyQuery: ui.NewSignal("")},
+		Rewrite:       aiRewriteState{open: ui.NewSignal(false)},
+		Debug:         aiDebugState{body: ui.NewSignal("")},
+		Context:       aiContextState{global: ui.NewSignal(""), workspace: ui.NewSignal(""), previewBody: ui.NewSignal("")},
+		LayoutVersion: ui.NewSignal(0),
+		ChatVersion:   ui.NewSignal(0),
+	}
 }

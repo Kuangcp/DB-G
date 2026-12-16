@@ -19,7 +19,7 @@ import (
 )
 
 // pluginVersion 必须与 manifest.json 的 version 保持一致。
-const pluginVersion = "1.0.3"
+const pluginVersion = "1.1.0"
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] != "--stdio" {

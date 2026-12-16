@@ -9,10 +9,14 @@ type ConsoleSyntax int
 const (
 	SyntaxSQL ConsoleSyntax = iota
 	SyntaxCommands
+	// SyntaxDocument 把整个缓冲区作为一条查询文档执行（JSON DSL、PromQL）。
+	SyntaxDocument
+	// SyntaxNone 表示该数据源没有控制台，只提供资源浏览。
+	SyntaxNone
 )
 
 // DriverMeta 是数据源的展示/方言元数据。驱动在 Register 时提供，
-// UI 不再按 kind 散落 switch；图标/品牌色等纯视觉信息仍留在 ui。
+// UI 不再按 kind 散落 switch；插件可通过 Icon/BrandColor 声明图标。
 type DriverMeta struct {
 	Console         ConsoleSyntax // 控制台语法；零值 = SQL
 	Kind            string
@@ -45,6 +49,25 @@ type DriverMeta struct {
 	// TableDDLIncludesIndexes 表示表的 CREATE 语句已经包含索引（MySQL 的
 	// SHOW CREATE TABLE）；整库导出时不能再单独输出索引对象。
 	TableDDLIncludesIndexes bool
+	// QueryLabel 是控制台占位/标签（如 JSON query）。
+	QueryLabel string
+	// QuerySyntax 是查询语言提示：sql/json/text；仅用于编辑器提示与高亮降级。
+	QuerySyntax string
+	// Fields 是插件声明的连接表单字段；非空时宿主不再要求 Host/Port。
+	Fields []ConnField
+	// Caps 是插件声明的静态能力；连接后以 Session.Caps 为准。
+	Caps Capabilities
+	// Icon 是插件声明的单色剪影；nil 时用宿主内置图标/通用插件图标。
+	Icon *IconSpec
+	// BrandColor 是 #RRGGBB 品牌色；空时用主题中性色。
+	BrandColor string
+}
+
+// IconSpec 是插件声明的最小单色图标：只允许 SVG path 数据，不读任意 SVG 文件。
+type IconSpec struct {
+	ViewBox string  `json:"viewBox"`
+	Path    string  `json:"path"`
+	Stroke  float32 `json:"stroke,omitempty"`
 }
 
 // Normalized 返回填好默认值的元数据副本。

@@ -67,6 +67,17 @@ func (a *root) treeCountOf(base string, kind engine.ObjectKind) (int, bool) {
 
 // expandConnAndTree 连上数据源（没连的话）并展开它的树：点数据源名走这里。
 func (a *root) expandConnAndTree(p app.ConnProfile) {
+	if kindMeta(p.Kind).Caps.Has(engine.CapResources) {
+		a.tree.setConnExpanded(p.ID, false)
+		a.openResourceTab(p)
+		a.connectAsync(p, func(err error) {
+			if err == nil {
+				a.resourceConnReady(p.ID)
+			}
+		})
+		a.connChanged()
+		return
+	}
 	a.tree.setConnExpanded(p.ID, true)
 	if a.tree.Err != nil {
 		delete(a.tree.Err, p.ID) // 重连后旧的报错不再作数
@@ -87,6 +98,15 @@ func (a *root) expandConn(p app.ConnProfile) {
 }
 
 func (a *root) toggleExpandConn(p app.ConnProfile) {
+	if kindMeta(p.Kind).Caps.Has(engine.CapResources) {
+		a.openResourceTab(p)
+		a.connectAsync(p, func(err error) {
+			if err == nil {
+				a.resourceConnReady(p.ID)
+			}
+		})
+		return
+	}
 	open := !a.tree.connExpanded(p.ID)
 	a.tree.setConnExpanded(p.ID, open)
 	if open {

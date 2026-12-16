@@ -146,7 +146,7 @@ func (p *process) start(ctx context.Context) error {
 	defer cancel()
 	var hello protocol.HelloResult
 	if err := p.call(helloCtx, protocol.MethodHello, protocol.HelloParams{
-		Protocol:    protocol.ProtocolVersion,
+		Protocol:    p.manifest.Protocol,
 		CoreVersion: p.manager.opts.CoreVersion,
 		OS:          runtime.GOOS,
 		Arch:        runtime.GOARCH,
@@ -162,9 +162,9 @@ func (p *process) start(ctx context.Context) error {
 		p.stop()
 		return fmt.Errorf("plugin %s: handshake version %q, manifest %q", p.manifest.ID, hello.PluginVersion, p.manifest.Version)
 	}
-	if hello.Protocol != protocol.ProtocolVersion {
+	if hello.Protocol != p.manifest.Protocol {
 		p.stop()
-		return fmt.Errorf("plugin %s: handshake protocol %d, host %d", p.manifest.ID, hello.Protocol, protocol.ProtocolVersion)
+		return fmt.Errorf("plugin %s: handshake protocol %d, manifest %d", p.manifest.ID, hello.Protocol, p.manifest.Protocol)
 	}
 	p.log("info", "plugin started", "id", p.manifest.ID, "version", p.manifest.Version, "pid", cmd.Process.Pid)
 	return nil

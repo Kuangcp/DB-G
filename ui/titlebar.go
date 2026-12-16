@@ -269,12 +269,12 @@ func (a *root) connBar() {
 	// 这一行显示的是「当前控制台」的数据源与库：切标签 / 建连 / 换 schema 时
 	// 必须整体重建，否则连接按钮和库下拉会停在上一帧的控制台。
 	ui.Dynamic(func() {
-		a.tabsVersion.Get()
-		if a.connVersion != nil {
-			a.connVersion.Get()
+		a.tabs.Version.Get()
+		if a.session.ConnVersion != nil {
+			a.session.ConnVersion.Get()
 		}
-		if a.schemaVersion != nil {
-			a.schemaVersion.Get()
+		if a.tree.SchemaVersion != nil {
+			a.tree.SchemaVersion.Get()
 		}
 		bar := ui.Row().Style(s.Height(connBarHeight), s.Width(s.Fill), s.Padding(0, 8), s.Gap(6), s.Align(s.Center))
 		bar.Children(func() {
@@ -349,7 +349,7 @@ func (a *root) connBar() {
 			}
 			ui.Toolbar(func() {
 				ui.Dynamic(func() {
-					a.tabsVersion.Get()
+					a.tabs.Version.Get()
 					ui.MenuButton(a.workspaceName(), a.workspaceMenu)
 				})
 			}).Style(s.Padding(0), s.NoShrink(true))

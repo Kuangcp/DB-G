@@ -38,6 +38,10 @@ type connFormState struct {
 	AIStrict    *ui.Signal[bool]   // 连接级 AI 只发 schema + SQL
 	MaskColumns *ui.Signal[string] // AI/MCP 结果按列名脱敏
 
+	Fields     map[string]*ui.Signal[string]
+	FieldBools map[string]*ui.Signal[bool]
+	FieldShow  map[string]*bool
+
 	Tags     []connTagDraft
 	TagInput string // 标签输入框正文
 	TagColor string // 下一个新标签使用的调色板键
@@ -48,6 +52,10 @@ type connFormState struct {
 	TestErr    bool
 	TestBusy   bool
 	TestSeq    int // 测试连接轮次
+
+	Ver     *ui.Signal[int]    // 表单内容变化版本
+	OpenSig *ui.Signal[bool]   // 弹窗开关信号
+	TagSig  *ui.Signal[string] // 标签输入框正文
 }
 
 // newConnFormState 返回带默认值与已初始化信号的连接表单。
@@ -55,6 +63,9 @@ func newConnFormState() connFormState {
 	return connFormState{
 		Kind:        "sqlite",
 		TagColor:    app.DefaultConnTagColor,
+		Fields:      map[string]*ui.Signal[string]{},
+		FieldBools:  map[string]*ui.Signal[bool]{},
+		FieldShow:   map[string]*bool{},
 		Name:        ui.NewSignal(""),
 		Folder:      ui.NewSignal(""),
 		Path:        ui.NewSignal(""),
@@ -72,5 +83,8 @@ func newConnFormState() connFormState {
 		Guard:       ui.NewSignal(false),
 		AIStrict:    ui.NewSignal(false),
 		MaskColumns: ui.NewSignal(""),
+		Ver:         ui.NewSignal(0),
+		OpenSig:     ui.NewSignal(false),
+		TagSig:      ui.NewSignal(""),
 	}
 }

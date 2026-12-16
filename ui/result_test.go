@@ -523,6 +523,48 @@ func TestCellViewerJSONTree(t *testing.T) {
 	}
 }
 
+// JSON 树里的长值按弹窗宽度折行，多行展示而不是单行截断。
+func TestCellViewerJSONLongValueWraps(t *testing.T) {
+	a := newTestRoot()
+	long := strings.Repeat("用于普通感冒或流行性感冒引起的发热，也用于缓解轻至中度疼痛。", 4)
+	payload := `{"indications":"` + long + `"}`
+	a.con.SetOutcome(&engine.QueryResult{
+		IsQuery: true,
+		Columns: []string{"payload"},
+		Rows:    [][]any{{payload}},
+	}, "")
+	tt := newRootTester(t, a, 900, 700)
+	tt.Frame()
+	a.openCellViewer(a.con.Result(), 0, 0)
+	a.cellView.ModalW = 460
+	a.bumpCellView()
+	tt.Frame()
+	if !a.cellView.JSONOK {
+		t.Fatal("JSON expected as tree")
+	}
+	if len(a.cellView.JSONRows) < 2 {
+		t.Fatalf("JSON rows = %d, want root + indications", len(a.cellView.JSONRows))
+	}
+	var valueH float32
+	for _, row := range a.cellView.JSONRows {
+		if row.node.key == "indications" {
+			if !strings.Contains(row.node.summary, long) {
+				t.Fatalf("long value was cut: %q", row.node.summary)
+			}
+		}
+	}
+	for _, n := range tt.AccessAll() {
+		if strings.Contains(n.Name, long) || n.Name == "indications" {
+			if n.Bounds.H > valueH {
+				valueH = n.Bounds.H
+			}
+		}
+	}
+	if valueH <= 24 {
+		t.Fatalf("long JSON value should wrap to multiple lines, got height %.1f", valueH)
+	}
+}
+
 // 多行多列选区：Ctrl+C 按 TSV 复制，右键可复制 CSV/含表头 TSV，并可导出选区。
 func TestResultSelectionCopyAndExport(t *testing.T) {
 	a := newTestRoot()
@@ -1030,6 +1072,50 @@ func TestCellViewerResizeAndWrap(t *testing.T) {
 	tt.Frame()
 	if a.cellView.ModalW >= w0 || a.cellView.ModalH >= h0 {
 		t.Fatalf("grip did not resize: %vx%v -> %vx%v", w0, h0, a.cellView.ModalW, a.cellView.ModalH)
+	}
+}
+
+// 向左上逐步拖动缩窄查看弹窗时，尺寸应单调平滑变化，不能来回弹跳。
+func TestCellViewerResizeDragNarrowIsMonotonic(t *testing.T) {
+	a := newTestRoot()
+	text := strings.Repeat("x", 300) + "\n" + strings.Repeat("short line of text\n", 40)
+	a.con.SetOutcome(&engine.QueryResult{IsQuery: true, Columns: []string{"body"}, Rows: [][]any{{text}}}, "")
+	tt := newRootTester(t, a, 1000, 800)
+	tt.Frame()
+	a.openCellViewer(a.con.Result(), 0, 0)
+	tt.Frame()
+	grip, ok := tt.Find(locales.CellViewerResize())
+	if !ok {
+		t.Fatalf("resize grip missing: %v", tt.Texts())
+	}
+	contentVer := a.cellView.Version.Get()
+	x, y := grip.X+grip.W/2, grip.Y+grip.H/2
+	tt.Press(x, y)
+	prevW, prevH := a.cellView.ModalW, a.cellView.ModalH
+	prevGripX, prevGripY := grip.X, grip.Y
+	for step := 1; step <= 6; step++ {
+		x -= 16
+		y -= 12
+		tt.Move(x, y)
+		tt.Frame()
+		w, h := a.cellView.ModalW, a.cellView.ModalH
+		g, _ := tt.Find(locales.CellViewerResize())
+		if g.X >= prevGripX || g.Y >= prevGripY {
+			t.Fatalf("step %d panel did not shrink visually in place: grip %.1f,%.1f -> %.1f,%.1f",
+				step, prevGripX, prevGripY, g.X, g.Y)
+		}
+		prevGripX, prevGripY = g.X, g.Y
+		if w >= prevW || h >= prevH {
+			t.Fatalf("step %d should shrink monotonically: %.1fx%.1f -> %.1fx%.1f", step, prevW, prevH, w, h)
+		}
+		if prevW-w > 40 || prevH-h > 32 {
+			t.Fatalf("step %d jumped instead of tracking pointer: %.1fx%.1f -> %.1fx%.1f", step, prevW, prevH, w, h)
+		}
+		prevW, prevH = w, h
+	}
+	tt.Release(x, y)
+	if a.cellView.Version.Get() != contentVer {
+		t.Fatal("resizing must not rebuild modal content")
 	}
 }
 

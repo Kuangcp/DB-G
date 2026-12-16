@@ -438,12 +438,12 @@ func TestTableDetailCompletionRepaints(t *testing.T) {
 	}
 	stored := a.store.List()[0]
 	a.testSetSession(stored.ID, tableDetailFakeSession{})
-	before := a.connVersion.Get()
+	before := a.session.ConnVersion.Get()
 	d := a.ensureTableDetail(stored, "", engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	if d == nil || d.loading {
 		t.Fatal("headless detail load should finish synchronously")
 	}
-	if a.connVersion.Get() == before {
+	if a.session.ConnVersion.Get() == before {
 		t.Fatal("table detail completion must repaint the sidebar")
 	}
 }

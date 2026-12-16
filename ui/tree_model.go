@@ -58,6 +58,8 @@ type treeModel struct {
 	SelectedConns   map[string]bool
 	BatchDeleteOpen bool
 	BatchDeleteIDs  []string
+
+	SchemaVersion *ui.Signal[int] // 顶栏 schema 选择变化版本
 }
 
 func newTreeModel() treeModel {
@@ -91,6 +93,7 @@ func newTreeModel() treeModel {
 		TableDetailStale:     map[string]bool{},
 		SelectedConns:        map[string]bool{},
 		ObjSearch:            ui.NewSignal(""),
+		SchemaVersion:        ui.NewSignal(0),
 	}
 }
 

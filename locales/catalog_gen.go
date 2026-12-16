@@ -502,6 +502,30 @@ func (msgs Messages) PluginsCancel() string {
 	return Catalog.Format(msgs.locale, "pluginsCancel", nil)
 }
 
+// PluginsCancelLoad says "Cancel loading"
+// in the language the app shows.
+func PluginsCancelLoad() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsCancelLoad() })
+}
+
+// PluginsCancelLoad says "Cancel loading"
+// in the language of msgs.
+func (msgs Messages) PluginsCancelLoad() string {
+	return Catalog.Format(msgs.locale, "pluginsCancelLoad", nil)
+}
+
+// PluginsCanceled says "Canceled"
+// in the language the app shows.
+func PluginsCanceled() string {
+	return i18n.Say(func(l string) string { return In(l).PluginsCanceled() })
+}
+
+// PluginsCanceled says "Canceled"
+// in the language of msgs.
+func (msgs Messages) PluginsCanceled() string {
+	return Catalog.Format(msgs.locale, "pluginsCanceled", nil)
+}
+
 // PluginsBusy says "Working…"
 // in the language the app shows.
 func PluginsBusy() string {
@@ -2000,6 +2024,210 @@ func MonitorSQL() string {
 // in the language of msgs.
 func (msgs Messages) MonitorSQL() string {
 	return Catalog.Format(msgs.locale, "monitorSQL", nil)
+}
+
+// ResourceRefresh says "Refresh resources"
+// in the language the app shows.
+func ResourceRefresh() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceRefresh() })
+}
+
+// ResourceRefresh says "Refresh resources"
+// in the language of msgs.
+func (msgs Messages) ResourceRefresh() string {
+	return Catalog.Format(msgs.locale, "resourceRefresh", nil)
+}
+
+// ResourceLoading says "Loading resources…"
+// in the language the app shows.
+func ResourceLoading() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceLoading() })
+}
+
+// ResourceLoading says "Loading resources…"
+// in the language of msgs.
+func (msgs Messages) ResourceLoading() string {
+	return Catalog.Format(msgs.locale, "resourceLoading", nil)
+}
+
+// ResourceEmpty says "No resources"
+// in the language the app shows.
+func ResourceEmpty() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceEmpty() })
+}
+
+// ResourceEmpty says "No resources"
+// in the language of msgs.
+func (msgs Messages) ResourceEmpty() string {
+	return Catalog.Format(msgs.locale, "resourceEmpty", nil)
+}
+
+// ResourceUnsupported says "This session does not support resource browsing"
+// in the language the app shows.
+func ResourceUnsupported() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceUnsupported() })
+}
+
+// ResourceUnsupported says "This session does not support resource browsing"
+// in the language of msgs.
+func (msgs Messages) ResourceUnsupported() string {
+	return Catalog.Format(msgs.locale, "resourceUnsupported", nil)
+}
+
+// ResourceNeedConnect says "Connect the datasource to browse resources"
+// in the language the app shows.
+func ResourceNeedConnect() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceNeedConnect() })
+}
+
+// ResourceNeedConnect says "Connect the datasource to browse resources"
+// in the language of msgs.
+func (msgs Messages) ResourceNeedConnect() string {
+	return Catalog.Format(msgs.locale, "resourceNeedConnect", nil)
+}
+
+// ResourceSearch says "Search resources"
+// in the language the app shows.
+func ResourceSearch() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceSearch() })
+}
+
+// ResourceSearch says "Search resources"
+// in the language of msgs.
+func (msgs Messages) ResourceSearch() string {
+	return Catalog.Format(msgs.locale, "resourceSearch", nil)
+}
+
+// ResourceSelectHint says "Select a resource to browse records"
+// in the language the app shows.
+func ResourceSelectHint() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceSelectHint() })
+}
+
+// ResourceSelectHint says "Select a resource to browse records"
+// in the language of msgs.
+func (msgs Messages) ResourceSelectHint() string {
+	return Catalog.Format(msgs.locale, "resourceSelectHint", nil)
+}
+
+// ResourceRecords says "Records"
+// in the language the app shows.
+func ResourceRecords() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceRecords() })
+}
+
+// ResourceRecords says "Records"
+// in the language of msgs.
+func (msgs Messages) ResourceRecords() string {
+	return Catalog.Format(msgs.locale, "resourceRecords", nil)
+}
+
+// ResourceNoRecords says "No records"
+// in the language the app shows.
+func ResourceNoRecords() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceNoRecords() })
+}
+
+// ResourceNoRecords says "No records"
+// in the language of msgs.
+func (msgs Messages) ResourceNoRecords() string {
+	return Catalog.Format(msgs.locale, "resourceNoRecords", nil)
+}
+
+// ResourceLoadMore says "Load more"
+// in the language the app shows.
+func ResourceLoadMore() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceLoadMore() })
+}
+
+// ResourceLoadMore says "Load more"
+// in the language of msgs.
+func (msgs Messages) ResourceLoadMore() string {
+	return Catalog.Format(msgs.locale, "resourceLoadMore", nil)
+}
+
+// ResourceDetail says "Record detail"
+// in the language the app shows.
+func ResourceDetail() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceDetail() })
+}
+
+// ResourceDetail says "Record detail"
+// in the language of msgs.
+func (msgs Messages) ResourceDetail() string {
+	return Catalog.Format(msgs.locale, "resourceDetail", nil)
+}
+
+// ResourceTruncated says "truncated"
+// in the language the app shows.
+func ResourceTruncated() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceTruncated() })
+}
+
+// ResourceTruncated says "truncated"
+// in the language of msgs.
+func (msgs Messages) ResourceTruncated() string {
+	return Catalog.Format(msgs.locale, "resourceTruncated", nil)
+}
+
+// ResourceCopyName says "Copy name"
+// in the language the app shows.
+func ResourceCopyName() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceCopyName() })
+}
+
+// ResourceCopyName says "Copy name"
+// in the language of msgs.
+func (msgs Messages) ResourceCopyName() string {
+	return Catalog.Format(msgs.locale, "resourceCopyName", nil)
+}
+
+// ResourceCopyAll says "Copy all action content"
+// in the language the app shows.
+func ResourceCopyAll() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceCopyAll() })
+}
+
+// ResourceCopyAll says "Copy all action content"
+// in the language of msgs.
+func (msgs Messages) ResourceCopyAll() string {
+	return Catalog.Format(msgs.locale, "resourceCopyAll", nil)
+}
+
+// ResourceTabClose says "Close tab {name}"
+// in the language the app shows.
+func ResourceTabClose(name string) string {
+	return i18n.Say(func(l string) string { return In(l).ResourceTabClose(name) })
+}
+
+// ResourceTabClose says "Close tab {name}"
+// in the language of msgs.
+func (msgs Messages) ResourceTabClose(name string) string {
+	return Catalog.Format(msgs.locale, "resourceTabClose", map[string]any{"name": name})
+}
+
+// ResourceActionRunning says "Running…"
+// in the language the app shows.
+func ResourceActionRunning() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceActionRunning() })
+}
+
+// ResourceActionRunning says "Running…"
+// in the language of msgs.
+func (msgs Messages) ResourceActionRunning() string {
+	return Catalog.Format(msgs.locale, "resourceActionRunning", nil)
+}
+
+// ResourceActionFailed says "Action failed: {err}"
+// in the language the app shows.
+func ResourceActionFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).ResourceActionFailed(err) })
+}
+
+// ResourceActionFailed says "Action failed: {err}"
+// in the language of msgs.
+func (msgs Messages) ResourceActionFailed(err string) string {
+	return Catalog.Format(msgs.locale, "resourceActionFailed", map[string]any{"err": err})
 }
 
 // TabEmptyHint says "Create or open a console under a datasource on the left"
@@ -18264,6 +18492,18 @@ func (msgs Messages) AppConnPasswordUndecryptable(name string) string {
 	return Catalog.Format(msgs.locale, "appConnPasswordUndecryptable", map[string]any{"name": name})
 }
 
+// AppConnSecretUndecryptable says "Cannot decrypt connection field {key} (key changed? re-enter it): {name}"
+// in the language the app shows.
+func AppConnSecretUndecryptable(name string, key string) string {
+	return i18n.Say(func(l string) string { return In(l).AppConnSecretUndecryptable(name, key) })
+}
+
+// AppConnSecretUndecryptable says "Cannot decrypt connection field {key} (key changed? re-enter it): {name}"
+// in the language of msgs.
+func (msgs Messages) AppConnSecretUndecryptable(name string, key string) string {
+	return Catalog.Format(msgs.locale, "appConnSecretUndecryptable", map[string]any{"name": name, "key": key})
+}
+
 // AppConnRewrapFailed says "Failed to re-encrypt passwords: {err}"
 // in the language the app shows.
 func AppConnRewrapFailed(err string) string {
@@ -18276,16 +18516,28 @@ func (msgs Messages) AppConnRewrapFailed(err string) string {
 	return Catalog.Format(msgs.locale, "appConnRewrapFailed", map[string]any{"err": err})
 }
 
-// AppConnRefusePlaintext says "Encryption key unavailable; refusing to write the password in plain text"
+// AppConnRefusePlaintext says "Encryption key unavailable; refusing to write credentials in plain text"
 // in the language the app shows.
 func AppConnRefusePlaintext() string {
 	return i18n.Say(func(l string) string { return In(l).AppConnRefusePlaintext() })
 }
 
-// AppConnRefusePlaintext says "Encryption key unavailable; refusing to write the password in plain text"
+// AppConnRefusePlaintext says "Encryption key unavailable; refusing to write credentials in plain text"
 // in the language of msgs.
 func (msgs Messages) AppConnRefusePlaintext() string {
 	return Catalog.Format(msgs.locale, "appConnRefusePlaintext", nil)
+}
+
+// AppConnFieldRequired says "Connection field is required: {label}"
+// in the language the app shows.
+func AppConnFieldRequired(label string) string {
+	return i18n.Say(func(l string) string { return In(l).AppConnFieldRequired(label) })
+}
+
+// AppConnFieldRequired says "Connection field is required: {label}"
+// in the language of msgs.
+func (msgs Messages) AppConnFieldRequired(label string) string {
+	return Catalog.Format(msgs.locale, "appConnFieldRequired", map[string]any{"label": label})
 }
 
 // AppConnNameEmpty says "Connection name cannot be empty"
@@ -18394,6 +18646,66 @@ func AppConnRedisClusterDB() string {
 // in the language of msgs.
 func (msgs Messages) AppConnRedisClusterDB() string {
 	return Catalog.Format(msgs.locale, "appConnRedisClusterDB", nil)
+}
+
+// AppErrResourceNotFound says "Resource not found: {id}"
+// in the language the app shows.
+func AppErrResourceNotFound(id string) string {
+	return i18n.Say(func(l string) string { return In(l).AppErrResourceNotFound(id) })
+}
+
+// AppErrResourceNotFound says "Resource not found: {id}"
+// in the language of msgs.
+func (msgs Messages) AppErrResourceNotFound(id string) string {
+	return Catalog.Format(msgs.locale, "appErrResourceNotFound", map[string]any{"id": id})
+}
+
+// AppErrRecordNotFound says "Record not found: {id}"
+// in the language the app shows.
+func AppErrRecordNotFound(id string) string {
+	return i18n.Say(func(l string) string { return In(l).AppErrRecordNotFound(id) })
+}
+
+// AppErrRecordNotFound says "Record not found: {id}"
+// in the language of msgs.
+func (msgs Messages) AppErrRecordNotFound(id string) string {
+	return Catalog.Format(msgs.locale, "appErrRecordNotFound", map[string]any{"id": id})
+}
+
+// AppErrStaleCursor says "The result page expired; reloading from the first page"
+// in the language the app shows.
+func AppErrStaleCursor() string {
+	return i18n.Say(func(l string) string { return In(l).AppErrStaleCursor() })
+}
+
+// AppErrStaleCursor says "The result page expired; reloading from the first page"
+// in the language of msgs.
+func (msgs Messages) AppErrStaleCursor() string {
+	return Catalog.Format(msgs.locale, "appErrStaleCursor", nil)
+}
+
+// AppErrRecordTooLarge says "Record is too large to display: {size}"
+// in the language the app shows.
+func AppErrRecordTooLarge(size string) string {
+	return i18n.Say(func(l string) string { return In(l).AppErrRecordTooLarge(size) })
+}
+
+// AppErrRecordTooLarge says "Record is too large to display: {size}"
+// in the language of msgs.
+func (msgs Messages) AppErrRecordTooLarge(size string) string {
+	return Catalog.Format(msgs.locale, "appErrRecordTooLarge", map[string]any{"size": size})
+}
+
+// AppErrUnsupportedCapability says "This data source does not support the requested operation: {op}"
+// in the language the app shows.
+func AppErrUnsupportedCapability(op string) string {
+	return i18n.Say(func(l string) string { return In(l).AppErrUnsupportedCapability(op) })
+}
+
+// AppErrUnsupportedCapability says "This data source does not support the requested operation: {op}"
+// in the language of msgs.
+func (msgs Messages) AppErrUnsupportedCapability(op string) string {
+	return Catalog.Format(msgs.locale, "appErrUnsupportedCapability", map[string]any{"op": op})
 }
 
 // AppErrParamsFormat says "Connection parameters must be key=value: {param}"

@@ -1,8 +1,12 @@
 package ui
 
 import (
+	"strconv"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"db-g/engine"
 )
 
 // 数据源品牌图标：官方标识的单色剪影（单路径 + currentColor，细线图标可加描边配重），
@@ -112,6 +116,13 @@ func connKindIcon(kind string) *ui.SVG {
 	case "duckdb":
 		return svgDuckDB
 	}
+	if meta, ok := engine.Meta(kind); ok && meta.Icon != nil && meta.Icon.Path != "" {
+		stroke := ""
+		if meta.Icon.Stroke > 0 {
+			stroke = strconv.FormatFloat(float64(meta.Icon.Stroke), 'f', -1, 32)
+		}
+		return brandSVG(meta.Icon.ViewBox, meta.Icon.Path, stroke)
+	}
 	return nil
 }
 
@@ -147,6 +158,11 @@ func connKindColor(kind string) s.Color {
 	case "duckdb":
 		// 官方亮黄 #FFF000 在浅色底上不可读，取琥珀；与 ClickHouse 暗金区分。
 		return s.RGB(0xC9, 0x9A, 0x00)
+	}
+	if meta, ok := engine.Meta(kind); ok && len(meta.BrandColor) == 7 && meta.BrandColor[0] == '#' {
+		if v, err := strconv.ParseUint(meta.BrandColor[1:], 16, 32); err == nil {
+			return s.RGB(uint8(v>>16), uint8(v>>8), uint8(v))
+		}
 	}
 	return s.RGB(0x80, 0x80, 0x80)
 }
