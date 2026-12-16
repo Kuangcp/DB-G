@@ -20,7 +20,7 @@ func (a *root) sidebar() {
 		a.pruneSelection()
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
-		ui.DynamicOn(func() int { return a.connVersion.Get() }, func(int) {
+		ui.DynamicOn(func() int { return a.session.ConnVersion.Get() }, func(int) {
 			ui.Toolbar(func() {
 				if a.tree.Selecting {
 					a.selectionToolbar()
@@ -88,7 +88,7 @@ func (a *root) sidebar() {
 		})
 	})
 	ui.Dynamic(func() {
-		a.connVersion.Get()
+		a.session.ConnVersion.Get()
 		a.overlayVersion.Get()
 		a.connModal()
 		a.folderModal()
@@ -112,12 +112,12 @@ func (a *root) treeRowsKey() string {
 	var b strings.Builder
 	b.WriteString(strconv.FormatUint(a.tree.rev(), 10))
 	b.WriteByte('|')
-	if a.connVersion != nil {
-		b.WriteString(strconv.Itoa(a.connVersion.Get()))
+	if a.session.ConnVersion != nil {
+		b.WriteString(strconv.Itoa(a.session.ConnVersion.Get()))
 	}
 	b.WriteByte('|')
-	if a.tabsVersion != nil {
-		b.WriteString(strconv.Itoa(a.tabsVersion.Get()))
+	if a.tabs.Version != nil {
+		b.WriteString(strconv.Itoa(a.tabs.Version.Get()))
 	}
 	b.WriteByte('|')
 	b.WriteString(a.tree.ObjSearch.Get())
@@ -566,7 +566,7 @@ func (a *root) openConnEdit(p app.ConnProfile) {
 	a.fillConnForm(p)
 	a.connForm.Folder.Set(p.FolderID)
 	a.resetConnTest()
-	a.connOpenSig.Set(true)
+	a.connForm.OpenSig.Set(true)
 	a.bumpConnForm()
 }
 

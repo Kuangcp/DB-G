@@ -19,8 +19,8 @@ type connTagDraft struct {
 // resetConnTagForm 清空标签列表与输入框，颜色回到默认蓝。
 func (a *root) setConnTagInput(v string) {
 	a.connForm.TagInput = v
-	if a.connTagSig != nil {
-		a.connTagSig.Set(v)
+	if a.connForm.TagSig != nil {
+		a.connForm.TagSig.Set(v)
 	}
 }
 

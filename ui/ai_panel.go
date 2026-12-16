@@ -19,7 +19,7 @@ func (a *root) aiPanel() {
 	st := &a.ai.Chat
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Surface), s.Padding(8), s.Gap(6)).Label(locales.AiPanelLabel()).Children(func() {
 		ui.Dynamic(func() {
-			a.aiChatVersion.Get()
+			a.ai.ChatVersion.Get()
 			ui.Row().Style(s.Align(s.Center), s.Gap(4)).Children(func() {
 				iconChild(iconSparkles, s.Palette.Accent)
 				title := a.currentAIConversationTitle()
@@ -116,7 +116,7 @@ func (a *root) aiPanel() {
 			Ref(&st.inputRef)
 
 		ui.Dynamic(func() {
-			a.aiChatVersion.Get()
+			a.ai.ChatVersion.Get()
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				if st.streaming {
 					ui.Button(locales.AiStop()).OnClick(func() {

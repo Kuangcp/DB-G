@@ -91,6 +91,24 @@ type tabsModel struct {
 	ActiveStmt      int
 	LastExecSQL     string                // 最近一次执行的语句（取更多/复制 INSERT 用）
 	PageStates      map[string]*pageState // runtimeID → 分页状态
+
+	Version     *ui.Signal[int] // 标签/工作区结构变化版本
+	TempVersion *ui.Signal[int] // 临时标签内容变化版本
+}
+
+func newTabsModel() tabsModel {
+	return tabsModel{
+		Consoles:    map[string]*app.Console{},
+		TempTabs:    map[string]tempTab{},
+		LastVer:     map[string]uint64{},
+		PageStates:  map[string]*pageState{},
+		TabScroll:   ui.NewScrollState(),
+		Strip:       ui.NewStore([]tabStripItem(nil)),
+		ScrollShown: ui.NewSignal(false),
+		PanelFilter: ui.NewSignal(""),
+		Version:     ui.NewSignal(0),
+		TempVersion: ui.NewSignal(0),
+	}
 }
 
 // tempTabOf 返回指定 id 的临时标签；不存在返回 nil。

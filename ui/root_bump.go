@@ -9,14 +9,14 @@ func (a *root) bumpOverlay() {
 
 // bumpConnForm 重建连接表单内容（类型/协议/字段变化）。
 func (a *root) bumpConnForm() {
-	if a.connFormVer != nil {
-		a.connFormVer.Update(func(n int) int { return n + 1 })
+	if a.connForm.Ver != nil {
+		a.connForm.Ver.Update(func(n int) int { return n + 1 })
 	}
 }
 
 func (a *root) bumpCellView() {
-	if a.cellViewVersion != nil {
-		a.cellViewVersion.Update(func(n int) int { return n + 1 })
+	if a.cellView.Version != nil {
+		a.cellView.Version.Update(func(n int) int { return n + 1 })
 	}
 }
 
@@ -44,22 +44,22 @@ func (a *root) bumpEditor() {
 
 // bumpSchema rebuilds the top bar's schema picker after a switch.
 func (a *root) bumpSchema() {
-	if a.schemaVersion != nil {
-		a.schemaVersion.Update(func(n int) int { return n + 1 })
+	if a.tree.SchemaVersion != nil {
+		a.tree.SchemaVersion.Update(func(n int) int { return n + 1 })
 	}
 }
 
 // bumpAILayout rebuilds the main pane with or without the AI panel.
 func (a *root) bumpAILayout() {
-	if a.aiLayoutVersion != nil {
-		a.aiLayoutVersion.Update(func(n int) int { return n + 1 })
+	if a.ai.LayoutVersion != nil {
+		a.ai.LayoutVersion.Update(func(n int) int { return n + 1 })
 	}
 }
 
 // bumpAIChat refreshes the AI panel's conversation content.
 func (a *root) bumpAIChat() {
-	if a.aiChatVersion != nil {
-		a.aiChatVersion.Update(func(n int) int { return n + 1 })
+	if a.ai.ChatVersion != nil {
+		a.ai.ChatVersion.Update(func(n int) int { return n + 1 })
 	}
 }
 
@@ -79,15 +79,15 @@ func (a *root) bumpLayout() {
 
 // connChanged marks sidebar connection/session state as changed.
 func (a *root) connChanged() {
-	if a.connVersion != nil {
-		a.connVersion.Update(func(n int) int { return n + 1 })
+	if a.session.ConnVersion != nil {
+		a.session.ConnVersion.Update(func(n int) int { return n + 1 })
 	}
 }
 
 // settingsChanged marks the settings window content as changed.
 func (a *root) settingsChanged() {
-	if a.settingsVersion != nil {
-		a.settingsVersion.Update(func(n int) int { return n + 1 })
+	if a.settings.Version != nil {
+		a.settings.Version.Update(func(n int) int { return n + 1 })
 	}
 }
 
@@ -102,8 +102,8 @@ func (a *root) resultChanged() {
 
 // tempChanged marks the content of a temp tab (monitor/DB/viewer) as changed.
 func (a *root) tempChanged() {
-	if a.tempVersion != nil {
-		a.tempVersion.Update(func(n int) int { return n + 1 })
+	if a.tabs.TempVersion != nil {
+		a.tabs.TempVersion.Update(func(n int) int { return n + 1 })
 	}
 }
 
@@ -112,7 +112,7 @@ func (a *root) tempChanged() {
 // (tab panel, active content) that have no per-item signal yet.
 func (a *root) tabsChanged() {
 	a.syncTabStrip()
-	if a.tabsVersion != nil {
-		a.tabsVersion.Update(func(n int) int { return n + 1 })
+	if a.tabs.Version != nil {
+		a.tabs.Version.Update(func(n int) int { return n + 1 })
 	}
 }

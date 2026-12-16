@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"github.com/egoist/mygo/ui"
+
 	"db-g/app"
 	"db-g/engine"
 )
@@ -22,4 +24,20 @@ type sessionState struct {
 	ServerInfo    map[string]engine.ServerInfo // connID → 数据库名/版本
 	ServerInfoErr map[string]string            // connID → 版本查询失败原因
 	ServerInfoSeq map[string]uint64            // connID → 异步查询轮次
+
+	ConnVersion *ui.Signal[int] // 数据源连接/展开状态变化版本
+}
+
+func newSessionState() sessionState {
+	return sessionState{
+		Sessions:      map[string]engine.Session{},
+		Use:           map[string]uint64{},
+		Err:           map[string]string{},
+		Opening:       map[string]bool{},
+		Waiters:       map[string][]func(error){},
+		ServerInfo:    map[string]engine.ServerInfo{},
+		ServerInfoErr: map[string]string{},
+		ServerInfoSeq: map[string]uint64{},
+		ConnVersion:   ui.NewSignal(0),
+	}
 }

@@ -117,10 +117,10 @@ func TestConnFormPluginFieldsExportImportRoundTrip(t *testing.T) {
 	a.connForm.Fields["endpoints"].Set("")
 	a.bumpConnForm()
 	tt.Frame()
-	beforeVer := a.connFormVer.Get()
+	beforeVer := a.connForm.Ver.Get()
 	chooseConnMore(t, tt, locales.ConnFormImport())
 	tt.Frame()
-	if a.connFormVer.Get() == beforeVer {
+	if a.connForm.Ver.Get() == beforeVer {
 		t.Fatal("import did not rebuild the connection form")
 	}
 	if a.connForm.Kind != kind || a.connForm.Name.Get() != "ES 测试" {

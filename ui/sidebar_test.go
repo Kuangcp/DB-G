@@ -523,7 +523,7 @@ func TestSidebarRefreshesAfterConnMutations(t *testing.T) {
 		t.Fatalf("删除连接后侧栏未刷新: %q", tt.Texts())
 	}
 
-	before := a.connVersion.Get()
+	before := a.session.ConnVersion.Get()
 	if err := tt.RightClick("改名库"); err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +531,7 @@ func TestSidebarRefreshesAfterConnMutations(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.connVersion.Get() == before {
+	if a.session.ConnVersion.Get() == before {
 		t.Fatal("刷新元数据后必须重建侧栏")
 	}
 }
@@ -1878,7 +1878,7 @@ func TestConnEditModalOpens(t *testing.T) {
 	a.openConnEdit(p)
 	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
-	if !a.connOpenSig.Peek() {
+	if !a.connForm.OpenSig.Peek() {
 		t.Fatal("edit modal signal not set")
 	}
 	want := locales.ConnFormTitle(kindLabel(p.Kind))

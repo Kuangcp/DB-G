@@ -52,6 +52,10 @@ type connFormState struct {
 	TestErr    bool
 	TestBusy   bool
 	TestSeq    int // 测试连接轮次
+
+	Ver     *ui.Signal[int]    // 表单内容变化版本
+	OpenSig *ui.Signal[bool]   // 弹窗开关信号
+	TagSig  *ui.Signal[string] // 标签输入框正文
 }
 
 // newConnFormState 返回带默认值与已初始化信号的连接表单。
@@ -79,5 +83,8 @@ func newConnFormState() connFormState {
 		Guard:       ui.NewSignal(false),
 		AIStrict:    ui.NewSignal(false),
 		MaskColumns: ui.NewSignal(""),
+		Ver:         ui.NewSignal(0),
+		OpenSig:     ui.NewSignal(false),
+		TagSig:      ui.NewSignal(""),
 	}
 }

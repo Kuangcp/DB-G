@@ -20,26 +20,16 @@ import (
 )
 
 type root struct {
-	tabsVersion     *ui.Signal[int]       // 标签/工作区结构变化时 bump，驱动标签条与活动区切换
-	tempVersion     *ui.Signal[int]       // 临时标签（监控/DB/表视图）内容变化时 bump
-	overlayVersion  *ui.Signal[int]       // 弹窗内容变化时 bump（统计/守卫/导入导出等）
-	layoutVersion   *ui.Signal[int]       // 标签位置/折叠变化时 bump，驱动外壳重排
-	themeVersion    *ui.Signal[int]       // 主题/配色变化时 bump，驱动整棵视图重建
-	windowVersion   *ui.Signal[int]       // 原生窗口句柄接通/断开时 bump，标题栏窗口按钮据此显示
-	cellViewVersion *ui.Signal[int]       // 单元格查看/编辑弹窗内容或尺寸变化时 bump
-	resultVersion   *ui.Signal[int]       // 结果/网格变化时 bump，驱动工具条与网格重建
-	resultInfo      *ui.Store[resultInfo] // 结果信息栏模型（形态/进度/错误/影响行数）
-	settingsVersion *ui.Signal[int]       // 设置窗口内容变化时 bump
-	settingsScroll  *ui.ScrollState       // 设置窗口右侧滚动位置，重建时保留
-	connOpenSig     *ui.Signal[bool]      // 连接表单弹窗开关
-	connFormVer     *ui.Signal[int]       // 连接表单内容变化
-	connTagSig      *ui.Signal[string]    // 标签输入框正文
-	editorVersion   *ui.Signal[int]       // 编辑器标记/语法变化时 bump
-	aiLayoutVersion *ui.Signal[int]       // AI 面板开关/分屏变化时 bump
-	aiChatVersion   *ui.Signal[int]       // AI 会话内容（消息/流式/历史）变化时 bump
-	connVersion     *ui.Signal[int]       // 数据源连接/展开状态变化时 bump（只重建侧栏）
-	schemaVersion   *ui.Signal[int]       // 顶栏 schema 选择变化时 bump
-	treeScroll      *ui.ScrollState       // 数据源树的滚动位置
+	// shell/view 级信号：跨领域的外壳事件总线；领域内信号放在各自 state 里。
+	overlayVersion *ui.Signal[int]       // 弹窗内容变化时 bump（统计/守卫/导入导出等）
+	layoutVersion  *ui.Signal[int]       // 标签位置/折叠变化时 bump，驱动外壳重排
+	themeVersion   *ui.Signal[int]       // 主题/配色变化时 bump，驱动整棵视图重建
+	windowVersion  *ui.Signal[int]       // 原生窗口句柄接通/断开时 bump，标题栏窗口按钮据此显示
+	resultVersion  *ui.Signal[int]       // 结果/网格变化时 bump，驱动工具条与网格重建
+	resultInfo     *ui.Store[resultInfo] // 结果信息栏模型（形态/进度/错误/影响行数）
+	editorVersion  *ui.Signal[int]       // 编辑器标记/语法变化时 bump
+	settingsScroll *ui.ScrollState       // 设置窗口右侧滚动位置，重建时保留
+	treeScroll     *ui.ScrollState       // 数据源树的滚动位置
 
 	code                  *codeEditor
 	stmtOKColor           style.Color // 执行成功圆点（主题 Success）
@@ -134,69 +124,29 @@ func newRoot(text string) *root {
 			PaletteOpen:  ui.NewSignal(false),
 			PaletteQuery: ui.NewSignal(""),
 		},
-		ai:       aiState{Settings: newAISettingsForm(), Chat: aiChatState{split: ui.NewSignal(float32(68)), input: ui.NewSignal(""), historyQuery: ui.NewSignal("")}, Rewrite: aiRewriteState{open: ui.NewSignal(false)}, Debug: aiDebugState{body: ui.NewSignal("")}, Context: aiContextState{global: ui.NewSignal(""), workspace: ui.NewSignal(""), previewBody: ui.NewSignal("")}},
-		install:  installState{Open: ui.NewSignal(false), Ver: ui.NewSignal(0)},
-		connForm: newConnFormState(),
-		mcp:      mcpState{Prefs: app.DefaultMCPPrefs()},
-		cellView: cellViewState{ModalW: cellModalDefaultW, ModalH: cellModalDefaultH, Wrap: true, FindQuery: ui.NewSignal("")},
-		settings: settingsState{
-			Section:       ui.NewSignal(0),
-			Chords:        defaultChords(),
-			SnippetEdit:   newSnippetEditState(),
-			MouseBindings: defaultMouseBindings(),
-			FontPrefs:     app.DefaultFontPrefs(),
-			ResultPrefs:   app.DefaultResultPrefs(),
-			ConsolePrefs:  app.DefaultConsolePrefs(),
-			ExportPrefs:   app.DefaultExportPrefs(),
-			ThemePrefs:    app.DefaultThemePrefs(),
-			PluginURL:     ui.NewSignal(""),
-		},
-		session: sessionState{
-			Sessions:      map[string]engine.Session{},
-			Use:           map[string]uint64{},
-			Err:           map[string]string{},
-			Opening:       map[string]bool{},
-			Waiters:       map[string][]func(error){},
-			ServerInfo:    map[string]engine.ServerInfo{},
-			ServerInfoErr: map[string]string{},
-			ServerInfoSeq: map[string]uint64{},
-		},
-		tabsVersion:     ui.NewSignal(0),
-		tempVersion:     ui.NewSignal(0),
-		overlayVersion:  ui.NewSignal(0),
-		layoutVersion:   ui.NewSignal(0),
-		themeVersion:    ui.NewSignal(0),
-		windowVersion:   ui.NewSignal(0),
-		cellViewVersion: ui.NewSignal(0),
-		resultVersion:   ui.NewSignal(0),
-		resultInfo:      ui.NewStore(resultInfo{}),
-		settingsVersion: ui.NewSignal(0),
-		settingsScroll:  ui.NewScrollState(),
-		connOpenSig:     ui.NewSignal(false),
-		connFormVer:     ui.NewSignal(0),
-		connTagSig:      ui.NewSignal(""),
-		editorVersion:   ui.NewSignal(0),
-		aiLayoutVersion: ui.NewSignal(0),
-		aiChatVersion:   ui.NewSignal(0),
-		connVersion:     ui.NewSignal(0),
-		treeScroll:      ui.NewScrollState(),
-		schemaVersion:   ui.NewSignal(0),
-		tabs: tabsModel{
-			TabScroll:   ui.NewScrollState(),
-			Strip:       ui.NewStore([]tabStripItem(nil)),
-			ScrollShown: ui.NewSignal(false),
-			PanelFilter: ui.NewSignal(""),
-			Consoles:    map[string]*app.Console{},
-			TempTabs:    map[string]tempTab{},
-			LastVer:     map[string]uint64{},
-			PageStates:  map[string]*pageState{},
-		},
-		external:    externalState{Files: map[string]*extFile{}},
-		exportState: newExportState(),
-		edit:        editState{Busy: ui.NewSignal(false), InlineText: ui.NewSignal(""), PickOpen: ui.NewSignal(false), PickTime: ui.NewSignal(time.Time{})},
-		gitSync:     syncState{KeyInput: ui.NewSignal("")},
-		sqlDump:     newSQLDumpState(),
-		sqlImport:   newSQLImportState(),
+		ai:             newAIState(),
+		install:        installState{Open: ui.NewSignal(false), Ver: ui.NewSignal(0)},
+		connForm:       newConnFormState(),
+		mcp:            mcpState{Prefs: app.DefaultMCPPrefs()},
+		cellView:       newCellViewState(),
+		settings:       newSettingsState(),
+		session:        newSessionState(),
+		overlayVersion: ui.NewSignal(0),
+		layoutVersion:  ui.NewSignal(0),
+		themeVersion:   ui.NewSignal(0),
+		windowVersion:  ui.NewSignal(0),
+		resultVersion:  ui.NewSignal(0),
+		resultInfo:     ui.NewStore(resultInfo{}),
+		settingsScroll: ui.NewScrollState(),
+		editorVersion:  ui.NewSignal(0),
+		treeScroll:     ui.NewScrollState(),
+		tabs:           newTabsModel(),
+		external:       externalState{Files: map[string]*extFile{}},
+		exportState:    newExportState(),
+		edit:           editState{Busy: ui.NewSignal(false), InlineText: ui.NewSignal(""), PickOpen: ui.NewSignal(false), PickTime: ui.NewSignal(time.Time{})},
+		gitSync:        syncState{KeyInput: ui.NewSignal("")},
+		sqlDump:        newSQLDumpState(),
+		sqlImport:      newSQLImportState(),
 	}
 	a.con.SetOnDone(a.execDoneLogger(""))
 	a.con.SetPageSize(a.settings.ResultPrefs.PageSize)
@@ -208,46 +158,10 @@ func newRoot(text string) *root {
 	a.cmdHistoryFilterSig = ui.NewSignal("")
 	a.code.SetActive("", text)
 	a.session.Catalog = newCatalogCache()
-	a.code.state.OnCompletion = a.onCompletion
-	a.code.state.OnInput = a.afterEditorInput
-	// 编辑器里 Ctrl+点击 / F12 标识符 = Ctrl+Q：打开该表/视图的 DDL。
-	a.code.state.OnDefinition = a.onEditorDefinition
-	// 右键菜单末尾追加「运行」；编辑器自带的编辑项由 mygo 放在前面。
-	a.code.state.ContextMenu = func(m *ui.Menu) {
-		m.Item(locales.EditorRun()).Shortcut(ui.Ctrl, ui.KeyEnter).OnClick(func() {
-			a.runSQL()
-		})
-	}
+	a.wireEditor()
 	a.applyEditorBindings()
 	a.applyFontPrefs()
-	a.modals.add(
-		a.tabModal,
-		a.consoleReloadModal,
-		a.cellViewer,
-		a.filterModal,
-		a.exportModal,
-		a.exportCloseModal,
-		a.sqlDumpModal,
-		a.sqlDumpCloseModal,
-		a.sqlImportModal,
-		a.sqlImportCloseModal,
-		a.historyPanel,
-		a.palette,
-		a.statsPanel,
-		a.aiLintModal,
-		a.editCellModal,
-		a.previewModal,
-		a.installModal,
-		a.externalPickerModal,
-		a.externalResolveModal,
-		a.aiDebugModal,
-		a.aiFixModal,
-		a.aiRewriteModal,
-		a.syncKeyModal,
-		a.syncFindingsModal,
-		a.planConfirmModal,
-		a.guardModal,
-	)
+	a.registerModals()
 	return a
 }
 
@@ -260,70 +174,7 @@ func NewRoot() *root {
 func newRootWithStore(storePath string) *root {
 	r := newRoot("")
 	paths := app.ConfigPathsForStore(storePath)
-	r.settings.KeymapPath = paths.Keymap()
-	if warn := r.loadKeymap(); warn != "" {
-		r.setSettingsNotice("keymap", warn, true)
-	}
-	r.applyEditorBindings()
-	r.settings.FontPrefsPath = paths.Fonts()
-	var fontWarn string
-	r.settings.FontPrefs, fontWarn = app.LoadFontPrefs(r.settings.FontPrefsPath)
-	if fontWarn != "" {
-		r.setSettingsNotice("font", fontWarn, true)
-	}
-	r.applyFontPrefs()
-	r.settings.ResultPrefsPath = paths.Results()
-	var resultWarn string
-	r.settings.ResultPrefs, resultWarn = app.LoadResultPrefs(r.settings.ResultPrefsPath)
-	if resultWarn != "" {
-		r.setSettingsNotice("result", resultWarn, true)
-	}
-	r.applyResultLimits()
-	r.settings.ConsolePrefsPath = paths.Console()
-	var consoleWarn string
-	r.settings.ConsolePrefs, consoleWarn = app.LoadConsolePrefs(r.settings.ConsolePrefsPath)
-	if consoleWarn != "" {
-		r.setSettingsNotice("console", consoleWarn, true)
-	}
-	r.settings.TreePrefsPath = paths.Tree()
-	var treeWarn string
-	r.settings.TreePrefs, treeWarn = app.LoadTreePrefs(r.settings.TreePrefsPath)
-	if treeWarn != "" {
-		r.setSettingsNotice("tree", treeWarn, true)
-	}
-	r.settings.SnippetsPath = paths.Snippets()
-	var snippetWarn string
-	r.settings.Snippets, snippetWarn = app.LoadSnippets(r.settings.SnippetsPath)
-	if snippetWarn != "" {
-		r.setSettingsNotice("snippet", snippetWarn, true)
-	}
-	r.settings.LogPrefsPath = paths.Logs()
-	var logPrefsWarn string
-	r.settings.LogPrefs, logPrefsWarn = app.LoadLogPrefs(r.settings.LogPrefsPath)
-	if logPrefsWarn != "" {
-		r.setSettingsNotice("debug", logPrefsWarn, true)
-	}
-	app.SetDebugLogs(r.settings.LogPrefs.Debug)
-	r.settings.ExportPrefsPath = paths.Export()
-	var exportWarn string
-	r.settings.ExportPrefs, exportWarn = app.LoadExportPrefs(r.settings.ExportPrefsPath)
-	if exportWarn != "" {
-		r.setSettingsNotice("export", exportWarn, true)
-	}
-	r.settings.ThemePath = paths.Theme()
-	var themeWarn string
-	r.settings.ThemePrefs, themeWarn = app.LoadThemePrefs(r.settings.ThemePath)
-	if themeWarn != "" {
-		r.setSettingsNotice("theme", themeWarn, true)
-	}
-	r.settings.LocalePrefsPath = paths.Locale()
-	var localePrefs app.LocalizationPrefs
-	var localeWarn string
-	localePrefs, localeWarn = app.LoadLocalePrefs(r.settings.LocalePrefsPath)
-	if localeWarn != "" {
-		r.setSettingsNotice("locale", localeWarn, true)
-	}
-	r.settings.LocalePref = localePrefs.Locale
+	r.loadPreferences(paths)
 	r.health.Path = paths.Health()
 	r.health.Prefs, _ = app.LoadHealthPrefs(r.health.Path)
 	r.health.Probes = map[string]app.ProbeResult{}

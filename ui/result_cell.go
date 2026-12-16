@@ -397,8 +397,8 @@ func (a *root) cellViewer() {
 		// 尺寸随拖拽手柄变化；内容只在打开时建一次，所以用信号驱动面板
 		// 样式与工具条/正文，而不是重建整个弹窗。
 		panel.Style(
-			style.Width(func() float32 { a.cellViewVersion.Get(); return a.cellView.ModalW }),
-			style.Height(func() float32 { a.cellViewVersion.Get(); return a.cellView.ModalH }),
+			style.Width(func() float32 { a.cellView.Version.Get(); return a.cellView.ModalW }),
+			style.Height(func() float32 { a.cellView.Version.Get(); return a.cellView.ModalH }),
 			style.MinWidth(cellModalMinW), style.MinHeight(cellModalMinH),
 			style.MaxWidth(func() float32 {
 				sz := c.Size().Get()
@@ -418,11 +418,11 @@ func (a *root) cellViewer() {
 		})
 		ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.Dynamic(func() {
-				a.cellViewVersion.Get()
+				a.cellView.Version.Get()
 				a.viewerToolbar()
 			})
 			ui.Dynamic(func() {
-				a.cellViewVersion.Get()
+				a.cellView.Version.Get()
 				if a.cellView.JSONOK && a.cellView.FindOpen {
 					a.cellViewFindBar()
 				}

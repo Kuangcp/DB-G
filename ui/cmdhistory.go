@@ -21,7 +21,7 @@ func (a *root) commandHistoryPanel() {
 		return struct {
 			Filter string
 			Ver    int
-		}{a.cmdHistoryFilterSig.Get(), a.tabsVersion.Get()}
+		}{a.cmdHistoryFilterSig.Get(), a.tabs.Version.Get()}
 	}
 	ui.DynamicOn(key, func(struct {
 		Filter string

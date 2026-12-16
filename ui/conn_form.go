@@ -26,15 +26,15 @@ func (a *root) connModal() {
 	}
 	// DialogBase 而不是 Modal：面板内边距要从默认 20 收到 10，
 	// 且点弹窗外/按 Escape 不能关掉——填了一半的表单不能白丢。
-	ui.Watch(func() bool { return a.connOpenSig.Get() }, func(open, _ bool) {
+	ui.Watch(func() bool { return a.connForm.OpenSig.Get() }, func(open, _ bool) {
 		if !open && a.connForm.Open {
-			a.connOpenSig.Set(true)
+			a.connForm.OpenSig.Set(true)
 		}
 	})
-	ui.DialogBase(a.connOpenSig, func(backdrop, panel ui.Element) {
+	ui.DialogBase(a.connForm.OpenSig, func(backdrop, panel ui.Element) {
 		ui.Dynamic(func() {
-			a.connFormVer.Get()
-			a.connForm.Open = a.connOpenSig.Peek()
+			a.connForm.Ver.Get()
+			a.connForm.Open = a.connForm.OpenSig.Peek()
 			t := themeOf(c)
 			sz := ui.Untrack(func() ui.Size { return c.Size().Get() })
 			winW, winH := sz.Width, sz.Height
@@ -155,7 +155,7 @@ func (a *root) connModal() {
 						if full {
 							placeholder = locales.ConnFormTagsFullPlaceholder()
 						}
-						cb := ui.ComboboxBase(a.connTagSig)
+						cb := ui.ComboboxBase(a.connForm.TagSig)
 						cb.Input.Placeholder(placeholder).Style(s.Radius(radius)).Style(s.Width(s.Fill), s.Height(s.Fill)).
 							Label(locales.ConnFormAddTag()).Tooltip(locales.ConnFormTagsMax()).Disabled(full)
 						cb.Popup(func(panel ui.Element) {
@@ -185,7 +185,7 @@ func (a *root) connModal() {
 							if full {
 								return
 							}
-							if a.addConnFormTag(a.connTagSig.Peek(), a.connForm.TagColor) {
+							if a.addConnFormTag(a.connForm.TagSig.Peek(), a.connForm.TagColor) {
 								a.bumpConnForm()
 							}
 						})
@@ -262,7 +262,7 @@ func (a *root) connModal() {
 			iconButtonPlain(iconClose, locales.CommonClose(), s.Palette.TextMuted).
 				Style(s.Position(s.Absolute), s.Top(t.Space(2)), s.Right(t.Space(2))).OnClick(func() {
 				a.connForm.Open = false
-				a.connOpenSig.Set(false)
+				a.connForm.OpenSig.Set(false)
 			})
 		})
 	})
@@ -644,7 +644,7 @@ func (a *root) saveConnForm() {
 		return
 	}
 	a.connForm.Open = false
-	a.connOpenSig.Set(false)
+	a.connForm.OpenSig.Set(false)
 	a.resetConnTest()
 	a.connChanged()
 	if added.ID != "" {
@@ -751,7 +751,7 @@ func (a *root) openNewConnForm(folderID string) {
 	a.connForm.Folder.Set(folderID)
 	a.resetConnTagForm()
 	a.resetConnTest()
-	a.connOpenSig.Set(true)
+	a.connForm.OpenSig.Set(true)
 	a.bumpConnForm()
 }
 
