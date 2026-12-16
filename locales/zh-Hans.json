@@ -191,6 +191,8 @@
   "resourceTruncated": "已截断",
   "resourceCopyName": "复制名称",
   "resourceCopyAll": "复制全部结果",
+  "resourceTabClose": "关闭标签页 {name}",
+  "@resourceTabClose": { "placeholders": { "name": { "type": "String" } } },
   "resourceActionRunning": "执行中…",
   "resourceActionFailed": "操作失败：{err}",
   "@resourceActionFailed": { "placeholders": { "err": { "type": "String" } } },

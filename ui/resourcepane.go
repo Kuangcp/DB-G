@@ -36,16 +36,32 @@ type resourceTab struct {
 	filterSeq  uint64
 	filterSeen string
 
-	selected engine.ResourceID
+	views      map[engine.ResourceID]*resourceView
+	viewOrder  []engine.ResourceID
+	activeView engine.ResourceID
+
+	health *engine.Health
+	filter *ui.Signal[string]
+}
+
+// resourceView 是一个已打开资源（ES 的一个索引/别名）的页内标签状态。
+type resourceView struct {
+	id   engine.ResourceID
+	name string
+
 	detail   *engine.ResourceDetail
 	detailEr string
 
-	pages      *engine.RecordPage
-	pageErr    string
-	pageLoad   bool
-	record     *engine.RecordDetail
-	recordErr  string
-	recordLoad bool
+	pages    *engine.RecordPage
+	pageErr  string
+	pageLoad bool
+	pageSeq  uint64
+
+	record      *engine.RecordDetail
+	recordErr   string
+	recordLoad  bool
+	recordModal bool
+	recordSeq   uint64
 
 	actionLoad  bool
 	actionErr   string
@@ -54,12 +70,89 @@ type resourceTab struct {
 	actionBody  []byte
 	actionTrunc bool
 
-	health *engine.Health
-	filter *ui.Signal[string]
-	grid   *resourceTableState
+	grid *resourceTableState
+}
 
-	recordModal bool
-	recordSeq   uint64
+func (v *resourceView) viewName() string {
+	if v.name != "" {
+		return v.name
+	}
+	return string(v.id)
+}
+
+func (a *root) resourceViewOf(t *resourceTab, id engine.ResourceID) *resourceView {
+	if t == nil || t.views == nil {
+		return nil
+	}
+	return t.views[id]
+}
+
+func (a *root) activeResourceView(t *resourceTab) *resourceView {
+	if t == nil {
+		return nil
+	}
+	return a.resourceViewOf(t, t.activeView)
+}
+
+func (a *root) ensureResourceView(t *resourceTab, r engine.Resource) *resourceView {
+	if t.views == nil {
+		t.views = map[engine.ResourceID]*resourceView{}
+	}
+	if v := t.views[r.ID]; v != nil {
+		if v.name == "" {
+			v.name = r.DisplayName()
+		}
+		return v
+	}
+	v := &resourceView{id: r.ID, name: r.DisplayName()}
+	t.views[r.ID] = v
+	t.viewOrder = append(t.viewOrder, r.ID)
+	a.startResourceViewLoads(t, v)
+	return v
+}
+
+func (a *root) startResourceViewLoads(t *resourceTab, v *resourceView) {
+	a.loadResourceViewDetail(t, v)
+	a.loadResourceRecords(t, v, "")
+}
+
+func (a *root) activateResourceView(t *resourceTab, id engine.ResourceID) {
+	if a.resourceViewOf(t, id) == nil || t.activeView == id {
+		return
+	}
+	t.activeView = id
+	a.tempChanged()
+}
+
+func (a *root) closeResourceView(t *resourceTab, id engine.ResourceID) {
+	idx := -1
+	for i, viewID := range t.viewOrder {
+		if viewID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return
+	}
+	if v := t.views[id]; v != nil {
+		v.recordModal = false
+		v.recordSeq++
+		v.pageSeq++
+	}
+	delete(t.views, id)
+	t.viewOrder = append(t.viewOrder[:idx], t.viewOrder[idx+1:]...)
+	if t.activeView == id {
+		switch {
+		case len(t.viewOrder) == 0:
+			t.activeView = ""
+		case idx >= len(t.viewOrder):
+			t.activeView = t.viewOrder[len(t.viewOrder)-1]
+		default:
+			t.activeView = t.viewOrder[idx]
+		}
+	}
+	a.tempChanged()
 }
 
 // resourceTableState 是资源记录表的选择与横向滚动状态。
@@ -79,15 +172,15 @@ func newResourceTableState() *resourceTableState {
 	}
 }
 
-func (a *root) resourceGridEnsure(t *resourceTab) *resourceTableState {
-	if t.grid == nil {
-		t.grid = newResourceTableState()
+func (a *root) resourceGridEnsure(v *resourceView) *resourceTableState {
+	if v.grid == nil {
+		v.grid = newResourceTableState()
 	}
-	return t.grid
+	return v.grid
 }
 
-func (a *root) resetResourceGrid(t *resourceTab) {
-	t.grid = newResourceTableState()
+func (a *root) resetResourceGrid(v *resourceView) {
+	v.grid = newResourceTableState()
 }
 
 func (t *resourceTab) tempID() string     { return t.id }
@@ -122,6 +215,7 @@ func (a *root) openResourceTab(p app.ConnProfile) {
 			expanded: map[engine.ResourceID]bool{},
 			childErr: map[engine.ResourceID]string{},
 			childSeq: map[engine.ResourceID]uint64{},
+			views:    map[engine.ResourceID]*resourceView{},
 			filter:   ui.NewSignal(""),
 		}
 		a.tabs.TempTabs[id] = t
@@ -263,6 +357,14 @@ func (a *root) loadResourceHealth(t *resourceTab) {
 	})
 }
 
+func resourceOpenable(r engine.Resource) bool {
+	switch r.Kind {
+	case "group", "prefix", "folder":
+		return false
+	}
+	return true
+}
+
 func (a *root) toggleResourceNode(t *resourceTab, r engine.Resource) {
 	if t.expanded[r.ID] {
 		t.expanded[r.ID] = false
@@ -270,7 +372,9 @@ func (a *root) toggleResourceNode(t *resourceTab, r engine.Resource) {
 		return
 	}
 	t.expanded[r.ID] = true
-	a.selectResource(t, r)
+	if resourceOpenable(r) {
+		a.selectResource(t, r)
+	}
 	if !r.HasChildren || t.children[r.ID] != nil {
 		a.tempChanged()
 		return
@@ -370,16 +474,21 @@ func (a *root) scheduleResourceSearch(t *resourceTab) {
 }
 
 func (a *root) runResourceAction(t *resourceTab, r engine.Resource, act engine.ResourceAction) {
+	v := a.ensureResourceView(t, r)
+	v.recordModal = false
+	v.recordSeq++
+	if t.activeView != r.ID {
+		t.activeView = r.ID
+	}
 	sess := a.sessionFor(t.connID)
 	actor, ok := sess.(engine.ResourceActioner)
 	if !ok {
-		t.actionErr = locales.ResourceUnsupported()
+		v.actionErr = locales.ResourceUnsupported()
 		a.tempChanged()
 		return
 	}
-	t.selected = r.ID
-	t.actionLoad, t.actionErr = true, ""
-	t.actionTitle, t.actionProps, t.actionBody, t.actionTrunc = "", nil, nil, false
+	v.actionLoad, v.actionErr = true, ""
+	v.actionTitle, v.actionProps, v.actionBody, v.actionTrunc = "", nil, nil, false
 	a.tempChanged()
 	var result *engine.ResourceActionResult
 	var actionErr string
@@ -393,20 +502,27 @@ func (a *root) runResourceAction(t *resourceTab, r engine.Resource, act engine.R
 		}
 		result = res
 	}, func() {
-		t.actionLoad = false
+		if a.resourceByID(t.id) != t || a.resourceViewOf(t, r.ID) != v {
+			return
+		}
+		v.actionLoad = false
 		if actionErr != "" {
-			t.actionErr = locales.ResourceActionFailed(actionErr)
+			v.actionErr = locales.ResourceActionFailed(actionErr)
 		} else if result != nil {
-			t.actionTitle = result.Title
-			if t.actionTitle == "" {
-				t.actionTitle = act.LabelFor(ui.Current().Locale())
+			v.actionTitle = result.Title
+			if v.actionTitle == "" {
+				v.actionTitle = act.LabelFor(ui.Current().Locale())
 			}
-			t.actionProps = result.Properties
-			t.actionBody = result.Body
-			t.actionTrunc = result.Truncated
+			v.actionProps = result.Properties
+			v.actionBody = result.Body
+			v.actionTrunc = result.Truncated
 			if result.Refresh {
-				t.detail, t.detailEr = nil, ""
-				t.pages, t.pageErr, t.record, t.recordErr = nil, "", nil, ""
+				v.detail, v.detailEr = nil, ""
+				v.pages, v.pageErr, v.record, v.recordErr = nil, "", nil, ""
+				v.recordSeq++
+				a.resetResourceGrid(v)
+				a.loadResourceViewDetail(t, v)
+				a.loadResourceRecords(t, v, "")
 				a.refreshResourceChildren(t)
 			}
 		}
@@ -415,105 +531,118 @@ func (a *root) runResourceAction(t *resourceTab, r engine.Resource, act engine.R
 }
 
 func (a *root) selectResource(t *resourceTab, r engine.Resource) {
-	t.selected = r.ID
-	t.detail, t.detailEr = nil, ""
-	t.pages, t.pageErr, t.record, t.recordErr = nil, "", nil, ""
-	t.recordModal = false
-	t.recordSeq++
-	a.resetResourceGrid(t)
-	t.actionTitle, t.actionProps, t.actionBody, t.actionTrunc, t.actionErr = "", nil, nil, false, ""
-	sess := a.sessionFor(t.connID)
-	if browser, ok := sess.(engine.ResourceBrowser); ok {
-		var detail *engine.ResourceDetail
-		var detailErr string
-		a.runBackground(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			d, err := browser.ResourceDetail(ctx, r.ID)
-			if err != nil {
-				detailErr = app.ErrorText(err)
-				return
-			}
-			detail = d
-		}, func() {
-			t.detail, t.detailEr = detail, detailErr
-			a.tempChanged()
-		})
+	a.ensureResourceView(t, r)
+	if t.activeView != r.ID {
+		t.activeView = r.ID
 	}
-	a.loadResourceRecords(t, r.ID, "")
+	a.tempChanged()
 }
 
-func (a *root) loadResourceRecords(t *resourceTab, id engine.ResourceID, cursor string) {
+func (a *root) loadResourceViewDetail(t *resourceTab, v *resourceView) {
 	sess := a.sessionFor(t.connID)
-	reader, ok := sess.(engine.RecordReader)
+	browser, ok := sess.(engine.ResourceBrowser)
 	if !ok {
 		return
 	}
-	t.pageLoad = true
-	t.pageErr = ""
-	a.tempChanged()
-	var page *engine.RecordPage
-	var pageErr string
-	a.runBackground(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		got, err := reader.RecordPage(ctx, id, cursor, 200)
-		if err != nil {
-			pageErr = app.ErrorText(err)
-			return
-		}
-		page = got
-	}, func() {
-		t.pageLoad = false
-		if pageErr != "" {
-			t.pageErr = pageErr
-		} else if cursor == "" || t.pages == nil {
-			t.pages = page
-			a.resetResourceGrid(t)
-		} else {
-			t.pages.Rows = append(t.pages.Rows, page.Rows...)
-			t.pages.IDs = append(t.pages.IDs, page.IDs...)
-			t.pages.Cursor, t.pages.Done, t.pages.Total = page.Cursor, page.Done, page.Total
-		}
-		a.tempChanged()
-	})
-}
-
-func (a *root) loadResourceRecord(t *resourceTab, recordID string) {
-	sess := a.sessionFor(t.connID)
-	reader, ok := sess.(engine.RecordReader)
-	if !ok {
-		t.recordModal = false
-		return
-	}
-	t.recordSeq++
-	seq := t.recordSeq
-	selected := t.selected
-	t.recordLoad, t.recordErr = true, ""
-	a.tempChanged()
-	var detail *engine.RecordDetail
+	v.detailEr = ""
+	var detail *engine.ResourceDetail
 	var detailErr string
 	a.runBackground(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		d, err := reader.RecordDetail(ctx, selected, recordID)
+		d, err := browser.ResourceDetail(ctx, v.id)
 		if err != nil {
 			detailErr = app.ErrorText(err)
 			return
 		}
 		detail = d
 	}, func() {
-		if a.resourceByID(t.id) != t || t.recordSeq != seq {
+		if a.resourceByID(t.id) != t || a.resourceViewOf(t, v.id) != v {
 			return
 		}
-		t.recordLoad = false
-		t.record, t.recordErr = detail, detailErr
-		if t.recordModal {
-			t.recordModal = false
-			if detailErr != "" {
-				a.toastError(detailErr)
-			} else if detail != nil {
-				a.showResourceRecordModal(detail)
+		v.detail, v.detailEr = detail, detailErr
+		a.tempChanged()
+	})
+}
+
+func (a *root) loadResourceRecords(t *resourceTab, v *resourceView, cursor string) {
+	sess := a.sessionFor(t.connID)
+	reader, ok := sess.(engine.RecordReader)
+	if !ok {
+		return
+	}
+	v.pageSeq++
+	seq := v.pageSeq
+	v.pageLoad = true
+	v.pageErr = ""
+	a.tempChanged()
+	var page *engine.RecordPage
+	var pageErr string
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		got, err := reader.RecordPage(ctx, v.id, cursor, 200)
+		if err != nil {
+			pageErr = app.ErrorText(err)
+			return
+		}
+		page = got
+	}, func() {
+		if a.resourceByID(t.id) != t || a.resourceViewOf(t, v.id) != v || v.pageSeq != seq {
+			return
+		}
+		v.pageLoad = false
+		if pageErr != "" {
+			v.pageErr = pageErr
+		} else if cursor == "" || v.pages == nil {
+			v.pages = page
+			a.resetResourceGrid(v)
+		} else {
+			v.pages.Rows = append(v.pages.Rows, page.Rows...)
+			v.pages.IDs = append(v.pages.IDs, page.IDs...)
+			v.pages.Cursor, v.pages.Done, v.pages.Total = page.Cursor, page.Done, page.Total
+		}
+		a.tempChanged()
+	})
+}
+
+func (a *root) loadResourceRecord(t *resourceTab, v *resourceView, recordID string) {
+	sess := a.sessionFor(t.connID)
+	reader, ok := sess.(engine.RecordReader)
+	if !ok {
+		v.recordModal = false
+		return
+	}
+	v.recordSeq++
+	seq := v.recordSeq
+	viewID := v.id
+	v.recordLoad, v.recordErr = true, ""
+	a.tempChanged()
+	var detail *engine.RecordDetail
+	var detailErr string
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		d, err := reader.RecordDetail(ctx, viewID, recordID)
+		if err != nil {
+			detailErr = app.ErrorText(err)
+			return
+		}
+		detail = d
+	}, func() {
+		if a.resourceByID(t.id) != t || a.resourceViewOf(t, viewID) != v || v.recordSeq != seq {
+			return
+		}
+		v.recordLoad = false
+		v.record, v.recordErr = detail, detailErr
+		if v.recordModal {
+			v.recordModal = false
+			if t.activeView == viewID {
+				if detailErr != "" {
+					a.toastError(detailErr)
+				} else if detail != nil {
+					a.showResourceRecordModal(detail)
+				}
 			}
 		}
 		a.tempChanged()
@@ -521,8 +650,8 @@ func (a *root) loadResourceRecord(t *resourceTab, recordID string) {
 }
 
 // openResourceRecordModal 双击记录行（或右键查看详情）时异步取完整记录并弹窗。
-func (a *root) openResourceRecordModal(t *resourceTab, row int) {
-	page := t.pages
+func (a *root) openResourceRecordModal(t *resourceTab, v *resourceView, row int) {
+	page := v.pages
 	if page == nil || row < 0 || row >= len(page.Rows) {
 		return
 	}
@@ -530,9 +659,9 @@ func (a *root) openResourceRecordModal(t *resourceTab, row int) {
 	if row < len(page.IDs) && page.IDs[row] != "" {
 		id = page.IDs[row]
 	}
-	t.recordModal = true
-	t.recordErr = ""
-	a.loadResourceRecord(t, id)
+	v.recordModal = true
+	v.recordErr = ""
+	a.loadResourceRecord(t, v, id)
 }
 
 // tabPanelResourceRow 渲染纵向标签面板里的资源标签行。
@@ -616,6 +745,7 @@ func (a *root) resourcePane() {
 		}
 		right := func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6), s.Padding(0, th.Space(1))).Children(func() {
+				a.resourceViewTabs(tb)
 				a.resourceRecordsPane(tb)
 			})
 		}
@@ -648,7 +778,7 @@ func (a *root) resourceNodes(t *resourceTab, parent engine.ResourceID, depth int
 		if filter != "" && !r.HasChildren && !strings.Contains(strings.ToLower(r.DisplayName()), filter) {
 			continue
 		}
-		active := r.ID == t.selected
+		active := r.ID == t.activeView
 		row := ui.ButtonBase().Label(r.DisplayName()).Tooltip(r.DisplayName())
 		row.Style(s.Width(s.Fill), s.Justify(s.Start), s.Gap(4), s.Padding(3, float32(depth)*10+4))
 		if active {
@@ -684,7 +814,7 @@ func (a *root) resourceNodes(t *resourceTab, parent engine.ResourceID, depth int
 				item := m.Item(act.LabelFor(ui.Current().Locale())).OnClick(func() {
 					a.runResourceAction(t, r, act)
 				})
-				if t.actionLoad {
+				if v := a.resourceViewOf(t, r.ID); v != nil && v.actionLoad {
 					item.Disabled(true)
 				}
 			}
@@ -797,36 +927,78 @@ func (a *root) saveResourcePanePrefs() {
 	a.setConsolePrefs(p)
 }
 
+// resourceViewTabs 是右侧的页内资源标签栏：一个已打开的索引/别名一个标签，
+// 每个标签保留自己的基础信息、查询结果、记录表与滚动位置。
+func (a *root) resourceViewTabs(t *resourceTab) {
+	if len(t.viewOrder) == 0 {
+		return
+	}
+	th := themeOf(ui.Current())
+	ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Width(s.Fill)).Children(func() {
+		ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(0, 0, 3, 0),
+			s.BorderWidth(0, 0, 1, 0), s.BorderColor(th.Border)).Children(func() {
+			for _, id := range append([]engine.ResourceID(nil), t.viewOrder...) {
+				id := id
+				v := a.resourceViewOf(t, id)
+				if v == nil {
+					continue
+				}
+				active := t.activeView == id
+				tab := ui.Row().Style(s.Align(s.Center), s.Gap(1), s.Padding(2, 5), s.Radius(controlRadius()))
+				if active {
+					tab.Style(s.Background(th.Accent.Alpha(0.12)))
+				} else {
+					tab.Style(s.Hover(s.Background(th.SurfaceHover)))
+				}
+				name := v.viewName()
+				tab.Children(func() {
+					nameBtn := ui.ButtonBase().Label(name).OnClick(func() {
+						a.activateResourceView(t, id)
+					})
+					nameBtn.Style(s.Justify(s.Start), s.Padding(2, 2), s.Gap(4))
+					nameBtn.Children(func() {
+						weight := s.Regular
+						if active {
+							weight = s.Bold
+						}
+						ui.Text(name).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true),
+							s.FontWeight(weight), s.TextColor(th.Text))
+					})
+					closeBtn := iconButtonPlain(iconClose, locales.ResourceTabClose(name), s.Palette.TextMuted)
+					closeBtn.OnClick(func() { a.closeResourceView(t, id) })
+				})
+			}
+		})
+	})
+}
+
 func (a *root) resourceRecordsPane(t *resourceTab) {
 	th := themeOf(ui.Current())
-	if t.selected == "" {
+	v := a.activeResourceView(t)
+	if v == nil {
 		ui.Text(locales.ResourceSelectHint()).Style(s.TextColor(th.TextMuted))
 		return
 	}
-	a.resourceInfoPane(t)
-	a.resourceActionPane(t)
-	a.resourceRecordSection(t)
+	a.resourceInfoPane(t, v)
+	a.resourceActionPane(v)
+	a.resourceRecordSection(t, v)
 }
 
-// resourceInfoPane 是所选资源的基础信息：固定高度，内容在内部滚动，避免把记录区挤下去。
-func (a *root) resourceInfoPane(t *resourceTab) {
+// resourceInfoPane 是当前资源的基础信息：固定高度，内容在内部滚动，避免把记录区挤下去。
+func (a *root) resourceInfoPane(t *resourceTab, v *resourceView) {
 	th := themeOf(ui.Current())
-	title := string(t.selected)
-	if r, ok := t.known[t.selected]; ok && r.DisplayName() != "" {
-		title = r.DisplayName()
-	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(resourceInfoPaneHeight), s.Gap(2),
 		s.Padding(0, 0, 4, 0), s.BorderWidth(0, 0, 1, 0), s.BorderColor(th.Border)).Children(func() {
-		ui.Text(title).Style(s.FontWeight(s.Bold), s.SingleLine(true))
-		if t.detailEr != "" {
-			ui.Text(t.detailEr).Style(s.FontSize(11), s.TextColor(th.Danger))
+		ui.Text(v.viewName()).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+		if v.detailEr != "" {
+			ui.Text(v.detailEr).Style(s.FontSize(11), s.TextColor(th.Danger))
 			return
 		}
 		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Gap(2)).Children(func() {
-			if t.detail == nil {
+			if v.detail == nil {
 				return
 			}
-			for _, p := range t.detail.Properties {
+			for _, p := range v.detail.Properties {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 					ui.Text(p.Label).Style(s.FontSize(11), s.TextColor(th.TextMuted), s.Width(120), s.SingleLine(true)).Tooltip(p.Label)
 					ui.Text(p.Value).Style(s.FontSize(11), s.SingleLine(true), s.Grow(1)).Tooltip(p.Value)
@@ -836,24 +1008,24 @@ func (a *root) resourceInfoPane(t *resourceTab) {
 	})
 }
 
-func resourceActionCopyText(t *resourceTab) string {
+func resourceActionCopyText(v *resourceView) string {
 	var b strings.Builder
-	if t.actionTitle != "" {
-		b.WriteString(t.actionTitle)
+	if v.actionTitle != "" {
+		b.WriteString(v.actionTitle)
 		b.WriteString("\n")
 	}
-	for _, p := range t.actionProps {
+	for _, p := range v.actionProps {
 		b.WriteString(p.Label)
 		b.WriteString(": ")
 		b.WriteString(p.Value)
 		b.WriteString("\n")
 	}
-	if len(t.actionBody) > 0 {
+	if len(v.actionBody) > 0 {
 		if b.Len() > 0 {
 			b.WriteString("\n")
 		}
-		b.Write(t.actionBody)
-		if !strings.HasSuffix(string(t.actionBody), "\n") {
+		b.Write(v.actionBody)
+		if !strings.HasSuffix(string(v.actionBody), "\n") {
 			b.WriteString("\n")
 		}
 	}
@@ -861,88 +1033,88 @@ func resourceActionCopyText(t *resourceTab) string {
 }
 
 // resourceActionPane 展示索引统计/元信息/定义等右键查询结果：正文可选、整块可一键复制。
-func (a *root) resourceActionPane(t *resourceTab) {
+func (a *root) resourceActionPane(v *resourceView) {
 	th := themeOf(ui.Current())
-	hasContent := t.actionTitle != "" || len(t.actionProps) > 0 || len(t.actionBody) > 0
-	if !t.actionLoad && t.actionErr == "" && !hasContent {
+	hasContent := v.actionTitle != "" || len(v.actionProps) > 0 || len(v.actionBody) > 0
+	if !v.actionLoad && v.actionErr == "" && !hasContent {
 		return
 	}
-	if t.actionLoad && !hasContent {
+	if v.actionLoad && !hasContent {
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Spinner()
 			ui.Text(locales.ResourceActionRunning()).Style(s.FontSize(11), s.TextColor(th.TextMuted))
 		})
 		return
 	}
-	if t.actionErr != "" && !hasContent {
-		ui.Text(t.actionErr).Style(s.FontSize(11), s.TextColor(th.Danger))
+	if v.actionErr != "" && !hasContent {
+		ui.Text(v.actionErr).Style(s.FontSize(11), s.TextColor(th.Danger))
 		return
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(resourceActionPaneHeight), s.Gap(4),
 		s.Padding(0, 0, 4, 0), s.BorderWidth(0, 0, 1, 0), s.BorderColor(th.Border)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
-			if t.actionTitle != "" {
-				ui.Text(t.actionTitle).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1)).Selectable()
+			if v.actionTitle != "" {
+				ui.Text(v.actionTitle).Style(s.FontWeight(s.Bold), s.SingleLine(true), s.Grow(1)).Selectable()
 			} else {
 				ui.Spacer()
 			}
-			if t.actionTrunc {
+			if v.actionTrunc {
 				ui.Text(locales.ResourceTruncated()).Style(s.FontSize(10), s.TextColor(th.Warning))
 			}
 			if hasContent {
-				all := resourceActionCopyText(t)
+				all := resourceActionCopyText(v)
 				iconButtonPlain(iconCopy, locales.ResourceCopyAll(), s.Palette.TextMuted).OnClick(func() {
 					ui.Current().WriteClipboard(all)
 				})
 			}
 		})
 		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Gap(2)).Children(func() {
-			if t.actionErr != "" {
-				ui.Text(t.actionErr).Style(s.FontSize(11), s.TextColor(th.Danger)).Selectable()
+			if v.actionErr != "" {
+				ui.Text(v.actionErr).Style(s.FontSize(11), s.TextColor(th.Danger)).Selectable()
 			}
-			for _, p := range t.actionProps {
+			for _, p := range v.actionProps {
 				ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 					ui.Text(p.Label).Style(s.FontSize(11), s.TextColor(th.TextMuted), s.Width(120)).Selectable()
 					ui.Text(p.Value).Style(s.FontSize(11), s.Grow(1)).Selectable()
 				})
 			}
-			if len(t.actionBody) > 0 {
-				ui.Text(string(t.actionBody)).Style(s.Font("monospace"), s.FontSize(11),
+			if len(v.actionBody) > 0 {
+				ui.Text(string(v.actionBody)).Style(s.Font("monospace"), s.FontSize(11),
 					s.TextColor(th.Text), s.Width(s.Fill), s.SingleLine(false)).Selectable()
 			}
 		})
 	})
 }
 
-func (a *root) resourceRecordSection(t *resourceTab) {
+func (a *root) resourceRecordSection(t *resourceTab, v *resourceView) {
 	th := themeOf(ui.Current())
 	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Gap(4)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
 			ui.Text(locales.ResourceRecords()).Style(s.FontWeight(s.Bold))
-			if t.pages != nil && t.pages.Total >= 0 {
-				ui.Text(strconv.FormatInt(t.pages.Total, 10)).Style(s.FontSize(11), s.TextColor(th.TextMuted))
+			if v.pages != nil && v.pages.Total >= 0 {
+				ui.Text(strconv.FormatInt(v.pages.Total, 10)).Style(s.FontSize(11), s.TextColor(th.TextMuted))
 			}
 			ui.Spacer()
-			if t.pageLoad || t.recordLoad {
+			if v.pageLoad || v.recordLoad {
 				ui.Spinner()
 			}
 		})
-		if t.pageErr != "" {
-			ui.Text(t.pageErr).Style(s.FontSize(11), s.TextColor(th.Danger))
+		if v.pageErr != "" {
+			ui.Text(v.pageErr).Style(s.FontSize(11), s.TextColor(th.Danger))
 		}
-		if t.recordErr != "" {
-			ui.Text(t.recordErr).Style(s.FontSize(11), s.TextColor(th.Danger))
+		if v.recordErr != "" {
+			ui.Text(v.recordErr).Style(s.FontSize(11), s.TextColor(th.Danger))
 		}
-		if t.pages == nil {
-			if !t.pageLoad {
+		if v.pages == nil {
+			if !v.pageLoad {
 				ui.Text(locales.ResourceNoRecords()).Style(s.FontSize(11), s.TextColor(th.TextMuted))
 			}
 			return
 		}
-		a.resourceRecordTable(t)
-		if !t.pages.Done {
+		a.resourceRecordTable(t, v)
+		if !v.pages.Done {
 			ui.Button(locales.ResourceLoadMore()).Style(s.FontSize(11)).OnClick(func() {
-				a.loadResourceRecords(t, t.selected, t.pages.Cursor)
+				a.loadResourceRecords(t, v, v.pages.Cursor)
 			})
 		}
 	})
@@ -974,13 +1146,13 @@ func resourceRecordRowText(page *engine.RecordPage, row int) string {
 	return strings.Join(parts, "\t")
 }
 
-func (a *root) resourceRecordTable(t *resourceTab) {
+func (a *root) resourceRecordTable(t *resourceTab, v *resourceView) {
 	th := themeOf(ui.Current())
-	page := t.pages
+	page := v.pages
 	if page == nil {
 		return
 	}
-	g := a.resourceGridEnsure(t)
+	g := a.resourceGridEnsure(v)
 	cols := make([]ui.TableColumn, 0, len(page.Columns)+1)
 	cols = append(cols, ui.TableColumn{Title: "#", ID: "#", Width: rowHeaderWidth, Fixed: true, Align: s.End})
 	for _, name := range page.Columns {
@@ -1006,7 +1178,7 @@ func (a *root) resourceRecordTable(t *resourceTab) {
 	})
 	tbl.CellsStyle(resultCellsStyle()).SelectMany(g.chosen).CellSelect(g.cells).Columns(g.layout)
 	tbl.OnActivate(func(row int) {
-		a.openResourceRecordModal(t, row)
+		a.openResourceRecordModal(t, v, row)
 	})
 	tbl.CellMenu(func(m *ui.Menu, row, col int) {
 		if row < 0 || row >= len(page.Rows) {
@@ -1024,11 +1196,11 @@ func (a *root) resourceRecordTable(t *resourceTab) {
 		})
 		m.Separator()
 		m.Item(locales.ResourceDetail()).OnClick(func() {
-			a.openResourceRecordModal(t, row)
+			a.openResourceRecordModal(t, v, row)
 		})
 	})
 	tbl.Element.TrackScroll(g.hscroll)
-	tbl.Key("resource-records:"+t.id).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill))
+	tbl.Key("resource-records:"+t.id+":"+string(v.id)).Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill))
 }
 
 // showResourceRecordModal 把完整记录拼成 JSON（保留元信息并把 _source 内嵌为对象），

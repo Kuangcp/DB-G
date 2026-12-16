@@ -2194,6 +2194,18 @@ func (msgs Messages) ResourceCopyAll() string {
 	return Catalog.Format(msgs.locale, "resourceCopyAll", nil)
 }
 
+// ResourceTabClose says "Close tab {name}"
+// in the language the app shows.
+func ResourceTabClose(name string) string {
+	return i18n.Say(func(l string) string { return In(l).ResourceTabClose(name) })
+}
+
+// ResourceTabClose says "Close tab {name}"
+// in the language of msgs.
+func (msgs Messages) ResourceTabClose(name string) string {
+	return Catalog.Format(msgs.locale, "resourceTabClose", map[string]any{"name": name})
+}
+
 // ResourceActionRunning says "Running…"
 // in the language the app shows.
 func ResourceActionRunning() string {

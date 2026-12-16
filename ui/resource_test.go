@@ -16,8 +16,11 @@ import (
 )
 
 type uiResourceSession struct {
-	opened      bool
-	detailProps []engine.Property
+	opened        bool
+	detailProps   []engine.Property
+	roots         []engine.Resource
+	recordPages   map[engine.ResourceID]*engine.RecordPage
+	recordDetails map[engine.ResourceID]*engine.RecordDetail
 }
 
 func (s *uiResourceSession) Open(context.Context) error { s.opened = true; return nil }
@@ -32,6 +35,9 @@ func (s *uiResourceSession) ServerInfo(context.Context) (engine.ServerInfo, erro
 	return engine.ServerInfo{Version: "1.0"}, nil
 }
 func (s *uiResourceSession) ResourceRoots(context.Context) ([]engine.Resource, error) {
+	if len(s.roots) > 0 {
+		return s.roots, nil
+	}
 	return []engine.Resource{{ID: "idx", Kind: "index", Name: "idx-one", HasChildren: false}}, nil
 }
 func (s *uiResourceSession) ResourceChildren(context.Context, engine.ResourceID, string, string, int) (*engine.ResourcePage, error) {
@@ -43,13 +49,19 @@ func (s *uiResourceSession) ResourceDetail(context.Context, engine.ResourceID) (
 	}
 	return &engine.ResourceDetail{Properties: []engine.Property{{Key: "health", Label: "Health", Value: "green"}}}, nil
 }
-func (s *uiResourceSession) RecordPage(context.Context, engine.ResourceID, string, int) (*engine.RecordPage, error) {
+func (s *uiResourceSession) RecordPage(_ context.Context, id engine.ResourceID, _ string, _ int) (*engine.RecordPage, error) {
+	if page := s.recordPages[id]; page != nil {
+		return page, nil
+	}
 	return &engine.RecordPage{
 		Columns: []string{"id", "name"}, IDs: []string{"r1"}, Done: true, Total: 1,
 		Rows: [][]any{{"r1", "hello"}},
 	}, nil
 }
-func (s *uiResourceSession) RecordDetail(context.Context, engine.ResourceID, string) (*engine.RecordDetail, error) {
+func (s *uiResourceSession) RecordDetail(_ context.Context, id engine.ResourceID, _ string) (*engine.RecordDetail, error) {
+	if detail := s.recordDetails[id]; detail != nil {
+		return detail, nil
+	}
 	return &engine.RecordDetail{
 		Columns: []string{"_index", "_id", "_source"},
 		Row:     []any{"idx-one", "doc1", `{"id":"r1"}`},
@@ -190,6 +202,94 @@ func TestResourceTabBrowse(t *testing.T) {
 	}
 	if !strings.Contains(a.cellView.Text, `"id": "r1"`) || !strings.Contains(a.cellView.Text, `"_source"`) {
 		t.Fatalf("record modal text = %q", a.cellView.Text)
+	}
+}
+
+func TestResourceInnerTabsKeepMultipleIndices(t *testing.T) {
+	a := newSidebarRoot(t)
+	kind := registerUIResourceKind(t)
+	p := app.ConnProfile{Name: "资源库", Kind: kind, Options: map[string]string{"endpoint": "http://x"}}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	p = a.store.List()[0]
+	sess := &uiResourceSession{
+		roots: []engine.Resource{
+			{ID: "index:a", Kind: "index", Name: "idx-a"},
+			{ID: "index:b", Kind: "index", Name: "idx-b"},
+		},
+		recordPages: map[engine.ResourceID]*engine.RecordPage{
+			"index:a": {
+				Columns: []string{"_index", "_id", "_source"}, IDs: []string{"id-a"}, Done: true, Total: 1,
+				Rows: [][]any{{"idx-a", "id-a", `{"which":"a"}`}},
+			},
+			"index:b": {
+				Columns: []string{"_index", "_id", "_source"}, IDs: []string{"id-b"}, Done: true, Total: 1,
+				Rows: [][]any{{"idx-b", "id-b", `{"which":"b"}`}},
+			},
+		},
+	}
+	a.testSetSession(p.ID, sess)
+	a.openResourceTab(p)
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("idx-a"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	tab := a.activeResourceTab()
+	if tab == nil || len(tab.viewOrder) != 1 || tab.activeView != "index:a" {
+		t.Fatalf("first view not opened: tab=%+v", tab)
+	}
+	if !tt.HasText(`{"which":"a"}`) {
+		t.Fatalf("first record missing: %v", tt.Texts())
+	}
+	if err := tt.Click("idx-b"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if len(tab.viewOrder) != 2 || tab.activeView != "index:b" {
+		t.Fatalf("second view not active: order=%v active=%q", tab.viewOrder, tab.activeView)
+	}
+	if !tt.HasText(`{"which":"b"}`) || tt.HasText(`{"which":"a"}`) {
+		t.Fatalf("second record should replace first: %v", tt.Texts())
+	}
+	// 点击右侧页内标签回到第一个索引，数据仍在。
+	var tabBtn ui.Rect
+	found := false
+	for _, n := range tt.AccessAll() {
+		if n.Role != ui.RoleButton || n.Name != "idx-a" {
+			continue
+		}
+		if !found || n.Bounds.X > tabBtn.X {
+			tabBtn, found = n.Bounds, true
+		}
+	}
+	if !found {
+		t.Fatalf("inner tab button for idx-a missing: %v", tt.AccessAll())
+	}
+	tt.ClickAt(tabBtn.X+3, tabBtn.Y+3)
+	tt.Frame()
+	if tab.activeView != "index:a" || !tt.HasText(`{"which":"a"}`) {
+		t.Fatalf("switch back to first view failed: active=%q texts=%v", tab.activeView, tt.Texts())
+	}
+	// 关闭第二个标签，不影响当前第一个标签。
+	if err := tt.Click(locales.ResourceTabClose("idx-b")); err != nil {
+		t.Fatalf("close inner tab: %v", err)
+	}
+	tt.Frame()
+	if len(tab.viewOrder) != 1 || tab.viewOrder[0] != "index:a" || tab.activeView != "index:a" {
+		t.Fatalf("after close b: order=%v active=%q", tab.viewOrder, tab.activeView)
+	}
+	if err := tt.Click(locales.ResourceTabClose("idx-a")); err != nil {
+		t.Fatalf("close last inner tab: %v", err)
+	}
+	tt.Frame()
+	if len(tab.viewOrder) != 0 || tab.activeView != "" || !tt.HasText(locales.ResourceSelectHint()) {
+		t.Fatalf("after close last: order=%v active=%q texts=%v", tab.viewOrder, tab.activeView, tt.Texts())
 	}
 }
 
