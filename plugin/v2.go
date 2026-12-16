@@ -90,6 +90,28 @@ func (r resourceMethods) ResourceChildren(ctx context.Context, id engine.Resourc
 	}, nil
 }
 
+func (r resourceMethods) RunResourceAction(ctx context.Context, id engine.ResourceID, action string) (*engine.ResourceActionResult, error) {
+	var wire protocol.ResourceActionResult
+	if err := v2Call(ctx, r.Session, protocol.MethodResourcesAction, func(sid string) any {
+		return protocol.ResourceActionParams{
+			SessionID: sid, ID: string(id), Action: action, TimeoutMS: timeoutMS(ctx),
+		}
+	}, &wire); err != nil {
+		return nil, err
+	}
+	body, truncated := wire.Body, wire.Truncated
+	if len(body) > engine.MaxRecordBody {
+		body, truncated = body[:engine.MaxRecordBody], true
+	}
+	return &engine.ResourceActionResult{
+		Title:      wire.Title,
+		Properties: propertiesFromWire(wire.Properties),
+		Body:       append([]byte(nil), body...),
+		Truncated:  truncated,
+		Refresh:    wire.Refresh,
+	}, nil
+}
+
 func (r resourceMethods) ResourceDetail(ctx context.Context, id engine.ResourceID) (*engine.ResourceDetail, error) {
 	var wire protocol.ResourceDetail
 	if err := v2Call(ctx, r.Session, protocol.MethodResourcesDetail, func(sid string) any {
@@ -175,10 +197,15 @@ type recordHealthSession struct {
 func resourcesFromWire(in []protocol.Resource) []engine.Resource {
 	out := make([]engine.Resource, len(in))
 	for i, r := range in {
+		actions := make([]engine.ResourceAction, len(r.Actions))
+		for j, a := range r.Actions {
+			actions[j] = engine.ResourceAction{ID: a.ID, Label: a.Label, Labels: a.Labels, Destructive: a.Destructive}
+		}
 		out[i] = engine.Resource{
 			ID: engine.ResourceID(r.ID), Parent: engine.ResourceID(r.Parent),
 			Kind: r.Kind, Name: r.Name, Label: r.Label,
 			HasChildren: r.HasChildren, Badge: r.Badge,
+			Actions: actions,
 		}
 	}
 	return out

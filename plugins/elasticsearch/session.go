@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"db-g/plugin/protocol"
@@ -42,6 +43,18 @@ type esSession struct {
 
 	version string
 	cluster string
+
+	catalogMu sync.Mutex
+	catalogAt time.Time
+	catalog   []esCatalogEntry
+}
+
+type esCatalogEntry struct {
+	ID     string
+	Kind   string
+	Name   string
+	Health string
+	Status string
 }
 
 type esHTTPError struct {
@@ -260,49 +273,164 @@ func (s *esSession) ServerInfo(context.Context) (*protocol.ServerInfoResult, err
 	return &protocol.ServerInfoResult{Database: db, Version: s.version}, nil
 }
 
+// Roots 只返回一个容器节点，不在这里拉索引列表，避免打开连接就产生 _cat 请求。
 func (s *esSession) Roots(ctx context.Context) ([]protocol.Resource, error) {
-	idx, err := s.catIndices(ctx, "")
+	return []protocol.Resource{{
+		ID: "root", Kind: "group", Name: "Indices", Label: "Indices", HasChildren: true,
+	}}, nil
+}
+
+func (s *esSession) Children(ctx context.Context, id, cursor, filter string, limit int) (*protocol.ResourcePage, error) {
+	if id != "root" {
+		return nil, rpcError(protocol.CodeResourceNotFound, id)
+	}
+	if limit <= 0 || limit > maxResourcePage {
+		limit = maxResourcePage
+	}
+	offset := 0
+	if cursor != "" {
+		n, err := strconv.Atoi(cursor)
+		if err != nil || n < 0 {
+			return nil, rpcError(protocol.CodeStaleCursor, "invalid pagination cursor")
+		}
+		offset = n
+	}
+	rawFilter := strings.TrimSpace(filter)
+	forceRefresh := cursor == "" && rawFilter == ""
+	entries, err := s.catalogEntries(ctx, forceRefresh)
 	if err != nil {
 		return nil, err
 	}
-	var out []protocol.Resource
+	filter = strings.ToLower(rawFilter)
+	filtered := make([]esCatalogEntry, 0, len(entries))
+	for _, e := range entries {
+		if filter != "" && !strings.Contains(strings.ToLower(e.Name), filter) {
+			continue
+		}
+		filtered = append(filtered, e)
+	}
+	if offset > len(filtered) {
+		offset = len(filtered)
+	}
+	end := offset + limit
+	if end > len(filtered) {
+		end = len(filtered)
+	}
+	page := &protocol.ResourcePage{Done: end >= len(filtered)}
+	for _, e := range filtered[offset:end] {
+		res := protocol.Resource{
+			ID: e.ID, Parent: id, Kind: e.Kind, Name: e.Name, Badge: e.Health,
+		}
+		if e.Kind == "alias" {
+			res.Badge = "alias"
+		}
+		if e.Kind == "index" && e.Status != "" {
+			res.Actions = indexActions(e.Status)
+		}
+		if e.Kind == "alias" {
+			res.Actions = actionSet("info", "stats", "refresh")
+		}
+		page.Resources = append(page.Resources, res)
+	}
+	if !page.Done {
+		page.Cursor = strconv.Itoa(end)
+	}
+	return page, nil
+}
+
+func indexActions(status string) []protocol.ResourceAction {
+	ids := []string{"info", "stats", "refresh"}
+	if status == "open" {
+		ids = append(ids, "close")
+	} else if status == "close" || status == "closed" {
+		ids = append(ids, "open")
+	}
+	return actionSet(ids...)
+}
+
+func actionSet(ids ...string) []protocol.ResourceAction {
+	out := make([]protocol.ResourceAction, 0, len(ids))
+	for _, id := range ids {
+		var label, zh string
+		switch id {
+		case "info":
+			label, zh = "Index info", "查看索引信息"
+		case "stats":
+			label, zh = "Index stats", "查看索引统计"
+		case "refresh":
+			label, zh = "Refresh index", "刷新索引"
+		case "close":
+			label, zh = "Close index", "关闭索引"
+		case "open":
+			label, zh = "Open index", "打开索引"
+		default:
+			continue
+		}
+		out = append(out, protocol.ResourceAction{
+			ID: id, Label: label, Labels: map[string]string{"zh-Hans": zh},
+		})
+	}
+	return out
+}
+
+// catalogEntries 以轻量字段（index/health/status）拉取索引与别名，并做 10s 缓存：
+// 翻页与搜索都走缓存，避免每次点击/输入都打服务器；首屏/清空筛选/刷新时强制重拉。
+func (s *esSession) catalogEntries(ctx context.Context, force bool) ([]esCatalogEntry, error) {
+	s.catalogMu.Lock()
+	if !force && len(s.catalog) > 0 && time.Since(s.catalogAt) < 10*time.Second {
+		out := append([]esCatalogEntry(nil), s.catalog...)
+		s.catalogMu.Unlock()
+		return out, nil
+	}
+	s.catalogMu.Unlock()
+	idx, err := s.catIndexList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]esCatalogEntry, 0, len(idx))
 	for _, row := range idx {
 		name := row["index"]
 		if name == "" {
 			continue
 		}
-		out = append(out, protocol.Resource{
-			ID: "index:" + name, Kind: "index", Name: name, Badge: row["health"],
+		entries = append(entries, esCatalogEntry{
+			ID: "index:" + name, Kind: "index", Name: name,
+			Health: row["health"], Status: row["status"],
 		})
 	}
-	aliases, err := s.catAliases(ctx)
-	if err == nil {
+	sort.Slice(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
+	if aliases, aerr := s.catAliases(ctx); aerr == nil {
 		seen := map[string]bool{}
+		var aliasEntries []esCatalogEntry
 		for _, row := range aliases {
 			name := row["alias"]
 			if name == "" || seen[name] {
 				continue
 			}
 			seen[name] = true
-			out = append(out, protocol.Resource{
-				ID: "alias:" + name, Kind: "alias", Name: name, Badge: "alias",
-			})
+			aliasEntries = append(aliasEntries, esCatalogEntry{ID: "alias:" + name, Kind: "alias", Name: name})
 		}
+		sort.Slice(aliasEntries, func(i, j int) bool { return aliasEntries[i].Name < aliasEntries[j].Name })
+		entries = append(entries, aliasEntries...)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Kind != out[j].Kind {
-			return out[i].Kind == "index"
-		}
-		return out[i].Name < out[j].Name
-	})
-	if len(out) > maxResourcePage {
-		out = out[:maxResourcePage]
-	}
-	return out, nil
+	s.catalogMu.Lock()
+	s.catalog = entries
+	s.catalogAt = time.Now()
+	s.catalogMu.Unlock()
+	return append([]esCatalogEntry(nil), entries...), nil
 }
 
-func (s *esSession) Children(ctx context.Context, id, cursor, filter string, limit int) (*protocol.ResourcePage, error) {
-	return &protocol.ResourcePage{Done: true}, nil
+func (s *esSession) catIndexList(ctx context.Context) ([]map[string]string, error) {
+	q := url.Values{
+		"format": {"json"},
+		"h":      {"index,health,status"},
+		"s":      {"index:asc"},
+	}
+	body, err := s.do(ctx, http.MethodGet, "/_cat/indices", q, nil)
+	if err != nil {
+		return nil, err
+	}
+	return decodeObjectRows(body), nil
 }
 
 func (s *esSession) ResourceDetail(ctx context.Context, id string) (*protocol.ResourceDetail, error) {
@@ -326,10 +454,13 @@ func (s *esSession) ResourceDetail(ctx context.Context, id string) (*protocol.Re
 	}
 	if len(rows) == 1 {
 		row := rows[0]
-		for _, key := range []string{"index", "health", "status", "docs.count", "store.size", "pri", "rep"} {
+		for _, key := range []string{"index", "health", "status", "uuid", "docs.count", "store.size", "pri", "rep", "sc", "cd"} {
 			if v := row[key]; v != "" {
 				props = append(props, protocol.Property{Key: key, Label: catLabel(key), Value: v})
 			}
+		}
+		if info, err := s.fetchIndexInfo(ctx, name); err == nil {
+			props = append(props, indexInfoProperties(info)...)
 		}
 	} else {
 		names := make([]string, 0, len(rows))
@@ -346,6 +477,218 @@ func (s *esSession) ResourceDetail(ctx context.Context, id string) (*protocol.Re
 	return &protocol.ResourceDetail{Properties: props}, nil
 }
 
+// RunResourceAction 实现索引右键菜单的只读/可逆操作：查看信息、统计、刷新、开/关。
+func (s *esSession) RunResourceAction(ctx context.Context, resourceID, action string) (*protocol.ResourceActionResult, error) {
+	kind, name, err := splitResourceID(resourceID)
+	if err != nil {
+		return nil, rpcError(protocol.CodeResourceNotFound, resourceID)
+	}
+	switch action {
+	case "info":
+		body, err := s.do(ctx, http.MethodGet, "/"+escapePath(name), nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		var info map[string]json.RawMessage
+		_ = json.Unmarshal(body, &info)
+		props := []protocol.Property{
+			{Key: "kind", Label: "Kind", Value: kind},
+			{Key: "name", Label: "Name", Value: name},
+		}
+		props = append(props, indexInfoProperties(info)...)
+		return s.actionBody("Index info", props, body), nil
+	case "stats":
+		body, err := s.do(ctx, http.MethodGet, "/"+escapePath(name)+"/_stats", nil, nil)
+		if err != nil {
+			return nil, err
+		}
+		var stats map[string]json.RawMessage
+		_ = json.Unmarshal(body, &stats)
+		props := indexStatsProperties(stats)
+		return s.actionBody("Index stats", props, body), nil
+	case "refresh":
+		body, err := s.do(ctx, http.MethodPost, "/"+escapePath(name)+"/_refresh", nil, []byte(`{}`))
+		if err != nil {
+			return nil, err
+		}
+		return &protocol.ResourceActionResult{
+			Title: "Refresh index",
+			Properties: []protocol.Property{
+				{Key: "index", Label: "Index", Value: name},
+				{Key: "result", Label: "Result", Value: rawString(bytes.TrimSpace(body))},
+			},
+		}, nil
+	case "close":
+		body, err := s.do(ctx, http.MethodPost, "/"+escapePath(name)+"/_close", nil, []byte(`{}`))
+		if err != nil {
+			return nil, err
+		}
+		s.invalidateCatalog()
+		return &protocol.ResourceActionResult{
+			Title: "Close index", Refresh: true,
+			Properties: []protocol.Property{
+				{Key: "index", Label: "Index", Value: name},
+				{Key: "result", Label: "Result", Value: rawString(bytes.TrimSpace(body))},
+			},
+		}, nil
+	case "open":
+		body, err := s.do(ctx, http.MethodPost, "/"+escapePath(name)+"/_open", nil, []byte(`{}`))
+		if err != nil {
+			return nil, err
+		}
+		s.invalidateCatalog()
+		return &protocol.ResourceActionResult{
+			Title: "Open index", Refresh: true,
+			Properties: []protocol.Property{
+				{Key: "index", Label: "Index", Value: name},
+				{Key: "result", Label: "Result", Value: rawString(bytes.TrimSpace(body))},
+			},
+		}, nil
+	default:
+		return nil, rpcError(protocol.CodeUnsupported, action)
+	}
+}
+
+func (s *esSession) invalidateCatalog() {
+	s.catalogMu.Lock()
+	s.catalogAt = time.Time{}
+	s.catalogMu.Unlock()
+}
+
+func (s *esSession) actionBody(title string, props []protocol.Property, raw []byte) *protocol.ResourceActionResult {
+	body := raw
+	truncated := false
+	var pretty bytes.Buffer
+	if err := json.Indent(&pretty, raw, "", "  "); err == nil {
+		body = pretty.Bytes()
+	}
+	if len(body) > maxRecordBody {
+		body = body[:maxRecordBody]
+		truncated = true
+	}
+	return &protocol.ResourceActionResult{
+		Title: title, Properties: props, Body: append([]byte(nil), body...), Truncated: truncated,
+	}
+}
+
+func (s *esSession) fetchIndexInfo(ctx context.Context, name string) (map[string]json.RawMessage, error) {
+	body, err := s.do(ctx, http.MethodGet, "/"+escapePath(name), nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]json.RawMessage
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func indexInfoProperties(info map[string]json.RawMessage) []protocol.Property {
+	if len(info) == 0 {
+		return nil
+	}
+	var props []protocol.Property
+	// GET /<index> 的顶层是 index 名 -> {aliases,mappings,settings}
+	var entry map[string]json.RawMessage
+	for _, raw := range info {
+		if err := json.Unmarshal(raw, &entry); err == nil && entry != nil {
+			break
+		}
+	}
+	if entry == nil {
+		entry = info
+	}
+	if rawAliases, ok := entry["aliases"]; ok {
+		var aliases map[string]json.RawMessage
+		if json.Unmarshal(rawAliases, &aliases) == nil {
+			names := make([]string, 0, len(aliases))
+			for n := range aliases {
+				names = append(names, n)
+			}
+			sort.Strings(names)
+			props = append(props, protocol.Property{Key: "aliases", Label: "Aliases", Value: strings.Join(names, ", ")})
+		}
+	}
+	if rawMappings, ok := entry["mappings"]; ok {
+		var mappings map[string]json.RawMessage
+		if json.Unmarshal(rawMappings, &mappings) == nil {
+			fields := 0
+			if rawProps, ok := mappings["properties"]; ok {
+				var m map[string]json.RawMessage
+				if json.Unmarshal(rawProps, &m) == nil {
+					fields = len(m)
+				}
+			}
+			props = append(props, protocol.Property{Key: "mapping_fields", Label: "Mapping fields", Value: strconv.Itoa(fields)})
+		}
+	}
+	if rawSettings, ok := entry["settings"]; ok {
+		var settings map[string]json.RawMessage
+		if json.Unmarshal(rawSettings, &settings) == nil {
+			if rawIndex, ok := settings["index"]; ok {
+				var idx map[string]json.RawMessage
+				if json.Unmarshal(rawIndex, &idx) == nil {
+					for _, key := range []string{"number_of_shards", "number_of_replicas", "refresh_interval", "creation_date"} {
+						if v := rawString(idx[key]); v != "" {
+							props = append(props, protocol.Property{Key: key, Label: catLabel(key), Value: v})
+						}
+					}
+				}
+			}
+		}
+	}
+	return props
+}
+
+func indexStatsProperties(stats map[string]json.RawMessage) []protocol.Property {
+	var props []protocol.Property
+	rawIndices, ok := stats["indices"]
+	if !ok {
+		return props
+	}
+	var indices map[string]json.RawMessage
+	if err := json.Unmarshal(rawIndices, &indices); err != nil {
+		return props
+	}
+	for name, raw := range indices {
+		props = append(props, protocol.Property{Key: "index", Label: "Index", Value: name})
+		var entry struct {
+			Total struct {
+				Docs struct {
+					Count int64 `json:"count"`
+				} `json:"docs"`
+				Store struct {
+					SizeInBytes int64 `json:"size_in_bytes"`
+				} `json:"store"`
+				Segments struct {
+					Count int64 `json:"count"`
+				} `json:"segments"`
+			} `json:"total"`
+			Primaries struct {
+				Docs struct {
+					Count int64 `json:"count"`
+				} `json:"docs"`
+				Store struct {
+					SizeInBytes int64 `json:"size_in_bytes"`
+				} `json:"store"`
+				Segments struct {
+					Count int64 `json:"count"`
+				} `json:"segments"`
+			} `json:"primaries"`
+		}
+		if json.Unmarshal(raw, &entry) == nil {
+			props = append(props,
+				protocol.Property{Key: "docs", Label: "Documents", Value: strconv.FormatInt(entry.Total.Docs.Count, 10)},
+				protocol.Property{Key: "store_bytes", Label: "Store bytes", Value: strconv.FormatInt(entry.Total.Store.SizeInBytes, 10)},
+				protocol.Property{Key: "segments", Label: "Segments", Value: strconv.FormatInt(entry.Total.Segments.Count, 10)},
+				protocol.Property{Key: "primary_docs", Label: "Primary docs", Value: strconv.FormatInt(entry.Primaries.Docs.Count, 10)},
+			)
+		}
+		break
+	}
+	return props
+}
+
 func (s *esSession) catIndices(ctx context.Context, target string) ([]map[string]string, error) {
 	path := "/_cat/indices"
 	if target != "" {
@@ -353,7 +696,8 @@ func (s *esSession) catIndices(ctx context.Context, target string) ([]map[string
 	}
 	q := url.Values{
 		"format": {"json"},
-		"h":      {"index,health,status,docs.count,store.size,pri,rep"},
+		"h":      {"index,health,status,uuid,pri,rep,sc,cd,docs.count,store.size"},
+		"bytes":  {"b"},
 	}
 	body, err := s.do(ctx, http.MethodGet, path, q, nil)
 	if err != nil {
@@ -387,6 +731,20 @@ func catLabel(key string) string {
 		return "Replicas"
 	case "index":
 		return "Index"
+	case "uuid":
+		return "UUID"
+	case "sc":
+		return "Segments"
+	case "cd":
+		return "Created"
+	case "number_of_shards":
+		return "Primary shards"
+	case "number_of_replicas":
+		return "Replicas"
+	case "refresh_interval":
+		return "Refresh interval"
+	case "creation_date":
+		return "Created"
 	default:
 		return key
 	}
@@ -833,7 +1191,7 @@ func isHTTPStatus(err error, status int) bool {
 	return errors.As(err, &he) && he.Status == status
 }
 
-func rawString(raw json.RawMessage) string {
+func rawString(raw []byte) string {
 	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
 		return ""
 	}
@@ -844,7 +1202,7 @@ func rawString(raw json.RawMessage) string {
 	return strings.Trim(string(raw), `"`)
 }
 
-func rawInt64(raw json.RawMessage) int64 {
+func rawInt64(raw []byte) int64 {
 	if len(raw) == 0 || bytes.Equal(raw, []byte("null")) {
 		return 0
 	}

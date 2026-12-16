@@ -50,6 +50,7 @@ const (
 	MethodResourcesRoots    = "resources.roots"
 	MethodResourcesChildren = "resources.children"
 	MethodResourcesDetail   = "resources.detail"
+	MethodResourcesAction   = "resources.action"
 	MethodRecordsPage       = "records.page"
 	MethodRecordsDetail     = "records.detail"
 	MethodHealthGet         = "health.get"
@@ -582,15 +583,24 @@ func DecodeRow(values []Value) ([]any, error) {
 
 // 资源与记录协议（v2）。
 
+// ResourceAction 是资源节点上的右键操作。
+type ResourceAction struct {
+	ID          string            `json:"id"`
+	Label       string            `json:"label"`
+	Labels      map[string]string `json:"labels,omitempty"`
+	Destructive bool              `json:"destructive,omitempty"`
+}
+
 // Resource 是资源树节点的 wire 形态。
 type Resource struct {
-	ID          string `json:"id"`
-	Parent      string `json:"parent,omitempty"`
-	Kind        string `json:"kind"`
-	Name        string `json:"name"`
-	Label       string `json:"label,omitempty"`
-	HasChildren bool   `json:"hasChildren,omitempty"`
-	Badge       string `json:"badge,omitempty"`
+	ID          string           `json:"id"`
+	Parent      string           `json:"parent,omitempty"`
+	Kind        string           `json:"kind"`
+	Name        string           `json:"name"`
+	Label       string           `json:"label,omitempty"`
+	HasChildren bool             `json:"hasChildren,omitempty"`
+	Badge       string           `json:"badge,omitempty"`
+	Actions     []ResourceAction `json:"actions,omitempty"`
 }
 
 // ResourcePage 是一页资源节点。
@@ -610,6 +620,15 @@ type Property struct {
 // ResourceDetail 是资源详情。
 type ResourceDetail struct {
 	Properties []Property `json:"properties,omitempty"`
+}
+
+// ResourceActionResult 是资源右键操作结果。
+type ResourceActionResult struct {
+	Title      string     `json:"title,omitempty"`
+	Properties []Property `json:"properties,omitempty"`
+	Body       []byte     `json:"body,omitempty"`
+	Truncated  bool       `json:"truncated,omitempty"`
+	Refresh    bool       `json:"refresh,omitempty"`
 }
 
 // RecordPage 是一页记录；Rows 使用 tagged Value 编码。
@@ -664,6 +683,14 @@ type ResourcesChildrenParams struct {
 type ResourceDetailParams struct {
 	SessionID string `json:"sessionId"`
 	ID        string `json:"id"`
+	TimeoutMS int64  `json:"timeoutMs,omitempty"`
+}
+
+// ResourceActionParams 执行资源右键操作。
+type ResourceActionParams struct {
+	SessionID string `json:"sessionId"`
+	ID        string `json:"id"`
+	Action    string `json:"action"`
 	TimeoutMS int64  `json:"timeoutMs,omitempty"`
 }
 

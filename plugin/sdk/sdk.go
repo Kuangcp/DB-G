@@ -54,6 +54,11 @@ type ResourceProvider interface {
 	ResourceDetail(ctx context.Context, id string) (*protocol.ResourceDetail, error)
 }
 
+// ResourceActionProvider 实现资源节点上的右键操作。
+type ResourceActionProvider interface {
+	RunResourceAction(ctx context.Context, resourceID, action string) (*protocol.ResourceActionResult, error)
+}
+
 // RecordProvider 实现记录分页与详情。
 type RecordProvider interface {
 	RecordPage(ctx context.Context, resourceID, cursor string, limit int) (*protocol.RecordPage, error)
@@ -283,6 +288,24 @@ func (s *server) dispatch(ctx context.Context, msg protocol.Message) (any, *prot
 			return nil, rpcError(err)
 		}
 		return detail, nil
+	case protocol.MethodResourcesAction:
+		var p protocol.ResourceActionParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		provider, ok := sess.(ResourceActionProvider)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		result, err := provider.RunResourceAction(ctx, p.ID, p.Action)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return result, nil
 	case protocol.MethodRecordsPage:
 		var p protocol.RecordsPageParams
 		if err := decode(msg.Params, &p); err != nil {

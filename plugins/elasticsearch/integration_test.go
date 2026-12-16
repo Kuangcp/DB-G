@@ -81,18 +81,22 @@ func TestElasticsearchIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	roots, err := s.Roots(ctx)
+	if err != nil || len(roots) != 1 {
+		t.Fatalf("roots = %+v err=%v", roots, err)
+	}
+	children, err := s.Children(ctx, roots[0].ID, "", index, 50)
 	if err != nil {
 		t.Fatal(err)
 	}
 	found := false
-	for _, r := range roots {
+	for _, r := range children.Resources {
 		if r.ID == "index:"+index {
 			found = true
 			break
 		}
 	}
 	if !found {
-		t.Fatalf("index %s not in roots: %+v", index, roots)
+		t.Fatalf("index %s not in children: %+v", index, children)
 	}
 	page, err := s.RecordPage(ctx, "index:"+index, "", 2)
 	if err != nil {

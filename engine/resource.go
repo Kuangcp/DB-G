@@ -56,15 +56,32 @@ func (f ConnField) LabelFor(locale string) string {
 // ResourceID 是插件定义的不透明资源标识；宿主不解析。
 type ResourceID string
 
+// ResourceAction 是资源节点上的右键操作（由插件声明，宿主只做通用菜单）。
+type ResourceAction struct {
+	ID          string            `json:"id"`
+	Label       string            `json:"label"`
+	Labels      map[string]string `json:"labels,omitempty"`
+	Destructive bool              `json:"destructive,omitempty"`
+}
+
+// LabelFor 返回指定界面语言的操作名称；没有本地化时回退 Label。
+func (a ResourceAction) LabelFor(locale string) string {
+	if v := a.Labels[locale]; v != "" {
+		return v
+	}
+	return a.Label
+}
+
 // Resource 是资源树的一个节点。
 type Resource struct {
-	ID          ResourceID `json:"id"`
-	Parent      ResourceID `json:"parent,omitempty"`
-	Kind        string     `json:"kind"`
-	Name        string     `json:"name"`
-	Label       string     `json:"label,omitempty"`
-	HasChildren bool       `json:"hasChildren,omitempty"`
-	Badge       string     `json:"badge,omitempty"`
+	ID          ResourceID       `json:"id"`
+	Parent      ResourceID       `json:"parent,omitempty"`
+	Kind        string           `json:"kind"`
+	Name        string           `json:"name"`
+	Label       string           `json:"label,omitempty"`
+	HasChildren bool             `json:"hasChildren,omitempty"`
+	Badge       string           `json:"badge,omitempty"`
+	Actions     []ResourceAction `json:"actions,omitempty"`
 }
 
 // DisplayName 返回可展示名称。
@@ -85,6 +102,15 @@ type Property struct {
 // ResourceDetail 是资源详情页的数据。
 type ResourceDetail struct {
 	Properties []Property `json:"properties,omitempty"`
+}
+
+// ResourceActionResult 是资源右键操作的结果；宿主在资源面板中展示。
+type ResourceActionResult struct {
+	Title      string
+	Properties []Property
+	Body       []byte
+	Truncated  bool
+	Refresh    bool // 执行后刷新资源树/记录
 }
 
 // ResourcePage 是一页资源节点。
@@ -136,6 +162,11 @@ type ResourceBrowser interface {
 	ResourceRoots(ctx context.Context) ([]Resource, error)
 	ResourceChildren(ctx context.Context, id ResourceID, cursor, filter string, limit int) (*ResourcePage, error)
 	ResourceDetail(ctx context.Context, id ResourceID) (*ResourceDetail, error)
+}
+
+// ResourceActioner 执行资源节点声明的右键操作（可选）。
+type ResourceActioner interface {
+	RunResourceAction(ctx context.Context, id ResourceID, action string) (*ResourceActionResult, error)
 }
 
 // RecordReader 是资源记录分页/详情可选能力（CapRecords）。

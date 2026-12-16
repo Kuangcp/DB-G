@@ -2170,6 +2170,42 @@ func (msgs Messages) ResourceTruncated() string {
 	return Catalog.Format(msgs.locale, "resourceTruncated", nil)
 }
 
+// ResourceCopyName says "Copy name"
+// in the language the app shows.
+func ResourceCopyName() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceCopyName() })
+}
+
+// ResourceCopyName says "Copy name"
+// in the language of msgs.
+func (msgs Messages) ResourceCopyName() string {
+	return Catalog.Format(msgs.locale, "resourceCopyName", nil)
+}
+
+// ResourceActionRunning says "Running…"
+// in the language the app shows.
+func ResourceActionRunning() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceActionRunning() })
+}
+
+// ResourceActionRunning says "Running…"
+// in the language of msgs.
+func (msgs Messages) ResourceActionRunning() string {
+	return Catalog.Format(msgs.locale, "resourceActionRunning", nil)
+}
+
+// ResourceActionFailed says "Action failed: {err}"
+// in the language the app shows.
+func ResourceActionFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).ResourceActionFailed(err) })
+}
+
+// ResourceActionFailed says "Action failed: {err}"
+// in the language of msgs.
+func (msgs Messages) ResourceActionFailed(err string) string {
+	return Catalog.Format(msgs.locale, "resourceActionFailed", map[string]any{"err": err})
+}
+
 // TabEmptyHint says "Create or open a console under a datasource on the left"
 // in the language the app shows.
 func TabEmptyHint() string {

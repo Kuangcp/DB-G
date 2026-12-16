@@ -90,6 +90,18 @@ func TestHostToElasticsearchPlugin(t *testing.T) {
 	if err != nil || len(roots) == 0 {
 		t.Fatalf("roots = %+v err=%v", roots, err)
 	}
+	children, err := browser.ResourceChildren(ctx, roots[0].ID, "", "logs", 50)
+	if err != nil || len(children.Resources) != 1 || len(children.Resources[0].Actions) == 0 {
+		t.Fatalf("children = %+v err=%v", children, err)
+	}
+	actor, ok := sess.(engine.ResourceActioner)
+	if !ok {
+		t.Fatal("ResourceActioner missing")
+	}
+	act, err := actor.RunResourceAction(ctx, children.Resources[0].ID, "info")
+	if err != nil || act.Title != "Index info" || len(act.Properties) == 0 {
+		t.Fatalf("action = %+v err=%v", act, err)
+	}
 	reader, ok := sess.(engine.RecordReader)
 	if !ok {
 		t.Fatal("RecordReader missing")

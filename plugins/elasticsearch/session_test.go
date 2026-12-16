@@ -84,6 +84,13 @@ func newFakeES(t *testing.T) (*httptest.Server, *fakeES) {
 				{"_index":"logs","_id":"d2","_score":0.9,"_source":{"msg":"b"}},
 				{"_index":"logs","_id":"d3","_score":0.8,"_source":{"msg":"c"}}
 			]}}`)
+		case r.Method == http.MethodGet && (r.URL.Path == "/idx" || r.URL.Path == "/logs"):
+			name := strings.TrimPrefix(r.URL.Path, "/")
+			_, _ = io.WriteString(w, `{"`+name+`":{"aliases":{"`+name+`-alias":{}},"mappings":{"properties":{"a":{"type":"keyword"},"b":{"type":"long"}}},"settings":{"index":{"number_of_shards":"1","number_of_replicas":"0","refresh_interval":"1s","creation_date":"1700000000000"}}}}`)
+		case r.Method == http.MethodGet && r.URL.Path == "/idx/_stats":
+			_, _ = io.WriteString(w, `{"indices":{"idx":{"primaries":{"docs":{"count":3},"store":{"size_in_bytes":100},"segments":{"count":2}},"total":{"docs":{"count":3},"store":{"size_in_bytes":200},"segments":{"count":4}}}}}`)
+		case r.Method == http.MethodPost && (r.URL.Path == "/idx/_refresh" || r.URL.Path == "/idx/_close" || r.URL.Path == "/idx/_open"):
+			_, _ = io.WriteString(w, `{"acknowledged":true}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/idx/_doc/doc1":
 			_, _ = io.WriteString(w, `{"_index":"idx","_id":"doc1","_version":2,"_seq_no":7,"found":true,"_source":{"a":"one"}}`)
 		case r.Method == http.MethodGet && r.URL.Path == "/idx/_doc/big":
@@ -122,14 +129,39 @@ func TestElasticsearchResourcesAndDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(roots) != 3 {
+	if len(roots) != 1 || roots[0].ID != "root" || !roots[0].HasChildren || roots[0].Kind != "group" {
 		t.Fatalf("roots = %+v", roots)
 	}
-	if roots[0].ID != "index:idx" || roots[0].Badge != "green" {
-		t.Fatalf("first root = %+v", roots[0])
+	page1, err := s.Children(ctx, "root", "", "", 1)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if roots[2].ID != "alias:idx-alias" || roots[2].Kind != "alias" {
-		t.Fatalf("alias root = %+v", roots[2])
+	if len(page1.Resources) != 1 || page1.Resources[0].ID != "index:idx" || page1.Done || page1.Cursor == "" {
+		t.Fatalf("children page1 = %+v", page1)
+	}
+	idx := page1.Resources[0]
+	if idx.Badge != "green" || len(idx.Actions) == 0 {
+		t.Fatalf("index resource = %+v", idx)
+	}
+	hasAction := false
+	for _, act := range idx.Actions {
+		if act.ID == "info" && act.Labels["zh-Hans"] == "查看索引信息" {
+			hasAction = true
+		}
+	}
+	if !hasAction {
+		t.Fatalf("index actions = %+v", idx.Actions)
+	}
+	filtered, err := s.Children(ctx, "root", "", "LOG", 50)
+	if err != nil || len(filtered.Resources) != 1 || filtered.Resources[0].ID != "index:logs" || !filtered.Done {
+		t.Fatalf("filtered children = %+v err=%v", filtered, err)
+	}
+	page2, err := s.Children(ctx, "root", page1.Cursor, "", 2)
+	if err != nil || len(page2.Resources) != 2 || !page2.Done {
+		t.Fatalf("children page2 = %+v err=%v", page2, err)
+	}
+	if page2.Resources[1].ID != "alias:idx-alias" || page2.Resources[1].Kind != "alias" {
+		t.Fatalf("alias resource = %+v", page2.Resources[1])
 	}
 	detail, err := s.ResourceDetail(ctx, "index:idx")
 	if err != nil {
@@ -138,8 +170,52 @@ func TestElasticsearchResourcesAndDetail(t *testing.T) {
 	if len(detail.Properties) == 0 {
 		t.Fatal("detail properties empty")
 	}
+	foundAliases := false
+	for _, p := range detail.Properties {
+		if p.Key == "aliases" && strings.Contains(p.Value, "idx-alias") {
+			foundAliases = true
+		}
+	}
+	if !foundAliases {
+		t.Fatalf("detail missing aliases: %+v", detail.Properties)
+	}
 	if _, err := s.ResourceDetail(ctx, "index:missing"); !isRPC(err, protocol.CodeResourceNotFound) {
 		t.Fatalf("missing detail err = %v", err)
+	}
+}
+
+func TestElasticsearchIndexActions(t *testing.T) {
+	srv, _ := newFakeES(t)
+	s := openESForTest(t, srv, nil)
+	ctx := context.Background()
+	info, err := s.RunResourceAction(ctx, "index:idx", "info")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Title != "Index info" || len(info.Properties) == 0 || len(info.Body) == 0 || info.Refresh {
+		t.Fatalf("info action = %+v", info)
+	}
+	if !strings.Contains(string(info.Body), "number_of_shards") {
+		t.Fatalf("info body = %q", info.Body)
+	}
+	stats, err := s.RunResourceAction(ctx, "index:idx", "stats")
+	if err != nil || stats.Title != "Index stats" || len(stats.Properties) == 0 {
+		t.Fatalf("stats action = %+v err=%v", stats, err)
+	}
+	refresh, err := s.RunResourceAction(ctx, "index:idx", "refresh")
+	if err != nil || refresh.Title != "Refresh index" || refresh.Refresh {
+		t.Fatalf("refresh action = %+v err=%v", refresh, err)
+	}
+	closed, err := s.RunResourceAction(ctx, "index:idx", "close")
+	if err != nil || closed.Title != "Close index" || !closed.Refresh {
+		t.Fatalf("close action = %+v err=%v", closed, err)
+	}
+	opened, err := s.RunResourceAction(ctx, "index:idx", "open")
+	if err != nil || opened.Title != "Open index" || !opened.Refresh {
+		t.Fatalf("open action = %+v err=%v", opened, err)
+	}
+	if _, err := s.RunResourceAction(ctx, "index:idx", "bogus"); !isRPC(err, protocol.CodeUnsupported) {
+		t.Fatalf("unknown action err = %v", err)
 	}
 }
 

@@ -15,19 +15,25 @@ import (
 	"db-g/locales"
 )
 
+const resourceChildPageSize = 50
+
 // resourceTab 是资源类插件（CapResources）的内存浏览标签：
 // 左侧懒加载资源树，右侧记录页与详情，不落盘。
 type resourceTab struct {
 	id     string
 	connID string
 
-	roots    []engine.Resource
-	loaded   bool
-	loading  bool
-	err      string
-	children map[engine.ResourceID]*engine.ResourcePage
-	expanded map[engine.ResourceID]bool
-	childErr map[engine.ResourceID]string
+	roots      []engine.Resource
+	loaded     bool
+	loading    bool
+	err        string
+	children   map[engine.ResourceID]*engine.ResourcePage
+	known      map[engine.ResourceID]engine.Resource
+	expanded   map[engine.ResourceID]bool
+	childErr   map[engine.ResourceID]string
+	childSeq   map[engine.ResourceID]uint64
+	filterSeq  uint64
+	filterSeen string
 
 	selected engine.ResourceID
 	detail   *engine.ResourceDetail
@@ -39,6 +45,13 @@ type resourceTab struct {
 	record     *engine.RecordDetail
 	recordErr  string
 	recordLoad bool
+
+	actionLoad  bool
+	actionErr   string
+	actionTitle string
+	actionProps []engine.Property
+	actionBody  []byte
+	actionTrunc bool
 
 	health *engine.Health
 	filter *ui.Signal[string]
@@ -72,8 +85,10 @@ func (a *root) openResourceTab(p app.ConnProfile) {
 		t = &resourceTab{
 			id: id, connID: p.ID,
 			children: map[engine.ResourceID]*engine.ResourcePage{},
+			known:    map[engine.ResourceID]engine.Resource{},
 			expanded: map[engine.ResourceID]bool{},
 			childErr: map[engine.ResourceID]string{},
+			childSeq: map[engine.ResourceID]uint64{},
 			filter:   ui.NewSignal(""),
 		}
 		a.tabs.TempTabs[id] = t
@@ -168,7 +183,25 @@ func (a *root) maybeLoadResourceRoots(t *resourceTab) {
 		t.loading = false
 		t.roots, t.err = roots, loadErr
 		t.loaded = loadErr == ""
+		if t.known == nil {
+			t.known = map[engine.ResourceID]engine.Resource{}
+		}
+		for _, r := range roots {
+			t.known[r.ID] = r
+		}
 		if t.err == "" {
+			// 单根分组（如 ES 的 Indices 容器）自动展开，直接展示第一页索引。
+			// 延迟一帧再加载，避免在渲染 effect 里同步更新信号形成循环。
+			if len(t.roots) == 1 && t.roots[0].HasChildren && t.roots[0].Kind == "group" {
+				id := t.roots[0].ID
+				a.deferUI(func() {
+					if a.resourceByID(t.id) != t || t.expanded[id] {
+						return
+					}
+					t.expanded[id] = true
+					a.loadResourceChildren(t, id, "")
+				})
+			}
 			a.loadResourceHealth(t)
 		}
 		a.tempChanged()
@@ -222,6 +255,12 @@ func (a *root) loadResourceChildren(t *resourceTab, id engine.ResourceID, cursor
 	if t.childErr == nil {
 		t.childErr = map[engine.ResourceID]string{}
 	}
+	if t.childSeq == nil {
+		t.childSeq = map[engine.ResourceID]uint64{}
+	}
+	t.childSeq[id]++
+	seq := t.childSeq[id]
+	filter := strings.TrimSpace(t.filter.Peek())
 	delete(t.childErr, id)
 	a.tempChanged()
 	var page *engine.ResourcePage
@@ -229,20 +268,113 @@ func (a *root) loadResourceChildren(t *resourceTab, id engine.ResourceID, cursor
 	a.runBackground(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		got, err := browser.ResourceChildren(ctx, id, cursor, "", 500)
+		got, err := browser.ResourceChildren(ctx, id, cursor, filter, resourceChildPageSize)
 		if err != nil {
 			childErr = app.ErrorText(err)
 			return
 		}
 		page = got
 	}, func() {
+		if t.childSeq[id] != seq {
+			return
+		}
 		if childErr != "" {
 			t.childErr[id] = childErr
-		} else if cursor == "" || t.children[id] == nil {
-			t.children[id] = page
-		} else {
-			t.children[id].Resources = append(t.children[id].Resources, page.Resources...)
-			t.children[id].Cursor, t.children[id].Done = page.Cursor, page.Done
+		} else if page != nil {
+			if t.known == nil {
+				t.known = map[engine.ResourceID]engine.Resource{}
+			}
+			for _, r := range page.Resources {
+				t.known[r.ID] = r
+			}
+			if cursor == "" || t.children[id] == nil {
+				t.children[id] = page
+			} else {
+				t.children[id].Resources = append(t.children[id].Resources, page.Resources...)
+				t.children[id].Cursor, t.children[id].Done = page.Cursor, page.Done
+			}
+		}
+		a.tempChanged()
+	})
+}
+
+// refreshResourceChildren 在当前筛选条件下重新拉取所有展开节点的第一页。
+func (a *root) refreshResourceChildren(t *resourceTab) {
+	for id := range t.expanded {
+		r, ok := t.known[id]
+		if !ok || !r.HasChildren {
+			continue
+		}
+		delete(t.children, id)
+		a.loadResourceChildren(t, id, "")
+	}
+	a.tempChanged()
+}
+
+func (a *root) applyResourceFilter(t *resourceTab, seq uint64) {
+	if a.resourceByID(t.id) != t || t.filterSeq != seq {
+		return
+	}
+	a.refreshResourceChildren(t)
+}
+
+// scheduleResourceSearch 输入筛选时防抖后按服务器端 filter 重载展开节点；
+// 本地仍即时过滤已加载节点，避免输入卡顿。
+func (a *root) scheduleResourceSearch(t *resourceTab) {
+	t.filterSeq++
+	seq := t.filterSeq
+	if a.headless() {
+		a.deferUI(func() { a.applyResourceFilter(t, seq) })
+		return
+	}
+	win := a.win
+	go func() {
+		timer := time.NewTimer(250 * time.Millisecond)
+		<-timer.C
+		a.safeUpdate(win, func() { a.applyResourceFilter(t, seq) })
+	}()
+}
+
+func (a *root) runResourceAction(t *resourceTab, r engine.Resource, act engine.ResourceAction) {
+	sess := a.sessionFor(t.connID)
+	actor, ok := sess.(engine.ResourceActioner)
+	if !ok {
+		t.actionErr = locales.ResourceUnsupported()
+		a.tempChanged()
+		return
+	}
+	t.selected = r.ID
+	t.actionLoad, t.actionErr = true, ""
+	t.actionTitle, t.actionProps, t.actionBody, t.actionTrunc = "", nil, nil, false
+	a.tempChanged()
+	var result *engine.ResourceActionResult
+	var actionErr string
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		res, err := actor.RunResourceAction(ctx, r.ID, act.ID)
+		if err != nil {
+			actionErr = app.ErrorText(err)
+			return
+		}
+		result = res
+	}, func() {
+		t.actionLoad = false
+		if actionErr != "" {
+			t.actionErr = locales.ResourceActionFailed(actionErr)
+		} else if result != nil {
+			t.actionTitle = result.Title
+			if t.actionTitle == "" {
+				t.actionTitle = act.LabelFor(ui.Current().Locale())
+			}
+			t.actionProps = result.Properties
+			t.actionBody = result.Body
+			t.actionTrunc = result.Truncated
+			if result.Refresh {
+				t.detail, t.detailEr = nil, ""
+				t.pages, t.pageErr, t.record, t.recordErr = nil, "", nil, ""
+				a.refreshResourceChildren(t)
+			}
 		}
 		a.tempChanged()
 	})
@@ -252,6 +384,7 @@ func (a *root) selectResource(t *resourceTab, r engine.Resource) {
 	t.selected = r.ID
 	t.detail, t.detailEr = nil, ""
 	t.pages, t.pageErr, t.record, t.recordErr = nil, "", nil, ""
+	t.actionTitle, t.actionProps, t.actionBody, t.actionTrunc, t.actionErr = "", nil, nil, false, ""
 	sess := a.sessionFor(t.connID)
 	if browser, ok := sess.(engine.ResourceBrowser); ok {
 		var detail *engine.ResourceDetail
@@ -376,13 +509,25 @@ func (a *root) resourcePane() {
 					ui.Text("●").Style(s.FontSize(10), s.TextColor(healthColor(th, tb.health.Status))).Tooltip(healthText(tb.health))
 				}
 				iconButtonPlain(iconRefresh, locales.ResourceRefresh(), s.Palette.TextMuted).OnClick(func() {
-					tb.loaded, tb.roots, tb.children = false, nil, map[engine.ResourceID]*engine.ResourcePage{}
+					tb.loaded, tb.roots = false, nil
+					tb.children = map[engine.ResourceID]*engine.ResourcePage{}
+					tb.known = map[engine.ResourceID]engine.Resource{}
+					tb.childErr = map[engine.ResourceID]string{}
+					tb.filterSeq++
 					a.maybeLoadResourceRoots(tb)
 					a.tempChanged()
 				})
 			})
 			ui.TextInput(tb.filter).Placeholder(locales.ResourceSearch()).Label(locales.ResourceSearch()).
-				Style(s.Radius(controlRadius())).OnChange(func() { a.tempChanged() })
+				Style(s.Radius(controlRadius())).OnChange(func() {
+				value := strings.TrimSpace(tb.filter.Peek())
+				if value == tb.filterSeen {
+					return
+				}
+				tb.filterSeen = value
+				a.tempChanged()
+				a.scheduleResourceSearch(tb)
+			})
 			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill)).Children(func() {
 				if tb.loading {
 					ui.Text(locales.ResourceLoading()).Style(s.FontSize(12), s.TextColor(th.TextMuted))
@@ -416,7 +561,7 @@ func (a *root) resourceNodes(t *resourceTab, parent engine.ResourceID, depth int
 	}
 	for _, r := range list {
 		r := r
-		if filter != "" && !strings.Contains(strings.ToLower(r.DisplayName()), filter) {
+		if filter != "" && !r.HasChildren && !strings.Contains(strings.ToLower(r.DisplayName()), filter) {
 			continue
 		}
 		active := r.ID == t.selected
@@ -449,6 +594,32 @@ func (a *root) resourceNodes(t *resourceTab, parent engine.ResourceID, depth int
 			}
 		})
 		row.OnClick(func() { a.toggleResourceNode(t, r) })
+		row.ContextMenu(func(m *ui.Menu) {
+			for _, act := range r.Actions {
+				act := act
+				item := m.Item(act.LabelFor(ui.Current().Locale())).OnClick(func() {
+					a.runResourceAction(t, r, act)
+				})
+				if t.actionLoad {
+					item.Disabled(true)
+				}
+			}
+			if len(r.Actions) > 0 {
+				m.Separator()
+			}
+			m.Item(locales.ResourceCopyName()).OnClick(func() {
+				ui.Current().WriteClipboard(r.DisplayName())
+			})
+			m.Item(locales.ResourceRefresh()).OnClick(func() {
+				if r.HasChildren {
+					delete(t.children, r.ID)
+					delete(t.childErr, r.ID)
+					a.loadResourceChildren(t, r.ID, "")
+				} else {
+					a.refreshResourceChildren(t)
+				}
+			})
+		})
 		if r.HasChildren && t.expanded[r.ID] {
 			a.resourceNodes(t, r.ID, depth+1)
 			if page := t.children[r.ID]; page != nil && !page.Done {
@@ -502,6 +673,38 @@ func (a *root) resourceRecordsPane(t *resourceTab) {
 	}
 	if t.detailEr != "" {
 		ui.Text(t.detailEr).Style(s.FontSize(11), s.TextColor(th.Danger))
+	}
+	if t.actionLoad {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Spinner()
+			ui.Text(locales.ResourceActionRunning()).Style(s.FontSize(11), s.TextColor(th.TextMuted))
+		})
+	}
+	if t.actionErr != "" {
+		ui.Text(t.actionErr).Style(s.FontSize(11), s.TextColor(th.Danger))
+	}
+	if t.actionTitle != "" || len(t.actionProps) > 0 || len(t.actionBody) > 0 {
+		ui.Column().Style(s.Gap(4), s.MaxHeight(240)).Children(func() {
+			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
+				if t.actionTitle != "" {
+					ui.Text(t.actionTitle).Style(s.FontWeight(s.Bold))
+				}
+				if t.actionTrunc {
+					ui.Text(locales.ResourceTruncated()).Style(s.FontSize(10), s.TextColor(th.Warning))
+				}
+			})
+			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.Gap(2)).Children(func() {
+				for _, p := range t.actionProps {
+					ui.Row().Style(s.Gap(8)).Children(func() {
+						ui.Text(p.Label).Style(s.FontSize(11), s.TextColor(th.TextMuted), s.Width(120), s.SingleLine(true))
+						ui.Text(p.Value).Style(s.FontSize(11), s.SingleLine(true)).Tooltip(p.Value)
+					})
+				}
+				if len(t.actionBody) > 0 {
+					ui.Text(string(t.actionBody)).Style(s.FontSize(11), s.TextColor(th.Text), s.SingleLine(false))
+				}
+			})
+		})
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(6)).Children(func() {
 		ui.Text(locales.ResourceRecords()).Style(s.FontWeight(s.Bold))
