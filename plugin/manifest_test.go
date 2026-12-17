@@ -310,3 +310,19 @@ func TestManifestV2RejectsInvalid(t *testing.T) {
 	}
 
 }
+
+func TestManifestResourceExport(t *testing.T) {
+	m := validV2Manifest("v2export")
+	m.Kinds[0].ResourceExport = true
+	if err := m.Validate(""); err != nil {
+		t.Fatal(err)
+	}
+	meta, err := m.Kinds[0].Meta()
+	if err != nil || !meta.ResourceExport {
+		t.Fatalf("meta = %+v err=%v", meta, err)
+	}
+	m.Kinds[0].Caps = []string{"server-info"}
+	if err := m.Validate(""); err == nil {
+		t.Fatal("resourceExport without resources must fail")
+	}
+}

@@ -29,6 +29,11 @@
   收到 401/无效 token 时用同一账号自动重新认证并重试一次。
 - 故障切换：多个 `endpoints` 按顺序尝试；网络/读取错误与 HTTP 5xx/429 会切换到下一个节点，4xx 直接返回。
 - TLS：通用 TLS 区块启用，自定义 CA / 跳过校验由宿主传入；`endpoints` 也可直接写 `https://`。
+- 配置导出：左侧数据源右键「导出配置…」把当前 `prefix` 下全部 key 按固定 revision
+  流式导出为一个可读 JSON 文件（`db-g.etcd.config` v1）。合法 JSON 的 value 直接嵌入为 JSON，
+  普通文本用 `text`，二进制用 `base64`；二进制 key 标记 `keyEncoding: "base64"`。
+  写文件由宿主使用同目录临时文件 + 原子重命名，权限 0600；取消、失败或 revision 被 compact
+  时不会留下半截文件。暂只做导出，导入需要后续开放写能力。
 - 只读：不提供 put/delete（控制台与资源浏览器均只读）。
 
 ## 连接字段
@@ -43,7 +48,7 @@
 ## 构建与安装
 
 ```bash
-# 构建到 dist/plugins/etcd/1.1.2/
+# 构建到 dist/plugins/etcd/1.2.0/
 make etcd-plugin
 
 # 打成 .dbgp
@@ -80,3 +85,5 @@ DBG_ETCD_USER=root DBG_ETCD_PASSWORD=secret \
 - 记录页每页最多 200 行，控制台 `RANGE` 最多 1000 行，详情正文最多 1 MiB。
 - 前缀是读取范围边界（`prefix` 自动补尾 `/`）；根之外的 key 不会通过资源浏览或控制台暴露。
 - 控制台是只读命令集（`GET` / `RANGE` / `STATUS` / `PING`），不是任意 HTTP 网关请求。
+- 导出固定一次 range revision，分 200 条/页读取；单页最多约 512 KiB，由宿主顺序写入文件。
+- 导出不包含连接密码、认证 token、端点地址或 revision/lease 等每键元数据。

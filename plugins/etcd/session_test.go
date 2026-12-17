@@ -437,7 +437,7 @@ func TestEtcdAuthHealthStaleCursorAndManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if meta.Console != engine.SyntaxCommands || meta.Label != "etcd" || meta.QueryLabel != "etcd command" {
+	if meta.Console != engine.SyntaxCommands || meta.Label != "etcd" || meta.QueryLabel != "etcd command" || !meta.ResourceExport {
 		t.Fatalf("meta = %+v", meta)
 	}
 	if !meta.Caps.Has(engine.CapResources) || !meta.Caps.Has(engine.CapRecords) || !meta.Caps.Has(engine.CapHealth) {
@@ -719,4 +719,187 @@ func decodeCells(t *testing.T, row []protocol.Value) []any {
 		out[i] = v
 	}
 	return out
+}
+
+func TestEtcdExportJSON(t *testing.T) {
+	binKey := "/app/config/\xffbin"
+	keys := map[string][]byte{
+		"/app/config/a": []byte(`{"uri":"/hi","num":9007199254740993}`),
+		"/app/config/b": []byte("hello"),
+		"/app/config/c": {0xff, 0x00},
+		binKey:          []byte("x"),
+	}
+	srv, _ := newFakeEtcd(t, keys)
+	s := openEtcdForTest(t, srv, nil)
+	ctx := context.Background()
+	var data []byte
+	cursor := ""
+	for i := 0; ; i++ {
+		if i > 10 {
+			t.Fatal("export did not finish")
+		}
+		page, err := s.ExportResource(ctx, "", cursor, "json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = append(data, page.Data...)
+		if page.Done {
+			break
+		}
+		if page.Next == "" {
+			t.Fatal("missing next cursor")
+		}
+		cursor = page.Next
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var doc struct {
+		Format     string `json:"format"`
+		Version    int    `json:"version"`
+		ExportedAt string `json:"exportedAt"`
+		Prefix     string `json:"prefix"`
+		Revision   string `json:"revision"`
+		Count      int    `json:"count"`
+		Items      []struct {
+			Key         string `json:"key"`
+			KeyEncoding string `json:"keyEncoding"`
+			Value       any    `json:"value"`
+			Encoding    string `json:"encoding"`
+		} `json:"items"`
+	}
+	if err := dec.Decode(&doc); err != nil {
+		t.Fatalf("invalid export JSON: %v\n%s", err, data)
+	}
+	if doc.Format != "db-g.etcd.config" || doc.Version != 1 || doc.Prefix != "/app/config/" ||
+		doc.Revision != "42" || doc.Count != len(keys) || doc.ExportedAt == "" {
+		t.Fatalf("header = %+v", doc)
+	}
+	if len(doc.Items) != len(keys) {
+		t.Fatalf("items = %+v", doc.Items)
+	}
+	items := map[string]struct {
+		value    any
+		encoding string
+		keyEnc   string
+	}{}
+	for _, item := range doc.Items {
+		key := item.Key
+		if item.KeyEncoding == "base64" {
+			raw, err := base64.StdEncoding.DecodeString(item.Key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			key = string(raw)
+		}
+		items[key] = struct {
+			value    any
+			encoding string
+			keyEnc   string
+		}{item.Value, item.Encoding, item.KeyEncoding}
+	}
+	if got := items["/app/config/a"]; got.encoding != "json" {
+		t.Fatalf("json item = %+v", got)
+	} else if m, ok := got.value.(map[string]any); !ok || m["uri"] != "/hi" || m["num"] != json.Number("9007199254740993") {
+		t.Fatalf("json value = %#v", got.value)
+	}
+	if got := items["/app/config/b"]; got.encoding != "text" || got.value != "hello" {
+		t.Fatalf("text item = %+v", got)
+	}
+	if got := items["/app/config/c"]; got.encoding != "base64" || got.value != base64.StdEncoding.EncodeToString([]byte{0xff, 0x00}) {
+		t.Fatalf("binary value item = %+v", got)
+	}
+	if got := items[binKey]; got.keyEnc != "base64" || got.encoding != "text" || got.value != "x" {
+		t.Fatalf("binary key item = %+v", got)
+	}
+
+	emptyPage, err := s.ExportResource(ctx, prefixResourceID("/app/config/missing/"), "", "json")
+	if err != nil || !emptyPage.Done || emptyPage.Entries != 0 {
+		t.Fatalf("empty export page = %+v err=%v", emptyPage, err)
+	}
+	var emptyDoc struct {
+		Count int   `json:"count"`
+		Items []any `json:"items"`
+	}
+	if err := json.Unmarshal(emptyPage.Data, &emptyDoc); err != nil || emptyDoc.Count != 0 || len(emptyDoc.Items) != 0 {
+		t.Fatalf("empty export JSON = %v %+v", err, emptyDoc)
+	}
+
+	for _, tc := range []struct {
+		id     string
+		cursor string
+		format string
+	}{
+		{"", "", "jsonl"},
+		{keyResourceID("/app/config/a"), "", "json"},
+		{prefixResourceID("/other/"), "", "json"},
+		{"", "bad-cursor", "json"},
+	} {
+		if _, err := s.ExportResource(ctx, tc.id, tc.cursor, tc.format); err == nil {
+			t.Fatalf("ExportResource(%q, %q, %q) must fail", tc.id, tc.cursor, tc.format)
+		}
+	}
+}
+
+func TestEtcdExportPaginationAndCompaction(t *testing.T) {
+	keys := map[string][]byte{}
+	for i := range exportPageLimit + 5 {
+		keys["/app/config/k"+strconv.Itoa(i)] = []byte(strconv.Itoa(i))
+	}
+	srv, fake := newFakeEtcd(t, keys)
+	s := openEtcdForTest(t, srv, nil)
+	ctx := context.Background()
+	var data []byte
+	cursor := ""
+	calls := 0
+	for {
+		calls++
+		if calls > 10 {
+			t.Fatal("export did not finish")
+		}
+		page, err := s.ExportResource(ctx, "", cursor, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		data = append(data, page.Data...)
+		if page.Done {
+			break
+		}
+		cursor = page.Next
+	}
+	if calls < 2 {
+		t.Fatalf("expected multiple pages, got %d", calls)
+	}
+	var doc struct {
+		Count int `json:"count"`
+		Items []struct {
+			Key string `json:"key"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("invalid paginated JSON: %v\n%s", err, data)
+	}
+	if doc.Count != len(keys) || len(doc.Items) != len(keys) {
+		t.Fatalf("count=%d items=%d want=%d", doc.Count, len(doc.Items), len(keys))
+	}
+	expectedKeys := make([]string, 0, len(keys))
+	for k := range keys {
+		expectedKeys = append(expectedKeys, k)
+	}
+	sort.Strings(expectedKeys)
+	for i, item := range doc.Items {
+		if item.Key != expectedKeys[i] {
+			t.Fatalf("item %d key = %q want %q", i, item.Key, expectedKeys[i])
+		}
+	}
+
+	first, err := s.ExportResource(ctx, "", "", "json")
+	if err != nil || first.Done || first.Next == "" {
+		t.Fatalf("first page = %+v err=%v", first, err)
+	}
+	fake.mu.Lock()
+	fake.compacted = 43
+	fake.mu.Unlock()
+	if _, err := s.ExportResource(ctx, "", first.Next, "json"); err == nil || !strings.Contains(err.Error(), "compacted") {
+		t.Fatalf("compacted export err = %v", err)
+	}
 }

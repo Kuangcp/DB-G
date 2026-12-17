@@ -140,4 +140,33 @@ func TestEtcdIntegration(t *testing.T) {
 	if _, err := s.Run(ctx, protocol.RunParams{SQL: "PUT " + prefix + "x 1"}); err == nil {
 		t.Fatal("console write must be rejected")
 	}
+	var exportData []byte
+	exportCursor := ""
+	for i := 0; ; i++ {
+		if i > 10 {
+			t.Fatal("export did not finish")
+		}
+		exportPage, err := s.ExportResource(ctx, "", exportCursor, "json")
+		if err != nil {
+			t.Fatalf("export: %v", err)
+		}
+		exportData = append(exportData, exportPage.Data...)
+		if exportPage.Done {
+			break
+		}
+		exportCursor = exportPage.Next
+	}
+	var exported struct {
+		Format string `json:"format"`
+		Count  int    `json:"count"`
+		Items  []struct {
+			Key string `json:"key"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(exportData, &exported); err != nil {
+		t.Fatalf("export JSON: %v\n%s", err, exportData)
+	}
+	if exported.Format != "db-g.etcd.config" || exported.Count != len(seed) || len(exported.Items) != len(seed) {
+		t.Fatalf("exported = %+v", exported)
+	}
 }

@@ -98,6 +98,7 @@ type root struct {
 	exportState         exportState
 	sqlDump             sqlDumpState
 	sqlImport           sqlImportState
+	resourceExport      resourceExportState
 	revealPath          func(string) error // 测试注入；nil = app.RevealPath
 	cellView            cellViewState
 	consoleErr          string
@@ -147,6 +148,7 @@ func newRoot(text string) *root {
 		gitSync:        syncState{KeyInput: ui.NewSignal("")},
 		sqlDump:        newSQLDumpState(),
 		sqlImport:      newSQLImportState(),
+		resourceExport: newResourceExportState(),
 	}
 	a.con.SetOnDone(a.execDoneLogger(""))
 	a.con.SetPageSize(a.settings.ResultPrefs.PageSize)
@@ -300,6 +302,13 @@ func (a *root) Attach(win *mygo.Window) {
 			e.PreventDefault()
 			if !a.exportState.CloseConfirm {
 				a.safeUpdate(win, func() { a.setDialogFlag(&a.exportState.CloseConfirm, true) })
+			}
+			return
+		}
+		if a.resourceExport.Busy {
+			e.PreventDefault()
+			if !a.resourceExport.CloseConfirm {
+				a.safeUpdate(win, func() { a.setDialogFlag(&a.resourceExport.CloseConfirm, true) })
 			}
 			return
 		}

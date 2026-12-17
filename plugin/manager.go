@@ -191,16 +191,32 @@ func (m *Manager) newSession(kind string, profile engine.Profile) (engine.Sessio
 	if entry.caps.Has(engine.CapRecords) {
 		records := recordMethods{resourceMethods{v2Base: s}}
 		if health != nil {
-			return &recordHealthSession{recordMethods: records, HealthReporter: health}, nil
+			base := recordHealthSession{recordMethods: records, HealthReporter: health}
+			if entry.spec.ResourceExport {
+				return &recordHealthExportSession{recordHealthSession: base}, nil
+			}
+			return &base, nil
 		}
-		return &recordSession{recordMethods: records}, nil
+		base := recordSession{recordMethods: records}
+		if entry.spec.ResourceExport {
+			return &recordExportSession{recordSession: base}, nil
+		}
+		return &base, nil
 	}
 	if entry.caps.Has(engine.CapResources) {
 		resources := resourceMethods{v2Base: s}
 		if health != nil {
-			return &resourceHealthSession{resourceMethods: resources, HealthReporter: health}, nil
+			base := resourceHealthSession{resourceMethods: resources, HealthReporter: health}
+			if entry.spec.ResourceExport {
+				return &resourceHealthExportSession{resourceHealthSession: base}, nil
+			}
+			return &base, nil
 		}
-		return &resourceSession{resourceMethods: resources}, nil
+		base := resourceSession{resourceMethods: resources}
+		if entry.spec.ResourceExport {
+			return &resourceExportSession{resourceSession: base}, nil
+		}
+		return &base, nil
 	}
 	catalog := entry.caps&(engine.CapObjects|engine.CapColumns|engine.CapObjectDDL|engine.CapObjectStats|
 		engine.CapForeignKeys|engine.CapIndexes|engine.CapExplain|engine.CapExplainAnalyze|

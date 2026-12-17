@@ -20723,3 +20723,195 @@ func AiTitlePrompt() string {
 func (msgs Messages) AiTitlePrompt() string {
 	return Catalog.Format(msgs.locale, "aiTitlePrompt", nil)
 }
+
+// ConnMenuResourceExport says "Export Configuration…"
+// in the language the app shows.
+func ConnMenuResourceExport() string {
+	return i18n.Say(func(l string) string { return In(l).ConnMenuResourceExport() })
+}
+
+// ConnMenuResourceExport says "Export Configuration…"
+// in the language of msgs.
+func (msgs Messages) ConnMenuResourceExport() string {
+	return Catalog.Format(msgs.locale, "connMenuResourceExport", nil)
+}
+
+// ResourceExportTitle says "Export Configuration — {name}"
+// in the language the app shows.
+func ResourceExportTitle(name string) string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportTitle(name) })
+}
+
+// ResourceExportTitle says "Export Configuration — {name}"
+// in the language of msgs.
+func (msgs Messages) ResourceExportTitle(name string) string {
+	return Catalog.Format(msgs.locale, "resourceExportTitle", map[string]any{"name": name})
+}
+
+// ResourceExportHint says "Export all keys under the configured root prefix as one readable JSON file."
+// in the language the app shows.
+func ResourceExportHint() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportHint() })
+}
+
+// ResourceExportHint says "Export all keys under the configured root prefix as one readable JSON file."
+// in the language of msgs.
+func (msgs Messages) ResourceExportHint() string {
+	return Catalog.Format(msgs.locale, "resourceExportHint", nil)
+}
+
+// ResourceExportFile says "File"
+// in the language the app shows.
+func ResourceExportFile() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportFile() })
+}
+
+// ResourceExportFile says "File"
+// in the language of msgs.
+func (msgs Messages) ResourceExportFile() string {
+	return Catalog.Format(msgs.locale, "resourceExportFile", nil)
+}
+
+// ResourceExportBrowse says "Browse…"
+// in the language the app shows.
+func ResourceExportBrowse() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportBrowse() })
+}
+
+// ResourceExportBrowse says "Browse…"
+// in the language of msgs.
+func (msgs Messages) ResourceExportBrowse() string {
+	return Catalog.Format(msgs.locale, "resourceExportBrowse", nil)
+}
+
+// ResourceExportStart says "Start Export"
+// in the language the app shows.
+func ResourceExportStart() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportStart() })
+}
+
+// ResourceExportStart says "Start Export"
+// in the language of msgs.
+func (msgs Messages) ResourceExportStart() string {
+	return Catalog.Format(msgs.locale, "resourceExportStart", nil)
+}
+
+// ResourceExportProgress says "Exporting… {keys, number, ::group-off} keys · {bytes, number, ::group-off} bytes"
+// in the language the app shows.
+func ResourceExportProgress(keys int, bytes int) string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportProgress(keys, bytes) })
+}
+
+// ResourceExportProgress says "Exporting… {keys, number, ::group-off} keys · {bytes, number, ::group-off} bytes"
+// in the language of msgs.
+func (msgs Messages) ResourceExportProgress(keys int, bytes int) string {
+	return Catalog.Format(msgs.locale, "resourceExportProgress", map[string]any{"keys": keys, "bytes": bytes})
+}
+
+// ResourceExportDone says "Exported {keys, number, ::group-off} keys → {path}"
+// in the language the app shows.
+func ResourceExportDone(keys int, path string) string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportDone(keys, path) })
+}
+
+// ResourceExportDone says "Exported {keys, number, ::group-off} keys → {path}"
+// in the language of msgs.
+func (msgs Messages) ResourceExportDone(keys int, path string) string {
+	return Catalog.Format(msgs.locale, "resourceExportDone", map[string]any{"keys": keys, "path": path})
+}
+
+// ResourceExportFailed says "Export failed: {err}"
+// in the language the app shows.
+func ResourceExportFailed(err string) string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportFailed(err) })
+}
+
+// ResourceExportFailed says "Export failed: {err}"
+// in the language of msgs.
+func (msgs Messages) ResourceExportFailed(err string) string {
+	return Catalog.Format(msgs.locale, "resourceExportFailed", map[string]any{"err": err})
+}
+
+// ResourceExportNeedPath says "Choose a file"
+// in the language the app shows.
+func ResourceExportNeedPath() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportNeedPath() })
+}
+
+// ResourceExportNeedPath says "Choose a file"
+// in the language of msgs.
+func (msgs Messages) ResourceExportNeedPath() string {
+	return Catalog.Format(msgs.locale, "resourceExportNeedPath", nil)
+}
+
+// ResourceExportCancel says "Cancel Export"
+// in the language the app shows.
+func ResourceExportCancel() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportCancel() })
+}
+
+// ResourceExportCancel says "Cancel Export"
+// in the language of msgs.
+func (msgs Messages) ResourceExportCancel() string {
+	return Catalog.Format(msgs.locale, "resourceExportCancel", nil)
+}
+
+// ResourceExportCanceled says "Export canceled"
+// in the language the app shows.
+func ResourceExportCanceled() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportCanceled() })
+}
+
+// ResourceExportCanceled says "Export canceled"
+// in the language of msgs.
+func (msgs Messages) ResourceExportCanceled() string {
+	return Catalog.Format(msgs.locale, "resourceExportCanceled", nil)
+}
+
+// ResourceExportCloseConfirm says "A configuration export is running; quit anyway?"
+// in the language the app shows.
+func ResourceExportCloseConfirm() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportCloseConfirm() })
+}
+
+// ResourceExportCloseConfirm says "A configuration export is running; quit anyway?"
+// in the language of msgs.
+func (msgs Messages) ResourceExportCloseConfirm() string {
+	return Catalog.Format(msgs.locale, "resourceExportCloseConfirm", nil)
+}
+
+// ResourceExportContinue says "Keep Exporting"
+// in the language the app shows.
+func ResourceExportContinue() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportContinue() })
+}
+
+// ResourceExportContinue says "Keep Exporting"
+// in the language of msgs.
+func (msgs Messages) ResourceExportContinue() string {
+	return Catalog.Format(msgs.locale, "resourceExportContinue", nil)
+}
+
+// ResourceExportExitAnyway says "Quit Anyway"
+// in the language the app shows.
+func ResourceExportExitAnyway() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportExitAnyway() })
+}
+
+// ResourceExportExitAnyway says "Quit Anyway"
+// in the language of msgs.
+func (msgs Messages) ResourceExportExitAnyway() string {
+	return Catalog.Format(msgs.locale, "resourceExportExitAnyway", nil)
+}
+
+// ResourceExportUnsupported says "This datasource does not support configuration export"
+// in the language the app shows.
+func ResourceExportUnsupported() string {
+	return i18n.Say(func(l string) string { return In(l).ResourceExportUnsupported() })
+}
+
+// ResourceExportUnsupported says "This datasource does not support configuration export"
+// in the language of msgs.
+func (msgs Messages) ResourceExportUnsupported() string {
+	return Catalog.Format(msgs.locale, "resourceExportUnsupported", nil)
+}

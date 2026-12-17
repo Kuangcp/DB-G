@@ -75,6 +75,7 @@ type KindSpec struct {
 	Caps                    []string           `json:"caps,omitempty"`
 	Monitor                 bool               `json:"monitor,omitempty"`
 	Dump                    bool               `json:"dump,omitempty"`
+	ResourceExport          bool               `json:"resourceExport,omitempty"`
 	TableDDLIncludesIndexes bool               `json:"tableDDLIncludesIndexes,omitempty"`
 	Console                 string             `json:"console,omitempty"` // sql（默认）/ commands / document / requests / none
 	QueryLabel              string             `json:"queryLabel,omitempty"`
@@ -182,6 +183,9 @@ func (k *KindSpec) validate() error {
 	}
 	if caps.Has(engine.CapRecords) && !caps.Has(engine.CapResources) {
 		return errors.New("capability records requires resources")
+	}
+	if k.ResourceExport && !caps.Has(engine.CapResources) {
+		return errors.New("resourceExport requires resources capability")
 	}
 	if caps.Has(engine.CapEditableResult) && !stream {
 		return errors.New("capability editable-result requires stream")
@@ -321,6 +325,7 @@ func (k KindSpec) Meta() (engine.DriverMeta, error) {
 		CountExpr:               k.CountExpr,
 		Monitor:                 k.Monitor,
 		Dump:                    k.Dump,
+		ResourceExport:          k.ResourceExport,
 		TableDDLIncludesIndexes: k.TableDDLIncludesIndexes,
 		QueryLabel:              k.QueryLabel,
 		QuerySyntax:             k.QuerySyntax,

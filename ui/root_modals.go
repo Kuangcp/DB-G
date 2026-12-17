@@ -14,6 +14,8 @@ func (a *root) registerModals() {
 		a.sqlDumpCloseModal,
 		a.sqlImportModal,
 		a.sqlImportCloseModal,
+		a.resourceExportModal,
+		a.resourceExportCloseModal,
 		a.historyPanel,
 		a.palette,
 		a.statsPanel,

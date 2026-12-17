@@ -49,6 +49,8 @@ type DriverMeta struct {
 	// Dump 表示支持整库 SQL 导出/导入。关系型驱动在 init 里打开；
 	// 命令式数据源（Redis）与暂不支持的驱动保持 false。
 	Dump bool
+	// ResourceExport 表示资源类数据源支持把当前范围导出为配置文件。
+	ResourceExport bool
 	// TableDDLIncludesIndexes 表示表的 CREATE 语句已经包含索引（MySQL 的
 	// SHOW CREATE TABLE）；整库导出时不能再单独输出索引对象。
 	TableDDLIncludesIndexes bool

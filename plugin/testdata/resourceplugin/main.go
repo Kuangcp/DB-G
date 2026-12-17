@@ -98,6 +98,16 @@ func (s *session) Health(context.Context) (*protocol.Health, error) {
 	return &protocol.Health{Status: "ok", Version: "2.0", Duration: 3}, nil
 }
 
+func (s *session) ExportResource(_ context.Context, resourceID, cursor, format string) (*protocol.ResourceExportResult, error) {
+	if format != "json" {
+		return nil, fmt.Errorf("unsupported format %q", format)
+	}
+	if cursor == "" {
+		return &protocol.ResourceExportResult{Data: []byte("["), Next: "p2", Entries: 1}, nil
+	}
+	return &protocol.ResourceExportResult{Data: []byte("]"), Done: true, Entries: 1}, nil
+}
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] != "--stdio" {
 		fmt.Fprintln(os.Stderr, "resource plugin expects --stdio")

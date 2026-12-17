@@ -51,6 +51,7 @@ const (
 	MethodResourcesChildren = "resources.children"
 	MethodResourcesDetail   = "resources.detail"
 	MethodResourcesAction   = "resources.action"
+	MethodResourcesExport   = "resources.export"
 	MethodRecordsPage       = "records.page"
 	MethodRecordsDetail     = "records.detail"
 	MethodHealthGet         = "health.get"
@@ -692,6 +693,23 @@ type ResourceActionParams struct {
 	ID        string `json:"id"`
 	Action    string `json:"action"`
 	TimeoutMS int64  `json:"timeoutMs,omitempty"`
+}
+
+// ResourceExportParams 取资源导出的一页。
+type ResourceExportParams struct {
+	SessionID  string `json:"sessionId"`
+	ResourceID string `json:"resourceId,omitempty"`
+	Cursor     string `json:"cursor,omitempty"`
+	Format     string `json:"format,omitempty"`
+	TimeoutMS  int64  `json:"timeoutMs,omitempty"`
+}
+
+// ResourceExportResult 是资源导出的一页原始输出字节。
+type ResourceExportResult struct {
+	Data    []byte `json:"data,omitempty"`
+	Next    string `json:"next,omitempty"`
+	Done    bool   `json:"done,omitempty"`
+	Entries int    `json:"entries,omitempty"`
 }
 
 // RecordsPageParams 取资源下的一页记录。

@@ -635,7 +635,8 @@ func installResourcePlugin(t *testing.T, root, version string) Manifest {
 		{
 			Kind: "resource", Label: "Resource", Order: 910,
 			Console: "document", QueryLabel: "JSON query", QuerySyntax: "json",
-			Caps: []string{"server-info", "resources", "records", "health"},
+			Caps:           []string{"server-info", "resources", "records", "health"},
+			ResourceExport: true,
 			Fields: []engine.ConnField{
 				{Key: "endpoint", Label: "Endpoint", Type: engine.FieldText, Required: true},
 				{Key: "token", Label: "Token", Type: engine.FieldSecret},
@@ -671,7 +672,7 @@ func TestManagerV2ResourcePlugin(t *testing.T) {
 	defer engine.RemoveExternal("resource-basic")
 
 	meta, ok := engine.Meta("resource")
-	if !ok || meta.Console != engine.SyntaxDocument || meta.QueryLabel != "JSON query" {
+	if !ok || meta.Console != engine.SyntaxDocument || meta.QueryLabel != "JSON query" || !meta.ResourceExport {
 		t.Fatalf("meta = %+v, ok=%v", meta, ok)
 	}
 	if len(meta.Fields) != 2 || meta.Fields[0].Key != "endpoint" || !meta.Fields[0].Required {
@@ -735,6 +736,18 @@ func TestManagerV2ResourcePlugin(t *testing.T) {
 	if h, err := health.Health(ctx); err != nil || h.Status != engine.HealthOK {
 		t.Fatalf("health = %+v, %v", h, err)
 	}
+	exporter, ok := raw.(engine.ResourceExporter)
+	if !ok {
+		t.Fatal("ResourceExporter missing")
+	}
+	first, err := exporter.ExportResource(ctx, "", "", engine.ResourceExportOptions{Format: "json"})
+	if err != nil || string(first.Data) != "[" || first.Next != "p2" || first.Done {
+		t.Fatalf("export page1 = %+v err=%v", first, err)
+	}
+	second, err := exporter.ExportResource(ctx, "", first.Next, engine.ResourceExportOptions{Format: "json"})
+	if err != nil || string(second.Data) != "]" || !second.Done {
+		t.Fatalf("export page2 = %+v err=%v", second, err)
+	}
 
 	// 未声明 records 的 kind 不能被断言成 RecordReader。
 	basic, err := engine.Open(engine.Profile{Kind: "resource-basic"})
@@ -750,5 +763,8 @@ func TestManagerV2ResourcePlugin(t *testing.T) {
 	}
 	if _, ok := basic.(engine.ResourceBrowser); !ok {
 		t.Fatal("resource-basic should expose ResourceBrowser")
+	}
+	if _, ok := basic.(engine.ResourceExporter); ok {
+		t.Fatal("resource-basic must not expose ResourceExporter")
 	}
 }

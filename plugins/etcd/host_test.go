@@ -58,7 +58,7 @@ func TestHostToEtcdPlugin(t *testing.T) {
 	defer engine.RemoveExternal("etcd")
 
 	meta, ok := engine.Meta("etcd")
-	if !ok || meta.Console != engine.SyntaxCommands || meta.QueryLabel != "etcd command" || len(meta.Fields) != 5 || meta.Icon == nil {
+	if !ok || meta.Console != engine.SyntaxCommands || meta.QueryLabel != "etcd command" || !meta.ResourceExport || len(meta.Fields) != 5 || meta.Icon == nil {
 		t.Fatalf("meta = %+v ok=%v", meta, ok)
 	}
 	sess, err := engine.Open(engine.Profile{
@@ -122,5 +122,36 @@ func TestHostToEtcdPlugin(t *testing.T) {
 	}
 	if got, err := info.ServerInfo(ctx); err != nil || got.Version != "3.5.17" || got.Database != "/app/config/" {
 		t.Fatalf("server info = %+v err=%v", got, err)
+	}
+	exporter, ok := sess.(engine.ResourceExporter)
+	if !ok {
+		t.Fatal("ResourceExporter missing")
+	}
+	var exported []byte
+	cursor := ""
+	for i := 0; ; i++ {
+		if i > 5 {
+			t.Fatal("export did not finish")
+		}
+		part, err := exporter.ExportResource(ctx, "", cursor, engine.ResourceExportOptions{Format: "json"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		exported = append(exported, part.Data...)
+		if part.Done {
+			break
+		}
+		cursor = part.Next
+	}
+	var doc struct {
+		Format string `json:"format"`
+		Count  int    `json:"count"`
+		Items  []any  `json:"items"`
+	}
+	if err := json.Unmarshal(exported, &doc); err != nil {
+		t.Fatalf("export JSON = %v\n%s", err, exported)
+	}
+	if doc.Format != "db-g.etcd.config" || doc.Count != 5 || len(doc.Items) != 5 {
+		t.Fatalf("export = %+v", doc)
 	}
 }

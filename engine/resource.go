@@ -164,6 +164,24 @@ type ResourceBrowser interface {
 	ResourceDetail(ctx context.Context, id ResourceID) (*ResourceDetail, error)
 }
 
+// ResourceExportOptions 控制资源导出的输出格式；空字符串表示插件默认格式。
+type ResourceExportOptions struct {
+	Format string `json:"format,omitempty"`
+}
+
+// ResourceExportPage 是资源导出的一页原始输出；宿主只负责顺序写入文件。
+type ResourceExportPage struct {
+	Data    []byte `json:"data,omitempty"`
+	Next    string `json:"next,omitempty"`
+	Done    bool   `json:"done,omitempty"`
+	Entries int    `json:"entries,omitempty"`
+}
+
+// ResourceExporter 把资源范围导出为文件内容（可选）。id 为空表示数据源根范围。
+type ResourceExporter interface {
+	ExportResource(ctx context.Context, id ResourceID, cursor string, opts ResourceExportOptions) (*ResourceExportPage, error)
+}
+
 // ResourceActioner 执行资源节点声明的右键操作（可选）。
 type ResourceActioner interface {
 	RunResourceAction(ctx context.Context, id ResourceID, action string) (*ResourceActionResult, error)

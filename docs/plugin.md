@@ -213,6 +213,7 @@ JSON 原生类型不能无损传输 `int64`、时间、二进制和嵌套类型�
 | `objectTypes` | 表/视图/索引/序列/触发器等对象树类型 |
 | `caps` | 能力位，决定宿主调用哪些 RPC |
 | `monitor` / `dump` | 是否显示监控/整库导出；远程协议当前未暴露 `Monitorer`，monitor 暂不建议声明 |
+| `resourceExport` | 资源类插件显示数据源右键「导出配置…」入口；要求 `resources`，插件实现 `resources.export` 分页 RPC |
 
 `caps` 决定宿主暴露哪些可选接口；没有 `profile` 枚举：
 
@@ -222,7 +223,7 @@ JSON 原生类型不能无损传输 `int64`、时间、二进制和嵌套类型�
 | `explain` / `explain-analyze` | `PlanExplainer` |
 | `stream` | `RowStreamer` |
 | `editable-result` | `Transactional`（必须同时声明 `stream`） |
-| `resources` / `records` / `health` | 资源树 / 记录页 / 健康检查 |
+| `resources` / `records` / `health` | 资源树 / 记录页 / 健康检查；声明 `resourceExport` 时追加资源导出 |
 | `server-info` | `ServerInfoer` |
 | `fetch-more` / `sql-completion` | 结果分页 / SQL 补全提示 |
 

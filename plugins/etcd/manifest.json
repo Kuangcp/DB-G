@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "io.db-g.etcd",
   "name": "etcd",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "protocol": 2,
   "engines": {
     "db-g": ">=1.1.0"
@@ -29,6 +29,7 @@
         "records",
         "health"
       ],
+      "resourceExport": true,
       "brandColor": "#419EDA",
       "icon": {
         "viewBox": "0 0 24 24",

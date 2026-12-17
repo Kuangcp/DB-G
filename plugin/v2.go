@@ -194,6 +194,48 @@ type recordHealthSession struct {
 	engine.HealthReporter
 }
 
+func exportResource(ctx context.Context, session engine.Session, id engine.ResourceID, cursor string, opts engine.ResourceExportOptions) (*engine.ResourceExportPage, error) {
+	var wire protocol.ResourceExportResult
+	if err := v2Call(ctx, session, protocol.MethodResourcesExport, func(sid string) any {
+		return protocol.ResourceExportParams{
+			SessionID: sid, ResourceID: string(id), Cursor: cursor, Format: opts.Format,
+			TimeoutMS: timeoutMS(ctx),
+		}
+	}, &wire); err != nil {
+		return nil, err
+	}
+	return &engine.ResourceExportPage{
+		Data:    append([]byte(nil), wire.Data...),
+		Next:    wire.Next,
+		Done:    wire.Done,
+		Entries: wire.Entries,
+	}, nil
+}
+
+type resourceExportSession struct{ resourceSession }
+
+func (s resourceExportSession) ExportResource(ctx context.Context, id engine.ResourceID, cursor string, opts engine.ResourceExportOptions) (*engine.ResourceExportPage, error) {
+	return exportResource(ctx, s.resourceSession.Session, id, cursor, opts)
+}
+
+type resourceHealthExportSession struct{ resourceHealthSession }
+
+func (s resourceHealthExportSession) ExportResource(ctx context.Context, id engine.ResourceID, cursor string, opts engine.ResourceExportOptions) (*engine.ResourceExportPage, error) {
+	return exportResource(ctx, s.resourceHealthSession.Session, id, cursor, opts)
+}
+
+type recordExportSession struct{ recordSession }
+
+func (s recordExportSession) ExportResource(ctx context.Context, id engine.ResourceID, cursor string, opts engine.ResourceExportOptions) (*engine.ResourceExportPage, error) {
+	return exportResource(ctx, s.recordSession.Session, id, cursor, opts)
+}
+
+type recordHealthExportSession struct{ recordHealthSession }
+
+func (s recordHealthExportSession) ExportResource(ctx context.Context, id engine.ResourceID, cursor string, opts engine.ResourceExportOptions) (*engine.ResourceExportPage, error) {
+	return exportResource(ctx, s.recordHealthSession.Session, id, cursor, opts)
+}
+
 func resourcesFromWire(in []protocol.Resource) []engine.Resource {
 	out := make([]engine.Resource, len(in))
 	for i, r := range in {

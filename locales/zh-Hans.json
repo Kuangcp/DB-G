@@ -1797,5 +1797,21 @@
   "appSyncImportLocalFailed": "导入本地失败：{err}",
   "appSyncStats": "{prefix}：远端 {conns} 个连接、{consoles} 个控制台（跳过 {skipped} 个）",
   "appSyncPreserved": "；本地独有的 {n} 项已保留，点「提交并推送」可共存",
-  "aiTitlePrompt": "用不超过 12 个汉字概括这段对话的主题，只输出标题本身，不要引号、标点或解释。"
+  "aiTitlePrompt": "用不超过 12 个汉字概括这段对话的主题，只输出标题本身，不要引号、标点或解释。",
+  "connMenuResourceExport": "导出配置…",
+  "resourceExportTitle": "导出配置 — {name}",
+  "resourceExportHint": "把配置的根前缀下的全部 key 导出为一个可读的 JSON 文件。",
+  "resourceExportFile": "文件",
+  "resourceExportBrowse": "浏览…",
+  "resourceExportStart": "开始导出",
+  "resourceExportProgress": "正在导出… {keys, number, ::group-off} 个 key · {bytes, number, ::group-off} 字节",
+  "resourceExportDone": "已导出 {keys, number, ::group-off} 个 key → {path}",
+  "resourceExportFailed": "导出失败：{err}",
+  "resourceExportNeedPath": "请选择保存路径",
+  "resourceExportCancel": "取消导出",
+  "resourceExportCanceled": "已取消导出",
+  "resourceExportCloseConfirm": "正在导出配置，确定退出？",
+  "resourceExportContinue": "继续导出",
+  "resourceExportExitAnyway": "仍要退出",
+  "resourceExportUnsupported": "该数据源不支持配置导出"
 }

@@ -485,6 +485,12 @@ func (a *root) connRow(p app.ConnProfile, depth int, idx *connTreeIndex) {
 			})
 			menu.Separator()
 		}
+		if meta, ok := engine.Meta(p.Kind); ok && meta.ResourceExport {
+			menu.Item(locales.ConnMenuResourceExport()).Disabled(a.resourceExport.Busy).OnClick(func() {
+				a.openResourceExport(p)
+			})
+			menu.Separator()
+		}
 		menu.Item(locales.ConnRefreshMeta()).OnClick(func() {
 			a.refreshConnMeta(p.ID)
 			a.connChanged()
