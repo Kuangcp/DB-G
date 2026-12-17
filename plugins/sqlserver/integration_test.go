@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"db-g/plugin/protocol"
+	"db-g/plugin/sdk"
 )
 
 func TestSQLServerIntegration(t *testing.T) {
@@ -195,6 +196,20 @@ func TestSQLServerIntegration(t *testing.T) {
 	res, err = s.Run(ctx, protocol.RunParams{SQL: "SELECT COUNT(*) FROM " + quoteObject(schema, parent)})
 	if err != nil || len(res.Rows) != 1 || res.Rows[0][0].V != "3" {
 		t.Fatalf("count after rollback = %+v err=%v", res, err)
+	}
+	// Explain estimate and actual plan.
+	for _, analyze := range []bool{false, true} {
+		planRes, err := s.Explain(ctx, "SELECT id, name FROM "+quoteObject(schema, parent), sdk.ExplainOptions{Analyze: analyze})
+		if err != nil {
+			t.Fatalf("explain analyze=%v: %v", analyze, err)
+		}
+		if planRes == nil || len(planRes.Rows) != 1 {
+			t.Fatalf("explain analyze=%v result = %+v", analyze, planRes)
+		}
+		val, _ := protocol.DecodeValue(planRes.Rows[0][0])
+		if txt := planValueText(val); !strings.Contains(txt, "<ShowPlanXML") {
+			t.Fatalf("explain analyze=%v missing ShowPlanXML: %.200s", analyze, txt)
+		}
 	}
 }
 

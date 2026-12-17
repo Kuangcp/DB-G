@@ -144,7 +144,7 @@ etcd-plugin-install: etcd-plugin
 	@echo "plugin installed & activated: $(ETCD_PLUGIN_CONFIG)"
 
 SQLSERVER_PLUGIN_DIR := plugins/sqlserver
-SQLSERVER_PLUGIN_VERSION ?= 1.0.0
+SQLSERVER_PLUGIN_VERSION ?= 1.2.0
 SQLSERVER_PLUGIN_OUT ?= dist/plugins/sqlserver/$(SQLSERVER_PLUGIN_VERSION)
 SQLSERVER_PLUGIN_CONFIG ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g.dev/plugins/io.db-g.sqlserver/$(SQLSERVER_PLUGIN_VERSION)
 PLUGIN_EXE_SQLSERVER := db-g-plugin-sqlserver
@@ -173,7 +173,7 @@ sqlserver-plugin-install: sqlserver-plugin
 	@mv "$(dir $(SQLSERVER_PLUGIN_CONFIG))active.json.tmp" "$(dir $(SQLSERVER_PLUGIN_CONFIG))active.json"
 	@echo "plugin installed & activated: $(SQLSERVER_PLUGIN_CONFIG)"
 ORACLE_PLUGIN_DIR := plugins/oracle
-ORACLE_PLUGIN_VERSION ?= 1.0.0
+ORACLE_PLUGIN_VERSION ?= 1.2.0
 ORACLE_PLUGIN_OUT ?= dist/plugins/oracle/$(ORACLE_PLUGIN_VERSION)
 ORACLE_PLUGIN_CONFIG ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g.dev/plugins/io.db-g.oracle/$(ORACLE_PLUGIN_VERSION)
 PLUGIN_EXE_ORACLE := db-g-plugin-oracle

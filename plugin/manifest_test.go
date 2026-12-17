@@ -369,7 +369,7 @@ func TestSQLServerPluginManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	if meta.DefaultPort != 1433 || !meta.Caps.Has(engine.CapObjects) || !meta.Caps.Has(engine.CapColumns) ||
-		meta.Caps.Has(engine.CapExplain) || len(meta.ExtraFields) != 1 || meta.ExtraFields[0].Key != "instance" {
+		!meta.Caps.Has(engine.CapExplain) || !meta.Caps.Has(engine.CapExplainAnalyze) || !meta.Caps.Has(engine.CapEditableResult) || len(meta.ExtraFields) != 1 || meta.ExtraFields[0].Key != "instance" {
 		t.Fatalf("meta = %+v", meta)
 	}
 	if got := meta.QuoteIdent("a]b"); got != "[a]]b]" {
@@ -396,7 +396,7 @@ func TestOraclePluginManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if meta.DefaultPort != 1521 || !meta.Caps.Has(engine.CapObjects) || meta.Caps.Has(engine.CapExplain) ||
+	if meta.DefaultPort != 1521 || !meta.Caps.Has(engine.CapObjects) || !meta.Caps.Has(engine.CapEditableResult) || !meta.Caps.Has(engine.CapExplain) || !meta.Caps.Has(engine.CapExplainAnalyze) ||
 		len(meta.ExtraFields) != 1 || meta.ExtraFields[0].Key != "connect_mode" || meta.ExtraFields[0].Type != engine.FieldSelect {
 		t.Fatalf("meta = %+v", meta)
 	}

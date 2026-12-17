@@ -27,3 +27,15 @@ func TestScopeAPIIsPure(t *testing.T) {
 		t.Fatal("identifier helpers")
 	}
 }
+
+func TestRelationsForSQLServerBracketsAndOracleQuotes(t *testing.T) {
+	rels := RelationsFor("sqlserver", "SELECT * FROM [sales].[orders] o JOIN [dbo].[customers] c ON c.id = o.customer_id")
+	if len(rels) != 2 || rels[0].Schema != "sales" || rels[0].Table != "orders" || rels[0].Alias != "o" ||
+		rels[1].Schema != "dbo" || rels[1].Table != "customers" || rels[1].Alias != "c" {
+		t.Fatalf("sqlserver rels = %+v", rels)
+	}
+	rels = RelationsFor("oracle", `SELECT * FROM "SCOTT"."EMP" e`)
+	if len(rels) != 1 || rels[0].Schema != "SCOTT" || rels[0].Table != "EMP" || rels[0].Alias != "e" {
+		t.Fatalf("oracle rels = %+v", rels)
+	}
+}

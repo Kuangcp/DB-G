@@ -316,8 +316,10 @@ func binaryLiteral(kind string, b []byte) string {
 	switch engine.Family(kind) {
 	case "postgres":
 		return `'\x` + hexText + `'::bytea`
-	case "sqlite", "mysql":
-		return "X'" + hexText + "'"
+	case "sqlserver":
+		return "0x" + hexText
+	case "oracle":
+		return "HEXTORAW('" + hexText + "')"
 	default:
 		return "X'" + hexText + "'"
 	}

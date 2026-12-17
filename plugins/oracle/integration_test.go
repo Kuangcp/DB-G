@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"db-g/plugin/protocol"
+	"db-g/plugin/sdk"
 )
 
 func integrationOracleProfile(t *testing.T) protocol.Profile {
@@ -254,4 +255,19 @@ func TestOracleIntegration(t *testing.T) {
 	if _, err := s.ObjectStats(ctx, active, "table", "DBG_IT_MISSING_"+strconv.FormatInt(suffix, 10)); err == nil {
 		t.Fatal("missing object stats must fail")
 	}
+	// Explain estimate and actual plan.
+	for _, analyze := range []bool{false, true} {
+		planRes, err := s.Explain(ctx, "SELECT id, name FROM "+qt+" ORDER BY id", sdk.ExplainOptions{Analyze: analyze})
+		if err != nil {
+			t.Fatalf("explain analyze=%v: %v", analyze, err)
+		}
+		if planRes == nil || len(planRes.Rows) == 0 {
+			t.Fatalf("explain analyze=%v result = %+v", analyze, planRes)
+		}
+		val, _ := protocol.DecodeValue(planRes.Rows[0][0])
+		if txt := fmt.Sprint(val); !strings.Contains(txt, "Plan hash value") && !strings.Contains(txt, "SELECT STATEMENT") {
+			t.Fatalf("explain analyze=%v missing plan text: %.200s", analyze, txt)
+		}
+	}
+
 }

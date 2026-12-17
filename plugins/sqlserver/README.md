@@ -17,14 +17,24 @@
   统计（估算行数/列数/页数，权限不足时退回 `sys.partitions` 行数）。
 - 补全：声明 `sql-completion`，复用宿主 schema/对象/列目录与 T-SQL 词表。
 - 流式读取：`stream` 用于整库/数据流式导出路径，不做分页预算截断。
+- 结果编辑：声明 `editable-result`；单表 + 主键查询可编辑，写回 SQL 按对象 schema 限定
+  （`UPDATE [sales].[orders] ...`），使用 `@pN` 占位符；identity/computed 列不可修改已有行；
+  单格值按 T-SQL 类型转换（bit、decimal、nvarchar、uniqueidentifier 等）。
+- 执行计划：声明 `explain` / `explain-analyze`：
+  - EXPLAIN：`SET SHOWPLAN_XML ON` 获取估计执行计划 XML（不执行查询）。
+  - EXPLAIN ANALYZE：`SET STATISTICS XML ON` 真实执行查询并取实际执行计划 XML；
+    需要 `SHOWPLAN` 权限，且只建议对 SELECT/WITH 使用。
+  - 宿主 `ai/plan` 把 ShowPlanXML 解析为计划树，显示 RelOp、表/索引、估计代价/行数、
+    实际行数/耗时；解析失败时仍显示原始 XML。
 
 ## 暂不包含
 
-- `EXPLAIN` / `EXPLAIN ANALYZE`
-- 结果编辑（`editable-result`）与显式事务 UI
+- 显式事务 UI（结果编辑的事务提交已支持，但没有独立事务面板）
 - 整库 `dump`（`Dump=false`）
 - Windows 集成认证 / Kerberos / Entra ID（先支持 SQL 用户名密码）
 - 触发器/约束/索引的完整表 DDL 重建（表 DDL 是基础版本）
+- 表/列执行计划的谓词细节（ShowPlanXML 节点与对象/代价/实际行数已解析）
+- 结果编辑的表别名/表达式列（仅单表主键列全部在结果中时可写）
 
 ## 连接方式
 

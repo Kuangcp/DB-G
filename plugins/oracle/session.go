@@ -526,3 +526,181 @@ func (t *sqlTx) Exec(ctx context.Context, query string, args []any) (int64, erro
 
 func (t *sqlTx) Commit() error   { return t.tx.Commit() }
 func (t *sqlTx) Rollback() error { return t.tx.Rollback() }
+
+// Explain 返回 Oracle 文本执行计划；analyze=true 时真实执行 SELECT/WITH 并取 DISPLAY_CURSOR。
+func (s *session) Explain(ctx context.Context, query string, opts sdk.ExplainOptions) (*protocol.QueryResult, error) {
+	db, err := s.getDB()
+	if err != nil {
+		return nil, err
+	}
+	query = strings.TrimSpace(query)
+	for strings.HasSuffix(query, ";") {
+		query = strings.TrimSpace(strings.TrimSuffix(query, ";"))
+	}
+	if query == "" {
+		return nil, errors.New("oracle: empty query for explain")
+	}
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	if opts.Analyze {
+		if !isQueryLike(query) {
+			return nil, errors.New("oracle: EXPLAIN ANALYZE only supports SELECT/WITH")
+		}
+		hinted := injectOracleGatherHint(query)
+		rows, err := conn.QueryContext(ctx, hinted)
+		if err != nil {
+			return nil, err
+		}
+		cols, err := rows.Columns()
+		if err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		for rows.Next() {
+			vals, err := scanRow(rows, len(cols))
+			if err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			_ = vals
+		}
+		if err := rows.Err(); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		_ = rows.Close()
+		planRows, err := conn.QueryContext(ctx,
+			`SELECT PLAN_TABLE_OUTPUT FROM TABLE(DBMS_XPLAN.DISPLAY_CURSOR(NULL, NULL, 'ALLSTATS LAST'))`)
+		if err != nil {
+			planRows, err = conn.QueryContext(ctx,
+				`SELECT PLAN_TABLE_OUTPUT FROM TABLE(DBMS_XPLAN.DISPLAY_CURSOR(NULL, NULL, 'TYPICAL'))`)
+		}
+		if err != nil {
+			return nil, err
+		}
+		lines, err := scanOraclePlanLines(planRows)
+		if err != nil {
+			return nil, err
+		}
+		return oraclePlanResult(lines)
+	}
+	id := explainStatementID()
+	if _, err := conn.ExecContext(ctx, "EXPLAIN PLAN SET STATEMENT_ID = '"+id+"' FOR "+query); err != nil {
+		return nil, err
+	}
+	defer func() {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = conn.ExecContext(cleanupCtx, "DELETE FROM PLAN_TABLE WHERE statement_id = '"+id+"'")
+	}()
+	planRows, err := conn.QueryContext(ctx,
+		`SELECT PLAN_TABLE_OUTPUT FROM TABLE(DBMS_XPLAN.DISPLAY(NULL, '`+id+`', 'TYPICAL'))`)
+	if err != nil {
+		return nil, err
+	}
+	lines, err := scanOraclePlanLines(planRows)
+	if err != nil {
+		return nil, err
+	}
+	return oraclePlanResult(lines)
+}
+
+func explainStatementID() string {
+	return "DBG" + strconv.FormatInt(time.Now().UnixNano(), 36)
+}
+
+func scanOraclePlanLines(rows *sql.Rows) ([]string, error) {
+	defer rows.Close()
+	var lines []string
+	for rows.Next() {
+		var line sql.NullString
+		if err := rows.Scan(&line); err != nil {
+			return nil, err
+		}
+		if line.Valid {
+			lines = append(lines, line.String)
+		}
+	}
+	return lines, rows.Err()
+}
+
+func oraclePlanResult(lines []string) (*protocol.QueryResult, error) {
+	if len(lines) == 0 {
+		return nil, errors.New("oracle: no execution plan returned")
+	}
+	rows := make([][]protocol.Value, len(lines))
+	for i, line := range lines {
+		rows[i] = []protocol.Value{protocol.EncodeValue(line)}
+	}
+	return &protocol.QueryResult{Columns: []string{"PLAN_TABLE_OUTPUT"}, Rows: rows, IsQuery: true}, nil
+}
+
+// injectOracleGatherHint 在最外层 SELECT 后插入 GATHER_PLAN_STATISTICS hint；
+// 跳过 CTE 内层括号中的 SELECT 与字符串/注释。
+func injectOracleGatherHint(q string) string {
+	depth := 0
+	for i := 0; i < len(q); {
+		c := q[i]
+		if c == '-' && i+1 < len(q) && q[i+1] == '-' {
+			for i < len(q) && q[i] != '\n' {
+				i++
+			}
+			continue
+		}
+		if c == '/' && i+1 < len(q) && q[i+1] == '*' {
+			i += 2
+			for i+1 < len(q) && !(q[i] == '*' && q[i+1] == '/') {
+				i++
+			}
+			if i+1 < len(q) {
+				i += 2
+			}
+			continue
+		}
+		if c == '\'' || c == '"' {
+			quote := c
+			i++
+			for i < len(q) {
+				if q[i] == quote {
+					if i+1 < len(q) && q[i+1] == quote {
+						i += 2
+						continue
+					}
+					i++
+					break
+				}
+				i++
+			}
+			continue
+		}
+		if c == '(' {
+			depth++
+			i++
+			continue
+		}
+		if c == ')' {
+			if depth > 0 {
+				depth--
+			}
+			i++
+			continue
+		}
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' {
+			j := i + 1
+			for j < len(q) && ((q[j] >= 'a' && q[j] <= 'z') || (q[j] >= 'A' && q[j] <= 'Z') ||
+				(q[j] >= '0' && q[j] <= '9') || q[j] == '_' || q[j] == '$' || q[j] == '#') {
+				j++
+			}
+			if depth == 0 && strings.EqualFold(q[i:j], "SELECT") {
+				return q[:j] + " /*+ GATHER_PLAN_STATISTICS */" + q[j:]
+			}
+			i = j
+			continue
+		}
+		i++
+	}
+	return q
+}

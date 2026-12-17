@@ -11,6 +11,7 @@ import (
 	"database/sql/driver"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net/url"
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	"db-g/plugin/protocol"
+	"db-g/plugin/sdk"
 )
 
 func TestBuildDSN(t *testing.T) {
@@ -221,6 +223,20 @@ func (fakeConn) QueryContext(_ context.Context, query string, _ []driver.NamedVa
 	if strings.Contains(query, "BOOM") {
 		return nil, errors.New("boom")
 	}
+	if strings.Contains(query, "PLAN_TABLE_OUTPUT") {
+		return &fakeRows{
+			cols: []string{"PLAN_TABLE_OUTPUT"},
+			rows: [][]driver.Value{
+				{"Plan hash value: 12345"},
+				{"-------------------------------------------------------------------"},
+				{"| Id  | Operation         | Name | E-Rows | Cost (%CPU)| A-Rows | A-Time     |"},
+				{"-------------------------------------------------------------------"},
+				{"|   0 | SELECT STATEMENT  |      |      1 |     3   (0)|      1 | 00:00:00.01 |"},
+				{"|   1 |  TABLE ACCESS FULL| EMP  |     10 |     3   (0)|     10 | 00:00:00.02 |"},
+				{"-------------------------------------------------------------------"},
+			},
+		}, nil
+	}
 	return &fakeRows{
 		cols: []string{"ID", "NAME", "AMOUNT", "RAWCOL"},
 		rows: [][]driver.Value{
@@ -352,4 +368,43 @@ func TestQuoteAndFormatHelpers(t *testing.T) {
 	if got := ensureDDLSemicolon("END;"); got != "END;" {
 		t.Fatalf("ensureDDLSemicolon = %q", got)
 	}
+}
+
+func TestExplainOracleFake(t *testing.T) {
+	s := newFakeSession(t)
+	res, err := s.Explain(context.Background(), "SELECT * FROM emp;", sdk.ExplainOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Columns) != 1 || res.Columns[0] != "PLAN_TABLE_OUTPUT" || len(res.Rows) < 2 {
+		t.Fatalf("result = %+v", res)
+	}
+	if !strings.Contains(planLineText(res.Rows[0][0]), "Plan hash value") {
+		t.Fatalf("plan first line = %q", planLineText(res.Rows[0][0]))
+	}
+	if _, err := s.Explain(context.Background(), "SELECT * FROM emp", sdk.ExplainOptions{Analyze: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Explain(context.Background(), "UPDATE emp SET x = 1", sdk.ExplainOptions{Analyze: true}); err == nil {
+		t.Fatal("explain analyze must reject non-query")
+	}
+}
+
+func TestInjectOracleGatherHint(t *testing.T) {
+	for _, tc := range []struct {
+		in, want string
+	}{
+		{"SELECT * FROM emp", "SELECT /*+ GATHER_PLAN_STATISTICS */ * FROM emp"},
+		{"WITH q AS (SELECT 1 FROM dual) SELECT * FROM q", "WITH q AS (SELECT 1 FROM dual) SELECT /*+ GATHER_PLAN_STATISTICS */ * FROM q"},
+		{"SELECT 'select' FROM dual", "SELECT /*+ GATHER_PLAN_STATISTICS */ 'select' FROM dual"},
+	} {
+		if got := injectOracleGatherHint(tc.in); got != tc.want {
+			t.Errorf("hint(%q) = %q want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func planLineText(v protocol.Value) string {
+	got, _ := protocol.DecodeValue(v)
+	return fmt.Sprint(got)
 }

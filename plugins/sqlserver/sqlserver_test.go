@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"db-g/plugin/protocol"
+	"db-g/plugin/sdk"
 )
 
 func TestBuildDSN(t *testing.T) {
@@ -159,6 +160,12 @@ func (c *fakeConn) QueryContext(_ context.Context, query string, _ []driver.Name
 	if strings.Contains(query, "FAIL") {
 		return nil, errors.New("query boom")
 	}
+	if strings.Contains(strings.ToLower(query), "explainme") {
+		return &fakeRows{
+			cols: []string{"Microsoft SQL Server 2005 XML Showplan"},
+			rows: [][]driver.Value{{`<ShowPlanXML xmlns="http://schemas.microsoft.com/sqlserver/2004/07/showplan"><BatchSequence><Batch><Statements><StmtSimple><QueryPlan><RelOp PhysicalOp="Clustered Index Scan" LogicalOp="Clustered Index Scan" EstimateRows="10" TotalSubtreeCost="0.5"><IndexScan><Object Schema="[dbo]" Table="[users]" Index="[PK_users]"/></IndexScan></RelOp></QueryPlan></StmtSimple></Statements></Batch></BatchSequence></ShowPlanXML>`}},
+		}, nil
+	}
 	return &fakeRows{
 		cols: []string{"id", "name", "ok", "blob", "at"},
 		rows: [][]driver.Value{
@@ -267,5 +274,20 @@ func TestRunQueryPagingBudgetExecAndStreamTx(t *testing.T) {
 	}
 	if _, err := s.Run(ctx, protocol.RunParams{SQL: "SELECT 1"}); err == nil {
 		t.Fatal("closed session must fail")
+	}
+}
+
+func TestExplainSQLServerEstimate(t *testing.T) {
+	s := newFakeSession(t)
+	res, err := s.Explain(context.Background(), "SELECT * FROM explainme", sdk.ExplainOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Columns) != 1 || res.Columns[0] != "Query Plan" || len(res.Rows) != 1 {
+		t.Fatalf("result = %+v", res)
+	}
+	got, _ := protocol.DecodeValue(res.Rows[0][0])
+	if !strings.Contains(planValueText(got), "<ShowPlanXML") {
+		t.Fatalf("plan value = %v", res.Rows[0][0])
 	}
 }

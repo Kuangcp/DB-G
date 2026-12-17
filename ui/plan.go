@@ -39,7 +39,7 @@ func (a *root) explainSQL() (string, bool) {
 		return strings.TrimSpace(sel), true
 	}
 	text := a.code.Text()
-	if st, ok := app.StatementAt(text, a.code.state.Cursor()); ok {
+	if st, ok := app.StatementAtFor(a.connKind(), text, a.code.state.Cursor()); ok {
 		sql := strings.TrimSpace(text[st.Start:st.End])
 		return sql, sql != ""
 	}

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "io.db-g.oracle",
   "name": "Oracle",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "protocol": 2,
   "engines": {
     "db-g": ">=1.1.0"
@@ -34,7 +34,10 @@
         "object-stats",
         "foreign-keys",
         "sql-completion",
-        "stream"
+        "stream",
+        "editable-result",
+        "explain",
+        "explain-analyze"
       ],
       "objectTypes": [
         "table",

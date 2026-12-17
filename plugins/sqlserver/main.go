@@ -12,7 +12,7 @@ import (
 
 const (
 	pluginID      = "io.db-g.sqlserver"
-	pluginVersion = "1.0.0"
+	pluginVersion = "1.2.0"
 )
 
 type handler struct{}

@@ -43,8 +43,8 @@
 | DuckDB | 本地文件 / `:memory:`（官方 sidecar 插件，需安装） | SQL 可写；结果编辑开启 | 切换 schema | `EXPLAIN` / `EXPLAIN ANALYZE` |
 | Elasticsearch / OpenSearch | REST API（官方 sidecar 插件，需安装） | 只读（索引/别名资源树、记录分页、REST 请求控制台） | — | — |
 | etcd | v3 HTTP/JSON 网关（官方 sidecar 插件，需安装） | 只读（前缀树、KV 分页/详情、命令控制台） | — | — |
-| SQL Server | TDS（官方 sidecar 插件 `sqlserver`，需安装，纯 Go go-mssqldb） | SQL 可写；对象树/列/索引/外键/统计/DDL/流式/分页；对象编辑与 dump 暂未启用 | 当前数据库用户 schema（对象树/元数据），不改变会话默认 schema | 暂不启用 |
-| Oracle | TNS/TCP（官方 sidecar 插件 `oracle`，需安装，纯 Go go-ora/v2） | SQL 可写；对象树/列/索引/外键/统计/DDL/流式/分页；对象编辑与 dump 暂未启用 | 当前数据库用户 schema；选择后执行 `ALTER SESSION SET CURRENT_SCHEMA` | 暂不启用 |
+| SQL Server | TDS（官方 sidecar 插件 `sqlserver`，需安装，纯 Go go-mssqldb） | SQL 可写；结果编辑、对象树/列/索引/外键/统计/DDL/流式/分页；dump 暂未启用 | 当前数据库用户 schema（结果编辑写回按对象 schema 限定），不改变会话默认 schema | EXPLAIN / ANALYZE（SHOWPLAN_XML） |
+| Oracle | TNS/TCP（官方 sidecar 插件 `oracle`，需安装，纯 Go go-ora/v2） | SQL 可写；结果编辑、对象树/列/索引/外键/统计/DDL/流式/分页；dump 暂未启用 | 当前数据库用户 schema；选择后执行 `ALTER SESSION SET CURRENT_SCHEMA` | EXPLAIN / ANALYZE（DBMS_XPLAN） |
 | Redis | TCP（单机 / Cluster / Sentinel） | 命令控制台与键编辑器可写 | 切换 DB 0–15（Cluster 仅 db0） | — |
 
 DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建可运行
@@ -54,11 +54,12 @@ DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建�
 SQL Server 也是官方 sidecar 插件（`make sqlserver-plugin-install`，详见 `plugins/sqlserver/README.md`）：
 使用 go-mssqldb 纯 Go 驱动，支持标准主机/端口/用户/密码/数据库表单加 `Instance` 额外字段、TLS/CA/跳过校验；
 T-SQL 执行、结果分页预算、对象树（表/视图/函数/过程/触发器/序列）、列/索引/外键/统计/DDL、流式读取与
-补全词表已接入。暂不启用 EXPLAIN、结果编辑与整库 dump；schema 选择器只影响对象树/元数据，不改变会话默认 schema。
+补全词表已接入；结果编辑与 `EXPLAIN`/`EXPLAIN ANALYZE`（SHOWPLAN_XML / STATISTICS XML 解析为计划树）已开启。
+暂不启用整库 dump；schema 选择器只影响对象树/元数据与结果编辑写回限定的 schema，不改变会话默认 schema。
 Oracle 插件（`make oracle-plugin-install`，详见 `plugins/oracle/README.md`）使用纯 Go go-ora/v2，
 `Database` 字段按 `connect_mode` 作为 Service Name/SID，支持 TLS/CA/跳过校验、SQL/PL/SQL 控制台、结果分页预算、
-对象树（表/视图/物化视图/索引/触发器/函数/过程/序列）、列/索引/外键/统计/DDL 与流式读取；
-暂不启用 EXPLAIN、结果编辑、整库 dump 与 Wallet 认证。
+对象树（表/视图/物化视图/索引/触发器/函数/过程/序列）、列/索引/外键/统计/DDL、流式读取、结果编辑与
+`EXPLAIN`/`EXPLAIN ANALYZE`（DBMS_XPLAN 解析）；暂不启用整库 dump 与 Wallet 认证。
 Elasticsearch / OpenSearch 与 etcd 同样是官方 sidecar 插件（只读，`make elasticsearch-plugin-install` /
 `make etcd-plugin-install`，详见 `plugins/elasticsearch/README.md` 与 `plugins/etcd/README.md`）：
 Elasticsearch / OpenSearch 点击左侧数据源展开，树下显示「控制台」分组（可新建并打开多个控制台，各自保存正文与光标）

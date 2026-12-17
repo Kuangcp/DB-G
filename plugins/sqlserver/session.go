@@ -496,3 +496,134 @@ func (s *session) Stream(ctx context.Context, query string, onColumns func([]str
 	}
 	return rows.Err()
 }
+
+// Explain 返回 SQL Server XML 执行计划；analyze=true 时用 SET STATISTICS XML ON 真实执行查询。
+func (s *session) Explain(ctx context.Context, query string, opts sdk.ExplainOptions) (*protocol.QueryResult, error) {
+	db, err := s.getDB()
+	if err != nil {
+		return nil, err
+	}
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	if !opts.Analyze {
+		if _, err := conn.ExecContext(ctx, "SET SHOWPLAN_XML ON"); err != nil {
+			return nil, err
+		}
+		defer func() {
+			offCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, _ = conn.ExecContext(offCtx, "SET SHOWPLAN_XML OFF")
+		}()
+		plan, err := queryShowPlanXML(ctx, conn, query)
+		if err != nil {
+			return nil, err
+		}
+		return planXMLResult(plan), nil
+	}
+	if _, err := conn.ExecContext(ctx, "SET STATISTICS XML ON"); err != nil {
+		return nil, err
+	}
+	defer func() {
+		offCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = conn.ExecContext(offCtx, "SET STATISTICS XML OFF")
+	}()
+	rows, err := conn.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	plan, err := scanStatisticsXMLPlan(rows)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(plan) == "" {
+		return nil, errors.New("sqlserver: no execution plan returned")
+	}
+	return planXMLResult(plan), nil
+}
+
+func queryShowPlanXML(ctx context.Context, conn *sql.Conn, query string) (string, error) {
+	rows, err := conn.QueryContext(ctx, query)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	cols, err := rows.Columns()
+	if err != nil {
+		return "", err
+	}
+	for rows.Next() {
+		vals, err := scanAnyRow(rows, len(cols))
+		if err != nil {
+			return "", err
+		}
+		for _, v := range vals {
+			if s := planValueText(v); strings.Contains(s, "<ShowPlanXML") {
+				return s, nil
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return "", err
+	}
+	return "", errors.New("sqlserver: no execution plan returned")
+}
+
+func scanStatisticsXMLPlan(rows *sql.Rows) (string, error) {
+	for {
+		cols, err := rows.Columns()
+		if err != nil {
+			return "", err
+		}
+		planCol := len(cols) == 1 && (strings.Contains(strings.ToLower(cols[0]), "showplan") ||
+			strings.Contains(strings.ToLower(cols[0]), "execution plan"))
+		for rows.Next() {
+			vals, err := scanAnyRow(rows, len(cols))
+			if err != nil {
+				return "", err
+			}
+			if !planCol && len(cols) == 1 {
+				if s := planValueText(vals[0]); strings.Contains(s, "<ShowPlanXML") {
+					return s, nil
+				}
+			}
+			if planCol {
+				if s := planValueText(vals[0]); strings.Contains(s, "<ShowPlanXML") {
+					return s, nil
+				}
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return "", err
+		}
+		if !rows.NextResultSet() {
+			break
+		}
+	}
+	return "", nil
+}
+
+func planValueText(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return x
+	case []byte:
+		return string(x)
+	default:
+		return fmt.Sprint(x)
+	}
+}
+
+func planXMLResult(plan string) *protocol.QueryResult {
+	return &protocol.QueryResult{
+		Columns: []string{"Query Plan"},
+		Rows:    [][]protocol.Value{{protocol.EncodeValue(plan)}},
+		IsQuery: true,
+	}
+}

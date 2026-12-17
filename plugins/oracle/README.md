@@ -30,16 +30,27 @@
     `ALL_MVIEWS`/`ALL_SOURCE`/`ALL_TRIGGERS`/`ALL_INDEXES`/`ALL_SEQUENCES` 重建基础 DDL
 - 补全：声明 `sql-completion`，复用宿主对象/列目录与 Oracle 词表。
 - 流式读取：`stream` 用于整库/数据流式导出路径，不做分页预算截断。
+- 结果编辑：声明 `editable-result`；单表 + 主键查询可编辑，写回 SQL 按对象 schema 限定
+  （`UPDATE "SCOTT"."EMP" ...`），使用 `:N` 占位符；数字按 `NUMBER(p)` / `NUMBER(p,s)` 转换，
+  `VARCHAR2`/字符类型按文本、`RAW` 按二进制处理。
+- 执行计划：声明 `explain` / `explain-analyze`：
+  - EXPLAIN：`EXPLAIN PLAN SET STATEMENT_ID = 'DBG...' FOR <query>`，再用
+    `DBMS_XPLAN.DISPLAY(NULL, id, 'TYPICAL')` 取文本计划；需要 `PLAN_TABLE` 与 `DBMS_XPLAN` 可用。
+  - EXPLAIN ANALYZE：只在当前会话给外层 SELECT 注入 `GATHER_PLAN_STATISTICS` hint，执行查询后
+    用 `DBMS_XPLAN.DISPLAY_CURSOR(NULL, NULL, 'ALLSTATS LAST')` 取实际计划；若当前环境不支持
+    ALLSTATS 再退回 TYPICAL。需要 `V$SQL`/`DBMS_XPLAN` 相关权限，且只允许 SELECT/WITH。
+  - 宿主 `ai/plan` 解析 DBMS_XPLAN 表格为计划树，显示操作、对象、估计/实际行数、代价与耗时；
+    解析失败时仍显示原始文本。
 
 ## 暂不包含
 
-- `EXPLAIN` / `EXPLAIN ANALYZE`（DBMS_XPLAN 后续阶段）
-- 结果编辑（`editable-result`）与显式事务 UI
+- 显式事务 UI（结果编辑的事务提交已支持，但没有独立事务面板）
 - 整库 `dump`（`Dump=false`）
 - Oracle Wallet / TCPS 双向认证 / OS 认证 / Kerberos（当前支持 SQL 用户名密码 + 可选 PEM CA）
 - Package / Package Body 对象节点（过程/函数先只列独立 PROCEDURE/FUNCTION）
 - `DBMS_METADATA` 失败时对函数/过程的完整重建（回退 `ALL_SOURCE` 文本）
 - Oracle 11g 的结果 `fetch-more` 分页（使用 12c+ `OFFSET ... FETCH`）
+- Oracle 结果编辑的 identity/虚拟列识别（当前列元数据未区分这类生成列）
 
 ## 构建与安装
 

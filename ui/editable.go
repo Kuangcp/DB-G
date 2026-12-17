@@ -76,34 +76,31 @@ func (a *root) ensureEditState(r *engine.QueryResult) {
 	connID := a.gridConnID()
 	if t := a.activeViewerTab(); t != nil {
 		// 表视图总是浏览一个已知对象：直接用它，不必从 SQL 里反推关系名。
-		// 编辑 SQL 用裸表名（会话当前 schema）；浏览别的 schema 时按跨 schema 只读处理。
-		if cur := a.tree.ConnSchema[connID]; t.schema != "" && cur != "" && t.schema != cur {
-			a.grid.readonly = locales.EditReadonlyCrossSchema()
-			return
-		}
+		// 写回 SQL 会按对象 schema 限定表名，跨 schema 浏览也可以编辑。
 		table, schema = t.obj.Name, t.schema
+		if schema == "" {
+			schema = a.tree.ConnSchema[connID]
+		}
 	} else {
-		rels := sql.Relations(sql.StatementScopeOnly(a.gridSQL(), 0))
-		seen := map[string]string{}
+		rels := sql.RelationsFor(a.gridKind(), sql.StatementScopeOnly(a.gridSQL(), 0))
+		seen := map[string]sql.Relation{}
 		for _, rel := range rels {
 			if rel.Table != "" {
-				seen[strings.ToLower(rel.Table)] = rel.Table
+				seen[strings.ToLower(rel.Table)] = rel
 			}
 		}
 		if len(seen) != 1 {
 			a.grid.readonly = locales.EditReadonlySingleTable()
 			return
 		}
-		for _, rel := range rels {
-			if rel.Table != "" && rel.Schema != "" {
-				a.grid.readonly = locales.EditReadonlyCrossSchema()
-				return
+		for _, rel := range seen {
+			table = rel.Table
+			if rel.Schema != "" {
+				schema = rel.Schema
+			} else {
+				schema = a.tree.ConnSchema[connID]
 			}
 		}
-		for _, name := range seen {
-			table = name
-		}
-		schema = a.tree.ConnSchema[connID]
 	}
 	scopeKey := catalogKey(connID, schema)
 	cols, all := a.session.Catalog.getColumnsMany(scopeKey, []string{table})
@@ -119,9 +116,9 @@ func (a *root) ensureEditState(r *engine.QueryResult) {
 	}
 	infos := make([]app.ColumnInfo, 0, len(cols[0]))
 	for _, c := range cols[0] {
-		infos = append(infos, app.ColumnInfo{Name: c.Name, Type: c.Type, Nullable: c.Nullable, PrimaryKey: c.PrimaryKey})
+		infos = append(infos, app.ColumnInfo{Name: c.Name, Type: c.Type, Nullable: c.Nullable, PrimaryKey: c.PrimaryKey, Generated: c.Generated})
 	}
-	plan, err := app.BuildEditPlan(a.gridKind(), table, r.Columns, infos)
+	plan, err := app.BuildEditPlanInSchema(a.gridKind(), schema, table, r.Columns, infos)
 	if err != nil {
 		a.grid.readonly = err.Error()
 		return
@@ -609,7 +606,7 @@ func (a *root) parseCellText(col int, text string) any {
 		return nil
 	}
 	if a.grid.plan != nil && col >= 0 && col < len(a.grid.plan.Types) {
-		return app.InputValue(a.grid.plan.Types[col], text)
+		return app.InputValueFor(a.grid.plan.Kind, a.grid.plan.Types[col], text)
 	}
 	return parseEditValue(text)
 }

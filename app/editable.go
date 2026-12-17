@@ -17,11 +17,13 @@ type ColumnInfo struct {
 	Type       string
 	Nullable   bool
 	PrimaryKey bool
+	Generated  bool
 }
 
 // EditPlan 描述「这个结果是否可写、怎么写」。
 type EditPlan struct {
 	Kind     string
+	Schema   string
 	Table    string
 	Columns  []string // 结果列（必须都能在表列里找到）
 	Types    []string // 与 Columns 对齐的表列声明类型；写值时据此做类型转换
@@ -38,6 +40,12 @@ var (
 
 // BuildEditPlan 判定结果能否写：单表、结果列都来自该表、主键列全部在结果里。
 func BuildEditPlan(kind, table string, resultCols []string, tableCols []ColumnInfo) (*EditPlan, error) {
+	return BuildEditPlanInSchema(kind, "", table, resultCols, tableCols)
+}
+
+// BuildEditPlanInSchema 在 BuildEditPlan 基础上记录对象所在 schema；
+// 写操作与预览会用 schema.table 限定表名，避免 SQL Server 等默认 schema 与树选中 schema 不一致。
+func BuildEditPlanInSchema(kind, schema, table string, resultCols []string, tableCols []ColumnInfo) (*EditPlan, error) {
 	if table == "" {
 		return nil, ErrColumnRange
 	}
@@ -58,7 +66,7 @@ func BuildEditPlan(kind, table string, resultCols []string, tableCols []ColumnIn
 		return nil, ErrNoPrimaryKey
 	}
 
-	plan := &EditPlan{Kind: kind, Table: table, Columns: append([]string(nil), resultCols...)}
+	plan := &EditPlan{Kind: kind, Schema: schema, Table: table, Columns: append([]string(nil), resultCols...)}
 	seen := map[string]bool{}
 	for _, name := range resultCols {
 		key := strings.ToLower(name)
@@ -71,7 +79,7 @@ func BuildEditPlan(kind, table string, resultCols []string, tableCols []ColumnIn
 			return nil, errors.New(locales.AppEditColumnMissing(ErrColumnRange.Error(), name, table))
 		}
 		plan.Types = append(plan.Types, col.Type)
-		plan.Editable = append(plan.Editable, !col.PrimaryKey)
+		plan.Editable = append(plan.Editable, !col.PrimaryKey && !col.Generated)
 		plan.Nullable = append(plan.Nullable, col.Nullable)
 	}
 	for _, pk := range pkNames {
@@ -247,7 +255,7 @@ func (e *EditSet) BuildOps(plan *EditPlan, rows [][]any) ([]Op, error) {
 		args := []any{value}
 		args = append(args, whereArgs...)
 		ops = append(ops, Op{
-			SQL:  fmt.Sprintf("UPDATE %s SET %s WHERE %s", QuoteIdent(plan.Kind, plan.Table), set, where),
+			SQL:  fmt.Sprintf("UPDATE %s SET %s WHERE %s", plan.qualifiedTable(), set, where),
 			Args: args,
 			Want: 1,
 			Kind: plan.Kind,
@@ -280,7 +288,7 @@ func (e *EditSet) BuildOps(plan *EditPlan, rows [][]any) ([]Op, error) {
 			args[j] = value
 		}
 		ops = append(ops, Op{
-			SQL:  fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", QuoteIdent(plan.Kind, plan.Table), strings.Join(names, ", "), strings.Join(marks, ", ")),
+			SQL:  fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", plan.qualifiedTable(), strings.Join(names, ", "), strings.Join(marks, ", ")),
 			Args: args,
 			Want: 1,
 			Kind: plan.Kind,
@@ -301,13 +309,21 @@ func (e *EditSet) BuildOps(plan *EditPlan, rows [][]any) ([]Op, error) {
 			return nil, err
 		}
 		ops = append(ops, Op{
-			SQL:  fmt.Sprintf("DELETE FROM %s WHERE %s", QuoteIdent(plan.Kind, plan.Table), where),
+			SQL:  fmt.Sprintf("DELETE FROM %s WHERE %s", plan.qualifiedTable(), where),
 			Args: args,
 			Want: 1,
 			Kind: plan.Kind,
 		})
 	}
 	return ops, nil
+}
+
+func (p *EditPlan) qualifiedTable() string {
+	table := QuoteIdent(p.Kind, p.Table)
+	if p.Schema == "" {
+		return table
+	}
+	return QuoteIdent(p.Kind, p.Schema) + "." + table
 }
 
 // Preview 把操作渲染成可读 SQL（内联字面量，只用于确认弹窗）。
@@ -384,11 +400,14 @@ func textOf(v any) (string, bool) {
 // renderOp 把占位符（? 或 $n）依次替换成内联字面量（预览用）。
 func renderOp(op Op) string {
 	s := op.SQL
-	if strings.Contains(s, "$1") {
-		for i, arg := range op.Args {
-			s = strings.Replace(s, fmt.Sprintf("$%d", i+1), QuoteValueFor(op.Kind, arg), 1)
-		}
-	} else {
+	switch engine.Family(op.Kind) {
+	case "postgres":
+		s = renderOrdinalPlaceholders(s, "$", op.Args, op.Kind)
+	case "sqlserver":
+		s = renderOrdinalPlaceholders(s, "@p", op.Args, op.Kind)
+	case "oracle":
+		s = renderOrdinalPlaceholders(s, ":", op.Args, op.Kind)
+	default:
 		for _, arg := range op.Args {
 			if j := strings.IndexByte(s, '?'); j >= 0 {
 				s = s[:j] + QuoteValueFor(op.Kind, arg) + s[j+1:]
@@ -396,6 +415,14 @@ func renderOp(op Op) string {
 		}
 	}
 	return strings.TrimSuffix(s, ";")
+}
+
+// renderOrdinalPlaceholders 从大到小替换 $n / @pn / :n，避免 :1 误伤 :10。
+func renderOrdinalPlaceholders(sql, prefix string, args []any, kind string) string {
+	for i := len(args); i >= 1; i-- {
+		sql = strings.ReplaceAll(sql, prefix+fmt.Sprint(i), QuoteValueFor(kind, args[i-1]))
+	}
+	return sql
 }
 
 // Placeholder 返回第 n 个参数占位符（从 1 计数）：PostgreSQL 族用 $n，其余用 ?。
