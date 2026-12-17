@@ -26,6 +26,10 @@ func (a *root) sidebar() {
 					a.selectionToolbar()
 					return
 				}
+				if appIconBitmap != nil {
+					icon := ui.Image(appIconBitmap).Fit(ui.Contain).Style(s.Width(20), s.Height(20), s.NoShrink(true))
+					icon.Label(app.DisplayName).Tooltip(app.DisplayName)
+				}
 				iconButton(iconPlug, locales.SidebarNewConn(), s.Transparent).OnClick(func() {
 					a.openNewConnForm("")
 				})
@@ -711,7 +715,7 @@ func (a *root) consoleRow(rec app.ConsoleRecord, isOpen bool, depth int) {
 // 连接弹窗的固定尺寸：切换数据源时表单行数不同，面板却不变，窗口不会一弹一弹。
 const (
 	connFormWidth  = 840
-	connFormHeight = 680
+	connFormHeight = 760
 )
 
 // connKindDefaults 是未链接驱动（如纯 ui 测试）时的元数据兜底；

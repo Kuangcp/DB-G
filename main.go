@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"flag"
 	"fmt"
@@ -22,6 +21,7 @@ import (
 	mygoUI "github.com/egoist/mygo/ui"
 
 	"db-g/app"
+	"db-g/assets"
 	_ "db-g/driver/clickhouse"
 	_ "db-g/driver/mysql"
 	_ "db-g/driver/postgres"
@@ -32,8 +32,7 @@ import (
 	"db-g/ui"
 )
 
-//go:embed assets/icon-256.png
-var appIconPNG []byte
+var appIconPNG = assets.IconPNG
 
 // stringList 是可重复的字符串参数（-o a.sql -o b.sql）。
 type stringList []string

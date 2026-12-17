@@ -46,177 +46,176 @@ func (a *root) connModal() {
 			radius := controlRadius()
 			// 左右布局：左侧数据源列表（无按钮外观、行间分隔线、选中高亮），右侧表单。
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(0)).Children(func() {
-				ui.Column().Style(s.Width(168), s.Height(s.Fill)).Children(func() {
+				ui.ScrollView().Style(s.Width(168), s.Height(s.Fill)).Children(func() {
 					for _, m := range connKindMetas() {
 						a.connKindRow(m)
 					}
-					ui.Spacer()
 				})
 				ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 6, 0, 8), s.Gap(8)).Children(func() {
 					ui.Row().Style(s.Align(s.Center)).Children(func() {
 						ui.Text(locales.ConnFormTitle(kindLabel(a.connForm.Kind))).Style(s.FontWeight(s.Bold))
 					})
-					nameInput := func() ui.Element {
-						return ui.TextInput(a.connForm.Name).Placeholder(locales.ConnFormName()).
-							Label(locales.ConnFormName()).Style(s.Radius(radius)).AutoFocus()
-					}
-					if a.store != nil && len(a.store.Folders()) > 0 {
-						// 位置选择器紧挨名称、不加「位置」文字标签：内容（根目录/文件夹名）
-						// 已经说明它是什么，文字只会占地方。
-						ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-							a.folderSelect()
-							nameInput().Style(s.Width(s.Fill), s.Height(s.Fill))
-						})
-					} else {
-						nameInput()
-					}
-					meta := kindMeta(a.connForm.Kind)
-					if !meta.LocalFile {
-						if len(meta.Fields) > 0 {
-							a.connPluginFields(radius, meta.Fields)
+					ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.Gap(8)).Children(func() {
+						nameInput := func() ui.Element {
+							return ui.TextInput(a.connForm.Name).Placeholder(locales.ConnFormName()).
+								Label(locales.ConnFormName()).Style(s.Radius(radius)).AutoFocus()
+						}
+						if a.store != nil && len(a.store.Folders()) > 0 {
+							// 位置选择器紧挨名称、不加「位置」文字标签：内容（根目录/文件夹名）
+							// 已经说明它是什么，文字只会占地方。
+							ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+								a.folderSelect()
+								nameInput().Style(s.Width(s.Fill), s.Height(s.Fill))
+							})
 						} else {
-							showDB := !meta.NoDatabase
-							if meta.DatabaseIndex && strings.EqualFold(connProtoNameFor(a.connForm.Kind, a.connProto), "cluster") {
-								showDB = false
-							}
-							if showDB {
-								ph := locales.ConnFormDatabase()
-								if meta.DatabaseIndex {
-									ph = locales.ConnFormDatabaseIndex()
+							nameInput()
+						}
+						meta := kindMeta(a.connForm.Kind)
+						if !meta.LocalFile {
+							if len(meta.Fields) > 0 {
+								a.connPluginFields(radius, meta.Fields)
+							} else {
+								showDB := !meta.NoDatabase
+								if meta.DatabaseIndex && strings.EqualFold(connProtoNameFor(a.connForm.Kind, a.connProto), "cluster") {
+									showDB = false
 								}
-								ui.TextInput(a.connForm.DB).Placeholder(ph).Style(s.Radius(radius))
+								if showDB {
+									ph := locales.ConnFormDatabase()
+									if meta.DatabaseIndex {
+										ph = locales.ConnFormDatabaseIndex()
+									}
+									ui.TextInput(a.connForm.DB).Placeholder(ph).Style(s.Radius(radius))
+								}
+								ui.Row().Style(s.Gap(6)).Children(func() {
+									ui.TextInput(a.connForm.Host).Placeholder(locales.ConnFormHost()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
+									ui.TextInput(a.connForm.Port).Placeholder(locales.ConnFormPort()).Style(s.Radius(radius))
+								})
+								ui.Row().Style(s.Gap(6)).Children(func() {
+									ui.TextInput(a.connForm.User).Placeholder(locales.ConnFormUser()).Style(s.Radius(radius), s.Grow(1), s.Height(s.Fill))
+									a.connPasswordInput(radius)
+								})
+								if len(meta.Protocols) > 0 {
+									// 协议决定连接方式与默认端口：ClickHouse 是 native/http/https，
+									// Redis 是 standalone/cluster/sentinel。端口跟随协议默认值。
+									ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+										ui.Text(locales.ConnFormProtocol()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+										protoSig := ui.NewSignal(a.connProto)
+										bindChange(protoSig, func(v int) {
+											a.connProto = v
+											a.applyConnProto()
+											a.bumpConnForm()
+										})
+										ui.Segmented(protoSig, protocolLabels(meta.Protocols)...).Style(s.Radius(radius))
+										ui.Spacer()
+									})
+								}
+								if a.connForm.Kind == "redis" {
+									ui.TextInput(a.connForm.KeySep).Placeholder(locales.ConnFormKeySep()).
+										Tooltip(locales.ConnFormKeySepTip()).Style(s.Radius(radius))
+								}
+							}
+							if len(meta.ExtraFields) > 0 {
+								a.connPluginFields(radius, meta.ExtraFields)
+							}
+							// TLS 是通用的：MySQL/PostgreSQL/rqlite/Redis 用开关；ClickHouse 的 https
+							// 协议本身就隐含 TLS，所以只保留 CA / 跳过校验。
+							a.connTLSSection(radius, a.connForm.Kind != "clickhouse")
+							if len(meta.Fields) == 0 {
+								ui.TextInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
+							}
+						} else {
+							placeholder := locales.ConnFormFilePath()
+							if a.connForm.Kind == "sqlite" {
+								placeholder = locales.ConnFormSqlitePath()
 							}
 							ui.Row().Style(s.Gap(6)).Children(func() {
-								ui.TextInput(a.connForm.Host).Placeholder(locales.ConnFormHost()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
-								ui.TextInput(a.connForm.Port).Placeholder(locales.ConnFormPort()).Style(s.Radius(radius))
+								ui.TextInput(a.connForm.Path).Placeholder(placeholder).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
+								ui.Button(locales.ConnFormBrowse()).Style(s.Radius(radius)).OnClick(func() {
+									a.browsePath()
+								})
+								ui.Button(locales.ConnFormNewFile()).Style(s.Radius(radius)).OnClick(func() {
+									a.newDatabaseFile()
+								})
 							})
-							ui.Row().Style(s.Gap(6)).Children(func() {
-								ui.TextInput(a.connForm.User).Placeholder(locales.ConnFormUser()).Style(s.Radius(radius), s.Grow(1), s.Height(s.Fill))
-								a.connPasswordInput(radius)
+							if meta.DSNOptions {
+								ui.TextInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
+							}
+						}
+						ui.TextInput(a.connForm.Timeout).
+							Placeholder(locales.ConnFormTimeout()).Style(s.Radius(radius))
+						ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+							full := len(a.connForm.Tags) >= app.MaxConnTags
+							// 色点+输入框自解释，不再画「标签」文字。
+							swatch := ui.Button("●").Style(s.FontSize(13), s.TextColor(tagColor(themeOf(c), a.connForm.TagColor)), s.Radius(radius), s.Padding(2, 8)).Disabled(full)
+							swatch.Label(locales.ConnFormTagColor(tagColorLabel(a.connForm.TagColor)))
+							swatch.Tooltip(locales.ConnFormTagColor(tagColorLabel(a.connForm.TagColor)))
+							swatch.OnClick(func() {
+								a.connForm.TagColor = nextTagColor(a.connForm.TagColor)
+								a.bumpConnForm()
 							})
-							if len(meta.Protocols) > 0 {
-								// 协议决定连接方式与默认端口：ClickHouse 是 native/http/https，
-								// Redis 是 standalone/cluster/sentinel。端口跟随协议默认值。
-								ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-									ui.Text(locales.ConnFormProtocol()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-									protoSig := ui.NewSignal(a.connProto)
-									bindChange(protoSig, func(v int) {
-										a.connProto = v
-										a.applyConnProto()
+							placeholder := locales.ConnFormTagPlaceholder()
+							if full {
+								placeholder = locales.ConnFormTagsFullPlaceholder()
+							}
+							cb := ui.ComboboxBase(a.connForm.TagSig)
+							cb.Input.Placeholder(placeholder).Style(s.Radius(radius)).Style(s.Width(s.Fill), s.Height(s.Fill)).
+								Label(locales.ConnFormAddTag()).Tooltip(locales.ConnFormTagsMax()).Disabled(full)
+							cb.Popup(func(panel ui.Element) {
+								theme := themeOf(c)
+								panel.Style(s.Padding(4)).Style(s.Radius(radius)).Style(s.Background(s.Palette.Background)).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+								suggestions := a.tagSuggestions()
+								if len(suggestions) == 0 {
+									ui.Text(locales.ConnFormNoTags()).Style(s.FontSize(11.5), s.TextColor(s.Palette.
+										TextMuted), s.Padding(4, 8))
+									return
+								}
+								for _, tag := range suggestions {
+									item := cb.Item(tag.Label).Style(s.Padding(3, 8)).Style(s.Radius(radius))
+									item.Style(s.Hover(s.Background(s.Palette.Accent.Alpha(0.12))))
+									item.Children(func() {
+										ui.Text("●").Style(s.FontSize(8), s.TextColor(tagColor(theme, tag.Color)))
+										ui.Text(tag.Label).Style(s.FontSize(12), s.SingleLine(true))
+										ui.Spacer()
+									})
+									item.OnClick(func() {
+										a.addConnFormTag(tag.Label, a.tagColorByLabel(tag.Label))
 										a.bumpConnForm()
 									})
-									ui.Segmented(protoSig, protocolLabels(meta.Protocols)...).Style(s.Radius(radius))
-									ui.Spacer()
-								})
-							}
-							if a.connForm.Kind == "redis" {
-								ui.TextInput(a.connForm.KeySep).Placeholder(locales.ConnFormKeySep()).
-									Tooltip(locales.ConnFormKeySepTip()).Style(s.Radius(radius))
-							}
-						}
-						if len(meta.ExtraFields) > 0 {
-							a.connPluginFields(radius, meta.ExtraFields)
-						}
-						// TLS 是通用的：MySQL/PostgreSQL/rqlite/Redis 用开关；ClickHouse 的 https
-						// 协议本身就隐含 TLS，所以只保留 CA / 跳过校验。
-						a.connTLSSection(radius, a.connForm.Kind != "clickhouse")
-						if len(meta.Fields) == 0 {
-							ui.TextInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
-						}
-					} else {
-						placeholder := locales.ConnFormFilePath()
-						if a.connForm.Kind == "sqlite" {
-							placeholder = locales.ConnFormSqlitePath()
-						}
-						ui.Row().Style(s.Gap(6)).Children(func() {
-							ui.TextInput(a.connForm.Path).Placeholder(placeholder).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
-							ui.Button(locales.ConnFormBrowse()).Style(s.Radius(radius)).OnClick(func() {
-								a.browsePath()
+								}
 							})
-							ui.Button(locales.ConnFormNewFile()).Style(s.Radius(radius)).OnClick(func() {
-								a.newDatabaseFile()
+							cb.Input.OnSubmit(func() {
+								if full {
+									return
+								}
+								if a.addConnFormTag(a.connForm.TagSig.Peek(), a.connForm.TagColor) {
+									a.bumpConnForm()
+								}
 							})
-						})
-						if meta.DSNOptions {
-							ui.TextInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
-						}
-					}
-					ui.TextInput(a.connForm.Timeout).
-						Placeholder(locales.ConnFormTimeout()).Style(s.Radius(radius))
-					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-						full := len(a.connForm.Tags) >= app.MaxConnTags
-						// 色点+输入框自解释，不再画「标签」文字。
-						swatch := ui.Button("●").Style(s.FontSize(13), s.TextColor(tagColor(themeOf(c), a.connForm.TagColor)), s.Radius(radius), s.Padding(2, 8)).Disabled(full)
-						swatch.Label(locales.ConnFormTagColor(tagColorLabel(a.connForm.TagColor)))
-						swatch.Tooltip(locales.ConnFormTagColor(tagColorLabel(a.connForm.TagColor)))
-						swatch.OnClick(func() {
-							a.connForm.TagColor = nextTagColor(a.connForm.TagColor)
-							a.bumpConnForm()
-						})
-						placeholder := locales.ConnFormTagPlaceholder()
-						if full {
-							placeholder = locales.ConnFormTagsFullPlaceholder()
-						}
-						cb := ui.ComboboxBase(a.connForm.TagSig)
-						cb.Input.Placeholder(placeholder).Style(s.Radius(radius)).Style(s.Width(s.Fill), s.Height(s.Fill)).
-							Label(locales.ConnFormAddTag()).Tooltip(locales.ConnFormTagsMax()).Disabled(full)
-						cb.Popup(func(panel ui.Element) {
-							theme := themeOf(c)
-							panel.Style(s.Padding(4)).Style(s.Radius(radius)).Style(s.Background(s.Palette.Background)).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border))
-							suggestions := a.tagSuggestions()
-							if len(suggestions) == 0 {
-								ui.Text(locales.ConnFormNoTags()).Style(s.FontSize(11.5), s.TextColor(s.Palette.
-									TextMuted), s.Padding(4, 8))
-								return
-							}
-							for _, tag := range suggestions {
-								item := cb.Item(tag.Label).Style(s.Padding(3, 8)).Style(s.Radius(radius))
-								item.Style(s.Hover(s.Background(s.Palette.Accent.Alpha(0.12))))
-								item.Children(func() {
-									ui.Text("●").Style(s.FontSize(8), s.TextColor(tagColor(theme, tag.Color)))
-									ui.Text(tag.Label).Style(s.FontSize(12), s.SingleLine(true))
-									ui.Spacer()
-								})
-								item.OnClick(func() {
-									a.addConnFormTag(tag.Label, a.tagColorByLabel(tag.Label))
+							for _, tag := range a.connForm.Tags {
+								tag := tag
+								editTagChip(tag, func() {
+									a.removeConnFormTag(tag.label)
 									a.bumpConnForm()
 								})
 							}
 						})
-						cb.Input.OnSubmit(func() {
-							if full {
-								return
-							}
-							if a.addConnFormTag(a.connForm.TagSig.Peek(), a.connForm.TagColor) {
-								a.bumpConnForm()
-							}
+						ui.Checkbox(a.connForm.Guard, locales.ConnFormBlockGuard())
+						ui.Checkbox(a.connForm.AIStrict, locales.ConnFormAIStrict()).Tooltip(locales.ConnFormAIStrictTip())
+						ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+							ui.Text(locales.ConnFormAIMaskColumns()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Width(150))
+							ui.Spacer()
+							ui.TextInput(a.connForm.MaskColumns).
+								Placeholder(locales.ConnFormAIMaskColumnsPlaceholder()).
+								Label(locales.ConnFormAIMaskColumns()).
+								Style(s.Radius(radius), s.Width(s.Fill))
 						})
-						for _, tag := range a.connForm.Tags {
-							tag := tag
-							editTagChip(tag, func() {
-								a.removeConnFormTag(tag.label)
-								a.bumpConnForm()
-							})
-						}
+						ui.Text(locales.ConnFormAIMaskColumnsTip()).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 					})
-					ui.Checkbox(a.connForm.Guard, locales.ConnFormBlockGuard())
-					ui.Checkbox(a.connForm.AIStrict, locales.ConnFormAIStrict()).Tooltip(locales.ConnFormAIStrictTip())
-					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-						ui.Text(locales.ConnFormAIMaskColumns()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Width(150))
-						ui.Spacer()
-						ui.TextInput(a.connForm.MaskColumns).
-							Placeholder(locales.ConnFormAIMaskColumnsPlaceholder()).
-							Label(locales.ConnFormAIMaskColumns()).
-							Style(s.Radius(radius), s.Width(s.Fill))
-					})
-					ui.Text(locales.ConnFormAIMaskColumnsTip()).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 
 					if a.connForm.Err != "" {
 						ui.Text(a.connForm.Err).Style(s.TextColor(s.Palette.Danger))
 					}
-					// 留白：按钮沉到面板底部，上方空着。
-					ui.Spacer()
 					if a.connForm.TestMsg != "" {
 						col := s.Palette.Success
 						if a.connForm.TestErr {
