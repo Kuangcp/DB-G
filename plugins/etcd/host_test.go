@@ -58,7 +58,7 @@ func TestHostToEtcdPlugin(t *testing.T) {
 	defer engine.RemoveExternal("etcd")
 
 	meta, ok := engine.Meta("etcd")
-	if !ok || meta.Console != engine.SyntaxNone || len(meta.Fields) != 5 || meta.Icon == nil {
+	if !ok || meta.Console != engine.SyntaxCommands || meta.QueryLabel != "etcd command" || len(meta.Fields) != 5 || meta.Icon == nil {
 		t.Fatalf("meta = %+v ok=%v", meta, ok)
 	}
 	sess, err := engine.Open(engine.Profile{
@@ -97,6 +97,13 @@ func TestHostToEtcdPlugin(t *testing.T) {
 	detail, err := reader.RecordDetail(ctx, roots[0].ID, "/app/config/a")
 	if err != nil || string(detail.Body) != "1" {
 		t.Fatalf("detail = %+v err=%v", detail, err)
+	}
+	res, err := sess.RunStatement(ctx, "GET /app/config/a")
+	if err != nil || !res.IsQuery || len(res.Columns) != 5 || len(res.Rows) != 1 {
+		t.Fatalf("console GET = %+v err=%v", res, err)
+	}
+	if _, err := sess.RunStatement(ctx, "PUT /app/config/a 2"); err == nil {
+		t.Fatal("console write must be rejected")
 	}
 	health, ok := sess.(engine.HealthReporter)
 	if !ok {

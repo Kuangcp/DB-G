@@ -125,4 +125,19 @@ func TestEtcdIntegration(t *testing.T) {
 	if err != nil || h.Status != "ok" || h.Version == "" {
 		t.Fatalf("health = %+v err=%v", h, err)
 	}
+	getRes, err := s.Run(ctx, protocol.RunParams{SQL: "GET " + prefix + "a"})
+	if err != nil || !getRes.IsQuery || len(getRes.Rows) != 1 {
+		t.Fatalf("console GET = %+v err=%v", getRes, err)
+	}
+	rangeRes, err := s.Run(ctx, protocol.RunParams{SQL: "RANGE " + prefix + " keys-only", PageSize: 10})
+	if err != nil || !rangeRes.IsQuery || len(rangeRes.Rows) != len(seed) {
+		t.Fatalf("console RANGE = %+v err=%v", rangeRes, err)
+	}
+	statusRes, err := s.Run(ctx, protocol.RunParams{SQL: "STATUS"})
+	if err != nil || !statusRes.IsQuery || len(statusRes.Rows) == 0 {
+		t.Fatalf("console STATUS = %+v err=%v", statusRes, err)
+	}
+	if _, err := s.Run(ctx, protocol.RunParams{SQL: "PUT " + prefix + "x 1"}); err == nil {
+		t.Fatal("console write must be rejected")
+	}
 }

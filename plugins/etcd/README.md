@@ -5,17 +5,30 @@
 
 ## 功能
 
+- 侧栏入口：左侧 etcd 数据源展开后显示「控制台」分组与「资源浏览」入口。控制台分组可新建/打开多个控制台；
+  资源浏览入口打开前缀/KV 资源标签。新建连接默认创建一个控制台并激活。
+- 只读命令控制台：`console=commands`，一行一条命令，光标所在行或选中行由宿主逐条发送；支持：
+  - `GET <key>`：读取单个 key，返回 `key / value / version / lease / mod_revision` 列；不存在返回空结果。
+  - `RANGE <prefix> [limit=N] [rev=N] [keys-only]`：按前缀读取 KV；默认行数取结果页大小，上限 1000，
+    `keys-only` 只返回 `key` 列，`rev` 指定历史 revision。
+  - `STATUS`：返回 `property / value` 两列（版本、revision、leader、db size、raft index/term）。
+  - 参数支持引号与反斜杠转义；所有 `GET`/`RANGE` 读取都限制在配置的 `prefix` 根内，
+    `PUT` / `DELETE` 等写命令直接拒绝，不发网络请求。
+  - 结果遵守宿主结果预算与单格 8 KiB 预览，超出预算时标记截断/还有更多。
 - 资源树：根节点为配置的 `prefix`（自动补尾 `/`）；子节点按下一级路径段聚合为前缀文件夹，
   当前层精确存在的 key 作为叶子节点；支持 `limit` 分页与子串过滤（`filter` 由插件过滤）。
 - 记录页：前缀下每个 KV 一条记录，列 `key / value`；二进制值以 `base64:...` 展示，
   单页单元格预览最多 8 KiB；使用 etcd range + 固定 revision + 最后 key 游标分页。
 - 记录详情：读取完整 value（文本原样；二进制 `base64:`），超过 1 MiB 截断并标记；
   同时返回 `key / value / version / lease / mod_revision` 行属性（资源面板显示非 value 列）。
-- 无控制台：`console=none`，点击数据源直接打开资源标签。
+- 读取边界：资源树、资源详情、记录页、记录详情与控制台命令都只能访问 `prefix` 根下的 key；
+  根外资源 ID / record ID / 命令参数返回不存在或错误。
 - 健康：`/v3/maintenance/status`，显示版本、revision、leader、db size、raft term。
-- 认证：匿名或 `userPass`（先 `/v3/auth/authenticate` 获取 token，后续请求带 `Authorization` 头）。
+- 认证：匿名或 `userPass`（先 `/v3/auth/authenticate` 获取 token，后续请求带 `Authorization` 头）；
+  收到 401/无效 token 时用同一账号自动重新认证并重试一次。
+- 故障切换：多个 `endpoints` 按顺序尝试；网络/读取错误与 HTTP 5xx/429 会切换到下一个节点，4xx 直接返回。
 - TLS：通用 TLS 区块启用，自定义 CA / 跳过校验由宿主传入；`endpoints` 也可直接写 `https://`。
-- 只读：第一阶段不提供 put/delete。
+- 只读：不提供 put/delete（控制台与资源浏览器均只读）。
 
 ## 连接字段
 
@@ -29,7 +42,7 @@
 ## 构建与安装
 
 ```bash
-# 构建到 dist/plugins/etcd/1.0.0/
+# 构建到 dist/plugins/etcd/1.1.0/
 make etcd-plugin
 
 # 打成 .dbgp
@@ -63,4 +76,6 @@ DBG_ETCD_USER=root DBG_ETCD_PASSWORD=secret \
 - 资源树单次展开最多扫 20 个 range 批次（每批最多 500 key）；未扫完时返回游标，
   UI 可点「加载更多」继续。
 - 游标使用固定 revision；若期间发生 compaction，返回 `stale_cursor`。
-- 记录页每页最多 200 行，详情正文最多 1 MiB。
+- 记录页每页最多 200 行，控制台 `RANGE` 最多 1000 行，详情正文最多 1 MiB。
+- 前缀是读取范围边界（`prefix` 自动补尾 `/`）；根之外的 key 不会通过资源浏览或控制台暴露。
+- 控制台是只读命令集（`GET` / `RANGE` / `STATUS`），不是任意 HTTP 网关请求。

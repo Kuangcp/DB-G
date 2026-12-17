@@ -32,6 +32,8 @@ type fakeEtcd struct {
 	authHeaders  []string
 	rangeBodies  []map[string]any
 	requireToken bool
+	rotateAuth   bool
+	authCalls    int
 }
 
 func newFakeEtcd(t *testing.T, keys map[string][]byte) (*httptest.Server, *fakeEtcd) {
@@ -52,8 +54,9 @@ func newFakeEtcd(t *testing.T, keys map[string][]byte) (*httptest.Server, *fakeE
 			if h := r.Header.Get("Authorization"); h != "" {
 				f.authHeaders = append(f.authHeaders, h)
 			}
+			wantToken := f.token
 			f.mu.Unlock()
-			if f.requireToken && r.Header.Get("Authorization") != f.token {
+			if f.requireToken && r.Header.Get("Authorization") != wantToken {
 				w.WriteHeader(http.StatusUnauthorized)
 				_, _ = io.WriteString(w, `{"code":16,"message":"etcdserver: invalid auth token"}`)
 				return
@@ -73,7 +76,14 @@ func newFakeEtcd(t *testing.T, keys map[string][]byte) (*httptest.Server, *fakeE
 				_, _ = io.WriteString(w, `{"code":2,"message":"etcdserver: authentication failed"}`)
 				return
 			}
-			_, _ = io.WriteString(w, `{"token":"`+f.token+`"}`)
+			f.mu.Lock()
+			if f.rotateAuth {
+				f.authCalls++
+				f.token = "tok" + strconv.Itoa(f.authCalls)
+			}
+			token := f.token
+			f.mu.Unlock()
+			_, _ = io.WriteString(w, `{"token":"`+token+`"}`)
 		case "/v3/maintenance/status":
 			_, _ = io.WriteString(w, `{"header":{"cluster_id":"1","member_id":"2","revision":"`+strconv.FormatInt(f.revision, 10)+`","raft_term":"7"},"version":"3.5.17","dbSize":"4096","leader":"99","raftIndex":"10","raftTerm":"7"}`)
 		case "/v3/kv/range":
@@ -420,7 +430,7 @@ func TestEtcdAuthHealthStaleCursorAndManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if meta.Console != engine.SyntaxNone || meta.Label != "etcd" {
+	if meta.Console != engine.SyntaxCommands || meta.Label != "etcd" || meta.QueryLabel != "etcd command" {
 		t.Fatalf("meta = %+v", meta)
 	}
 	if !meta.Caps.Has(engine.CapResources) || !meta.Caps.Has(engine.CapRecords) || !meta.Caps.Has(engine.CapHealth) {
@@ -464,4 +474,231 @@ func isRPCCode(err error, code string) bool {
 		return false
 	}
 	return rpc.Code == code
+}
+
+func TestEtcdPrefixScopeEnforced(t *testing.T) {
+	keys := map[string][]byte{
+		"/app/config/a":     []byte("1"),
+		"/app/config/sub/x": []byte("x"),
+		"/other/secret":     []byte("s"),
+	}
+	srv, _ := newFakeEtcd(t, keys)
+	s := openEtcdForTest(t, srv, nil)
+	ctx := context.Background()
+	roots, err := s.Roots(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootID := roots[0].ID
+
+	if _, err := s.Children(ctx, prefixResourceID("/"), "", "", 10); !isRPCCode(err, protocol.CodeResourceNotFound) {
+		t.Fatalf("outside root children err = %v", err)
+	}
+	if _, err := s.Children(ctx, prefixResourceID("/other/"), "", "", 10); !isRPCCode(err, protocol.CodeResourceNotFound) {
+		t.Fatalf("outside root prefix err = %v", err)
+	}
+	if _, err := s.Children(ctx, prefixResourceID("/app/config/sub/"), "", "", 10); err != nil {
+		t.Fatalf("inside root prefix failed: %v", err)
+	}
+	if _, err := s.ResourceDetail(ctx, prefixResourceID("/other/")); !isRPCCode(err, protocol.CodeResourceNotFound) {
+		t.Fatalf("outside prefix detail err = %v", err)
+	}
+	if _, err := s.ResourceDetail(ctx, keyResourceID("/other/secret")); !isRPCCode(err, protocol.CodeResourceNotFound) {
+		t.Fatalf("outside key detail err = %v", err)
+	}
+	if _, err := s.RecordPage(ctx, keyResourceID("/other/secret"), "", 10); !isRPCCode(err, protocol.CodeResourceNotFound) {
+		t.Fatalf("outside key page err = %v", err)
+	}
+	if _, err := s.RecordDetail(ctx, keyResourceID("/other/secret"), ""); !isRPCCode(err, protocol.CodeResourceNotFound) {
+		t.Fatalf("outside key record detail err = %v", err)
+	}
+	if _, err := s.RecordDetail(ctx, rootID, "/other/secret"); !isRPCCode(err, protocol.CodeRecordNotFound) {
+		t.Fatalf("outside prefix record detail err = %v", err)
+	}
+	if _, err := s.RecordDetail(ctx, keyResourceID("/app/config/a"), "/app/config/sub/x"); !isRPCCode(err, protocol.CodeRecordNotFound) {
+		t.Fatalf("mismatched record detail err = %v", err)
+	}
+	if _, err := s.RecordDetail(ctx, keyResourceID("/app/config/a"), ""); err != nil {
+		t.Fatalf("inside key record detail failed: %v", err)
+	}
+	if _, err := s.Run(ctx, protocol.RunParams{SQL: "GET /other/secret"}); err == nil {
+		t.Fatal("console GET outside root must fail")
+	}
+	if _, err := s.Run(ctx, protocol.RunParams{SQL: "RANGE /"}); err == nil {
+		t.Fatal("console RANGE outside root must fail")
+	}
+}
+
+func TestEtcdConsoleCommands(t *testing.T) {
+	keys := map[string][]byte{
+		"/app/config/a":     []byte("1"),
+		"/app/config/a b":   []byte("space"),
+		"/app/config/sub/x": []byte("x"),
+		"/app/config/z":     []byte("3"),
+	}
+	srv, fake := newFakeEtcd(t, keys)
+	s := openEtcdForTest(t, srv, nil)
+	ctx := context.Background()
+
+	res, err := s.Run(ctx, protocol.RunParams{SQL: `GET "/app/config/a b"`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsQuery || len(res.Columns) != 5 || len(res.Rows) != 1 {
+		t.Fatalf("GET result = %+v", res)
+	}
+	cells := decodeCells(t, res.Rows[0])
+	if cells[0] != "/app/config/a b" || cells[1] != "space" || cells[2] != int64(1) {
+		t.Fatalf("GET cells = %#v", cells)
+	}
+	res, err = s.Run(ctx, protocol.RunParams{SQL: "GET /app/config/missing"})
+	if err != nil || len(res.Rows) != 0 || len(res.Columns) != 5 {
+		t.Fatalf("GET missing = %+v err=%v", res, err)
+	}
+
+	res, err = s.Run(ctx, protocol.RunParams{SQL: "RANGE /app/config/ limit=2", PageSize: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsQuery || len(res.Rows) != 2 || !res.HasMore || res.Truncated {
+		t.Fatalf("RANGE limit = %+v", res)
+	}
+	res, err = s.Run(ctx, protocol.RunParams{SQL: "RANGE /app/config/ limit=10 keys-only", PageSize: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Columns) != 1 || res.Columns[0] != "key" || len(res.Rows) != len(keys) || res.HasMore {
+		t.Fatalf("RANGE keys-only = %+v", res)
+	}
+	res, err = s.Run(ctx, protocol.RunParams{SQL: "RANGE /app/config/ limit=1 rev=40", PageSize: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Rows) != 1 {
+		t.Fatalf("RANGE rev = %+v", res)
+	}
+	fake.mu.Lock()
+	lastBody := fake.rangeBodies[len(fake.rangeBodies)-1]
+	fake.mu.Unlock()
+	if lastBody["revision"] != "40" || lastBody["limit"] != "1" {
+		t.Fatalf("RANGE rev request = %+v", lastBody)
+	}
+	res, err = s.Run(ctx, protocol.RunParams{SQL: "RANGE /app/config/ limit=10", PageSize: 10, BudgetBytes: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Rows) != 1 || !res.Truncated || !res.HasMore {
+		t.Fatalf("RANGE budget cut = %+v", res)
+	}
+
+	res, err = s.Run(ctx, protocol.RunParams{SQL: "STATUS"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Columns) != 2 || len(res.Rows) != 6 {
+		t.Fatalf("STATUS = %+v", res)
+	}
+	props := map[string]string{}
+	for _, row := range res.Rows {
+		c := decodeCells(t, row)
+		props[c[0].(string)] = c[1].(string)
+	}
+	if props["version"] != "3.5.17" || props["revision"] != "42" || props["leader"] != "99" {
+		t.Fatalf("STATUS props = %+v", props)
+	}
+
+	for _, sql := range []string{
+		"PUT /app/config/a 2",
+		"DELETE /app/config/a",
+		"GET",
+		"GET /other/key",
+		"RANGE",
+		"RANGE /",
+		"RANGE /app/config/ limit=0",
+		"RANGE /app/config/ limit=1001",
+		"RANGE /app/config/ bogus",
+		"STATUS extra",
+		`GET "unterminated`,
+		`GET foo\`,
+	} {
+		if _, err := s.Run(ctx, protocol.RunParams{SQL: sql}); err == nil {
+			t.Fatalf("%q must fail", sql)
+		}
+	}
+}
+
+func TestEtcdReauthOn401(t *testing.T) {
+	srv, fake := newFakeEtcd(t, nil)
+	fake.requireToken = true
+	fake.rotateAuth = true
+	s := openEtcdForTest(t, srv, map[string]string{"auth": "userPass", "username": "u", "password": "p"})
+	ctx := context.Background()
+	roots, err := s.Roots(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake.mu.Lock()
+	fake.token = "expired"
+	fake.mu.Unlock()
+
+	page, err := s.RecordPage(ctx, roots[0].ID, "", 2)
+	if err != nil || len(page.Rows) != 2 {
+		t.Fatalf("page after reauth = %+v err=%v", page, err)
+	}
+	fake.mu.Lock()
+	calls, token := fake.authCalls, fake.token
+	fake.mu.Unlock()
+	if calls != 2 || token != "tok2" {
+		t.Fatalf("reauth calls=%d token=%q", calls, token)
+	}
+}
+
+func TestEtcdEndpointFailoverOn5xx(t *testing.T) {
+	good, _ := newFakeEtcd(t, nil)
+	var mu sync.Mutex
+	badCalls := 0
+	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		badCalls++
+		mu.Unlock()
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, `{"message":"node down"}`)
+	}))
+	t.Cleanup(bad.Close)
+	s, err := openSession(context.Background(), protocol.Profile{Kind: "etcd", Options: map[string]string{
+		"endpoints": bad.URL + "," + good.URL,
+		"prefix":    "/app/config/",
+	}})
+	if err != nil {
+		t.Fatalf("open with failing first endpoint: %v", err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	roots, err := s.Roots(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := s.RecordPage(ctx, roots[0].ID, "", 2)
+	if err != nil || len(page.Rows) != 2 {
+		t.Fatalf("page via failover = %+v err=%v", page, err)
+	}
+	mu.Lock()
+	calls := badCalls
+	mu.Unlock()
+	if calls == 0 {
+		t.Fatal("failing endpoint was never tried")
+	}
+}
+
+func decodeCells(t *testing.T, row []protocol.Value) []any {
+	t.Helper()
+	out := make([]any, len(row))
+	for i, raw := range row {
+		v, err := protocol.DecodeValue(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[i] = v
+	}
+	return out
 }

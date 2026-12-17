@@ -12,7 +12,7 @@ import (
 
 const (
 	pluginID      = "io.db-g.etcd"
-	pluginVersion = "1.0.0"
+	pluginVersion = "1.1.0"
 )
 
 type handler struct{}
