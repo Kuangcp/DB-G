@@ -47,6 +47,9 @@ func connTestProbe(kind string) string {
 	case engine.SyntaxDocument, engine.SyntaxRequests, engine.SyntaxNone:
 		return ""
 	}
+	if engine.Family(kind) == "oracle" {
+		return "SELECT 1 FROM dual"
+	}
 	return "SELECT 1"
 }
 

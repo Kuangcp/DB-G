@@ -376,3 +376,40 @@ func TestSQLServerPluginManifest(t *testing.T) {
 		t.Fatalf("quoteIdent = %q", got)
 	}
 }
+
+func TestOraclePluginManifest(t *testing.T) {
+	raw, err := os.ReadFile("../plugins/oracle/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m Manifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Validate(""); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Kinds) != 1 || m.Kinds[0].Kind != "oracle" {
+		t.Fatalf("kinds = %+v", m.Kinds)
+	}
+	meta, err := m.Kinds[0].Meta()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta.DefaultPort != 1521 || !meta.Caps.Has(engine.CapObjects) || meta.Caps.Has(engine.CapExplain) ||
+		len(meta.ExtraFields) != 1 || meta.ExtraFields[0].Key != "connect_mode" || meta.ExtraFields[0].Type != engine.FieldSelect {
+		t.Fatalf("meta = %+v", meta)
+	}
+	if got := meta.QuoteIdent("a"); got != `"a"` {
+		t.Fatalf("quoteIdent = %q", got)
+	}
+	hasMatView := false
+	for _, ot := range meta.ObjectTypes {
+		if ot.Kind == engine.ObjectMaterializedView {
+			hasMatView = true
+		}
+	}
+	if !hasMatView {
+		t.Fatalf("objectTypes = %+v", meta.ObjectTypes)
+	}
+}

@@ -26,6 +26,7 @@ DB-G 是本地优先的桌面数据库客户端：不装运行时、不连云端
 - **Elasticsearch / OpenSearch 与 etcd 官方插件**：均为只读资源类 sidecar 插件；ES/OpenSearch 支持索引/别名浏览、`search_after` 分页、文档详情与支持多控制台/空行多请求的只读 REST 请求控制台，etcd 支持前缀树、KV 分页/详情、只读命令控制台（`GET` / `RANGE` / `STATUS` / `PING`）与按前缀导出可读 JSON 配置，构建与安装见各自 `plugins/<name>/README.md`。
 - **DuckDB 可选插件**：DuckDB 不占本体体积，按需安装 sidecar 插件后即可使用本地 `.duckdb` 文件与 `:memory:`；对象树、DDL、统计、结果编辑、执行计划与流式导出与其他数据源一致；插件中心支持更新、版本回滚与启动自动检查，官方目录与插件包带 Ed25519 签名校验。
 - **SQL Server 官方插件（MVP）**：sidecar 插件使用纯 Go 的 go-mssqldb 驱动（宿主依赖隔离）；支持标准连接字段 + `Instance` 额外字段、TLS/CA、T-SQL 控制台、分页预算与流式读取，对象树覆盖表/视图/函数/存储过程/触发器/序列，列/索引/外键/统计/表与模块 DDL；暂不启用 EXPLAIN、结果编辑与整库 dump，详见 `plugins/sqlserver/README.md`（`make sqlserver-plugin-install`）。
+- **Oracle 官方插件（MVP）**：sidecar 插件使用纯 Go 的 `go-ora/v2` 驱动（宿主依赖隔离）；支持 Service Name/SID（`connect_mode` 额外字段）、TLS/CA、SQL/PL/SQL 控制台、分页预算与流式读取，对象树覆盖表/视图/物化视图/索引/触发器/函数/存储过程/序列，列/索引/外键/统计/DDL；暂不启用 EXPLAIN、结果编辑与整库 dump，详见 `plugins/oracle/README.md`（`make oracle-plugin-install`）。
 - **连接随手开关**：点击顶栏连接开关或侧栏数据源行即可连接/断开；断开后圆点变灰、已加载的对象树保留，再点一次即可重连并展开。
 - **旧连接批量清理**：侧栏「批量选择」按行、文件夹或搜索结果一次勾选，确认框列出控制台与上次使用时间，确认后连同控制台一次删除。
 - **为键盘设计**：`Ctrl+Enter` 执行、`Ctrl+Tab` 切最近控制台、`Ctrl+Q` 或 `Ctrl`+点击表名看 DDL、`Ctrl+F` 查找、`Ctrl+P` 命令面板（搜操作、控制台和控制台内 SQL），快捷键全部可改绑。
