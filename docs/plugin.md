@@ -255,6 +255,10 @@ engine.RegisterExternal(kind, meta, factory)
 `app.engineProfile` → `engine.Open` → `plugin.Manager.newSession`：
 - 首次使用启动插件进程；同一插件多会话共享进程。
 - 推荐直接用 `db-g/plugin/sdk` 的 `Serve(handler)`，它负责 JSONL、取消、panic 与可选接口分发。
+- SDK 已覆盖关系型会话接口：`Runner`、`ServerInfoer`、`SchemaLister`、`SchemaSwitcher`、
+  `ObjectCounter`、`ObjectPager`、`ColumnProvider`、`IndexProvider`、`DDLProvider`、
+  `StatsProvider`、`ForeignKeyProvider`、`SequenceProvider`、`Explainer`、`Streamer`、
+  `TxSession`/`Tx`，以及资源/记录/健康/资源导出接口。流式 chunk 封包和事务路由由 SDK 负责。
 - 未安装返回 `ErrPluginNotInstalled`；启动失败/崩溃按插件错误处理。
 - `localFile` 的连接探测走 `app.probeLocalFile`，不会启动插件。
 
@@ -262,7 +266,10 @@ UI 侧通常不需要改代码；以下情况才需要本体改动：
 
 - 官方品牌图标/颜色：改 `ui/dbicons.go`，第三方没有图标时使用默认。
 - 专属 SQL 方言词表/补全：改 `sql/words.go`。
-- 特殊连接字段：在 manifest `fields` 声明（text/secret/select/bool/number/file/textarea），宿主自动渲染。
+- 特殊连接字段：在 manifest `fields` 声明（text/secret/select/bool/number/file/textarea），宿主自动渲染；
+  `fields` 非空时替换标准 Host/Port/User/Password/Database 表单。
+- 标准连接字段之外的插件专用字段（如 SQL Server 命名实例、Oracle service/SID）：声明在
+  `extraFields`，标准字段继续保留，额外字段存入 `Options`/`Secrets` 并参与必填与 `visibleWhen` 校验。
 - `resources`/`records` 类插件：`console: none` 点击数据源直接打开资源标签；声明控制台语法时侧栏展开显示「控制台」分组与「资源浏览」入口。
 - 专属 SQL 方言词表/补全：改 `sql/words.go`。
 

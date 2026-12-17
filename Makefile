@@ -1,4 +1,4 @@
-.PHONY: run build release localRelease install test test-short test-en cross-check staticcheck mod-check fuzz integration integration-duckdb integration-elasticsearch integration-etcd race-check vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui duckdb-plugin duckdb-plugin-package duckdb-plugin-windows duckdb-plugin-install elasticsearch-plugin elasticsearch-plugin-package elasticsearch-plugin-install etcd-plugin etcd-plugin-package etcd-plugin-install
+.PHONY: run build release localRelease install test test-short test-en cross-check staticcheck mod-check fuzz integration integration-duckdb integration-elasticsearch integration-etcd race-check vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui duckdb-plugin duckdb-plugin-package duckdb-plugin-windows duckdb-plugin-install elasticsearch-plugin elasticsearch-plugin-package elasticsearch-plugin-install etcd-plugin etcd-plugin-package etcd-plugin-install sqlserver-plugin sqlserver-plugin-package sqlserver-plugin-install
 
 # 本机工具链默认 go1.27；CI 用 setup-go 的 go
 GO ?= go
@@ -45,7 +45,7 @@ CONFIG_DIR ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g
 # 共享库可用 DUCKDB_LIB=/path/to/libduckdb.so 一起复制；否则运行插件的机器需设置
 # DUCKDB_LIBRARY_PATH 或使用系统安装的 libduckdb。
 DUCKDB_PLUGIN_DIR := plugins/duckdb
-PLUGIN_DIRS := plugins/duckdb plugins/elasticsearch plugins/etcd
+PLUGIN_DIRS := plugins/duckdb plugins/elasticsearch plugins/etcd plugins/sqlserver
 ELASTICSEARCH_PLUGIN_DIR := plugins/elasticsearch
 ELASTICSEARCH_PLUGIN_VERSION ?= 1.2.0
 ELASTICSEARCH_PLUGIN_OUT ?= dist/plugins/elasticsearch/$(ELASTICSEARCH_PLUGIN_VERSION)
@@ -142,6 +142,36 @@ etcd-plugin-install: etcd-plugin
 	@chmod 600 "$(dir $(ETCD_PLUGIN_CONFIG))active.json.tmp"
 	@mv "$(dir $(ETCD_PLUGIN_CONFIG))active.json.tmp" "$(dir $(ETCD_PLUGIN_CONFIG))active.json"
 	@echo "plugin installed & activated: $(ETCD_PLUGIN_CONFIG)"
+
+SQLSERVER_PLUGIN_DIR := plugins/sqlserver
+SQLSERVER_PLUGIN_VERSION ?= 1.0.0
+SQLSERVER_PLUGIN_OUT ?= dist/plugins/sqlserver/$(SQLSERVER_PLUGIN_VERSION)
+SQLSERVER_PLUGIN_CONFIG ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g.dev/plugins/io.db-g.sqlserver/$(SQLSERVER_PLUGIN_VERSION)
+PLUGIN_EXE_SQLSERVER := db-g-plugin-sqlserver
+ifeq ($(PLUGIN_GOOS),windows)
+PLUGIN_EXE_SQLSERVER := db-g-plugin-sqlserver.exe
+endif
+
+sqlserver-plugin:
+	@mkdir -p "$(SQLSERVER_PLUGIN_OUT)/bin"
+	cd $(SQLSERVER_PLUGIN_DIR) && CGO_ENABLED=0 GOOS=$(PLUGIN_GOOS) GOARCH=$(PLUGIN_GOARCH) $(GO) build -trimpath -o "$(CURDIR)/$(SQLSERVER_PLUGIN_OUT)/bin/$(PLUGIN_EXE_SQLSERVER)" .
+	cp $(SQLSERVER_PLUGIN_DIR)/manifest.json "$(SQLSERVER_PLUGIN_OUT)/manifest.json"
+	@echo "plugin built: $(SQLSERVER_PLUGIN_OUT)"
+
+sqlserver-plugin-package: sqlserver-plugin
+	CGO_ENABLED=0 $(GO) run ./tools/pluginpack \
+		-in "$(SQLSERVER_PLUGIN_OUT)" \
+		-out "dist/plugins/sqlserver-$(SQLSERVER_PLUGIN_VERSION)-$(PLUGIN_GOOS)-$(PLUGIN_GOARCH).dbgp" \
+		-target "$(PLUGIN_GOOS)/$(PLUGIN_GOARCH)"
+	@echo "plugin package: dist/plugins/sqlserver-$(SQLSERVER_PLUGIN_VERSION)-$(PLUGIN_GOOS)-$(PLUGIN_GOARCH).dbgp"
+
+sqlserver-plugin-install: sqlserver-plugin
+	@mkdir -p "$(SQLSERVER_PLUGIN_CONFIG)"
+	cp -R "$(SQLSERVER_PLUGIN_OUT)/." "$(SQLSERVER_PLUGIN_CONFIG)/"
+	@printf '{"version":"%s"}' "$(SQLSERVER_PLUGIN_VERSION)" > "$(dir $(SQLSERVER_PLUGIN_CONFIG))active.json.tmp"
+	@chmod 600 "$(dir $(SQLSERVER_PLUGIN_CONFIG))active.json.tmp"
+	@mv "$(dir $(SQLSERVER_PLUGIN_CONFIG))active.json.tmp" "$(dir $(SQLSERVER_PLUGIN_CONFIG))active.json"
+	@echo "plugin installed & activated: $(SQLSERVER_PLUGIN_CONFIG)"
 
 # Linux Local Release
 lo:
@@ -240,6 +270,8 @@ integration-elasticsearch:
 	cd $(ELASTICSEARCH_PLUGIN_DIR) && CGO_ENABLED=0 DBG_REQUIRE_INTEGRATION=1 $(GO) test $(TEST_FLAGS) -run '^TestElasticsearchIntegration$$' .
 integration-etcd:
 	cd $(ETCD_PLUGIN_DIR) && CGO_ENABLED=0 DBG_REQUIRE_INTEGRATION=1 $(GO) test $(TEST_FLAGS) -run '^TestEtcdIntegration$$' .
+integration-sqlserver:
+	cd $(SQLSERVER_PLUGIN_DIR) && CGO_ENABLED=0 DBG_REQUIRE_INTEGRATION=1 $(GO) test $(TEST_FLAGS) -run '^TestSQLServerIntegration$$' .
 
 # 并发检查：覆盖所有包；CI 的 race job 单独用 CGO_ENABLED=1 跑。
 RACE_PKGS ?= ./...

@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"sync"
+	"time"
 
 	"db-g/plugin/protocol"
 )
@@ -40,6 +41,86 @@ type Session interface {
 // Runner 实现查询执行（console=sql/document/commands）。
 type Runner interface {
 	Run(ctx context.Context, params protocol.RunParams) (*protocol.QueryResult, error)
+}
+
+// SchemaLister 列出可切换的 schema/数据库。
+type SchemaLister interface {
+	Schemas(ctx context.Context) ([]string, error)
+}
+
+// SchemaSwitcher 切换并返回当前 schema/数据库。
+type SchemaSwitcher interface {
+	UseSchema(ctx context.Context, schema string) error
+	ActiveSchema(ctx context.Context) (string, error)
+}
+
+// ObjectCounter 返回某 schema 下各对象类型数量；map key 使用 protocol.Object.Kind。
+type ObjectCounter interface {
+	ObjectCounts(ctx context.Context, schema string) (map[string]int, error)
+}
+
+// ObjectPager 分页枚举某类对象。
+type ObjectPager interface {
+	ObjectsPage(ctx context.Context, schema, kind string, offset, limit int) ([]protocol.Object, error)
+}
+
+// ColumnProvider 返回表的列。
+type ColumnProvider interface {
+	Columns(ctx context.Context, schema, table string) ([]protocol.Column, error)
+}
+
+// IndexProvider 返回表的索引。
+type IndexProvider interface {
+	Indexes(ctx context.Context, schema, table string) ([]protocol.Index, error)
+}
+
+// DDLProvider 返回对象 DDL。
+type DDLProvider interface {
+	ObjectDDL(ctx context.Context, schema string, object protocol.Object) (string, error)
+}
+
+// StatsProvider 返回对象统计信息。
+type StatsProvider interface {
+	ObjectStats(ctx context.Context, schema, kind, name string) (*protocol.ObjectStatsResult, error)
+}
+
+// ForeignKeyProvider 返回表的外键。
+type ForeignKeyProvider interface {
+	ForeignKeys(ctx context.Context, schema, table string) ([]protocol.ForeignKey, error)
+}
+
+// SequenceProvider 返回 schema 下序列的当前值。
+type SequenceProvider interface {
+	SequenceValues(ctx context.Context, schema string) ([]protocol.SequenceValue, error)
+}
+
+// ExplainOptions 是执行计划选项。
+type ExplainOptions struct {
+	Analyze bool
+	Buffers bool
+}
+
+// Explainer 生成执行计划。
+type Explainer interface {
+	Explain(ctx context.Context, query string, opts ExplainOptions) (*protocol.QueryResult, error)
+}
+
+// Streamer 流式读取查询；SDK 负责按 chunk 大小封包和发送 stream.chunk 通知。
+// onColumns 在首行前调用一次；onRow 接受未编码的驱动行值。
+type Streamer interface {
+	Stream(ctx context.Context, query string, onColumns func([]string) error, onRow func([]any) error) error
+}
+
+// TxSession 开启插件侧事务（结果编辑用）。
+type TxSession interface {
+	BeginTx(ctx context.Context) (Tx, error)
+}
+
+// Tx 是插件侧显式事务；SDK 生成事务 id 并路由后续操作。
+type Tx interface {
+	Exec(ctx context.Context, query string, args []any) (int64, error)
+	Commit() error
+	Rollback() error
 }
 
 // ServerInfoer 实现 server.info。
@@ -80,6 +161,11 @@ func Serve(h Handler) error {
 	return serve(os.Stdin, os.Stdout, h)
 }
 
+type sdkTx struct {
+	sessionID string
+	tx        Tx
+}
+
 type server struct {
 	h   Handler
 	enc *json.Encoder
@@ -90,10 +176,14 @@ type server struct {
 	sessions map[string]Session
 	cancelMu sync.Mutex
 	cancels  map[int64]context.CancelFunc
+
+	txMu   sync.Mutex
+	txs    map[string]*sdkTx
+	nextTx int64
 }
 
 func serve(r io.Reader, w io.Writer, h Handler) error {
-	s := &server{h: h, enc: json.NewEncoder(w), sessions: map[string]Session{}, cancels: map[int64]context.CancelFunc{}}
+	s := &server{h: h, enc: json.NewEncoder(w), sessions: map[string]Session{}, cancels: map[int64]context.CancelFunc{}, txs: map[string]*sdkTx{}}
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 64<<10), maxLine)
 	for scanner.Scan() {
@@ -197,6 +287,7 @@ func (s *server) dispatch(ctx context.Context, msg protocol.Message) (any, *prot
 		sess := s.sessions[p.SessionID]
 		delete(s.sessions, p.SessionID)
 		s.sessMu.Unlock()
+		s.rollbackTxsFor(p.SessionID)
 		if sess != nil {
 			if err := sess.Close(); err != nil {
 				return nil, rpcError(err)
@@ -221,6 +312,293 @@ func (s *server) dispatch(ctx context.Context, msg protocol.Message) (any, *prot
 			return nil, rpcError(err)
 		}
 		return out, nil
+	case protocol.MethodSchemaList:
+		var p protocol.SchemaParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		lister, ok := sess.(SchemaLister)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		schemas, err := lister.Schemas(ctx)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		active := ""
+		if sw, ok := sess.(SchemaSwitcher); ok {
+			active, _ = sw.ActiveSchema(ctx)
+		}
+		return protocol.SchemaListResult{Schemas: schemas, Active: active}, nil
+	case protocol.MethodSchemaUse:
+		var p protocol.SchemaParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		sw, ok := sess.(SchemaSwitcher)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		if err := sw.UseSchema(ctx, p.Schema); err != nil {
+			return nil, rpcError(err)
+		}
+		return struct{}{}, nil
+	case protocol.MethodSchemaActive:
+		var p protocol.SchemaParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		sw, ok := sess.(SchemaSwitcher)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		active, err := sw.ActiveSchema(ctx)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return protocol.ActiveSchemaResult{Schema: active}, nil
+	case protocol.MethodObjectsCounts:
+		var p protocol.SchemaParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		counter, ok := sess.(ObjectCounter)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		counts, err := counter.ObjectCounts(ctx, p.Schema)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return protocol.ObjectCountsResult{Counts: counts}, nil
+	case protocol.MethodObjectsPage:
+		var p protocol.ObjectsPageParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		pager, ok := sess.(ObjectPager)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		objects, err := pager.ObjectsPage(ctx, p.Schema, p.Kind, p.Offset, p.Limit)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return protocol.ObjectsResult{Objects: objects}, nil
+	case protocol.MethodColumnsList:
+		var p protocol.ObjectsParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		provider, ok := sess.(ColumnProvider)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		cols, err := provider.Columns(ctx, p.Schema, p.Table)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return protocol.ColumnsResult{Columns: cols}, nil
+	case protocol.MethodIndexesList:
+		var p protocol.ObjectsParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		provider, ok := sess.(IndexProvider)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		idx, err := provider.Indexes(ctx, p.Schema, p.Table)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return protocol.IndexesResult{Indexes: idx}, nil
+	case protocol.MethodDDLGet:
+		var p protocol.DDLParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		provider, ok := sess.(DDLProvider)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		ddl, err := provider.ObjectDDL(ctx, p.Schema, p.Object)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return protocol.DDLResult{SQL: ddl}, nil
+	case protocol.MethodStatsGet:
+		var p protocol.ObjectsParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		provider, ok := sess.(StatsProvider)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		stats, err := provider.ObjectStats(ctx, p.Schema, p.Kind, p.Table)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return stats, nil
+	case protocol.MethodForeignKeysList:
+		var p protocol.ObjectsParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		provider, ok := sess.(ForeignKeyProvider)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		keys, err := provider.ForeignKeys(ctx, p.Schema, p.Table)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return protocol.ForeignKeysResult{Keys: keys}, nil
+	case protocol.MethodSequenceValues:
+		var p protocol.SchemaParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		provider, ok := sess.(SequenceProvider)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		values, err := provider.SequenceValues(ctx, p.Schema)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return protocol.SequenceValuesResult{Values: values}, nil
+	case protocol.MethodSessionExplain:
+		var p protocol.ExplainParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		explainer, ok := sess.(Explainer)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		ctx, cancel := timeoutContext(ctx, p.TimeoutMS)
+		defer cancel()
+		out, err := explainer.Explain(ctx, p.SQL, ExplainOptions{Analyze: p.Analyze, Buffers: p.Buffers})
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return out, nil
+	case protocol.MethodTxBegin:
+		var p protocol.SessionParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		txSession, ok := sess.(TxSession)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		tx, err := txSession.BeginTx(ctx)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		if tx == nil {
+			return nil, &protocol.RPCError{Code: "plugin_error", Message: "sdk: nil transaction"}
+		}
+		id := s.addTx(p.SessionID, tx)
+		return protocol.TxBeginResult{TxID: id}, nil
+	case protocol.MethodTxExec:
+		var p protocol.TxExecParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		entry, rpcErr := s.tx(p.SessionID, p.TxID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		args := make([]any, len(p.Args))
+		for i, v := range p.Args {
+			arg, err := protocol.DecodeValue(v)
+			if err != nil {
+				return nil, rpcError(err)
+			}
+			args[i] = arg
+		}
+		ctx, cancel := timeoutContext(ctx, p.TimeoutMS)
+		defer cancel()
+		affected, err := entry.tx.Exec(ctx, p.SQL, args)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return protocol.TxExecResult{Affected: affected}, nil
+	case protocol.MethodTxCommit, protocol.MethodTxRollback:
+		var p protocol.TxParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		entry, rpcErr := s.tx(p.SessionID, p.TxID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		var err error
+		if msg.Method == protocol.MethodTxCommit {
+			err = entry.tx.Commit()
+		} else {
+			err = entry.tx.Rollback()
+		}
+		s.removeTx(p.TxID)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return struct{}{}, nil
 	case protocol.MethodServerInfo:
 		var p protocol.SessionParams
 		if err := decode(msg.Params, &p); err != nil {
@@ -365,6 +743,87 @@ func (s *server) dispatch(ctx context.Context, msg protocol.Message) (any, *prot
 			return nil, rpcError(err)
 		}
 		return detail, nil
+	case protocol.MethodSessionStream:
+		var p protocol.StreamParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		sess, rpcErr := s.session(p.SessionID)
+		if rpcErr != nil {
+			return nil, rpcErr
+		}
+		streamer, ok := sess.(Streamer)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		chunkRows := p.ChunkRows
+		if chunkRows <= 0 {
+			chunkRows = 500
+		}
+		chunkBytes := p.ChunkBytes
+		if chunkBytes <= 0 {
+			chunkBytes = 256 << 10
+		}
+		ctx, cancel := timeoutContext(ctx, p.TimeoutMS)
+		defer cancel()
+		requestID := int64(0)
+		if msg.ID != nil {
+			requestID = *msg.ID
+		}
+		var (
+			columns   []string
+			rows      [][]protocol.Value
+			rowBytes  int
+			colsSent  bool
+			totalRows int64
+		)
+		flush := func() error {
+			if len(rows) == 0 && colsSent {
+				return nil
+			}
+			chunk := protocol.StreamChunk{RequestID: requestID, Rows: rows}
+			if !colsSent {
+				chunk.Columns = append([]string(nil), columns...)
+				colsSent = true
+			}
+			if err := s.writeNotification(protocol.MethodStreamChunk, chunk); err != nil {
+				return err
+			}
+			rows = nil
+			rowBytes = 0
+			return nil
+		}
+		err := streamer.Stream(ctx, p.SQL,
+			func(cols []string) error {
+				columns = append([]string(nil), cols...)
+				return nil
+			},
+			func(row []any) error {
+				encoded := protocol.EncodeRow(row)
+				size := 0
+				for _, v := range encoded {
+					size += len(v.V) + len(v.T) + 16
+				}
+				if len(rows) > 0 && (len(rows) >= chunkRows || rowBytes+size > chunkBytes) {
+					if err := flush(); err != nil {
+						return err
+					}
+				}
+				rows = append(rows, encoded)
+				totalRows++
+				rowBytes += size
+				if len(rows) >= chunkRows || rowBytes >= chunkBytes {
+					return flush()
+				}
+				return nil
+			})
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		if err := flush(); err != nil {
+			return nil, rpcError(err)
+		}
+		return protocol.StreamResult{Rows: totalRows}, nil
 	case protocol.MethodHealthGet:
 		var p protocol.HealthParams
 		if err := decode(msg.Params, &p); err != nil {
@@ -405,9 +864,75 @@ func (s *server) closeAll() {
 		delete(s.sessions, id)
 	}
 	s.sessMu.Unlock()
+	s.txMu.Lock()
+	for _, entry := range s.txs {
+		_ = entry.tx.Rollback()
+	}
+	s.txs = map[string]*sdkTx{}
+	s.txMu.Unlock()
 	for _, sess := range list {
 		_ = sess.Close()
 	}
+}
+
+func (s *server) addTx(sessionID string, tx Tx) string {
+	s.txMu.Lock()
+	defer s.txMu.Unlock()
+	s.nextTx++
+	id := fmt.Sprintf("tx-%d", s.nextTx)
+	if s.txs == nil {
+		s.txs = map[string]*sdkTx{}
+	}
+	s.txs[id] = &sdkTx{sessionID: sessionID, tx: tx}
+	return id
+}
+
+func (s *server) tx(sessionID, id string) (*sdkTx, *protocol.RPCError) {
+	s.txMu.Lock()
+	defer s.txMu.Unlock()
+	entry := s.txs[id]
+	if entry == nil || entry.sessionID != sessionID {
+		return nil, &protocol.RPCError{Code: "tx_not_found", Message: id}
+	}
+	return entry, nil
+}
+
+func (s *server) removeTx(id string) {
+	s.txMu.Lock()
+	delete(s.txs, id)
+	s.txMu.Unlock()
+}
+
+func (s *server) rollbackTxsFor(sessionID string) {
+	s.txMu.Lock()
+	var list []Tx
+	for id, entry := range s.txs {
+		if entry.sessionID == sessionID {
+			list = append(list, entry.tx)
+			delete(s.txs, id)
+		}
+	}
+	s.txMu.Unlock()
+	for _, tx := range list {
+		_ = tx.Rollback()
+	}
+}
+
+func timeoutContext(ctx context.Context, ms int64) (context.Context, context.CancelFunc) {
+	if ms <= 0 {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, time.Duration(ms)*time.Millisecond)
+}
+
+func (s *server) writeNotification(method string, params any) error {
+	note, err := protocol.NewNotification(method, params)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.enc.Encode(note)
 }
 
 func (s *server) write(id int64, result any, rpcErr *protocol.RPCError) {

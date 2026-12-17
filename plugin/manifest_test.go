@@ -326,3 +326,53 @@ func TestManifestResourceExport(t *testing.T) {
 		t.Fatal("resourceExport without resources must fail")
 	}
 }
+
+func TestManifestExtraFields(t *testing.T) {
+	m := validV2Manifest("v2extra")
+	m.Kinds[0].ExtraFields = []engine.ConnField{
+		{Key: "instance", Label: "Instance", Type: engine.FieldText},
+		{Key: "auth_mode", Label: "Auth", Type: engine.FieldSelect, Options: []engine.ConnFieldOption{{Value: "sql", Label: "SQL"}}},
+	}
+	if err := m.Validate(""); err != nil {
+		t.Fatal(err)
+	}
+	meta, err := m.Kinds[0].Meta()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(meta.Fields) != 3 || len(meta.ExtraFields) != 2 || len(meta.AllFields()) != 5 {
+		t.Fatalf("meta fields = %+v extra=%+v", meta.Fields, meta.ExtraFields)
+	}
+	m.Kinds[0].ExtraFields[0].Key = m.Kinds[0].Fields[0].Key
+	if err := m.Validate(""); err == nil || !strings.Contains(err.Error(), "duplicate field key") {
+		t.Fatalf("duplicate across fields: %v", err)
+	}
+}
+
+func TestSQLServerPluginManifest(t *testing.T) {
+	raw, err := os.ReadFile("../plugins/sqlserver/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m Manifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Validate(""); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Kinds) != 1 || m.Kinds[0].Kind != "sqlserver" {
+		t.Fatalf("kinds = %+v", m.Kinds)
+	}
+	meta, err := m.Kinds[0].Meta()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta.DefaultPort != 1433 || !meta.Caps.Has(engine.CapObjects) || !meta.Caps.Has(engine.CapColumns) ||
+		meta.Caps.Has(engine.CapExplain) || len(meta.ExtraFields) != 1 || meta.ExtraFields[0].Key != "instance" {
+		t.Fatalf("meta = %+v", meta)
+	}
+	if got := meta.QuoteIdent("a]b"); got != "[a]]b]" {
+		t.Fatalf("quoteIdent = %q", got)
+	}
+}

@@ -554,7 +554,11 @@ func (t *ReadOnlyToolbox) runQuery(ctx context.Context, sqlText string, maxRows,
 		if !offsetCapable(query) {
 			return out, errors.New("offset is only supported for SELECT/WITH/VALUES/TABLE queries")
 		}
-		runSQL = fmt.Sprintf("SELECT * FROM (%s) AS dbg_page LIMIT %d OFFSET %d", query, maxRows+1, offset)
+		var ok bool
+		runSQL, ok = PageSQLFor(t.ConnKind, query, offset, maxRows+1)
+		if !ok {
+			return out, errors.New("offset is only supported for SELECT/WITH/VALUES/TABLE queries")
+		}
 	}
 	res, err := t.Session.RunStatement(ctx, runSQL)
 	if err != nil {

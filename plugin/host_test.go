@@ -17,6 +17,7 @@ import (
 var (
 	fakeExe     string
 	resourceExe string
+	sqlExe      string
 )
 
 func TestMain(m *testing.M) {
@@ -45,6 +46,28 @@ func TestMain(m *testing.M) {
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "build resource plugin: %v\n%s\n", err, out)
+		os.RemoveAll(dir)
+		os.Exit(1)
+	}
+	sqlExe = filepath.Join(dir, "sqlplugin")
+	if runtime.GOOS == "windows" {
+		sqlExe += ".exe"
+	}
+	cmd = exec.Command("go", "build", "-o", sqlExe, "./testdata/sqlplugin")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "build sql plugin: %v\n%s\n", err, out)
+		os.RemoveAll(dir)
+		os.Exit(1)
+	}
+	sqlExe = filepath.Join(dir, "sqlplugin")
+	if runtime.GOOS == "windows" {
+		sqlExe += ".exe"
+	}
+	cmd = exec.Command("go", "build", "-o", sqlExe, "./testdata/sqlplugin")
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		fmt.Fprintf(os.Stderr, "build sql plugin: %v\n%s\n", err, out)
 		os.RemoveAll(dir)
 		os.Exit(1)
 	}
@@ -766,5 +789,173 @@ func TestManagerV2ResourcePlugin(t *testing.T) {
 	}
 	if _, ok := basic.(engine.ResourceExporter); ok {
 		t.Fatal("resource-basic must not expose ResourceExporter")
+	}
+}
+
+func installSQLPlugin(t *testing.T, root, version string) Manifest {
+	t.Helper()
+	m := validManifest("io.db-g.sqlplugin", version)
+	m.Name = "SQL"
+	entry := "bin/plugin"
+	if runtime.GOOS == "windows" {
+		entry = "bin/plugin.exe"
+	}
+	m.Entrypoint = entry
+	m.Kinds = []KindSpec{{
+		Kind: "sqlplug", Label: "SQL Plug", Order: 920, Quote: "double",
+		Caps: []string{
+			"server-info", "objects", "columns", "indexes", "object-ddl",
+			"object-stats", "foreign-keys", "explain", "explain-analyze",
+			"stream", "editable-result", "fetch-more", "sql-completion",
+		},
+		ExtraFields: []engine.ConnField{
+			{Key: "instance", Label: "Instance", Type: engine.FieldText},
+		},
+	}}
+	dir := writePlugin(t, root, m.ID, m.Version, m)
+	data, err := os.ReadFile(sqlExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, m.Entrypoint), data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestManagerV2SQLPluginSDKRelational(t *testing.T) {
+	root := t.TempDir()
+	installSQLPlugin(t, root, "2.0.0")
+	m := newTestManager(t, time.Minute)
+	if err := m.Load(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RegisterAll(); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.RemoveExternal("sqlplug")
+	meta, ok := engine.Meta("sqlplug")
+	if !ok || len(meta.ExtraFields) != 1 || meta.ExtraFields[0].Key != "instance" ||
+		len(meta.AllFields()) != 1 || !meta.Caps.Has(engine.CapObjects) {
+		t.Fatalf("meta = %+v ok=%v", meta, ok)
+	}
+	raw, err := engine.Open(engine.Profile{Kind: "sqlplug", Options: map[string]string{"instance": "SQLEXPRESS"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := raw.Open(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if !raw.Caps().Has(engine.CapEditableResult) || !raw.Caps().Has(engine.CapObjects) {
+		t.Fatalf("caps = %v", raw.Caps())
+	}
+	info, ok := raw.(engine.ServerInfoer)
+	if !ok || info == nil {
+		t.Fatal("ServerInfoer missing")
+	}
+	if got, err := info.ServerInfo(ctx); err != nil || got.Database != "sqltest" || got.Version != "TestDB 1.0" {
+		t.Fatalf("server info = %+v err=%v", got, err)
+	}
+	schemas, err := raw.(engine.SchemaLister).Schemas(ctx)
+	if err != nil || len(schemas) != 2 || schemas[1] != "alt" {
+		t.Fatalf("schemas = %v err=%v", schemas, err)
+	}
+	if got, err := raw.(engine.SchemaSwitcher).ActiveSchema(ctx); err != nil || got != "main" {
+		t.Fatalf("active = %q err=%v", got, err)
+	}
+	if err := raw.(engine.SchemaSwitcher).UseSchema(ctx, "alt"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := raw.(engine.SchemaSwitcher).ActiveSchema(ctx); err != nil || got != "alt" {
+		t.Fatalf("active after use = %q err=%v", got, err)
+	}
+	counts, err := raw.(engine.ObjectCounter).ObjectCounts(ctx, "alt")
+	if err != nil || counts[engine.ObjectTable] != 2 || counts[engine.ObjectView] != 1 {
+		t.Fatalf("counts = %v err=%v", counts, err)
+	}
+	objs, err := raw.(engine.PagedObjectLister).ObjectsPage(ctx, "alt", engine.ObjectTable, 0, 10)
+	if err != nil || len(objs) != 1 || objs[0].Name != "table_0" || objs[0].Schema != "alt/obj" || objs[0].Owner != "owner" {
+		t.Fatalf("objects = %+v err=%v", objs, err)
+	}
+	cols, err := raw.(engine.SchemaColumnLister).ColumnsIn(ctx, "alt", "orders")
+	if err != nil || len(cols) != 2 || !cols[0].PrimaryKey || cols[0].Comment != "alt.orders" {
+		t.Fatalf("columns = %+v err=%v", cols, err)
+	}
+	idx, err := raw.(engine.SchemaIndexLister).IndexesIn(ctx, "alt", "orders")
+	if err != nil || len(idx) != 1 || idx[0].Name != "pk_orders" || !idx[0].Primary {
+		t.Fatalf("indexes = %+v err=%v", idx, err)
+	}
+	obj := engine.DBObject{Kind: engine.ObjectTable, Name: "orders", Schema: "alt"}
+	ddl, err := raw.(engine.SchemaObjectDDLer).ObjectDDLIn(ctx, "alt", obj)
+	if err != nil || ddl != "CREATE TABLE alt.orders" {
+		t.Fatalf("ddl = %q err=%v", ddl, err)
+	}
+	stats, err := raw.(engine.SchemaObjectStatter).ObjectStatsIn(ctx, "alt", engine.ObjectTable, "orders")
+	if err != nil || stats.Rows == nil || *stats.Rows != 42 || len(stats.Extra) != 1 || stats.ExactRowsSQL == "" {
+		t.Fatalf("stats = %+v err=%v", stats, err)
+	}
+	fks, err := raw.(engine.ForeignKeyer).ForeignKeys(ctx, "alt", "orders")
+	if err != nil || len(fks) != 1 || fks[0].RefTable != "users" {
+		t.Fatalf("fks = %+v err=%v", fks, err)
+	}
+	seqs, err := raw.(engine.SequenceValuer).SequenceValues(ctx, "alt")
+	if err != nil || len(seqs) != 1 || seqs[0].Name != "seq" || seqs[0].Last != 7 ||
+		raw.(engine.SequenceRestorer).RestoreSequenceSQL(seqs[0]) != "ALTER SEQUENCE seq RESTART WITH 9" {
+		t.Fatalf("sequences = %+v err=%v", seqs, err)
+	}
+	explainer, ok := raw.(engine.PlanExplainer)
+	if !ok {
+		t.Fatal("PlanExplainer missing")
+	}
+	plan, err := explainer.Explain(ctx, "SELECT 1", engine.ExplainOptions{Analyze: true})
+	if err != nil || len(plan.Rows) != 1 || len(plan.Rows[0]) != 1 {
+		t.Fatalf("plan = %+v err=%v", plan, err)
+	}
+	if s, _ := plan.Rows[0][0].(string); s != "EXPLAIN true false SELECT 1" {
+		t.Fatalf("plan row = %#v", plan.Rows[0][0])
+	}
+	var (
+		streamCols int
+		streamRows int
+		firstText  any
+		lastRow    any
+	)
+	err = raw.(engine.RowStreamer).Stream(ctx, "SELECT n", func(cols []string) error {
+		streamCols++
+		if len(cols) != 2 {
+			t.Errorf("stream cols = %v", cols)
+		}
+		return nil
+	}, func(row []any) error {
+		if streamRows == 0 {
+			firstText = row[1]
+		}
+		lastRow = row[0]
+		streamRows++
+		return nil
+	})
+	if err != nil || streamCols != 1 || streamRows != 1200 || firstText != "row-0" || lastRow != int64(1199) {
+		t.Fatalf("stream cols=%d rows=%d first=%v last=%#v err=%v", streamCols, streamRows, firstText, lastRow, err)
+	}
+	tx, err := raw.(engine.Transactional).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := tx.Exec(ctx, "UPDATE t", "a", 1)
+	if err != nil || n != 10 {
+		t.Fatalf("tx exec = %d err=%v", n, err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	tx, err = raw.(engine.Transactional).Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
 	}
 }

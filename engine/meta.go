@@ -58,8 +58,10 @@ type DriverMeta struct {
 	QueryLabel string
 	// QuerySyntax 是查询语言提示：sql/json/text；仅用于编辑器提示与高亮降级。
 	QuerySyntax string
-	// Fields 是插件声明的连接表单字段；非空时宿主不再要求 Host/Port。
+	// Fields 是插件声明的连接表单字段；非空时替换标准 Host/Port/User/Database 表单。
 	Fields []ConnField
+	// ExtraFields 是在标准连接字段之后追加的插件专用字段（如命名实例、service/SID）。
+	ExtraFields []ConnField
 	// Caps 是插件声明的静态能力；连接后以 Session.Caps 为准。
 	Caps Capabilities
 	// Icon 是插件声明的单色剪影；nil 时用宿主内置图标/通用插件图标。
@@ -73,6 +75,20 @@ type IconSpec struct {
 	ViewBox string  `json:"viewBox"`
 	Path    string  `json:"path"`
 	Stroke  float32 `json:"stroke,omitempty"`
+}
+
+// AllFields 返回插件声明的全部连接字段（Fields 在前，ExtraFields 在后）；返回值只读。
+func (m DriverMeta) AllFields() []ConnField {
+	if len(m.ExtraFields) == 0 {
+		return m.Fields
+	}
+	if len(m.Fields) == 0 {
+		return m.ExtraFields
+	}
+	out := make([]ConnField, 0, len(m.Fields)+len(m.ExtraFields))
+	out = append(out, m.Fields...)
+	out = append(out, m.ExtraFields...)
+	return out
 }
 
 // Normalized 返回填好默认值的元数据副本。

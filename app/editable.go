@@ -400,8 +400,13 @@ func renderOp(op Op) string {
 
 // Placeholder 返回第 n 个参数占位符（从 1 计数）：PostgreSQL 族用 $n，其余用 ?。
 func Placeholder(kind string, n int) string {
-	if engine.Family(kind) == "postgres" {
+	switch engine.Family(kind) {
+	case "postgres":
 		return fmt.Sprintf("$%d", n)
+	case "sqlserver":
+		return fmt.Sprintf("@p%d", n)
+	case "oracle":
+		return fmt.Sprintf(":%d", n)
 	}
 	return "?"
 }

@@ -35,6 +35,8 @@ type Splitter struct {
 	wordCount int
 
 	quote       byte
+	bracket     bool
+	altEnd      byte
 	lineComment bool
 	blockDepth  int
 	dollarTag   string
@@ -70,6 +72,15 @@ func (s *Splitter) Next() (Statement, error) {
 			}
 			continue
 		}
+		if s.top() && s.separatorLine(line) {
+			if len(bytes.TrimSpace(s.cur)) > 0 {
+				s.emit()
+			}
+			if err != nil {
+				break
+			}
+			continue
+		}
 		if ferr := s.feed([]byte(line)); ferr != nil {
 			return Statement{}, ferr
 		}
@@ -98,11 +109,11 @@ func (s *Splitter) Next() (Statement, error) {
 }
 
 func (s *Splitter) top() bool {
-	return s.quote == 0 && !s.lineComment && s.blockDepth == 0 && s.dollarTag == ""
+	return s.quote == 0 && !s.bracket && s.altEnd == 0 && !s.lineComment && s.blockDepth == 0 && s.dollarTag == ""
 }
 
 func (s *Splitter) incomplete() bool {
-	return s.quote != 0 || s.blockDepth > 0 || s.dollarTag != ""
+	return s.quote != 0 || s.bracket || s.altEnd != 0 || s.blockDepth > 0 || s.dollarTag != ""
 }
 
 func (s *Splitter) feed(line []byte) error {
@@ -150,6 +161,37 @@ func (s *Splitter) feed(line []byte) error {
 			s.addBytes(line[i:])
 			break
 		}
+		if s.bracket {
+			c := line[i]
+			if c == ']' {
+				if i+1 < len(line) && line[i+1] == ']' {
+					s.addByte(c)
+					s.addByte(c)
+					i += 2
+					continue
+				}
+				s.addByte(c)
+				s.bracket = false
+				i++
+				continue
+			}
+			s.addByte(c)
+			i++
+			continue
+		}
+		if s.altEnd != 0 {
+			c := line[i]
+			if c == s.altEnd && i+1 < len(line) && line[i+1] == '\'' {
+				s.addByte(c)
+				s.addByte('\'')
+				s.altEnd = 0
+				i += 2
+				continue
+			}
+			s.addByte(c)
+			i++
+			continue
+		}
 		if s.quote != 0 {
 			c := line[i]
 			if family == "mysql" && c == '\\' && s.quote != '`' && i+1 < len(line) {
@@ -195,6 +237,30 @@ func (s *Splitter) feed(line []byte) error {
 			i += 2
 			continue
 		}
+		if family == "sqlserver" && line[i] == '[' {
+			s.bracket = true
+			s.addByte('[')
+			i++
+			continue
+		}
+		if family == "oracle" && (line[i] == 'q' || line[i] == 'Q') && i+2 < len(line) && line[i+1] == '\'' {
+			open := line[i+2]
+			close := open
+			switch open {
+			case '[':
+				close = ']'
+			case '(':
+				close = ')'
+			case '{':
+				close = '}'
+			case '<':
+				close = '>'
+			}
+			s.altEnd = close
+			s.addBytes(line[i : i+3])
+			i += 3
+			continue
+		}
 		if line[i] == '\'' || line[i] == '"' || line[i] == '`' {
 			s.quote = line[i]
 			s.addByte(line[i])
@@ -210,6 +276,11 @@ func (s *Splitter) feed(line []byte) error {
 			}
 		}
 		if s.compoundDep == 0 && bytes.HasPrefix(line[i:], []byte(s.delim)) {
+			if family == "oracle" && s.compound {
+				s.addBytes(line[i : i+len(s.delim)])
+				i += len(s.delim)
+				continue
+			}
 			i += len(s.delim)
 			s.emit()
 			continue
@@ -236,9 +307,20 @@ func (s *Splitter) trackWord(word string) {
 		s.firstWord = up
 	}
 	s.wordCount++
+	family := familyOfKind(s.kind)
+	if family == "oracle" {
+		if s.wordCount == 1 && (up == "DECLARE" || up == "BEGIN") {
+			s.compound = true
+		}
+		if s.firstWord == "CREATE" && (up == "PROCEDURE" || up == "FUNCTION" ||
+			up == "PACKAGE" || up == "TRIGGER" || up == "TYPE") {
+			s.compound = true
+		}
+		return
+	}
 	// 只有 SQLite 需要用 BEGIN/CASE 栈兜住触发器体；MySQL 例程体靠
 	// DELIMITER，PostgreSQL 的函数体是 dollar quote 字符串。
-	if familyOfKind(s.kind) != "sqlite" {
+	if family != "sqlite" {
 		return
 	}
 	if s.firstWord != "CREATE" {
@@ -258,6 +340,17 @@ func (s *Splitter) trackWord(word string) {
 			s.compoundDep--
 		}
 	}
+}
+
+func (s *Splitter) separatorLine(line string) bool {
+	trim := strings.TrimSpace(line)
+	switch familyOfKind(s.kind) {
+	case "sqlserver":
+		return strings.EqualFold(trim, "GO")
+	case "oracle":
+		return trim == "/"
+	}
+	return false
 }
 
 func (s *Splitter) delimiterLine(line string) bool {
@@ -303,6 +396,8 @@ func (s *Splitter) emit() {
 	text := strings.TrimSpace(string(s.cur))
 	s.cur = s.cur[:0]
 	s.quote = 0
+	s.bracket = false
+	s.altEnd = 0
 	s.lineComment = false
 	s.blockDepth = 0
 	s.dollarTag = ""
@@ -341,6 +436,10 @@ func familyOfKind(kind string) string {
 		return "clickhouse"
 	case "duckdb":
 		return "duckdb"
+	case "sqlserver":
+		return "sqlserver"
+	case "oracle":
+		return "oracle"
 	}
 	return kind
 }

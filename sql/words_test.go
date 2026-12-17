@@ -58,3 +58,20 @@ func TestDuckDBDialectTerms(t *testing.T) {
 		t.Fatal("mysql-only term leaked into duckdb")
 	}
 }
+
+func TestSQLServerAndOracleDialectTerms(t *testing.T) {
+	tsql := DialectTermMap("sqlserver")
+	if tsql["top"] != WordKeyword || tsql["nvarchar"] != WordType || tsql["isnull"] != WordFunction {
+		t.Fatalf("sqlserver terms = %+v", tsql)
+	}
+	if tsql["auto_increment"] != 0 {
+		t.Fatal("mysql term leaked into sqlserver")
+	}
+	ora := DialectTermMap("oracle")
+	if ora["varchar2"] != WordType || ora["nvl"] != WordFunction || ora["connect"] != WordKeyword {
+		t.Fatalf("oracle terms = %+v", ora)
+	}
+	if NormalizeKind("mssql") != "sqlserver" {
+		t.Fatalf("mssql normalize = %q", NormalizeKind("mssql"))
+	}
+}

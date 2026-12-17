@@ -393,7 +393,7 @@ func (a *root) viewerLoadColumns(t *viewerTab) {
 	load := func() ([]engine.Column, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), openTimeout)
 		defer cancel()
-		cols, err := engine.ColumnsOf(ctx, sess, t.schema, t.obj.Name)
+		cols, err := engine.ColumnsOf(ctx, sess, metadataSchema(t.schema, t.obj), t.obj.Name)
 		if errors.Is(err, engine.ErrUnsupported) {
 			return nil, nil
 		}
@@ -439,7 +439,7 @@ func (a *root) viewerLoadIndexes(t *viewerTab) {
 	load := func() ([]engine.Index, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), openTimeout)
 		defer cancel()
-		idx, err := engine.IndexesOf(ctx, sess, t.schema, t.obj.Name)
+		idx, err := engine.IndexesOf(ctx, sess, metadataSchema(t.schema, t.obj), t.obj.Name)
 		if errors.Is(err, engine.ErrUnsupported) {
 			return nil, nil
 		}

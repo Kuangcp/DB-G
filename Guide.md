@@ -43,12 +43,17 @@
 | DuckDB | 本地文件 / `:memory:`（官方 sidecar 插件，需安装） | SQL 可写；结果编辑开启 | 切换 schema | `EXPLAIN` / `EXPLAIN ANALYZE` |
 | Elasticsearch / OpenSearch | REST API（官方 sidecar 插件，需安装） | 只读（索引/别名资源树、记录分页、REST 请求控制台） | — | — |
 | etcd | v3 HTTP/JSON 网关（官方 sidecar 插件，需安装） | 只读（前缀树、KV 分页/详情、命令控制台） | — | — |
+| SQL Server | TDS（官方 sidecar 插件 `sqlserver`，需安装，纯 Go go-mssqldb） | SQL 可写；对象树/列/索引/外键/统计/DDL/流式/分页；对象编辑与 dump 暂未启用 | 当前数据库用户 schema（对象树/元数据），不改变会话默认 schema | 暂不启用 |
 | Redis | TCP（单机 / Cluster / Sentinel） | 命令控制台与键编辑器可写 | 切换 DB 0–15（Cluster 仅 db0） | — |
 
 DuckDB 不内置在主体中，通过官方 sidecar 插件提供：开发构建可运行
 新建连接里输入不存在的 `.duckdb` 路径或点「新建…」即可创建；0 字节占位文件会自动初始化。
 `make duckdb-plugin-install`（需要本机 `libduckdb` 或 `DUCKDB_LIB`），插件二进制与
 共享库独立于本体安装/升级。插件能力与限制见 `plugins/duckdb/README.md`。
+SQL Server 也是官方 sidecar 插件（`make sqlserver-plugin-install`，详见 `plugins/sqlserver/README.md`）：
+使用 go-mssqldb 纯 Go 驱动，支持标准主机/端口/用户/密码/数据库表单加 `Instance` 额外字段、TLS/CA/跳过校验；
+T-SQL 执行、结果分页预算、对象树（表/视图/函数/过程/触发器/序列）、列/索引/外键/统计/DDL、流式读取与
+补全词表已接入。暂不启用 EXPLAIN、结果编辑与整库 dump；schema 选择器只影响对象树/元数据，不改变会话默认 schema。
 Elasticsearch / OpenSearch 与 etcd 同样是官方 sidecar 插件（只读，`make elasticsearch-plugin-install` /
 `make etcd-plugin-install`，详见 `plugins/elasticsearch/README.md` 与 `plugins/etcd/README.md`）：
 Elasticsearch / OpenSearch 点击左侧数据源展开，树下显示「控制台」分组（可新建并打开多个控制台，各自保存正文与光标）

@@ -32,6 +32,8 @@ type lexFlags struct {
 	hashNeedsGap  bool // ClickHouse：只有 "# " 或 "#!" 才是注释
 	slashSlash    bool // ClickHouse 的 // 行注释
 	nestedComment bool // ClickHouse 的 /* /* */ */ 可嵌套
+	brackets      bool // SQL Server 的 [标识符]（]] 转义）
+	qQuote        bool // Oracle 的 q'[…]' / q'(…)' 替代引用
 }
 
 func lexFlagsFor(kind string) lexFlags {
@@ -47,6 +49,10 @@ func lexFlagsFor(kind string) lexFlags {
 		}
 	case "duckdb":
 		return lexFlags{heredoc: true}
+	case "sqlserver":
+		return lexFlags{brackets: true}
+	case "oracle":
+		return lexFlags{qQuote: true}
 	}
 	return lexFlags{}
 }
@@ -65,6 +71,25 @@ func scan(f lexFlags, s string, fn func(LexToken)) bool {
 	for i := 0; i < len(s); {
 		start := i
 		c := s[i]
+		if f.brackets && c == '[' {
+			end, closed := bracketEnd(s, i)
+			if !closed {
+				complete = false
+			}
+			emit(LexString, start, end)
+			i = end
+			continue
+		}
+		if f.qQuote && (c == 'q' || c == 'Q') && i+1 < len(s) && s[i+1] == '\'' {
+			if end, closed, ok := qQuoteEnd(s, i); ok {
+				if !closed {
+					complete = false
+				}
+				emit(LexString, start, end)
+				i = end
+				continue
+			}
+		}
 		switch {
 		case isLexSpace(c):
 			for i < len(s) && isLexSpace(s[i]) {
@@ -310,4 +335,47 @@ func IsWordStart(b byte) bool {
 
 func IsWordPart(b byte) bool {
 	return IsWordStart(b) || (b >= '0' && b <= '9') || b == '$'
+}
+
+// bracketEnd 扫描 SQL Server 的 [标识符]；]] 表示一个 ]。
+func bracketEnd(s string, i int) (end int, closed bool) {
+	i++
+	for i < len(s) {
+		if s[i] == ']' {
+			if i+1 < len(s) && s[i+1] == ']' {
+				i += 2
+				continue
+			}
+			return i + 1, true
+		}
+		i++
+	}
+	return len(s), false
+}
+
+// qQuoteEnd 扫描 Oracle 的 q'<delim>...<close>' 替代引用；ok=false 表示不是 q 引用。
+func qQuoteEnd(s string, i int) (end int, closed, ok bool) {
+	if i+2 >= len(s) || s[i+1] != '\'' {
+		return 0, false, false
+	}
+	open := s[i+2]
+	close := open
+	switch open {
+	case '[':
+		close = ']'
+	case '(':
+		close = ')'
+	case '{':
+		close = '}'
+	case '<':
+		close = '>'
+	}
+	j := i + 3
+	for j+1 < len(s) {
+		if s[j] == close && s[j+1] == '\'' {
+			return j + 2, true, true
+		}
+		j++
+	}
+	return len(s), false, true
 }

@@ -693,7 +693,7 @@ func (a *root) ensureIndexMeta(p app.ConnProfile, schema string, o engine.DBObje
 	a.runBackground(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), metaQueryTimeout)
 		defer cancel()
-		list, err := engine.IndexesOf(ctx, sess, schema, o.Owner)
+		list, err := engine.IndexesOf(ctx, sess, metadataSchema(schema, o), o.Owner)
 		if err != nil {
 			return
 		}
@@ -842,6 +842,7 @@ func (a *root) fetchTableDetail(p app.ConnProfile, schema string, o engine.DBObj
 	}
 	gen := a.tree.Gen
 	caps := sess.Caps()
+	detailSchema := metadataSchema(schema, o)
 	if a.requestTreeAsync(&treeAsyncReq{Kind: "detail", ConnID: p.ID, ConnKind: p.Kind, Schema: schema, Object: o, Session: sess, Gen: gen, Refresh: refresh}) {
 		return
 	}
@@ -857,21 +858,21 @@ func (a *root) fetchTableDetail(p app.ConnProfile, schema string, o engine.DBObj
 		ctx, cancel := context.WithTimeout(context.Background(), metaQueryTimeout)
 		defer cancel()
 		if caps.Has(engine.CapColumns) {
-			got, err := engine.ColumnsOf(ctx, sess, schema, o.Name)
+			got, err := engine.ColumnsOf(ctx, sess, detailSchema, o.Name)
 			if err != nil && !errors.Is(err, engine.ErrUnsupported) {
 				errs[tableGroupColumns] = app.ErrorText(err)
 			}
 			cols = got
 		}
 		if o.Kind != engine.ObjectView && caps.Has(engine.CapIndexes) {
-			got, err := engine.IndexesOf(ctx, sess, schema, o.Name)
+			got, err := engine.IndexesOf(ctx, sess, detailSchema, o.Name)
 			if err != nil && !errors.Is(err, engine.ErrUnsupported) {
 				errs[tableGroupIndexes] = app.ErrorText(err)
 			}
 			idx = got
 		}
 		if o.Kind == engine.ObjectTable && caps.Has(engine.CapForeignKeys) {
-			got, err := engine.ForeignKeysOf(ctx, sess, schema, o.Name)
+			got, err := engine.ForeignKeysOf(ctx, sess, detailSchema, o.Name)
 			if err != nil && !errors.Is(err, engine.ErrUnsupported) {
 				errs[tableGroupForeignKeys] = app.ErrorText(err)
 			}
@@ -918,4 +919,13 @@ func (a *root) fetchTableDetail(p app.ConnProfile, schema string, o engine.DBObj
 			a.saveMetaCache(p)
 		}
 	})
+}
+
+// metadataSchema 在对象自带 schema 时优先使用它（例如 SQL Server 同一数据库下的
+// dbo/sales schema），否则沿用树当前 schema。
+func metadataSchema(active string, o engine.DBObject) string {
+	if o.Schema != "" {
+		return o.Schema
+	}
+	return active
 }

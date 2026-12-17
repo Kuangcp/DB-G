@@ -67,6 +67,11 @@ func validateProfile(p ConnProfile) error {
 		} else if err := validateNetworkProfile(p); err != nil {
 			return err
 		}
+		if len(meta.ExtraFields) > 0 {
+			if err := validateConnFields(p, meta.ExtraFields); err != nil {
+				return err
+			}
+		}
 	}
 	if p.Kind == "redis" {
 		db := strings.TrimSpace(p.Database)

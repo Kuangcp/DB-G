@@ -81,6 +81,7 @@ type KindSpec struct {
 	QueryLabel              string             `json:"queryLabel,omitempty"`
 	QuerySyntax             string             `json:"querySyntax,omitempty"` // sql/json/text
 	Fields                  []engine.ConnField `json:"fields,omitempty"`
+	ExtraFields             []engine.ConnField `json:"extraFields,omitempty"`
 	Icon                    *engine.IconSpec   `json:"icon,omitempty"`
 	BrandColor              string             `json:"brandColor,omitempty"` // #RRGGBB
 }
@@ -201,6 +202,16 @@ func (k *KindSpec) validate() error {
 	}
 	if err := validateFields(k.Fields); err != nil {
 		return err
+	}
+	if err := validateFields(k.ExtraFields); err != nil {
+		return err
+	}
+	seenField := make(map[string]bool, len(k.Fields)+len(k.ExtraFields))
+	for _, f := range append(append([]engine.ConnField(nil), k.Fields...), k.ExtraFields...) {
+		if seenField[f.Key] {
+			return fmt.Errorf("duplicate field key %q across fields and extraFields", f.Key)
+		}
+		seenField[f.Key] = true
 	}
 	if err := validateIcon(k.Icon, k.BrandColor); err != nil {
 		return err
@@ -330,6 +341,7 @@ func (k KindSpec) Meta() (engine.DriverMeta, error) {
 		QueryLabel:              k.QueryLabel,
 		QuerySyntax:             k.QuerySyntax,
 		Fields:                  append([]engine.ConnField(nil), k.Fields...),
+		ExtraFields:             append([]engine.ConnField(nil), k.ExtraFields...),
 		Icon:                    k.Icon,
 		BrandColor:              k.BrandColor,
 	}

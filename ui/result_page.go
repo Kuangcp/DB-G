@@ -100,7 +100,7 @@ func (a *root) changePage(delta int) {
 	if ps.TotalKnown && int64(target)*int64(ps.Size) >= ps.Total {
 		return
 	}
-	sql, ok := app.PageSQL(ps.BaseSQL, target*ps.Size, ps.Size)
+	sql, ok := app.PageSQLFor(a.connKind(), ps.BaseSQL, target*ps.Size, ps.Size)
 	if !ok {
 		a.consoleErr = locales.PageUnsupported()
 		return
@@ -265,7 +265,7 @@ func (a *root) recordPageState(runtimeID, sql string, res *engine.QueryResult) {
 			size = n
 		}
 	}
-	if _, ok := app.PageSQL(sql, 0, size); !ok {
+	if _, ok := app.PageSQLFor(a.connKind(), sql, 0, size); !ok {
 		return
 	}
 	a.tabs.PageStates[runtimeID] = &pageState{

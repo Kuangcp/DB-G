@@ -427,13 +427,17 @@ func (a *root) runHistoryCommand(sql string) {
 func (a *root) execRanges(text string) []app.SQLStatement {
 	if sel, ok := a.code.SelectedText(); ok && strings.TrimSpace(sel) != "" {
 		selStart, _, _ := a.code.Selection()
-		return execRangesFor(a.consoleSyntax(), text, selStart, selStart+len(sel), a.code.state.Cursor())
+		return execRangesForKind(a.connKind(), a.consoleSyntax(), text, selStart, selStart+len(sel), a.code.state.Cursor())
 	}
-	return execRangesFor(a.consoleSyntax(), text, 0, 0, a.code.state.Cursor())
+	return execRangesForKind(a.connKind(), a.consoleSyntax(), text, 0, 0, a.code.state.Cursor())
 }
 
-// execRangesFor 是 execRanges 的纯函数版本，便于按两种方言直接测试。
+// execRangesFor 是 execRanges 的纯函数版本，便于按控制台语法直接测试（通用 SQL）。
 func execRangesFor(syntax engine.ConsoleSyntax, text string, selStart, selEnd, cursor int) []app.SQLStatement {
+	return execRangesForKind("", syntax, text, selStart, selEnd, cursor)
+}
+
+func execRangesForKind(kind string, syntax engine.ConsoleSyntax, text string, selStart, selEnd, cursor int) []app.SQLStatement {
 	if syntax == engine.SyntaxRequests {
 		if selStart >= 0 && selEnd > selStart && selEnd <= len(text) &&
 			strings.TrimSpace(text[selStart:selEnd]) != "" {
@@ -462,7 +466,7 @@ func execRangesFor(syntax engine.ConsoleSyntax, text string, selStart, selEnd, c
 	}
 	if selStart >= 0 && selEnd > selStart && selEnd <= len(text) &&
 		strings.TrimSpace(text[selStart:selEnd]) != "" {
-		split := app.SplitStatements
+		split := func(s string) []app.SQLStatement { return app.SplitStatementsFor(kind, s) }
 		if syntax == engine.SyntaxCommands {
 			split = app.SplitCommands
 		}
@@ -479,7 +483,7 @@ func execRangesFor(syntax engine.ConsoleSyntax, text string, selStart, selEnd, c
 	if syntax == engine.SyntaxCommands {
 		st, ok = app.CommandAt(text, cursor)
 	} else {
-		st, ok = app.StatementAt(text, cursor)
+		st, ok = app.StatementAtFor(kind, text, cursor)
 	}
 	if !ok {
 		return nil

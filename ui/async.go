@@ -188,23 +188,24 @@ func fetchTreeAsync(ctx context.Context, req *treeAsyncReq) (treeAsyncResult, er
 func fetchTableAsync(ctx context.Context, req *treeAsyncReq) tableAsyncData {
 	out := tableAsyncData{errs: map[tableDetailGroup]string{}}
 	sess, o, schema := req.Session, req.Object, req.Schema
+	detailSchema := metadataSchema(schema, o)
 	caps := sess.Caps()
 	if caps.Has(engine.CapColumns) {
-		got, err := engine.ColumnsOf(ctx, sess, schema, o.Name)
+		got, err := engine.ColumnsOf(ctx, sess, detailSchema, o.Name)
 		if err != nil && !errors.Is(err, engine.ErrUnsupported) {
 			out.errs[tableGroupColumns] = app.ErrorText(err)
 		}
 		out.cols = got
 	}
 	if o.Kind != engine.ObjectView && caps.Has(engine.CapIndexes) {
-		got, err := engine.IndexesOf(ctx, sess, schema, o.Name)
+		got, err := engine.IndexesOf(ctx, sess, detailSchema, o.Name)
 		if err != nil && !errors.Is(err, engine.ErrUnsupported) {
 			out.errs[tableGroupIndexes] = app.ErrorText(err)
 		}
 		out.idx = got
 	}
 	if o.Kind == engine.ObjectTable && caps.Has(engine.CapForeignKeys) {
-		got, err := engine.ForeignKeysOf(ctx, sess, schema, o.Name)
+		got, err := engine.ForeignKeysOf(ctx, sess, detailSchema, o.Name)
 		if err != nil && !errors.Is(err, engine.ErrUnsupported) {
 			out.errs[tableGroupForeignKeys] = app.ErrorText(err)
 		}

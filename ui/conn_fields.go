@@ -15,10 +15,11 @@ import (
 // initConnFields 按 kind 的 manifest 字段重建表单信号：已有档案值优先，否则用默认值。
 func (a *root) initConnFields(kind string, options, secrets map[string]string) {
 	meta := kindMeta(kind)
-	a.connForm.Fields = make(map[string]*ui.Signal[string], len(meta.Fields))
-	a.connForm.FieldBools = make(map[string]*ui.Signal[bool], len(meta.Fields))
-	a.connForm.FieldShow = make(map[string]*bool, len(meta.Fields))
-	for _, f := range meta.Fields {
+	fields := meta.AllFields()
+	a.connForm.Fields = make(map[string]*ui.Signal[string], len(fields))
+	a.connForm.FieldBools = make(map[string]*ui.Signal[bool], len(fields))
+	a.connForm.FieldShow = make(map[string]*bool, len(fields))
+	for _, f := range fields {
 		value, ok := options[f.Key]
 		if !ok {
 			value, ok = secrets[f.Key]
@@ -57,7 +58,7 @@ func (a *root) connFieldVisible(f engine.ConnField) bool {
 	if f.VisibleWhen == nil {
 		return true
 	}
-	for _, other := range kindMeta(a.connForm.Kind).Fields {
+	for _, other := range kindMeta(a.connForm.Kind).AllFields() {
 		if other.Key == f.VisibleWhen.Key {
 			return a.connFieldValue(other) == f.VisibleWhen.Equals
 		}
@@ -204,10 +205,7 @@ func (a *root) browseConnField(sig *ui.Signal[string], title string) {
 
 // connFieldsProfile 把插件字段写回档案；空值删除，避免旧值残留。
 func (a *root) connFieldsProfile(p *app.ConnProfile, meta engine.DriverMeta) {
-	if len(meta.Fields) == 0 {
-		return
-	}
-	for _, f := range meta.Fields {
+	for _, f := range meta.AllFields() {
 		value := a.connFieldValue(f)
 		target := p.Options
 		if f.Type == engine.FieldSecret {

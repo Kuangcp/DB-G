@@ -115,6 +115,9 @@ func (a *root) connModal() {
 									Tooltip(locales.ConnFormKeySepTip()).Style(s.Radius(radius))
 							}
 						}
+						if len(meta.ExtraFields) > 0 {
+							a.connPluginFields(radius, meta.ExtraFields)
+						}
 						// TLS 是通用的：MySQL/PostgreSQL/rqlite/Redis 用开关；ClickHouse 的 https
 						// 协议本身就隐含 TLS，所以只保留 CA / 跳过校验。
 						a.connTLSSection(radius, a.connForm.Kind != "clickhouse")

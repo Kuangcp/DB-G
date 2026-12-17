@@ -110,6 +110,52 @@ var sqlDialects = map[string]dialectWords{
 		types:     []string{"blob", "integer", "real", "text", "numeric"},
 		functions: []string{"typeof", "instr", "printf", "last_insert_rowid", "changes", "total_changes", "date", "time", "datetime", "julianday", "strftime", "substr"},
 	},
+	"sqlserver": {
+		keywords: []string{
+			"top", "identity", "go", "nolock", "browse", "holdlock", "pivot", "unpivot",
+			"apply", "cross", "outer", "try", "catch", "throw", "merge", "output", "inserted",
+			"deleted", "option", "recompile", "maxdop", "stats", "nocount", "showplan", "xml",
+			"clustered", "nonclustered", "include", "fillfactor", "computed", "persisted",
+			"rowversion", "timestamp", "graph", "node", "edge", "openjson", "for", "json",
+		},
+		types: []string{
+			"nvarchar", "nchar", "ntext", "varbinary", "datetime2", "datetimeoffset",
+			"smalldatetime", "smallmoney", "money", "uniqueidentifier", "sql_variant", "xml",
+			"hierarchyid", "geometry", "geography", "rowversion", "timestamp", "bit",
+			"decimal", "numeric", "float", "real", "image", "text",
+		},
+		functions: []string{
+			"isnull", "coalesce", "getdate", "getutcdate", "sysdatetime", "dateadd", "datediff",
+			"datepart", "convert", "try_convert", "try_cast", "len", "datalength", "charindex",
+			"patindex", "substring", "stuff", "string_agg", "string_split", "json_value",
+			"json_query", "openjson", "row_number", "rank", "dense_rank", "lag", "lead",
+			"scope_identity", "ident_current", "newid", "newsequentialid",
+		},
+	},
+	"oracle": {
+		keywords: []string{
+			"connect", "start", "prior", "nocycle", "siblings", "minus", "model", "returning",
+			"merge", "matched", "pivot", "unpivot", "flashback", "purge", "rename", "synonym",
+			"sequence", "trigger", "package", "body", "procedure", "function", "exception",
+			"declare", "begin", "end", "if", "elsif", "loop", "exit", "when", "for", "while",
+			"cursor", "open", "fetch", "close", "raise", "bulk", "collect", "into", "forall",
+			"pragma", "autonomous_transaction", "parallel", "nologging", "logging", "storage",
+			"tablespace", "pctfree", "initrans", "maxtrans", "compress", "noorder", "cycle",
+			"identity", "generated", "always", "virtual", "invisible",
+		},
+		types: []string{
+			"varchar2", "nvarchar2", "nchar", "nclob", "clob", "blob", "bfile", "raw",
+			"long", "longraw", "number", "binary_float", "binary_double", "date", "timestamp",
+			"timestamp", "interval", "rowid", "urowid", "xmltype", "sdo_geometry", "float",
+		},
+		functions: []string{
+			"nvl", "nvl2", "decode", "to_char", "to_date", "to_timestamp", "to_number",
+			"sysdate", "systimestamp", "add_months", "months_between", "trunc", "round",
+			"substr", "instr", "length", "upper", "lower", "trim", "ltrim", "rtrim",
+			"listagg", "wm_concat", "count", "rownum", "level", "connect_by_root",
+			"dbms_metadata", "get_ddl", "dbms_xplan", "display", "display_cursor",
+		},
+	},
 	"duckdb": {
 		keywords: []string{
 			"attach", "detach", "copy", "pivot", "unpivot", "summarize", "describe",
@@ -177,6 +223,8 @@ func NormalizeKind(kind string) string {
 		return "mysql"
 	case "timescaledb", "neon", "supabase":
 		return "postgres"
+	case "mssql":
+		return "sqlserver"
 	}
 	return kind
 }
