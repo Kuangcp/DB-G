@@ -58,7 +58,7 @@ Elasticsearch / OpenSearch 点击左侧数据源展开，树下显示「控制�
 （选择/右键复制单元格或行），双击记录行弹出带 JSON 树高亮的详情弹窗。Elasticsearch 索引/别名列表按 50 条分页并
 支持索引名模糊搜索，控制台是只读 REST 请求控制台（首行 `[METHOD] /path`，换行后跟可选 JSON body；空行分隔多请求、按光标执行当前请求或选中执行多条；兼容旧的纯 JSON `_search` 查询文档；GET/HEAD 与只读 POST 白名单，写操作被拒绝），记录页使用 `search_after` 分页，索引右键可查看元信息/定义/统计、
 刷新及打开/关闭；etcd 侧栏同样展开显示「控制台」分组与「资源浏览」入口，控制台是只读命令集
-（`GET <key>`、`RANGE <prefix> [limit=N] [rev=N] [keys-only]`、`STATUS`，写命令拒绝，读取限定在配置的 `prefix` 根下），
+（`GET <key>`、`RANGE <prefix> [limit=N] [rev=N] [keys-only]`、`STATUS`、`PING`，写命令拒绝，读取限定在配置的 `prefix` 根下），
 资源标签按前缀聚合下一级路径段并分页读取 KV，token 失效自动重新认证、5xx/429 自动切换下一个 endpoint。
 设置 → 插件可以填写目录 URL 刷新可安装项(打开分区时自动加载一次)、从 `.dbgp` 文件离线安装、
 显示下载进度、更新或卸载插件,并可直接打开已安装插件的目录;安装后对应连接类型会立即出现在新建连接列表。

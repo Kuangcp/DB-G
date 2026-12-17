@@ -88,16 +88,62 @@ func installFakePlugin(t *testing.T, root string, version string) Manifest {
 
 func newTestManager(t *testing.T, idle time.Duration) *Manager {
 	t.Helper()
+	return newTestManagerWithLog(t, idle, func(level, msg string, kv ...any) {
+		t.Logf("%s %s %v", level, msg, kv)
+	})
+}
+
+func newTestManagerWithLog(t *testing.T, idle time.Duration, logf func(string, string, ...any)) *Manager {
+	t.Helper()
 	m := NewManager(Options{
 		CoreVersion:  "1.0.0",
 		StartTimeout: 2 * time.Second,
 		IdleTimeout:  idle,
-		Logf: func(level, msg string, kv ...any) {
-			t.Logf("%s %s %v", level, msg, kv)
-		},
+		Logf:         logf,
 	})
 	t.Cleanup(m.Close)
 	return m
+}
+
+func TestCanceledRequestLateResponseDoesNotWarn(t *testing.T) {
+	root := t.TempDir()
+	installFakePlugin(t, root, "1.0.0")
+	warns := make(chan string, 4)
+	m := newTestManagerWithLog(t, time.Minute, func(level, msg string, _ ...any) {
+		if level == "warn" && strings.Contains(msg, "unknown request") {
+			select {
+			case warns <- msg:
+			default:
+			}
+		}
+	})
+	if err := m.Load(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.RegisterAll(); err != nil {
+		t.Fatal(err)
+	}
+	defer engine.RemoveExternal("fake")
+	raw, err := engine.Open(engine.Profile{Kind: "fake", Name: "n", DSN: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := raw.Open(ctx); err != nil {
+		t.Fatal(err)
+	}
+	short, cancelShort := context.WithTimeout(ctx, 30*time.Millisecond)
+	defer cancelShort()
+	if _, err := raw.RunStatement(short, "SLEEP"); err == nil {
+		t.Fatal("SLEEP should time out")
+	}
+	select {
+	case msg := <-warns:
+		t.Fatalf("late canceled response warned: %s", msg)
+	case <-time.After(900 * time.Millisecond):
+	}
 }
 
 func TestManagerOpenRunClose(t *testing.T) {

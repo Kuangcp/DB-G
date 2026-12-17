@@ -291,10 +291,8 @@ func (p *process) call(ctx context.Context, method string, params any, out any) 
 		}
 		return json.Unmarshal(res.msg.Result, out)
 	case <-ctx.Done():
-		p.mu.Lock()
-		delete(p.pending, id)
-		p.mu.Unlock()
 		_ = p.notify(protocol.MethodCancel, protocol.CancelParams{ID: id})
+		p.deferDeletePending(id)
 		return ctx.Err()
 	case <-p.dead:
 		p.mu.Lock()
@@ -302,6 +300,22 @@ func (p *process) call(ctx context.Context, method string, params any, out any) 
 		p.mu.Unlock()
 		return p.deadError()
 	}
+}
+
+// deferDeletePending 在取消后短暂保留 pending，让插件晚到的取消回包正常消费，
+// 不把正常取消记成 unknown request；超时仍未回包再清理，避免长期占用。
+func (p *process) deferDeletePending(id int64) {
+	go func() {
+		timer := time.NewTimer(5 * time.Second)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+			p.mu.Lock()
+			delete(p.pending, id)
+			p.mu.Unlock()
+		case <-p.dead:
+		}
+	}()
 }
 
 func (p *process) stream(ctx context.Context, params protocol.StreamParams, onChunk func(protocol.StreamChunk) error) error {

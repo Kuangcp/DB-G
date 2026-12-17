@@ -79,6 +79,23 @@ func (f *flexInt64) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+type flexUint64 uint64
+
+func (f *flexUint64) UnmarshalJSON(data []byte) error {
+	s := strings.TrimSpace(string(data))
+	if s == "" || s == "null" {
+		*f = 0
+		return nil
+	}
+	s = strings.Trim(s, `"`)
+	n, err := strconv.ParseUint(s, 10, 64)
+	if err != nil {
+		return err
+	}
+	*f = flexUint64(n)
+	return nil
+}
+
 type etcdHeader struct {
 	Revision flexInt64 `json:"revision"`
 }
@@ -112,10 +129,10 @@ type rangeResponse struct {
 type statusResponse struct {
 	Header    etcdHeader `json:"header"`
 	Version   string     `json:"version"`
-	DbSize    flexInt64  `json:"db_size"`
-	Leader    flexInt64  `json:"leader"`
-	RaftIndex flexInt64  `json:"raft_index"`
-	RaftTerm  flexInt64  `json:"raft_term"`
+	DbSize    flexInt64  `json:"dbSize"`
+	Leader    flexUint64 `json:"leader"`
+	RaftIndex flexUint64 `json:"raftIndex"`
+	RaftTerm  flexUint64 `json:"raftTerm"`
 }
 
 type pageCursor struct {
@@ -829,13 +846,13 @@ func (s *etcdSession) Health(ctx context.Context) (*protocol.Health, error) {
 		h.Extras = append(h.Extras, protocol.Property{Key: "revision", Label: "Revision", Value: strconv.FormatInt(int64(resp.Header.Revision), 10)})
 	}
 	if resp.Leader > 0 {
-		h.Extras = append(h.Extras, protocol.Property{Key: "leader", Label: "Leader", Value: strconv.FormatInt(int64(resp.Leader), 10)})
+		h.Extras = append(h.Extras, protocol.Property{Key: "leader", Label: "Leader", Value: strconv.FormatUint(uint64(resp.Leader), 10)})
 	}
 	if resp.DbSize > 0 {
 		h.Extras = append(h.Extras, protocol.Property{Key: "dbSize", Label: "DB size", Value: strconv.FormatInt(int64(resp.DbSize), 10)})
 	}
 	if resp.RaftTerm > 0 {
-		h.Extras = append(h.Extras, protocol.Property{Key: "raftTerm", Label: "Raft term", Value: strconv.FormatInt(int64(resp.RaftTerm), 10)})
+		h.Extras = append(h.Extras, protocol.Property{Key: "raftTerm", Label: "Raft term", Value: strconv.FormatUint(uint64(resp.RaftTerm), 10)})
 	}
 	return h, nil
 }
@@ -862,9 +879,26 @@ func (s *etcdSession) Run(ctx context.Context, p protocol.RunParams) (*protocol.
 		return s.runRange(ctx, tokens[1:], p, start)
 	case "STATUS":
 		return s.runStatus(ctx, tokens[1:], start)
+	case "PING":
+		return s.runPing(ctx, tokens[1:], start)
 	default:
-		return nil, fmt.Errorf("read-only etcd console supports GET, RANGE, STATUS; got %q", tokens[0])
+		return nil, fmt.Errorf("read-only etcd console supports GET, RANGE, STATUS, PING; got %q", tokens[0])
 	}
+}
+
+func (s *etcdSession) runPing(ctx context.Context, args []string, start time.Time) (*protocol.QueryResult, error) {
+	if len(args) != 0 {
+		return nil, errors.New("usage: PING")
+	}
+	if _, err := s.status(ctx); err != nil {
+		return nil, err
+	}
+	return &protocol.QueryResult{
+		Columns:        []string{"response"},
+		Rows:           [][]protocol.Value{protocol.EncodeRow([]any{"PONG"})},
+		IsQuery:        true,
+		ExecDurationMS: time.Since(start).Milliseconds(),
+	}, nil
 }
 
 func splitEtcdCommand(text string) ([]string, error) {
@@ -1054,10 +1088,10 @@ func (s *etcdSession) runStatus(ctx context.Context, args []string, start time.T
 	}
 	add("version", st.Version)
 	add("revision", strconv.FormatInt(int64(st.Header.Revision), 10))
-	add("leader", strconv.FormatInt(int64(st.Leader), 10))
+	add("leader", strconv.FormatUint(uint64(st.Leader), 10))
 	add("db_size", strconv.FormatInt(int64(st.DbSize), 10))
-	add("raft_index", strconv.FormatInt(int64(st.RaftIndex), 10))
-	add("raft_term", strconv.FormatInt(int64(st.RaftTerm), 10))
+	add("raft_index", strconv.FormatUint(uint64(st.RaftIndex), 10))
+	add("raft_term", strconv.FormatUint(uint64(st.RaftTerm), 10))
 	res.ExecDurationMS = time.Since(start).Milliseconds()
 	return res, nil
 }

@@ -11,7 +11,8 @@
   - `GET <key>`：读取单个 key，返回 `key / value / version / lease / mod_revision` 列；不存在返回空结果。
   - `RANGE <prefix> [limit=N] [rev=N] [keys-only]`：按前缀读取 KV；默认行数取结果页大小，上限 1000，
     `keys-only` 只返回 `key` 列，`rev` 指定历史 revision。
-  - `STATUS`：返回 `property / value` 两列（版本、revision、leader、db size、raft index/term）。
+  - `STATUS`：返回 `property / value` 两列（版本、revision、leader、db size、raft index/term，64 位无符号字段按 uint64 解析）。
+  - `PING`：调用状态接口并返回 `response = PONG`，供「测试连接」通用探针与连通性检查使用。
   - 参数支持引号与反斜杠转义；所有 `GET`/`RANGE` 读取都限制在配置的 `prefix` 根内，
     `PUT` / `DELETE` 等写命令直接拒绝，不发网络请求。
   - 结果遵守宿主结果预算与单格 8 KiB 预览，超出预算时标记截断/还有更多。
@@ -42,7 +43,7 @@
 ## 构建与安装
 
 ```bash
-# 构建到 dist/plugins/etcd/1.1.0/
+# 构建到 dist/plugins/etcd/1.1.2/
 make etcd-plugin
 
 # 打成 .dbgp
@@ -78,4 +79,4 @@ DBG_ETCD_USER=root DBG_ETCD_PASSWORD=secret \
 - 游标使用固定 revision；若期间发生 compaction，返回 `stale_cursor`。
 - 记录页每页最多 200 行，控制台 `RANGE` 最多 1000 行，详情正文最多 1 MiB。
 - 前缀是读取范围边界（`prefix` 自动补尾 `/`）；根之外的 key 不会通过资源浏览或控制台暴露。
-- 控制台是只读命令集（`GET` / `RANGE` / `STATUS`），不是任意 HTTP 网关请求。
+- 控制台是只读命令集（`GET` / `RANGE` / `STATUS` / `PING`），不是任意 HTTP 网关请求。

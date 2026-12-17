@@ -85,7 +85,7 @@ func newFakeEtcd(t *testing.T, keys map[string][]byte) (*httptest.Server, *fakeE
 			f.mu.Unlock()
 			_, _ = io.WriteString(w, `{"token":"`+token+`"}`)
 		case "/v3/maintenance/status":
-			_, _ = io.WriteString(w, `{"header":{"cluster_id":"1","member_id":"2","revision":"`+strconv.FormatInt(f.revision, 10)+`","raft_term":"7"},"version":"3.5.17","dbSize":"4096","leader":"99","raftIndex":"10","raftTerm":"7"}`)
+			_, _ = io.WriteString(w, `{"header":{"cluster_id":"1","member_id":"2","revision":"`+strconv.FormatInt(f.revision, 10)+`","raft_term":"7"},"version":"3.5.17","dbSize":"4096","leader":"15892246519964470560","raftIndex":"15892246519964470561","raftTerm":"15892246519964470562"}`)
 		case "/v3/kv/range":
 			var req struct {
 				Key        string `json:"key"`
@@ -389,6 +389,13 @@ func TestEtcdAuthHealthStaleCursorAndManifest(t *testing.T) {
 	if h.Status != "ok" || h.Version != "3.5.17" || h.Duration < 0 {
 		t.Fatalf("health = %+v", h)
 	}
+	extras := map[string]string{}
+	for _, prop := range h.Extras {
+		extras[prop.Key] = prop.Value
+	}
+	if extras["leader"] != "15892246519964470560" || extras["dbSize"] != "4096" || extras["raftTerm"] != "15892246519964470562" {
+		t.Fatalf("health extras = %+v", extras)
+	}
 	info, err := s.ServerInfo(ctx)
 	if err != nil || info.Version != "3.5.17" || info.Database != "/app/config/" {
 		t.Fatalf("server info = %+v err=%v", info, err)
@@ -603,8 +610,18 @@ func TestEtcdConsoleCommands(t *testing.T) {
 		c := decodeCells(t, row)
 		props[c[0].(string)] = c[1].(string)
 	}
-	if props["version"] != "3.5.17" || props["revision"] != "42" || props["leader"] != "99" {
+	if props["version"] != "3.5.17" || props["revision"] != "42" ||
+		props["leader"] != "15892246519964470560" || props["db_size"] != "4096" ||
+		props["raft_index"] != "15892246519964470561" || props["raft_term"] != "15892246519964470562" {
 		t.Fatalf("STATUS props = %+v", props)
+	}
+
+	res, err = s.Run(ctx, protocol.RunParams{SQL: "PING"})
+	if err != nil || !res.IsQuery || len(res.Columns) != 1 || len(res.Rows) != 1 {
+		t.Fatalf("PING = %+v err=%v", res, err)
+	}
+	if got := decodeCells(t, res.Rows[0])[0]; got != "PONG" {
+		t.Fatalf("PING response = %#v", got)
 	}
 
 	for _, sql := range []string{
@@ -618,6 +635,7 @@ func TestEtcdConsoleCommands(t *testing.T) {
 		"RANGE /app/config/ limit=1001",
 		"RANGE /app/config/ bogus",
 		"STATUS extra",
+		"PING extra",
 		`GET "unterminated`,
 		`GET foo\`,
 	} {

@@ -102,6 +102,10 @@ func TestHostToEtcdPlugin(t *testing.T) {
 	if err != nil || !res.IsQuery || len(res.Columns) != 5 || len(res.Rows) != 1 {
 		t.Fatalf("console GET = %+v err=%v", res, err)
 	}
+	ping, err := sess.RunStatement(ctx, "PING")
+	if err != nil || !ping.IsQuery || len(ping.Rows) != 1 {
+		t.Fatalf("console PING = %+v err=%v", ping, err)
+	}
 	if _, err := sess.RunStatement(ctx, "PUT /app/config/a 2"); err == nil {
 		t.Fatal("console write must be rejected")
 	}
