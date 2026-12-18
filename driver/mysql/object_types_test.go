@@ -69,6 +69,16 @@ func TestMetaSupportsRoutines(t *testing.T) {
 	}
 }
 
+func TestBuiltinSchemasAndSystemViews(t *testing.T) {
+	if strings.Contains(mysqlSchemasQuery, "NOT IN") {
+		t.Fatalf("schema query must not hide built-in schemas: %q", mysqlSchemasQuery)
+	}
+	q, err := mysqlObjectQuery(engine.ObjectView)
+	if err != nil || !strings.Contains(q, "'SYSTEM VIEW'") {
+		t.Fatalf("view query must include information_schema SYSTEM VIEW rows: %q err=%v", q, err)
+	}
+}
+
 func TestIndexQueryKeepsOwnerTable(t *testing.T) {
 	q, err := mysqlObjectQuery(engine.ObjectIndex)
 	if err != nil {

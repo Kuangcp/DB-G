@@ -2,8 +2,8 @@ package ui
 
 import (
 	"context"
-	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -41,6 +41,13 @@ func defaultSchemaFor(p app.ConnProfile, schemas []string) string {
 			}
 		}
 	}
+	if p.Kind == "duckdb" {
+		for _, s := range schemas {
+			if s == "main" {
+				return s
+			}
+		}
+	}
 	return schemas[0]
 }
 
@@ -62,8 +69,11 @@ func (a *root) ensureSchemas(p app.ConnProfile) {
 	}
 	a.tree.SchemaLoading[p.ID] = true
 	gen := a.tree.Gen
+	if a.requestTreeAsync(&treeAsyncReq{Kind: "schemas", ConnID: p.ID, ConnKind: p.Kind, Session: sess, Gen: gen}) {
+		return
+	}
 	load := func() ([]string, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), schemaQueryTimeout)
 		defer cancel()
 		return lister.Schemas(ctx)
 	}
@@ -86,7 +96,9 @@ func (a *root) ensureSchemas(p app.ConnProfile) {
 		if a.tree.ConnSchema[p.ID] == "" {
 			a.setActiveSchema(p, defaultSchemaFor(p, schemas))
 		}
+		a.ensureOpenSchemas(p)
 		a.saveMetaCache(p)
+		a.ensureSearchObjects()
 	}
 	var (
 		schemas []string
@@ -114,19 +126,11 @@ func (a *root) setActiveSchema(p app.ConnProfile, schema string) {
 		a.session.Catalog.invalidate(p.ID)
 	}
 	// 展开对象树里对应的 schema 节点，用户能立刻看到该库下的对象。
-	key := p.ID + "|" + schema + "|schema"
-	if a.tree.Open == nil {
-		a.tree.Open = map[string]*bool{}
-	}
-	if pr, ok := a.tree.Open[key]; ok {
-		*pr = true
-	} else {
-		open := true
-		a.tree.Open[key] = &open
-	}
+	a.tree.setOpen(schemaNodeKey(p.ID, schema), true)
 	if a.tree.Err != nil {
 		delete(a.tree.Err, p.ID)
 	}
+	a.ensureSchemaTree(p, schema)
 	sess := a.sessionFor(p.ID)
 	sw, ok := sess.(engine.SchemaSwitcher)
 	if !ok {
@@ -160,7 +164,8 @@ func (a *root) setActiveSchema(p app.ConnProfile, schema string) {
 }
 
 // schemaPicker 是顶栏数据源名旁边的 schema/库下拉：只在会话支持多 schema 且能切换时显示。
-func (a *root) schemaPicker(c *ui.Context) {
+func (a *root) schemaPicker() {
+	c := ui.Current()
 	id := a.activeConnID()
 	if id == "" || a.store == nil {
 		return
@@ -181,43 +186,46 @@ func (a *root) schemaPicker(c *ui.Context) {
 	}
 	schemas := a.tree.Schemas[id]
 	if len(schemas) == 0 {
-		a.ensureSchemas(p)
+		// schema 列表在连接成功/侧栏展开时装载；视图只显示加载态。
 		if a.tree.SchemaLoading[id] {
-			ui.Text(c, locales.TreeLoadingSchemas()).FontSize(12).TextColor(c.Theme().TextMuted)
+			ui.Text(locales.TreeLoadingSchemas()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		}
 		return
 	}
-	t := c.Theme()
+	t := themeOf(c)
 	cur := a.tree.ConnSchema[id]
 	shown := cur
 	if shown == "" {
 		shown = defaultSchemaFor(p, schemas)
 	}
-	sel := shown
-	parts := ui.SelectBase(c, &sel)
-	parts.Trigger.Gap(4).Padding(4, 8).Radius(t.Space(1.5)).Border(1, t.Border).
+	sel := ui.NewSignal(shown)
+	parts := ui.SelectBase(sel)
+	// 选择变化直接切换：视图只构建一次，不能等到下一次构建再比较。
+	ui.Watch(sel.Get, func(v, prev string) {
+		if v == "" || prev == "" || v == prev || v == a.tree.ConnSchema[id] {
+			return
+		}
+		a.setActiveSchema(p, v)
+		a.bumpSchema()
+	})
+	parts.Trigger.Style(style.Gap(4)).Style(style.Padding(4, 8)).Style(style.Radius(t.Space(1.5))).Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border)).
 		Tooltip(locales.SchemaSwitchTip()).Children(func() {
-		ui.Text(c, schemaLabel(p.Kind, p.Database, shown)).FontSize(12).SingleLine()
-		ui.Icon(c, iconChevronDown).FontSize(12).TextColor(t.TextMuted)
+		ui.Text(schemaLabel(p.Kind, p.Database, shown)).Style(style.FontSize(12), style.SingleLine(true))
+		ui.Icon(iconChevronDown).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 	})
 	parts.Popup(func(panel ui.Element) {
-		panel.Padding(4).Radius(t.Space(1)).Background(t.Background).Border(1, t.Border).Width(280)
+		panel.Style(style.Padding(4)).Style(style.Radius(t.Space(1))).Style(style.Background(style.Palette.Background)).Style(style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Width(280))
 		for _, s := range schemas {
-			it := parts.Item(s).Padding(6, 10).Radius(t.Space(0.5))
-			if it.Highlighted() {
-				it.Background(t.Accent.Alpha(0.12))
-			}
+			it := parts.Item(s).Style(style.Padding(6, 10)).Style(style.Radius(t.Space(0.5)))
+			it.Style(style.Hover(style.Background(style.Palette.Accent.Alpha(0.12))))
 			it.Children(func() {
-				label := ui.Text(c, schemaLabel(p.Kind, p.Database, s)).SingleLine()
+				label := ui.Text(schemaLabel(p.Kind, p.Database, s)).Style(style.SingleLine(true))
 				if s == shown {
-					label.Bold()
+					label.Style(style.FontWeight(style.Bold))
 				}
 			})
 		}
 	})
-	if sel != a.tree.ConnSchema[id] {
-		a.setActiveSchema(p, sel)
-	}
 }
 
 // completionScope 返回补全缓存的键与当前 schema：不同 schema 的表/列候选不能混用。
@@ -230,14 +238,3 @@ func (a *root) completionScope(connID string) (key, schema string) {
 }
 
 // schemaDisplayName 返回当前连接展示用的 schema 名（没有时为空）。
-func (a *root) schemaDisplayName(connID string) string {
-	schema := a.tree.ConnSchema[connID]
-	if schema == "" || a.store == nil {
-		return schema
-	}
-	p, ok := a.store.Get(connID)
-	if !ok {
-		return schema
-	}
-	return schemaLabel(p.Kind, p.Database, schema)
-}

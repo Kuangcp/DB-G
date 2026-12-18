@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/ai"
@@ -22,7 +23,10 @@ type aiDebugEntry struct {
 	Note     string
 	At       time.Time
 	Messages []ai.Message
-	Tokens   int // 所有消息的粗略 token 估算
+	Tokens   int // 所有消息（含 tool calls）的粗略 token 估算
+	Round    int
+	RunID    string
+	Final    bool
 }
 
 // aiDebugState 是「最近 AI 请求」查看器的瞬态状态。
@@ -33,7 +37,7 @@ type aiDebugState struct {
 	draft          *aiDebugEntry // 发送前预览；发送后清空
 	previewOpts    aiEgressPolicy
 	previewAllowed aiEgressPolicy
-	body           string
+	body           *ui.Signal[string]
 }
 
 // recordAIRequest 记一条最近请求，并在调试日志开启时输出上下文预算报告。
@@ -43,10 +47,7 @@ func (a *root) recordAIRequest(task, kind, model string, rep ai.PromptReport, no
 	if len(msgs) == 0 {
 		return
 	}
-	total := 0
-	for _, m := range msgs {
-		total += ai.EstimateTokens(m.Content)
-	}
+	total := estimateDebugMessages(msgs)
 	if app.DebugEnabled() {
 		app.LogDebug("ai", "context budget", "task", task, "model", model,
 			"msgs", len(msgs), "tokens", total, "limit", rep.Limit,
@@ -61,12 +62,44 @@ func (a *root) recordAIRequest(task, kind, model string, rep ai.PromptReport, no
 			"truncated_extra", rep.TruncatedExtra, "truncated_plan", rep.TruncatedPlan,
 			"truncated_text", rep.TruncatedText)
 	}
-	st := &a.ai.Debug
-	st.draft = nil
-	st.entries = append([]aiDebugEntry{{
+	a.pushAIDebugEntry(aiDebugEntry{
 		Kind: kind, Model: model, Note: note, At: time.Now(),
 		Messages: append([]ai.Message(nil), msgs...), Tokens: total,
-	}}, st.entries...)
+	})
+}
+
+// recordAIAgentRound 把 agent 每一轮实际发送的 messages（含 tool calls/results）记入查看器。
+func (a *root) recordAIAgentRound(seq uint64, ev app.AgentEvent) {
+	if ev.Request == nil || seq != a.ai.Chat.seq {
+		return
+	}
+	parts := []string{}
+	if ev.RunID != "" {
+		parts = append(parts, locales.AiDebugRun(ev.RunID))
+	}
+	parts = append(parts, locales.AiDebugTools(len(ev.Request.Tools)))
+	if ev.Final {
+		parts = append(parts, locales.AiDebugFinalAnswer())
+	}
+	entry := aiDebugEntry{
+		Kind: locales.AiDebugAgentRound(ev.Round), Model: a.ai.Chat.reqModel,
+		Note: strings.Join(parts, " · "), At: time.Now(),
+		Messages: ev.Request.Messages, Tokens: estimateDebugMessages(ev.Request.Messages),
+		Round: ev.Round, RunID: ev.RunID, Final: ev.Final,
+	}
+	a.pushAIDebugEntry(entry)
+	if app.DebugEnabled() {
+		app.LogDebug("ai", "agent request trace", "run", ev.RunID, "round", ev.Round,
+			"msgs", len(ev.Request.Messages), "tools", len(ev.Request.Tools),
+			"tokens", entry.Tokens, "final", ev.Final)
+	}
+}
+
+// pushAIDebugEntry 把一条请求快照插到列表最前面；查看器打开时跟随到最新一条。
+func (a *root) pushAIDebugEntry(entry aiDebugEntry) {
+	st := &a.ai.Debug
+	st.draft = nil
+	st.entries = append([]aiDebugEntry{entry}, st.entries...)
 	if len(st.entries) > maxAIDebugEntries {
 		st.entries = st.entries[:maxAIDebugEntries]
 	}
@@ -84,6 +117,17 @@ func (a *root) recordAIRequest(task, kind, model string, rep ai.PromptReport, no
 		st.sel = 0
 	}
 	a.selectAIDebug(st.sel)
+}
+
+func estimateDebugMessages(msgs []ai.Message) int {
+	total := 0
+	for _, m := range msgs {
+		total += ai.EstimateTokens(m.Content)
+		for _, call := range m.ToolCalls {
+			total += 4 + ai.EstimateTokens(call.Name+call.Arguments)
+		}
+	}
+	return total
 }
 
 // aiBudget 把设置里的上下文窗口和本次输出上限合成一次请求预算。
@@ -137,9 +181,9 @@ func aiContextNote(rep ai.PromptReport, extra string) string {
 
 // openAIDebug 打开最近请求查看器；有请求时默认看最新一条。
 func (a *root) openAIDebug() {
-	a.ai.Debug.open = true
+	a.setDialogFlag(&a.ai.Debug.open, true)
 	if len(a.ai.Debug.entries) == 0 {
-		a.ai.Debug.body = locales.AiDebugEmpty()
+		a.ai.Debug.body.Set(locales.AiDebugEmpty())
 		return
 	}
 	a.ai.Debug.sel = 0
@@ -148,7 +192,7 @@ func (a *root) openAIDebug() {
 
 // openAIPreview 组装“现在发送会发什么”的草稿，不改编辑器、不发请求。
 func (a *root) openAIPreview() {
-	q := strings.TrimSpace(a.ai.Chat.input)
+	q := strings.TrimSpace(a.ai.Chat.input.Peek())
 	allowed := a.aiEgressPolicy()
 	a.ai.Debug.previewAllowed = allowed
 	a.ai.Debug.previewOpts = allowed
@@ -158,7 +202,7 @@ func (a *root) openAIPreview() {
 // refreshAIPreview 在预览开关变化后重算草稿；旧的后台加载作废。
 func (a *root) refreshAIPreview() {
 	a.cancelAIPrepare()
-	a.startAIPreview(strings.TrimSpace(a.ai.Chat.input))
+	a.startAIPreview(strings.TrimSpace(a.ai.Chat.input.Peek()))
 }
 
 func (a *root) startAIPreview(q string) {
@@ -178,7 +222,7 @@ func (a *root) showAIPreview(q string, snap ai.ContextSnapshot) {
 		Kind: locales.AiPreviewDraft(), Model: a.aiModelName(), Note: note,
 		At: time.Now(), Messages: msgs, Tokens: rep.Tokens,
 	}
-	a.ai.Debug.open = true
+	a.setDialogFlag(&a.ai.Debug.open, true)
 	a.selectAIDebug(-1)
 }
 
@@ -208,77 +252,85 @@ func (a *root) selectAIDebug(idx int) {
 	}
 	for i, m := range e.Messages {
 		fmt.Fprintf(&b, "\n===== [%d] %s · ~%d tokens =====\n%s\n", i+1, m.Role, ai.EstimateTokens(m.Content), m.Content)
+		if len(m.ToolCalls) > 0 {
+			fmt.Fprintf(&b, "\n%s:\n", locales.AiDebugToolCalls())
+			for _, call := range m.ToolCalls {
+				fmt.Fprintf(&b, "- id=%s name=%s arguments=%s\n", call.ID, call.Name, call.Arguments)
+			}
+		}
+		if m.ToolCallID != "" {
+			fmt.Fprintf(&b, "%s: %s\n", locales.AiDebugToolCallID(), m.ToolCallID)
+		}
 	}
-	st.body = b.String()
+	st.body.Set(b.String())
 }
 
 // aiDebugModal 展示最近请求的完整消息，用来核对上下文是否冗余或缺失。
-func (a *root) aiDebugModal(c *ui.Context) {
+func (a *root) aiDebugModal() {
+	c := ui.Current()
 	st := &a.ai.Debug
-	if !st.open {
-		return
-	}
-	t := c.Theme()
+
 	title := locales.AiDebugTitle()
 	if st.sel == -1 {
 		title = locales.AiPreviewDraft()
 	}
-	ui.Modal(c, &st.open, func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, title).Bold()
-			ui.Text(c, locales.AiDebugHint()).FontSize(11).TextColor(t.TextMuted)
+	ui.Dialog(a.dialogFlag(&st.open), func(panel ui.Element) {
+		panel.Style(s.Width(920), s.MaxWidth(920), s.Height(640))
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(title).Style(s.FontWeight(s.Bold))
+			ui.Text(locales.AiDebugHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		})
 		if len(st.entries) == 0 && st.draft == nil {
-			ui.Spacer(c)
+			ui.Spacer()
 			return
 		}
 		if st.sel == -1 {
-			ui.Row(c).Gap(14).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
 				check := func(label, tip string, value *bool, allowed bool) {
-					if ui.Checkbox(c, value, label).FontSize(11).Disabled(!allowed).Tooltip(tip).Changed() {
+					sig := ui.NewSignal(*value)
+					ui.Checkbox(sig, label).Style(s.FontSize(11)).Disabled(!allowed).Tooltip(tip).OnChange(func() {
+						*value = sig.Peek()
 						a.refreshAIPreview()
-					}
+					})
 				}
 				check(locales.AiCtxDDL(), locales.AiAllowDDL(), &st.previewOpts.ddl, st.previewAllowed.ddl)
 				check(locales.AiCtxSamples(), locales.AiAllowSamples(), &st.previewOpts.samples, st.previewAllowed.samples)
 				check(locales.AiCtxHistory(), locales.AiAllowHistory(), &st.previewOpts.history, st.previewAllowed.history)
 				check(locales.AiCtxErrors(), locales.AiAllowErrors(), &st.previewOpts.errors, st.previewAllowed.errors)
-				ui.Spacer(c)
+				ui.Spacer()
 				if a.ai.Chat.preparing {
-					ui.Spinner(c)
-					ui.Text(c, locales.AiPreparingContext()).FontSize(10.5).TextColor(t.TextMuted)
+					ui.Spinner()
+					ui.Text(locales.AiPreparingContext()).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 				}
 			})
 		}
-		ui.Row(c).Grow(1).FillWidth().Gap(10).Children(func() {
-			ui.Column(c).Width(220).FillHeight().Children(func() {
+		ui.Row().Style(s.Grow(1), s.Width(s.Fill), s.Gap(10)).Children(func() {
+			ui.Column().Style(s.Width(220), s.Height(s.Fill)).Children(func() {
 				if st.draft != nil {
 					label := fmt.Sprintf("%s · ~%d tokens", locales.AiPreviewDraft(), st.draft.Tokens)
-					if row := sideNavRow(c, label, nil, ui.Transparent, st.sel == -1); row.Clicked() {
-						a.selectAIDebug(-1)
-					}
+					row := sideNavRow(label, nil, s.Transparent, st.sel == -1)
+					row.OnClick(func() { a.selectAIDebug(-1) })
 				}
 				for i, e := range st.entries {
 					label := fmt.Sprintf("%s · %s", e.Kind, e.At.Format("15:04:05"))
-					if row := sideNavRow(c, label, nil, ui.Transparent, i == st.sel); row.Clicked() {
-						a.selectAIDebug(i)
-					}
+					row := sideNavRow(label, nil, s.Transparent, i == st.sel)
+					row.OnClick(func() { a.selectAIDebug(i) })
 				}
-				ui.Spacer(c)
-				ui.Text(c, locales.AiDebugTokenHint()).FontSize(10.5).TextColor(t.TextMuted)
+				ui.Spacer()
+				ui.Text(locales.AiDebugTokenHint()).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 			})
-			ui.Box(c).Width(1).FillHeight().Background(t.Border)
-			ui.Column(c).Grow(1).FillHeight().Gap(6).Children(func() {
-				ui.TextArea(c, &st.body).ReadOnly(true).Lines(20, 30).Grow(1).FillWidth()
-				ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-					if ui.Button(c, locales.AiDebugCopyAll()).Clicked() {
-						c.WriteClipboard(st.body)
-					}
-					if ui.Button(c, locales.CommonClose()).Clicked() {
-						st.open = false
-					}
+			ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
+			ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Gap(6)).Children(func() {
+				ui.TextArea(st.body).Lines(20, 30).ReadOnly(true).Style(s.Grow(1), s.Width(s.Fill))
+				ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+					ui.Button(locales.AiDebugCopyAll()).OnClick(func() {
+						c.WriteClipboard(st.body.Peek())
+					})
+					ui.Button(locales.CommonClose()).OnClick(func() {
+						a.setDialogFlag(&st.open, false)
+					})
 				})
 			})
 		})
-	}).Width(900).Height(640)
+	})
 }

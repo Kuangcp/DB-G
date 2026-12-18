@@ -18,12 +18,14 @@ import (
 )
 
 type fakeAIProvider struct {
-	req      ai.Request
-	events   []ai.Event
-	err      error
-	models   []string
-	modelErr error
-	calls    int
+	req       ai.Request
+	reqs      []ai.Request
+	events    []ai.Event
+	responses [][]ai.Event
+	err       error
+	models    []string
+	modelErr  error
+	calls     int
 }
 
 func (f *fakeAIProvider) Models(context.Context) ([]string, error) {
@@ -39,11 +41,20 @@ func (f *fakeAIProvider) Models(context.Context) ([]string, error) {
 func (f *fakeAIProvider) Stream(_ context.Context, req ai.Request) (<-chan ai.Event, error) {
 	f.calls++
 	f.req = req
+	f.reqs = append(f.reqs, req)
 	if f.err != nil {
 		return nil, f.err
 	}
-	ch := make(chan ai.Event, len(f.events))
-	for _, ev := range f.events {
+	events := f.events
+	if f.responses != nil {
+		idx := f.calls - 1
+		if idx >= len(f.responses) {
+			idx = len(f.responses) - 1
+		}
+		events = f.responses[idx]
+	}
+	ch := make(chan ai.Event, len(events))
+	for _, ev := range events {
 		ch <- ev
 	}
 	close(ch)
@@ -77,7 +88,7 @@ func TestAIChatSendsContextAndStreams(t *testing.T) {
 	a.ai.TestProvider = p
 	a.ai.Prefs.Model = "fake"
 	a.ai.Chat.open = true
-	a.ai.Chat.input = "查 users 的 name"
+	a.ai.Chat.input.Set("查 users 的 name")
 
 	a.sendAI()
 	if len(a.ai.Chat.messages) != 2 {
@@ -151,7 +162,7 @@ func TestAIInsertSQL(t *testing.T) {
 
 func TestAIPanelAndSettings(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("AI 助手"); err != nil {
 		t.Fatal(err)
@@ -183,7 +194,7 @@ func TestAIChatPersistsPerWorkspace(t *testing.T) {
 		{Kind: ai.EventDone},
 	}}
 	a.ai.Prefs.Model = "fake"
-	a.ai.Chat.input = "hi"
+	a.ai.Chat.input.Set("hi")
 	a.sendAI()
 
 	path := a.aiChatFile()
@@ -202,17 +213,20 @@ func TestAIChatPersistsPerWorkspace(t *testing.T) {
 
 func TestAIPanelWidthSurvivesHideShow(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.ai.Chat.open = true
+	a.bumpAILayout()
 	tt.Frame()
 	first, ok := tt.Find("AI 面板")
 	if !ok || first.W < 200 {
 		t.Fatalf("AI panel width: %v ok=%v", first.W, ok)
 	}
 	a.ai.Chat.open = false
+	a.bumpAILayout()
 	tt.Frame()
 	a.ai.Chat.open = true
+	a.bumpAILayout()
 	tt.Frame()
 	second, ok := tt.Find("AI 面板")
 	if !ok || second.W < 200 {
@@ -243,7 +257,7 @@ func TestAIChatConversationHistorySwitch(t *testing.T) {
 	a.ai.Chat.open = true
 	a.loadAIChat()
 
-	a.ai.Chat.input = "first question"
+	a.ai.Chat.input.Set("first question")
 	a.sendAI()
 	firstID := a.ai.Chat.convID
 	if firstID == "" || len(a.ai.Chat.messages) != 2 {
@@ -255,13 +269,13 @@ func TestAIChatConversationHistorySwitch(t *testing.T) {
 	if secondID == "" || secondID == firstID || len(a.ai.Chat.messages) != 0 {
 		t.Fatalf("new conversation: id=%q messages=%+v", secondID, a.ai.Chat.messages)
 	}
-	a.ai.Chat.input = "second question"
+	a.ai.Chat.input.Set("second question")
 	a.sendAI()
 	if len(a.ai.Chat.store.Conversations) != 2 {
 		t.Fatalf("store conversations: %+v", a.ai.Chat.store.Conversations)
 	}
 	a.ai.Chat.showHistory = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("会话历史") || !tt.HasText("first question") || !tt.HasText("second question") {
 		t.Fatalf("history list: %q", tt.Texts())
@@ -312,14 +326,14 @@ func TestAITitleGenerationIsOptIn(t *testing.T) {
 	a.ai.Prefs.Model = "fake"
 	a.ai.Chat.open = true
 	a.loadAIChat()
-	a.ai.Chat.input = "first"
+	a.ai.Chat.input.Set("first")
 	a.sendAI()
 	if p.calls != 1 {
 		t.Fatalf("title generation must be off by default: calls=%d", p.calls)
 	}
 	a.ai.Prefs.AITitle = true
 	a.resetAIChat()
-	a.ai.Chat.input = "second"
+	a.ai.Chat.input.Set("second")
 	a.sendAI()
 	if p.calls != 3 {
 		t.Fatalf("title generation should add one call: calls=%d", p.calls)
@@ -335,8 +349,8 @@ func TestAIHistorySearchFiltersTitles(t *testing.T) {
 	a.ai.Chat.convID = "b"
 	a.ai.Chat.open = true
 	a.ai.Chat.showHistory = true
-	a.ai.Chat.historyQuery = "beta"
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	a.ai.Chat.historyQuery.Set("beta")
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("beta query") || tt.HasText("alpha report") {
 		t.Fatalf("search filter: %q", tt.Texts())
@@ -352,12 +366,12 @@ func TestAIHistoryScrollPagination(t *testing.T) {
 	}
 	a.ai.Chat.open = true
 	a.ai.Chat.showHistory = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("继续向下滚动加载更多…") {
 		t.Fatalf("first page should show load-more hint: %q", tt.Texts())
 	}
-	a.ai.Chat.historyScroll.Y = a.ai.Chat.historyScroll.MaxY
+	a.ai.Chat.historyScroll.ScrollTo(0, a.ai.Chat.historyScroll.MaxY())
 	tt.Frame()
 	if a.ai.Chat.historyLimit != 30 {
 		t.Fatalf("scroll to end should load all remaining rows: limit=%d", a.ai.Chat.historyLimit)
@@ -382,8 +396,8 @@ func TestAIChatCtrlEnterSendsFromInput(t *testing.T) {
 	a.ai.Prefs.Model = "fake"
 	a.ai.Chat.open = true
 	a.loadAIChat()
-	a.ai.Chat.input = "hello"
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	a.ai.Chat.input.Set("hello")
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("AI 提问"); err != nil {
 		t.Fatal(err)
@@ -402,8 +416,8 @@ func TestAIChatCtrlEnterSendsFromInput(t *testing.T) {
 func TestAIChatEnterAddsNewline(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.ai.Chat.open = true
-	a.ai.Chat.input = "line one"
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	a.ai.Chat.input.Set("line one")
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("AI 提问"); err != nil {
 		t.Fatal(err)
@@ -414,8 +428,8 @@ func TestAIChatEnterAddsNewline(t *testing.T) {
 	if len(a.ai.Chat.messages) != 0 {
 		t.Fatalf("Enter must not send: %+v", a.ai.Chat.messages)
 	}
-	if !strings.Contains(a.ai.Chat.input, "\n") {
-		t.Fatalf("Enter should insert a newline: %q", a.ai.Chat.input)
+	if !strings.Contains(a.ai.Chat.input.Get(), "\n") {
+		t.Fatalf("Enter should insert a newline: %q", a.ai.Chat.input.Get())
 	}
 }
 
@@ -426,7 +440,7 @@ func TestAIChatMessageAlignmentAndCopy(t *testing.T) {
 		{role: "user", text: "hello from me", done: true},
 		{role: "assistant", text: "answer here", done: true},
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	user, okUser := tt.Find("hello from me")
 	aiMsg, okAI := tt.Find("answer here")
@@ -497,7 +511,7 @@ func TestAIPreviewShowsBudgetedContext(t *testing.T) {
 	a.setActiveText("select * from users")
 	a.ai.Prefs.ContextWindow = 2048
 	a.ai.Prefs.Model = "fake"
-	a.ai.Chat.input = "查 users 的行数"
+	a.ai.Chat.input.Set("查 users 的行数")
 
 	p := &fakeAIProvider{}
 	a.ai.TestProvider = p
@@ -508,8 +522,8 @@ func TestAIPreviewShowsBudgetedContext(t *testing.T) {
 	if !a.ai.Debug.open || a.ai.Debug.sel != -1 || a.ai.Debug.draft == nil {
 		t.Fatalf("preview state: open=%v sel=%d draft=%v", a.ai.Debug.open, a.ai.Debug.sel, a.ai.Debug.draft)
 	}
-	if !strings.Contains(a.ai.Debug.body, "users") || !strings.Contains(a.ai.Debug.body, "查 users 的行数") {
-		t.Fatalf("preview body missing context:\n%s", a.ai.Debug.body)
+	if !strings.Contains(a.ai.Debug.body.Get(), "users") || !strings.Contains(a.ai.Debug.body.Get(), "查 users 的行数") {
+		t.Fatalf("preview body missing context:\n%s", a.ai.Debug.body.Get())
 	}
 	if !strings.Contains(a.ai.Debug.draft.Note, "token") {
 		t.Fatalf("preview note should carry the token budget: %q", a.ai.Debug.draft.Note)
@@ -534,7 +548,7 @@ func TestAIPreviewShowsBudgetedContext(t *testing.T) {
 		}
 	}
 	a.ai.Prefs.AllowHistory = true
-	a.ai.Chat.input = "统计 big_00 的数据"
+	a.ai.Chat.input.Set("统计 big_00 的数据")
 	a.openAIPreview()
 	if !strings.Contains(a.ai.Debug.draft.Note, "已裁剪") {
 		t.Fatalf("preview note must report trimming: %q", a.ai.Debug.draft.Note)
@@ -565,11 +579,11 @@ func TestAIChatSendsDialogue(t *testing.T) {
 	a.ai.TestProvider = p
 	a.ai.Prefs.Model = "fake"
 	a.ai.Chat.open = true
-	a.ai.Chat.input = "第一问"
+	a.ai.Chat.input.Set("第一问")
 	a.sendAI()
 
 	p.events = []ai.Event{{Kind: ai.EventText, Text: "第二答"}, {Kind: ai.EventDone}}
-	a.ai.Chat.input = "第二问"
+	a.ai.Chat.input.Set("第二问")
 	a.sendAI()
 
 	msgs := p.req.Messages
@@ -591,10 +605,10 @@ func TestAIChatSendsDialogue(t *testing.T) {
 	}
 
 	// 预览也必须带同一份对话记忆。
-	a.ai.Chat.input = "第三问"
+	a.ai.Chat.input.Set("第三问")
 	a.openAIPreview()
-	if !strings.Contains(a.ai.Debug.body, "第一问") || !strings.Contains(a.ai.Debug.body, "第一答") {
-		t.Fatalf("preview must carry dialogue:\n%s", a.ai.Debug.body)
+	if !strings.Contains(a.ai.Debug.body.Get(), "第一问") || !strings.Contains(a.ai.Debug.body.Get(), "第一答") {
+		t.Fatalf("preview must carry dialogue:\n%s", a.ai.Debug.body.Get())
 	}
 }
 
@@ -695,7 +709,7 @@ func TestAIDDLContextPrefetchAndCache(t *testing.T) {
 
 	p := &fakeAIProvider{events: []ai.Event{{Kind: ai.EventText, Text: "ok"}, {Kind: ai.EventDone}}}
 	a.ai.TestProvider = p
-	a.ai.Chat.input = "看看这张表"
+	a.ai.Chat.input.Set("看看这张表")
 	a.sendAI()
 	if fake.ddlSchema != "db1" {
 		t.Fatalf("DDL must use the scoped schema: %q", fake.ddlSchema)
@@ -707,7 +721,7 @@ func TestAIDDLContextPrefetchAndCache(t *testing.T) {
 
 	// 第二次发送即使会话不可用，也应命中 DDL 缓存。
 	a.session.Sessions = map[string]engine.Session{}
-	a.ai.Chat.input = "再说一次"
+	a.ai.Chat.input.Set("再说一次")
 	a.sendAI()
 	last = p.req.Messages[len(p.req.Messages)-1].Content
 	if !strings.Contains(last, "CREATE TABLE db1.t") {
@@ -779,7 +793,7 @@ func TestAIPanelContentLeavesRoomForScrollbar(t *testing.T) {
 	a.ai.Chat.open = true
 	para := strings.Repeat("执行计划需要按时间范围过滤并收窄索引宽度，避免滚动条遮挡回答内容。", 3)
 	a.ai.Chat.messages = []aiChatMessage{{role: "assistant", text: para, done: true}}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	panel, ok := tt.Find("AI 面板")
 	if !ok {

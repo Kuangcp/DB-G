@@ -10,7 +10,7 @@
 # DB-G
 [![Listed on Awesome MyGo](https://awesomemygo.dev/badge.svg)](https://awesomemygo.dev/apps/db-g)
 
-A database client built with Go + [mygo](https://github.com/egoist/mygo), modeled after [db-k](https://github.com/Kuangcp/DB-K).
+A local-first desktop database client built with Go + [mygo](https://github.com/egoist/mygo).
 **See [`Guide.en.md`](Guide.en.md) for feature details and [`Roadmap.md`](Roadmap.md) for what is done and what comes next.**
 
 ## Why DB-G
@@ -22,6 +22,7 @@ DB-G is a local-first desktop database client: no runtime to install, no cloud, 
 - **Ready out of the box**: one self-contained executable each for Windows, Linux and macOS (universal .app); no Java, no Electron, no WebView runtime. The UI is drawn natively and starts instantly.
 - **Open SQL from the command line**: `db-g -o /path/to/aa.sql` (repeatable `-o`) is equivalent to dropping the file into the window. If an instance is already running, local IPC hands the file over and focuses the existing window instead of opening another; `db-g -version` prints the version.
 - **Eleven data sources in one window**: SQLite, rqlite (SQLite over HTTP), MySQL, MariaDB and TiDB (MySQL protocol), PostgreSQL, TimescaleDB, Neon and Supabase (PostgreSQL protocol), ClickHouse and Redis (command console) share the same object tree, completion, result grid and export flow, so you don't have to juggle multiple clients.
+- **Optional DuckDB plugin**: DuckDB stays out of the core binary. Install the sidecar plugin on demand to open local `.duckdb` files and `:memory:`, with the same object tree, DDL, statistics, result editing, execution plans and streaming export. The plugin center supports updates, version rollback and an automatic startup update check; the official catalog and plugin packages are Ed25519-signed.
 - **Connections on demand**: click the top-bar connection switch or a sidebar data source to connect/disconnect. After disconnecting the dot turns grey and loaded trees stay; click again to reconnect and expand.
 - **Designed for the keyboard**: `Ctrl+Enter` to run, `Ctrl+Tab` for the most recent console, `Ctrl+Q` or `Ctrl`+click a table name for DDL, `Ctrl+F` to find, `Ctrl+P` for the command palette (actions, consoles and SQL inside consoles). Every shortcut can be rebound.
 - **Large catalogs stay smooth**: objects load page by page with a 24-hour disk cache; even tens of thousands of objects only query the page you need.
@@ -85,7 +86,8 @@ development builds (`make run` / `make install`, without the `releaseBuild` mark
 | Object tree and table views | Lazily loaded object tree, DDL and table statistics, temporary table views (data/structure/DDL), index inspection |
 | Data editing | Direct insert/update/delete on single-table results with a primary key; parameterized preview, single-transaction commit, rollback on failure |
 | Completion and plans | Dialect-aware keyword/table/column completion, custom SQL snippets, inline AI completion; unified execution-plan tree, ANALYZE (PostgreSQL family / MySQL family) |
-| AI assistant | Chat-to-SQL, context budgeting and redaction, SQL rewrite/error fix, local self-check, conversation management |
+| AI assistant | Chat-to-SQL, optional read-only tool investigation (agent loop, multi-datasource, MCP-aligned tools, paging, tool cards and budgets), Skills / AGENTS.md context layer, context budgeting and redaction, SQL rewrite/error fix, local self-check, conversation management |
+| MCP | Read-only MCP server over loopback HTTP with a bearer token and a stdio bridge, available only while the GUI runs; schema/DDL/query/plan tools, resources, prompts and completions, writes and DDL rejected |
 | Safety | Destructive-SQL guard, local password encryption, log redaction, Git sync key checks and credential scanning |
 | Import, export and sync | `.dbg` / DataGrip import, Git sync of connections and consoles, CSV / JSON / JSONL / SQL export |
 | Appearance and i18n | Theme/accent/fonts/density, instant Chinese–English switching, window-state memory |
@@ -96,15 +98,22 @@ See [`Guide.en.md`](Guide.en.md) for full feature details, entry points and boun
 
 ## Build and test
 
-```bash
-export GO=$GOBIN/go1.27.3
-CGO_ENABLED=0 $GO run .     # interactive window (cgo is disabled everywhere: linking with cgo hits a .sframe issue here)
-CGO_ENABLED=0 $GO test -p 1 ./... # full suite (includes editor and result-grid benchmarks; -p 1 keeps parallel packages from starving the CPU and failing benchmarks)
-CGO_ENABLED=0 $GO test ./ui -run 'TestEditor.*Perf' -v   # editor benchmarks only
-$GO tool mygo vet .         # UI lifecycle checks
+The UI uses **mygo 1.0**'s signal model: the view is built once, state changes drive
+signals/`Dynamic`, and dialogs stay mounted behind an open signal. `CGO_ENABLED=0` is used
+everywhere (linking with cgo hits a `.sframe` issue here).
 
-make release                # builds Windows / Linux release binaries into dist/ (version from the git tag)
+```bash
+make run        # interactive window (development data dir db-g.dev)
+make build      # release binary ./db-g (-version)
+make ci         # gofmt + gen-check + go vet + mygo vet + i18n + short tests
+make test       # full functional suite (skips *Perf)
+make perf       # headless perf gate (3 rounds, 4 CPUs; report under the config dir perf/)
+make release    # packaging + signed update manifests into dist/ (needs MYGO_UPDATER_PRIVATE_KEY)
 ```
+
+Current headless p99 budgets are in `Guide.en.md` section 16; the migration plan and
+acceptance record live in `docs/superpowers/plans/2026-12-07-mygo-1.0-migration-plan.md` and
+`docs/design/2026-12-08-manual-acceptance.md`.
 
 "Settings" in the top bar opens a separate singleton settings window. Developer tools live at the end of
 the Debug section: editor info (lines/bytes/version) and the 3k/12k/100k demo presets (written to the

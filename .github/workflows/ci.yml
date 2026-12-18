@@ -1,7 +1,8 @@
-# Lightweight checks for every pull request and push to main: formatting,
-# vet, translations, tests, and MyGo's native UI vet (make ci).
-# -race is not used: the project must build with CGO_ENABLED=0, and Go's race
-# detector requires cgo on this platform.
+# Checks for every pull request and push to main: formatting, vet, staticcheck,
+# translations, tests with a coverage floor, English-locale UI tests,
+# cross-platform builds, and MyGo's native UI vet (make ci).
+# A separate job runs the race detector with CGO_ENABLED=1 over the packages
+# that do not depend on the MyGo window layer.
 name: CI
 
 on:
@@ -33,3 +34,28 @@ jobs:
           cache: true
       - name: CI checks
         run: make ci GO=go
+      - name: Upload coverage profile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-profile
+          path: coverage.out
+          if-no-files-found: ignore
+          retention-days: 7
+
+  race:
+    name: Race (linux/amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Race checks
+        run: make race-check GO=go

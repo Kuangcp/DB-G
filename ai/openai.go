@@ -83,17 +83,41 @@ var ErrEmptyStream = errors.New("stream ended before the model sent any data")
 
 // Request 在协议层使用的请求体；只带本项目实际会用到的字段。
 type chatRequest struct {
-	Model           string           `json:"model"`
-	Messages        []chatRequestMsg `json:"messages"`
-	Temperature     float32          `json:"temperature,omitempty"`
-	MaxTokens       int              `json:"max_tokens,omitempty"`
-	Stream          bool             `json:"stream"`
-	ReasoningEffort string           `json:"reasoning_effort,omitempty"`
+	Model           string            `json:"model"`
+	Messages        []chatRequestMsg  `json:"messages"`
+	Temperature     float32           `json:"temperature,omitempty"`
+	MaxTokens       int               `json:"max_tokens,omitempty"`
+	Stream          bool              `json:"stream"`
+	ReasoningEffort string            `json:"reasoning_effort,omitempty"`
+	Tools           []chatRequestTool `json:"tools,omitempty"`
+	ToolChoice      string            `json:"tool_choice,omitempty"`
+}
+
+type chatRequestTool struct {
+	Type     string              `json:"type"`
+	Function chatRequestFunction `json:"function"`
+}
+
+type chatRequestFunction struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Parameters  json.RawMessage `json:"parameters,omitempty"`
+}
+
+type chatRequestToolCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
 }
 
 type chatRequestMsg struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role       string                `json:"role"`
+	Content    string                `json:"content"`
+	ToolCalls  []chatRequestToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string                `json:"tool_call_id,omitempty"`
 }
 
 type wireUsage struct {
@@ -102,12 +126,24 @@ type wireUsage struct {
 	TotalTokens      int `json:"total_tokens"`
 }
 
+type wireToolCall struct {
+	Index    int    `json:"index"`
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
+}
+
 type wireChoice struct {
 	Delta struct {
-		Content string `json:"content"`
+		Content   string         `json:"content"`
+		ToolCalls []wireToolCall `json:"tool_calls"`
 	} `json:"delta"`
 	Message struct {
-		Content string `json:"content"`
+		Content   string         `json:"content"`
+		ToolCalls []wireToolCall `json:"tool_calls"`
 	} `json:"message"`
 	FinishReason string `json:"finish_reason"`
 }
@@ -131,9 +167,23 @@ func (p *OpenAIProvider) Stream(ctx context.Context, req Request) (<-chan Event,
 		MaxTokens:       req.MaxTokens,
 		Stream:          true,
 		ReasoningEffort: strings.TrimSpace(req.ReasoningEffort),
+		ToolChoice:      strings.TrimSpace(req.ToolChoice),
+	}
+	for _, t := range req.Tools {
+		body.Tools = append(body.Tools, chatRequestTool{
+			Type:     "function",
+			Function: chatRequestFunction(t),
+		})
 	}
 	for _, m := range req.Messages {
-		body.Messages = append(body.Messages, chatRequestMsg{Role: string(m.Role), Content: m.Content})
+		msg := chatRequestMsg{Role: string(m.Role), Content: m.Content, ToolCallID: m.ToolCallID}
+		for _, tc := range m.ToolCalls {
+			call := chatRequestToolCall{ID: tc.ID, Type: "function"}
+			call.Function.Name = tc.Name
+			call.Function.Arguments = tc.Arguments
+			msg.ToolCalls = append(msg.ToolCalls, call)
+		}
+		body.Messages = append(body.Messages, msg)
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
@@ -206,7 +256,23 @@ func emitNonStreaming(body io.Reader, emit func(Event) bool) {
 		return
 	}
 	emitUsage(env.Usage, emit)
-	if text == "" {
+	toolCalls := env.Choices[0].Message.ToolCalls
+	if len(toolCalls) == 0 {
+		toolCalls = env.Choices[0].Delta.ToolCalls
+	}
+	gotTool := false
+	for _, tc := range toolCalls {
+		if tc.Function.Name == "" {
+			continue
+		}
+		gotTool = true
+		if !emit(Event{Kind: EventToolCall, ToolCall: &ToolCall{
+			ID: tc.ID, Name: tc.Function.Name, Arguments: tc.Function.Arguments,
+		}}) {
+			return
+		}
+	}
+	if text == "" && !gotTool {
 		emit(Event{Kind: EventError, Err: ErrEmptyReply})
 		return
 	}
@@ -220,7 +286,9 @@ func readSSE(ctx context.Context, body io.Reader, emit func(Event) bool) {
 	scanner.Buffer(make([]byte, 0, 64<<10), 8<<20)
 	frames := 0
 	gotText := false
-	finishReason := ""
+	gotTool := false
+	toolOrder := []int{}
+	toolCalls := map[int]*wireToolCall{}
 	for scanner.Scan() {
 		line := strings.TrimSuffix(scanner.Text(), "\r")
 		if strings.HasPrefix(line, ":") {
@@ -234,7 +302,11 @@ func readSSE(ctx context.Context, body io.Reader, emit func(Event) bool) {
 			continue // 空心跳帧
 		}
 		if payload == "[DONE]" {
-			if !gotText && finishReason == "length" {
+			emitToolCalls(toolCalls, toolOrder, emit)
+			// 没有任何可见内容或工具调用：不论 finish_reason 是什么都算空回答。
+			// 推理模型把额度烧在 reasoning 上、或兼容服务只回空帧时，调用方
+			// 否则会静默拿到空串，用户看不到任何解释。
+			if !gotText && !gotTool {
 				emit(Event{Kind: EventError, Err: ErrEmptyReply})
 			} else {
 				emit(Event{Kind: EventDone})
@@ -258,8 +330,26 @@ func readSSE(ctx context.Context, body io.Reader, emit func(Event) bool) {
 					return
 				}
 			}
-			if choice.FinishReason != "" {
-				finishReason = choice.FinishReason
+			for _, tc := range choice.Delta.ToolCalls {
+				acc := toolCalls[tc.Index]
+				if acc == nil {
+					acc = &wireToolCall{Index: tc.Index}
+					toolCalls[tc.Index] = acc
+					toolOrder = append(toolOrder, tc.Index)
+				}
+				if tc.ID != "" {
+					acc.ID = tc.ID
+				}
+				if tc.Type != "" {
+					acc.Type = tc.Type
+				}
+				if tc.Function.Name != "" {
+					acc.Function.Name += tc.Function.Name
+				}
+				if tc.Function.Arguments != "" {
+					acc.Function.Arguments += tc.Function.Arguments
+				}
+				gotTool = true
 			}
 		}
 		if env.Usage != nil {
@@ -276,10 +366,27 @@ func readSSE(ctx context.Context, body io.Reader, emit func(Event) bool) {
 	switch {
 	case frames == 0:
 		emit(Event{Kind: EventError, Err: ErrEmptyStream})
-	case !gotText && finishReason == "length":
+	case !gotText && !gotTool:
 		emit(Event{Kind: EventError, Err: ErrEmptyReply})
 	default:
+		emitToolCalls(toolCalls, toolOrder, emit)
 		emit(Event{Kind: EventDone})
+	}
+}
+
+// emitToolCalls 在流结束时按 index 顺序发出完整工具调用。
+func emitToolCalls(calls map[int]*wireToolCall, order []int, emit func(Event) bool) {
+	sort.Ints(order)
+	for _, index := range order {
+		tc := calls[index]
+		if tc == nil || tc.Function.Name == "" {
+			continue
+		}
+		if !emit(Event{Kind: EventToolCall, ToolCall: &ToolCall{
+			ID: tc.ID, Name: tc.Function.Name, Arguments: tc.Function.Arguments,
+		}}) {
+			return
+		}
 	}
 }
 

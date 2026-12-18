@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -10,12 +11,13 @@ import (
 )
 
 // guardModal 展示高危 SQL 风险；硬阻断连接不提供“仍然执行”。
-func (a *root) guardModal(c *ui.Context) {
-	if !a.modal.GuardOpen {
+func (a *root) guardModal() {
+	open := a.dialogFlag(&a.modal.GuardOpen)
+	if !open.Get() {
 		a.modal.GuardSQL = ""
 		return
 	}
-	t := c.Theme()
+
 	title := locales.GuardTitle()
 	blockedTitle := locales.GuardBlockedTitle()
 	blockedBody := locales.GuardBlockedBody()
@@ -29,47 +31,49 @@ func (a *root) guardModal(c *ui.Context) {
 	if a.modal.GuardBlocked {
 		title = blockedTitle
 	}
-	ui.Modal(c, &a.modal.GuardOpen, func() {
-		ui.Text(c, title).Bold().TextColor(t.Danger)
-		ui.Text(c, locales.GuardExplain()).
-			FontSize(11).TextColor(t.TextMuted)
-		ui.Column(c).Gap(4).Children(func() {
+	ui.Dialog(open, func(panel ui.Element) {
+		ui.Text(title).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
+		ui.Text(locales.GuardExplain()).
+			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Column().Style(s.Gap(4)).Children(func() {
 			for _, risk := range a.modal.GuardRisks {
 				msg := risk.Message
 				if risk.Rule != "" {
 					msg = fmt.Sprintf("[%s] %s", risk.Rule, msg)
 				}
-				ui.Text(c, msg).FontSize(12).TextColor(t.Danger)
+				ui.Text(msg).Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 			}
 		})
 		if a.modal.GuardBlocked {
-			ui.Text(c, blockedBody).
-				FontSize(12).TextColor(t.TextMuted)
+			ui.Text(blockedBody).
+				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		} else {
-			ui.Text(c, confirmBody).
-				FontSize(12).TextColor(t.TextMuted)
+			ui.Text(confirmBody).
+				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		}
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
-				a.modal.GuardOpen = false
+		ui.Spacer()
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Button(locales.CommonCancel()).OnClick(func() {
+				a.setDialogFlag(&a.modal.GuardOpen, false)
 				a.modal.GuardSQL = ""
-			}
+				a.bumpOverlay()
+			})
 			if !a.modal.GuardBlocked {
-				if ui.PrimaryButton(c, locales.GuardRunAnyway()).Clicked() {
+				ui.PrimaryButton(locales.GuardRunAnyway()).OnClick(func() {
 					sql := a.modal.GuardSQL
-					a.modal.GuardOpen = false
+					a.setDialogFlag(&a.modal.GuardOpen, false)
 					a.modal.GuardSQL = ""
+					a.bumpOverlay()
 					app.LogWarn("exec", "risky sql confirmed", "rules", guardRules(a.modal.GuardRisks))
 					if sql != "" {
 						a.runExplicitCommand(sql)
 					} else {
 						a.runSQLNow()
 					}
-				}
+				})
 			}
 		})
-	}).Width(560).Height(300)
+	})
 }
 
 func guardRules(risks []app.SQLRisk) string {

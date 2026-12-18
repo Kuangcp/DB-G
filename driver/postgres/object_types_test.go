@@ -26,8 +26,11 @@ func TestMetaSupportsTriggers(t *testing.T) {
 		t.Fatalf("trigger query = %q err=%v", q, err)
 	}
 	tableQ, err := pgObjectQuery(engine.ObjectTable)
-	if err != nil || !strings.Contains(tableQ, "SELECT table_name, '', '',") {
-		t.Fatalf("table query must return name, owner, signature: %q err=%v", tableQ, err)
+	if err != nil || !strings.Contains(tableQ, "FROM pg_class c") || !strings.Contains(tableQ, "relkind IN ('r', 'p')") {
+		t.Fatalf("table query must read pg_class and return name, owner, signature: %q err=%v", tableQ, err)
+	}
+	if !strings.Contains(pgSchemasQuery, "'pg_catalog'") || !strings.Contains(pgSchemasQuery, "'information_schema'") {
+		t.Fatalf("schema query must include built-in schemas: %q", pgSchemasQuery)
 	}
 }
 

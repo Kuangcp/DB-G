@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	myeditor "github.com/egoist/mygo/ui/editor"
 
 	"db-g/app"
 	"db-g/locales"
@@ -16,7 +18,7 @@ import (
 // settingsSection 是设置窗口左侧导航的一项。
 type settingsSection struct {
 	label string
-	build func(*ui.Context)
+	build func()
 }
 
 // settingsSections 是设置窗口的分区（顺序即导航顺序）。
@@ -25,8 +27,10 @@ func (a *root) settingsSections() []settingsSection {
 		{locales.SettingsAppearance(), a.appearanceSection},
 		{locales.SettingsFonts(), a.fontSection},
 		{locales.SettingsWorkspace(), a.workspaceSection},
+		{pluginsSectionLabel(a), a.pluginCenterSection},
 		{locales.SettingsSnippets(), a.snippetSection},
 		{locales.SettingsAI(), a.aiSection},
+		{locales.SettingsMCP(), a.mcpSection},
 		{locales.SettingsKeymap(), a.keymapSection},
 		{locales.SettingsSync(), a.syncSection},
 		{locales.SettingsDebug(), a.debugSection},
@@ -35,6 +39,7 @@ func (a *root) settingsSections() []settingsSection {
 
 // setLocalePref 保存语言选择并让 mygo 立即切换；headless 测试不碰窗口。
 func (a *root) setLocalePref(tag string) {
+	defer a.settingsChanged()
 	prefs, warn := app.NormalizeLocalePrefs(app.LocalizationPrefs{Locale: tag})
 	a.settings.LocalePref = prefs.Locale
 	if warn != "" {
@@ -56,170 +61,253 @@ func (a *root) setLocalePref(tag string) {
 // settingsNavWidth 是设置窗口左侧分区导航的宽度。
 const settingsNavWidth float32 = 120
 
-func (a *root) settingsView(c *ui.Context) {
-	a.applyTheme(c)
+func (a *root) settingsView() {
+	a.applyTheme()
+	a.applyMenuPresentation()
+	ui.DynamicOn(func() int { return a.settings.Version.Get() }, func(int) {
+		a.setWindowTheme()
+		a.settingsViewBody()
+	})
+	// 同步密钥/敏感信息弹窗由设置页触发，必须在这里也渲染；主窗口此时可能在后面。
+	// 它们各自跟随打开信号，但视图体读取开关仍需在跟踪作用域里。
+	ui.Dynamic(func() {
+		a.settings.Version.Get()
+		a.syncKeyModal()
+		a.bundlePassModal()
+		a.syncFindingsModal()
+		a.snippetEditorModal()
+		a.aiContextPreviewModal()
+	})
+}
+
+func (a *root) settingsViewBody() {
 	sections := a.settingsSections()
-	if a.settings.Section < 0 || a.settings.Section >= len(sections) {
-		a.settings.Section = 0
-	}
-	ui.Column(c).Fill().Children(func() {
-		a.settingsTitleBar(c)
+	selected := ui.NewSelector(a.settings.Section)
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		a.settingsTitleBar()
 		// 标题栏占固定高度后，内容行必须用 Grow 取剩余空间；Fill 的 100%
 		// 会从标题栏下方再占满整窗高度，底部 38px 被挤出窗口。
-		ui.Row(c).FillWidth().Grow(1).Gap(0).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.Gap(0)).Children(func() {
 			// 左：分区导航（无按钮外观、行间分隔线、选中高亮），底部版本号。
-			ui.Column(c).Width(settingsNavWidth).FillHeight().Children(func() {
+			ui.Column().Style(s.Width(settingsNavWidth), s.Height(s.Fill)).Children(func() {
 				for i, sec := range sections {
-					row := sideNavRow(c, sec.label, nil, ui.Transparent, i == a.settings.Section).Padding(10, 10, 10, 16)
-					if row.Clicked() {
-						a.settings.Section = i
-					}
+					i := i
+					row := sideNavRowBound(sec.label, nil, s.Transparent, func() bool { return selected.Is(i) }).
+						Style(s.Padding(10, 10, 10, 16))
+					row.OnClick(func() {
+						a.settings.Section.Set(i)
+					})
 				}
-				ui.Spacer(c)
-				ui.Text(c, app.Version()).FontSize(11).TextColor(c.Theme().TextMuted).Padding(10, 10)
+				ui.Spacer()
+				ui.Text(app.Version()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(10, 10))
 			})
-			ui.Box(c).Width(1).FillHeight().Background(c.Theme().Border)
-			// 右：当前分区的内容，整块可滚。
-			ui.Scroll(c).Fill().Children(func() {
-				ui.Column(c).FillWidth().Padding(14).Gap(10).Children(func() {
-					sections[a.settings.Section].build(c)
+			ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
+			// 右：当前分区的内容，整块可滚。切分区只重建右侧正文。
+			ui.ScrollView().TrackScroll(a.settingsScroll).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.DynamicOn(func() int { return a.settings.Section.Get() }, func(i int) {
+					if i < 0 || i >= len(sections) {
+						i = 0
+					}
+					ui.Column().Style(s.Width(s.Fill), s.Padding(14), s.Gap(10)).Children(func() {
+						sections[i].build()
+					})
 				})
 			})
 		})
 	})
-	// 同步密钥/敏感信息弹窗由设置页触发，必须在这里也渲染；主窗口此时可能在后面。
-	a.syncKeyModal(c)
-	a.bundlePassModal(c)
-	a.syncFindingsModal(c)
-	a.snippetEditorModal(c)
 }
 
 // settingsNumberWidth 是设置页数字输入框的固定宽度：mygo 的 NumberInput
 // 内含 −/+ 两个按钮，太窄时文字区会被挤到看不全。
 const settingsNumberWidth float32 = 140
 
+// bindChange attaches fn to a control's signal, skipping the initial build value.
+func bindChange[T comparable](sig *ui.Signal[T], fn func(T)) {
+	seen := false
+	ui.Watch(func() T { return sig.Get() }, func(v, _ T) {
+		if !seen {
+			seen = true
+			return
+		}
+		fn(v)
+	})
+}
+
 // fontSection 是全局字体设置：编辑区、结果区、功能界面各一套。
-func (a *root) fontSection(c *ui.Context) {
-	cr := controlRadius(c)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.SettingsFontTitle()).Bold()
-		ui.Spacer(c)
-		if ui.Button(c, locales.SettingsRestoreDefaults()).Radius(cr).Clicked() {
+func (a *root) fontSection() {
+	cr := controlRadius()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.SettingsFontTitle()).Style(s.FontWeight(s.Bold))
+		ui.Spacer()
+		ui.Button(locales.SettingsRestoreDefaults()).Style(s.Radius(cr)).OnClick(func() {
 			a.settings.FontPrefs = app.DefaultFontPrefs()
 			a.applyFontPrefs()
 			p := a.settings.ThemePrefs
 			p.FontSize = app.DefaultThemeFontSize
 			a.setThemePrefs(p)
-		}
+		})
 	})
-	ui.Text(c, locales.SettingsFontHint()).FontSize(12).
-		TextColor(c.Theme().TextMuted)
+	ui.Text(locales.SettingsFontHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
+		TextMuted))
 
-	ui.Text(c, locales.SettingsEditor()).Bold()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.NumberInput(c, &a.settings.FontPrefs.Editor.Size, app.MinFontSize, app.MaxFontSize, 1).
-			Label(locales.SettingsEditorFontSize()).Width(settingsNumberWidth).Radius(cr).Changed() {
+	ui.Text(locales.SettingsEditor()).Style(s.FontWeight(s.Bold))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		editorSize := ui.NewSignal(a.settings.FontPrefs.Editor.Size)
+		bindChange(editorSize, func(v float64) {
+			a.settings.FontPrefs.Editor.Size = v
 			a.applyFontPrefs()
-		}
-		ui.Text(c, fmt.Sprintf("%.0f pt", a.settings.FontPrefs.Editor.Size)).FontSize(12).
-			TextColor(c.Theme().TextMuted)
+		})
+		ui.NumberInput(editorSize, app.MinFontSize, app.MaxFontSize, 1).
+			Label(locales.SettingsEditorFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
+		ui.Textf("%.0f pt", a.settings.FontPrefs.Editor.Size).Style(s.FontSize(12), s.TextColor(s.Palette.
+			TextMuted))
 	})
-	ui.Text(c, locales.SettingsFontFamilyEditor()).FontSize(12).TextColor(c.Theme().TextMuted)
-	if ui.TextInput(c, &a.settings.FontPrefs.Editor.Family).
-		Placeholder(locales.SettingsFontEditorPlaceholder()).Radius(cr).Changed() {
+	ui.Text(locales.SettingsFontFamilyEditor()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	editorFamily := ui.NewSignal(a.settings.FontPrefs.Editor.Family)
+	ui.TextInput(editorFamily).
+		Placeholder(locales.SettingsFontEditorPlaceholder()).Style(s.Radius(cr)).OnChange(func() {
+		a.settings.FontPrefs.Editor.Family = editorFamily.Peek()
 		a.applyFontPrefs()
-	}
-	ui.Divider(c)
-
-	ui.Text(c, locales.SettingsResultsArea()).Bold()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.NumberInput(c, &a.settings.FontPrefs.Result.Size, 0, app.MaxFontSize, 1).
-			Label(locales.SettingsResultFontSize()).Width(settingsNumberWidth).Radius(cr).Changed() {
-			a.applyFontPrefs()
-		}
-		ui.Text(c, fmt.Sprintf("%.0f pt", a.settings.FontPrefs.Result.Size)).FontSize(12).
-			TextColor(c.Theme().TextMuted)
-		ui.Text(c, locales.SettingsFollowUiFontSize()).FontSize(11).TextColor(c.Theme().TextMuted)
 	})
-	ui.Text(c, locales.SettingsFontFamilyResult()).FontSize(12).TextColor(c.Theme().TextMuted)
-	if ui.TextInput(c, &a.settings.FontPrefs.Result.Family).
-		Placeholder(locales.SettingsFontResultPlaceholder()).Radius(cr).Changed() {
+	ui.Divider()
+
+	ui.Text(locales.SettingsResultsArea()).Style(s.FontWeight(s.Bold))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		resultSize := ui.NewSignal(a.settings.FontPrefs.Result.Size)
+		bindChange(resultSize, func(v float64) {
+			a.settings.FontPrefs.Result.Size = v
+			a.applyFontPrefs()
+		})
+		ui.NumberInput(resultSize, 0, app.MaxFontSize, 1).
+			Label(locales.SettingsResultFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
+		ui.Textf("%.0f pt", a.settings.FontPrefs.Result.Size).Style(s.FontSize(12), s.TextColor(s.Palette.
+			TextMuted))
+		ui.Text(locales.SettingsFollowUiFontSize()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	})
+	ui.Text(locales.SettingsFontFamilyResult()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	resultFamily := ui.NewSignal(a.settings.FontPrefs.Result.Family)
+	ui.TextInput(resultFamily).
+		Placeholder(locales.SettingsFontResultPlaceholder()).Style(s.Radius(cr)).OnChange(func() {
+		a.settings.FontPrefs.Result.Family = resultFamily.Peek()
 		a.applyFontPrefs()
-	}
-	ui.Divider(c)
+	})
+	ui.Divider()
 
-	ui.Text(c, locales.SettingsConsoleTabs()).Bold()
-	ui.Text(c, locales.SettingsConsoleTabsHint()).FontSize(12).
-		TextColor(c.Theme().TextMuted)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.NumberInput(c, &a.settings.FontPrefs.TabSize, app.MinTabFontSize, app.MaxTabFontSize, 0.5).
-			Label(locales.SettingsTabFontSize()).Width(settingsNumberWidth).Radius(cr).Changed() {
+	ui.Text(locales.SettingsConsoleTabs()).Style(s.FontWeight(s.Bold))
+	ui.Text(locales.SettingsConsoleTabsHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
+		TextMuted))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		tabSize := ui.NewSignal(a.settings.FontPrefs.TabSize)
+		bindChange(tabSize, func(v float64) {
+			a.settings.FontPrefs.TabSize = v
 			a.applyFontPrefs()
-		}
-		ui.Text(c, fmt.Sprintf("%.1f pt", a.settings.FontPrefs.TabSize)).FontSize(12).
-			TextColor(c.Theme().TextMuted)
+		})
+		ui.NumberInput(tabSize, app.MinTabFontSize, app.MaxTabFontSize, 0.5).
+			Label(locales.SettingsTabFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
+		ui.Textf("%.1f pt", a.settings.FontPrefs.TabSize).Style(s.FontSize(12), s.TextColor(s.Palette.
+			TextMuted))
 	})
 
-	ui.Divider(c)
+	ui.Divider()
 
-	ui.Text(c, locales.SettingsUiFont()).Bold()
-	ui.Text(c, locales.SettingsUiFontHint()).FontSize(12).
-		TextColor(c.Theme().TextMuted)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Text(locales.SettingsUiFont()).Style(s.FontWeight(s.Bold))
+	ui.Text(locales.SettingsUiFontHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
+		TextMuted))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		size := float64(a.settings.ThemePrefs.FontSize)
-		if ui.NumberInput(c, &size, app.DefaultThemeFontSize, app.MaxThemeFontSize, 1).
-			Label(locales.SettingsUiFontSize()).Width(settingsNumberWidth).Radius(cr).Changed() {
+		uiSize := ui.NewSignal(size)
+		bindChange(uiSize, func(v float64) {
 			p := a.settings.ThemePrefs
-			p.FontSize = int(size)
+			p.FontSize = int(v)
 			a.setThemePrefs(p)
-		}
-		ui.Text(c, locales.SettingsFollowTheme()).FontSize(11).TextColor(c.Theme().TextMuted)
+		})
+		ui.NumberInput(uiSize, app.DefaultThemeFontSize, app.MaxThemeFontSize, 1).
+			Label(locales.SettingsUiFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
+		ui.Text(locales.SettingsFollowTheme()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
-	ui.Text(c, locales.SettingsFontFamilyUI()).FontSize(12).TextColor(c.Theme().TextMuted)
-	if ui.TextInput(c, &a.settings.FontPrefs.UI).
-		Placeholder(locales.SettingsFontUiPlaceholder()).Radius(cr).Changed() {
+	ui.Text(locales.SettingsFontFamilyUI()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	uiFamily := ui.NewSignal(a.settings.FontPrefs.UI)
+	ui.TextInput(uiFamily).
+		Placeholder(locales.SettingsFontUiPlaceholder()).Style(s.Radius(cr)).OnChange(func() {
+		a.settings.FontPrefs.UI = uiFamily.Peek()
 		a.applyFontPrefs()
-	}
-	a.settingsNoticeLine(c, "font")
+	})
+	a.settingsNoticeLine("font")
 }
 
-// workspaceSection 把查询结果与控制台设置合并在「工作区」分区下，各自保留标题。
-func (a *root) workspaceSection(c *ui.Context) {
-	a.resultSection(c)
-	ui.Divider(c)
-	a.consolePrefsSection(c)
-	ui.Divider(c)
-	a.profilesSection(c)
+// workspaceSection 把目录树、查询结果、控制台与数据源设置合并在「工作区」分区下，各自保留标题。
+func (a *root) workspaceSection() {
+	a.treeSection()
+	ui.Divider()
+	a.resultSection()
+	ui.Divider()
+	a.consolePrefsSection()
+	ui.Divider()
+	a.profilesSection()
+}
+
+// treeSection 是左侧对象树的展示设置。
+func (a *root) treeSection() {
+	ui.Text(locales.SettingsTreeTitle()).Style(s.FontWeight(s.Bold))
+	ui.Text(locales.SettingsTreeHint()).
+		Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	hide := ui.NewSignal(a.settings.TreePrefs.HideEmpty)
+	ui.Checkbox(hide, locales.SettingsTreeHideEmpty()).OnChange(func() {
+		p := a.settings.TreePrefs
+		p.HideEmpty = hide.Peek()
+		a.setTreePrefs(p)
+	})
+	a.settingsNoticeLine("tree")
+}
+
+// setTreePrefs 更新对象树设置、刷新树并写入 tree.json。
+func (a *root) setTreePrefs(p app.TreePrefs) {
+	defer a.settingsChanged()
+	p = app.NormalizeTreePrefs(p)
+	a.settings.TreePrefs = p
+	a.tree.update(func(*treeState) {})
+	if a.settings.TreePrefsPath == "" {
+		return
+	}
+	if err := app.SaveTreePrefs(a.settings.TreePrefsPath, p); err != nil {
+		a.setSettingsNotice("tree", locales.SettingsSaveTreeFailed(err.Error()), true)
+	} else {
+		a.setSettingsNotice("tree", "", false)
+	}
+	a.updateSettingsWindow()
 }
 
 // consolePrefsSection 是控制台正文自动保存设置。
-func (a *root) consolePrefsSection(c *ui.Context) {
-	cr := controlRadius(c)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.SettingsConsoleTitle()).Bold()
-		ui.Spacer(c)
-		if ui.Button(c, locales.SettingsRestoreDefaults()).Radius(cr).Clicked() {
+func (a *root) consolePrefsSection() {
+	cr := controlRadius()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.SettingsConsoleTitle()).Style(s.FontWeight(s.Bold))
+		ui.Spacer()
+		ui.Button(locales.SettingsRestoreDefaults()).Style(s.Radius(cr)).OnClick(func() {
 			a.setConsolePrefs(app.DefaultConsolePrefs())
-		}
+		})
 	})
-	ui.Text(c, locales.SettingsConsoleSaveHint()).
-		FontSize(12).TextColor(c.Theme().TextMuted)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Text(locales.SettingsConsoleSaveHint()).
+		Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		secs := float64(a.settings.ConsolePrefs.SaveDelaySeconds)
-		if ui.NumberInput(c, &secs, float64(app.MinConsoleSaveDelaySeconds), float64(app.MaxConsoleSaveDelaySeconds), 1).
-			Label(locales.SettingsSaveDelay()).Width(settingsNumberWidth).Radius(cr).Changed() {
+		secsSig := ui.NewSignal(secs)
+		bindChange(secsSig, func(v float64) {
 			p := a.settings.ConsolePrefs
-			p.SaveDelaySeconds = int(secs)
+			p.SaveDelaySeconds = int(v)
 			a.setConsolePrefs(p)
-		}
-		ui.Text(c, locales.SettingsSeconds(a.settings.ConsolePrefs.SaveDelaySeconds)).FontSize(12).
-			TextColor(c.Theme().TextMuted)
+		})
+		ui.NumberInput(secsSig, float64(app.MinConsoleSaveDelaySeconds), float64(app.MaxConsoleSaveDelaySeconds), 1).
+			Label(locales.SettingsSaveDelay()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
+		ui.Text(locales.SettingsSeconds(a.settings.ConsolePrefs.SaveDelaySeconds)).Style(s.FontSize(12), s.TextColor(s.Palette.
+			TextMuted))
 	})
-	a.settingsNoticeLine(c, "console")
+	a.settingsNoticeLine("console")
 }
 
 // setConsolePrefs 更新控制台设置并应用到当前管理器。
 func (a *root) setConsolePrefs(p app.ConsolePrefs) {
+	defer a.settingsChanged()
 	p = app.NormalizeConsolePrefs(p)
 	a.settings.ConsolePrefs = p
 	a.applyConsolePrefs()
@@ -242,47 +330,52 @@ func (a *root) applyConsolePrefs() {
 }
 
 // resultSection 是查询结果的加载预算设置。
-func (a *root) resultSection(c *ui.Context) {
-	cr := controlRadius(c)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.SettingsResultsTitle()).Bold()
-		ui.Spacer(c)
-		if ui.Button(c, locales.SettingsRestoreDefaults()).Radius(cr).Clicked() {
+func (a *root) resultSection() {
+	cr := controlRadius()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.SettingsResultsTitle()).Style(s.FontWeight(s.Bold))
+		ui.Spacer()
+		ui.Button(locales.SettingsRestoreDefaults()).Style(s.Radius(cr)).OnClick(func() {
 			a.setResultPrefs(app.DefaultResultPrefs())
-		}
+		})
 	})
-	ui.Text(c, locales.SettingsPageSizeHint()).
-		FontSize(12).TextColor(c.Theme().TextMuted)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Text(locales.SettingsPageSizeHint()).
+		Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		mb := float64(a.settings.ResultPrefs.BudgetMB)
-		if ui.NumberInput(c, &mb, float64(app.MinResultBudgetMB), float64(app.MaxResultBudgetMB), 1).
-			Label(locales.SettingsBudget()).Width(settingsNumberWidth).Radius(cr).Changed() {
+		mbSig := ui.NewSignal(mb)
+		bindChange(mbSig, func(v float64) {
 			p := a.settings.ResultPrefs
-			p.BudgetMB = int(mb)
+			p.BudgetMB = int(v)
 			a.setResultPrefs(p)
-		}
-		ui.Text(c, locales.SettingsBudgetValue(a.settings.ResultPrefs.BudgetMB)).FontSize(12).
-			TextColor(c.Theme().TextMuted)
+		})
+		ui.NumberInput(mbSig, float64(app.MinResultBudgetMB), float64(app.MaxResultBudgetMB), 1).
+			Label(locales.SettingsBudget()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
+		ui.Text(locales.SettingsBudgetValue(a.settings.ResultPrefs.BudgetMB)).Style(s.FontSize(12), s.TextColor(s.Palette.
+			TextMuted))
 	})
-	ui.Text(c, locales.SettingsBudgetHint()).
-		FontSize(11).TextColor(c.Theme().TextMuted)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Text(locales.SettingsBudgetHint()).
+		Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		size := float64(a.settings.ResultPrefs.PageSize)
-		if ui.NumberInput(c, &size, float64(app.MinResultPageSize), float64(app.MaxResultPageSize), 50).
-			Label(locales.SettingsRowsPerPage()).Width(settingsNumberWidth).Radius(cr).Changed() {
+		sizeSig := ui.NewSignal(size)
+		bindChange(sizeSig, func(v float64) {
 			p := a.settings.ResultPrefs
-			p.PageSize = int(size)
+			p.PageSize = int(v)
 			a.setResultPrefs(p)
-		}
-		ui.Text(c, locales.SettingsRowsPerPageValue(
+		})
+		ui.NumberInput(sizeSig, float64(app.MinResultPageSize), float64(app.MaxResultPageSize), 50).
+			Label(locales.SettingsRowsPerPage()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
+		ui.Text(locales.SettingsRowsPerPageValue(
 			a.settings.ResultPrefs.PageSize, app.MinResultPageSize, app.MaxResultPageSize)).
-			FontSize(12).TextColor(c.Theme().TextMuted)
+			Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	})
-	a.settingsNoticeLine(c, "result")
+	a.settingsNoticeLine("result")
 }
 
 // setResultPrefs 更新结果预算：立即作用于后续查询，并写入 results.json。
 func (a *root) setResultPrefs(p app.ResultPrefs) {
+	defer a.settingsChanged()
 	p = app.NormalizeResultPrefs(p)
 	a.settings.ResultPrefs = p
 	a.applyResultLimits()
@@ -297,39 +390,83 @@ func (a *root) setResultPrefs(p app.ResultPrefs) {
 	a.updateSettingsWindow()
 }
 
-// debugSection 把日志入口与开发用的编辑器性能面板合并在「调试」分区下，各自保留标题。
-func (a *root) debugSection(c *ui.Context) {
-	a.healthGroup(c)
-	ui.Divider(c)
-	a.logGroup(c)
-	ui.Divider(c)
-	a.devSection(c)
+// debugSection 把渲染方式、日志入口与开发用的编辑器性能面板合并在「调试」
+// 分区下，各自保留标题。
+func (a *root) debugSection() {
+	a.rendererGroup()
+	ui.Divider()
+	a.healthGroup()
+	ui.Divider()
+	a.logGroup()
+	ui.Divider()
+	a.devSection()
+}
+
+// rendererGroup 是渲染方式：GPU 光栅化开关与 Linux Vulkan 呈现方式；
+// 两者都在下次启动 db-g 时生效。
+func (a *root) rendererGroup() {
+	cr := controlRadius()
+	prefs := a.settings.ThemePrefs
+
+	ui.Text(locales.SettingsRenderer()).Style(s.FontWeight(s.Bold))
+	renderer := 0
+	switch prefs.Renderer {
+	case app.RendererGPU:
+		renderer = 1
+	case app.RendererSoftware:
+		renderer = 2
+	}
+	rendererSig := ui.NewSignal(renderer)
+	bindChange(rendererSig, func(v int) {
+		prefs.Renderer = []string{app.RendererAuto, app.RendererGPU, app.RendererSoftware}[v]
+		a.setThemePrefs(prefs)
+	})
+	ui.Segmented(rendererSig, locales.SettingsRendererAuto(), locales.SettingsRendererGpu(),
+		locales.SettingsRendererSoftware()).Style(s.Radius(cr))
+	ui.Text(locales.SettingsRendererHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+
+	ui.Text(locales.SettingsVulkanPresent()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	present := 0
+	switch prefs.VulkanPresent {
+	case app.VulkanPresentSyncFile:
+		present = 1
+	case app.VulkanPresentFence:
+		present = 2
+	}
+	presentSig := ui.NewSignal(present)
+	bindChange(presentSig, func(v int) {
+		prefs.VulkanPresent = []string{app.VulkanPresentAuto, app.VulkanPresentSyncFile, app.VulkanPresentFence}[v]
+		a.setThemePrefs(prefs)
+	})
+	ui.Segmented(presentSig, locales.SettingsVulkanPresentAuto(), locales.SettingsVulkanPresentSyncFile(),
+		locales.SettingsVulkanPresentFence()).Style(s.Radius(cr))
+	ui.Text(locales.SettingsVulkanPresentHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 }
 
 // logGroup 显示调试日志开关、日志目录与打开入口。
-func (a *root) logGroup(c *ui.Context) {
-	cr := controlRadius(c)
-	t := c.Theme()
-	ui.Text(c, locales.SettingsDebugTitle()).Bold()
-	if ui.Checkbox(c, &a.settings.LogPrefs.Debug, locales.SettingsDebugLogs()).
-		Radius(cr).Changed() {
-		a.setLogPrefs(a.settings.LogPrefs.Debug)
-	}
-	ui.Text(c, locales.SettingsDebugLogsHint()).FontSize(11).
-		TextColor(t.TextMuted)
-	a.settingsNoticeLine(c, "debug")
-	ui.Text(c, locales.SettingsLogHint()).FontSize(12).
-		TextColor(t.TextMuted)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, app.LogDir()).FontSize(12).SingleLine().Grow(1)
-		if ui.Button(c, locales.SettingsOpenLogFolder()).Radius(cr).Clicked() {
+func (a *root) logGroup() {
+	cr := controlRadius()
+
+	ui.Text(locales.SettingsDebugTitle()).Style(s.FontWeight(s.Bold))
+	debugSig := ui.NewSignal(a.settings.LogPrefs.Debug)
+	bindChange(debugSig, func(v bool) { a.setLogPrefs(v) })
+	ui.Checkbox(debugSig, locales.SettingsDebugLogs()).Style(s.Radius(cr))
+	ui.Text(locales.SettingsDebugLogsHint()).Style(s.FontSize(11), s.TextColor(s.Palette.
+		TextMuted))
+	a.settingsNoticeLine("debug")
+	ui.Text(locales.SettingsLogHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
+		TextMuted))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(app.LogDir()).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1))
+		ui.Button(locales.SettingsOpenLogFolder()).Style(s.Radius(cr)).OnClick(func() {
 			mygo.Shell.ShowItemInFolder(app.LogDir())
-		}
+		})
 	})
 }
 
 // setLogPrefs 立即切换调试日志并写回 logging.json。
 func (a *root) setLogPrefs(debug bool) {
+	defer a.settingsChanged()
 	prefs := app.LogPrefs{Debug: debug}
 	a.settings.LogPrefs = prefs
 	app.SetDebugLogs(debug)
@@ -347,47 +484,48 @@ func (a *root) setLogPrefs(debug bool) {
 }
 
 // devSection 是开发用的编辑器性能面板：HUD、演示预设、补全缓存。
-func (a *root) devSection(c *ui.Context) {
-	cr := controlRadius(c)
+func (a *root) devSection() {
+	cr := controlRadius()
 	disabled := a.tabs.ActiveConsole == ""
-	ui.Text(c, locales.SettingsDevPerf()).Bold()
-	ui.Text(c, locales.SettingsPerfStats(
+	ui.Text(locales.SettingsDevPerf()).Style(s.FontWeight(s.Bold))
+	ui.Text(locales.SettingsPerfStats(
 		a.code.LineCount(), a.code.ByteLen(), fmt.Sprint(a.code.Version()),
-	)).FontSize(12).SingleLine()
-	ui.Row(c).Gap(6).Children(func() {
-		if ui.Button(c, locales.SettingsRefresh()).Radius(cr).Clicked() {
+	)).Style(s.FontSize(12), s.SingleLine(true))
+	ui.Row().Style(s.Gap(6)).Children(func() {
+		ui.Button(locales.SettingsRefresh()).Style(s.Radius(cr)).OnClick(func() {
 			a.updateSettingsWindow()
-		}
+		})
 	})
 
-	ui.Text(c, locales.SettingsPresets()).FontSize(12).TextColor(c.Theme().TextMuted)
-	ui.Row(c).Gap(6).Children(func() {
+	ui.Text(locales.SettingsPresets()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	ui.Row().Style(s.Gap(6)).Children(func() {
 		for _, n := range []int{3_000, 12_000, 100_000} {
 			label := fmt.Sprintf("%dk", n/1_000)
-			if ui.Button(c, label).Radius(cr).Disabled(disabled).Clicked() {
+			ui.Button(label).Style(s.Radius(cr)).Disabled(disabled).OnClick(func() {
 				a.applyEditorPreset(n)
-			}
+			})
 		}
 	})
 
-	ui.Text(c, locales.SettingsCompletions()).FontSize(12).TextColor(c.Theme().TextMuted)
-	ui.Row(c).Gap(6).Children(func() {
-		if ui.Button(c, locales.SettingsRefreshCompletions()).Radius(cr).Clicked() {
+	ui.Text(locales.SettingsCompletions()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	ui.Row().Style(s.Gap(6)).Children(func() {
+		ui.Button(locales.SettingsRefreshCompletions()).Style(s.Radius(cr)).OnClick(func() {
 			a.refreshCompletions()
-		}
+		})
 	})
 	if disabled {
-		ui.Text(c, locales.SettingsNoActiveConsole()).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Text(locales.SettingsNoActiveConsole()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	}
 	if a.consoleErr != "" {
-		ui.Text(c, a.consoleErr).TextColor(c.Theme().Danger).FontSize(12)
+		ui.Text(a.consoleErr).Style(s.TextColor(s.Palette.Danger), s.FontSize(12))
 	}
 }
 
 // applyFontPrefs 把编辑区字体应用到编辑器，并把全部字体设置落盘。
 // 结果区/功能界面的字体由各自的渲染路径读取，不需要缓存副本。
 func (a *root) applyFontPrefs() {
-	a.code.state.Font = ui.Font{
+	defer a.settingsChanged()
+	a.code.state.Font = myeditor.Font{
 		Family: strings.TrimSpace(a.settings.FontPrefs.Editor.Family),
 		Size:   float32(a.settings.FontPrefs.Editor.Size),
 	}
@@ -405,10 +543,10 @@ func (a *root) applyFontPrefs() {
 // withResultFont 给结果区的元素套上结果区字体；字号 0 时保留继承的字号。
 func (a *root) withResultFont(el ui.Element) ui.Element {
 	if fam := strings.TrimSpace(a.settings.FontPrefs.Result.Family); fam != "" {
-		el = el.Font(fam)
+		el = el.Style(s.Font(fam))
 	}
 	if a.settings.FontPrefs.Result.Size > 0 {
-		el = el.FontSize(float32(a.settings.FontPrefs.Result.Size))
+		el = el.Style(s.FontSize(float32(a.settings.FontPrefs.Result.Size)))
 	}
 	return el
 }
@@ -433,12 +571,18 @@ type settingsWin interface {
 	Close()
 	SetTitle(string)
 	SetBackgroundColor(string) error
+	SetPosition(int, int)
+	SetSize(int, int)
 }
 
 // requestSettings 请求打开（或聚焦）设置窗口。
 // 有宿主窗口时通过 win.Update 排队到主循环（不在帧构建中途建窗）；
 // 没有宿主窗口（headless 测试）时记请求，由帧首 maybeOpenSettings 处理。
 func (a *root) requestSettings() {
+	if a.settings.OpenWin != nil {
+		a.openSettings()
+		return
+	}
 	if a.hasWindow() {
 		win := a.win
 		a.safeUpdate(win, func() { a.openSettings() })
@@ -449,12 +593,14 @@ func (a *root) requestSettings() {
 
 // openSettings 打开（或聚焦）设置窗口（单例）。
 func (a *root) openSettings() {
-	a.ai.ShowKey = false     // 每次打开设置都回到隐藏状态
-	a.ai.ReasoningLabel = "" // 按当前语言重建推理强度下拉框文本
+	a.ai.ShowKey = false // 每次打开设置都回到隐藏状态
+	a.ai.Settings.load(a.ai.Prefs)
+	a.ai.ReasoningLabel = aiReasoningLabel(a.ai.Prefs.ReasoningEffort)
 	if a.settings.Win != nil {
 		a.settings.Win.Focus()
 		return
 	}
+	a.loadAIContextFiles(true)
 	open := a.settings.OpenWin
 	if open == nil {
 		open = a.newSettingsWindow
@@ -463,12 +609,15 @@ func (a *root) openSettings() {
 		Title:           locales.SettingsTitle() + " — " + app.DisplayName,
 		Width:           760,
 		Height:          600,
-		StateKey:        "settings",
+		StateKey:        settingsStateKey,
 		Frameless:       true,
 		CornerRadius:    a.settings.ThemePrefs.Radius + 4,
 		BackgroundColor: WindowBackgroundColor(a.settings.ThemePrefs),
-		Content:         ui.View(func(c *ui.Context) { a.guardView(func() { a.settingsView(c) }) }),
+		Content:         ui.View(func() { a.guardView(func() { a.settingsView() }) }),
 	})
+	// mygo 在 X11 上恢复尺寸但不恢复位置；两者都显式补上。
+	a.restoreSettingsBounds(a.settings.Win)
+	a.bumpWindow()
 }
 
 // maybeOpenSettings 消费 headless 的「打开设置」请求。
@@ -487,7 +636,10 @@ func (a *root) maybeOpenSettings() {
 func (a *root) newSettingsWindow(opts mygo.WindowOptions) settingsWin {
 	win := mygo.NewWindow(opts)
 	win.OnClose(func(*mygo.CloseEvent) {
-		a.safeUpdate(win, func() { a.settings.Win = nil })
+		a.safeUpdate(win, func() {
+			a.settings.Win = nil
+			a.bumpWindow()
+		})
 	})
 	return win
 }
@@ -508,10 +660,14 @@ type themeAccentOption struct {
 var themeAccentOptions = []themeAccentOption{
 	{locales.ThemeDefault, ""},
 	{locales.ThemeBlue, "blue"},
+	{locales.ThemeIndigo, "indigo"},
 	{locales.ThemeViolet, "violet"},
-	{locales.ThemeGreen, "green"},
-	{locales.ThemeOrange, "orange"},
 	{locales.ThemeRose, "rose"},
+	{locales.ThemePink, "pink"},
+	{locales.ThemeOrange, "orange"},
+	{locales.ThemeAmber, "amber"},
+	{locales.ThemeGreen, "green"},
+	{locales.ThemeTeal, "teal"},
 }
 
 // modeIndex 把设置里的模式换成 Segmented 的下标。
@@ -558,59 +714,134 @@ func themeDensity(idx int) string {
 	return app.ThemeDensityNormal
 }
 
-// paletteEditor 是自定义配色的五组颜色输入；留空沿用默认。
-func (a *root) paletteEditor(c *ui.Context, cr float32, prefs app.ThemePrefs) {
-	t := c.Theme()
-	ui.Text(c, locales.SettingsCustomPalette()).FontSize(12).TextColor(t.TextMuted)
-	fields := []struct {
+// paletteEditor 是自定义配色的分组颜色输入；留空沿用默认或由基础色派生。
+func (a *root) paletteEditor(cr float32, prefs app.ThemePrefs) {
+	ui.Text(locales.SettingsCustomPalette()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	type field struct {
 		label       func() string
 		light, dark *string
+	}
+	groups := []struct {
+		title  func() string
+		fields []field
 	}{
-		{locales.PaletteBackground, &a.settings.PaletteLight.Background, &a.settings.PaletteDark.Background},
-		{locales.PaletteSurface, &a.settings.PaletteLight.Surface, &a.settings.PaletteDark.Surface},
-		{locales.PaletteBorder, &a.settings.PaletteLight.Border, &a.settings.PaletteDark.Border},
-		{locales.PaletteText, &a.settings.PaletteLight.Text, &a.settings.PaletteDark.Text},
-		{locales.PaletteMutedText, &a.settings.PaletteLight.TextMuted, &a.settings.PaletteDark.TextMuted},
+		{locales.SettingsPaletteBasics, []field{
+			{locales.PaletteBackground, &a.settings.PaletteLight.Background, &a.settings.PaletteDark.Background},
+			{locales.PaletteSurface, &a.settings.PaletteLight.Surface, &a.settings.PaletteDark.Surface},
+			{locales.PaletteBorder, &a.settings.PaletteLight.Border, &a.settings.PaletteDark.Border},
+		}},
+		{locales.SettingsPaletteTextGroup, []field{
+			{locales.PaletteText, &a.settings.PaletteLight.Text, &a.settings.PaletteDark.Text},
+			{locales.PaletteMutedText, &a.settings.PaletteLight.TextMuted, &a.settings.PaletteDark.TextMuted},
+		}},
+		{locales.SettingsPaletteStatus, []field{
+			{locales.PaletteDanger, &a.settings.PaletteLight.Danger, &a.settings.PaletteDark.Danger},
+			{locales.PaletteWarning, &a.settings.PaletteLight.Warning, &a.settings.PaletteDark.Warning},
+			{locales.PaletteSuccess, &a.settings.PaletteLight.Success, &a.settings.PaletteDark.Success},
+		}},
 	}
 	changed := false
-	for _, f := range fields {
-		f := f
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			name := f.label()
-			ui.Text(c, name).Width(68).FontSize(12).TextColor(t.TextMuted)
-			if ui.TextInput(c, f.light).Placeholder(locales.PaletteLightField(name)).Label(locales.PaletteLightField(name)).
-				Radius(cr).Fill().Changed() {
-				changed = true
-			}
-			if ui.TextInput(c, f.dark).Placeholder(locales.PaletteDarkField(name)).Label(locales.PaletteDarkField(name)).
-				Radius(cr).Fill().Changed() {
-				changed = true
-			}
-		})
+	for _, g := range groups {
+		ui.Text(g.title()).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text))
+		for _, f := range g.fields {
+			f := f
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				name := f.label()
+				ui.Text(name).Style(s.Width(68), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				light := ui.NewSignal(*f.light)
+				ui.TextInput(light).Placeholder(locales.PaletteLightField(name)).Label(locales.PaletteLightField(name)).
+					Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
+					*f.light = light.Peek()
+					changed = true
+				})
+				dark := ui.NewSignal(*f.dark)
+				ui.TextInput(dark).Placeholder(locales.PaletteDarkField(name)).Label(locales.PaletteDarkField(name)).
+					Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
+					*f.dark = dark.Peek()
+					changed = true
+				})
+			})
+		}
 	}
 	if changed {
 		a.applyPaletteDrafts(prefs)
 	}
 	if a.settings.PaletteErr != "" {
-		ui.Text(c, a.settings.PaletteErr).FontSize(12).TextColor(t.Danger).SingleLine()
+		ui.Text(a.settings.PaletteErr).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.SingleLine(true))
 	}
-	if ui.Button(c, locales.SettingsResetPalette()).Radius(cr).Clicked() {
+	ui.Button(locales.SettingsResetPalette()).Style(s.Radius(cr)).OnClick(func() {
 		a.settings.PaletteLight, a.settings.PaletteDark = defaultCustomPalettes()
 		a.settings.PaletteErr = ""
 		a.applyPaletteDrafts(prefs)
-	}
+	})
 }
 
-// appearanceSection 是外观设置：模式 / 强调色 / 密度 / 圆角 / 界面字号 + 预览。
-func (a *root) appearanceSection(c *ui.Context) {
-	cr := controlRadius(c)
+// schemeGallery 画配色方案卡片墙：每张卡片用该方案自己的颜色预览，
+// 当前深浅模式决定取浅色还是深色一档。
+func (a *root) schemeGallery(cr float32, prefs app.ThemePrefs) {
+	dark := themeOf(ui.Current()).Dark
+	baseAccent := lobeUITheme(dark).Accent
+	ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
+		for _, opt := range themeSchemeOptions {
+			opt := opt
+			preview := prefs
+			preview.Scheme = opt.key
+			pal := schemePalette(preview, dark)
+			accent := baseAccent
+			if c, ok := themeAccentPresets[prefs.Accent]; ok {
+				accent = c
+			} else if strings.HasPrefix(prefs.Accent, "#") {
+				accent = s.Hex(prefs.Accent)
+			}
+			if hex := schemeAccent(preview, dark); hex != "" && prefs.Accent == "" {
+				accent = s.Hex(hex)
+			}
+			selected := prefs.Scheme == opt.key
+
+			card := ui.ButtonBase().Label(opt.label()).Style(
+				s.Width(118), s.Height(48), s.Padding(6, 7), s.Gap(4), s.Radius(cr),
+				s.Background(s.Hex(pal.Background)),
+				s.BorderWidth(1), s.BorderColor(s.Hex(pal.Border)),
+			)
+			if selected {
+				card.Style(s.BorderWidth(2), s.BorderColor(s.Palette.Accent))
+			} else {
+				card.Style(s.Hover(s.BorderColor(s.Hex(pal.TextMuted))))
+			}
+			card.OnClick(func() {
+				prefs.Scheme = opt.key
+				if prefs.Scheme == app.ThemeSchemeCustom {
+					a.loadPaletteDrafts(a.settings.ThemePrefs)
+					prefs.CustomLight, prefs.CustomDark = a.settings.PaletteLight, a.settings.PaletteDark
+				}
+				a.setThemePrefs(prefs)
+			})
+			card.Children(func() {
+				ui.Row().Style(s.Gap(4)).Children(func() {
+					for _, color := range []s.Color{
+						s.Hex(pal.Surface), s.Hex(pal.Border), s.Hex(pal.TextMuted), accent,
+					} {
+						ui.Box().Style(s.Width(10), s.Height(10), s.Radius(3),
+							s.Background(color), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+					}
+				})
+				ui.Text(opt.label()).Style(s.FontSize(12), s.TextColor(s.Hex(pal.Text)), s.SingleLine(true))
+			})
+		}
+	})
+}
+
+// appearanceSection 是外观设置：模式 / 配色方案 / 强调色 / 密度 / 圆角 / 界面字号 + 预览。
+func (a *root) appearanceSection() {
+	c := ui.Current()
+	cr := controlRadius()
 	prefs := a.settings.ThemePrefs
-	ui.Text(c, locales.SettingsAppearance()).Bold()
-	ui.Text(c, locales.SettingsAppearanceHint()).FontSize(12).
-		TextColor(c.Theme().TextMuted)
+	ui.Text(locales.SettingsAppearance()).Style(s.FontWeight(s.Bold))
+	ui.Text(locales.SettingsAppearanceHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
+		TextMuted))
 
 	// 语言：外观的第一项，切完立即生效（跟随系统 / 简体中文 / English）。
-	ui.Text(c, locales.SettingsLanguage()).FontSize(12).TextColor(c.Theme().TextMuted).
+	ui.Text(locales.SettingsLanguage()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted)).
 		Tooltip(locales.LanguageHint())
 	lang := 0
 	switch a.settings.LocalePref {
@@ -619,67 +850,60 @@ func (a *root) appearanceSection(c *ui.Context) {
 	case app.LocaleEn:
 		lang = 2
 	}
-	if ui.Segmented(c, &lang,
-		locales.LanguageSystem(), locales.LanguageChinese(), locales.LanguageEnglish()).
-		Radius(cr).Changed() {
-		tag := []string{app.LocaleSystem, app.LocaleZhHans, app.LocaleEn}[lang]
+	langSig := ui.NewSignal(lang)
+	bindChange(langSig, func(v int) {
+		tag := []string{app.LocaleSystem, app.LocaleZhHans, app.LocaleEn}[v]
 		a.setLocalePref(tag)
-	}
-	a.settingsNoticeLine(c, "locale")
+	})
+	ui.Segmented(langSig, locales.LanguageSystem(), locales.LanguageChinese(), locales.LanguageEnglish()).
+		Style(s.Radius(cr))
+	a.settingsNoticeLine("locale")
 
 	// 模式
-	ui.Text(c, locales.SettingsTheme()).FontSize(12).TextColor(c.Theme().TextMuted)
+	ui.Text(locales.SettingsTheme()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	mode := modeIndex(prefs.Mode)
-	if ui.Segmented(c, &mode, locales.LanguageSystem(), locales.SettingsModeLight(), locales.SettingsModeDark()).Radius(cr).Changed() {
-		prefs.Mode = themeMode(mode)
+	modeSig := ui.NewSignal(mode)
+	bindChange(modeSig, func(v int) {
+		prefs.Mode = themeMode(v)
 		a.setThemePrefs(prefs)
-	}
+	})
+	ui.Segmented(modeSig, locales.LanguageSystem(), locales.SettingsModeLight(), locales.SettingsModeDark()).Style(s.Radius(cr))
 
 	// 配色方案
-	ui.Text(c, locales.SettingsScheme()).FontSize(12).TextColor(c.Theme().TextMuted)
-	schemeLabels := make([]string, len(themeSchemeOptions))
-	for i, opt := range themeSchemeOptions {
-		schemeLabels[i] = opt.label()
-	}
-	scheme := themeSchemeIndex(prefs.Scheme)
-	if ui.Segmented(c, &scheme, schemeLabels...).Radius(cr).Changed() {
-		prefs.Scheme = themeSchemeOptions[scheme].key
-		if prefs.Scheme == app.ThemeSchemeCustom {
-			a.loadPaletteDrafts(a.settings.ThemePrefs)
-		}
-		a.setThemePrefs(prefs)
-	}
+	ui.Text(locales.SettingsScheme()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	a.schemeGallery(cr, prefs)
 	if prefs.Scheme == app.ThemeSchemeCustom {
 		if !a.settings.PaletteLoaded {
 			a.loadPaletteDrafts(prefs)
 		}
-		a.paletteEditor(c, cr, prefs)
+		a.paletteEditor(cr, prefs)
 	}
 
 	// 强调色
-	ui.Text(c, locales.SettingsAccent()).FontSize(12).TextColor(c.Theme().TextMuted)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Text(locales.SettingsAccent()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Wrap(true)).Children(func() {
 		for _, opt := range themeAccentOptions {
 			opt := opt
-			sw := ui.ButtonBase(c).Label(locales.SettingsAccentLabel(opt.label())).Size(20, 20).Radius(10)
+			sw := ui.ButtonBase().Label(locales.SettingsAccentLabel(opt.label())).Style(s.Width(20), s.Height(20), s.Radius(10))
 			if opt.value == "" {
-				sw.Background(c.Theme().Accent)
+				sw.Style(s.Background(s.Palette.Accent))
 			} else {
-				sw.Background(themeAccentPresets[opt.value])
+				sw.Style(s.Background(themeAccentPresets[opt.value]))
 			}
 			if opt.value == prefs.Accent {
-				sw.Border(2, c.Theme().Text)
+				sw.Style(s.BorderWidth(2), s.BorderColor(s.Palette.Text))
 			}
-			if sw.Clicked() {
+			sw.OnClick(func() {
 				prefs.Accent = opt.value
 				a.settings.ThemeHex = ""
 				a.settings.ThemeHexErr = ""
 				a.setThemePrefs(prefs)
-			}
+			})
 		}
-		if ui.TextInput(c, &a.settings.ThemeHex).Placeholder("#rrggbb").Label(locales.SettingsCustomAccent()).
-			Width(110).Radius(cr).Changed() {
-			want := strings.ToLower(strings.TrimSpace(a.settings.ThemeHex))
+		hexSig := ui.NewSignal(a.settings.ThemeHex)
+		bindChange(hexSig, func(v string) {
+			a.settings.ThemeHex = v
+			want := strings.ToLower(strings.TrimSpace(v))
 			if want == "" {
 				a.settings.ThemeHexErr = ""
 				prefs.Accent = ""
@@ -693,72 +917,70 @@ func (a *root) appearanceSection(c *ui.Context) {
 				a.settings.ThemeHexErr = ""
 				a.setThemePrefs(p)
 			}
-		}
-		ui.Text(c, locales.SettingsApplies()).FontSize(11).TextColor(c.Theme().TextMuted)
+		})
+		ui.TextInput(hexSig).Placeholder("#rrggbb").Label(locales.SettingsCustomAccent()).
+			Style(s.Width(110), s.Radius(cr))
+		ui.Text(locales.SettingsApplies()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 	if a.settings.ThemeHexErr != "" {
-		ui.Text(c, a.settings.ThemeHexErr).FontSize(12).TextColor(c.Theme().Danger).SingleLine()
+		ui.Text(a.settings.ThemeHexErr).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.SingleLine(true))
 	}
-
-	// 渲染方式：与外观一起保存，下次启动生效。
-	gpu := !prefs.SoftwareRender
-	if ui.Checkbox(c, &gpu, locales.SettingsGpu()).Radius(cr).Changed() {
-		prefs.SoftwareRender = !gpu
-		a.setThemePrefs(prefs)
-	}
-	ui.Text(c, locales.SettingsGpuHint()).
-		FontSize(11).TextColor(c.Theme().TextMuted)
 
 	// 密度 / 圆角 / 字号
-	ui.Text(c, locales.SettingsDensity()).FontSize(12).TextColor(c.Theme().TextMuted)
+	ui.Text(locales.SettingsDensity()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	density := densityIndex(prefs.Density)
-	if ui.Segmented(c, &density,
-		locales.SettingsDensityCompact(), locales.SettingsDensityNormal(), locales.SettingsDensityRoomy()).
-		Radius(cr).Changed() {
-		prefs.Density = themeDensity(density)
+	densitySig := ui.NewSignal(density)
+	bindChange(densitySig, func(v int) {
+		prefs.Density = themeDensity(v)
 		a.setThemePrefs(prefs)
-	}
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.SettingsRadius()).FontSize(12).TextColor(c.Theme().TextMuted)
+	})
+	ui.Segmented(densitySig, locales.SettingsDensityCompact(), locales.SettingsDensityNormal(), locales.SettingsDensityRoomy()).
+		Style(s.Radius(cr))
+	ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.SettingsRadius()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		radius := float64(prefs.Radius)
-		if ui.NumberInput(c, &radius, app.MinThemeRadius, app.MaxThemeRadius, 1).Label(locales.SettingsRadius()).
-			Width(90).Radius(cr).Changed() {
-			prefs.Radius = int(radius)
+		radiusSig := ui.NewSignal(radius)
+		bindChange(radiusSig, func(v float64) {
+			prefs.Radius = int(v)
 			a.setThemePrefs(prefs)
-		}
+		})
+		ui.NumberInput(radiusSig, app.MinThemeRadius, app.MaxThemeRadius, 1).Label(locales.SettingsRadius()).
+			Style(s.Width(90), s.Radius(cr))
 	})
 
 	// 预览：直接使用当前主题（改动已经是全局的）。
-	ui.Text(c, locales.SettingsPreview()).FontSize(12).TextColor(c.Theme().TextMuted)
-	ui.Box(c).FillWidth().Padding(12).Radius(c.Theme().Radius).
-		Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.PrimaryButton(c, locales.SettingsPrimaryButton()).Radius(cr)
-			ui.Button(c, locales.SettingsSecondaryButton()).Radius(cr)
-			ui.Badge(c, locales.SettingsBadge())
-			ui.Text(c, locales.PaletteMutedText()).FontSize(12).TextColor(c.Theme().TextMuted)
+	ui.Text(locales.SettingsPreview()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	ui.Box().Style(s.Width(s.Fill), s.Padding(12), s.Radius(themeOf(c).Radius), s.Background(s.Palette.
+		Surface), s.BorderWidth(1), s.BorderColor(s.Palette.
+		Border)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.PrimaryButton(locales.SettingsPrimaryButton()).Style(s.Radius(cr))
+			ui.Button(locales.SettingsSecondaryButton()).Style(s.Radius(cr))
+			ui.Badge(locales.SettingsBadge())
+			ui.Text(locales.PaletteMutedText()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		})
-		ui.Row(c).Gap(6).Children(func() {
-			ui.Text(c, locales.SettingsSelectedRow()).Padding(4, 8).Radius(c.Theme().Radius).
-				Background(c.Theme().Accent).TextColor(c.Theme().AccentText)
-			ui.Text(c, locales.SettingsNormalRow()).Padding(4, 8).TextColor(c.Theme().Text)
+		ui.Row().Style(s.Gap(6)).Children(func() {
+			ui.Text(locales.SettingsSelectedRow()).Style(s.Padding(4, 8), s.Radius(themeOf(c).Radius), s.Background(s.Palette.
+				Accent), s.TextColor(s.Palette.
+				AccentText))
+			ui.Text(locales.SettingsNormalRow()).Style(s.Padding(4, 8), s.TextColor(s.Palette.Text))
 		})
 	})
 
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, locales.SettingsRestoreDefaults()).Radius(cr).Clicked() {
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Button(locales.SettingsRestoreDefaults()).Style(s.Radius(cr)).OnClick(func() {
 			a.settings.ThemeHex, a.settings.ThemeHexErr = "", ""
 			a.settings.PaletteLoaded, a.settings.PaletteErr = false, ""
 			a.setThemePrefs(app.DefaultThemePrefs())
-		}
-		if ui.Button(c, locales.SettingsExportTheme()).Radius(cr).Clicked() {
+		})
+		ui.Button(locales.SettingsExportTheme()).Style(s.Radius(cr)).OnClick(func() {
 			a.pickExportTheme()
-		}
-		if ui.Button(c, locales.SettingsImportTheme()).Radius(cr).Clicked() {
+		})
+		ui.Button(locales.SettingsImportTheme()).Style(s.Radius(cr)).OnClick(func() {
 			a.pickImportTheme()
-		}
+		})
 	})
-	a.settingsNoticeLine(c, "theme")
+	a.settingsNoticeLine("theme")
 }
 
 // exportThemeFile 只把主题写到文件，不读 root。
@@ -788,7 +1010,7 @@ func (a *root) applyImportedTheme(prefs app.ThemePrefs, warn []string) {
 
 // pickExportTheme 弹保存对话框导出主题。
 func (a *root) pickExportTheme() {
-	win := a.win
+	win := a.settingsDialogParent()
 	if win == nil {
 		return
 	}
@@ -798,37 +1020,51 @@ func (a *root) pickExportTheme() {
 			Parent: win, Title: locales.SettingsExportThemeTitle(), DefaultPath: "db-g-theme.json",
 		})
 		if err != nil || path == "" {
+			a.safeUpdate(win, func() { a.refocusSettings() })
 			return
 		}
 		err = exportThemeFile(path, prefs)
 		a.safeUpdate(win, func() {
 			if err != nil {
 				a.reportSettingsResult("theme", locales.SettingsExportFailed(err.Error()), true)
+				a.refocusSettings()
 				return
 			}
 			a.reportSettingsResult("theme", locales.SettingsExported(path), false)
+			a.refocusSettings()
 		})
 	}()
 }
 
 // pickImportTheme 弹选择对话框导入主题。
 func (a *root) pickImportTheme() {
-	win := a.win
+	win := a.settingsDialogParent()
 	if win == nil {
 		return
 	}
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: locales.SettingsImportThemeTitle()})
 		if err != nil || len(paths) == 0 {
+			a.safeUpdate(win, func() { a.refocusSettings() })
 			return
 		}
 		prefs, warn, err := importThemeFile(paths[0])
 		a.safeUpdate(win, func() {
 			if err != nil {
 				a.reportSettingsResult("theme", locales.SettingsImportFailed(err.Error()), true)
+				a.refocusSettings()
 				return
 			}
 			a.applyImportedTheme(prefs, warn)
+			a.refocusSettings()
 		})
 	}()
+}
+
+// pluginsSectionLabel 在自动检查到可更新插件时给导航加数量。
+func pluginsSectionLabel(a *root) string {
+	if n := a.settings.PluginUpdateCount; n > 0 {
+		return locales.SettingsPluginsWithUpdates(n)
+	}
+	return locales.SettingsPlugins()
 }

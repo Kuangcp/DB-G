@@ -1,29 +1,36 @@
 package ui
 
 import (
+	"reflect"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
+	"db-g/app"
 	"db-g/engine"
+	"db-g/locales"
 )
 
 // codeEditor 包住 ui/editor：每控制台一个 Buffer（切换零拷贝、撤销历史独立），
 // 光标在 rune（持久化语义）与字节（编辑器语义）之间只在激活/读取时换算。
 type codeEditor struct {
-	state    *myeditor.State
-	buffers  map[string]*myeditor.Buffer
-	active   string
-	langKind string                // 当前 Buffer 用的数据源类型（决定 SQL 方言高亮）
-	syntax   engine.ConsoleSyntax  // 当前控制台语法；命令式控制台不套 SQL 高亮
-	marks    []myeditor.GutterMark // 语句执行状态点；由编辑器自己画在最左侧，避开行号
+	state       *myeditor.State
+	dotsVersion *ui.Signal[int]
+	buffers     map[string]*myeditor.Buffer
+	active      string
+	langKind    string                // 当前 Buffer 用的数据源类型（决定 SQL 方言高亮）
+	syntax      engine.ConsoleSyntax  // 当前控制台语法；命令式控制台不套 SQL 高亮
+	marks       []myeditor.GutterMark // 语句执行状态点；由编辑器自己画在最左侧，避开行号
+	mounted     bool                  // 当前 State 是否已经挂到过视图上
 }
 
 // newCodeEditor 创建编辑器封装；placeholder 在正文为空时显示。
 func newCodeEditor(placeholder string) *codeEditor {
 	return &codeEditor{
+		dotsVersion: ui.NewSignal(0),
 		state: &myeditor.State{
 			// 兜底：Ctrl+Enter 属于窗口的「执行」，编辑器别拿它换行。
 			// root.applyEditorBindings 会用 keymap 里的绑定整份替换掉它。
@@ -176,28 +183,100 @@ func (c *codeEditor) ByteLen() int {
 }
 
 // View 构建编辑器元素。
-func (c *codeEditor) View(cx *ui.Context) ui.Element {
-	return myeditor.View(cx, c.state).Grow(1).FillWidth()
+func (c *codeEditor) View() ui.Element {
+	pad := themeOf(ui.Current()).Space(1.5)
+	st, sels := c.state, []myeditor.Selection(nil)
+	var scrollX float32
+	var scrollY float64
+	focused := false
+	// Dynamic 重建时先挂新编辑器、再清理旧编辑器；清理会把共享 State 的
+	// 上下文清空，之后滚动/输入就拿到 nil Context 崩溃。每次重挂换一份
+	// State，挂载后恢复光标、选区与滚动位置。
+	if c.mounted {
+		old := c.state
+		_ = ui.Untrack(func() bool {
+			sels = old.Selections()
+			scrollX, scrollY = old.ScrollX(), old.ScrollY()
+			focused = old.Focused()
+			return true
+		})
+		st = cloneEditorState(old)
+		c.state = st
+	}
+	c.mounted = true
+	ui.OnCleanup(func() {
+		if c.state == st {
+			c.mounted = false
+		}
+	})
+	el := myeditor.View(st).Label(locales.TopEditor()).Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, 0, pad, 0))
+	if app.DebugEnabled() {
+		// 诊断：Ctrl+V 落到 SQL 编辑器说明结果网格没拿到焦点，粘贴会被编辑器吃掉。
+		el.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key == ui.KeyV && k.Mods&(ui.Ctrl|ui.Super) != 0 {
+				app.LogDebug("ui", "editor got paste key", "mods", k.Mods)
+			}
+			return false
+		})
+	}
+	if len(sels) > 0 || scrollX != 0 || scrollY != 0 || focused {
+		ui.Current().Post(func() {
+			if len(sels) > 0 {
+				st.SetSelections(sels...)
+			}
+			st.SetScrollX(scrollX)
+			st.SetScrollY(scrollY)
+			if focused {
+				el.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
+	}
+	return el
+}
+
+// cloneEditorState 复制一份可独立挂载的编辑器 State：共享正文 Buffer 与
+// 所有导出配置，内部上下文留空，由挂载时的 init 重建。
+func cloneEditorState(src *myeditor.State) *myeditor.State {
+	dst := &myeditor.State{}
+	sv := reflect.ValueOf(src).Elem()
+	dv := reflect.ValueOf(dst).Elem()
+	for i := 0; i < sv.NumField(); i++ {
+		if dv.Field(i).CanSet() {
+			dv.Field(i).Set(sv.Field(i))
+		}
+	}
+	return dst
 }
 
 // ViewWithDots 在编辑器上叠加语句状态圆点。不用编辑器的 GutterMarks：
 // 它固定画在行号左缘，行号到 3 位数就会和圆点重叠。圆点画在编辑器最左侧
 // 的留白里（行号数字始终从 gutter 左侧一个字符宽处开始），按行高对齐。
-func (c *codeEditor) ViewWithDots(cx *ui.Context) ui.Element {
+func (c *codeEditor) ViewWithDots() ui.Element {
 	// 底部留一点白：末行滚到边界时不要顶着边框。留白画在编辑器外框里，
 	// 与编辑器同底色，看起来只是内容到边的距离。圆点按编辑器内容区定位，
 	// 不受这层 padding 影响。
-	box := ui.Box(cx).Grow(1).FillWidth().PaddingBottom(cx.Theme().Space(1.5)).
-		Background(cx.Theme().Background).Clip()
+	box := ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.Background(style.Palette.
+		Background), style.Overflow(style.Clip))
 	box.Children(func() {
-		c.View(cx)
-		c.gutterDots(cx)
+		c.View()
+		if c.dotsVersion != nil {
+			scroll, vh := c.state.ScrollY(), c.state.ViewportHeight()
+			ui.Current().Post(func() {
+				if c.state.ScrollY() != scroll || c.state.ViewportHeight() != vh {
+					c.dotsVersion.Update(func(n int) int { return n + 1 })
+				}
+			})
+			ui.Dynamic(func() {
+				c.dotsVersion.Get()
+				c.gutterDots()
+			})
+		}
 	})
 	return box
 }
 
 // gutterDots 按上帧的行位置画状态圆点；滚动时跟着 ScrollY 移动。
-func (c *codeEditor) gutterDots(cx *ui.Context) {
+func (c *codeEditor) gutterDots() {
 	if len(c.marks) == 0 {
 		return
 	}
@@ -210,11 +289,11 @@ func (c *codeEditor) gutterDots(cx *ui.Context) {
 	vh := c.state.ViewportHeight()
 	for _, m := range c.marks {
 		y := c.state.LineTop(m.Line) - scroll + (lh-d)/2
-		if y+d < 0 || y > vh {
+		if y+d < 0 {
+			_ = vh
 			continue
 		}
-		ui.Box(cx).Absolute().Left(0.5).Top(float32(y)).Size(float32(d), float32(d)).
-			Radius(float32(d / 2)).Background(m.Color).IgnoreInput(true).AccessHidden(true)
+		ui.Box().Style(style.Position(style.Absolute), style.Left(0.5), style.Top(float32(y)), style.Width(float32(d)), style.Height(float32(d)), style.Radius(float32(d/2)), style.Background(m.Color)).IgnoreInput(true).AccessHidden(true)
 	}
 }
 

@@ -51,12 +51,13 @@ func pgDriverMeta(kind string, order int, label string) engine.DriverMeta {
 }
 
 type session struct {
-	dsn     string
-	cfg     *pgx.ConnConfig // TLS 时用 ParseConfig 得到的连接配置
-	db      *sql.DB
-	mu      sync.Mutex
-	schema  string // 期望的 search_path 首项（UseSchema 设置）
-	applied string // 已应用到连接池的 schema
+	dsn      string
+	cfg      *pgx.ConnConfig // TLS 时用 ParseConfig 得到的连接配置
+	db       *sql.DB
+	mu       sync.Mutex
+	schema   string // 期望的 search_path 首项（UseSchema 设置）
+	applied  string // 已应用到连接池的 schema
+	readOnly bool
 
 	// monitorLegacyWait 记录监控会话是否已回退到 PG<9.6 的 waiting 列。
 	monitorLegacyWait atomic.Bool
@@ -98,7 +99,7 @@ func openSession(p engine.Profile) (engine.Session, error) {
 		dsn = u.String()
 	}
 	if !p.TLS {
-		return &session{dsn: dsn}, nil
+		return &session{dsn: dsn, readOnly: p.ReadOnly}, nil
 	}
 	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
@@ -113,7 +114,7 @@ func openSession(p engine.Profile) (engine.Session, error) {
 		return nil, fmt.Errorf("postgres: %w", err)
 	}
 	cfg.TLSConfig = tlsCfg
-	return &session{dsn: dsn, cfg: cfg}, nil
+	return &session{dsn: dsn, cfg: cfg, readOnly: p.ReadOnly}, nil
 }
 
 func (s *session) Open(ctx context.Context) error {
@@ -134,6 +135,19 @@ func (s *session) Open(ctx context.Context) error {
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
 		return fmt.Errorf("postgres: %w", err)
+	}
+	if s.readOnly {
+		// 两个设置都写：default_transaction_read_only 覆盖后续事务，
+		// SESSION CHARACTERISTICS 明确当前会话的默认访问模式。
+		for _, stmt := range []string{
+			"SET default_transaction_read_only = on",
+			"SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY",
+		} {
+			if _, err := db.ExecContext(ctx, stmt); err != nil {
+				_ = db.Close()
+				return fmt.Errorf("postgres: enable read-only: %w", err)
+			}
+		}
 	}
 	s.db = db
 	return nil
@@ -189,14 +203,23 @@ func (s *session) RunStatement(parent context.Context, query string) (*engine.Qu
 	if err := s.applySchemaLocked(ctx); err != nil {
 		return nil, err
 	}
+	if !isQueryLike(query) {
+		execStart := time.Now()
+		res, err := s.db.ExecContext(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+		n, _ := res.RowsAffected()
+		return &engine.QueryResult{Affected: n, ExecDuration: time.Since(execStart)}, nil
+	}
+	return s.query(ctx, cancel, query)
+}
+
+// query 执行返回结果集的语句；调用方必须持有 s.mu。
+func (s *session) query(ctx context.Context, cancel context.CancelFunc, query string) (*engine.QueryResult, error) {
 	execStart := time.Now()
 	rows, err := s.db.QueryContext(ctx, query)
 	if err != nil {
-		// 非查询语句（INSERT/UPDATE/DDL）走 Exec。
-		if res, eerr := s.db.ExecContext(ctx, query); eerr == nil {
-			n, _ := res.RowsAffected()
-			return &engine.QueryResult{Affected: n, ExecDuration: time.Since(execStart)}, nil
-		}
 		return nil, err
 	}
 	execDur := time.Since(execStart)
@@ -227,6 +250,7 @@ func (s *session) RunStatement(parent context.Context, query string) (*engine.Qu
 		ptrs[i] = &vals[i]
 	}
 	total := 0
+	rowCost := engine.ResultRowCost(len(cols))
 	limit := engine.PageSize(ctx)
 	for rows.Next() {
 		if len(out.Rows) >= limit {
@@ -255,6 +279,7 @@ func (s *session) RunStatement(parent context.Context, query string) (*engine.Qu
 				total += len(t)
 			}
 		}
+		total += rowCost
 		out.Rows = append(out.Rows, append([]any(nil), vals...))
 		if len(out.Rows) == 1 || len(out.Rows)%64 == 0 {
 			engine.ReportProgress(ctx, engine.QueryProgress{Rows: len(out.Rows), Bytes: int64(total)})
@@ -273,6 +298,38 @@ func (s *session) RunStatement(parent context.Context, query string) (*engine.Qu
 	}
 	out.FetchDuration = time.Since(fetchStart)
 	return out, nil
+}
+
+// isQueryLike 判断语句是否走 Query 路径。写语句走 Exec，避免 Query 失败后
+// 再 Exec 造成同一条语句执行两次（取消/超时尤其明显）。
+func isQueryLike(q string) bool {
+	q = strings.TrimSpace(q)
+	for {
+		switch {
+		case strings.HasPrefix(q, "--"):
+			if i := strings.IndexByte(q, '\n'); i >= 0 {
+				q = strings.TrimSpace(q[i+1:])
+				continue
+			}
+			return false
+		case strings.HasPrefix(q, "/*"):
+			if i := strings.Index(q, "*/"); i >= 0 {
+				q = strings.TrimSpace(q[i+2:])
+				continue
+			}
+			return false
+		}
+		break
+	}
+	fields := strings.Fields(q)
+	if len(fields) == 0 {
+		return false
+	}
+	switch strings.ToUpper(fields[0]) {
+	case "SELECT", "WITH", "EXPLAIN", "SHOW", "VALUES", "TABLE":
+		return true
+	}
+	return strings.Contains(strings.ToUpper(q), "RETURNING")
 }
 
 func trimStr(s string, max int) string {
@@ -295,17 +352,20 @@ func trimBytes(b []byte, max int) []byte {
 	return b[:max]
 }
 
-// Schemas 列出可切换的 schema（排除系统 schema）。
+// pgSchemasQuery 列出可切换的 schema（含 pg_catalog / information_schema）；
+// 用户 schema 排在系统 schema 前面，临时/TOAST schema 仍排除。
+const pgSchemasQuery = `SELECT schema_name FROM information_schema.schemata
+	WHERE (schema_name NOT LIKE 'pg_%' OR schema_name = 'pg_catalog')
+	ORDER BY schema_name IN ('pg_catalog','information_schema'), schema_name`
+
+// Schemas 列出可切换的 schema（含内置系统 schema）。
 func (s *session) Schemas(ctx context.Context) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
 		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
 	}
-	const q = `SELECT schema_name FROM information_schema.schemata
-		WHERE schema_name NOT IN ('pg_catalog','information_schema')
-		  AND schema_name NOT LIKE 'pg_%' ORDER BY 1`
-	rows, err := s.db.QueryContext(ctx, q)
+	rows, err := s.db.QueryContext(ctx, pgSchemasQuery)
 	if err != nil {
 		return nil, err
 	}
@@ -388,13 +448,17 @@ func (s *session) schemaLocked(ctx context.Context, schema string) (string, erro
 func pgObjectQuery(kind engine.ObjectKind) (string, error) {
 	switch kind {
 	case engine.ObjectTable:
-		return `SELECT table_name, '', '',
-       COALESCE(obj_description(format('%I.%I', table_schema, table_name)::regclass, 'pg_class'), '')
-FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE'`, nil
+		return `SELECT c.relname, '', '',
+       COALESCE(obj_description(c.oid, 'pg_class'), '')
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = $1 AND c.relkind IN ('r', 'p')`, nil
 	case engine.ObjectView:
-		return `SELECT table_name, '', '',
-       COALESCE(obj_description(format('%I.%I', table_schema, table_name)::regclass, 'pg_class'), '')
-FROM information_schema.views WHERE table_schema = $1`, nil
+		return `SELECT c.relname, '', '',
+       COALESCE(obj_description(c.oid, 'pg_class'), '')
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE n.nspname = $1 AND c.relkind = 'v'`, nil
 	case engine.ObjectIndex:
 		return `SELECT c.relname, t.relname, '',
        COALESCE(obj_description(c.oid, 'pg_class'), '')
@@ -449,30 +513,17 @@ func (s *session) ObjectCounts(ctx context.Context, schema string) (map[engine.O
 		return nil, err
 	}
 	out := map[engine.ObjectKind]int{}
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT table_type, count(*) FROM information_schema.tables WHERE table_schema = $1 GROUP BY table_type`, schema)
-	if err != nil {
+	var tables, views int
+	if err := s.db.QueryRowContext(ctx,
+		`SELECT count(*) FILTER (WHERE c.relkind IN ('r', 'p')),
+		        count(*) FILTER (WHERE c.relkind = 'v')
+		 FROM pg_class c
+		 JOIN pg_namespace n ON n.oid = c.relnamespace
+		 WHERE n.nspname = $1`, schema).Scan(&tables, &views); err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var typ string
-		var n int
-		if err := rows.Scan(&typ, &n); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		switch typ {
-		case "BASE TABLE":
-			out[engine.ObjectTable] = n
-		case "VIEW":
-			out[engine.ObjectView] = n
-		}
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, err
-	}
-	rows.Close()
+	out[engine.ObjectTable] = tables
+	out[engine.ObjectView] = views
 	var indexes int
 	if err := s.db.QueryRowContext(ctx,
 		`SELECT count(*) FROM pg_indexes WHERE schemaname = $1`, schema).Scan(&indexes); err != nil {
@@ -558,20 +609,6 @@ func (s *session) ObjectsPage(ctx context.Context, schema string, kind engine.Ob
 // ObjectsIn 列出某 schema 的表/视图/索引/触发器/函数/过程。
 func (s *session) ObjectsIn(ctx context.Context, schema string, kind engine.ObjectKind) ([]engine.DBObject, error) {
 	return s.ObjectsPage(ctx, schema, kind, 0, 0)
-}
-
-// ObjectsIn 列出指定 schema 的对象；schema 为空表示 search_path 当前值。
-
-func (s *session) currentSchema(ctx context.Context) (string, error) {
-	var schema sql.NullString
-	err := s.db.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schema)
-	if err != nil {
-		return "", err
-	}
-	if !schema.Valid {
-		return "", engine.NewUserError(engine.ErrNoSchemaSelected, "")
-	}
-	return schema.String, nil
 }
 
 // ObjectDDL 尽力拼出建表语句（列/类型/非空/默认/主键）；视图用 pg_get_viewdef。
@@ -757,10 +794,12 @@ WHERE n.nspname = $1 AND p.proname = $2 AND p.prokind = $3`
 	// Ctrl+Q 不知道对象类型时按表来问；名字其实是视图就切到视图分支，
 	// 否则会用 information_schema.columns 拼出一个假的 CREATE TABLE。
 	if kind == engine.ObjectTable {
-		var typ string
+		var relkind string
 		if err := s.db.QueryRowContext(ctx,
-			`SELECT table_type FROM information_schema.tables WHERE table_schema = $1 AND table_name = $2`,
-			schema, name).Scan(&typ); err == nil && typ == "VIEW" {
+			`SELECT c.relkind FROM pg_class c
+			 JOIN pg_namespace n ON n.oid = c.relnamespace
+			 WHERE n.nspname = $1 AND c.relname = $2`,
+			schema, name).Scan(&relkind); err == nil && relkind == "v" {
 			kind = engine.ObjectView
 		}
 	}

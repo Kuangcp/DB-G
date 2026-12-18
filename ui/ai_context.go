@@ -55,6 +55,7 @@ type aiDDLRequest struct {
 // aiEgressPolicy 是当前连接实际生效的 AI 出网策略：全局开关 AND 连接级严格模式。
 type aiEgressPolicy struct {
 	ddl, samples, history, errors bool
+	instructions, skills          bool
 }
 
 func (a *root) aiEgressPolicy() aiEgressPolicy {
@@ -70,6 +71,7 @@ func (a *root) aiEgressPolicy() aiEgressPolicy {
 	return aiEgressPolicy{
 		ddl: a.ai.Prefs.AllowDDL, samples: a.ai.Prefs.AllowSampleRows,
 		history: a.ai.Prefs.AllowHistory, errors: a.ai.Prefs.AllowErrorLogs,
+		instructions: a.ai.Prefs.AllowInstructions, skills: a.ai.Prefs.AllowSkills,
 	}
 }
 
@@ -472,12 +474,14 @@ func (a *root) prepareAIContext(question string, snap ai.ContextSnapshot, allowD
 	}
 	a.ai.Chat.preparing = true
 	a.ai.Chat.prepareSeq++
+	a.bumpAIChat()
 	seq := a.ai.Chat.prepareSeq
 	apply := func(got prepared) {
 		if seq != a.ai.Chat.prepareSeq {
 			return
 		}
 		a.ai.Chat.preparing = false
+		a.bumpAIChat()
 		now := time.Now()
 		if a.ai.DDL == nil {
 			a.ai.DDL = map[string]aiDDLEntry{}

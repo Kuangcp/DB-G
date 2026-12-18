@@ -1,0 +1,189 @@
+# Heavy checks that are too slow or too environment-dependent for every PR:
+# real-database integration, DuckDB plugin integration, performance budgets,
+# fuzzing, and dependency vulnerability scanning.
+name: Nightly
+
+on:
+  schedule:
+    # 每周日 21:00（北京时间），GitHub cron 使用 UTC。
+    - cron: "0 13 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  integration:
+    name: Integration (linux/amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+      DBG_REQUIRE_INTEGRATION: "1"
+      INTEGRATION_PKGS: ./driver/postgres ./driver/mysql ./driver/clickhouse ./driver/rqlite ./mcp
+      DB_G_PG_HOST: 127.0.0.1
+      DB_G_PG_PORT: "5432"
+      DB_G_PG_USER: postgres
+      DB_G_PG_PASSWORD: postgres
+      DB_G_PG_DATABASE: postgres
+      DB_G_MYSQL_HOST: 127.0.0.1
+      DB_G_MYSQL_PORT: "3306"
+      DB_G_MYSQL_USER: root
+      DB_G_MYSQL_PASSWORD: root
+      DB_G_MYSQL_DATABASE: app
+      DB_G_CK_HOST: 127.0.0.1
+      DB_G_CK_PORT: "9000"
+      DB_G_CK_PROTOCOL: native
+      DB_G_CK_USER: dbg
+      DB_G_CK_PASSWORD: dbg
+      DB_G_CK_DATABASE: default
+      RQLITE_URL: http://127.0.0.1:4001
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: app
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 40
+      clickhouse:
+        image: clickhouse/clickhouse-server:24.8
+        ports:
+          - 9000:9000
+          - 8123:8123
+      rqlite:
+        image: rqlite/rqlite:8
+        ports:
+          - 4001:4001
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Prepare ClickHouse test user
+        run: |
+          timeout 120 bash -c 'until docker exec "${{ job.services.clickhouse.id }}" clickhouse-client --query "SELECT 1" >/dev/null 2>&1; do sleep 1; done'
+          docker exec "${{ job.services.clickhouse.id }}" clickhouse-client --query "CREATE USER IF NOT EXISTS dbg IDENTIFIED WITH plaintext_password BY 'dbg'"
+          docker exec "${{ job.services.clickhouse.id }}" clickhouse-client --query "GRANT SELECT ON system.* TO dbg"
+          docker exec "${{ job.services.clickhouse.id }}" clickhouse-client --query "GRANT ALL ON default.* TO dbg"
+      - name: Wait for clickhouse and rqlite
+        run: |
+          timeout 120 bash -c 'until curl -fsS http://127.0.0.1:8123/ping >/dev/null; do sleep 1; done'
+          timeout 120 bash -c 'until curl -fsS http://127.0.0.1:4001/status >/dev/null; do sleep 1; done'
+      - name: Integration tests
+        run: make integration GO=go
+
+  duckdb:
+    name: DuckDB plugin integration (linux/amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+      DBG_REQUIRE_INTEGRATION: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Fetch libduckdb
+        env:
+          # Same shared library the release packages use.
+          DUCKDB_VERSION: v2.0.1
+        run: |
+          curl -fsSL --retry 3 -o /tmp/duckdb-libs.tar.gz \
+            "https://github.com/duckdb/duckdb/releases/download/${DUCKDB_VERSION}/duckdb-shared-libs-linux-amd64.tar.gz"
+          mkdir -p /tmp/duckdb-lib
+          tar -xzf /tmp/duckdb-libs.tar.gz -C /tmp/duckdb-lib
+          lib=$(find /tmp/duckdb-lib -name libduckdb.so -print -quit)
+          test -n "$lib"
+          echo "DUCKDB_LIBRARY_PATH=$lib" >> "$GITHUB_ENV"
+      - name: DuckDB integration tests
+        run: make integration-duckdb GO=go
+
+  perf:
+    name: Perf budgets (linux/amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Performance budgets
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/config
+        run: make perf GO=go PERF_ROUNDS=1
+      - name: Upload perf report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-report
+          path: ${{ runner.temp }}/config/db-g.dev/perf/*.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  fuzz:
+    name: Fuzz smoke (linux/amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Fuzz
+        run: make fuzz GO=go FUZZ_TIME=60s
+
+  vuln:
+    name: Vulnerability scan (linux/amd64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: govulncheck
+        run: go tool govulncheck ./...

@@ -18,6 +18,8 @@ func TestErrorText(t *testing.T) {
 		{engine.NewUserError(engine.ErrAnalyzeUnsupported, ""), "该数据源不支持 EXPLAIN ANALYZE"},
 		{engine.NewUserError(engine.ErrQueryGone, ""), "查询已结束"},
 		{engine.NewUserError(engine.ErrParamsFormat, "bogus"), "连接参数格式应为 key=value: bogus"},
+		{engine.NewUserError(engine.ErrPluginNotInstalled, "duckdb"), "尚未安装 duckdb 插件。请从插件中心安装或导入插件包。"},
+		{engine.NewUserError(engine.ErrPluginCrashed, ""), "插件意外退出"},
 	}
 	for _, c := range cases {
 		if got := ErrorText(c.err); got != c.want {

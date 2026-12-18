@@ -50,6 +50,26 @@ func ErrorText(err error) string {
 		return locales.AppErrClusterDatabase()
 	case engine.ErrQueryGone:
 		return locales.AppErrQueryGone()
+	case engine.ErrPluginNotInstalled:
+		return locales.AppErrPluginNotInstalled(ue.Arg)
+	case engine.ErrPluginIncompatible:
+		return locales.AppErrPluginIncompatible(ue.Arg)
+	case engine.ErrPluginStartFailed:
+		return locales.AppErrPluginStartFailed(ue.Arg)
+	case engine.ErrPluginCrashed:
+		return locales.AppErrPluginCrashed()
+	case engine.ErrPluginProtocol:
+		return locales.AppErrPluginProtocol(ue.Arg)
+	case engine.ErrResourceNotFound:
+		return locales.AppErrResourceNotFound(ue.Arg)
+	case engine.ErrRecordNotFound:
+		return locales.AppErrRecordNotFound(ue.Arg)
+	case engine.ErrStaleCursor:
+		return locales.AppErrStaleCursor()
+	case engine.ErrRecordTooLarge:
+		return locales.AppErrRecordTooLarge(ue.Arg)
+	case engine.ErrUnsupportedCapability:
+		return locales.AppErrUnsupportedCapability(ue.Arg)
 	}
 	return err.Error()
 }

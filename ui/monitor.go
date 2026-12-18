@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -49,21 +50,24 @@ type monitorTab struct {
 	err      string
 	seq      uint64
 	nextAt   time.Time
+	wakeAt   time.Time // 已排定的唤醒；避免每次重建都新增一个定时器
 	interval time.Duration
 	failures int
 
-	page          monitorPage
-	sel           int
-	runningOnly   bool
-	rawFilter     string
-	rawList       ui.ListState
-	processFilter string
-	list          ui.ListState
+	page       monitorPage
+	sel        *ui.Signal[int]
+	processSig *ui.Signal[string]
+	runningSig *ui.Signal[bool]
+	rawSig     *ui.Signal[string]
+	procRows   *rowStore[engine.QueryStat]
+	redisRaw   *rowStore[engine.RawValue]
 
 	chartSel   []int
+	chartSigs  []*ui.Signal[int]
 	hoverOn    bool
 	hoverOwner int
 	hoverAt    time.Time
+	hoverVer   *ui.Signal[int]
 
 	killOpen   bool
 	killTarget engine.QueryStat
@@ -73,13 +77,13 @@ type monitorTab struct {
 	sqlText    string
 
 	// Redis 专用明细。
-	detail       *engine.MonitorDetail
-	detailErr    string
-	serverList   ui.ListState
-	keyspaceList ui.ListState
-	slowlogList  ui.ListState
-	infoList     ui.ListState
-	infoFilter   string
+	detail        *engine.MonitorDetail
+	detailErr     string
+	infoSig       *ui.Signal[string]
+	redisServer   *rowStore[redisMonitorRow]
+	redisKeyspace *rowStore[engine.KeyspaceStat]
+	redisSlow     *rowStore[engine.SlowlogEntry]
+	redisInfo     *rowStore[redisMonitorRow]
 }
 
 func monitorTabID(connID string) string { return "mon|" + connID }
@@ -93,22 +97,32 @@ func (a *root) newMonitorTab(p app.ConnProfile) *monitorTab {
 		name = p.ID
 	}
 	return &monitorTab{
-		connID:      p.ID,
-		name:        name,
-		profile:     p,
-		interval:    5 * time.Second,
-		runningOnly: true,
-		sel:         -1,
+		connID:        p.ID,
+		name:          name,
+		profile:       p,
+		interval:      5 * time.Second,
+		sel:           ui.NewSignal(-1),
+		processSig:    ui.NewSignal(""),
+		runningSig:    ui.NewSignal(true),
+		rawSig:        ui.NewSignal(""),
+		infoSig:       ui.NewSignal(""),
+		procRows:      newRowStore[engine.QueryStat](),
+		redisRaw:      newRowStore[engine.RawValue](),
+		redisServer:   newRowStore[redisMonitorRow](),
+		redisKeyspace: newRowStore[engine.KeyspaceStat](),
+		redisSlow:     newRowStore[engine.SlowlogEntry](),
+		redisInfo:     newRowStore[redisMonitorRow](),
 	}
 }
 
 func (a *root) monitorByID(id string) *monitorTab {
-	t, _ := a.tabs.TempTabs[id].(*monitorTab)
+	t, _ := a.tabs.tempTabOf(id).(*monitorTab)
 	return t
 }
 
 // openMonitorTab 打开或激活一个数据源的监控标签；不支持的数据源直接忽略。
 func (a *root) openMonitorTab(p app.ConnProfile) {
+	defer a.tabsChanged()
 	meta, ok := engine.Meta(p.Kind)
 	if !ok || !meta.Monitor {
 		return
@@ -129,8 +143,13 @@ func (a *root) openMonitorTab(p app.ConnProfile) {
 
 // activateMonitor 切到监控标签；监控标签不拥有编辑器/结果网格。
 func (a *root) activateMonitor(connID string) {
+	// tabsVersion 驱动 consoleContent 在控制台/监控之间切换，并刷新标签条激活态；
+	// 只刷新结果区的话从控制台点回监控标签不会重画。
+	defer a.tabsChanged()
+	defer a.resultChanged()
 	id := monitorTabID(connID)
-	if a.monitorByID(id) == nil {
+	t := a.monitorByID(id)
+	if t == nil {
 		return
 	}
 	if a.tabs.ActiveTemp == id {
@@ -145,21 +164,28 @@ func (a *root) activateMonitor(connID string) {
 	}
 	a.grid = a.tabs.ConsoleGrid
 	a.stopInlineEdit()
-	a.edit.CellOpen, a.edit.PreviewOpen, a.grid.filterOpen = false, false, false
+	a.edit.CellOpen, a.edit.PreviewOpen = false, false
+	a.setDialogFlag(&a.grid.filterOpen, false)
 	a.touchConsoleMRU("mon:" + id)
+	// 进入监控页先取一次数据，再按 interval 周期抓取；已有会话时也立即刷新。
+	if t.session == nil {
+		a.ensureMonitorSession(t)
+	} else if !t.loading {
+		a.startMonitorRefresh(t)
+	}
 }
-
-func (a *root) monitorActive() bool { return a.activeMonitorTab() != nil }
 
 func (a *root) activeMonitorTab() *monitorTab {
 	return a.monitorByID(a.tabs.ActiveTemp)
 }
 
 func (a *root) closeMonitorTab(connID string) {
+	defer a.tabsChanged()
 	a.closeMonitorTabID(monitorTabID(connID))
 }
 
 func (a *root) closeMonitorTabID(id string) {
+	defer a.tabsChanged()
 	t := a.monitorByID(id)
 	if t == nil {
 		return
@@ -188,6 +214,7 @@ func (a *root) closeMonitorTabID(id string) {
 
 // closeMonitorsOf 关闭某个数据源的全部监控标签（删连接/改目标/同步刷新时用）。
 func (a *root) closeMonitorsOf(connID string) {
+	defer a.tabsChanged()
 	for _, id := range append([]string(nil), a.tabs.TempOrder...) {
 		if t := a.monitorByID(id); t != nil && t.connID == connID {
 			a.closeMonitorTabID(id)
@@ -239,6 +266,7 @@ func (a *root) ensureMonitorSession(t *monitorTab) {
 			}
 			return
 		}
+		defer a.tempChanged()
 		t.opening = false
 		t.openAt = time.Time{}
 		if err != nil {
@@ -312,6 +340,7 @@ func (a *root) refreshMonitor(t *monitorTab) {
 		if a.monitorByID(monitorTabID(t.connID)) != t || t.seq != seq {
 			return
 		}
+		defer a.tempChanged()
 		t.loading = false
 		t.loadAt = time.Time{}
 		if err != nil {
@@ -324,8 +353,8 @@ func (a *root) refreshMonitor(t *monitorTab) {
 		}
 		t.err = ""
 		t.failures = 0
-		t.snap = snap
-		t.detail = detail
+		t.setSnapshot(snap)
+		t.setDetail(detail)
 		t.detailErr = ""
 		if detailErr != nil {
 			t.detailErr = app.ErrorText(detailErr)
@@ -340,14 +369,45 @@ func (a *root) refreshMonitor(t *monitorTab) {
 	})
 }
 
-func (a *root) monitorPane(c *ui.Context) {
+// setSnapshot 应用一次快照，并把列表行合并进 Store。
+func (t *monitorTab) setSnapshot(snap *engine.MonitorSnapshot) {
+	t.snap = snap
+	var (
+		queries []engine.QueryStat
+		raw     []engine.RawValue
+	)
+	if snap != nil {
+		queries, raw = snap.Queries, snap.Raw
+	}
+	t.procRows.update(queries)
+	t.redisRaw.update(raw)
+}
+
+// setDetail 应用 Redis 明细，并重算各表的数据源。
+func (t *monitorTab) setDetail(detail *engine.MonitorDetail) {
+	t.detail = detail
+	var (
+		keyspaces []engine.KeyspaceStat
+		slow      []engine.SlowlogEntry
+	)
+	if detail != nil {
+		keyspaces, slow = detail.Keyspaces, detail.Slowlog
+	}
+	t.redisServer.update(redisServerRows(detail))
+	t.redisKeyspace.update(keyspaces)
+	t.redisSlow.update(slow)
+	t.redisInfo.update(redisInfoRows(detail, ""))
+}
+
+func (a *root) monitorPane() {
+	c := ui.Current()
 	t := a.activeMonitorTab()
 	if t == nil {
 		return
 	}
-	defer a.monitorKillModal(c, t)
-	defer a.monitorSQLModal(c, t)
-	now := c.Now()
+	defer a.monitorKillModal(t)
+	defer a.monitorSQLModal(t)
+	now := time.Now()
 	if t.opening && !t.openAt.IsZero() && now.Sub(t.openAt) > monitorOpenTimeout {
 		// 驱动拨号可能不理会 Open 的 context：先作废这次建连并给出可重试的错误，
 		// 迟到的结果由 seq 不匹配的回调负责关掉会话。
@@ -359,6 +419,7 @@ func (a *root) monitorPane(c *ui.Context) {
 			t.nextAt = time.Now().Add(monitorBackoff(t.failures, t.interval))
 		}
 		app.LogWarn("monitor", "session open watchdog", "conn", t.name, "kind", t.profile.Kind)
+		a.deferUI(func() { a.tempChanged() })
 	}
 	if t.loading && !t.loadAt.IsZero() && now.Sub(t.loadAt) > monitorSnapshotTimeout {
 		t.loading, t.loadAt = false, time.Time{}
@@ -369,109 +430,132 @@ func (a *root) monitorPane(c *ui.Context) {
 			t.nextAt = time.Now().Add(monitorBackoff(t.failures, t.interval))
 		}
 		app.LogWarn("monitor", "snapshot watchdog", "conn", t.name, "kind", t.profile.Kind)
+		a.deferUI(func() { a.tempChanged() })
 	}
 	if t.session == nil && !t.opening && (t.openErr == "" || (!t.nextAt.IsZero() && now.After(t.nextAt))) {
 		a.ensureMonitorSession(t)
 	}
 
-	ui.Column(c).Fill().Gap(8).Children(func() {
-		a.monitorHeader(c, t)
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(8)).Children(func() {
+		a.monitorHeader(t)
 		if t.opening || (t.session == nil && t.openErr == "") {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, locales.MonitorConnecting()).FontSize(12).TextColor(c.Theme().TextMuted)
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.MonitorConnecting()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			})
-			a.monitorPlaceholderCharts(c, t)
+			a.monitorPlaceholderCharts(t)
 			return
 		}
 		if t.openErr != "" {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.MonitorConnectFailed()+": "+t.openErr).FontSize(12).TextColor(c.Theme().Danger).SingleLine()
-				ui.Spacer(c)
-				if ui.Button(c, locales.MonitorRetry()).Clicked() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(locales.MonitorConnectFailed()+": "+t.openErr).Style(style.FontSize(12), style.TextColor(style.Palette.Danger), style.SingleLine(true))
+				ui.Spacer()
+				ui.Button(locales.MonitorRetry()).OnClick(func() {
 					t.openErr, t.failures, t.nextAt = "", 0, time.Time{}
 					a.ensureMonitorSession(t)
-				}
+				})
 			})
 			return
 		}
 		if t.err != "" {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.MonitorSnapshotFailed()+": "+t.err).FontSize(12).TextColor(c.Theme().Danger).SingleLine()
-				ui.Spacer(c)
-				if ui.Button(c, locales.MonitorRetry()).Clicked() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(locales.MonitorSnapshotFailed()+": "+t.err).Style(style.FontSize(12), style.TextColor(style.Palette.Danger), style.SingleLine(true))
+				ui.Spacer()
+				ui.Button(locales.MonitorRetry()).OnClick(func() {
 					t.failures = 0
 					a.startMonitorRefresh(t)
-				}
+				})
 			})
 		}
 		if t.snap == nil {
 			if t.err == "" {
-				ui.Text(c, locales.MonitorConnecting()).FontSize(12).TextColor(c.Theme().TextMuted)
+				ui.Text(locales.MonitorConnecting()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			}
-			a.monitorPlaceholderCharts(c, t)
+			a.monitorPlaceholderCharts(t)
 			return
 		}
 		if t.profile.Kind == "redis" {
-			a.monitorOverview(c, t)
+			a.monitorOverview(t)
 			return
 		}
-		if ui.Segmented(c, (*int)(&t.page), locales.MonitorOverview(), locales.MonitorProcesses()).Changed() {
-			// 切换分段只改本地状态。
-		}
+		page := ui.NewSignal(int(t.page))
+		ui.Segmented(page, locales.MonitorOverview(), locales.MonitorProcesses()).OnChange(func() {
+			t.page = monitorPage(page.Peek())
+			a.tempChanged()
+		})
 		switch t.page {
 		case monitorOverview:
-			a.monitorOverview(c, t)
+			a.monitorOverview(t)
 		default:
-			a.monitorProcesses(c, t)
+			a.monitorProcesses(t)
 		}
 	})
 
 	if t.session != nil && t.interval > 0 && !t.loading && !now.Before(t.nextAt) {
-		a.startMonitorRefresh(t)
+		// 视图体只读状态；抓取排到帧后，结果写回信号。
+		a.deferUI(func() { a.startMonitorRefresh(t) })
 	}
-	if t.interval > 0 {
-		if d := time.Until(t.nextAt); d > 0 {
-			c.After(d)
-		}
+	// 只保留一个最近的唤醒。面板会随标签页信号反复重建，若每次重建都
+	// 新增定时器，1 秒周期下会堆出成百上千个回调，互相 bump 形成风暴。
+	wake := time.Time{}
+	if t.interval > 0 && !t.nextAt.IsZero() {
+		wake = t.nextAt
 	}
 	if t.opening && !t.openAt.IsZero() {
-		if d := time.Until(t.openAt.Add(monitorOpenTimeout)); d > 0 {
-			c.After(d)
+		if at := t.openAt.Add(monitorOpenTimeout); wake.IsZero() || at.Before(wake) {
+			wake = at
 		}
 	}
 	if t.loading && !t.loadAt.IsZero() {
-		if d := time.Until(t.loadAt.Add(monitorSnapshotTimeout)); d > 0 {
-			c.After(d)
+		if at := t.loadAt.Add(monitorSnapshotTimeout); wake.IsZero() || at.Before(wake) {
+			wake = at
+		}
+	}
+	if !wake.IsZero() && (t.wakeAt.IsZero() || t.wakeAt.After(wake)) {
+		t.wakeAt = wake
+		if d := time.Until(wake); d > 0 {
+			c.After(d, func() {
+				t.wakeAt = time.Time{}
+				a.tempChanged()
+			})
+		} else {
+			a.deferUI(func() {
+				t.wakeAt = time.Time{}
+				a.tempChanged()
+			})
 		}
 	}
 }
 
-func (a *root) monitorHeader(c *ui.Context, t *monitorTab) {
-	th := c.Theme()
-	ui.Row(c).Height(30).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+func (a *root) monitorHeader(t *monitorTab) {
+	ui.Row().Style(style.Height(30), style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
 		if icon := connKindIcon(t.profile.Kind); icon != nil {
-			ui.Icon(c, icon).FontSize(16).TextColor(connKindColor(t.profile.Kind))
+			ui.Icon(icon).Style(style.FontSize(16), style.TextColor(connKindColor(t.profile.Kind)))
 		}
-		ui.Text(c, t.name).FontSize(14).Bold()
+		ui.Text(t.name).Style(style.FontSize(14), style.FontWeight(style.Bold))
 		if t.snap != nil && t.snap.Version != "" {
-			ui.Text(c, t.snap.Version).FontSize(11).TextColor(th.TextMuted)
+			ui.Text(t.snap.Version).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		}
-		ui.Spacer(c)
-		ui.MenuButton(c, monitorIntervalLabel(t.interval), func(menu *ui.Menu) {
+		ui.Spacer()
+		ui.MenuButton(monitorIntervalLabel(t.interval), func(menu *ui.Menu) {
 			for _, d := range []time.Duration{0, time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second} {
-				if menu.Item(monitorIntervalLabel(d)).Checked(t.interval == d).Chosen() {
+				menu.Item(monitorIntervalLabel(d)).Checked(t.interval == d).OnClick(func() {
 					t.interval = d
 					t.failures = 0
+					t.wakeAt = time.Time{}
 					if d == 0 {
 						t.nextAt = time.Time{}
 					} else {
 						t.nextAt = time.Now().Add(d)
+						if t.session != nil && !t.loading {
+							a.startMonitorRefresh(t)
+						}
 					}
-				}
+					a.tempChanged()
+				})
 			}
 		})
-		if iconButtonPlain(c, iconRefresh, locales.MonitorRefresh(), th.TextMuted).Clicked() {
+		iconButtonPlain(iconRefresh, locales.MonitorRefresh(), style.Palette.TextMuted).OnClick(func() {
 			t.failures = 0
 			if t.session == nil {
 				t.openErr, t.nextAt = "", time.Time{}
@@ -479,32 +563,32 @@ func (a *root) monitorHeader(c *ui.Context, t *monitorTab) {
 			} else {
 				a.startMonitorRefresh(t)
 			}
-		}
-		if iconButtonPlain(c, iconClose, locales.TabMenuClose(), th.TextMuted).Clicked() {
+		})
+		iconButtonPlain(iconClose, locales.TabMenuClose(), style.Palette.TextMuted).OnClick(func() {
 			a.deferUI(func() { a.closeMonitorTab(t.connID) })
-		}
+		})
 	})
 }
 
-func (a *root) monitorOverview(c *ui.Context, t *monitorTab) {
-	ui.Scroll(c).Grow(1).Children(func() {
-		ui.Column(c).FillWidth().Gap(10).PaddingTop(8).PaddingBottom(16).Children(func() {
-			a.monitorCards(c, t)
-			a.monitorCharts(c, t)
+func (a *root) monitorOverview(t *monitorTab) {
+	ui.ScrollView().Style(style.Grow(1)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(10), style.Padding(8, 0, 16, 0)).Children(func() {
+			a.monitorCards(t)
+			a.monitorCharts(t)
 			if t.profile.Kind == "redis" {
-				a.monitorRedisPanels(c, t)
+				a.monitorRedisPanels(t)
 			} else {
-				a.monitorRawStatus(c, t)
+				a.monitorRawStatus(t)
 			}
 			if len(t.snap.Warnings) > 0 {
 				warn := strings.Join(t.snap.Warnings, "; ")
-				ui.Text(c, locales.MonitorWarnings()+": "+warn).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Tooltip(warn)
+				ui.Text(locales.MonitorWarnings()+": "+warn).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Tooltip(warn)
 			}
 		})
 	})
 }
 
-func (a *root) monitorCards(c *ui.Context, t *monitorTab) {
+func (a *root) monitorCards(t *monitorTab) {
 	snap := t.snap
 	if snap == nil {
 		return
@@ -570,12 +654,12 @@ func (a *root) monitorCards(c *ui.Context, t *monitorTab) {
 		add(monitorMetricGroup(m.Key), m.Label, monitorMetricValue(t, m), "")
 	}
 
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 		for group := monitorGroup(0); group < monitorGroupCount; group++ {
 			if len(grouped[group]) == 0 {
 				continue
 			}
-			monitorMetricSection(c, monitorGroupTitle(group), grouped[group])
+			monitorMetricSection(monitorGroupTitle(group), grouped[group])
 		}
 	})
 }
@@ -636,18 +720,18 @@ func monitorGroupTitle(group monitorGroup) string {
 }
 
 // monitorMetricSection 把一个分组画成块：标题 + 最多六列的左对齐「Key : value」。
-func monitorMetricSection(c *ui.Context, title string, metrics []monitorMetric) {
-	th := c.Theme()
-	ui.Column(c).FillWidth().Padding(8).Gap(6).
-		Background(th.Surface).BorderWidth(1).BorderColor(th.Border).Radius(6).
+func monitorMetricSection(title string, metrics []monitorMetric) {
+	ui.Column().Style(style.Width(style.Fill), style.Padding(8), style.Gap(6), style.Background(style.Palette.
+		Surface), style.BorderWidth(1), style.BorderColor(style.Palette.
+		Border), style.Radius(6)).
 		Children(func() {
-			ui.Text(c, title).FontSize(13).Bold()
-			ui.Grid(c).FillWidth().Columns(6).GapX(16).GapY(6).Children(func() {
+			ui.Text(title).Style(style.FontSize(13), style.FontWeight(style.Bold))
+			ui.Box().Style(style.Width(style.Fill), style.Columns(style.Repeat(6, style.Fr(1))), style.GapX(16), style.GapY(6)).Children(func() {
 				for _, metric := range metrics {
-					ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Baseline).Children(func() {
-						label := ui.Text(c, metric.label).FontSize(11).TextColor(th.TextMuted).SingleLine()
-						ui.Text(c, ":").FontSize(11).TextColor(th.TextMuted)
-						value := ui.Text(c, metric.value).FontSize(13).Bold().SingleLine()
+					ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Baseline)).Children(func() {
+						label := ui.Text(metric.label).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+						ui.Text(":").Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+						value := ui.Text(metric.value).Style(style.FontSize(13), style.FontWeight(style.Bold), style.SingleLine(true))
 						if metric.tip != "" {
 							label.Tooltip(metric.tip)
 							value.Tooltip(metric.tip)
@@ -709,79 +793,80 @@ func monitorExtra(s *engine.MonitorSnapshot, key string) (engine.Metric, bool) {
 	return engine.Metric{}, false
 }
 
-func (a *root) monitorRawStatus(c *ui.Context, t *monitorTab) {
-	th := c.Theme()
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.MonitorRawStatus()).FontSize(12).Bold()
-			ui.Text(c, fmt.Sprintf("%d", len(t.snap.Raw))).FontSize(11).TextColor(th.TextMuted)
+func (a *root) monitorRawStatus(t *monitorTab) {
+	ui.Column().Style(style.Gap(4)).Children(func() {
+		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Text(locales.MonitorRawStatus()).Style(style.FontSize(12), style.FontWeight(style.Bold))
+			ui.Textf("%d", len(t.redisRaw.Peek())).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
-		ui.TextInput(c, &t.rawFilter).Placeholder(locales.MonitorRawSearch()).
-			Label(locales.MonitorRawSearch()).Padding(3, 6).Radius(4).FillWidth()
-		filter := strings.ToLower(strings.TrimSpace(t.rawFilter))
-		rows := make([]engine.RawValue, 0, len(t.snap.Raw))
-		for _, kv := range t.snap.Raw {
-			if filter != "" && !strings.Contains(strings.ToLower(kv.Name+" "+kv.Value), filter) {
-				continue
+		ui.TextInput(t.rawSig).Placeholder(locales.MonitorRawSearch()).
+			Label(locales.MonitorRawSearch()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill))
+		rows := ui.NewMemoFunc(func() []indexedRow[engine.RawValue] {
+			all := t.redisRaw.Items().Get()
+			filter := strings.ToLower(strings.TrimSpace(t.rawSig.Get()))
+			out := make([]engine.RawValue, 0, len(all))
+			for _, kv := range all {
+				if filter != "" && !strings.Contains(strings.ToLower(kv.Name+" "+kv.Value), filter) {
+					continue
+				}
+				out = append(out, kv)
 			}
-			rows = append(rows, kv)
-		}
-		if len(rows) == 0 {
-			ui.Text(c, locales.MonitorUnsupported()).FontSize(11.5).TextColor(th.TextMuted)
-			return
-		}
-		// 与 Redis INFO 表一致：表格固定高度、内部滚动，避免外层滚动区被长列表撑开。
-		cols := []ui.TableColumn{
-			{Title: locales.MonitorRawName(), Width: 260},
-			{Title: locales.MonitorRawValue()},
-		}
-		ui.Table(c, &t.rawList, cols, len(rows), func(row, col int) {
-			if row < 0 || row >= len(rows) {
-				return
+			return indexedRows(out)
+		}, nil)
+		ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
+			ui.Text(locales.MonitorUnsupported()).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
+		}, func() {
+			cols := []ui.TableColumn{
+				{Title: locales.MonitorRawName(), Width: 260},
+				{Title: locales.MonitorRawValue()},
 			}
-			kv := rows[row]
-			text := kv.Name
-			if col == 1 {
-				text = kv.Value
-			}
-			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-		}).Height(420).MarginRight(redisTableRightGap)
+			ui.Table(rows, func(r indexedRow[engine.RawValue]) int { return r.Index }, cols, func(r indexedRow[engine.RawValue], col int) {
+				kv := r.Row
+				text := kv.Name
+				if col == 1 {
+					text = kv.Value
+				}
+				ui.Text(text).Style(style.FontSize(12), style.SingleLine(true)).Tooltip(text)
+			}).Style(style.Height(redisMonitorTableHeight(len(rows.Peek()), 120, 320)), style.Margin(0, redisTableRightGap, 0, 0))
+		})
 	})
 }
 
-func (a *root) monitorProcesses(c *ui.Context, t *monitorTab) {
-	th := c.Theme()
-	rows := a.monitorVisibleQueries(t)
-	if t.sel >= len(rows) {
-		t.sel = -1
+func (a *root) monitorProcesses(t *monitorTab) {
+	rowsMemo := ui.NewMemoFunc(func() []indexedRow[engine.QueryStat] {
+		return indexedRows(t.visibleQueries())
+	}, nil)
+	rows := rowsMemo.Peek()
+	sel := t.sel.Peek()
+	if sel >= len(rows) {
+		sel = -1
 	}
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.TextInput(c, &t.processFilter).Placeholder(locales.MonitorFilter()).Padding(3, 6).Radius(4).Fill()
-		ui.Checkbox(c, &t.runningOnly, locales.MonitorRunningOnly()).Label(locales.MonitorRunningOnly())
-		ui.Spacer(c)
-		ui.Text(c, fmt.Sprintf("%d", len(rows))).FontSize(11).TextColor(th.TextMuted)
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.TextInput(t.processSig).Placeholder(locales.MonitorFilter()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill), style.Height(style.Fill))
+		ui.Checkbox(t.runningSig, locales.MonitorRunningOnly()).Label(locales.MonitorRunningOnly())
+		ui.Spacer()
+		ui.Textf("%d", len(rows)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 	})
 	var selected engine.QueryStat
-	hasSelected := t.sel >= 0 && t.sel < len(rows)
+	hasSelected := sel >= 0 && sel < len(rows)
 	if hasSelected {
-		selected = rows[t.sel]
+		selected = rows[sel].Row
 	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, locales.MonitorKillSelected()).
-			Disabled(!hasSelected || !selected.Killable || t.killing).Clicked() {
+	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+		ui.Button(locales.MonitorKillSelected()).
+			Disabled(!hasSelected || !selected.Killable || t.killing).OnClick(func() {
 			a.requestMonitorKill(t, selected)
-		}
-		if ui.Button(c, locales.MonitorViewSQL()).
-			Disabled(!hasSelected || selected.SQL == "").Clicked() {
+		})
+		ui.Button(locales.MonitorViewSQL()).
+			Disabled(!hasSelected || selected.SQL == "").OnClick(func() {
 			t.sqlText, t.sqlTitle, t.sqlOpen = selected.SQL, selected.PID, true
-		}
-		ui.Spacer(c)
+		})
+		ui.Spacer()
 	})
 	if len(rows) == 0 {
-		ui.Text(c, locales.MonitorNoQueries()).FontSize(12).TextColor(th.TextMuted).Padding(6)
+		ui.Text(locales.MonitorNoQueries()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.Padding(6))
 		return
 	}
-	t.list.Selected = &t.sel
 	cols := []ui.TableColumn{
 		{Title: locales.MonitorPID(), Width: 70, Sortable: true},
 		{Title: locales.MonitorUser(), Width: 90, Sortable: true},
@@ -793,14 +878,14 @@ func (a *root) monitorProcesses(c *ui.Context, t *monitorTab) {
 		{Title: locales.MonitorClient(), Width: 120, Sortable: true},
 		{Title: locales.MonitorSQL(), Sortable: false},
 	}
-	ui.Table(c, &t.list, cols, len(rows), func(row, col int) {
-		q := rows[row]
-		color := th.Text
+	ui.Table(rowsMemo, func(r indexedRow[engine.QueryStat]) int { return r.Index }, cols, func(r indexedRow[engine.QueryStat], col int) {
+		q := r.Row
+		color := style.Palette.Text
 		if q.Own {
-			color = th.Accent
+			color = style.Palette.Accent
 		}
 		cell := func(text string) {
-			ui.Text(c, text).FontSize(12).TextColor(color).SingleLine()
+			ui.Text(text).Style(style.FontSize(12), style.TextColor(color), style.SingleLine(true))
 		}
 		switch col {
 		case 0:
@@ -820,25 +905,29 @@ func (a *root) monitorProcesses(c *ui.Context, t *monitorTab) {
 		case 7:
 			cell(q.Client)
 		case 8:
-			text := ui.Text(c, q.SQL).FontSize(12).TextColor(color).SingleLine()
+			text := ui.Text(q.SQL).Style(style.FontSize(12), style.TextColor(color), style.SingleLine(true))
 			if q.SQL != "" {
 				text.Tooltip(q.SQL)
 			}
 		}
-	}).Grow(1)
+	}).Select(t.sel).Style(style.Grow(1))
 	if t.snap.QueriesTruncated {
-		ui.Text(c, locales.MonitorTruncated(monitorSessionLimit)).FontSize(11).TextColor(th.TextMuted)
+		ui.Text(locales.MonitorTruncated(monitorSessionLimit)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 	}
 }
 
 func (a *root) monitorVisibleQueries(t *monitorTab) []engine.QueryStat {
-	if t.snap == nil {
-		return nil
-	}
-	filter := strings.ToLower(strings.TrimSpace(t.processFilter))
-	out := make([]engine.QueryStat, 0, len(t.snap.Queries))
-	for _, q := range t.snap.Queries {
-		if t.runningOnly && !q.Running {
+	return t.visibleQueries()
+}
+
+// visibleQueries 从 Store 取快照行，再按过滤信号筛选/排序。
+func (t *monitorTab) visibleQueries() []engine.QueryStat {
+	all := t.procRows.Items().Get()
+	filter := strings.ToLower(strings.TrimSpace(t.processSig.Get()))
+	running := t.runningSig.Get()
+	out := make([]engine.QueryStat, 0, len(all))
+	for _, q := range all {
+		if running && !q.Running {
 			continue
 		}
 		if filter != "" {
@@ -851,10 +940,9 @@ func (a *root) monitorVisibleQueries(t *monitorTab) []engine.QueryStat {
 		}
 		out = append(out, q)
 	}
-	monitorSortQueries(out, t.list.Sort)
+	monitorSortQueries(out, nil)
 	return out
 }
-
 func monitorIntervalLabel(d time.Duration) string {
 	if d <= 0 {
 		return locales.MonitorIntervalOff()
@@ -918,14 +1006,14 @@ func (a *root) requestMonitorKill(t *monitorTab, q engine.QueryStat) {
 		return
 	}
 	t.killTarget = q
-	t.killOpen = true
+	a.setDialogFlag(&t.killOpen, true)
 }
 
 func (a *root) confirmMonitorKill(t *monitorTab) {
 	if t == nil || t.killing {
 		return
 	}
-	t.killOpen = false
+	a.setDialogFlag(&t.killOpen, false)
 	killer, ok := t.session.(engine.QueryKiller)
 	if !ok {
 		a.toastError(locales.MonitorUnsupported())
@@ -956,52 +1044,47 @@ func (a *root) confirmMonitorKill(t *monitorTab) {
 	})
 }
 
-func (a *root) monitorKillModal(c *ui.Context, t *monitorTab) {
-	if !t.killOpen {
-		return
-	}
-	th := c.Theme()
+func (a *root) monitorKillModal(t *monitorTab) {
+
 	target := t.killTarget
-	ui.Modal(c, &t.killOpen, func() {
-		ui.Text(c, locales.MonitorKillConfirmTitle()).Bold()
-		ui.Text(c, locales.MonitorKillConfirmBody()).FontSize(12).TextColor(th.TextMuted)
-		ui.Text(c, fmt.Sprintf("%s: %s   %s@%s", locales.MonitorPID(), target.PID, target.User, target.Database)).
-			FontSize(12).SingleLine()
+	ui.Dialog(a.dialogFlag(&t.killOpen), func(panel ui.Element) {
+		ui.Text(locales.MonitorKillConfirmTitle()).Style(style.FontWeight(style.Bold))
+		ui.Text(locales.MonitorKillConfirmBody()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+		ui.Textf("%s: %s   %s@%s", locales.MonitorPID(), target.PID, target.User, target.Database).
+			Style(style.FontSize(12), style.SingleLine(true))
 		sqlText := target.SQL
 		if sqlText == "" {
 			sqlText = "—"
 		}
-		ui.Text(c, sqlText).Font("monospace").FontSize(11).TextColor(th.TextMuted).SingleLine().Tooltip(sqlText)
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
-				t.killOpen = false
-			}
-			if ui.PrimaryButton(c, locales.MonitorKill()).Clicked() {
+		ui.Text(sqlText).Style(style.Font("monospace"), style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).Tooltip(sqlText)
+		ui.Spacer()
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			ui.Button(locales.CommonCancel()).OnClick(func() {
+				a.setDialogFlag(&t.killOpen, false)
+			})
+			ui.PrimaryButton(locales.MonitorKill()).OnClick(func() {
 				a.confirmMonitorKill(t)
-			}
+			})
 		})
 	})
 }
 
-func (a *root) monitorSQLModal(c *ui.Context, t *monitorTab) {
-	if !t.sqlOpen {
-		return
-	}
-	ui.Modal(c, &t.sqlOpen, func() {
-		ui.Text(c, locales.MonitorSQLTitle()+" — "+t.sqlTitle).Bold()
-		ui.Scroll(c).Height(260).Children(func() {
-			ui.Text(c, t.sqlText).Font("monospace").FontSize(12)
+func (a *root) monitorSQLModal(t *monitorTab) {
+	c := ui.Current()
+	ui.Dialog(a.dialogFlag(&t.sqlOpen), func(panel ui.Element) {
+		ui.Text(locales.MonitorSQLTitle() + " — " + t.sqlTitle).Style(style.FontWeight(style.Bold))
+		ui.ScrollView().Style(style.Height(260)).Children(func() {
+			ui.Text(t.sqlText).Style(style.Font("monospace"), style.FontSize(12))
 		})
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.MonitorCopySQL()).Clicked() {
+		ui.Spacer()
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			ui.Button(locales.MonitorCopySQL()).OnClick(func() {
 				c.WriteClipboard(t.sqlText)
 				a.toastInfo(locales.ViewerCopied())
-			}
-			if ui.PrimaryButton(c, locales.CommonClose()).Clicked() {
-				t.sqlOpen = false
-			}
+			})
+			ui.PrimaryButton(locales.CommonClose()).OnClick(func() {
+				a.setDialogFlag(&t.sqlOpen, false)
+			})
 		})
 	})
 }

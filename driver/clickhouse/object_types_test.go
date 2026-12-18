@@ -1,10 +1,20 @@
 package clickhouse
 
 import (
+	"strings"
 	"testing"
 
 	"db-g/engine"
 )
+
+func TestClickHouseSchemasIncludeSystem(t *testing.T) {
+	if strings.Contains(clickhouseSchemasQuery, "NOT IN") {
+		t.Fatalf("schema query must not hide system databases: %q", clickhouseSchemasQuery)
+	}
+	if !strings.Contains(clickhouseSchemasQuery, "'system'") || !strings.Contains(clickhouseSchemasQuery, "'INFORMATION_SCHEMA'") {
+		t.Fatalf("schema query must order built-in databases after user ones: %q", clickhouseSchemasQuery)
+	}
+}
 
 func TestMetaHasNoTriggerObjects(t *testing.T) {
 	meta, ok := engine.Meta("clickhouse")

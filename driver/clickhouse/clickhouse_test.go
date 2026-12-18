@@ -10,6 +10,7 @@ import (
 
 	"db-g/driver/internal/pagetest"
 	"db-g/engine"
+	"db-g/internal/integration"
 )
 
 func TestOpenSessionBuildsDSN(t *testing.T) {
@@ -32,7 +33,7 @@ func TestOpenSessionBuildsDSN(t *testing.T) {
 func TestClickHouseIntegration(t *testing.T) {
 	host := os.Getenv("DB_G_CK_HOST")
 	if host == "" {
-		t.Skip("DB_G_CK_HOST 未设置")
+		integration.SkipOrFail(t, "DB_G_CK_HOST 未设置")
 	}
 	protocol := os.Getenv("DB_G_CK_PROTOCOL")
 	port := 9000
@@ -54,11 +55,11 @@ func TestClickHouseIntegration(t *testing.T) {
 	}
 	ctx := t.Context()
 	if err := s.Open(ctx); err != nil {
-		t.Skipf("clickhouse 不可用: %v", err)
+		integration.SkipOrFailf(t, "clickhouse 不可用: %v", err)
 	}
 	defer s.Close()
 	if _, err := s.RunStatement(ctx, `SELECT 1`); err != nil {
-		t.Skipf("query failed: %v", err)
+		integration.SkipOrFailf(t, "query failed: %v", err)
 	}
 }
 
@@ -66,7 +67,7 @@ func monitorCHProfile(t *testing.T) engine.Profile {
 	t.Helper()
 	host := os.Getenv("DB_G_CK_HOST")
 	if host == "" {
-		t.Skip("DB_G_CK_HOST 未设置")
+		integration.SkipOrFail(t, "DB_G_CK_HOST 未设置")
 	}
 	protocol := os.Getenv("DB_G_CK_PROTOCOL")
 	port := 9000
@@ -93,7 +94,7 @@ func TestMonitorIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := mon.Open(t.Context()); err != nil {
-		t.Skipf("clickhouse 不可用: %v", err)
+		integration.SkipOrFailf(t, "clickhouse 不可用: %v", err)
 	}
 	defer mon.Close()
 	snap, err := mon.(engine.Monitorer).MonitorSnapshot(t.Context())
@@ -167,5 +168,16 @@ func TestPageDoesNotDrain(t *testing.T) {
 	}
 	if n := probe.Drained(); n != 0 {
 		t.Fatalf("Close 排空了 %d 行，应当 0", n)
+	}
+}
+
+func TestReadOnlyDSNAddsReadonlySetting(t *testing.T) {
+	s, err := openSession(engine.Profile{Kind: "clickhouse", Host: "ck.example", Port: 9000, User: "u", Database: "db", ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess := s.(*session)
+	if !strings.Contains(sess.dsn, "readonly=1") {
+		t.Fatalf("dsn missing readonly=1: %q", sess.dsn)
 	}
 }

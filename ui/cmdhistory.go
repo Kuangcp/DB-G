@@ -1,10 +1,10 @@
 package ui
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -13,8 +13,25 @@ import (
 
 // commandHistoryPanel 是命令控制台右侧的历史面板：当前数据源最近 100 条命令，
 // 点击图标插入光标或复制。完整记录仍在 history/<connectionID>.jsonl。
-func (a *root) commandHistoryPanel(c *ui.Context) {
-	th := c.Theme()
+func (a *root) commandHistoryPanel() {
+	key := func() struct {
+		Filter string
+		Ver    int
+	} {
+		return struct {
+			Filter string
+			Ver    int
+		}{a.cmdHistoryFilterSig.Get(), a.tabs.Version.Get()}
+	}
+	ui.DynamicOn(key, func(struct {
+		Filter string
+		Ver    int
+	}) {
+		a.commandHistoryPanelNow()
+	})
+}
+
+func (a *root) commandHistoryPanelNow() {
 	connID := a.activeConnID()
 	if a.cmdHistoryStale || a.cmdHistoryConn != connID {
 		a.cmdHistoryConn = connID
@@ -25,7 +42,7 @@ func (a *root) commandHistoryPanel(c *ui.Context) {
 		a.cmdHistoryStale = false
 	}
 	entries := a.cmdHistoryEntries
-	filter := strings.ToLower(strings.TrimSpace(a.cmdHistoryFilter))
+	filter := strings.ToLower(strings.TrimSpace(a.cmdHistoryFilterSig.Peek()))
 	shown := make([]app.HistoryEntry, 0, len(entries))
 	for _, e := range entries {
 		if filter != "" && !strings.Contains(strings.ToLower(e.SQL), filter) {
@@ -34,36 +51,36 @@ func (a *root) commandHistoryPanel(c *ui.Context) {
 		shown = append(shown, e)
 	}
 
-	ui.Column(c).FillHeight().Gap(6).Padding(6, 8).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconHistory).FontSize(15).TextColor(th.TextMuted)
-			ui.Text(c, locales.CmdHistoryTitle()).Bold().SingleLine()
-			ui.Text(c, fmt.Sprintf("%d", len(shown))).FontSize(11).TextColor(th.TextMuted)
-			ui.Spacer(c)
-			if iconButtonPlain(c, iconClose, locales.CommonClose(), th.TextMuted).Clicked() {
+	ui.Column().Style(s.Height(s.Fill), s.Gap(6), s.Padding(6, 8)).Children(func() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.Icon(iconHistory).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+			ui.Text(locales.CmdHistoryTitle()).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.Textf("%d", len(shown)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Spacer()
+			iconButtonPlain(iconClose, locales.CommonClose(), s.Palette.TextMuted).OnClick(func() {
 				a.settings.ConsolePrefs.CmdHistoryOpen = false
 				a.saveCommandHistoryPrefs()
-			}
+			})
 		})
-		ui.TextInput(c, &a.cmdHistoryFilter).Placeholder(locales.CmdHistoryFilter()).FillWidth()
+		ui.TextInput(a.cmdHistoryFilterSig).Placeholder(locales.CmdHistoryFilter()).Style(s.Width(s.Fill))
 		if connID == "" {
-			ui.Text(c, locales.HistoryNoDatasource()).FontSize(11.5).TextColor(th.TextMuted)
+			ui.Text(locales.HistoryNoDatasource()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return
 		}
 		if len(shown) == 0 {
-			ui.Text(c, locales.CmdHistoryEmpty()).FontSize(11.5).TextColor(th.TextMuted)
+			ui.Text(locales.CmdHistoryEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return
 		}
-		ui.Scroll(c).Grow(1).Children(func() {
+		ui.ScrollView().Style(s.Grow(1)).Children(func() {
 			for _, e := range shown {
-				a.commandHistoryRow(c, e)
+				a.commandHistoryRow(e)
 			}
 		})
 	})
 }
 
-func (a *root) commandHistoryRow(c *ui.Context, e app.HistoryEntry) {
-	th := c.Theme()
+func (a *root) commandHistoryRow(e app.HistoryEntry) {
+	c := ui.Current()
 	status := "✓"
 	if !e.OK {
 		status = "✗"
@@ -73,25 +90,25 @@ func (a *root) commandHistoryRow(c *ui.Context, e app.HistoryEntry) {
 	if r := []rune(summary); len(r) > 80 {
 		summary = string(r[:80]) + "…"
 	}
-	ui.Row(c).Gap(6).PaddingEnd(4).Children(func() {
-		ui.Text(c, status).FontSize(11).TextColor(th.TextMuted)
-		ui.Text(c, when).FontSize(10.5).TextColor(th.TextMuted)
-		text := ui.Text(c, summary).Font("monospace").FontSize(11).SingleLine().Grow(1)
+	ui.Row().Style(s.Gap(6), s.PaddingEnd(4)).Children(func() {
+		ui.Text(status).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		ui.Text(when).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+		text := ui.Text(summary).Style(s.Font("monospace"), s.FontSize(11), s.SingleLine(true), s.Grow(1))
 		if e.SQL != "" {
 			text.Tooltip(e.SQL)
-			if text.Clicked() {
+			text.OnClick(func() {
 				a.runHistoryCommand(e.SQL)
-			}
+			})
 		}
-		if iconButtonPlain(c, iconPlay, locales.CmdHistoryRun(), ui.Transparent).Clicked() {
+		iconButtonPlain(iconPlay, locales.CmdHistoryRun(), s.Transparent).OnClick(func() {
 			a.runHistoryCommand(e.SQL)
-		}
-		if iconButtonPlain(c, iconInsert, locales.HistoryInsertAtCursor(), ui.Transparent).Clicked() {
+		})
+		iconButtonPlain(iconInsert, locales.HistoryInsertAtCursor(), s.Transparent).OnClick(func() {
 			a.code.Insert(e.SQL)
-		}
-		if iconButtonPlain(c, iconCopy, locales.HistoryCopyCommand(), ui.Transparent).Clicked() {
+		})
+		iconButtonPlain(iconCopy, locales.HistoryCopyCommand(), s.Transparent).OnClick(func() {
 			c.WriteClipboard(e.SQL)
-		}
+		})
 	})
 }
 
@@ -103,13 +120,17 @@ func (a *root) rememberCmdHistoryWidth(now time.Time) {
 	a.cmdHistoryWidthSaveAt = now.Add(cmdHistoryWidthSaveDelay)
 }
 
-func (a *root) tickCmdHistoryWidth(c *ui.Context) {
+func (a *root) tickCmdHistoryWidth() {
+	a.tickCmdHistoryWidthAt(ui.Current())
+}
+
+func (a *root) tickCmdHistoryWidthAt(c *ui.Context) {
 	if !a.cmdHistoryWidthDirty {
 		return
 	}
 	now := c.Now()
 	if now.Before(a.cmdHistoryWidthSaveAt) {
-		c.After(a.cmdHistoryWidthSaveAt.Sub(now))
+		c.After(a.cmdHistoryWidthSaveAt.Sub(now), func() { a.tickCmdHistoryWidthAt(c) })
 		return
 	}
 	a.saveCommandHistoryPrefs()

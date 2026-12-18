@@ -14,9 +14,9 @@ import (
 // 导入文件只做解析，不能碰 root（树/主题）；落地必须在 UI 线程单独一步。
 func TestImportProfilesWorkDoesNotTouchUI(t *testing.T) {
 	a := newConsoleRoot(t)
-	a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{
+	a.tree.setData(map[string]map[engine.ObjectKind][]engine.DBObject{
 		"keep": {engine.ObjectTable: {{Name: "t"}}},
-	}
+	})
 	src := filepath.Join(t.TempDir(), "profiles.dbg")
 	dbPath := filepath.Join(t.TempDir(), "a.db")
 	if err := os.WriteFile(dbPath, nil, 0o600); err != nil {
@@ -31,7 +31,7 @@ func TestImportProfilesWorkDoesNotTouchUI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(a.tree.Data) == 0 {
+	if len(a.tree.data()) == 0 {
 		t.Fatal("parsing profiles must not clear the object tree")
 	}
 	if len(imp.Conns) != 1 || imp.Skipped != 0 {
@@ -41,7 +41,7 @@ func TestImportProfilesWorkDoesNotTouchUI(t *testing.T) {
 	if n := a.applyImportedProfiles(imp); n != 1 {
 		t.Fatalf("applied = %d", n)
 	}
-	if len(a.tree.Data) != 0 {
+	if len(a.tree.data()) != 0 {
 		t.Fatal("applying imports must reload the tree")
 	}
 	if got := len(a.store.List()); got != 1 {
@@ -120,6 +120,8 @@ func TestSettingsBundlePassphrasePrompt(t *testing.T) {
 	if !tt.HasText(locales.ProfileExportButton()) || !tt.HasText(locales.ProfileImportMenu()) {
 		t.Fatalf("数据源分区缺少导入/导出入口: %v", tt.Texts())
 	}
+	tt.Scroll(360, 300, 0, 1000)
+	tt.Frame()
 	if err := tt.Click(locales.ProfileImportMenu()); err != nil {
 		t.Fatal(err)
 	}
@@ -151,8 +153,8 @@ func TestSettingsBundlePassphrasePrompt(t *testing.T) {
 		t.Fatalf("空口令应报错并保留弹窗: %v", tt.Texts())
 	}
 	tt.Type("pw")
-	if a.modal.BundlePass != "pw" {
-		t.Fatalf("输入未进入口令框: %q", a.modal.BundlePass)
+	if a.modal.BundlePass.Get() != "pw" {
+		t.Fatalf("输入未进入口令框: %q", a.modal.BundlePass.Get())
 	}
 	if err := tt.Click(locales.BundleExportAction()); err != nil {
 		t.Fatal(err)

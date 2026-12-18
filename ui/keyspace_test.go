@@ -7,15 +7,18 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
 	"db-g/engine"
+	"db-g/locales"
 )
 
 type fakeKeySession struct {
 	pages     []engine.KeyScan
+	stats     []engine.KeyspaceStat
 	count     int64
 	values    []engine.KeyValue
 	scanCall  int
@@ -74,6 +77,10 @@ func (f *fakeKeySession) ScanKeys(_ context.Context, _ string, cursor, match str
 }
 
 func (f *fakeKeySession) KeyCount(context.Context, string) (int64, error) { return f.count, nil }
+
+func (f *fakeKeySession) KeyspaceStats(context.Context) ([]engine.KeyspaceStat, error) {
+	return f.stats, nil
+}
 
 func (f *fakeKeySession) Commands(context.Context) []engine.CommandSpec {
 	return []engine.CommandSpec{
@@ -149,9 +156,9 @@ func TestDBTabFromSidebar(t *testing.T) {
 		}},
 	}
 	a, p := redisTestRoot(t, sess)
-	a.tree.Expand[p.ID] = true
+	a.tree.setConnExpanded(p.ID, true)
 	a.tree.Schemas[p.ID] = []string{"db0"}
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if tt.HasText("该数据源不支持对象树") {
 		t.Fatalf("redis tree must not fall back to object tree: %v", tt.Texts())
@@ -175,6 +182,74 @@ func TestDBTabFromSidebar(t *testing.T) {
 	}
 }
 
+// 双击 DB 名称（标签文字）也要打开键浏览器：我的事件按点击目标派发，
+// 标签文字自己带 OnClick 时会成为按压目标，行上的 OnPointer 收不到双击。
+func TestDBTabOpensOnLabelDoubleClick(t *testing.T) {
+	sess := &fakeKeySession{count: 1}
+	a, p := redisTestRoot(t, sess)
+	a.tree.setConnExpanded(p.ID, true)
+	a.tree.Schemas[p.ID] = []string{"db0"}
+	tt := newRootTester(t, a, 1200, 700)
+	tt.Frame()
+	rect, ok := tt.Find("db0")
+	if !ok {
+		t.Fatalf("db0 missing: %v", tt.Texts())
+	}
+	pt := ui.Point{X: rect.X + 50, Y: rect.Y + rect.H/2}
+	// 真实双击只有两次按下：Clicks=1 后 Clicks=2。
+	tt.ClickCount(pt, 1)
+	tt.ClickCount(pt, 2)
+	tt.Frame()
+	if tb := a.activeDBTab(); tb == nil || tb.db != "db0" {
+		t.Fatalf("label double click did not open db tab: %+v", tb)
+	}
+}
+
+// DB 展开后显示 INFO keyspace 的基础统计，不再插入双击提示行。
+// 双击提示放在 DB 行的悬浮提示里，并且要停留后才出现：扫过行不弹提示。
+func TestDBRowHintWaitsForHoverRest(t *testing.T) {
+	a, p := redisTestRoot(t, &fakeKeySession{})
+	a.tree.setConnExpanded(p.ID, true)
+	a.tree.Schemas[p.ID] = []string{"db0", "db1"}
+	tt := newRootTester(t, a, 1200, 700)
+	tt.Frame()
+	if err := tt.Hover("db0"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(200 * time.Millisecond)
+	if err := tt.Hover("db1"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	if tt.HasText(locales.DbOpenTabHint()) {
+		t.Fatalf("hint showed while sweeping rows: %v", tt.Texts())
+	}
+	tt.Advance(400 * time.Millisecond)
+	if !tt.HasText(locales.DbOpenTabHint()) {
+		t.Fatalf("hint missing after the pointer rested: %v", tt.Texts())
+	}
+}
+
+func TestSchemaTreeShowsRedisKeyspaceStats(t *testing.T) {
+	sess := &fakeKeySession{stats: []engine.KeyspaceStat{
+		{Database: "db0", Keys: 3, Expires: 1, AvgTTL: time.Second},
+	}}
+	a, p := redisTestRoot(t, sess)
+	a.tree.setConnExpanded(p.ID, true)
+	a.tree.Schemas[p.ID] = []string{"db0", "db1"}
+	a.tree.setOpen(schemaNodeKey(p.ID, "db0"), true)
+	tt := newRootTester(t, a, 1200, 700)
+	tt.Frame()
+	tt.Frame()
+	want := locales.KeyspaceStats(3, 1, "1.0s")
+	if !tt.HasText(want) {
+		t.Fatalf("keyspace stats %q missing: %v", want, tt.Texts())
+	}
+	if tt.HasText(locales.DbOpenTabHint()) {
+		t.Fatalf("inline double-click hint must be gone: %v", tt.Texts())
+	}
+}
+
 func TestKeyspaceVirtualFoldersAndPaging(t *testing.T) {
 	sess := &fakeKeySession{
 		count: 3,
@@ -189,7 +264,7 @@ func TestKeyspaceVirtualFoldersAndPaging(t *testing.T) {
 	}
 	a, p := redisTestRoot(t, sess)
 	a.tree.Schemas[p.ID] = []string{"db0"}
-	tt := ui.NewTester(func(c *ui.Context) { a.keyspaceBody(c, p, "db0", 1) }, 500, 600)
+	tt := newTester(t, func() { a.keyspaceBody(p, "db0", 1) }, 500, 600)
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("user/") || !tt.HasText("other") {
@@ -220,7 +295,7 @@ func TestKeyspaceLoadMore(t *testing.T) {
 	}
 	a, p := redisTestRoot(t, sess)
 	a.tree.Schemas[p.ID] = []string{"db0"}
-	tt := ui.NewTester(func(c *ui.Context) { a.keyspaceBody(c, p, "db0", 1) }, 500, 600)
+	tt := newTester(t, func() { a.keyspaceBody(p, "db0", 1) }, 500, 600)
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("加载更多键") {
@@ -254,7 +329,7 @@ func TestKeyViewsNestInDBTab(t *testing.T) {
 	if k := a.activeKeyTab(); k == nil || k.key != "b" {
 		t.Fatalf("active key = %+v", k)
 	}
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	tt.Frame()
 	if !tt.HasText("b") || !tt.HasText("string") || !tt.HasText("编辑") {
 		t.Fatalf("key detail missing: %v", tt.Texts())
@@ -318,11 +393,11 @@ func TestKeyTabsScrollHorizontally(t *testing.T) {
 		a.openKeyTab(p, "db0", fmt.Sprintf("very:long:key:name:%02d", i))
 	}
 	parent := a.activeDBTab()
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	tt.Frame()
 	tt.Frame()
-	if parent.tabScroll.MaxX <= 0 {
-		t.Fatalf("key tab strip should overflow: maxX=%v", parent.tabScroll.MaxX)
+	if parent.tabScroll.MaxX() <= 0 {
+		t.Fatalf("key tab strip should overflow: maxX=%v", parent.tabScroll.MaxX())
 	}
 }
 
@@ -337,7 +412,7 @@ func TestKeyTabListPaging(t *testing.T) {
 	if tb == nil || tb.value == nil || tb.value.Type != "list" {
 		t.Fatalf("key tab = %+v", tb)
 	}
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	tt.Frame()
 	if !tt.HasText("list") || !tt.HasText("a") || !tt.HasText("b") {
 		t.Fatalf("key table missing: %v", tt.Texts())
@@ -362,7 +437,7 @@ func TestKeyEditStringUI(t *testing.T) {
 	a, p := redisTestRoot(t, sess)
 	a.openKeyTab(p, "db0", "k")
 	tb := a.activeKeyTab()
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	tt.Frame()
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatal(err)
@@ -371,7 +446,7 @@ func TestKeyEditStringUI(t *testing.T) {
 	if tb.edit == nil {
 		t.Fatal("edit mode not entered")
 	}
-	tb.edit.value = "new"
+	tb.edit.value.Set("new")
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
 	}
@@ -391,7 +466,7 @@ func TestKeyEditHashAndDelete(t *testing.T) {
 	a, p := redisTestRoot(t, sess)
 	a.openKeyTab(p, "db0", "h")
 	tb := a.activeKeyTab()
-	tt := ui.NewTester(rootView(a), 1100, 700)
+	tt := newRootTester(t, a, 1100, 700)
 	tt.Frame()
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatal(err)
@@ -436,13 +511,13 @@ func TestKeyTTLAndRenameUI(t *testing.T) {
 	a, p := redisTestRoot(t, sess)
 	a.openKeyTab(p, "db0", "k")
 	tb := a.activeKeyTab()
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	tt.Frame()
 	if err := tt.Click("TTL"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	tb.ttlText = "60"
+	tb.ttlText.Set("60")
 	if err := tt.Click("应用"); err != nil {
 		t.Fatal(err)
 	}
@@ -454,7 +529,7 @@ func TestKeyTTLAndRenameUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	tb.renameText = "k2"
+	tb.renameText.Set("k2")
 	if err := tt.Click("应用"); err != nil {
 		t.Fatal(err)
 	}
@@ -478,13 +553,13 @@ func TestKeyEditConflictForce(t *testing.T) {
 	a, p := redisTestRoot(t, sess)
 	a.openKeyTab(p, "db0", "k")
 	tb := a.activeKeyTab()
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	tt.Frame()
 	if err := tt.Click("编辑"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	tb.edit.value = "new"
+	tb.edit.value.Set("new")
 	sess.editErr = engine.ErrKeyChanged
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -513,7 +588,7 @@ func TestKeyTabString(t *testing.T) {
 	a, p := redisTestRoot(t, sess)
 	a.openKeyTab(p, "db0", "greeting")
 	tb := a.activeKeyTab()
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	tt.Frame()
 	if !tt.HasText("greeting") || !tt.HasText("string") {
 		t.Fatalf("string key header missing: %v", tt.Texts())
@@ -539,7 +614,7 @@ func TestStreamKeyUI(t *testing.T) {
 	a, p := redisTestRoot(t, sess)
 	a.openKeyTab(p, "db0", "events")
 	tb := a.activeKeyTab()
-	tt := ui.NewTester(rootView(a), 1000, 650)
+	tt := newRootTester(t, a, 1000, 650)
 	tt.Frame()
 	if !tt.HasText("最后 ID 1-1") || !tt.HasText("消费组 2") {
 		t.Fatalf("stream metadata missing: %v", tt.Texts())
@@ -581,7 +656,7 @@ func TestBinaryStringEscaped(t *testing.T) {
 	if got := tb.stringView.Buffer.String(); got != `\xff\x00a\n` {
 		t.Fatalf("escaped value = %q", got)
 	}
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	tt.Frame()
 	if !tt.HasText("二进制值以转义形式显示，不支持直接编辑") {
 		t.Fatalf("binary hint missing: %v", tt.Texts())
@@ -598,7 +673,7 @@ func TestUnsupportedKeyTypeUI(t *testing.T) {
 	}}}
 	a, p := redisTestRoot(t, sess)
 	a.openKeyTab(p, "db0", "doc")
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	tt.Frame()
 	if !tt.HasText("暂不支持查看 ReJSON-RL 类型的键") {
 		t.Fatalf("unsupported hint missing: %v", tt.Texts())
@@ -623,7 +698,7 @@ func TestBinaryCollectionFields(t *testing.T) {
 	if !tb.binaryFields {
 		t.Fatal("binary hash value not detected")
 	}
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	tt.Frame()
 	if !tt.HasText("二进制字段以转义形式显示，不能直接修改") {
 		t.Fatalf("binary fields hint missing: %v", tt.Texts())
@@ -665,14 +740,16 @@ func TestListDeleteInsertUI(t *testing.T) {
 	a, p := redisTestRoot(t, sess)
 	a.openKeyTab(p, "db0", "l")
 	tb := a.activeKeyTab()
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	tt.Frame()
 	if !tt.HasText("插入元素") {
 		t.Fatalf("list insert button missing: %v", tt.Texts())
 	}
 
 	a.keyListBeginInsert(tb)
-	tb.listInsertIndex, tb.listInsertValue, tb.listInsertMode = "1", "x", 0
+	tb.listInsertIndex.Set("1")
+	tb.listInsertValue.Set("x")
+	tb.listInsertMode.Set(0)
 	a.keyListInsert(tb, false)
 	if len(sess.mutated) != 1 || sess.mutated[0].Op != engine.KeyListInsert ||
 		sess.mutated[0].After || sess.mutated[0].Entries[0].Index != 1 {
@@ -685,13 +762,14 @@ func TestListDeleteInsertUI(t *testing.T) {
 	}
 
 	tb.listDelOpen, tb.listDelIndex = true, 1
+	a.tabsChanged()
 	tt.Frame()
 	if !tt.HasText("删除索引 1 的元素？") {
 		t.Fatalf("list delete confirm missing: %v", tt.Texts())
 	}
 
 	a.keyListBeginInsert(tb)
-	tb.listInsertIndex = "99"
+	tb.listInsertIndex.Set("99")
 	a.keyListInsert(tb, false)
 	if len(sess.mutated) != 2 || tb.err != "索引必须是列表范围内的非负整数" {
 		t.Fatalf("invalid insert accepted: %+v err=%q", sess.mutated, tb.err)
@@ -707,7 +785,7 @@ func TestListEditBatchUI(t *testing.T) {
 	a, p := redisTestRoot(t, sess)
 	a.openKeyTab(p, "db0", "l")
 	tb := a.activeKeyTab()
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	a.keyBeginEdit(tb)
 	if tb.edit == nil {
 		t.Fatal("edit mode not entered")
@@ -717,14 +795,17 @@ func TestListEditBatchUI(t *testing.T) {
 
 	// 插到已删除元素旁边要报错。
 	a.keyListBeginInsert(tb)
-	tb.listInsertIndex, tb.listInsertValue = "1", "bad"
+	tb.listInsertIndex.Set("1")
+	tb.listInsertValue.Set("bad")
 	a.keyListAddPendingInsert(tb)
 	if len(tb.edit.inserts) != 0 || tb.err != "不能插入到已标记删除的元素旁边" {
 		t.Fatalf("deleted target accepted: %+v err=%q", tb.edit.inserts, tb.err)
 	}
 
 	tb.err = ""
-	tb.listInsertIndex, tb.listInsertValue, tb.listInsertMode = "2", "x", 0
+	tb.listInsertIndex.Set("2")
+	tb.listInsertValue.Set("x")
+	tb.listInsertMode.Set(0)
 	a.keyListAddPendingInsert(tb)
 	if len(tb.edit.inserts) != 1 {
 		t.Fatalf("pending inserts = %+v", tb.edit.inserts)
@@ -772,7 +853,7 @@ func TestStreamGroupsPendingUI(t *testing.T) {
 	a, p := redisTestRoot(t, sess)
 	a.openKeyTab(p, "db0", "events")
 	tb := a.activeKeyTab()
-	tt := ui.NewTester(rootView(a), 1000, 700)
+	tt := newRootTester(t, a, 1000, 700)
 	tt.Frame()
 	if !tt.HasText("g1") || !tt.HasText("消费者 2") || !tt.HasText("待处理 2") {
 		t.Fatalf("group row missing: %v", tt.Texts())
@@ -792,14 +873,17 @@ func TestCreateKeyUI(t *testing.T) {
 	if tb == nil {
 		t.Fatal("db tab missing")
 	}
-	tt := ui.NewTester(rootView(a), 1000, 650)
+	tt := newRootTester(t, a, 1000, 650)
 	a.keyCreateBegin(tb)
 	tt.Frame()
 	if !tt.HasText("创建") {
 		t.Fatalf("create form missing: %v", tt.Texts())
 	}
 
-	tb.newKey, tb.newType, tb.newField, tb.newValue = "h1", "hash", "f", "v"
+	tb.newKey.Set("h1")
+	tb.newType.Set("hash")
+	tb.newField.Set("f")
+	tb.newValue.Set("v")
 	a.keyCreateSubmit(tb, p)
 	if sess.createdKey != "h1" || len(sess.created) != 1 ||
 		sess.created[0].Type != "hash" || sess.created[0].Field != "f" || sess.created[0].Value != "v" {
@@ -813,7 +897,10 @@ func TestCreateKeyUI(t *testing.T) {
 	}
 
 	a.keyCreateBegin(tb)
-	tb.newKey, tb.newType, tb.newField, tb.newScore = "z1", "zset", "m", "1.5"
+	tb.newKey.Set("z1")
+	tb.newType.Set("zset")
+	tb.newField.Set("m")
+	tb.newScore.Set("1.5")
 	a.keyCreateSubmit(tb, p)
 	if len(sess.created) != 2 || sess.created[1].Score != 1.5 {
 		t.Fatalf("zset create = %+v", sess.created)
@@ -827,7 +914,9 @@ func TestCreateKeyUI(t *testing.T) {
 
 	sess.createErr = engine.ErrKeyExists
 	a.keyCreateBegin(tb)
-	tb.newKey, tb.newType, tb.newValue = "dup", "string", "x"
+	tb.newKey.Set("dup")
+	tb.newType.Set("string")
+	tb.newValue.Set("x")
 	a.keyCreateSubmit(tb, p)
 	if tb.newErr != "键已存在" {
 		t.Fatalf("exists err = %q", tb.newErr)
@@ -840,7 +929,7 @@ func TestRedisRepl(t *testing.T) {
 	a.openDBTab(p, "db0")
 	tb := a.activeDBTab()
 	tb.replOpen = true
-	tt := ui.NewTester(rootView(a), 900, 650)
+	tt := newRootTester(t, a, 900, 650)
 	tt.Frame()
 	if !tt.HasText("Redis 控制台") {
 		t.Fatalf("repl modal missing: %v", tt.Texts())
@@ -882,7 +971,7 @@ func TestRedisReplHistory(t *testing.T) {
 	a.openDBTab(p, "db0")
 	tb := a.activeDBTab()
 	tb.replOpen = true
-	tt := ui.NewTester(rootView(a), 900, 650)
+	tt := newRootTester(t, a, 900, 650)
 	for _, cmd := range []string{"PING", "GET k", "SET k v"} {
 		tb.replInput = cmd
 		a.replRun(tb, p)
@@ -935,7 +1024,7 @@ func TestRedisReplCompletion(t *testing.T) {
 	a.openDBTab(p, "db0")
 	tb := a.activeDBTab()
 	tb.replOpen = true
-	tt := ui.NewTester(rootView(a), 900, 650)
+	tt := newRootTester(t, a, 900, 650)
 	tt.Frame()
 
 	tb.replInput = "ge"
@@ -976,7 +1065,7 @@ func TestRedisReplCompletion(t *testing.T) {
 		t.Fatalf("subcommand wrap = %q", tb.replInput)
 	}
 
-	tb.replInput = "ge"
+	a.setReplInput(tb, "ge")
 	tt.Frame()
 	if !tt.HasText("Tab： GET  GETDEL  GETEX") {
 		t.Fatalf("completion hints missing: %v", tt.Texts())
@@ -999,7 +1088,7 @@ func TestRedisReplKeyCompletion(t *testing.T) {
 	for _, key := range []string{"user:1", "user:2", "session:x", "bad key"} {
 		st.add(engine.KeyInfo{Key: key, Type: "string"}, ":")
 	}
-	tt := ui.NewTester(rootView(a), 900, 650)
+	tt := newRootTester(t, a, 900, 650)
 	tt.Frame()
 
 	tb.replInput = "get us"
@@ -1018,7 +1107,7 @@ func TestRedisReplKeyCompletion(t *testing.T) {
 		t.Fatalf("key completion after space = %q", tb.replInput)
 	}
 
-	tb.replInput = "get us"
+	a.setReplInput(tb, "get us")
 	tt.Frame()
 	if !tt.HasText("键： user:1  user:2") {
 		t.Fatalf("key hints missing: %v", tt.Texts())
@@ -1054,7 +1143,7 @@ func TestRedisReplHistoryPersist(t *testing.T) {
 		t.Fatalf("reloaded history = %v pos=%d", tb.replHistory, tb.replHistPos)
 	}
 	tb.replOpen = true
-	tt := ui.NewTester(rootView(a), 900, 650)
+	tt := newRootTester(t, a, 900, 650)
 	tt.Frame()
 	tt.KeyDown(ui.KeyUp)
 	if tb.replInput != "GET k" {
@@ -1085,7 +1174,7 @@ func TestReloadKeyspaceAppendsWildcard(t *testing.T) {
 	sess := &fakeKeySession{}
 	a, p := redisTestRoot(t, sess)
 	st := a.keyspaceFor(p.ID, "0")
-	st.match = "aaa:"
+	st.match.Set("aaa:")
 	a.reloadKeyspace(p, "0")
 	if st.applied != "aaa:*" {
 		t.Fatalf("applied=%q, want aaa:*", st.applied)
@@ -1094,7 +1183,7 @@ func TestReloadKeyspaceAppendsWildcard(t *testing.T) {
 		t.Fatalf("scan match=%q, want aaa:*", sess.lastMatch)
 	}
 
-	st.match = "bbb:*"
+	st.match.Set("bbb:*")
 	a.reloadKeyspace(p, "0")
 	if st.applied != "bbb:*" || sess.lastMatch != "bbb:*" {
 		t.Fatalf("显式 * 不应再追加: applied=%q scan=%q", st.applied, sess.lastMatch)

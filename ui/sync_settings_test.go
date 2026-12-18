@@ -4,8 +4,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	"db-g/sync"
 )
@@ -52,7 +50,7 @@ func TestSyncKeyModalForbidsGenerateWhenRepoHasKey(t *testing.T) {
 	a.gitSync.PrefsPath = filepath.Join(t.TempDir(), "sync.json")
 	a.gitSync.KeyRepoKCV = "ABCDEF"
 	a.openSyncKeyModal(true)
-	tt := ui.NewTester(rootView(a), 1000, 700)
+	tt := newRootTester(t, a, 1000, 700)
 	tt.Frame()
 	if !tt.HasText("只能导入同一把密钥") || tt.HasText("生成新密钥") {
 		t.Fatalf("key modal: %q", tt.Texts())
@@ -88,8 +86,8 @@ func TestSyncFindingsModalCancelKeepsNothing(t *testing.T) {
 		Path: "db-g/consoles/a.sql", Line: 3, Rule: "assignment", Severity: "medium",
 		Preview: "password = 'ab***yz'", Fingerprint: "fp1",
 	}}
-	a.gitSync.FindingsOpen = true
-	tt := ui.NewTester(rootView(a), 1100, 760)
+	a.setDialogFlag(&a.gitSync.FindingsOpen, true)
+	tt := newRootTester(t, a, 1100, 760)
 	tt.Frame()
 	for _, want := range []string{"提交前发现疑似明文凭据", "ab***yz", "取消提交", "仍然提交"} {
 		if !tt.HasText(want) {

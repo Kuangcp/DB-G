@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/ai"
@@ -38,7 +39,7 @@ func (a *root) explainSQL() (string, bool) {
 		return strings.TrimSpace(sel), true
 	}
 	text := a.code.Text()
-	if st, ok := app.StatementAt(text, a.code.state.Cursor()); ok {
+	if st, ok := app.StatementAtFor(a.connKind(), text, a.code.state.Cursor()); ok {
 		sql := strings.TrimSpace(text[st.Start:st.End])
 		return sql, sql != ""
 	}
@@ -164,59 +165,61 @@ func planRaw(res *engine.QueryResult) string {
 }
 
 // planPane 在结果区展示执行计划；它覆盖普通结果，关闭后回到结果表。
-func (a *root) planPane(c *ui.Context) {
-	t := c.Theme()
+func (a *root) planPane() {
+	c := ui.Current()
 	ps := &a.ai.Plan
-	ui.Column(c).Fill().Gap(6).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.TopExecPlan()).Bold()
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Text(locales.TopExecPlan()).Style(s.FontWeight(s.Bold))
 			if ps.kind != "" {
-				ui.Badge(c, ps.kind)
+				ui.Badge(ps.kind)
 			}
 			if ps.analyze {
-				ui.Badge(c, "ANALYZE")
+				ui.Badge("ANALYZE")
 			}
-			ui.Spacer(c)
+			ui.Spacer()
 			if !ps.loading && planHasOutput(ps) {
-				if iconButtonPlain(c, iconCopy, locales.PlanCopy(), t.TextMuted).Clicked() {
+				iconButtonPlain(iconCopy, locales.PlanCopy(), s.Palette.TextMuted).OnClick(func() {
 					c.WriteClipboard(planCopyText(ps))
 					a.toastInfo(locales.ViewerCopied())
-				}
+				})
 			}
 			if !ps.loading && len(ps.nodes) > 0 {
-				if ui.Button(c, locales.PlanAIDiagnose()).Clicked() {
+				ui.Button(locales.PlanAIDiagnose()).OnClick(func() {
 					a.diagnosePlan()
-				}
-				if a.planAnalyzeSupported() && ui.Button(c, locales.PlanAnalyzeRerun()).Clicked() {
-					ps.confirm = true
+				})
+				if a.planAnalyzeSupported() {
+					ui.Button(locales.PlanAnalyzeRerun()).OnClick(func() {
+						a.setDialogFlag(&ps.confirm, true)
+					})
 				}
 			}
-			if ui.Button(c, locales.CommonClose()).Clicked() {
+			ui.Button(locales.CommonClose()).OnClick(func() {
 				ps.open = false
-			}
+			})
 		})
 		switch {
 		case ps.loading:
-			ui.Row(c).Gap(8).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, locales.PlanAnalyzing())
+			ui.Row().Style(s.Gap(8)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.PlanAnalyzing())
 			})
 		case ps.err != "":
-			ui.Text(c, locales.PlanParseFailed()).Bold().TextColor(t.Danger)
-			a.withResultFont(ui.Text(c, ps.err).TextColor(t.Danger).Font("monospace"))
+			ui.Text(locales.PlanParseFailed()).Style(s.FontWeight(s.Bold), s.TextColor(s.Palette.Danger))
+			a.withResultFont(ui.Text(ps.err).Style(s.TextColor(s.Palette.Danger), s.Font("monospace")))
 		}
 		if len(ps.nodes) > 0 {
 			maxCost := planMaxCost(ps.nodes)
-			ui.Scroll(c).Grow(1).Children(func() {
-				ui.Column(c).FillWidth().Gap(2).Children(func() {
+			ui.ScrollView().Style(s.Grow(1)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(2)).Children(func() {
 					for _, node := range ps.nodes {
-						a.planNode(c, node, 0, maxCost)
+						a.planNode(node, 0, maxCost)
 					}
 				})
 			})
 		} else if ps.raw != "" && !ps.loading {
-			ui.Text(c, locales.PlanRaw()).FontSize(11).TextColor(t.TextMuted)
-			a.withResultFont(ui.Text(c, ps.raw).Font("monospace"))
+			ui.Text(locales.PlanRaw()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			a.withResultFont(ui.Text(ps.raw).Style(s.Font("monospace")))
 		}
 	})
 }
@@ -253,30 +256,30 @@ func planHasOutput(ps *planState) bool {
 }
 
 // planFont 返回计划树正文的字体：沿用结果区字体设置，未设置时跟随主题。
-func (a *root) planFont(c *ui.Context) (string, float32) {
+func (a *root) planFont() (string, float32) {
+	c := ui.Current()
 	family := strings.TrimSpace(a.settings.FontPrefs.Result.Family)
 	size := float32(a.settings.FontPrefs.Result.Size)
 	if size <= 0 {
-		size = c.Theme().FontSize
+		size = themeOf(c).FontSize
 	}
 	return family, size
 }
 
-func planText(c *ui.Context, text, family string, size float32) ui.Element {
-	el := ui.Text(c, text).FontSize(size)
+func planText(text, family string, size float32) ui.Element {
+	el := ui.Text(text).Style(s.FontSize(size))
 	if family != "" {
-		el = el.Font(family)
+		el = el.Style(s.Font(family))
 	}
 	return el
 }
 
-func (a *root) planNode(c *ui.Context, n plan.PlanNode, depth int, maxCost float64) {
-	t := c.Theme()
-	col := t.Text
+func (a *root) planNode(n plan.PlanNode, depth int, maxCost float64) {
+	col := s.Palette.Text
 	if maxCost > 0 && n.Cost >= maxCost*0.5 {
-		col = t.Danger
+		col = s.Palette.Danger
 	}
-	family, size := a.planFont(c)
+	family, size := a.planFont()
 	bullet := size - 4
 	if bullet < 8 {
 		bullet = 8
@@ -305,50 +308,51 @@ func (a *root) planNode(c *ui.Context, n plan.PlanNode, depth int, maxCost float
 	}
 	// 每个节点用可换行的行承载 Op/表名/指标，Detail 与 Buffers 单独换行，
 	// 不再把整条计划挤成一行被右侧裁掉。
-	ui.Column(c).FillWidth().Gap(1).PaddingLeft(float32(depth) * 16).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().FillWidth().Children(func() {
-			planText(c, "•", family, bullet).TextColor(t.TextMuted)
-			planText(c, n.Op, family, size+1).Bold().TextColor(col)
+	ui.Column().Style(s.Width(s.Fill), s.Gap(1), s.Padding(0, 0, 0, float32(depth)*16)).Children(func() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true), s.Width(s.Fill)).Children(func() {
+			planText("•", family, bullet).Style(s.TextColor(s.Palette.TextMuted))
+			planText(n.Op, family, size+1).Style(s.FontWeight(s.Bold), s.TextColor(col))
 			if n.Relation != "" {
-				planText(c, n.Relation, family, size).TextColor(t.TextMuted)
+				planText(n.Relation, family, size).Style(s.TextColor(s.Palette.TextMuted))
 			}
 			for _, m := range metrics {
-				planText(c, m, family, small).TextColor(t.TextMuted)
+				planText(m, family, small).Style(s.TextColor(s.Palette.TextMuted))
 			}
 		})
 		if n.Detail != "" && n.Detail != n.Op {
-			planText(c, n.Detail, family, small).TextColor(t.TextMuted).FillWidth()
+			planText(n.Detail, family, small).Style(s.TextColor(s.Palette.TextMuted), s.Width(s.Fill))
 		}
 		if n.Buffers != "" {
-			planText(c, n.Buffers, family, small).TextColor(t.TextMuted).FillWidth()
+			planText(n.Buffers, family, small).Style(s.TextColor(s.Palette.TextMuted), s.Width(s.Fill))
 		}
 	})
 	for _, child := range n.Children {
-		a.planNode(c, child, depth+1, maxCost)
+		a.planNode(child, depth+1, maxCost)
 	}
 }
 
 // planConfirmModal 是 EXPLAIN ANALYZE 的每次确认。
-func (a *root) planConfirmModal(c *ui.Context) {
-	if !a.ai.Plan.confirm {
+func (a *root) planConfirmModal() {
+	open := a.dialogFlag(&a.ai.Plan.confirm)
+	if !open.Get() {
 		return
 	}
-	ui.Modal(c, &a.ai.Plan.confirm, func() {
-		ui.Text(c, locales.PlanAnalyzeTitle()).Bold()
-		ui.Text(c, locales.PlanAnalyzeHint()).
-			FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Text(c, a.ai.Plan.sql).Font("monospace").FontSize(11).SingleLine().Tooltip(a.ai.Plan.sql)
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
-				a.ai.Plan.confirm = false
-			}
-			if ui.PrimaryButton(c, locales.PlanRunAnalyze()).Clicked() {
-				a.ai.Plan.confirm = false
+	ui.Dialog(open, func(panel ui.Element) {
+		ui.Text(locales.PlanAnalyzeTitle()).Style(s.FontWeight(s.Bold))
+		ui.Text(locales.PlanAnalyzeHint()).
+			Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Text(a.ai.Plan.sql).Style(s.Font("monospace"), s.FontSize(11), s.SingleLine(true)).Tooltip(a.ai.Plan.sql)
+		ui.Spacer()
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Button(locales.CommonCancel()).OnClick(func() {
+				a.setDialogFlag(&a.ai.Plan.confirm, false)
+			})
+			ui.PrimaryButton(locales.PlanRunAnalyze()).OnClick(func() {
+				a.setDialogFlag(&a.ai.Plan.confirm, false)
 				a.runExplain(true)
-			}
+			})
 		})
-	}).Width(560).Height(240)
+	})
 }
 
 // diagnosePlan 把计划树发给 AI 面板诊断。
@@ -360,6 +364,7 @@ func (a *root) diagnosePlan() {
 	planText := plan.Text(a.ai.Plan.nodes)
 	msgs, rep := ai.BuildPlan(snap, planText, a.ai.Plan.analyze, a.aiBudget("chat", a.aiTaskMaxTokens("chat")))
 	a.ai.Chat.open = true
+	a.bumpAILayout()
 	a.ai.Chat.lastCtx = aiContextNote(rep, locales.PlanContext())
 	if err := a.startAIRequest("plan", locales.TopExecPlan(), rep, aiContextNote(rep, locales.PlanTextBytes(len(planText))), locales.PlanDiagnoseAsk(), msgs); err != nil {
 		a.ai.Chat.err = err.Error()

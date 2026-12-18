@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	"db-g/engine"
 )
@@ -53,9 +51,10 @@ func TestObjectStatsModal(t *testing.T) {
 			ExactRowsSQL: "SELECT COUNT(*) FROM users",
 		},
 	})
-	a.tree.Expand[connID] = true
-	a.groupOpenPtr(connID+"|"+kindKey(engine.ObjectTable), true)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	p, _ := a.store.Get(connID)
+	openTreeConnForTest(t, a, p)
+	openTreeKindForTest(t, a, p, "", engine.ObjectTable)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("users"); err != nil {
 		t.Fatal(err)
@@ -110,9 +109,10 @@ func TestObjectStatsUnsupported(t *testing.T) {
 		}},
 		err: errors.New("统计查询炸了"),
 	})
-	a.tree.Expand[connID] = true
-	a.groupOpenPtr(connID+"|"+kindKey(engine.ObjectTable), true)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	p, _ := a.store.Get(connID)
+	openTreeConnForTest(t, a, p)
+	openTreeKindForTest(t, a, p, "", engine.ObjectTable)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("users"); err != nil {
 		t.Fatal(err)
@@ -133,16 +133,17 @@ func TestObjectStatsOnlyForTables(t *testing.T) {
 		treeFakeSession: treeFakeSession{},
 		stats:           &engine.ObjectStats{Rows: &rows, Columns: &columns},
 	})
-	a.tree.Data[connID] = map[engine.ObjectKind][]engine.DBObject{
+	a.tree.setDataAt(connID, map[engine.ObjectKind][]engine.DBObject{
 		engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "users"}},
 		engine.ObjectView:  {{Kind: engine.ObjectView, Name: "user_view"}},
-	}
-	a.tree.Counts[connID] = map[engine.ObjectKind]int{
+	})
+	a.tree.setCountsAt(connID, map[engine.ObjectKind]int{
 		engine.ObjectTable: 1, engine.ObjectView: 1,
-	}
-	a.tree.Expand[connID] = true
-	*a.groupOpenPtr(connID+"|"+kindKey(engine.ObjectView), false) = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	})
+	p, _ := a.store.Get(connID)
+	openTreeConnForTest(t, a, p)
+	a.tree.setOpen(objectGroupKey(objectTreeKey(connID, ""), engine.ObjectView), true)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("user_view"); err != nil {
 		t.Fatal(err)
@@ -150,7 +151,7 @@ func TestObjectStatsOnlyForTables(t *testing.T) {
 	if err := tt.ChooseMenuItem("查看统计"); err == nil {
 		t.Fatal("views must not offer statistics")
 	}
-	p, _ := a.store.Get(connID)
+	p, _ = a.store.Get(connID)
 	a.showStats(p, engine.DBObject{Kind: engine.ObjectView, Name: "user_view"})
 	if a.modal.StatsOpen {
 		t.Fatal("showStats must reject views")

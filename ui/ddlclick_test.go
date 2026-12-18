@@ -24,7 +24,7 @@ func (f *ddlClickSession) ObjectDDLIn(context.Context, string, engine.DBObject) 
 	return "CREATE TABLE users (id INTEGER PRIMARY KEY);", nil
 }
 
-func newDDLClickRoot(t *testing.T) (*root, *ddlClickSession, *ui.Tester) {
+func newDDLClickRoot(t *testing.T) (*root, *ddlClickSession, *testRootTester) {
 	t.Helper()
 	a := newSidebarRoot(t)
 	p := app.ConnProfile{Name: "lib", Kind: "sqlite", Path: seedConnFile(t)}
@@ -36,9 +36,9 @@ func newDDLClickRoot(t *testing.T) (*root, *ddlClickSession, *ui.Tester) {
 		{Kind: engine.ObjectTable, Name: "users"},
 	}}}
 	a.testSetSession(stored.ID, fake)
-	a.tree.Expand[stored.ID] = true
-	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTable), true)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	openTreeConnForTest(t, a, stored)
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	return a, fake, tt
 }
@@ -51,7 +51,7 @@ func TestCtrlClickObjectOpensDDL(t *testing.T) {
 	}
 	tt.ClickAtWith(ui.Ctrl, rect.X+2, rect.Y+rect.H/2)
 	tt.Frame()
-	if !a.modal.DDLOpen {
+	if !a.modal.DDLOpen.Get() {
 		t.Fatalf("Ctrl+点击应打开 DDL: calls=%d", fake.calls)
 	}
 	if fake.calls != 1 {
@@ -67,8 +67,8 @@ func TestPlainClickObjectDoesNotOpenDDL(t *testing.T) {
 	}
 	tt.ClickAt(rect.X+2, rect.Y+rect.H/2)
 	tt.Frame()
-	if a.modal.DDLOpen || fake.calls != 0 {
-		t.Fatalf("普通点击不应打开 DDL: open=%v calls=%d", a.modal.DDLOpen, fake.calls)
+	if a.modal.DDLOpen.Get() || fake.calls != 0 {
+		t.Fatalf("普通点击不应打开 DDL: open=%v calls=%d", a.modal.DDLOpen.Get(), fake.calls)
 	}
 }
 

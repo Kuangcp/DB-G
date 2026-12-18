@@ -6,6 +6,8 @@ import (
 	"math"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -19,22 +21,55 @@ import (
 
 // aiChatMessage 是 AI 面板里的一条消息。
 type aiChatMessage struct {
-	role string // "user" | "assistant"
-	text string
-	done bool
-	err  string
+	role   string // "user" | "assistant"
+	text   string
+	done   bool
+	err    string
+	tools  []string     // 旧版工具摘要；保留兼容与测试
+	cards  []aiToolCard // 结构化工具调用过程
+	budget string       // 最近一轮 agent 预算摘要
+}
+
+// aiApproval 是一次等待用户确认的工具调用。
+type aiApproval struct {
+	Call      ai.ToolCall
+	Reply     chan bool
+	AllowAll  *ui.Signal[bool]
+	AllowTool *ui.Signal[bool]
+}
+
+// aiToolCard 是消息里的一个工具调用卡片；完整结果只在内存里，落盘只存摘要。
+type aiToolCard struct {
+	ID          string
+	Name        string
+	Args        string
+	Status      string // running | ok | error | stopped
+	Result      string // 摘要
+	Full        string // 内存/持久化完整结果（有界）
+	Evidence    string // 可回链的数据源/SQL/行范围摘要
+	EvidenceSQL string // 证据里的 SQL，可一键插回控制台
+	DurMS       int64
+	Bytes       int
+	Round       int
+	Cached      bool
+	Truncated   bool
+	Expanded    bool
 }
 
 // aiChatState 是右侧 AI 面板的瞬态状态。
 type aiChatState struct {
 	open       bool
-	split      float32 // 主区域占左右分屏的百分比；剩余给 AI 面板
-	input      string
+	split      *ui.Signal[float32] // 主区域占左右分屏的百分比；剩余给 AI 面板
+	input      *ui.Signal[string]
 	messages   []aiChatMessage
 	streaming  bool
 	cancel     context.CancelFunc
 	seq        uint64
 	err        string
+	approval   *aiApproval     // 等待用户确认的工具调用
+	approveAll atomic.Bool     // 本次请求已选择全部允许
+	approved   map[string]bool // 本次请求已按工具名允许
+	approvedMu sync.Mutex
 	lastCtx    string
 	lint       aiSQLReport // 最近一次插入 SQL 的本地自检结果
 	preparing  bool        // 正在补齐 DDL 等上下文
@@ -47,16 +82,16 @@ type aiChatState struct {
 	usageCounted  bool
 	started       time.Time
 	md            markdown.Options
-	scroll        ui.ScrollState
+	scroll        *ui.ScrollState
 	store         app.AIConversationStore
 	storeLoaded   bool
 	storePath     string
 	convID        string
 	showHistory   bool
-	historyQuery  string
+	historyQuery  *ui.Signal[string]
 	historyLimit  int
-	historyScroll ui.ScrollState
-	inputRef      ui.Handle
+	historyScroll *ui.ScrollState
+	inputRef      ui.Element
 }
 
 // aiProviderFor 返回当前配置对应的 Provider；测试可注入。
@@ -110,7 +145,7 @@ func (a *root) aiSnapshotWith(opts aiEgressPolicy) ai.ContextSnapshot {
 		}
 		// 补全目录没加载时退回对象树/元数据缓存，AI 不再拿到空 schema。
 		if len(tables)+len(views) == 0 {
-			if m := a.tree.Data[objectTreeKey(connID, schema)]; m != nil {
+			if m := a.tree.data()[objectTreeKey(connID, schema)]; m != nil {
 				for _, o := range m[engine.ObjectTable] {
 					tables = append(tables, o.Name)
 				}
@@ -158,6 +193,9 @@ func (a *root) aiSnapshotWith(opts aiEgressPolicy) ai.ContextSnapshot {
 	if opts.errors && a.consoleErr != "" {
 		snap.Errors = append(snap.Errors, ai.ErrorItem{SQL: ai.Redact(snap.ActiveSQL), Err: ai.Redact(a.consoleErr)})
 	}
+	if opts.instructions {
+		snap.Instructions = a.aiInstructionContexts()
+	}
 	if app.DebugEnabled() {
 		cols, ddl := 0, 0
 		for _, t := range snap.Tables {
@@ -169,9 +207,11 @@ func (a *root) aiSnapshotWith(opts aiEgressPolicy) ai.ContextSnapshot {
 		app.LogDebug("ai", "context snapshot", "source", "base", "conn", connID,
 			"tables", len(snap.Tables), "columns", cols, "ddl", ddl,
 			"history", len(snap.History), "errors", len(snap.Errors),
+			"instructions", len(snap.Instructions),
 			"active_sql_bytes", len(snap.ActiveSQL), "selection_bytes", len(snap.Selection),
 			"ddl_allowed", opts.ddl, "samples_allowed", opts.samples,
-			"history_allowed", opts.history, "errors_allowed", opts.errors)
+			"history_allowed", opts.history, "errors_allowed", opts.errors,
+			"instructions_allowed", opts.instructions, "skills_allowed", opts.skills)
 	}
 	return snap
 }
@@ -219,6 +259,39 @@ func (a *root) aiDialogueParts() (string, []ai.Message) {
 	return summary, all[len(all)-maxAIDialogueMessages:]
 }
 
+// maxAIDialogueToolCards 是跨轮保留的工具调用摘要条数；只带摘要，完整结果仍只在内存卡片里。
+const maxAIDialogueToolCards = 6
+
+// aiToolEvidence 把最近几轮已完成的工具卡片压成给下一轮模型看的证据摘要。
+func (a *root) aiToolEvidence() string {
+	var lines []string
+	for i := len(a.ai.Chat.messages) - 1; i >= 0 && len(lines) < maxAIDialogueToolCards; i-- {
+		m := a.ai.Chat.messages[i]
+		if !m.done || m.role != "assistant" {
+			continue
+		}
+		for j := len(m.cards) - 1; j >= 0 && len(lines) < maxAIDialogueToolCards; j-- {
+			card := m.cards[j]
+			if card.Status == "running" || card.Name == "" {
+				continue
+			}
+			line := "- " + card.Name
+			if args := strings.Join(strings.Fields(card.Args), " "); args != "" {
+				line += " " + truncateRunes(args, 120)
+			}
+			line += " → " + card.Status
+			if result := strings.Join(strings.Fields(card.Result), " "); result != "" {
+				line += ": " + truncateRunes(result, 200)
+			}
+			lines = append(lines, line)
+		}
+	}
+	for i, j := 0, len(lines)-1; i < j; i, j = i+1, j-1 {
+		lines[i], lines[j] = lines[j], lines[i]
+	}
+	return strings.Join(lines, "\n")
+}
+
 // chatSnapshot 是 Chat/预览专用快照：在普通上下文上附最近对话。
 func (a *root) chatSnapshot() ai.ContextSnapshot {
 	return a.chatSnapshotWith(a.aiEgressPolicy())
@@ -228,8 +301,16 @@ func (a *root) chatSnapshot() ai.ContextSnapshot {
 func (a *root) chatSnapshotWith(opts aiEgressPolicy) ai.ContextSnapshot {
 	snap := a.aiSnapshotWith(opts)
 	snap.DialogueSummary, snap.Dialogue = a.aiDialogueParts()
+	if a.aiToolsAllowed() {
+		snap.ToolEvidence = a.aiToolEvidence()
+	}
 	snap.Result = a.aiResultContextWith(opts.samples)
 	snap.Plan = a.aiPlanContext()
+	if opts.skills && a.aiToolsAllowed() {
+		if set := a.aiSkillSet(); set != nil {
+			snap.Skills = set.Contexts()
+		}
+	}
 	if connID := a.activeConnID(); connID != "" {
 		a.attachCachedAIRelations(&snap, connID)
 		if opts.ddl {
@@ -252,14 +333,15 @@ func (a *root) chatSnapshotWith(opts aiEgressPolicy) ai.ContextSnapshot {
 		}
 		app.LogDebug("ai", "context snapshot", "source", "chat",
 			"dialogue", len(snap.Dialogue), "summary_bytes", len(snap.DialogueSummary),
-			"plan_bytes", planBytes, "ddl", ddl, "result_rows", resultRows)
+			"plan_bytes", planBytes, "ddl", ddl, "result_rows", resultRows,
+			"skills", len(snap.Skills))
 	}
 	return snap
 }
 
 // sendAI 发送当前输入；服务端错误只写面板，不影响查询。
 func (a *root) sendAI() {
-	q := strings.TrimSpace(a.ai.Chat.input)
+	q := strings.TrimSpace(a.ai.Chat.input.Peek())
 	if q == "" || a.ai.Chat.streaming || a.ai.Chat.preparing {
 		return
 	}
@@ -268,35 +350,122 @@ func (a *root) sendAI() {
 	a.prepareAIContext(q, snap, policy.ddl, func(snap ai.ContextSnapshot) { a.sendAIChat(q, snap) })
 }
 
+// aiAgentProfile 返回可用于独立只读 agent 会话的连接；严格模式或
+// 没有会话级只读实现的数据源返回 false。
+func (a *root) aiAgentProfile() (app.ConnProfile, bool) {
+	if !a.ai.Prefs.EnableTools || a.store == nil {
+		return app.ConnProfile{}, false
+	}
+	p, ok := a.store.Get(a.activeConnID())
+	if !ok || p.AIContextStrict || !app.SupportsReadOnly(p) || !a.agentConnAllowed(p.ID) {
+		return app.ConnProfile{}, false
+	}
+	return p, true
+}
+
+// agentConnAllowed 报告数据源是否在 agent 的显式 allowlist 内；未启用限制时全部允许。
+func (a *root) agentConnAllowed(id string) bool {
+	if !a.ai.Prefs.AgentRestrictConnections {
+		return true
+	}
+	for _, allowed := range a.ai.Prefs.AgentAllowedConnections {
+		if allowed == id {
+			return true
+		}
+	}
+	return false
+}
+
+// canResumeAI 报告上一次调查是否因停止/预算/循环而结束，可以带着已记录证据继续。
+func (a *root) canResumeAI() bool {
+	n := len(a.ai.Chat.messages)
+	if n < 2 || a.ai.Chat.streaming || a.ai.Chat.preparing {
+		return false
+	}
+	last := a.ai.Chat.messages[n-1]
+	if last.role != "assistant" || !last.done {
+		return false
+	}
+	return last.err == locales.AiStopped() ||
+		strings.Contains(last.budget, locales.AiAgentBudgetFinal()) ||
+		strings.Contains(last.budget, locales.AiAgentLoopFinal())
+}
+
+func (a *root) resumeAIChat() {
+	if !a.canResumeAI() {
+		return
+	}
+	a.ai.Chat.input.Set(locales.AiResumePrompt())
+	a.sendAI()
+}
+
+// aiAgentProfiles 返回当前 agent 可见的数据源：当前连接优先，其余为非严格
+// 且支持会话级只读的连接。同名连接由工具层在调用时报歧义。
+func (a *root) aiAgentProfiles() ([]app.ConnProfile, app.ConnProfile, bool) {
+	active, ok := a.aiAgentProfile()
+	if !ok {
+		return nil, app.ConnProfile{}, false
+	}
+	out := []app.ConnProfile{active}
+	seen := map[string]bool{active.ID: true}
+	for _, p := range a.store.List() {
+		if seen[p.ID] || p.AIContextStrict || !app.SupportsReadOnly(p) || !a.agentConnAllowed(p.ID) {
+			continue
+		}
+		seen[p.ID] = true
+		out = append(out, p)
+	}
+	return out, active, true
+}
+
+// aiToolsAllowed 报告当前连接是否允许只读工具调查。
+func (a *root) aiToolsAllowed() bool {
+	_, ok := a.aiAgentProfile()
+	return ok
+}
+
 // sendAIChat 在上下文准备好后组装提示词并开始流式请求。
 func (a *root) sendAIChat(q string, snap ai.ContextSnapshot) {
 	msgs, rep := ai.BuildChat(snap, q, a.aiBudget("chat", a.aiTaskMaxTokens("chat")))
 	a.ai.Chat.lastCtx = aiContextNote(rep, "")
 	a.ai.Chat.lint = aiSQLReport{}
-	if err := a.startAIRequest("chat", locales.AiKindChat(), rep, aiContextNote(rep, ""), q, msgs); err != nil {
+	var err error
+	if a.aiToolsAllowed() {
+		err = a.startAIAgent("chat", locales.AiKindChat(), rep, aiContextNote(rep, ""), q, msgs)
+	} else {
+		err = a.startAIRequest("chat", locales.AiKindChat(), rep, aiContextNote(rep, ""), q, msgs)
+	}
+	if err != nil {
 		a.ai.Chat.err = err.Error()
+		a.bumpAIChat()
 		return
 	}
-	a.ai.Chat.input = ""
+	a.ai.Chat.input.Set("")
+	a.bumpAIChat()
 }
 
-// startAIRequest 追加一轮消息并发起流式请求；kind 只用于「最近 AI 请求」查看器。
-func (a *root) startAIRequest(task, kind string, rep ai.PromptReport, note, display string, msgs []ai.Message) error {
+// beginAIRequest 准备一轮 AI 交换：追加消息、建立取消上下文并计费基线。
+// 返回的 provider/ctx/cancel 由调用方决定跑普通流还是 agent loop。
+func (a *root) beginAIRequest(task, kind string, rep ai.PromptReport, note, display string, msgs []ai.Message) (string, uint64, context.Context, context.CancelFunc, ai.Provider, error) {
 	if a.ai.Chat.streaming {
-		return errors.New(locales.AiAlreadyStreaming())
+		return "", 0, nil, nil, nil, errors.New(locales.AiAlreadyStreaming())
 	}
 	if a.ai.Chat.convID == "" {
 		a.newAIConversation()
 	}
 	provider, err := a.aiProviderFor()
 	if err != nil {
-		return err
+		return "", 0, nil, nil, nil, err
 	}
 	model := a.aiTaskModel("chat")
 	a.recordAIRequest(task, kind, model, rep, note, msgs)
 	a.ai.Chat.err = ""
 	a.ai.Chat.usage = ai.Usage{}
 	a.ai.Chat.usageCounted = false
+	a.ai.Chat.approveAll.Store(false)
+	a.ai.Chat.approvedMu.Lock()
+	a.ai.Chat.approved = map[string]bool{}
+	a.ai.Chat.approvedMu.Unlock()
 	a.ai.Chat.estimate = 0
 	for _, m := range msgs {
 		a.ai.Chat.estimate += ai.EstimateTokens(m.Content)
@@ -316,7 +485,17 @@ func (a *root) startAIRequest(task, kind string, rep ai.PromptReport, note, disp
 	a.ai.Chat.cancel = cancel
 	a.ai.Chat.streaming = true
 	a.ai.Chat.started = time.Now()
-	a.ai.Chat.scroll.Y = math.MaxFloat32
+	a.bumpAIChat()
+	a.ai.Chat.scroll.ScrollTo(0, math.MaxFloat32)
+	return model, seq, ctx, cancel, provider, nil
+}
+
+// startAIRequest 追加一轮消息并发起流式请求；kind 只用于「最近 AI 请求」查看器。
+func (a *root) startAIRequest(task, kind string, rep ai.PromptReport, note, display string, msgs []ai.Message) error {
+	model, seq, ctx, cancel, provider, err := a.beginAIRequest(task, kind, rep, note, display, msgs)
+	if err != nil {
+		return err
+	}
 	req := ai.Request{
 		Model:           model,
 		Messages:        msgs,
@@ -436,6 +615,7 @@ func (a *root) applyAIEvent(seq uint64, ev ai.Event) {
 		a.ai.Chat.cancel = nil
 		a.saveAIChat()
 	}
+	a.bumpAIChat()
 }
 
 // updateAITokenScale 用 provider 实际 prompt tokens 校准估算倍率。
@@ -481,6 +661,7 @@ func (a *root) addAIUsage() {
 // stopAI 取消当前请求并丢弃后续回包。
 func (a *root) stopAI() {
 	a.cancelAIPrepare()
+	a.ai.Chat.approval = nil
 	if !a.ai.Chat.streaming {
 		return
 	}
@@ -490,11 +671,13 @@ func (a *root) stopAI() {
 		a.ai.Chat.cancel = nil
 	}
 	a.ai.Chat.streaming = false
+	a.bumpAIChat()
 	if n := len(a.ai.Chat.messages); n > 0 {
 		msg := &a.ai.Chat.messages[n-1]
 		if msg.role == "assistant" && !msg.done {
 			msg.done = true
 			msg.err = locales.AiStopped()
+			markAIToolCards(msg, "stopped")
 		}
 	}
 	a.saveAIChat()
@@ -507,12 +690,14 @@ func (a *root) cancelAIPrepare() {
 	}
 	a.ai.Chat.prepareSeq++
 	a.ai.Chat.preparing = false
+	a.bumpAIChat()
 }
 
 // resetAIChat 新建一段会话。
 func (a *root) resetAIChat() {
 	a.ai.Chat.showHistory = false
 	a.newAIConversation()
+	a.bumpAIChat()
 }
 
 // insertAISQL 把消息里第一个 SQL 代码块插入编辑器。
@@ -610,14 +795,16 @@ func (a *root) selectAIConversation(id string, saveCurrent bool) {
 	a.ai.Chat.lint = aiSQLReport{}
 	for _, m := range conv.Messages {
 		a.ai.Chat.messages = append(a.ai.Chat.messages, aiChatMessage{
-			role: m.Role, text: m.Text, done: m.Done, err: m.Err,
+			role: m.Role, text: m.Text, done: m.Done, err: m.Err, tools: m.Tools,
+			cards: aiToolCardsFromRecords(m.ToolCards),
 		})
 	}
 	a.ai.Chat.store.ActiveID = id
 	a.ai.Chat.usage, a.ai.Chat.totalUsage = ai.Usage{}, ai.Usage{}
 	a.ai.Chat.usageCounted = false
-	a.ai.Chat.scroll.Y = math.MaxFloat32
+	a.ai.Chat.scroll.ScrollTo(0, math.MaxFloat32)
 	a.saveAIChat()
+	a.bumpAIChat()
 }
 
 // newAIConversation 新建会话并切换过去。
@@ -635,8 +822,9 @@ func (a *root) newAIConversation() {
 	a.ai.Chat.lint = aiSQLReport{}
 	a.ai.Chat.usage, a.ai.Chat.totalUsage = ai.Usage{}, ai.Usage{}
 	a.ai.Chat.usageCounted = false
-	a.ai.Chat.scroll.Y = 0
+	a.ai.Chat.scroll.ScrollTo(0, 0)
 	a.saveAIChat()
+	a.bumpAIChat()
 }
 
 // syncAIChat 把当前消息写回内存 store，并更新标题/时间。
@@ -658,7 +846,8 @@ func (a *root) syncAIChat() {
 	next := make([]app.AIMessageRecord, 0, len(a.ai.Chat.messages))
 	for _, m := range a.ai.Chat.messages {
 		next = append(next, app.AIMessageRecord{
-			Role: m.role, Text: m.text, Done: m.done, Err: m.err,
+			Role: m.role, Text: m.text, Done: m.done, Err: m.err, Tools: m.tools,
+			ToolCards: aiToolRecordsFromCards(m.cards),
 		})
 	}
 	changed := !sameAIMessageList(conv.Messages, next)
@@ -675,6 +864,18 @@ func (a *root) syncAIChat() {
 	a.ai.Chat.store.ActiveID = conv.ID
 }
 
+func sameStringList(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // sameAIMessageList 比较两条消息列表，切换会话时避免刷新 UpdatedAt 导致排序跳动。
 func sameAIMessageList(a, b []app.AIMessageRecord) bool {
 	if len(a) != len(b) {
@@ -682,7 +883,65 @@ func sameAIMessageList(a, b []app.AIMessageRecord) bool {
 	}
 	for i := range a {
 		if a[i].Role != b[i].Role || a[i].Text != b[i].Text ||
-			a[i].Done != b[i].Done || a[i].Err != b[i].Err {
+			a[i].Done != b[i].Done || a[i].Err != b[i].Err ||
+			!sameStringList(a[i].Tools, b[i].Tools) ||
+			!sameAIToolRecords(a[i].ToolCards, b[i].ToolCards) {
+			return false
+		}
+	}
+	return true
+}
+
+func aiToolCardsFromRecords(records []app.AIToolRecord) []aiToolCard {
+	if len(records) == 0 {
+		return nil
+	}
+	out := make([]aiToolCard, 0, len(records))
+	for _, r := range records {
+		status := r.Status
+		if status == "" {
+			status = "ok"
+		}
+		full := r.Full
+		if full == "" {
+			full = r.Result
+		}
+		out = append(out, aiToolCard{
+			Name: r.Name, Args: r.Args, Status: status, Result: r.Result,
+			Full: full, Evidence: r.Evidence, EvidenceSQL: r.EvidenceSQL,
+			DurMS: r.DurMS, Bytes: r.Bytes, Round: r.Round,
+			Cached: r.Cached, Truncated: r.Truncated,
+		})
+	}
+	return out
+}
+
+func aiToolRecordsFromCards(cards []aiToolCard) []app.AIToolRecord {
+	if len(cards) == 0 {
+		return nil
+	}
+	out := make([]app.AIToolRecord, 0, len(cards))
+	for _, card := range cards {
+		full := card.Full
+		if full == card.Result {
+			full = ""
+		}
+		out = append(out, app.AIToolRecord{
+			Name: card.Name, Args: truncateRunes(card.Args, 2000), Status: card.Status, Result: card.Result,
+			Full: truncateRunes(full, 8000), Evidence: card.Evidence, EvidenceSQL: card.EvidenceSQL,
+			DurMS: card.DurMS, Bytes: card.Bytes, Round: card.Round,
+			Cached: card.Cached, Truncated: card.Truncated,
+		})
+	}
+	return out
+}
+
+func sameAIToolRecords(a, b []app.AIToolRecord) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
 			return false
 		}
 	}

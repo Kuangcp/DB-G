@@ -39,6 +39,23 @@ func TestVaultRoundTripAndFilePerms(t *testing.T) {
 	}
 }
 
+func TestLoadVaultExistingDoesNotCreateKey(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "connections.json")
+	if _, err := LoadVaultExisting(path); err == nil {
+		t.Fatal("missing key must fail")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "secret.key")); !os.IsNotExist(err) {
+		t.Fatalf("LoadVaultExisting created a key: %v", err)
+	}
+	if _, err := LoadVault(path); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadVaultExisting(path); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestStoreEncryptsPasswordOnDisk(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "connections.json")

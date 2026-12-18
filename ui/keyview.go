@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -27,7 +28,6 @@ type keyTab struct {
 
 	typ          string
 	value        *engine.KeyValue
-	list         ui.ListState
 	stringView   *myeditor.State
 	loading      bool
 	err          string
@@ -43,15 +43,18 @@ type keyTab struct {
 	conflictOp string
 	saving     bool
 	ttlOpen    bool
-	ttlText    string
+	ttlText    *ui.Signal[string]
 	ttlErr     string
 	renameOpen bool
-	renameText string
+	renameText *ui.Signal[string]
 	deleteOpen bool
 
 	// stream 追加/删除条目的临时状态（内容仍走 KeyMutator，不混进通用编辑集）。
+	grid         *keyGridState
+	pendingPaste *engine.KeyEdit
+
 	streamOpen  bool
-	streamID    string
+	streamID    *ui.Signal[string]
 	streamRows  []keyEditRow
 	streamDelID string
 
@@ -59,9 +62,9 @@ type keyTab struct {
 	listDelOpen     bool
 	listDelIndex    int64
 	listInsertOpen  bool
-	listInsertIndex string
-	listInsertValue string
-	listInsertMode  int // 0 = 插到索引之前，1 = 之后
+	listInsertIndex *ui.Signal[string]
+	listInsertValue *ui.Signal[string]
+	listInsertMode  *ui.Signal[int] // 0 = 插到索引之前，1 = 之后
 
 	// stream 消费组 / pending 的懒加载状态。
 	groupsLoaded   bool
@@ -110,8 +113,14 @@ func (a *root) openKeyTab(p app.ConnProfile, db, key string) {
 	k := parent.keys[key]
 	if k == nil {
 		k = &keyTab{
-			parent: parent, id: keyTabID(p.ID, db, key),
-			connID: p.ID, db: db, key: key, pageSize: keyspacePageSize,
+			parent: parent, id: keyTabID(p.ID, db, key), connID: p.ID, db: db, key: key, pageSize: keyspacePageSize,
+			grid:            newKeyGridState(),
+			streamID:        ui.NewSignal(""),
+			ttlText:         ui.NewSignal(""),
+			renameText:      ui.NewSignal(""),
+			listInsertIndex: ui.NewSignal(""),
+			listInsertValue: ui.NewSignal(""),
+			listInsertMode:  ui.NewSignal(0),
 		}
 		parent.keys[key] = k
 		parent.order = append(parent.order, key)
@@ -126,6 +135,7 @@ func (a *root) activateKeyView(t *dbTab, k *keyTab) {
 	if t == nil || k == nil {
 		return
 	}
+	defer a.tempChanged()
 	t.activeKey = k.key
 	if a.tabs.ActiveTemp != t.id {
 		a.activateDBTab(t.id)
@@ -148,6 +158,7 @@ func (a *root) closeKeyTab(t *keyTab) {
 	if t == nil || t.closed {
 		return
 	}
+	defer a.tempChanged()
 	parent := t.parent
 	idx := -1
 	if parent != nil {
@@ -233,7 +244,7 @@ func (a *root) leaveTemp() {
 		a.leaveViewer()
 		return
 	}
-	if a.activeDBTab() != nil || a.activeMonitorTab() != nil {
+	if a.activeDBTab() != nil || a.activeMonitorTab() != nil || a.activeResourceTab() != nil {
 		a.closeActiveTemp()
 	}
 }
@@ -245,10 +256,11 @@ func (a *root) closeActiveTemp() {
 	}
 	a.grid = a.tabs.ConsoleGrid
 	a.stopInlineEdit()
-	a.edit.CellOpen, a.edit.PreviewOpen, a.grid.filterOpen = false, false, false
+	a.edit.CellOpen, a.edit.PreviewOpen = false, false
+	a.setDialogFlag(&a.grid.filterOpen, false)
 }
 
-func (a *root) tempActive() bool { return a.tabs.ActiveTemp != "" }
+func (a *root) tempActive() bool { return a.tabs.tempActive() }
 
 func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 	if t.loading {
@@ -281,6 +293,7 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 		if !a.keyAlive(t) || seq != t.seq {
 			return
 		}
+		defer a.tempChanged()
 		t.loading = false
 		if err != nil {
 			t.err = app.ErrorText(err)
@@ -289,9 +302,9 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 		t.value = kv
 		t.typ = kv.Type
 		t.offset = offset
+		a.resetKeyGrid(t, kv)
 		t.binary = false
 		t.binaryFields = false
-		t.list = ui.ListState{}
 		if kv.Type == "string" {
 			text := ""
 			if len(kv.Rows) > 0 && len(kv.Rows[0]) > 0 {
@@ -328,7 +341,7 @@ func (a *root) keyReload(t *keyTab) {
 	t.groupsSeq++
 	t.pendingGroup, t.pending, t.pendingErr, t.pendingLoading = "", nil, "", false
 	t.pendingSeq++
-	t.conflict, t.conflictOp, t.err = false, "", ""
+	t.conflict, t.conflictOp, t.pendingPaste, t.err = false, "", nil, ""
 	a.loadKeyTab(t, 0, "", "", "")
 }
 
@@ -369,190 +382,194 @@ func (a *root) keyPrev(t *keyTab) {
 	a.loadKeyTab(t, offset, "", "", "")
 }
 
-func (a *root) keyPane(c *ui.Context, t *keyTab) {
-	th := c.Theme()
-	ui.Column(c).Fill().Gap(8).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+func (a *root) keyPane(t *keyTab) {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			typ := t.typ
 			if typ == "" && t.value != nil {
 				typ = t.value.Type
 			}
 			if typ != "" {
-				ui.Badge(c, keyTypeLabel(typ))
+				ui.Badge(keyTypeLabel(typ))
 			}
-			ui.Text(c, escapeControlChars(t.key)).Bold().SingleLine()
-			ui.Spacer(c)
+			ui.Text(escapeControlChars(t.key)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
+			ui.Spacer()
 			if t.value != nil {
 				if t.value.TTL > 0 {
-					ui.Text(c, "TTL "+formatDuration(t.value.TTL)).FontSize(11.5).TextColor(th.TextMuted)
+					ui.Text("TTL "+formatDuration(t.value.TTL)).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				} else if t.value.Type != "none" {
-					ui.Text(c, locales.KeyPersistent()).FontSize(11.5).TextColor(th.TextMuted)
+					ui.Text(locales.KeyPersistent()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				}
 				if t.value.Size >= 0 {
-					ui.Text(c, locales.KeySize()+" "+humanBytes(t.value.Size)).FontSize(11.5).TextColor(th.TextMuted)
+					ui.Text(locales.KeySize()+" "+humanBytes(t.value.Size)).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				}
 				if t.value.Encoding != "" {
-					ui.Text(c, locales.KeyEncoding()+" "+t.value.Encoding).FontSize(11.5).TextColor(th.TextMuted)
+					ui.Text(locales.KeyEncoding()+" "+t.value.Encoding).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				}
 				if t.value.Type == "stream" {
 					if t.value.StreamLastID != "" {
-						ui.Text(c, locales.KeyStreamLastID()+" "+t.value.StreamLastID).FontSize(11.5).
-							TextColor(th.TextMuted).Tooltip(locales.KeyStreamMaxDeletedID() + " " + t.value.StreamMaxDeletedID)
+						ui.Text(locales.KeyStreamLastID()+" "+t.value.StreamLastID).Style(s.FontSize(11.5), s.TextColor(s.Palette.
+							TextMuted)).Tooltip(locales.KeyStreamMaxDeletedID() + " " + t.value.StreamMaxDeletedID)
 					}
-					ui.Text(c, locales.KeyStreamGroups()+" "+strconv.FormatInt(t.value.StreamGroups, 10)).
-						FontSize(11.5).TextColor(th.TextMuted)
+					ui.Text(locales.KeyStreamGroups()+" "+strconv.FormatInt(t.value.StreamGroups, 10)).
+						Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				}
 			}
-			if iconButtonPlain(c, iconRefresh, locales.KeyspaceRefresh(), th.TextMuted).Clicked() {
+			iconButtonPlain(iconRefresh, locales.KeyspaceRefresh(), s.Palette.TextMuted).OnClick(func() {
 				a.keyReload(t)
-			}
-			if iconButtonPlain(c, iconClose, locales.CommonClose(), th.TextMuted).Clicked() {
+			})
+			iconButtonPlain(iconClose, locales.CommonClose(), s.Palette.TextMuted).OnClick(func() {
 				a.closeKeyTab(t)
-			}
+			})
 		})
 		if t.value != nil && t.value.Type != "none" {
 			mutable := a.keyEditable(t)
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				if t.edit != nil {
-					if ui.Button(c, locales.KeySave()).Clicked() {
+					ui.Button(locales.KeySave()).OnClick(func() {
 						a.keySave(t, false)
-					}
-					if ui.Button(c, locales.KeyCancel()).Clicked() {
+					})
+					ui.Button(locales.KeyCancel()).OnClick(func() {
 						a.keyCancelEdit(t)
-					}
+					})
 				} else if mutable && keyEditableType(t.value.Type) && !t.binary {
-					if ui.Button(c, locales.KeyEdit()).Clicked() {
+					ui.Button(locales.KeyEdit()).OnClick(func() {
 						a.keyBeginEdit(t)
-					}
+					})
 				}
 				if t.binary {
-					ui.Text(c, locales.KeyBinaryReadOnly()).FontSize(11).TextColor(th.TextMuted)
+					ui.Text(locales.KeyBinaryReadOnly()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				}
 				if t.binaryFields {
-					ui.Text(c, locales.KeyBinaryFieldsLocked()).FontSize(11).TextColor(th.TextMuted)
+					ui.Text(locales.KeyBinaryFieldsLocked()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				}
 				if mutable {
 					if t.value.Type == "stream" {
-						if ui.Button(c, locales.KeyStreamAppend()).Clicked() {
+						ui.Button(locales.KeyStreamAppend()).OnClick(func() {
 							a.keyStreamBeginAdd(t)
-						}
+						})
 					}
 					if t.value.Type == "list" && t.edit == nil {
-						if ui.Button(c, locales.KeyListInsert()).Clicked() {
+						ui.Button(locales.KeyListInsert()).OnClick(func() {
 							a.keyListBeginInsert(t)
-						}
+						})
 					}
-					if ui.Button(c, locales.KeyTTL()).Clicked() {
+					ui.Button(locales.KeyTTL()).OnClick(func() {
 						t.ttlOpen, t.ttlErr = !t.ttlOpen, ""
 						if t.ttlOpen && t.value.TTL > 0 {
-							t.ttlText = strconv.Itoa(int(t.value.TTL / time.Second))
+							t.ttlText.Set(strconv.Itoa(int(t.value.TTL / time.Second)))
 						} else {
-							t.ttlText = ""
+							t.ttlText.Set("")
 						}
-					}
-					if ui.Button(c, locales.KeyRename()).Clicked() {
+						a.tempChanged()
+					})
+					ui.Button(locales.KeyRename()).OnClick(func() {
 						t.renameOpen = !t.renameOpen
-						t.renameText = t.key
-					}
-					if ui.Button(c, locales.KeyDelete()).TextColor(th.Danger).Clicked() {
+						t.renameText.Set(t.key)
+						a.tempChanged()
+					})
+					ui.Button(locales.KeyDelete()).Style(s.TextColor(s.Palette.Danger)).OnClick(func() {
 						t.deleteOpen = true
-					}
+						a.tempChanged()
+					})
 				}
 			})
 		}
 		if t.conflict {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.KeyConflict()).TextColor(th.Danger)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(locales.KeyConflict()).Style(s.TextColor(s.Palette.Danger))
 				label := locales.KeyForce()
 				if t.conflictOp == "save" {
 					label = locales.KeyForceSave()
 				}
-				if ui.Button(c, label).Clicked() {
+				ui.Button(label).OnClick(func() {
 					a.keyForceConflict(t)
-				}
+				})
 			})
 		}
 		if t.ttlOpen {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.KeyTTL()).FontSize(12).TextColor(th.TextMuted)
-				ui.TextInput(c, &t.ttlText).Placeholder(locales.KeyTTLPlaceholder()).Width(220)
-				if ui.Button(c, locales.KeyApply()).Clicked() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Text(locales.KeyTTL()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				ui.TextInput(t.ttlText).Placeholder(locales.KeyTTLPlaceholder()).Style(s.Width(220))
+				ui.Button(locales.KeyApply()).OnClick(func() {
 					a.keyTTLApply(t, false)
-				}
-				if ui.Button(c, locales.KeyCancel()).Clicked() {
+				})
+				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.ttlOpen, t.ttlErr = false, ""
-				}
+					a.tempChanged()
+				})
 				if t.ttlErr != "" {
-					ui.Text(c, t.ttlErr).FontSize(11).TextColor(th.Danger).SingleLine()
+					ui.Text(t.ttlErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true))
 				}
 			})
 		}
 		if t.renameOpen {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.KeyRename()).FontSize(12).TextColor(th.TextMuted)
-				ui.TextInput(c, &t.renameText).Placeholder(locales.KeyRenamePlaceholder()).Fill()
-				if ui.Button(c, locales.KeyApply()).Clicked() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				ui.Text(locales.KeyRename()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				ui.TextInput(t.renameText).Placeholder(locales.KeyRenamePlaceholder()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				ui.Button(locales.KeyApply()).OnClick(func() {
 					a.keyRenameApply(t, false)
-				}
-				if ui.Button(c, locales.KeyCancel()).Clicked() {
+				})
+				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.renameOpen = false
-				}
+					a.tempChanged()
+				})
 			})
 		}
 		if t.deleteOpen {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.KeyDeleteConfirm()).TextColor(th.Danger)
-				if ui.Button(c, locales.KeyDeleteConfirmAction()).TextColor(th.Danger).Clicked() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(locales.KeyDeleteConfirm()).Style(s.TextColor(s.Palette.Danger))
+				ui.Button(locales.KeyDeleteConfirmAction()).Style(s.TextColor(s.Palette.Danger)).OnClick(func() {
 					a.keyDelete(t, false)
-				}
-				if ui.Button(c, locales.KeyCancel()).Clicked() {
+				})
+				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.deleteOpen = false
-				}
+				})
 			})
 		}
 		if t.err != "" {
-			ui.Text(c, t.err).TextColor(th.Danger)
+			ui.Text(t.err).Style(s.TextColor(s.Palette.Danger))
 		}
 		switch {
 		case t.loading:
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, locales.TreeLoadingMeta()).FontSize(12).TextColor(th.TextMuted)
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.TreeLoadingMeta()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			})
 		case t.value == nil:
-			ui.Text(c, locales.TreeLoadingMeta()).TextColor(th.TextMuted)
+			ui.Text(locales.TreeLoadingMeta()).Style(s.TextColor(s.Palette.TextMuted))
 		case t.edit != nil:
 			if t.value.Type == "string" {
-				a.keyEditString(c, t)
+				a.keyEditString(t)
 			} else {
-				a.keyEditTable(c, t)
+				a.keyEditTable(t)
 				if t.value.Type == "list" {
-					a.keyListTools(c, t)
+					a.keyListTools(t)
 				}
 			}
 		case t.value.Unsupported:
-			ui.Text(c, locales.KeyUnsupportedType(t.value.Type)).TextColor(th.TextMuted)
+			ui.Text(locales.KeyUnsupportedType(t.value.Type)).Style(s.TextColor(s.Palette.TextMuted))
 		case t.value.Type == "none":
-			ui.Text(c, locales.KeyMissing()).TextColor(th.TextMuted)
+			ui.Text(locales.KeyMissing()).Style(s.TextColor(s.Palette.TextMuted))
 		case t.value.Type == "string":
 			if t.value.Truncated {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Badge(c, locales.KeyTruncated(keyValueLen(t.value)))
-					if ui.Button(c, locales.KeyLoadFull()).Clicked() {
+				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Badge(locales.KeyTruncated(keyValueLen(t.value)))
+					ui.Button(locales.KeyLoadFull()).OnClick(func() {
 						a.keyLoadFull(t)
-					}
+					})
 				})
 			}
 			if t.stringView != nil {
-				myeditor.View(c, t.stringView).Grow(1).FillWidth()
+				myeditor.View(t.stringView).Style(s.Grow(1), s.Width(s.Fill))
 			}
 		default:
-			a.keyValueTable(c, t)
+			a.keyValueTable(t)
 			if t.value.Type == "stream" {
-				a.keyStreamTools(c, t)
+				a.keyStreamTools(t)
 			}
 			if t.value.Type == "list" {
-				a.keyListTools(c, t)
+				a.keyListTools(t)
 			}
 		}
 	})
@@ -565,41 +582,50 @@ func keyValueLen(kv *engine.KeyValue) int {
 	return 0
 }
 
-func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
+func (a *root) keyValueTable(t *keyTab) {
 	kv := t.value
 	if kv == nil || len(kv.Columns) == 0 {
 		return
 	}
+	grid := a.keyGridEnsure(t)
 	// stream 的行是“条目的一个字段”；list 的行是元素本身。两者都在行首放删除动作。
 	rowAction := a.keyEditable(t) && (kv.Type == "stream" || kv.Type == "list")
+	dataOffset := 0
+	if rowAction {
+		dataOffset = 1
+	}
 	cols := make([]ui.TableColumn, 0, len(kv.Columns)+1)
 	if rowAction {
-		cols = append(cols, ui.TableColumn{Title: "", ID: "del", Width: 36})
+		cols = append(cols, ui.TableColumn{Title: "", ID: "del", Width: 36, Fixed: true})
 	}
 	for _, name := range kv.Columns {
 		cols = append(cols, ui.TableColumn{Title: name, ID: name, Width: keyColumnWidth(name)})
 	}
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 		prev := (kv.Type == "list" || kv.Type == "zset") && t.offset > 0
 		if kv.Type == "stream" && kv.HasBefore && kv.Before != "" {
 			prev = true
 		}
 		if prev {
-			if ui.Button(c, locales.KeyPrevious()).Clicked() {
+			ui.Button(locales.KeyPrevious()).OnClick(func() {
 				a.keyPrev(t)
-			}
+			})
 		}
 		if !kv.Done {
-			if ui.Button(c, locales.KeyNext()).Clicked() {
+			ui.Button(locales.KeyNext()).OnClick(func() {
 				a.keyNext(t)
-			}
+			})
 		}
 		if kv.Total >= 0 {
-			ui.Text(c, locales.KeyTotal(int(kv.Total))).FontSize(11.5).TextColor(c.Theme().TextMuted)
+			ui.Text(locales.KeyTotal(int(kv.Total))).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
-	ui.Table(c.Key("keyvalue:"+t.id), &t.list, cols, len(kv.Rows), func(row, col int) {
+	rows := make([]int, len(kv.Rows))
+	for i := range rows {
+		rows[i] = i
+	}
+	tbl := ui.Table(rows, func(i int) int { return i }, cols, func(row, col int) {
 		if row < 0 || row >= len(kv.Rows) {
 			return
 		}
@@ -608,7 +634,7 @@ func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
 			if kv.Type == "stream" {
 				label = locales.KeyStreamDeleteEntry()
 			}
-			if iconButtonPlain(c, iconTrash, label, c.Theme().Danger).Clicked() {
+			iconButtonPlain(iconTrash, label, s.Palette.Danger).OnClick(func() {
 				switch kv.Type {
 				case "stream":
 					if len(kv.Rows[row]) > 0 {
@@ -618,19 +644,79 @@ func (a *root) keyValueTable(c *ui.Context, t *keyTab) {
 					t.listDelIndex = cellInt(kv.Rows[row], 0)
 					t.listDelOpen = true
 					t.listInsertOpen = false
+					a.tempChanged()
 				}
+			})
+			return
+		}
+		dataCol := col - dataOffset
+		if dataCol < 0 || dataCol >= len(kv.Columns) || dataCol >= len(kv.Rows[row]) {
+			return
+		}
+		ui.Text(keyCellTextDisplay(kv.Rows[row][dataCol])).Style(s.SingleLine(true))
+	})
+	tbl.HeaderCell(func(cell ui.Element, col int) {
+		grid.headerCells[col] = cell
+		if col < len(cols) {
+			grid.headerIDs[col] = cols[col].ID
+		}
+	})
+	tbl.CellsStyle(resultCellsStyle()).
+		SelectMany(grid.chosen).CellSelect(grid.cells).Columns(grid.layout).
+		OnActivate(func(row int) {
+			if row < 0 || row >= len(kv.Rows) {
+				return
 			}
-			return
-		}
-		dataCol := col
-		if rowAction {
-			dataCol--
-		}
-		if dataCol < 0 || dataCol >= len(kv.Rows[row]) {
-			return
-		}
-		ui.Text(c, escapeControlChars(cellTextDisplay(kv.Rows[row][dataCol]))).SingleLine()
-	}).Grow(1).FillWidth()
+			pointerCol := -1
+			if a.pointerDouble {
+				pointerCol = a.keyPointerColumn(t, kv)
+			}
+			ui.Current().After(0, func() {
+				if !a.keyAlive(t) || t.value != kv {
+					return
+				}
+				dataCol := pointerCol
+				if dataCol < 0 {
+					dataCol = a.keyCursorColumn(t, kv)
+				}
+				if dataCol < 0 || dataCol >= len(kv.Columns) {
+					return
+				}
+				action := a.mouseActionFor(a.resultClickMods)
+				if action == mouseCellEdit && t.edit == nil && a.keyEditable(t) && keyCellEditable(kv, dataCol) {
+					a.keyBeginEdit(t)
+					return
+				}
+				a.openKeyCellViewer(t, row, dataCol)
+			})
+		})
+	tbl.CellMenu(func(m *ui.Menu, row, col int) {
+		a.keyCellMenu(t, kv, m, row, col, dataOffset)
+	})
+	tbl.Element.TrackScroll(grid.hscroll)
+	tbl.Key("keyvalue:"+t.id).Style(s.Grow(1), s.Width(s.Fill))
+}
+
+// keyCellEditable 报告键值表某数据列是否能通过编辑模式修改。
+func keyCellEditable(kv *engine.KeyValue, dataCol int) bool {
+	if kv == nil || dataCol < 0 || dataCol >= len(kv.Columns) {
+		return false
+	}
+	if kv.Type == "stream" {
+		return false
+	}
+	name := kv.Columns[dataCol]
+	switch kv.Type {
+	case "list":
+		return name == "value"
+	case "hash":
+		return name == "field" || name == "value"
+	case "set":
+		return name == "member"
+	case "zset":
+		return name == "score" || name == "member"
+	}
+	return false
 }
 
 func keyColumnWidth(name string) float32 {
@@ -646,26 +732,14 @@ func keyColumnWidth(name string) float32 {
 }
 
 // keyViewTabs 渲染 DB 页签内部的键子标签条：可横向滚动，Ctrl+拖拽排序。
-func (a *root) keyViewTabs(c *ui.Context, t *dbTab) {
-	th := c.Theme()
+func (a *root) keyViewTabs(t *dbTab) {
 	size := a.tabFontSize()
-	height := a.tabContentHeight(c)
+	height := a.tabContentHeight()
 	reveal := t.activeKey != "" && t.shownKey != t.activeKey
-	sc := ui.ScrollHorizontal(c).Grow(1).MinWidth(0).TrackScroll(&t.tabScroll).
+	sc := ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0)).TrackScroll(t.tabScroll).
 		ScrollbarAxes(true, false).
 		ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6})
 	// 竖向滚轮转成横向滚动；横向滚轮/触控板交给容器。
-	sc.HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Kind != ui.InputScroll || ev.DX != 0 || ev.DY == 0 {
-			return false
-		}
-		x := max(float32(0), min(t.tabScroll.MaxX, t.tabScroll.X+ev.DY))
-		if x == t.tabScroll.X {
-			return false
-		}
-		t.tabScroll.X = x
-		return true
-	})
 	sc.Children(func() {
 		for i, key := range t.order {
 			k := t.keys[key]
@@ -673,40 +747,40 @@ func (a *root) keyViewTabs(c *ui.Context, t *dbTab) {
 				continue
 			}
 			active := t.activeKey == key
-			btn := ui.ButtonBase(c).Label(escapeControlChars(key)).Gap(5).Height(height).Padding(2, 9)
+			btn := ui.ButtonBase().Label(escapeControlChars(key)).Style(s.Gap(5), s.Height(height), s.Padding(2, 9))
 			if i > 0 {
-				btn.BorderWidth(0, 0, 0, 1).BorderColor(th.Border)
+				btn.Style(s.BorderWidth(0, 0, 0, 1)).Style(s.BorderColor(s.Palette.Border))
 			}
 			if active {
 				btn.Draw(func(p *ui.Painter, r ui.Rect) {
-					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, th.Accent, 0)
+					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
 				})
-			} else if btn.Hovered() {
-				btn.Background(th.SurfaceHover)
+			} else {
+				btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 			}
 			btn.Children(func() {
-				ui.Icon(c, iconHash).FontSize(size).TextColor(th.TextMuted)
-				txt := ui.Text(c, escapeControlChars(key)).FontSize(size).SingleLine()
+				ui.Icon(iconHash).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
+				txt := ui.Text(escapeControlChars(key)).Style(s.FontSize(size), s.SingleLine(true))
 				if active {
-					txt.Bold()
+					txt.Style(s.FontWeight(s.Bold))
 				}
 			})
 			btn.Tooltip(key)
-			if btn.Clicked() {
+			btn.OnClick(func() {
 				a.activateKeyView(t, k)
-			}
-			attachKeyTabDrag(c, btn, t, key)
-			a.attachKeyTabDrop(c, btn, t, key)
+			})
+			attachKeyTabDrag(btn, t, key)
+			a.attachKeyTabDrop(btn, t, key)
 			btn.ContextMenu(func(m *ui.Menu) {
-				if m.Item(locales.KeyspaceRefresh()).Chosen() {
+				m.Item(locales.KeyspaceRefresh()).OnClick(func() {
 					a.keyReload(k)
-				}
-				if m.Item(locales.CommonClose()).Chosen() {
+				})
+				m.Item(locales.CommonClose()).OnClick(func() {
 					a.closeKeyTab(k)
-				}
+				})
 			})
 			if reveal && active {
-				btn.ScrollIntoView()
+				btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
 			}
 		}
 	})
@@ -723,41 +797,29 @@ type keyTabDrag struct {
 }
 
 // attachKeyTabDrag 与控制台标签一致：按住 Ctrl 才开始拖，避免单击误拖。
-func attachKeyTabDrag(c *ui.Context, btn ui.Element, t *dbTab, key string) {
-	held := c.Modifiers()&ui.Ctrl != 0
-	if !held && !btn.Dragging() {
-		return
-	}
-	btn.Drag(keyTabDrag{connID: t.connID, db: t.db, key: key})
-	if held {
-		btn.Cursor(ui.CursorGrab).Tooltip(locales.TabDragTooltip())
-	}
-	if btn.Dragging() {
-		btn.Opacity(0.45)
-	}
+func attachKeyTabDrag(btn ui.Element, t *dbTab, key string) {
+	btn.DragFrom(func() any {
+		if ui.Current().Modifiers()&ui.Ctrl == 0 {
+			return nil
+		}
+		return keyTabDrag{connID: t.connID, db: t.db, key: key}
+	})
 }
 
-func (a *root) attachKeyTabDrop(c *ui.Context, btn ui.Element, t *dbTab, key string) {
-	if drag, over := ui.DragOver[keyTabDrag](btn); over {
-		if spot, ok := keyTabDropSpot(btn, drag, t, key); ok {
-			styleTabDrop(btn, spot, false, c.Theme())
-		}
-	}
-	if drag, ok := ui.Drop[keyTabDrag](btn); ok {
-		if spot, ok := keyTabDropSpot(btn, drag, t, key); ok {
+func (a *root) attachKeyTabDrop(btn ui.Element, t *dbTab, key string) {
+	btn.OnDrop(func(drag keyTabDrag, at ui.Point) {
+		spot, ok := keyTabDropSpot(btn, drag, t, key, at)
+		if ok {
 			a.applyKeyTabDrop(drag, t, key, spot)
 		}
-	}
+	})
 }
 
-func keyTabDropSpot(btn ui.Element, drag keyTabDrag, t *dbTab, key string) (dropSpot, bool) {
+func keyTabDropSpot(btn ui.Element, drag keyTabDrag, t *dbTab, key string, at ui.Point) (dropSpot, bool) {
 	if drag.connID != t.connID || drag.db != t.db || drag.key == key {
 		return dropNone, false
 	}
-	x, _, ok := btn.PointerPosition()
-	if !ok {
-		return dropNone, false
-	}
+	x := at.X - btn.Bounds().X
 	if x < btn.Bounds().W/2 {
 		return dropBefore, true
 	}

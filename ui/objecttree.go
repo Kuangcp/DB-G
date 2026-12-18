@@ -1,16 +1,10 @@
 package ui
 
 import (
-	"context"
-	"errors"
-	"fmt"
-	"strconv"
-	"strings"
 	"time"
-	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	myeditor "github.com/egoist/mygo/ui/editor"
 
 	"db-g/app"
 	"db-g/engine"
@@ -80,12 +74,27 @@ func objectKindSupportsDDL(connKind string, kind engine.ObjectKind) bool {
 }
 
 const (
-	// objectPageSize 是展开一个对象分组时一次拉取的条数。mygo 的 Tree 不做虚拟化，
-	// 页大小压小，保证大库展开时也能流畅渲染；更多内容靠「继续加载」。
-	objectPageSize = 1000
+	// objectFirstPage 是分组第一次展开时拉取的条数：大库先给用户 200 行可用内容。
+	objectFirstPage = 200
+	// objectPageSize 是自动渐进加载的步长；展开后视口接近尾部时再取一块。
+	objectPageSize = 200
+	// objectAutoLoadCap 是自动渐进加载的上限。到上限后只在用户点「继续加载」时继续。
+	objectAutoLoadCap = 1000
+	// objectManualPage 是手动「继续加载」每次拉取的条数。
+	objectManualPage = 1000
 	// objectMaxLoaded 是单个分组最多加载的条数（对齐 db-k 的 AUTO_LOAD_CAP），
 	// 避免把 6 万张表全塞进内存和非虚拟化的树里。
 	objectMaxLoaded = 5000
+	// objectAutoRetries 是元数据请求遇到超时/网络错误时的自动重试次数。
+	objectAutoRetries = 1
+)
+
+const (
+	// metaQueryTimeout 是对象/计数/表详情等元数据查询的上限。远端大库（几万张表）
+	// 的首个请求可能超过建连超时，不能拿建连超时当元数据超时。
+	metaQueryTimeout = 20 * time.Second
+	// schemaQueryTimeout 是 schema/库列表查询的上限。
+	schemaQueryTimeout = 10 * time.Second
 )
 
 func kindKey(k engine.ObjectKind) string {
@@ -104,441 +113,13 @@ func objectGroupKey(base string, kind engine.ObjectKind) string {
 	return base + "|" + kindKey(kind)
 }
 
-// groupOpen 是搜索期间强制展开的分组开关：搜索时返回新的 true 指针，
-// 不污染用户平时折叠/展开的状态；搜索清空后恢复原来的 treeOpen。
-func (a *root) groupOpen(key string, v bool) *bool {
+// groupOpen 是搜索期间强制展开的分组开关：搜索时返回 true，
+// 不污染用户平时折叠/展开的状态；搜索清空后恢复原来的展开集合。
+func (a *root) groupOpen(key string, v bool) bool {
 	if a.objSearchActive() {
-		open := true
-		return &open
+		return true
 	}
-	return a.groupOpenPtr(key, v)
-}
-
-func (a *root) groupOpenPtr(key string, v bool) *bool {
-	if a.tree.Open == nil {
-		a.tree.Open = map[string]*bool{}
-	}
-	if p, ok := a.tree.Open[key]; ok {
-		return p
-	}
-	p := new(bool)
-	*p = v
-	a.tree.Open[key] = p
-	return p
-}
-
-func (a *root) reloadTree() {
-	a.tree.Gen++
-	a.ai.DDL = nil
-	a.ai.Relations = nil
-	a.tree.Data = nil
-	a.tree.TableDetails = nil
-	a.tree.IndexMeta = nil
-	a.tree.IndexLoading = nil
-	a.tree.Counts = nil
-	a.tree.Loading = nil
-	a.tree.PageStarted = nil
-	a.tree.GroupStale = nil
-	a.tree.Schemas = map[string][]string{}
-	a.tree.Keyspace = map[string]*keyspaceState{}
-	a.tree.SchemaLoading = map[string]bool{}
-	a.tree.MetaCacheTried = nil
-	a.tree.MetaCacheLoading = nil
-	a.tree.MetaCacheStale = nil
-	a.tree.Err = nil
-	if a.tree.MetaCache != nil {
-		a.tree.MetaCache.DeleteAll()
-	}
-}
-
-func (a *root) setTreeErr(key, msg string) {
-	if a.tree.Err == nil {
-		a.tree.Err = map[string]string{}
-	}
-	a.tree.Err[key] = msg
-}
-
-// treeCountOf 返回某组的总数；nil 计数视为未知（仍在加载或驱动不支持计数）。
-func (a *root) treeCountOf(base string, kind engine.ObjectKind) (int, bool) {
-	m, ok := a.tree.Counts[base]
-	if !ok {
-		return 0, false
-	}
-	return m[kind], true
-}
-
-// expandConnAndTree 连上数据源（没连的话）并展开它的树：点数据源名走这里。
-func (a *root) expandConnAndTree(p app.ConnProfile) {
-	if a.tree.Expand == nil {
-		a.tree.Expand = map[string]bool{}
-	}
-	a.tree.Expand[p.ID] = true
-	if a.tree.Err != nil {
-		delete(a.tree.Err, p.ID) // 重连后旧的报错不再作数
-	}
-	a.loadMetaCache(p)
-	a.expandConn(p)
-}
-
-// expandConn 保证数据源连着：已经连着只 touch，不重连；没连就后台连，不阻塞这一帧。
-func (a *root) expandConn(p app.ConnProfile) {
-	if a.connected(p.ID) {
-		a.touchSession(p.ID)
-		return
-	}
-	a.connectAsync(p, nil)
-}
-
-func (a *root) toggleExpandConn(p app.ConnProfile) {
-	if a.tree.Expand == nil {
-		a.tree.Expand = map[string]bool{}
-	}
-	a.tree.Expand[p.ID] = !a.tree.Expand[p.ID]
-	if a.tree.Expand[p.ID] {
-		if a.tree.Err != nil {
-			delete(a.tree.Err, p.ID)
-		}
-		a.loadMetaCache(p)
-		a.expandConn(p)
-	}
-}
-
-// loadAllObjectKinds 是驱动不支持计数/分页时的兜底：一次拉全量。
-// 只有未知驱动或测试假会话会走这里；内置驱动都实现了 ObjectCounter/PagedObjectLister。
-func (a *root) loadAllObjectKinds(p app.ConnProfile, sess engine.Session, schema string) (map[engine.ObjectKind][]engine.DBObject, error) {
-	if sess == nil {
-		return nil, nil
-	}
-	if !sess.Caps().Has(engine.CapObjects) {
-		return nil, errors.New(locales.TreeUnsupported())
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	data := map[engine.ObjectKind][]engine.DBObject{}
-	for _, g := range objectKindsFor(p.Kind) {
-		objs, err := engine.ObjectsOf(ctx, sess, schema, g.kind)
-		if err != nil {
-			return nil, err
-		}
-		data[g.kind] = objs
-	}
-	return data, nil
-}
-
-// loadAllObjects 异步/同步装载全量对象（兜底路径）并写进缓存。
-func (a *root) loadAllObjects(p app.ConnProfile, schema string, base string) {
-	if _, ok := a.tree.Data[base]; ok {
-		return
-	}
-	key := base + "|all"
-	if a.tree.Loading == nil {
-		a.tree.Loading = map[string]bool{}
-	}
-	if a.tree.Loading[key] {
-		return
-	}
-	sess := a.sessionFor(p.ID)
-	if sess == nil {
-		return
-	}
-	a.tree.Loading[key] = true
-	gen := a.tree.Gen
-	done := func(data map[engine.ObjectKind][]engine.DBObject, err error) {
-		delete(a.tree.Loading, key)
-		if gen != a.tree.Gen {
-			return
-		}
-		if err != nil {
-			a.setTreeErr(base, app.ErrorText(err))
-			return
-		}
-		if data == nil {
-			return
-		}
-		if a.tree.Data == nil {
-			a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{}
-		}
-		if a.tree.Counts == nil {
-			a.tree.Counts = map[string]map[engine.ObjectKind]int{}
-		}
-		a.tree.Data[base] = data
-		counts := map[engine.ObjectKind]int{}
-		for kind, objs := range data {
-			counts[kind] = len(objs)
-		}
-		a.tree.Counts[base] = counts
-		a.saveMetaCache(p)
-	}
-	var (
-		data map[engine.ObjectKind][]engine.DBObject
-		err  error
-	)
-	a.runBackground(func() {
-		data, err = a.loadAllObjectKinds(p, sess, schema)
-	}, func() {
-		done(data, err)
-	})
-}
-
-// ensureObjectCounts 只取各类型数量；有 ObjectCounter 用 count 查询，
-// 否则退化为全量加载（内置驱动都已实现计数）。
-func (a *root) ensureObjectCounts(p app.ConnProfile, schema string) {
-	base := objectTreeKey(p.ID, schema)
-	if _, ok := a.tree.Counts[base]; ok {
-		return
-	}
-	countKey := base + "|counts"
-	if a.tree.Loading == nil {
-		a.tree.Loading = map[string]bool{}
-	}
-	if a.tree.Loading[countKey] {
-		return
-	}
-	sess := a.sessionFor(p.ID)
-	if sess == nil {
-		return // 没连上就不画树（侧栏的圆点已经说明状态），不写「未连接」
-	}
-	if !sess.Caps().Has(engine.CapObjects) {
-		a.setTreeErr(base, locales.TreeUnsupported())
-		return
-	}
-	if _, ok := sess.(engine.ObjectCounter); !ok {
-		a.loadAllObjects(p, schema, base)
-		return
-	}
-	a.tree.Loading[countKey] = true
-	gen := a.tree.Gen
-	load := func() (map[engine.ObjectKind]int, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		return engine.ObjectCountsOf(ctx, sess, schema)
-	}
-	done := func(counts map[engine.ObjectKind]int, err error) {
-		delete(a.tree.Loading, countKey)
-		if gen != a.tree.Gen {
-			return
-		}
-		if err != nil {
-			a.setTreeErr(base, app.ErrorText(err))
-			return
-		}
-		if a.tree.Counts == nil {
-			a.tree.Counts = map[string]map[engine.ObjectKind]int{}
-		}
-		a.tree.Counts[base] = counts
-		a.saveMetaCache(p)
-	}
-	var (
-		counts map[engine.ObjectKind]int
-		err    error
-	)
-	a.runBackground(func() {
-		counts, err = load()
-	}, func() {
-		done(counts, err)
-	})
-}
-
-// ensureObjectPage 只在分组第一次展开时加载第一页，之后由「继续加载」显式追加；
-// 避免开着的分组每一帧都自动拉下一页。
-func (a *root) ensureObjectPage(p app.ConnProfile, schema string, kind engine.ObjectKind) {
-	groupKey := objectGroupKey(objectTreeKey(p.ID, schema), kind)
-	if a.tree.PageStarted == nil {
-		a.tree.PageStarted = map[string]bool{}
-	}
-	if a.tree.GroupStale[groupKey] {
-		if a.sessionFor(p.ID) == nil {
-			return // 还没连上：保留 stale 标记，连上后再刷新
-		}
-		delete(a.tree.GroupStale, groupKey)
-		a.loadObjectPage(p, schema, kind, true)
-		return
-	}
-	if a.tree.PageStarted[groupKey] {
-		return
-	}
-	if a.sessionFor(p.ID) == nil {
-		return // 不留下 started 标记，连上后下一帧再加载
-	}
-	a.tree.PageStarted[groupKey] = true
-	a.loadObjectPage(p, schema, kind, false)
-}
-
-// loadObjectPage 加载某类型分组的下一页；replace=true 时用第一页替换过期缓存。
-func (a *root) loadObjectPage(p app.ConnProfile, schema string, kind engine.ObjectKind, replace bool) {
-	base := objectTreeKey(p.ID, schema)
-	groupKey := objectGroupKey(base, kind)
-	if a.tree.Loading == nil {
-		a.tree.Loading = map[string]bool{}
-	}
-	if a.tree.Loading[groupKey] {
-		return
-	}
-	loaded := 0
-	if m := a.tree.Data[base]; m != nil && !replace {
-		loaded = len(m[kind])
-	}
-	total, hasTotal := a.treeCountOf(base, kind)
-	if !replace && hasTotal && loaded >= total {
-		return
-	}
-	if loaded >= objectMaxLoaded {
-		return
-	}
-	sess := a.sessionFor(p.ID)
-	if sess == nil {
-		return
-	}
-	if _, ok := sess.(engine.PagedObjectLister); !ok {
-		a.loadAllObjects(p, schema, base)
-		return
-	}
-	limit := objectPageSize
-	if hasTotal && total > 0 && total < limit {
-		limit = total
-	}
-	if !replace && hasTotal && total-loaded < limit {
-		limit = total - loaded
-	}
-	if loaded+limit > objectMaxLoaded {
-		limit = objectMaxLoaded - loaded
-	}
-	if limit <= 0 {
-		return
-	}
-	a.tree.Loading[groupKey] = true
-	gen := a.tree.Gen
-	load := func() ([]engine.DBObject, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		return engine.ObjectsPageOf(ctx, sess, schema, kind, loaded, limit)
-	}
-	done := func(objs []engine.DBObject, err error) {
-		delete(a.tree.Loading, groupKey)
-		if gen != a.tree.Gen {
-			return
-		}
-		if err != nil {
-			a.setTreeErr(groupKey, app.ErrorText(err))
-			return
-		}
-		if a.tree.Data == nil {
-			a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{}
-		}
-		if a.tree.Data[base] == nil {
-			a.tree.Data[base] = map[engine.ObjectKind][]engine.DBObject{}
-		}
-		if replace {
-			a.tree.Data[base][kind] = objs
-		} else {
-			a.tree.Data[base][kind] = append(a.tree.Data[base][kind], objs...)
-		}
-		a.saveMetaCache(p)
-	}
-	var (
-		objs []engine.DBObject
-		err  error
-	)
-	a.runBackground(func() {
-		objs, err = load()
-	}, func() {
-		done(objs, err)
-	})
-}
-
-// loadGroupsIn 保留为同步入口（测试/兼容）：取计数并把每个类型的第一页装好。
-func (a *root) loadGroupsIn(p app.ConnProfile, schema string) {
-	a.ensureObjectCounts(p, schema)
-	for _, g := range objectKindsFor(p.Kind) {
-		a.ensureObjectPage(p, schema, g.kind)
-	}
-}
-
-func (a *root) objectGroups(c *ui.Context, p app.ConnProfile, depth int) {
-	base := objectTreeKey(p.ID, "")
-	if err := a.tree.Err[base]; err != "" {
-		treeInfoRow(c, err, depth, c.Theme().Danger)
-		return
-	}
-	if a.tree.MetaCacheLoading[p.ID] {
-		treeInfoRow(c, locales.TreeLoadingMeta(), depth, c.Theme().TextMuted)
-		return
-	}
-	if a.connOpeningNow(p.ID) && !a.connected(p.ID) {
-		treeInfoRow(c, locales.SessionConnecting(), depth, c.Theme().TextMuted)
-	}
-	if a.tree.MetaCacheStale[p.ID] && a.connected(p.ID) {
-		a.refreshStaleMeta(p)
-	}
-	// 多 schema 数据源：先列 schema，再在 schema 下列对象分组；
-	// 有磁盘缓存时即使还没连上也先把 schema 节点画出来。
-	if lister, ok := a.schemaLister(p); ok || len(a.tree.Schemas[p.ID]) > 0 {
-		a.schemaTree(c, p, lister, depth)
-		return
-	}
-	a.ensureObjectCounts(p, "")
-	if err := a.tree.Err[base]; err != "" {
-		treeInfoRow(c, err, depth, c.Theme().Danger)
-		return
-	}
-	a.kindGroups(c, p, "", depth)
-}
-
-// schemaLister 返回该连接当前会话的 SchemaLister（未连接/不支持时为 false）。
-func (a *root) schemaLister(p app.ConnProfile) (engine.SchemaLister, bool) {
-	sess := a.sessionFor(p.ID)
-	if sess == nil {
-		return nil, false
-	}
-	lister, ok := sess.(engine.SchemaLister)
-	return lister, ok
-}
-
-// schemaTree 渲染 schema 列表（懒加载）。
-func (a *root) schemaTree(c *ui.Context, p app.ConnProfile, lister engine.SchemaLister, depth int) {
-	if a.tree.Schemas == nil {
-		a.tree.Schemas = map[string][]string{}
-	}
-	if _, ok := a.tree.Schemas[p.ID]; !ok {
-		a.ensureSchemas(p)
-		if a.tree.SchemaLoading[p.ID] {
-			treeInfoRow(c, locales.TreeLoadingSchemas(), depth, c.Theme().TextMuted)
-			return
-		}
-		if lister == nil {
-			return
-		}
-	}
-	for _, schema := range a.tree.Schemas[p.ID] {
-		if a.searchFiltersObjects(p) && !a.schemaHasMatch(p.ID, schema) {
-			continue
-		}
-		key := p.ID + "|" + schema
-		open := a.groupOpen(key+"|schema", false)
-		row := treeGroupRow(c, schema, open, depth, iconDatabase, c.Theme().TextMuted, nil)
-		if row.Clicked() {
-			a.setActiveSchema(p, schema)
-		}
-		sess := a.sessionFor(p.ID)
-		keyspace := sess != nil && sess.Caps().Has(engine.CapKeys)
-		if keyspace && row.DoubleClicked() {
-			a.openDBTab(p, schema)
-		}
-		if !*open {
-			continue
-		}
-		if keyspace {
-			treeInfoRow(c, locales.DbOpenTabHint(), depth+1, c.Theme().TextMuted)
-			continue
-		}
-		base := objectTreeKey(p.ID, schema)
-		a.ensureObjectCounts(p, schema)
-		if err := a.tree.Err[base]; err != "" {
-			treeInfoRow(c, err, depth+1, c.Theme().Danger)
-			continue
-		}
-		a.kindGroups(c, p, schema, depth+1)
-	}
+	return a.tree.isOpen(key, v)
 }
 
 // objectKindIcon 返回对象类型的图标；未知类型返回 nil。
@@ -551,17 +132,18 @@ func objectKindIcon(k engine.ObjectKind) *ui.SVG {
 
 // objectKindColor 是对象树分组的图标颜色：不同类型用不同色相，靠主题色混合
 // 得到，亮色/深色主题下都能看清。
-func objectKindColor(c *ui.Context, k engine.ObjectKind) ui.Color {
-	t := c.Theme()
+func objectKindColor(k engine.ObjectKind) s.Color {
+	c := ui.Current()
+	t := themeOf(c)
 	switch k {
 	case engine.ObjectTable:
-		return t.Accent
+		return s.Palette.Accent
 	case engine.ObjectView:
-		return t.Success
+		return s.Palette.Success
 	case engine.ObjectMaterializedView:
 		return t.Success.Mix(t.Accent, 0.4)
 	case engine.ObjectFunction:
-		return t.Warning
+		return s.Palette.Warning
 	case engine.ObjectProcedure:
 		return t.Warning.Mix(t.Danger, 0.45)
 	case engine.ObjectSequence:
@@ -569,18 +151,39 @@ func objectKindColor(c *ui.Context, k engine.ObjectKind) ui.Color {
 	case engine.ObjectIndex:
 		return t.Accent.Mix(t.TextMuted, 0.55)
 	case engine.ObjectTrigger:
-		return t.Danger
+		return s.Palette.Danger
 	case engine.ObjectEvent:
 		return t.Danger.Mix(t.Warning, 0.5)
 	case engine.ObjectDictionary:
 		return t.Warning.Mix(t.Accent, 0.5)
 	}
-	return t.TextMuted
+	return s.Palette.TextMuted
+}
+
+// tooltipCommentLimit 是注释在悬浮提示里最多展示的字符数。tooltip 默认宽
+// 320px，几 KB 的中文注释会排成几百行：实测 1k 字约 8ms、6KB 约 142ms，
+// 每次悬浮都要重排。完整注释仍可在 DDL 里看到。
+const tooltipCommentLimit = 240
+
+// commentTip 截断过长的注释，只在悬浮提示里用。按字节快速放行短文本，
+// 避免每次构建行时为每行分配 rune 切片。
+func commentTip(s string) string {
+	if len(s) <= tooltipCommentLimit {
+		return s
+	}
+	n := 0
+	for i := range s {
+		if n == tooltipCommentLimit {
+			return s[:i] + "…"
+		}
+		n++
+	}
+	return s
 }
 
 // objectTooltip 是对象行的悬浮提示：只显示对象注释，没有注释就不提示。
 func objectTooltip(o engine.DBObject) string {
-	return o.Comment
+	return commentTip(o.Comment)
 }
 
 // tableDetailGroup 是表/视图展开后的四个子分组。
@@ -595,12 +198,13 @@ const (
 
 // tableDetail 是表/视图展开后的元数据缓存；四个分组一次取回。
 type tableDetail struct {
-	loading bool
-	errs    map[tableDetailGroup]string
-	cols    []engine.Column
-	idx     []engine.Index
-	fks     []engine.ForeignKey
-	trigs   []engine.DBObject
+	loading    bool
+	refreshing bool // 过期缓存的后台刷新：保留旧内容，不显示加载态
+	errs       map[tableDetailGroup]string
+	cols       []engine.Column
+	idx        []engine.Index
+	fks        []engine.ForeignKey
+	trigs      []engine.DBObject
 }
 
 func tableDetailKey(base string, o engine.DBObject) string {
@@ -612,341 +216,12 @@ func indexMetaKey(base, owner, name string) string {
 	return base + "|index|" + owner + "|" + name
 }
 
-// ensureIndexMeta 取索引所在的表并缓存该表的索引清单；返回 false 表示还在加载。
-// 同级索引组只枚举了名字，展示字段/唯一性/类型需要回表查一次。
-func (a *root) ensureIndexMeta(p app.ConnProfile, schema string, o engine.DBObject) (engine.Index, bool) {
-	if o.Owner == "" {
-		return engine.Index{}, false
-	}
-	key := indexMetaKey(objectTreeKey(p.ID, schema), o.Owner, o.Name)
-	if ix, ok := a.tree.IndexMeta[key]; ok {
-		return ix, true
-	}
-	if a.tree.IndexLoading[key] {
-		return engine.Index{}, false
-	}
-	sess := a.sessionFor(p.ID)
-	if sess == nil || !sess.Caps().Has(engine.CapIndexes) {
-		return engine.Index{}, false
-	}
-	if a.tree.IndexMeta == nil {
-		a.tree.IndexMeta = map[string]engine.Index{}
-	}
-	if a.tree.IndexLoading == nil {
-		a.tree.IndexLoading = map[string]bool{}
-	}
-	a.tree.IndexLoading[key] = true
-	gen := a.tree.Gen
-	var (
-		idx engine.Index
-		ok  bool
-	)
-	a.runBackground(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		list, err := engine.IndexesOf(ctx, sess, schema, o.Owner)
-		if err != nil {
-			return
-		}
-		for _, item := range list {
-			if item.Name == o.Name {
-				idx, ok = item, true
-				return
-			}
-		}
-	}, func() {
-		delete(a.tree.IndexLoading, key)
-		if gen != a.tree.Gen || !ok {
-			return
-		}
-		a.tree.IndexMeta[key] = idx
-	})
-	return engine.Index{}, false
-}
-
-// indexRowChildren 渲染一条索引的详细信息：名称 + 字段 + 唯一/主键 + 类型。
-func indexRowChildren(c *ui.Context, name string, ix engine.Index, loaded bool) {
-	t := c.Theme()
-	ui.Icon(c, iconIndex).FontSize(13).TextColor(objectKindColor(c, engine.ObjectIndex))
-	ui.Text(c, name).SingleLine()
-	ui.Spacer(c)
-	if !loaded {
-		return
-	}
-	if cols := strings.Join(ix.Columns, ", "); cols != "" {
-		ui.Text(c, cols).FontSize(11).TextColor(t.TextMuted).SingleLine()
-	}
-	if ix.Unique {
-		ui.Text(c, "UNIQUE").FontSize(10.5).TextColor(t.Success)
-	}
-	if ix.Primary {
-		ui.Text(c, "PK").FontSize(10.5).TextColor(t.Warning)
-	}
-	if ix.Type != "" {
-		ui.Text(c, ix.Type).FontSize(10.5).TextColor(t.TextMuted)
-	}
-}
-
-// tableTriggersSupported 报告数据源是否声明了触发器对象类型。
-func tableTriggersSupported(kind string) bool {
-	meta, ok := engine.Meta(kind)
-	if !ok {
-		return false
-	}
-	for _, ot := range meta.ObjectTypes {
-		if ot.Kind == engine.ObjectTrigger {
-			return true
-		}
-	}
-	return false
-}
-
 // tableGroupSpec 描述表下的一个子分组：标题、图标与颜色。
 type tableGroupSpec struct {
 	group tableDetailGroup
 	label func() string
 	icon  *ui.SVG
-	color ui.Color
-}
-
-func (a *root) tableGroupSpecs(c *ui.Context, p app.ConnProfile, o engine.DBObject, caps engine.Capabilities) []tableGroupSpec {
-	t := c.Theme()
-	out := make([]tableGroupSpec, 0, 4)
-	if caps.Has(engine.CapColumns) {
-		out = append(out, tableGroupSpec{tableGroupColumns, locales.ViewerFieldsTitle, iconHash, t.Accent})
-	}
-	if o.Kind != engine.ObjectView {
-		if caps.Has(engine.CapIndexes) {
-			out = append(out, tableGroupSpec{tableGroupIndexes, locales.ViewerIndexesTitle, iconIndex, objectKindColor(c, engine.ObjectIndex)})
-		}
-		if o.Kind == engine.ObjectTable && caps.Has(engine.CapForeignKeys) {
-			out = append(out, tableGroupSpec{tableGroupForeignKeys, locales.ViewerForeignKeysTitle, iconPlan, t.Warning})
-		}
-	}
-	if (o.Kind == engine.ObjectTable || o.Kind == engine.ObjectView) && tableTriggersSupported(p.Kind) {
-		out = append(out, tableGroupSpec{tableGroupTriggers, locales.ViewerTriggersTitle, iconTrigger, t.Danger})
-	}
-	return out
-}
-
-func tableGroupCount(d *tableDetail, group tableDetailGroup) int {
-	switch group {
-	case tableGroupColumns:
-		return len(d.cols)
-	case tableGroupIndexes:
-		return len(d.idx)
-	case tableGroupForeignKeys:
-		return len(d.fks)
-	case tableGroupTriggers:
-		return len(d.trigs)
-	}
-	return 0
-}
-
-// ensureTableDetail 在表/视图第一次展开时取回字段/索引/外键/触发器；之后走缓存。
-func (a *root) ensureTableDetail(p app.ConnProfile, schema string, o engine.DBObject) *tableDetail {
-	base := objectTreeKey(p.ID, schema)
-	key := tableDetailKey(base, o)
-	if d, ok := a.tree.TableDetails[key]; ok {
-		return d
-	}
-	sess := a.sessionFor(p.ID)
-	if sess == nil {
-		return nil
-	}
-	if a.tree.TableDetails == nil {
-		a.tree.TableDetails = map[string]*tableDetail{}
-	}
-	d := &tableDetail{loading: true, errs: map[tableDetailGroup]string{}}
-	a.tree.TableDetails[key] = d
-	gen := a.tree.Gen
-	caps := sess.Caps()
-	triggers := (o.Kind == engine.ObjectTable || o.Kind == engine.ObjectView) && tableTriggersSupported(p.Kind)
-	var (
-		cols  []engine.Column
-		idx   []engine.Index
-		fks   []engine.ForeignKey
-		trigs []engine.DBObject
-		errs  = map[tableDetailGroup]string{}
-	)
-	a.runBackground(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if caps.Has(engine.CapColumns) {
-			got, err := engine.ColumnsOf(ctx, sess, schema, o.Name)
-			if err != nil && !errors.Is(err, engine.ErrUnsupported) {
-				errs[tableGroupColumns] = app.ErrorText(err)
-			}
-			cols = got
-		}
-		if o.Kind != engine.ObjectView && caps.Has(engine.CapIndexes) {
-			got, err := engine.IndexesOf(ctx, sess, schema, o.Name)
-			if err != nil && !errors.Is(err, engine.ErrUnsupported) {
-				errs[tableGroupIndexes] = app.ErrorText(err)
-			}
-			idx = got
-		}
-		if o.Kind == engine.ObjectTable && caps.Has(engine.CapForeignKeys) {
-			got, err := engine.ForeignKeysOf(ctx, sess, schema, o.Name)
-			if err != nil && !errors.Is(err, engine.ErrUnsupported) {
-				errs[tableGroupForeignKeys] = app.ErrorText(err)
-			}
-			fks = got
-		}
-		if triggers {
-			all, err := engine.ObjectsOf(ctx, sess, schema, engine.ObjectTrigger)
-			if err != nil && !errors.Is(err, engine.ErrUnsupported) {
-				errs[tableGroupTriggers] = app.ErrorText(err)
-			}
-			for _, tr := range all {
-				if tr.Owner == o.Name {
-					trigs = append(trigs, tr)
-				}
-			}
-		}
-	}, func() {
-		if gen != a.tree.Gen {
-			return
-		}
-		d.loading, d.errs = false, errs
-		d.cols, d.idx, d.fks, d.trigs = cols, idx, fks, trigs
-	})
-	return d
-}
-
-// tableGroups 渲染表/视图下的字段/索引/外键/触发器四个子分组。
-func (a *root) tableGroups(c *ui.Context, p app.ConnProfile, schema, base string, o engine.DBObject, depth int) {
-	sess := a.sessionFor(p.ID)
-	if sess == nil {
-		return
-	}
-	d := a.ensureTableDetail(p, schema, o)
-	if d == nil {
-		return
-	}
-	for _, g := range a.tableGroupSpecs(c, p, o, sess.Caps()) {
-		key := tableDetailKey(base, o) + "|" + strconv.Itoa(int(g.group))
-		open := a.groupOpenPtr(key, false)
-		label := g.label()
-		if d.loading {
-			label += " (…)"
-		} else {
-			label += fmt.Sprintf(" (%d)", tableGroupCount(d, g.group))
-		}
-		treeGroupRow(c, label, open, depth, g.icon, g.color, nil)
-		if !*open {
-			continue
-		}
-		switch {
-		case d.loading:
-			treeInfoRow(c, locales.ViewerLoading(), depth+1, c.Theme().TextMuted)
-		case d.errs[g.group] != "":
-			treeInfoRow(c, d.errs[g.group], depth+1, c.Theme().Danger)
-		default:
-			a.tableGroupLeaves(c, p, schema, o, g.group, d, depth+1)
-		}
-	}
-}
-
-// tableGroupLeaves 渲染子分组正文；索引/触发器双击或 Ctrl+点击打开 DDL。
-func (a *root) tableGroupLeaves(c *ui.Context, p app.ConnProfile, schema string, o engine.DBObject, group tableDetailGroup, d *tableDetail, depth int) {
-	t := c.Theme()
-	pad := float32(4 + depth*folderIndent)
-	ddlRow := func(row ui.Element, obj engine.DBObject, ddl bool) {
-		if !ddl {
-			return
-		}
-		if row.Clicked() && row.ClickModifiers()&ui.Ctrl != 0 && !row.DoubleClicked() {
-			a.showDDL(p, obj)
-		}
-		if row.DoubleClicked() {
-			a.showDDL(p, obj)
-		}
-		row.ContextMenu(func(m *ui.Menu) {
-			if m.Item(locales.TreeViewDDL()).Chosen() {
-				a.showDDL(p, obj)
-			}
-			if m.Item(locales.TreeInsertName()).Chosen() {
-				a.code.Insert(obj.Name)
-			}
-		})
-	}
-	switch group {
-	case tableGroupColumns:
-		for _, col := range d.cols {
-			row := treeRowBase(c, col.Name).PaddingStart(pad)
-			row.Children(func() {
-				ui.Icon(c, iconHash).FontSize(13).TextColor(t.Accent)
-				ui.Text(c, col.Name).SingleLine()
-				ui.Spacer(c)
-				if col.Type != "" {
-					ui.Text(c, col.Type).FontSize(11).TextColor(t.TextMuted).SingleLine()
-				}
-				if col.PrimaryKey {
-					ui.Text(c, "PK").FontSize(10.5).TextColor(t.Warning)
-				}
-				if !col.Nullable {
-					ui.Text(c, "NOT NULL").FontSize(10.5).TextColor(t.TextMuted)
-				}
-			})
-			if col.Comment != "" {
-				row.Tooltip(col.Comment)
-			}
-		}
-	case tableGroupIndexes:
-		ddl := objectKindSupportsDDL(p.Kind, engine.ObjectIndex)
-		for _, ix := range d.idx {
-			ix := ix
-			row := treeRowBase(c, ix.Name).PaddingStart(pad)
-			row.Children(func() {
-				ui.Icon(c, iconIndex).FontSize(13).TextColor(objectKindColor(c, engine.ObjectIndex))
-				ui.Text(c, ix.Name).SingleLine()
-				ui.Spacer(c)
-				if cols := strings.Join(ix.Columns, ", "); cols != "" {
-					ui.Text(c, cols).FontSize(11).TextColor(t.TextMuted).SingleLine()
-				}
-				if ix.Unique {
-					ui.Text(c, "UNIQUE").FontSize(10.5).TextColor(t.Success)
-				}
-				if ix.Primary {
-					ui.Text(c, "PK").FontSize(10.5).TextColor(t.Warning)
-				}
-				if ix.Type != "" {
-					ui.Text(c, ix.Type).FontSize(10.5).TextColor(t.TextMuted)
-				}
-			})
-			if ix.Predicate != "" {
-				row.Tooltip(ix.Predicate)
-			}
-			ddlRow(row, engine.DBObject{Kind: engine.ObjectIndex, Name: ix.Name, Schema: schema, Owner: o.Name}, ddl)
-		}
-	case tableGroupForeignKeys:
-		for _, fk := range d.fks {
-			ref := fk.RefTable + "." + fk.RefColumn
-			if fk.RefSchema != "" {
-				ref = fk.RefSchema + "." + ref
-			}
-			row := treeRowBase(c, fk.Column).PaddingStart(pad)
-			row.Children(func() {
-				ui.Icon(c, iconPlan).FontSize(13).TextColor(t.Warning)
-				ui.Text(c, fk.Column).SingleLine()
-				ui.Spacer(c)
-				ui.Text(c, "→ "+ref).FontSize(11).TextColor(t.TextMuted).SingleLine()
-			})
-		}
-	case tableGroupTriggers:
-		ddl := objectKindSupportsDDL(p.Kind, engine.ObjectTrigger)
-		for _, tr := range d.trigs {
-			tr := tr
-			row := treeRowBase(c, tr.Name).PaddingStart(pad)
-			row.Children(func() {
-				ui.Icon(c, iconTrigger).FontSize(13).TextColor(objectKindColor(c, engine.ObjectTrigger))
-				ui.Text(c, tr.Name).SingleLine()
-				ui.Spacer(c)
-			})
-			ddlRow(row, engine.DBObject{Kind: engine.ObjectTrigger, Name: tr.Name, Schema: schema, Owner: o.Name}, ddl)
-		}
-	}
+	color s.Color
 }
 
 // objectIsRelation 报告对象是否承载数据、可以打开数据视图标签。
@@ -987,498 +262,11 @@ func objectSequenceValueSQL(connKind string, o engine.DBObject) string {
 	return "SELECT last_value, is_called FROM " + qualifiedName(connKind, o) + ";"
 }
 
-// kindGroups 渲染某个 schema（或默认 schema，schema=""）下的对象分组。
-// 标题只显示计数，不拉正文；正文在组展开时按页加载。
-func (a *root) kindGroups(c *ui.Context, p app.ConnProfile, schema string, depth int) {
-	base := objectTreeKey(p.ID, schema)
-	searching := a.searchFiltersObjects(p)
-	meta, ok := engine.Meta(p.Kind)
-	if !ok {
-		return
-	}
-	for _, ot := range meta.ObjectTypes {
-		g, ok := objectKindDefOf(ot.Kind)
-		if !ok {
-			continue
-		}
-		// 索引统一在表下按表展示；同级索引组会和表下的索引重复。
-		if ot.Kind == engine.ObjectIndex {
-			continue
-		}
-		g.ddl = ot.DDL
-		label := g.label()
-		if searching {
-			n := 0
-			for _, o := range a.tree.Data[base][g.kind] {
-				if a.objMatch(o.Name) {
-					n++
-				}
-			}
-			if n == 0 {
-				continue
-			}
-			label = fmt.Sprintf("%s (%d)", g.label(), n)
-		} else if total, ok := a.treeCountOf(base, g.kind); ok {
-			label = fmt.Sprintf("%s (%d)", g.label(), total)
-		}
-		open := a.groupOpen(base+"|"+kindKey(g.kind), false)
-		kind := g.kind
-		treeGroupRow(c, label, open, depth, g.icon, objectKindColor(c, g.kind), nil)
-		if !*open {
-			continue
-		}
-		a.ensureObjectPage(p, schema, kind)
-		a.objectLeaves(c, p, schema, base, kind, depth+1)
-	}
-}
-
-// objectLeaves 渲染某组已加载的对象，以及加载中/失败/继续加载行。
-func (a *root) objectLeaves(c *ui.Context, p app.ConnProfile, schema, base string, kind engine.ObjectKind, depth int) {
-	t := c.Theme()
-	groupKey := objectGroupKey(base, kind)
-	if err := a.tree.Err[groupKey]; err != "" {
-		treeInfoRow(c, err, depth, t.Danger)
-		return
-	}
-	var objs []engine.DBObject
-	if m := a.tree.Data[base]; m != nil {
-		objs = m[kind]
-	}
-	searching := a.searchFiltersObjects(p)
-	if searching {
-		kept := objs[:0:0]
-		for _, o := range objs {
-			if a.objMatch(o.Name) {
-				kept = append(kept, o)
-			}
-		}
-		objs = kept
-	}
-	if !searching && !a.objSearchActive() && len(objs) == 0 && (a.tree.Loading[groupKey] || a.tree.Loading[base+"|all"] || a.tree.Loading[base+"|counts"]) {
-		treeInfoRow(c, locales.TreeLoading(), depth, t.TextMuted)
-	}
-	ddl := objectKindSupportsDDL(p.Kind, kind)
-	for _, o := range objs {
-		obj := o
-		selKey := base + "|" + kindKey(kind) + "|" + obj.Name
-		if obj.Owner != "" {
-			selKey += "|" + obj.Owner
-		}
-		if obj.Signature != "" {
-			selKey += "|" + obj.Signature
-		}
-		relation := objectIsRelation(obj.Kind)
-		var open *bool
-		if relation {
-			open = a.groupOpenPtr(tableDetailKey(base, obj), false)
-		}
-		var (
-			ix       engine.Index
-			ixLoaded bool
-		)
-		if obj.Kind == engine.ObjectIndex {
-			ix, ixLoaded = a.ensureIndexMeta(p, schema, obj)
-		}
-		leaf := treeRowBase(c, obj.Name).PaddingStart(float32(4 + depth*folderIndent))
-		if tip := objectTooltip(obj); tip != "" {
-			leaf.Tooltip(tip)
-		} else if ixLoaded && ix.Predicate != "" {
-			leaf.Tooltip(ix.Predicate)
-		}
-		if a.tree.Selected == selKey {
-			leaf.Background(t.Accent.Alpha(0.12))
-		}
-		leaf.Children(func() {
-			if open != nil {
-				arrow := locales.FolderExpand(obj.Name)
-				if *open {
-					arrow = locales.FolderCollapse(obj.Name)
-				}
-				if treeArrow(c, arrow, *open).Clicked() {
-					*open = !*open
-				}
-			}
-			if obj.Kind == engine.ObjectIndex {
-				indexRowChildren(c, obj.Name, ix, ixLoaded)
-				return
-			}
-			if icon := objectKindIcon(obj.Kind); icon != nil {
-				ui.Icon(c, icon).FontSize(15).TextColor(objectKindColor(c, obj.Kind))
-			}
-			ui.Text(c, obj.Name).SingleLine()
-			ui.Spacer(c)
-			if detail := objectDetail(obj); detail != "" {
-				ui.Text(c, detail).FontSize(11).TextColor(t.TextMuted).SingleLine()
-			}
-		})
-		if leaf.Clicked() {
-			a.tree.Selected = selKey
-			a.selConn, a.selObj, a.hasSelObj = p, obj, true
-			// Ctrl+点击直接打开 DDL；双击的第二下跳过，避免一次双击发出两次请求。
-			if leaf.ClickModifiers()&ui.Ctrl != 0 && !leaf.DoubleClicked() && ddl {
-				a.showDDL(p, obj)
-			}
-		}
-		if leaf.DoubleClicked() {
-			if objectIsRelation(obj.Kind) {
-				a.openViewerTab(p, obj)
-			} else if ddl {
-				a.showDDL(p, obj)
-			}
-		}
-		leaf.ContextMenu(func(m *ui.Menu) {
-			if objectIsRelation(obj.Kind) {
-				if m.Item(locales.TreePreviewData()).Chosen() {
-					a.openViewerTab(p, obj)
-				}
-				if m.Item(locales.TreeInsertPreviewSQL()).Chosen() {
-					a.previewObject(p, obj)
-				}
-			}
-			if ddl && m.Item(locales.TreeViewDDL()).Chosen() {
-				a.showDDL(p, obj)
-			}
-			if obj.Kind == engine.ObjectTable && m.Item(locales.TreeViewStats()).Chosen() {
-				a.showStats(p, obj)
-			}
-			if call := objectCallTemplate(p.Kind, obj); call != "" && m.Item(locales.TreeInsertCallTemplate()).Chosen() {
-				a.insertSQLForConn(p, call, locales.TreePreviewConsole(obj.Name))
-			}
-			if obj.Kind == engine.ObjectSequence {
-				if m.Item(locales.TreeInsertNextval()).Chosen() {
-					a.insertSQLForConn(p, objectSequenceNextvalSQL(p.Kind, obj), locales.TreePreviewConsole(obj.Name))
-				}
-				if m.Item(locales.TreeInsertSequenceValue()).Chosen() {
-					a.insertSQLForConn(p, objectSequenceValueSQL(p.Kind, obj), locales.TreePreviewConsole(obj.Name))
-				}
-			}
-			if m.Item(locales.TreeInsertName()).Chosen() {
-				a.code.Insert(obj.Name)
-			}
-		})
-		if open != nil && *open {
-			a.tableGroups(c, p, schema, base, obj, depth+1)
-		}
-	}
-	if searching {
-		return
-	}
-	if total, ok := a.treeCountOf(base, kind); ok && len(objs) < total {
-		if len(objs) >= objectMaxLoaded {
-			treeInfoRow(c, locales.TreeShownFirst(len(objs), total), depth, t.TextMuted)
-			return
-		}
-		label := locales.TreeLoadMore(len(objs), total)
-		row := treeRowBase(c, label).PaddingStart(float32(4 + depth*folderIndent))
-		row.Children(func() {
-			ui.Text(c, label).SingleLine()
-			ui.Spacer(c)
-		})
-		if row.Clicked() {
-			a.loadObjectPage(p, schema, kind, false)
-		}
-	}
-}
-
-// previewObject 双击对象预览数据：优先复用该数据源已有的控制台，
-// 没有控制台时才新建，避免堆出大量只有一句 SQL 的标签。
-//
-//   - 当前激活的就是该数据源的控制台：直接在它的光标处追加；
-//   - 该数据源已有控制台：追加到第一个控制台保存的光标处并跳过去；
-//   - 一个都没有：新建控制台。
-//
-// 只插入 SQL，不自动执行。
-func (a *root) previewObject(p app.ConnProfile, o engine.DBObject) {
-	m := a.consoleMgr()
-	if m == nil {
-		return
-	}
-	a.connectAsync(p, func(err error) {
-		if err != nil {
-			return // 建连失败已由 setSessionErr 弹出 toast
-		}
-		a.previewObjectNow(p, o)
-	})
-}
-
-// insertSQLForConn 把一段 SQL 追加到该数据源自己的控制台：
-// 当前激活的控制台属于它时留在原地，否则用它已有控制台里第一个，
-// 一个都没有才新建。找不到连接库时什么也不做。
-func (a *root) insertSQLForConn(p app.ConnProfile, sql, consoleName string) {
-	m := a.consoleMgr()
-	if m == nil {
-		return
-	}
-	if recs := m.ConsolesOf(p.ID); len(recs) > 0 {
-		target := recs[0]
-		if cur, ok := a.store.GetConsole(a.tabs.ActiveConsole); ok && cur.ConnectionID == p.ID {
-			target = cur
-		}
-		a.deferActivateConsole(target.ID, sql)
-		return
-	}
-	rec, err := m.Create(p.ID, consoleName)
-	if err != nil {
-		a.reportBackgroundError(locales.TreePreviewFailed(err.Error()))
-		return
-	}
-	a.deferActivateConsole(rec.ID, sql)
-}
-
-// previewObjectNow 是 previewObject 建连之后的部分：只插 SQL，不自动执行。
-func (a *root) previewObjectNow(p app.ConnProfile, o engine.DBObject) {
-	sql := "SELECT * FROM " + qualifiedName(p.Kind, o) + " LIMIT 200;"
-	a.insertSQLForConn(p, sql, locales.TreePreviewConsole(o.Name))
-}
-
-// showDDL 取对象的 DDL 并弹窗（headless 同步，有窗口时后台 + Update）。
-func (a *root) showDDL(p app.ConnProfile, o engine.DBObject) {
-	a.connectAsync(p, func(err error) {
-		if err != nil {
-			return // 建连失败已由 setSessionErr 弹出 toast
-		}
-		a.loadObjectDDL(p, o)
-	})
-}
-
-// fetchObjectDDL 读取对象 DDL：supported=false 表示驱动不支持该能力。
-// Ctrl+Q 弹窗与表视图 DDL 页共用，保证两处内容一致。
-func fetchObjectDDL(ctx context.Context, sess engine.Session, o engine.DBObject) (string, bool, error) {
-	if sess == nil {
-		return "", false, nil
-	}
-	if !sess.Caps().Has(engine.CapObjectDDL) {
-		return "", false, nil
-	}
-	ddl, err := engine.ObjectDDLOf(ctx, sess, o.Schema, o)
-	if errors.Is(err, engine.ErrUnsupported) {
-		return "", false, nil
-	}
-	return ddl, true, err
-}
-
-// loadObjectDDL 在会话就绪后读 DDL；headless 同步，有窗口时后台 + Update。
-func (a *root) loadObjectDDL(p app.ConnProfile, o engine.DBObject) {
-	sess := a.sessionFor(p.ID)
-	var (
-		ddl       string
-		supported bool
-		err       error
-	)
-	a.runBackground(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		ddl, supported, err = fetchObjectDDL(ctx, sess, o)
-	}, func() {
-		if !supported {
-			a.setDDLNote(o.Name, locales.TreeDDLUnsupported())
-			return
-		}
-		if err != nil {
-			a.setDDLNote(o.Name, locales.TreeDDLFailed(app.ErrorText(err)))
-			app.LogWarn("ddl", "load failed", "object", o.Name, "err", err.Error())
-			return
-		}
-		a.setDDL(p.Kind, o.Name, ddl)
-	})
-}
-
 // DDL 弹窗的固定尺寸：正文是可滚动编辑器，面板不随 DDL 长短跳动。
 const (
 	ddlPanelWidth  = 760
 	ddlPanelHeight = 520
 )
-
-// ddlConnForCaret 找出「编辑器光标查 DDL」要用的连接：
-// 优先激活控制台所属的连接（用户多半正对着控制台），其次左侧树选中的连接。
-func (a *root) ddlConnForCaret() (app.ConnProfile, bool) {
-	if id := a.activeConnID(); id != "" && a.store != nil {
-		if p, ok := a.store.Get(id); ok {
-			return p, true
-		}
-	}
-	if a.selConn.ID != "" {
-		return a.selConn, true
-	}
-	return app.ConnProfile{}, false
-}
-
-// viewDDLFromEditor 尝试「按 Ctrl+Q 时查光标处的表」：成功返回 true。
-// 失败时不弹任何东西（左侧树选中对象那条路还能走）。
-func (a *root) viewDDLFromEditor() bool {
-	return a.viewDDLForWord(editorWordAtCaret(a.code))
-}
-
-// viewDDLForWord 查一个标识符的 DDL：Ctrl+Q（光标处）与编辑器 Ctrl+点击共用同一条路径，
-// 包括「只认已知表/视图」的过滤。空词或不成功时不弹任何东西。
-func (a *root) viewDDLForWord(word string) bool {
-	if word == "" {
-		return false
-	}
-	p, ok := a.ddlConnForCaret()
-	if !ok {
-		return false
-	}
-	sess := a.sessionFor(p.ID)
-	if sess == nil {
-		return false
-	}
-	if !sess.Caps().Has(engine.CapObjectDDL) {
-		return false
-	}
-	// 对象树/补全目录已加载时先确认光标处的词确实是个表/视图，
-	// 免得把 select / 列名也当表名去查、弹一个「未找到」出来。
-	kind := engine.ObjectTable
-	if known := a.knownObjects(p.ID); known != nil {
-		k, ok := known[strings.ToLower(word)]
-		if !ok {
-			return false
-		}
-		kind = k
-	}
-	a.showDDL(p, engine.DBObject{Kind: kind, Name: word, Schema: a.tree.ConnSchema[p.ID]})
-	return true
-}
-
-// onEditorDefinition 是编辑器 Ctrl+点击 / F12 的回调：把指针下的标识符当表名查 DDL，
-// 行为与光标停在该词上按 Ctrl+Q 一致；不是已知表/视图时什么也不做。
-func (a *root) onEditorDefinition(offset int) {
-	if a.code == nil {
-		return
-	}
-	a.viewDDLForWord(editorWordAt(a.code, offset))
-}
-
-// knownObjects 返回该连接已知的表/视图名（小写）与类型；
-// 树和补全目录都没加载时返回 nil。
-func (a *root) knownObjects(connID string) map[string]engine.ObjectKind {
-	key, _ := a.completionScope(connID)
-	out := map[string]engine.ObjectKind{}
-	if a.session.Catalog != nil {
-		if tables, views, ok := a.session.Catalog.objects(key); ok {
-			for _, n := range views {
-				out[strings.ToLower(n)] = engine.ObjectView
-			}
-			for _, n := range tables {
-				out[strings.ToLower(n)] = engine.ObjectTable
-			}
-		}
-	}
-	if m := a.tree.Data[key]; m != nil {
-		for _, kind := range []engine.ObjectKind{engine.ObjectTable, engine.ObjectView, engine.ObjectMaterializedView} {
-			for _, o := range m[kind] {
-				out[strings.ToLower(o.Name)] = kind
-			}
-		}
-	}
-	if len(out) == 0 {
-		return nil // 加载过但还空，当作未知
-	}
-	return out
-}
-
-// editorWordAtCaret 从编辑器的光标位置提取标识符（表名/列名）。
-func editorWordAtCaret(c *codeEditor) string {
-	text := c.Text()
-	_, caretRune := c.CaretRunes()
-	return editorWordAt(c, runeToByte(text, caretRune))
-}
-
-// editorWordAt 从字节偏移提取它所在的标识符；指针可能停在词的任意位置
-// （甚至词中间），所以向前后各扫一次完整词边界。偏移越界时夹紧。
-func editorWordAt(c *codeEditor, pos int) string {
-	text := c.Text()
-	if pos < 0 {
-		pos = 0
-	}
-	if pos > len(text) {
-		pos = len(text)
-	}
-	for pos > 0 && pos < len(text) && !utf8.RuneStart(text[pos]) {
-		pos-- // 落在多字节字符中间时回到该字符起点
-	}
-
-	end := pos
-	for end < len(text) {
-		r, size := utf8.DecodeRuneInString(text[end:])
-		if !isIdentRune(r) {
-			break
-		}
-		end += size
-	}
-	start := pos
-	for start > 0 {
-		r, size := utf8.DecodeLastRuneInString(text[:start])
-		if !isIdentRune(r) {
-			break
-		}
-		start -= size
-	}
-	if start == end {
-		return ""
-	}
-	return text[start:end]
-}
-
-// isIdentRune 判断 rune 是否为 SQL 标识符合法字符（字母数字下划线）。
-func isIdentRune(r rune) bool {
-	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' ||
-		r >= '0' && r <= '9' || r == '_'
-}
-
-// ddlViewState 返回 DDL 只读编辑器状态（首次用时创建）：SQL 高亮、可选中复制。
-func (a *root) ddlViewState() *myeditor.State {
-	if a.modal.DDLState == nil {
-		buf := myeditor.NewBuffer("")
-		buf.SetLanguage(sqlLanguageForKind(a.connKind()))
-		a.modal.DDLState = &myeditor.State{
-			Buffer:       buf,
-			ReadOnly:     true,
-			LineNumbers:  myeditor.LineNumbersOff,
-			NoActiveLine: true,
-			NoFolding:    true,
-		}
-	}
-	return a.modal.DDLState
-}
-
-// setDDL 把格式化后的 DDL 装进只读高亮视图并打开弹窗。
-func (a *root) setDDL(kind, title, ddl string) {
-	a.modal.DDLTitle, a.modal.DDLText, a.modal.DDLOpen = title, ddl, true
-	text := app.FormatSQL(kind, ddl)
-	st := a.ddlViewState()
-	st.Buffer.Reset(text)
-	// 每次打开都从顶部看：编辑器状态跨弹窗复用，滚动位置不能跟着上一次的表走。
-	st.SetScrollY(0)
-}
-
-// setDDLNote 在弹窗里显示一行提示（不支持 / 读取失败），不做格式化。
-func (a *root) setDDLNote(title, msg string) {
-	a.modal.DDLTitle, a.modal.DDLText, a.modal.DDLOpen = title, msg, true
-	st := a.ddlViewState()
-	st.Buffer.Reset(msg)
-	st.SetScrollY(0)
-}
-
-// ddlPanel 渲染 DDL 弹窗：只读 SQL 编辑器支持高亮与部分选中复制。
-func (a *root) ddlPanel(c *ui.Context) {
-	if !a.modal.DDLOpen {
-		return
-	}
-	ui.Modal(c, &a.modal.DDLOpen, func() {
-		ui.Text(c, locales.TreeDDLTitle(a.modal.DDLTitle)).Bold().SingleLine()
-		myeditor.View(c, a.ddlViewState()).FillWidth().Height(ddlPanelHeight - 110)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.TreeCopyAll()).Tooltip(locales.TreeCopyAllTip()).
-				Clicked() {
-				c.WriteClipboard(a.modal.DDLState.Buffer.String())
-			}
-			if ui.PrimaryButton(c, locales.CommonClose()).Clicked() {
-				a.modal.DDLOpen = false
-			}
-		})
-	}).Width(ddlPanelWidth).Height(ddlPanelHeight)
-}
 
 // qualifiedName 按对象所在的 schema 生成引用名（跨 schema 预览/DDL 用）。
 func qualifiedName(kind string, o engine.DBObject) string {

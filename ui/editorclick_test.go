@@ -4,14 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	"db-g/engine"
 )
 
 // editorDDLRoot 准备一个连着 sqlite 的控制台，正文可选；返回 root 与 tester。
-func editorDDLRoot(t *testing.T, sql string) (*root, *ui.Tester) {
+func editorDDLRoot(t *testing.T, sql string) (*root, *testRootTester) {
 	t.Helper()
 	a := newConsoleRoot(t)
 	prof := seedConsoleConn(t, a, "本地")
@@ -30,7 +28,7 @@ func editorDDLRoot(t *testing.T, sql string) (*root, *ui.Tester) {
 	if sql != "" {
 		a.setActiveText(sql)
 	}
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	return a, tt
 }
@@ -46,7 +44,7 @@ func TestEditorCtrlClickTableOpensDDL(t *testing.T) {
 	off := strings.Index(sql, "users") + 2 // 点在词中间也算整词
 	a.code.state.OnDefinition(off)
 	tt.Frame()
-	if !a.modal.DDLOpen {
+	if !a.modal.DDLOpen.Get() {
 		t.Fatal("Ctrl+点击表名应打开 DDL 弹窗")
 	}
 	if !strings.Contains(a.modal.DDLTitle, "users") {
@@ -65,11 +63,11 @@ func TestEditorCtrlClickNonTableDoesNothing(t *testing.T) {
 	if err := a.openConn(prof); err != nil {
 		t.Fatal(err)
 	}
-	a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{
+	a.tree.setData(map[string]map[engine.ObjectKind][]engine.DBObject{
 		objectTreeKey(prof.ID, ""): {
 			engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "users"}},
 		},
-	}
+	})
 	a.session.Mgr = app.NewConsoleManager(a.store, app.ConsoleFiles{Dir: a.store.ConsolesDir(), Store: a.store})
 	rec, err := a.session.Mgr.Create(prof.ID, "t")
 	if err != nil {
@@ -80,18 +78,18 @@ func TestEditorCtrlClickNonTableDoesNothing(t *testing.T) {
 	}
 	a.hasSelObj = false
 	a.setActiveText(sql)
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 
 	a.code.state.OnDefinition(1) // "select" 中间
 	tt.Frame()
-	if a.modal.DDLOpen {
+	if a.modal.DDLOpen.Get() {
 		t.Fatalf("点关键字不该弹 DDL: %q", a.modal.DDLTitle)
 	}
 	a.code.state.OnDefinition(strings.Index(sql, "users"))
 	tt.Frame()
-	if !a.modal.DDLOpen || !strings.Contains(a.modal.DDLTitle, "users") {
-		t.Fatalf("点表名应弹 DDL: open=%v title=%q", a.modal.DDLOpen, a.modal.DDLTitle)
+	if !a.modal.DDLOpen.Get() || !strings.Contains(a.modal.DDLTitle, "users") {
+		t.Fatalf("点表名应弹 DDL: open=%v title=%q", a.modal.DDLOpen.Get(), a.modal.DDLTitle)
 	}
 }
 

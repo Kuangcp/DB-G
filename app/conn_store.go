@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -46,6 +47,12 @@ type ConnProfile struct {
 	// AIContextStrict 为 true 时，该连接只发送 schema 与当前 SQL：
 	// 即使全局 AI 设置允许，也不发送 DDL、样本、历史与错误日志。
 	AIContextStrict bool `json:"aiContextStrict,omitempty"`
+	// AIMaskColumns 是 AI/MCP 结果里按列名脱敏的列（大小写不敏感）。
+	AIMaskColumns []string `json:"aiMaskColumns,omitempty"`
+	// Options 是插件声明的非秘密连接字段。
+	Options map[string]string `json:"options,omitempty"`
+	// Secrets 是插件声明的秘密连接字段；落盘前逐值加密。
+	Secrets map[string]string `json:"secrets,omitempty"`
 	// Tags 是数据源标签（最多 MaxConnTags 个），用于结果区底栏标记。
 	Tags []ConnTag `json:"tags,omitempty"`
 	// LastUsedAt 是最近一次成功建立连接的 Unix 毫秒时间；0 = 从未连接。
@@ -181,6 +188,8 @@ func LoadStore(path string) *ConnStore {
 	s.conns = file.Conns
 	for i := range s.conns {
 		s.conns[i].Tags = NormalizeTags(s.conns[i].Tags)
+		s.conns[i].Options = cloneStringMap(s.conns[i].Options)
+		s.conns[i].Secrets = cloneStringMap(s.conns[i].Secrets)
 	}
 	s.folders = file.Folders
 	s.collapsedFolders = file.CollapsedFolders
@@ -198,18 +207,32 @@ func LoadStore(path string) *ConnStore {
 	migrate := false
 	for i := range s.conns {
 		orig := s.conns[i].Password
-		if orig == "" {
-			continue
+		if orig != "" {
+			plain, derr := vault.Decrypt(orig)
+			if derr != nil {
+				s.conns[i].Password = ""
+				s.warning = locales.AppConnPasswordUndecryptable(s.conns[i].Name)
+			} else {
+				s.conns[i].Password = plain
+				if !strings.HasPrefix(orig, "enc:v1:") {
+					migrate = true
+				}
+			}
 		}
-		plain, derr := vault.Decrypt(orig)
-		if derr != nil {
-			s.conns[i].Password = ""
-			s.warning = locales.AppConnPasswordUndecryptable(s.conns[i].Name)
-			continue
-		}
-		s.conns[i].Password = plain
-		if !strings.HasPrefix(orig, "enc:v1:") {
-			migrate = true
+		for key, sealed := range s.conns[i].Secrets {
+			if sealed == "" {
+				continue
+			}
+			plain, derr := vault.Decrypt(sealed)
+			if derr != nil {
+				delete(s.conns[i].Secrets, key)
+				s.warning = locales.AppConnSecretUndecryptable(s.conns[i].Name, key)
+				continue
+			}
+			s.conns[i].Secrets[key] = plain
+			if !strings.HasPrefix(sealed, "enc:v1:") {
+				migrate = true
+			}
 		}
 	}
 	if migrate {
@@ -308,22 +331,47 @@ func (s *ConnStore) Get(id string) (ConnProfile, bool) {
 	return ConnProfile{}, false
 }
 
+func cloneStringMap(in map[string]string) map[string]string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
 func (s *ConnStore) save() error {
 	// 落盘前加密密码；内存里始终是明文。
 	conns := make([]ConnProfile, len(s.conns))
 	copy(conns, s.conns)
 	for i := range conns {
-		if conns[i].Password == "" {
-			continue
+		conns[i].Options = cloneStringMap(conns[i].Options)
+		conns[i].Secrets = cloneStringMap(conns[i].Secrets)
+		if conns[i].Password != "" {
+			if s.vault == nil {
+				return errors.New(locales.AppConnRefusePlaintext())
+			}
+			enc, err := s.vault.Encrypt(conns[i].Password)
+			if err != nil {
+				return err
+			}
+			conns[i].Password = enc
 		}
-		if s.vault == nil {
-			return errors.New(locales.AppConnRefusePlaintext())
+		for key, plain := range conns[i].Secrets {
+			if plain == "" {
+				continue
+			}
+			if s.vault == nil {
+				return errors.New(locales.AppConnRefusePlaintext())
+			}
+			enc, err := s.vault.Encrypt(plain)
+			if err != nil {
+				return fmt.Errorf("secret %s: %w", key, err)
+			}
+			conns[i].Secrets[key] = enc
 		}
-		enc, err := s.vault.Encrypt(conns[i].Password)
-		if err != nil {
-			return err
-		}
-		conns[i].Password = enc
 	}
 	data, err := json.MarshalIndent(storeFile{
 		Conns:             conns,

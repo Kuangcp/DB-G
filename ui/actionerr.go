@@ -1,8 +1,11 @@
 package ui
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// settingsNotice 是设置窗口里的内联提示；err 决定是否用 Danger 色。
+)
 
-// settingsNotice 是设置窗口里的内联提示；err 决定是否用 Danger 色。
 type settingsNotice struct {
 	text string
 	err  bool
@@ -44,14 +47,14 @@ func (a *root) reportBackgroundError(msg string) {
 }
 
 // settingsNoticeLine 在设置分区的固定位置画一条内联提示（错误红色、成功用次要色）。
-func (a *root) settingsNoticeLine(c *ui.Context, key string) {
+func (a *root) settingsNoticeLine(key string) {
 	n, ok := a.settingsNoticeOf(key)
 	if !ok {
 		return
 	}
-	color := c.Theme().TextMuted
+	color := s.Palette.TextMuted
 	if n.err {
-		color = c.Theme().Danger
+		color = s.Palette.Danger
 	}
-	ui.Text(c, n.text).FontSize(12).TextColor(color).SingleLine().Tooltip(n.text)
+	ui.Text(n.text).Style(s.FontSize(12), s.TextColor(color), s.SingleLine(true)).Tooltip(n.text)
 }

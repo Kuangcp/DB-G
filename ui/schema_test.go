@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
 	"db-g/app"
@@ -98,7 +97,7 @@ func TestDefaultSchemaForPrefersConfiguredDatabase(t *testing.T) {
 func TestTopBarSchemaPickerSwitchesSchema(t *testing.T) {
 	a, stored, fake := newSchemaTestRoot(t, app.ConnProfile{Name: "多库", Kind: "mysql", Host: "h", Port: 3306})
 	a.tree.ConnSchema[stored.ID] = "db1"
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("db1") {
 		t.Fatalf("当前库未显示: %q", tt.Texts())
@@ -113,7 +112,7 @@ func TestTopBarSchemaPickerSwitchesSchema(t *testing.T) {
 	if got := a.tree.ConnSchema[stored.ID]; got != "db2" {
 		t.Fatalf("connSchema = %q", got)
 	}
-	if a.tree.Open[stored.ID+"|db2|schema"] == nil || !*a.tree.Open[stored.ID+"|db2|schema"] {
+	if !a.tree.isOpen(stored.ID+"|db2|schema", false) {
 		t.Fatal("切换后应展开对应 schema 节点")
 	}
 }
@@ -171,4 +170,37 @@ func labelsOf(items []myeditor.Completion) []string {
 		out = append(out, it.Label)
 	}
 	return out
+}
+
+func TestSchemaTreeRendersBuiltinSchemaViews(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "pg", Kind: "postgres", Host: "h", Port: 5432}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	fake := &schemaFakeSession{
+		schemas: []string{"app", "information_schema"},
+		objects: map[string][]engine.DBObject{
+			"information_schema": {{Kind: engine.ObjectView, Name: "EVENTS", Schema: "information_schema"}},
+		},
+	}
+	a.testSetSession(stored.ID, fake)
+	a.tree.Schemas[stored.ID] = fake.schemas
+	openTreeConnForTest(t, a, stored)
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	if !tt.HasText("information_schema") {
+		t.Fatalf("built-in schema missing: %q", tt.Texts())
+	}
+	openTreeSchemaForTest(t, a, stored, "information_schema")
+	a.tabsChanged()
+	tt.Frame()
+	openTreeKindForTest(t, a, stored, "information_schema", engine.ObjectView)
+	a.tabsChanged()
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("EVENTS") {
+		t.Fatalf("built-in view missing: %q", tt.Texts())
+	}
 }

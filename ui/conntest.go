@@ -27,6 +27,7 @@ func (a *root) resetConnTest() {
 
 // cancelConnTest 取消正在进行的「测试连接」：递增轮次，在途 goroutine 的结果会被丢弃。
 func (a *root) cancelConnTest() {
+	defer a.bumpConnForm()
 	if !a.connForm.TestBusy {
 		return
 	}
@@ -37,9 +38,17 @@ func (a *root) cancelConnTest() {
 
 // connTestProbe 返回「测试连接」最后那条探针语句。命令式数据源（Redis）
 // 用通用的 PING；Cluster 模式不允许 SELECT，且 SELECT 会切库。
+// 文档式控制台（JSON DSL 等）与无控制台的数据源没有通用探针，返回空串，
+// 由 Open（插件握手/鉴权/连通性检查）完成验证。
 func connTestProbe(kind string) string {
-	if kindMeta(kind).Console == engine.SyntaxCommands {
+	switch kindMeta(kind).Console {
+	case engine.SyntaxCommands:
 		return "PING"
+	case engine.SyntaxDocument, engine.SyntaxRequests, engine.SyntaxNone:
+		return ""
+	}
+	if engine.Family(kind) == "oracle" {
+		return "SELECT 1 FROM dual"
 	}
 	return "SELECT 1"
 }
@@ -48,6 +57,7 @@ func connTestProbe(kind string) string {
 // 一条探针语句（SQL 为 SELECT 1，Redis 等命令式数据源为 PING），确认账号真能用。
 // 有窗口时在后台跑，结果回投到 UI 线程。
 func (a *root) testConnForm() {
+	defer a.bumpConnForm()
 	if a.connForm.TestBusy {
 		return
 	}
@@ -71,8 +81,10 @@ func (a *root) testConnForm() {
 		if err := sess.Open(ctx); err != nil {
 			return locales.ConnTestFailed(app.ErrorText(err)), true
 		}
-		if _, err := sess.RunStatement(ctx, connTestProbe(p.Kind)); err != nil {
-			return locales.ConnTestFailed(app.ErrorText(err)), true
+		if probe := connTestProbe(p.Kind); probe != "" {
+			if _, err := sess.RunStatement(ctx, probe); err != nil {
+				return locales.ConnTestFailed(app.ErrorText(err)), true
+			}
 		}
 		return locales.ConnTestOK(int(time.Since(start).Milliseconds())), false
 	}
@@ -82,6 +94,7 @@ func (a *root) testConnForm() {
 		}
 		a.connForm.TestBusy = false
 		a.connForm.TestMsg, a.connForm.TestErr = msg, failed
+		a.bumpConnForm()
 		app.LogInfo("conn", "test", "kind", p.Kind, "name", p.Name, "ok", !failed, "msg", msg)
 	}
 	var (

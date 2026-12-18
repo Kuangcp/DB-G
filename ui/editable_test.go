@@ -11,11 +11,11 @@ import (
 	"db-g/locales"
 )
 
-func runEditQuery(t *testing.T, a *root, sql string) *ui.Tester {
+func runEditQuery(t *testing.T, a *root, sql string) *testRootTester {
 	t.Helper()
 	a.setActiveText(sql)
 	a.setSelection(0, len([]rune(sql)))
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -26,7 +26,7 @@ func runEditQuery(t *testing.T, a *root, sql string) *ui.Tester {
 func TestEditPlanGating(t *testing.T) {
 	a := openForSelection(t)
 	a.history = app.OpenHistory(t.TempDir())
-	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	runEditQuery(t, a, "SELECT id, name FROM users")
 	if a.grid.plan == nil {
 		t.Fatalf("single table with pk must be editable: %q", a.grid.readonly)
 	}
@@ -34,7 +34,7 @@ func TestEditPlanGating(t *testing.T) {
 	if _, err := a.testSession(t).RunStatement(t.Context(), "CREATE TABLE other (id INTEGER PRIMARY KEY)"); err != nil {
 		t.Fatal(err)
 	}
-	tt = runEditQuery(t, a, "SELECT u.id, u.name FROM users u JOIN other o ON o.id = u.id")
+	tt := runEditQuery(t, a, "SELECT u.id, u.name FROM users u JOIN other o ON o.id = u.id")
 	tt.Frame()
 	if a.grid.plan != nil || !strings.Contains(a.grid.readonly, "单表") {
 		t.Fatalf("join must be read-only: plan=%v reason=%q", a.grid.plan, a.grid.readonly)
@@ -78,6 +78,31 @@ func TestEditCellCommitThroughUI(t *testing.T) {
 	}
 }
 
+// 刷新会丢弃旧改动集并新建 map；持久表格必须读当前 map，
+// 否则待提交的空串/NULL 仍显示旧值，而提交预览已经正确。
+func TestCellDisplayUsesCurrentEditSetAfterRefresh(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1, 'user')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	rt := a.currentRuntime()
+	r := rt.Result()
+	a.discardEditState(a.gridRuntimeID())
+	a.ensureEditState(r)
+	a.setCellEdit(0, 1, "")
+	tt.Frame()
+	if tt.HasExactText("user") {
+		t.Fatalf("清空后仍显示旧值: %q", tt.Texts())
+	}
+	a.setCellEdit(0, 1, nil)
+	tt.Frame()
+	if !tt.HasExactText("NULL") || tt.HasExactText("user") {
+		t.Fatalf("设为 NULL 后显示错误: %q", tt.Texts())
+	}
+}
+
 func TestEditInsertAndDeleteThroughUI(t *testing.T) {
 	a := openForSelection(t)
 	a.history = app.OpenHistory(t.TempDir())
@@ -116,7 +141,7 @@ func TestEditInsertRowCellsThroughUI(t *testing.T) {
 		t.Fatalf("add row should edit first non-pk column: ins=%d inline=%v row=%d col=%d",
 			ins, a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol)
 	}
-	a.edit.InlineText = "bob"
+	a.edit.InlineText.Set("bob")
 	a.commitInlineEdit()
 	if got, ok := a.editSet().Inserts[0][1]; !ok || got != "bob" {
 		t.Fatalf("insert name: %v %v", got, ok)
@@ -126,7 +151,7 @@ func TestEditInsertRowCellsThroughUI(t *testing.T) {
 	if !a.edit.InlineOn || a.edit.InlineRow != -1 || a.edit.InlineCol != 0 {
 		t.Fatalf("insert pk editor: %v %d %d", a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol)
 	}
-	a.edit.InlineText = "2"
+	a.edit.InlineText.Set("2")
 	a.commitInlineEdit()
 	if got, ok := a.editSet().Inserts[0][0]; !ok || got != int64(2) {
 		t.Fatalf("insert pk: %v %v", got, ok)
@@ -313,6 +338,45 @@ func TestCtrlDoubleClickEditsShortCellInline(t *testing.T) {
 	if !tt.HasText("alice2") {
 		t.Fatalf("grid must show the pending value: %q", tt.Texts())
 	}
+	// 修改过的单元格被选中时底色是 Accent，文字必须用 AccentText，不能同色隐形。
+	if err := tt.Click("alice2"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	cell, ok := tt.Find("alice2")
+	if !ok {
+		t.Fatalf("pending cell missing: %q", tt.Texts())
+	}
+	th := a.resolvedThemeFor(ui.LightTheme(), ui.Preferences{}).Theme
+	if !rectHasColor(tt.Image(), cell, th.AccentText) {
+		t.Fatalf("selected dirty cell text lacks contrast %v: %v", th.AccentText, cell)
+	}
+}
+
+// 选择焦点变化不会重建单元格内容；待提交文字的颜色必须自己跟着选择走，
+// 选中后从 Accent 换成 AccentText，否则同色看不见。
+func TestDirtyCellTextFollowsSelectionWithoutRebuild(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1, 'user')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	th := a.resolvedThemeFor(ui.LightTheme(), ui.Preferences{}).Theme
+	a.setCellEdit(0, 1, "user1")
+	tt.Frame()
+
+	// 只改表选择信号，不 bump result：单元格内容仍是旧节点。
+	a.grid.chosen.Set(0, true)
+	a.grid.cells.Set(ui.ColumnRange{Cursor: "name", Anchor: "name"})
+	tt.Frame()
+	cell, ok := tt.Find("user1")
+	if !ok {
+		t.Fatalf("pending cell missing: %q", tt.Texts())
+	}
+	if !rectHasColor(tt.Image(), cell, th.AccentText) {
+		t.Fatalf("selected dirty text lacks contrast %v: %v", th.AccentText, cell)
+	}
 }
 
 func TestCtrlDoubleClickLongCellOpensModal(t *testing.T) {
@@ -351,7 +415,15 @@ func TestCtrlDoubleClickLongCellOpensModal(t *testing.T) {
 	if !tt.HasText("编辑 name · 第 1 行") {
 		t.Fatalf("modal title missing: %q", tt.Texts())
 	}
-	a.edit.CellText = long + "改"
+	if a.cellView.ModalW < 900 || a.cellView.ModalH < 560 {
+		t.Fatalf("edit modal too narrow: %vx%v", a.cellView.ModalW, a.cellView.ModalH)
+	}
+	tt.Type("!")
+	tt.Frame()
+	if !strings.Contains(a.edit.CellEditor.Buffer.String(), "!") {
+		t.Fatal("typing did not reach the modal editor")
+	}
+	a.edit.CellEditor.Buffer.Reset(long + "改")
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -373,7 +445,7 @@ func TestCellViewerCloseIcon(t *testing.T) {
 		Columns: []string{"v"},
 		Rows:    [][]any{{"hello"}},
 	}, "")
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.openCellViewer(a.con.Result(), 0, 0)
 	tt.Frame()
@@ -401,9 +473,10 @@ func TestCtrlShiftNSetsSelectedCellsNull(t *testing.T) {
 	tt := runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
 	a.grid.row = 0
 	a.grid.state.Cells = ui.ColumnRange{Cursor: "name", Anchor: "name"}
-	a.grid.sel.Clear()
-	a.grid.sel.Add(0)
-	a.grid.sel.Add(1)
+	a.grid.cells.Set(ui.ColumnRange{Cursor: "name", Anchor: "name"})
+	a.grid.chosen.Clear()
+	a.grid.chosen.Add(0)
+	a.grid.chosen.Add(1)
 	tt.Frame()
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyN)
 	tt.Frame()
@@ -438,8 +511,9 @@ func TestCtrlShiftNSkipsNotNullColumn(t *testing.T) {
 	tt := runEditQuery(t, a, "SELECT id, code FROM strict")
 	a.grid.row = 0
 	a.grid.state.Cells = ui.ColumnRange{Cursor: "code", Anchor: "code"}
-	a.grid.sel.Clear()
-	a.grid.sel.Add(0)
+	a.grid.cells.Set(ui.ColumnRange{Cursor: "code", Anchor: "code"})
+	a.grid.chosen.Clear()
+	a.grid.chosen.Add(0)
 	tt.Frame()
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyN)
 	tt.Frame()
@@ -464,8 +538,8 @@ func TestEditingNullStartsWithEmptyText(t *testing.T) {
 		t.Fatalf("precondition: result=%v plan=%v reason=%q", r, a.grid.plan, a.grid.readonly)
 	}
 	a.beginEditAt(r, 0, 1)
-	if !a.edit.InlineOn || a.edit.InlineText != "" {
-		t.Fatalf("NULL cell must open an empty editor, got inline=%v text=%q", a.edit.InlineOn, a.edit.InlineText)
+	if !a.edit.InlineOn || a.edit.InlineText.Get() != "" {
+		t.Fatalf("NULL cell must open an empty editor, got inline=%v text=%q", a.edit.InlineOn, a.edit.InlineText.Get())
 	}
 	a.commitInlineEdit()
 	if _, ok := a.editSet().Cells[app.CellKey{Row: 0, Col: 1}]; ok {
@@ -542,14 +616,14 @@ func TestNewExecutionDiscardsEditState(t *testing.T) {
 	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1,'alice'),(2,'bob')"); err != nil {
 		t.Fatal(err)
 	}
-	tt := runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
+	runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
 	a.setCellEdit(0, 1, "alice2")
 	a.grid.view.sortBy(a.currentRuntime().Result(), 1, true)
 	a.grid.view.setFilter(1, "ali")
 	if a.editSet().Count() == 0 {
 		t.Fatal("precondition: pending edit")
 	}
-	tt = runEditQuery(t, a, "SELECT id, name FROM users WHERE id = 2")
+	tt := runEditQuery(t, a, "SELECT id, name FROM users WHERE id = 2")
 	tt.Frame()
 	if got := a.editSet().Count(); got != 0 {
 		t.Fatalf("new execution must discard the old edit set, got %d pending changes", got)
@@ -557,8 +631,8 @@ func TestNewExecutionDiscardsEditState(t *testing.T) {
 	if _, ok := a.editSet().Cells[app.CellKey{Row: 0, Col: 1}]; ok {
 		t.Fatal("old pending cell leaked into the new result")
 	}
-	if a.grid.view.sortCol != -1 || len(a.grid.view.filters) != 0 {
-		t.Fatalf("view cache leaked: sort=%d filters=%v", a.grid.view.sortCol, a.grid.view.filters)
+	if len(a.grid.view.sorts) != 0 || len(a.grid.view.filters) != 0 || a.grid.view.quick != "" {
+		t.Fatalf("view cache leaked: sorts=%v filters=%v quick=%q", a.grid.view.sorts, a.grid.view.filters, a.grid.view.quick)
 	}
 }
 
@@ -568,7 +642,7 @@ func TestPinnedResultKeepsEditState(t *testing.T) {
 	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1,'alice'),(2,'bob')"); err != nil {
 		t.Fatal(err)
 	}
-	tt := runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
+	runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
 	a.setCellEdit(0, 1, "alice2")
 	a.togglePin()
 	if len(a.tabs.StmtRuns) != 1 || !a.tabs.StmtRuns[0].pinned {
@@ -579,7 +653,7 @@ func TestPinnedResultKeepsEditState(t *testing.T) {
 		t.Fatalf("pending edit must follow the pin, got %v (set=%v)", v, ok)
 	}
 
-	tt = runEditQuery(t, a, "SELECT id, name FROM users WHERE id = 2")
+	tt := runEditQuery(t, a, "SELECT id, name FROM users WHERE id = 2")
 	if got := a.editSet().Count(); got != 0 {
 		t.Fatalf("new result must start clean, got %d pending changes", got)
 	}
@@ -620,6 +694,7 @@ func TestCommitSuccessStatusShownInResultToolbar(t *testing.T) {
 		tt.Frame()
 	}
 	tt.Frame()
+	drainUI(t, a, tt)
 	if a.consoleErr != "" {
 		t.Fatalf("提交成功不应占用顶栏错误: %q", a.consoleErr)
 	}
@@ -632,7 +707,7 @@ func TestCommitSuccessStatusShownInResultToolbar(t *testing.T) {
 }
 
 // 双击预览/编辑的手势可配置：互换后普通双击编辑，Ctrl+双击预览。
-func swapCellGestures(t *testing.T) (*root, *ui.Tester, ui.Rect) {
+func swapCellGestures(t *testing.T) (*root, *testRootTester, ui.Rect) {
 	t.Helper()
 	a := openForSelection(t)
 	a.history = app.OpenHistory(t.TempDir())
@@ -768,7 +843,7 @@ func TestInlineEditorFillsCell(t *testing.T) {
 	var cell ui.Rect
 	foundCell := false
 	for _, n := range tt.AccessAll() {
-		if n.Role == ui.RoleCell && n.Bounds.Contains(text.X+1, text.Y+text.H/2) {
+		if n.Role == ui.RoleCell && n.Bounds.Contains(ui.Point{X: text.X + 1, Y: text.Y + text.H/2}) {
 			cell, foundCell = n.Bounds, true
 		}
 	}
@@ -827,5 +902,287 @@ func TestInlineEditorFollowsResultFont(t *testing.T) {
 	}
 	if caret.H < 20 {
 		t.Fatalf("inline input must use the 20pt result font, caret height = %v", caret.H)
+	}
+}
+
+// Ctrl+双击另一个可编辑单元格时，应以被双击的单元格为准，而不是上一次选中格。
+func TestCtrlDoubleClickUsesClickedCell(t *testing.T) {
+	a := openForSelection(t)
+	if _, err := a.testSession(t).RunStatement(t.Context(), "CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO t (id, a, b) VALUES (1, 'alpha', 'beta')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, a, b FROM t")
+	first, ok := tt.Find("alpha")
+	if !ok {
+		t.Fatalf("first cell missing: %q", tt.Texts())
+	}
+	tt.ClickAt(first.X+2, first.Y+2)
+	tt.Frame()
+	second, ok := tt.Find("beta")
+	if !ok {
+		t.Fatalf("second cell missing: %q", tt.Texts())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	tt.ClickAtWith(ui.Ctrl, second.X+2, second.Y+2)
+	tt.ClickAtWith(ui.Ctrl, second.X+2, second.Y+2)
+	tt.Frame()
+	tt.Frame()
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn || a.edit.InlineRow != 0 || a.edit.InlineCol != 2 {
+		t.Fatalf("edited (%d,%d), want (0,2): inline=%v", a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineOn)
+	}
+}
+
+// Ctrl+双击另一行另一列时，行和列都必须取被双击的单元格。
+func TestCtrlDoubleClickUsesClickedRowAndColumn(t *testing.T) {
+	a := openForSelection(t)
+	sess := a.testSession(t)
+	for _, q := range []string{
+		"CREATE TABLE t (id INTEGER PRIMARY KEY, a TEXT, b TEXT)",
+		"INSERT INTO t (id, a, b) VALUES (1, 'alpha', 'beta'), (2, 'gamma', 'delta')",
+	} {
+		if _, err := sess.RunStatement(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt := runEditQuery(t, a, "SELECT id, a, b FROM t")
+	first, ok := tt.Find("alpha")
+	if !ok {
+		t.Fatalf("first cell missing: %q", tt.Texts())
+	}
+	tt.ClickAt(first.X+2, first.Y+2)
+	tt.Frame()
+	second, ok := tt.Find("delta")
+	if !ok {
+		t.Fatalf("second cell missing: %q", tt.Texts())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	tt.ClickAtWith(ui.Ctrl, second.X+2, second.Y+2)
+	tt.ClickAtWith(ui.Ctrl, second.X+2, second.Y+2)
+	tt.Frame()
+	tt.Frame()
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn || a.edit.InlineRow != 1 || a.edit.InlineCol != 2 {
+		t.Fatalf("edited (%d,%d), want (1,2): inline=%v", a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineOn)
+	}
+	if a.grid.cells.Peek().Cursor != "b" || a.grid.chosen.PeekLen() != 1 || !a.grid.chosen.PeekHas(1) {
+		t.Fatalf("selection did not move to B: cursor=%q chosen=%v", a.grid.cells.Peek().Cursor, a.grid.chosen.PeekKeys())
+	}
+}
+
+func ctrlDoubleClick(t *testing.T, tt *testRootTester, r ui.Rect) {
+	t.Helper()
+	tt.ClickAtWith(ui.Ctrl, r.X+2, r.Y+2)
+	tt.ClickAtWith(ui.Ctrl, r.X+2, r.Y+2)
+	tt.Frame()
+	tt.Frame()
+}
+
+// 新增行的单元格也必须能通过双击进入编辑：之前按结果行判断，整条新增行被直接
+// 当成越界行返回，只有 + 自动打开的第一格能编辑。
+func TestCtrlDoubleClickEditsInsertRowCells(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "DELETE FROM users"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	r := a.currentRuntime().Result()
+	a.addInsertRow(r)
+	a.edit.InlineText.Set("new-name") // 不按 Enter，直接双击下一格；失焦会先提交
+	a.setCellEdit(-1, 0, int64(77))
+	tt.Frame()
+	tt.Frame()
+
+	idCell, ok := tt.Find("77")
+	if !ok {
+		t.Fatalf("insert id cell missing: %q", tt.Texts())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	ctrlDoubleClick(t, tt, idCell)
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn || a.edit.InlineRow != -1 || a.edit.InlineCol != 0 {
+		t.Fatalf("insert primary key must edit: inline=%v row=%d col=%d err=%q",
+			a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol, a.consoleErr)
+	}
+	if got := a.editSet().Inserts[0][1]; got != "new-name" {
+		t.Fatalf("blur must commit the previous cell, got %v", got)
+	}
+	a.commitInlineEdit()
+	tt.Frame()
+
+	nameCell, ok := tt.Find("new-name")
+	if !ok {
+		t.Fatalf("insert name cell missing: %q", tt.Texts())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	ctrlDoubleClick(t, tt, nameCell)
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn || a.edit.InlineRow != -1 || a.edit.InlineCol != 1 {
+		t.Fatalf("insert name must edit: inline=%v row=%d col=%d err=%q",
+			a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol, a.consoleErr)
+	}
+}
+
+// 排序后双击的是显示行，编辑必须落到它对应的结果行，而不是同一显示下标的原行。
+func TestCtrlDoubleClickEditsClickedRowAfterSort(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	sess := a.testSession(t)
+	for _, q := range []string{
+		"CREATE TABLE sortable (id INTEGER PRIMARY KEY, name TEXT)",
+		"INSERT INTO sortable (id, name) VALUES (1, 'apple'), (2, 'banana')",
+	} {
+		if _, err := sess.RunStatement(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM sortable")
+	a.grid.view.sortBy(a.currentRuntime().Result(), 1, true) // banana, apple
+	a.resultChanged()
+	tt.Frame()
+
+	cell, ok := tt.Find("apple")
+	if !ok {
+		t.Fatalf("apple cell missing: %q", tt.Texts())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	ctrlDoubleClick(t, tt, cell)
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn || a.edit.InlineRow != 0 || a.edit.InlineCol != 1 {
+		t.Fatalf("sorted edit must target result row 0: inline=%v row=%d col=%d",
+			a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol)
+	}
+	if a.edit.InlineText.Get() != "apple" {
+		t.Fatalf("editor prefill = %q, want apple", a.edit.InlineText.Get())
+	}
+}
+
+// 筛选后显示行 0 可能对应结果行 1，双击编辑同样要映射回结果行。
+func TestCtrlDoubleClickEditsClickedRowAfterFilter(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	sess := a.testSession(t)
+	for _, q := range []string{
+		"CREATE TABLE filterable (id INTEGER PRIMARY KEY, name TEXT)",
+		"INSERT INTO filterable (id, name) VALUES (1, 'apple'), (2, 'banana')",
+	} {
+		if _, err := sess.RunStatement(t.Context(), q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM filterable")
+	a.grid.view.setFilter(1, "banana")
+	a.resultChanged()
+	tt.Frame()
+
+	cell, ok := tt.Find("banana")
+	if !ok {
+		t.Fatalf("banana cell missing: %q", tt.Texts())
+	}
+	tt.HoldModifiers(ui.Ctrl)
+	ctrlDoubleClick(t, tt, cell)
+	tt.HoldModifiers(0)
+	if !a.edit.InlineOn || a.edit.InlineRow != 1 || a.edit.InlineCol != 1 {
+		t.Fatalf("filtered edit must target result row 1: inline=%v row=%d col=%d",
+			a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol)
+	}
+	if a.edit.InlineText.Get() != "banana" {
+		t.Fatalf("editor prefill = %q, want banana", a.edit.InlineText.Get())
+	}
+}
+
+// 确认提交后弹窗保持打开并显示提交中，事务结束后才关闭；期间撤销/取消不可用。
+func TestEditCommitShowsBusyUntilDone(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1, 'alice')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	a.setCellEdit(0, 1, "alice2")
+	a.commitEdits()
+	tt.Frame()
+	if !tt.HasText(locales.EditConfirmCommit()) {
+		t.Fatalf("confirm dialog missing: %q", tt.Texts())
+	}
+
+	var work, done func()
+	a.session.BgRun = func(w, d func()) { work, done = w, d }
+	if err := tt.Click(locales.EditConfirmCommit()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.edit.PreviewOpen || !a.edit.Busy.Get() {
+		t.Fatalf("commit must keep the dialog open while busy: open=%v busy=%v", a.edit.PreviewOpen, a.edit.Busy.Get())
+	}
+	if !tt.HasText(locales.EditCommitting()) {
+		t.Fatalf("committing indicator missing: %q", tt.Texts())
+	}
+	if work == nil || done == nil {
+		t.Fatal("commit did not reach the background runner")
+	}
+
+	work()
+	done()
+	tt.Frame()
+	if a.edit.PreviewOpen || a.edit.Busy.Get() {
+		t.Fatalf("commit done must close the dialog: open=%v busy=%v", a.edit.PreviewOpen, a.edit.Busy.Get())
+	}
+	for i := 0; i < 200 && a.edit.Status != locales.EditCommitOK(); i++ {
+		tt.Frame()
+	}
+	if a.edit.Status != locales.EditCommitOK() {
+		t.Fatalf("commit status = %q", a.edit.Status)
+	}
+}
+
+// 新增行没有数据库原行可预览：普通双击也直接进入编辑；已有行仍保持
+// 「双击预览、Ctrl+双击编辑」的手势区分。
+func TestPlainDoubleClickEditsInsertRowButPreviewsExistingRow(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "INSERT INTO users (id, name) VALUES (1, 'alice')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	r := a.currentRuntime().Result()
+
+	// 已有行：普通双击仍走预览。
+	alice, ok := tt.Find("alice")
+	if !ok {
+		t.Fatalf("existing cell missing: %q", tt.Texts())
+	}
+	tt.ClickAt(alice.X+2, alice.Y+2)
+	tt.ClickAt(alice.X+2, alice.Y+2)
+	tt.Frame()
+	tt.Frame()
+	if !a.cellView.Open || a.edit.InlineOn {
+		t.Fatalf("existing row plain double-click must preview: view=%v inline=%v", a.cellView.Open, a.edit.InlineOn)
+	}
+	a.setDialogFlag(&a.cellView.Open, false)
+	tt.Frame()
+
+	// 新增行：不加 Ctrl 双击也要进入编辑。
+	a.addInsertRow(r)
+	a.edit.InlineText.Set("seed")
+	a.commitInlineEdit()
+	a.setCellEdit(-1, 0, int64(77))
+	tt.Frame()
+	tt.Frame()
+	idCell, ok := tt.Find("77")
+	if !ok {
+		t.Fatalf("insert cell missing: %q", tt.Texts())
+	}
+	tt.ClickAt(idCell.X+2, idCell.Y+2)
+	tt.ClickAt(idCell.X+2, idCell.Y+2)
+	tt.Frame()
+	tt.Frame()
+	if !a.edit.InlineOn || a.edit.InlineRow != -1 || a.edit.InlineCol != 0 {
+		t.Fatalf("insert row plain double-click must edit: inline=%v row=%d col=%d",
+			a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol)
 	}
 }

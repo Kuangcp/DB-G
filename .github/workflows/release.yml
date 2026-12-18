@@ -22,6 +22,10 @@
 # macOS is one universal bundle: the .app and the disk image need macOS
 # (codesign, hdiutil), so unlike the other targets it cannot build on
 # ubuntu-latest. Its update archive holds the signed .app.
+#
+# A tag with a prerelease suffix (v1.1.0-beta) is published as a GitHub
+# prerelease and never "latest", so stable auto-update and the
+# latest/download plugin catalog keep pointing at the stable line.
 name: Release
 
 on:
@@ -51,8 +55,8 @@ jobs:
           set -eu
           tag="${GITHUB_REF_NAME}"
           version="${tag#v}"
-          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
-            echo "ERROR: tag $tag must look like v<major>.<minor>.<patch> (no macOS) or v<major>.<minor>.<patch>.<patch> (with macOS)"
+          if ! printf '%s' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.]+)?$'; then
+            echo "ERROR: tag $tag must look like v<major>.<minor>.<patch>[-<pre>] (no macOS) or v<major>.<minor>.<patch>.<patch>[-<pre>] (with macOS)"
             exit 1
           fi
           esc=$(printf '%s' "$version" | sed 's/\./\\./g')
@@ -66,8 +70,10 @@ jobs:
             exit 1
           fi
           # Four parts mean macOS is part of this release; three parts do not.
+          # A prerelease suffix does not change the part count.
+          base="${version%%-*}"
           macos=false
-          case "$version" in *.*.*.*) macos=true ;; esac
+          case "$base" in *.*.*.*) macos=true ;; esac
           matrix='[{"target":"linux/amd64","dir":"linux-amd64","os":"ubuntu-latest"},{"target":"windows/amd64","dir":"windows-amd64","os":"ubuntu-latest"}]'
           if [ "$macos" = true ]; then
             # Universal bundle: one download for Apple silicon and Intel. Build
@@ -83,8 +89,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            pre=()
+            case "${GITHUB_REF_NAME#v}" in *-*) pre=(--prerelease --latest=false) ;; esac
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-              --draft --verify-tag --title "DB-G ${GITHUB_REF_NAME#v}" --generate-notes
+              --draft --verify-tag --title "DB-G ${GITHUB_REF_NAME#v}" --generate-notes "${pre[@]}"
           fi
 
   build:
@@ -171,7 +179,8 @@ jobs:
             '.version == $version and (.url | contains("/" + $tag + "/"))' \
             "$manifest" > /dev/null
           if [ "${{ matrix.target }}" = "linux/amd64" ]; then
-            test -f "$dir/db-g_${RELEASE_VERSION}_amd64.deb"
+            # mygo writes a prerelease as 1.1.0-beta -> db-g_1.1.0~beta_amd64.deb.
+            test -n "$(find "$dir" -maxdepth 1 -name 'db-g_*_amd64.deb' -print -quit)"
             test -f "$dir/install.sh"
             got=$("$dir/db-g" -version)
             echo "$got"
@@ -225,9 +234,147 @@ jobs:
             dist/${{ matrix.dir }}
             dist/SHA256SUMS
 
+  plugins:
+    name: Build plugin (${{ matrix.dir }})
+    needs: draft-release
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      # The plugin is pure Go + a shared library it loads at runtime, so every
+      # target cross-compiles on Linux; macOS runners are not needed and would
+      # drop the darwin packages when the macOS app leg is skipped.
+      matrix:
+        include:
+          - target: linux/amd64
+            dir: linux-amd64
+            os: ubuntu-latest
+            goos: linux
+            goarch: amd64
+            duckdb_asset: duckdb-shared-libs-linux-amd64.tar.gz
+            lib: libduckdb.so
+          - target: windows/amd64
+            dir: windows-amd64
+            os: ubuntu-latest
+            goos: windows
+            goarch: amd64
+            duckdb_asset: duckdb-shared-libs-windows-amd64.tar.gz
+            lib: duckdb.dll
+          - target: darwin/amd64
+            dir: darwin-amd64
+            os: ubuntu-latest
+            goos: darwin
+            goarch: amd64
+            duckdb_asset: duckdb-shared-libs-osx-universal.tar.gz
+            lib: libduckdb.dylib
+          - target: darwin/arm64
+            dir: darwin-arm64
+            os: ubuntu-latest
+            goos: darwin
+            goarch: arm64
+            duckdb_asset: duckdb-shared-libs-osx-universal.tar.gz
+            lib: libduckdb.dylib
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Download DuckDB shared library
+        shell: bash
+        env:
+          DUCKDB_VERSION: v2.0.1
+        run: |
+          set -eu
+          curl -fsSL --retry 3 -o /tmp/duckdb-libs.tar.gz \
+            "https://github.com/duckdb/duckdb/releases/download/${DUCKDB_VERSION}/${{ matrix.duckdb_asset }}"
+          mkdir -p /tmp/duckdb-libs
+          tar -xzf /tmp/duckdb-libs.tar.gz -C /tmp/duckdb-libs
+          lib=$(find /tmp/duckdb-libs -name "${{ matrix.lib }}" -print -quit)
+          test -n "$lib"
+          echo "DUCKDB_LIB_PATH=$lib" >> "$GITHUB_ENV"
+      - name: Build plugin package
+        shell: bash
+        run: |
+          set -eu
+          version=$(jq -r .version plugins/duckdb/manifest.json)
+          out="dist/plugins/duckdb/${version}-${{ matrix.dir }}"
+          mkdir -p "$out/bin" "$out/lib"
+          cp plugins/duckdb/manifest.json "$out/manifest.json"
+          cp "$DUCKDB_LIB_PATH" "$out/lib/${{ matrix.lib }}"
+          case "${{ matrix.target }}" in
+            windows/amd64)
+              CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go -C plugins/duckdb build -trimpath -o "$PWD/$out/bin/db-g-plugin-duckdb.exe" .
+              ;;
+            *)
+              CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go -C plugins/duckdb build -trimpath -o "$PWD/$out/bin/db-g-plugin-duckdb" .
+              ;;
+          esac
+          go run ./tools/pluginpack \
+            -in "$out" \
+            -out "dist/plugins/duckdb-${version}-${{ matrix.dir }}.dbgp" \
+            -target "${{ matrix.target }}"
+      - name: Upload the plugin package
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-${{ matrix.dir }}
+          path: dist/plugins/*.dbgp
+
+  plugin-catalog:
+    name: Build signed plugin catalog
+    needs: [draft-release, plugins]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Download plugin packages
+        uses: actions/download-artifact@v4
+        with:
+          path: plugin-artifacts
+      - name: Generate and sign the catalog
+        shell: bash
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          set -eu
+          test -n "${MYGO_UPDATER_PRIVATE_KEY:-}" || {
+            echo "ERROR: MYGO_UPDATER_PRIVATE_KEY is required to sign the official plugin catalog"
+            exit 1
+          }
+          args=()
+          for target in linux/amd64 windows/amd64 darwin/amd64 darwin/arm64; do
+            dir="${target//\//-}"
+            file=$(find "plugin-artifacts/plugin-$dir" -name '*.dbgp' -print -quit)
+            test -n "$file" || {
+              echo "ERROR: missing plugin package for $target"
+              exit 1
+            }
+            args+=(-artifact "$target=$file")
+          done
+          go run ./tools/plugincatalog \
+            -manifest plugins/duckdb/manifest.json \
+            -tag "$GITHUB_REF_NAME" \
+            -out dist/plugins/official/plugin-catalog.json \
+            -description "DuckDB analytical database" \
+            "${args[@]}" \
+            -key "$MYGO_UPDATER_PRIVATE_KEY"
+      - name: Upload the signed catalog
+        uses: actions/upload-artifact@v4
+        with:
+          name: plugin-catalog
+          path: dist/plugins/official
+
   publish:
     name: Upload the assets and publish the release
-    needs: [draft-release, build]
+    needs: [draft-release, build, plugins, plugin-catalog]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -266,6 +413,9 @@ jobs:
                 files+=("$f") ;;
             esac
           done < <(find artifacts/db-g-* -type f -print0)
+          while IFS= read -r -d '' f; do
+            files+=("$f")
+          done < <(find artifacts -type f \( -name '*.dbgp' -o -name 'plugin-catalog.json' -o -name 'plugin-catalog.json.sig' \) -print0)
           files+=(artifacts/SHA256SUMS)
           gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
       - name: Check the release assets
@@ -278,7 +428,6 @@ jobs:
           expected=(
             "db-g-${version}-linux-amd64.tar.gz"
             "db-g-${version}-windows-amd64.tar.gz"
-            "db-g_${version}_amd64.deb"
             "db-g-setup-${version}-amd64.exe"
             "update-linux-amd64.json"
             "update-windows-amd64.json"
@@ -287,6 +436,11 @@ jobs:
             "SHA256SUMS"
             "PKGBUILD"
           )
+          # A prerelease's .deb uses ~ instead of - (db-g_1.1.0~beta_amd64.deb).
+          # GitHub rewrites ~ to . in asset names, so compare the uploaded name.
+          deb=$(find artifacts -type f -name 'db-g_*_amd64.deb' -printf '%f\n' -quit)
+          test -n "$deb"
+          expected+=("$(printf '%s' "$deb" | tr '~' '.')")
           if [ "${{ needs.draft-release.outputs.macos }}" = "true" ]; then
             expected+=(
               "db-g-${version}-darwin-universal.tar.gz"
@@ -296,6 +450,11 @@ jobs:
             )
           fi
           assets=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          test -n "$(find artifacts -name plugin-catalog.json -print -quit)"
+          test -n "$(find artifacts -name plugin-catalog.json.sig -print -quit)"
+          while IFS= read -r -d '' f; do
+            expected+=("$(basename "$f")")
+          done < <(find artifacts -type f \( -name '*.dbgp' -o -name 'plugin-catalog.json' -o -name 'plugin-catalog.json.sig' \) -print0)
           for name in "${expected[@]}"; do
             if ! printf '%s\n' "$assets" | grep -Fxq "$name"; then
               echo "ERROR: the draft release is missing $name"
@@ -308,6 +467,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          state=(--prerelease=false --latest=true)
+          case "${GITHUB_REF_NAME#v}" in *-*) state=(--prerelease=true --latest=false) ;; esac
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --draft=false --prerelease=false --latest=true \
+            --draft=false "${state[@]}" \
             --title "DB-G ${GITHUB_REF_NAME#v}"

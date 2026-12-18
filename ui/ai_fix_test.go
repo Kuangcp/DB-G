@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/ai"
 )
 
@@ -73,7 +71,7 @@ func TestAIFixModalRenders(t *testing.T) {
 	}}
 	a.ai.Prefs.Model = "fake"
 	a.fixErrorSQL()
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("AI 修复 SQL") || !tt.HasText("应用修复") {
 		t.Fatalf("fix modal missing: %q", tt.Texts())

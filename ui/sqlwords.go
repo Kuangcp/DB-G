@@ -52,7 +52,22 @@ func sqlWordItemsForKind(kind string) []myeditor.Completion {
 			})
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
+	// 常用语句关键字排前面：补全弹层只露出前几项。
+	preferred := map[string]int{"SELECT": 0, "INSERT": 1, "UPDATE": 2, "DELETE": 3,
+		"CREATE": 4, "ALTER": 5, "DROP": 6, "WITH": 7}
+	sort.SliceStable(out, func(i, j int) bool {
+		pi, iok := preferred[out[i].Label]
+		pj, jok := preferred[out[j].Label]
+		switch {
+		case iok && jok:
+			return pi < pj
+		case iok:
+			return true
+		case jok:
+			return false
+		}
+		return out[i].Label < out[j].Label
+	})
 	sqlWordCache[kind] = out
 	return out
 }

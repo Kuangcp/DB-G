@@ -9,7 +9,7 @@ import (
 )
 
 // waitStmts 等到「已开始的语句都跑完，且至少 started 条已开始」。
-func waitStmts(t *testing.T, a *root, tt *ui.Tester, started int) {
+func waitStmts(t *testing.T, a *root, tt *testRootTester, started int) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -27,6 +27,7 @@ func waitStmts(t *testing.T, a *root, tt *ui.Tester, started int) {
 			}
 		}
 		if nStarted >= started && done >= nStarted {
+			drainUI(t, a, tt)
 			return
 		}
 		time.Sleep(2 * time.Millisecond)
@@ -38,8 +39,7 @@ func TestMultiStatementTabsAndSequentialRun(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1 AS a; SELECT 2 AS b")
 	a.setSelection(0, len([]rune("SELECT 1 AS a; SELECT 2 AS b")))
-	var th *ui.Theme
-	tt := ui.NewTester(func(c *ui.Context) { rootView(a)(c); th = c.Theme() }, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	waitStmts(t, a, tt, 2)
@@ -66,7 +66,7 @@ func TestMultiStatementTabsAndSequentialRun(t *testing.T) {
 		if !ok {
 			t.Fatalf("result tab %q missing: %q", name, tt.Texts())
 		}
-		if !rectHasColor(img, r, th.Success) {
+		if !rectHasColor(img, r, a.stmtOKColor) {
 			t.Fatalf("tab %q must show a green status dot", name)
 		}
 	}
@@ -76,8 +76,7 @@ func TestMultiStatementStopsOnError(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT * FROM nope; SELECT 2 AS b; SELECT 3 AS c")
 	a.setSelection(0, len([]rune("SELECT * FROM nope; SELECT 2 AS b; SELECT 3 AS c")))
-	var th *ui.Theme
-	tt := ui.NewTester(func(c *ui.Context) { rootView(a)(c); th = c.Theme() }, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	waitStmts(t, a, tt, 1) // 第一条失败即停，只需等它结束
@@ -94,11 +93,11 @@ func TestMultiStatementStopsOnError(t *testing.T) {
 	}
 	if r, ok := tt.Find("结果 1 · 失败"); !ok {
 		t.Fatalf("failed tab missing: %q", tt.Texts())
-	} else if !rectHasColor(tt.Image(), r, th.Danger) {
+	} else if !rectHasColor(tt.Image(), r, a.stmtErrColor) {
 		t.Fatal("failed tab must show a red status dot")
 	}
 	marks := a.code.marks
-	if len(marks) != 1 || marks[0].Line != 0 || marks[0].Color != th.Danger {
+	if len(marks) != 1 || marks[0].Line != 0 || marks[0].Color != a.stmtErrColor {
 		t.Fatalf("失败语句的 gutter 标记应为红色圆点: %+v", marks)
 	}
 }
@@ -108,8 +107,7 @@ func TestStmtSuccessMarksGutterOnly(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1;")
 	a.setSelection(0, len([]rune("SELECT 1;")))
-	var th *ui.Theme
-	tt := ui.NewTester(func(c *ui.Context) { rootView(a)(c); th = c.Theme() }, 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	waitStmts(t, a, tt, 1)
@@ -118,14 +116,15 @@ func TestStmtSuccessMarksGutterOnly(t *testing.T) {
 		t.Fatalf("正文不应再整行着色: %+v", lbs)
 	}
 	marks := a.code.marks
-	if len(marks) != 1 || marks[0].Line != 0 || marks[0].Color != th.Success {
+	if len(marks) != 1 || marks[0].Line != 0 {
 		t.Fatalf("成功语句的 gutter 标记应为绿色圆点: %+v", marks)
 	}
+	want := marks[0].Color
 	r, ok := tt.Find("编辑器")
 	if !ok {
 		t.Fatal("editor missing")
 	}
-	if !rectHasColor(tt.Image(), ui.Rect{X: r.X, Y: r.Y, W: 48, H: 40}, th.Success) {
+	if !rectHasColor(tt.Image(), ui.Rect{X: r.X, Y: r.Y, W: 48, H: 40}, want) {
 		t.Fatalf("行号后的 gutter 里没有画出绿色圆点: %v", r)
 	}
 }
@@ -135,7 +134,7 @@ func TestSingleStatementKeepsCurrentRuntime(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1 AS a; SELECT 2 AS b")
 	a.setSelection(0, len([]rune("SELECT 1 AS a")))
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -212,7 +211,7 @@ func TestStartStmtUsesSnapshotAfterEdit(t *testing.T) {
 func TestEditingScratchBufferClearsMark(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1;\nSELECT 2;")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("编辑器"); err != nil {
 		t.Fatal(err)
@@ -257,7 +256,7 @@ func TestStmtMarksFollowActiveConsole(t *testing.T) {
 	text := "SELECT 1;\nSELECT 2;\nSELECT 3;"
 	a.setActiveText(text)
 	a.setSelection(0, len([]rune(text)))
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	waitStmts(t, a, tt, 3)

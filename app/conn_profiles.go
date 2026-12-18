@@ -3,12 +3,39 @@ package app
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"db-g/engine"
 	"db-g/locales"
 )
+
+// NormalizeAIMaskColumns 去空白、去重（大小写不敏感），保留首次出现的写法。
+func NormalizeAIMaskColumns(cols []string) []string {
+	if len(cols) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(cols))
+	out := make([]string, 0, len(cols))
+	for _, col := range cols {
+		col = strings.TrimSpace(col)
+		if col == "" {
+			continue
+		}
+		key := strings.ToLower(col)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, col)
+		if len(out) >= 64 {
+			break
+		}
+	}
+	return out
+}
 
 func validateProfile(p ConnProfile) error {
 	if p.Name == "" {
@@ -16,22 +43,35 @@ func validateProfile(p ConnProfile) error {
 	}
 	switch p.Kind {
 	case "sqlite":
-		fi, err := os.Stat(p.Path)
-		if err != nil {
-			return errors.New(locales.AppConnPathUnavailable(err.Error()))
-		}
-		if fi.IsDir() {
-			return errors.New(locales.AppConnPathIsDir())
+		if err := validateLocalPath(p.Path, false); err != nil {
+			return err
 		}
 	case "mysql", "mariadb", "tidb", "postgres", "timescaledb", "neon", "supabase", "clickhouse", "rqlite", "redis":
-		if p.Host == "" {
-			return errors.New(locales.AppConnHostEmpty())
-		}
-		if p.Port < 1 || p.Port > 65535 {
-			return errors.New(locales.AppConnPortRange())
+		if err := validateNetworkProfile(p); err != nil {
+			return err
 		}
 	default:
-		return errors.New(locales.AppConnUnsupportedKind(p.Kind))
+		// 插件在运行时注册；没有注册的 kind 仍然拒绝，避免把拼写错误存进档案。
+		meta, ok := engine.Meta(p.Kind)
+		if !ok {
+			return errors.New(locales.AppConnUnsupportedKind(p.Kind))
+		}
+		if meta.LocalFile {
+			if err := validateLocalPath(p.Path, meta.AllowMissingFile); err != nil {
+				return err
+			}
+		} else if len(meta.Fields) > 0 {
+			if err := validateConnFields(p, meta.Fields); err != nil {
+				return err
+			}
+		} else if err := validateNetworkProfile(p); err != nil {
+			return err
+		}
+		if len(meta.ExtraFields) > 0 {
+			if err := validateConnFields(p, meta.ExtraFields); err != nil {
+				return err
+			}
+		}
 	}
 	if p.Kind == "redis" {
 		db := strings.TrimSpace(p.Database)
@@ -51,6 +91,46 @@ func validateProfile(p ConnProfile) error {
 	return nil
 }
 
+func validateNetworkProfile(p ConnProfile) error {
+	if p.Host == "" {
+		return errors.New(locales.AppConnHostEmpty())
+	}
+	if p.Port < 1 || p.Port > 65535 {
+		return errors.New(locales.AppConnPortRange())
+	}
+	return nil
+}
+
+// validateLocalPath 校验路径型数据源。allowMissing 为 true 时只要求父目录存在，
+// 由驱动创建文件；:memory: 永远允许。
+func validateLocalPath(path string, allowMissing bool) error {
+	path = strings.TrimSpace(path)
+	if path == ":memory:" {
+		return nil
+	}
+	fi, err := os.Stat(path)
+	if err == nil {
+		if fi.IsDir() {
+			return errors.New(locales.AppConnPathIsDir())
+		}
+		return nil
+	}
+	if !allowMissing || !errors.Is(err, os.ErrNotExist) {
+		return errors.New(locales.AppConnPathUnavailable(err.Error()))
+	}
+	parent := filepath.Dir(path)
+	if parent == "" || parent == "." {
+		return nil
+	}
+	if fi, err := os.Stat(parent); err != nil || !fi.IsDir() {
+		if err == nil {
+			err = errors.New("parent is not a directory")
+		}
+		return errors.New(locales.AppConnPathUnavailable(err.Error()))
+	}
+	return nil
+}
+
 // folderIndexLocked 返回文件夹下标；不存在为 -1。调用方需持有锁。
 func (s *ConnStore) Add(p ConnProfile) error {
 	_, err := s.AddProfile(p)
@@ -61,6 +141,7 @@ func (s *ConnStore) Add(p ConnProfile) error {
 // 供需要立刻引用新连接的调用方使用。
 func (s *ConnStore) AddProfile(p ConnProfile) (ConnProfile, error) {
 	p.Tags = NormalizeTags(p.Tags)
+	p.AIMaskColumns = NormalizeAIMaskColumns(p.AIMaskColumns)
 	if err := validateProfile(p); err != nil {
 		return ConnProfile{}, err
 	}
@@ -93,6 +174,7 @@ func (s *ConnStore) AddProfile(p ConnProfile) (ConnProfile, error) {
 // Update 按 ID 更新连接（校验同 Add）；换了文件夹时移到该文件夹末尾。
 func (s *ConnStore) Update(p ConnProfile) error {
 	p.Tags = NormalizeTags(p.Tags)
+	p.AIMaskColumns = NormalizeAIMaskColumns(p.AIMaskColumns)
 	if err := validateProfile(p); err != nil {
 		return err
 	}
@@ -247,3 +329,29 @@ func (s *ConnStore) SetActive(id string) {
 }
 
 // ConsolesDir 返回控制台正文文件目录（与配置文件同级，测试天然隔离）。
+
+// validateConnFields 校验插件声明的必填连接字段；VisibleWhen 不满足的字段跳过。
+func validateConnFields(p ConnProfile, fields []engine.ConnField) error {
+	values := MergeConnOptions(p)
+	valueOf := func(key string) string {
+		if v, ok := values[key]; ok {
+			return v
+		}
+		for i := range fields {
+			if fields[i].Key == key {
+				return fields[i].Default
+			}
+		}
+		return ""
+	}
+	for i := range fields {
+		f := &fields[i]
+		if f.VisibleWhen != nil && valueOf(f.VisibleWhen.Key) != f.VisibleWhen.Equals {
+			continue
+		}
+		if f.Required && strings.TrimSpace(valueOf(f.Key)) == "" {
+			return errors.New(locales.AppConnFieldRequired(f.LabelFor("en")))
+		}
+	}
+	return nil
+}

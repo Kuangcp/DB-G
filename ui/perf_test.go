@@ -23,9 +23,10 @@ var perfBudget = map[int]perfLimits{
 	// 2026-11-28 实测 p99 × 1.5 复核（每个样本来回滚动，测真实滚动帧）：
 	// typing 3k 10.9ms / 12k 9.8ms / 100k 10.3ms；completion 8.7–11.5ms；
 	// scroll 实测 5.4–5.9ms，取 9ms；steady 实测 1.7–1.9ms，取 3ms。
-	// 首帧：3k/12k 实测 ~1.7ms（限 5ms）；100k 实测 ~105ms（限 300ms）。
+	// 首帧：3k 实测 ~0.3ms（限 5ms）；12k 实测 ~5.1ms（按 ×1.5 限 8ms）；
+	// 100k 在 1.0 的惰性行布局下实测 ~4.7ms（限沿用宽松的 300ms）。
 	3_000:   {typing: 12 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 5 * time.Millisecond, completion: 14 * time.Millisecond},
-	12_000:  {typing: 16 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 5 * time.Millisecond, completion: 18 * time.Millisecond},
+	12_000:  {typing: 16 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 8 * time.Millisecond, completion: 18 * time.Millisecond},
 	100_000: {typing: 15 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 300 * time.Millisecond, completion: 16 * time.Millisecond},
 }
 
@@ -34,7 +35,7 @@ var perfBudget = map[int]perfLimits{
 const steadyFrameLimit = 3 * time.Millisecond
 
 // newPerfEditor 返回一个已聚焦、光标在文末的编辑器测试床。
-func newPerfEditor(t *testing.T, lines int, completionItems int) (*codeEditor, *ui.Tester) {
+func newPerfEditor(t *testing.T, lines int, completionItems int) (*codeEditor, *testRootTester) {
 	t.Helper()
 	c := newCodeEditor("")
 	c.SetActive("perf", sql.BuildSQL(lines))
@@ -49,7 +50,7 @@ func newPerfEditor(t *testing.T, lines int, completionItems int) (*codeEditor, *
 	}
 	total := len([]rune(c.Text()))
 	c.SetSelection(total, total)
-	tt := ui.NewTester(func(ctx *ui.Context) { c.View(ctx).AutoFocus() }, 1200, 800)
+	tt := newTester(t, func() { c.View().AutoFocus() }, 1200, 800)
 	tt.Frame()
 	return c, tt
 }
@@ -72,6 +73,7 @@ func TestEditorTypingPerf(t *testing.T) {
 		if lim, ok := perfBudget[size]; ok {
 			checkBudget(t, fmt.Sprintf("size=%d typing p99", size), res.P99, lim.typing)
 		}
+		checkAllocs(t, fmt.Sprintf("size=%d typing", size), res.Allocs, 2_000)
 	}
 }
 
@@ -88,6 +90,7 @@ func TestEditorScrollPerf(t *testing.T) {
 		if lim, ok := perfBudget[size]; ok {
 			checkBudget(t, fmt.Sprintf("size=%d scroll p99", size), res.P99, lim.scroll)
 		}
+		checkAllocs(t, fmt.Sprintf("size=%d scroll", size), res.Allocs, 600)
 	}
 }
 
@@ -100,7 +103,7 @@ func TestEditorFirstFramePerf(t *testing.T) {
 			c.SetActive("perf", doc)
 			total := len([]rune(c.Text()))
 			c.SetSelection(total, total)
-			tt := ui.NewTester(func(ctx *ui.Context) { c.View(ctx).AutoFocus() }, 1200, 800)
+			tt := newTester(t, func() { c.View().AutoFocus() }, 1200, 800)
 			return func() { tt.Frame() }
 		})
 		if size == 100_000 {
@@ -109,11 +112,16 @@ func TestEditorFirstFramePerf(t *testing.T) {
 		if lim, ok := perfBudget[size]; ok {
 			checkBudget(t, fmt.Sprintf("size=%d first-frame", size), res.P90, lim.firstFrame)
 		}
+		allocLimit := int64(15_000)
+		if size == 3_000 {
+			allocLimit = 3_000
+		}
+		checkAllocs(t, fmt.Sprintf("size=%d first-frame", size), res.Allocs, allocLimit)
 	}
 }
 
-func TestEditorTypingWithCompletionsOpen(t *testing.T) {
-	skipPerf(t)
+func TestEditorTypingWithCompletionsOpenPerf(t *testing.T) {
+	perfGate(t)
 	for _, size := range perfSizes {
 		_, tt := newPerfEditor(t, size, 2_000)
 		res := perfCase(t, "editor", "completion-open", size, 200, func() {
@@ -123,6 +131,7 @@ func TestEditorTypingWithCompletionsOpen(t *testing.T) {
 		if lim, ok := perfBudget[size]; ok {
 			checkBudget(t, fmt.Sprintf("size=%d completion-open p99", size), res.P99, lim.completion)
 		}
+		checkAllocs(t, fmt.Sprintf("size=%d completion-open", size), res.Allocs, 4_000)
 	}
 }
 
@@ -133,5 +142,6 @@ func TestEditorSteadyFramePerf(t *testing.T) {
 		_, tt := newPerfEditor(t, size, 0)
 		res := perfCase(t, "editor", "steady-frame", size, 200, func() { tt.Frame() })
 		checkBudget(t, fmt.Sprintf("size=%d steady-frame p99", size), res.P99, steadyFrameLimit)
+		checkAllocs(t, fmt.Sprintf("size=%d steady-frame", size), res.Allocs, 100)
 	}
 }

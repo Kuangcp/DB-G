@@ -19,12 +19,7 @@ func (a *root) openSQLite(path string) error {
 // engineProfile 把连接档案翻成引擎的 Profile：档案多出来的协议和连接参数在这里
 // 一并带上，三处打开连接（正常打开/重连/测试连接）都用它。
 func engineProfile(p app.ConnProfile) engine.Profile {
-	return engine.Profile{
-		Kind: p.Kind, Name: p.Name, DSN: p.Path,
-		Host: p.Host, Port: p.Port, User: p.User, Password: p.Password, Database: p.Database,
-		Protocol: p.Protocol, Params: p.Params,
-		TLS: p.TLS, TLSCA: p.TLSCA, TLSInsecure: p.TLSInsecure,
-	}
+	return app.EngineProfile(p, false)
 }
 
 // openConn 连上（或复用）一个数据源，供 UI 各处调用；失败时圆点会变红。
@@ -67,6 +62,7 @@ func (a *root) removeConns(ids []string) bool {
 	for _, g := range gone {
 		a.cleanupRemovedConn(g.id, g.recs)
 	}
+	a.connChanged()
 	return true
 }
 
@@ -79,8 +75,12 @@ func (a *root) cleanupRemovedConn(id string, recs []app.ConsoleRecord) {
 	a.forgetAIRelations(id)
 	a.forgetConnMeta(id)
 	a.closeViewersOf(id)
+	a.closeResourcesOf(id)
 	a.closeMonitorsOf(id)
 	a.closeSession(id, "connection removed")
+	if a.mcp.Manager != nil {
+		a.mcp.Manager.Forget(id)
+	}
 	if a.connErrOf(id) != "" {
 		delete(a.session.Err, id)
 	}
@@ -146,6 +146,7 @@ func (a *root) rekeyRuntime(oldID, newID string) {
 // togglePin 切换当前结果 tab 的钉住状态（仅查询结果）。钉住后立即移到 pin 区最右并选中；
 // 新执行时 pinned 结果保留在最前，新结果追加到右侧。交互与 db-k 的 togglePin 一致。
 func (a *root) togglePin() {
+	defer a.resultChanged()
 	if len(a.tabs.StmtRuns) == 0 || a.tabs.ActiveStmt < 0 || a.tabs.ActiveStmt >= len(a.tabs.StmtRuns) {
 		return
 	}
@@ -284,7 +285,30 @@ func (a *root) runSQL() {
 	if len(ranges) == 0 {
 		return
 	}
-	if a.consoleSyntax() != engine.SyntaxCommands {
+	switch a.consoleSyntax() {
+	case engine.SyntaxDocument:
+		if strings.TrimSpace(text) == "" {
+			return
+		}
+	case engine.SyntaxRequests:
+		// 请求的只读边界与语法由插件校验；这里不做 SQL 风险判断。
+	case engine.SyntaxCommands:
+		if risks := a.commandRisks(ranges, text); len(risks) > 0 {
+			blocked := false
+			if p, ok := a.store.Get(a.activeConnID()); ok {
+				blocked = p.GuardBlock
+			}
+			a.modal.GuardBlocked, a.modal.GuardRisks = blocked, risks
+			a.modal.GuardCommand = true
+			a.modal.GuardSQL = ""
+			a.setDialogFlag(&a.modal.GuardOpen, true)
+			if blocked {
+				a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
+				app.LogWarn("exec", "risky command blocked", "rule", risks[0].Rule)
+			}
+			return
+		}
+	default:
 		var risks []app.SQLRisk
 		for _, st := range ranges {
 			risks = append(risks, app.CheckSQLRisks(textSlice(text, st.Start, st.End))...)
@@ -294,28 +318,16 @@ func (a *root) runSQL() {
 			if p, ok := a.store.Get(a.activeConnID()); ok {
 				blocked = p.GuardBlock
 			}
-			a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
+			a.modal.GuardBlocked, a.modal.GuardRisks = blocked, risks
 			a.modal.GuardCommand = false
 			a.modal.GuardSQL = ""
+			a.setDialogFlag(&a.modal.GuardOpen, true)
 			if blocked {
 				a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
 				app.LogWarn("exec", "risky sql blocked", "rule", risks[0].Rule)
 			}
 			return
 		}
-	} else if risks := a.commandRisks(ranges, text); len(risks) > 0 {
-		blocked := false
-		if p, ok := a.store.Get(a.activeConnID()); ok {
-			blocked = p.GuardBlock
-		}
-		a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
-		a.modal.GuardCommand = true
-		a.modal.GuardSQL = ""
-		if blocked {
-			a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
-			app.LogWarn("exec", "risky command blocked", "rule", risks[0].Rule)
-		}
-		return
 	}
 	a.runSQLNow()
 }
@@ -347,6 +359,7 @@ func (a *root) startRuns(ranges []app.SQLStatement) {
 	if a.resultsIntroHidden {
 		a.resultsIntroHidden = false
 		a.resultsHidden = false
+		a.bumpLayout()
 	}
 	a.resetStmtRuns(ranges)
 	a.startStmt(a.tabs.ActiveStmt) // 跳过左侧已钉住的结果
@@ -356,6 +369,7 @@ func (a *root) startRuns(ranges []app.SQLStatement) {
 func (a *root) startCommandSQL(sql string) {
 	a.resultsIntroHidden = false
 	a.resultsHidden = false
+	a.bumpLayout()
 	a.resetStmtRunsWithSQL([]app.SQLStatement{{}}, []string{sql})
 	a.startStmt(a.tabs.ActiveStmt)
 }
@@ -395,9 +409,10 @@ func (a *root) runHistoryCommand(sql string) {
 		if p, ok := a.store.Get(a.activeConnID()); ok {
 			blocked = p.GuardBlock
 		}
-		a.modal.GuardOpen, a.modal.GuardBlocked, a.modal.GuardRisks = true, blocked, risks
+		a.modal.GuardBlocked, a.modal.GuardRisks = blocked, risks
 		a.modal.GuardCommand = true
 		a.modal.GuardSQL = sql
+		a.setDialogFlag(&a.modal.GuardOpen, true)
 		if blocked {
 			a.consoleErr = locales.RunGuardBlocked(risks[0].Message)
 			app.LogWarn("exec", "risky command blocked", "rule", risks[0].Rule)
@@ -412,16 +427,46 @@ func (a *root) runHistoryCommand(sql string) {
 func (a *root) execRanges(text string) []app.SQLStatement {
 	if sel, ok := a.code.SelectedText(); ok && strings.TrimSpace(sel) != "" {
 		selStart, _, _ := a.code.Selection()
-		return execRangesFor(a.consoleSyntax(), text, selStart, selStart+len(sel), a.code.state.Cursor())
+		return execRangesForKind(a.connKind(), a.consoleSyntax(), text, selStart, selStart+len(sel), a.code.state.Cursor())
 	}
-	return execRangesFor(a.consoleSyntax(), text, 0, 0, a.code.state.Cursor())
+	return execRangesForKind(a.connKind(), a.consoleSyntax(), text, 0, 0, a.code.state.Cursor())
 }
 
-// execRangesFor 是 execRanges 的纯函数版本，便于按两种方言直接测试。
+// execRangesFor 是 execRanges 的纯函数版本，便于按控制台语法直接测试（通用 SQL）。
 func execRangesFor(syntax engine.ConsoleSyntax, text string, selStart, selEnd, cursor int) []app.SQLStatement {
+	return execRangesForKind("", syntax, text, selStart, selEnd, cursor)
+}
+
+func execRangesForKind(kind string, syntax engine.ConsoleSyntax, text string, selStart, selEnd, cursor int) []app.SQLStatement {
+	if syntax == engine.SyntaxRequests {
+		if selStart >= 0 && selEnd > selStart && selEnd <= len(text) &&
+			strings.TrimSpace(text[selStart:selEnd]) != "" {
+			parts := app.SplitRequests(text[selStart:selEnd])
+			out := make([]app.SQLStatement, 0, len(parts))
+			for _, st := range parts {
+				out = append(out, app.SQLStatement{Start: st.Start + selStart, End: st.End + selStart})
+			}
+			return out
+		}
+		st, ok := app.RequestAt(text, cursor)
+		if !ok {
+			return nil
+		}
+		return []app.SQLStatement{st}
+	}
+	if syntax == engine.SyntaxDocument {
+		start, end := 0, len(text)
+		if selStart >= 0 && selEnd > selStart && selEnd <= len(text) {
+			start, end = selStart, selEnd
+		}
+		if strings.TrimSpace(text[start:end]) == "" {
+			return nil
+		}
+		return []app.SQLStatement{{Start: start, End: end}}
+	}
 	if selStart >= 0 && selEnd > selStart && selEnd <= len(text) &&
 		strings.TrimSpace(text[selStart:selEnd]) != "" {
-		split := app.SplitStatements
+		split := func(s string) []app.SQLStatement { return app.SplitStatementsFor(kind, s) }
 		if syntax == engine.SyntaxCommands {
 			split = app.SplitCommands
 		}
@@ -438,7 +483,7 @@ func execRangesFor(syntax engine.ConsoleSyntax, text string, selStart, selEnd, c
 	if syntax == engine.SyntaxCommands {
 		st, ok = app.CommandAt(text, cursor)
 	} else {
-		st, ok = app.StatementAt(text, cursor)
+		st, ok = app.StatementAtFor(kind, text, cursor)
 	}
 	if !ok {
 		return nil
@@ -552,16 +597,14 @@ func (a *root) rerunDone(rtID, sql string) func(*engine.QueryResult, string, tim
 			a.cmdHistoryStale = true
 		}
 		rec := func() {
+			if a.hasWindow() {
+				a.tabsChanged()
+			}
 			a.endRefreshing(a.runtimeFor(rtID), res != nil && res.IsQuery)
 			a.recordPageState(rtID, sql, res)
 			a.refreshStmtMarks()
 		}
-		if a.hasWindow() {
-			win := a.win
-			a.safeUpdate(win, rec)
-			return
-		}
-		rec()
+		a.postUI(rec)
 	}
 }
 
@@ -722,13 +765,13 @@ func (a *root) stmtDoneFor(rtID, sql, connID string) func(*engine.QueryResult, s
 			_ = a.history.Add(e)
 			a.cmdHistoryStale = true
 		}
-		rec := func() { a.recordPageState(rtID, sql, res) }
-		if a.hasWindow() {
-			win := a.win
-			a.safeUpdate(win, rec)
-		} else {
-			rec()
+		rec := func() {
+			if a.hasWindow() {
+				a.tabsChanged()
+			}
+			a.recordPageState(rtID, sql, res)
 		}
+		a.postUI(rec)
 		ok := errMsg == ""
 		advance := func() {
 			a.refreshStmtMarks()
@@ -738,6 +781,9 @@ func (a *root) stmtDoneFor(rtID, sql, connID string) func(*engine.QueryResult, s
 			// DDL 成功后立即失效元数据缓存：否则补全/可编辑判定会继续用旧列。
 			if app.IsSchemaChangeSQL(sql) {
 				a.refreshConnMeta(connID)
+				if a.hasWindow() {
+					a.connChanged()
+				}
 			}
 			// 找回该运行态当前所在位置，执行它的下一条（找不到说明结果已被清走）。
 			for j, run := range a.tabs.StmtRuns {
@@ -747,12 +793,7 @@ func (a *root) stmtDoneFor(rtID, sql, connID string) func(*engine.QueryResult, s
 				}
 			}
 		}
-		if a.hasWindow() {
-			win := a.win
-			a.safeUpdate(win, advance)
-			return
-		}
-		advance()
+		a.postUI(advance)
 	}
 }
 

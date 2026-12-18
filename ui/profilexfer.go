@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -105,10 +106,11 @@ func (a *root) openBundleExport() {
 	}
 	a.modal.BundleMode = "export"
 	a.modal.BundlePath = ""
-	a.modal.BundlePass = ""
+	a.modal.BundlePass.Set("")
 	a.modal.BundleShow = false
 	a.modal.BundleErr = ""
-	a.modal.BundleOpen = true
+	a.setDialogFlag(&a.modal.BundleOpen, true)
+	a.settingsChanged()
 }
 
 // startBundleImport 先选文件，再弹口令框。
@@ -130,12 +132,13 @@ func (a *root) startBundleImport() {
 			return
 		}
 		a.safeUpdate(win, func() {
-			a.modal.BundleOpen = true
+			a.setDialogFlag(&a.modal.BundleOpen, true)
 			a.modal.BundleMode = "import"
 			a.modal.BundlePath = paths[0]
-			a.modal.BundlePass = ""
+			a.modal.BundlePass.Set("")
 			a.modal.BundleShow = false
 			a.modal.BundleErr = ""
+			a.settingsChanged()
 			a.refocusSettings()
 		})
 	}()
@@ -199,61 +202,65 @@ func (a *root) confirmBundleImport(path, passphrase string) {
 }
 
 // bundlePassModal 输入 AES 口令；导出与导入共用同一个弹窗。
-func (a *root) bundlePassModal(c *ui.Context) {
-	if !a.modal.BundleOpen {
-		return
-	}
-	t := c.Theme()
+func (a *root) bundlePassModal() {
+	c := ui.Current()
+	t := themeOf(c)
 	title, hint, action := locales.BundleExportTitle(), locales.BundlePassHint(), locales.BundleExportAction()
 	if a.modal.BundleMode == "import" {
 		title, hint, action = locales.BundleImportTitle(), locales.BundleImportPassHint(), locales.BundleImportAction()
 	}
 	submit := func() {
-		if a.modal.BundlePass == "" {
+		if a.modal.BundlePass.Peek() == "" {
 			a.modal.BundleErr = locales.BundlePassEmpty()
+			a.settingsChanged()
 			return
 		}
-		mode, path, pass := a.modal.BundleMode, a.modal.BundlePath, a.modal.BundlePass
-		a.modal.BundleOpen = false
-		a.modal.BundlePass, a.modal.BundleShow, a.modal.BundleErr = "", false, ""
+		mode, path, pass := a.modal.BundleMode, a.modal.BundlePath, a.modal.BundlePass.Peek()
+		a.setDialogFlag(&a.modal.BundleOpen, false)
+		a.modal.BundlePass.Set("")
+		a.modal.BundleShow, a.modal.BundleErr = false, ""
+		a.settingsChanged()
 		if mode == "import" {
 			a.confirmBundleImport(path, pass)
 			return
 		}
 		a.confirmBundleExport(pass)
 	}
-	m := ui.Modal(c, &a.modal.BundleOpen, func() {
-		ui.Text(c, title).Bold()
-		ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted)
+	ui.Dialog(a.dialogFlag(&a.modal.BundleOpen), func(panel ui.Element) {
+		panel.Style(s.Width(560), s.Height(260))
+		ui.Text(title).Style(s.FontWeight(s.Bold))
+		ui.Text(hint).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		// 标题与描述之后留白，再把口令框放回正常单行高度。
-		ui.Box(c).Height(t.Space(3))
-		ui.Box(c).Height(t.Space(8)).Children(func() {
-			passwordField(c, &a.modal.BundlePass, &a.modal.BundleShow, controlRadius(c), locales.BundlePassPlaceholder(), locales.BundlePassLabel()).
-				AutoFocus().
-				OnTextKey(func(k ui.TextKey) bool {
-					if k.Key == ui.KeyEnter && k.Mods == 0 {
-						submit()
-						return true
-					}
-					return false
-				})
+		ui.Box().Style(s.Height(t.Space(3)))
+		ui.Box().Style(s.Height(t.Space(8))).Children(func() {
+			pf := passwordSignalField(a.modal.BundlePass, &a.modal.BundleShow, controlRadius(), locales.BundlePassPlaceholder(), locales.BundlePassLabel(), nil)
+			pf.AutoFocus()
+			pf.OnTextKey(func(k ui.TextKey) bool {
+				if k.Key == ui.KeyEnter && k.Mods == 0 {
+					submit()
+					return true
+				}
+				return false
+			})
 		})
 		if a.modal.BundleErr != "" {
-			ui.Text(c, a.modal.BundleErr).FontSize(11).TextColor(t.Danger).SingleLine()
+			ui.Text(a.modal.BundleErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true))
 		}
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
-				a.modal.BundleOpen = false
-			}
-			if ui.PrimaryButton(c, action).Clicked() {
+		ui.Spacer()
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Button(locales.CommonCancel()).OnClick(func() {
+				a.setDialogFlag(&a.modal.BundleOpen, false)
+				a.settingsChanged()
+			})
+			ui.PrimaryButton(action).OnClick(func() {
 				submit()
-			}
+			})
 		})
-	}).Width(560).Height(260)
-	if m.Dismissed() {
-		a.modal.BundlePass, a.modal.BundleShow, a.modal.BundleErr = "", false, ""
-	}
+	})
+	a.onDialogClose(&a.modal.BundleOpen, func() {
+		a.modal.BundlePass.Set("")
+		a.modal.BundleShow, a.modal.BundleErr = false, ""
+	})
 }
 
 // pickImportDataGrip 选择 DataGrip 项目的 .idea 目录，解析后导入数据源与 SQL 控制台。
@@ -372,24 +379,24 @@ func dbeaverReportText(rep app.DBeaverReport) string {
 }
 
 // profilesSection 渲染设置窗口里的数据源导入/导出。
-func (a *root) profilesSection(c *ui.Context) {
-	cr := controlRadius(c)
-	ui.Text(c, locales.SettingsProfiles()).Bold()
-	ui.Row(c).Gap(6).Children(func() {
-		if ui.Button(c, locales.ProfileExportButton()).Radius(cr).Clicked() {
+func (a *root) profilesSection() {
+	cr := controlRadius()
+	ui.Text(locales.SettingsProfiles()).Style(s.FontWeight(s.Bold))
+	ui.Row().Style(s.Gap(6)).Children(func() {
+		ui.Button(locales.ProfileExportButton()).Style(s.Radius(cr)).OnClick(func() {
 			a.openBundleExport()
-		}
-		ui.Button(c, locales.ProfileImportMenu()).Radius(cr).Menu(func(menu *ui.Menu) {
-			if menu.Item(locales.ImportDBG()).Chosen() {
+		})
+		ui.Button(locales.ProfileImportMenu()).Style(s.Radius(cr)).Menu(func(menu *ui.Menu) {
+			menu.Item(locales.ImportDBG()).OnClick(func() {
 				a.startBundleImport()
-			}
-			if menu.Item(locales.ImportDataGrip()).Chosen() {
+			})
+			menu.Item(locales.ImportDataGrip()).OnClick(func() {
 				a.pickImportDataGrip()
-			}
-			if menu.Item(locales.ImportDBeaver()).Chosen() {
+			})
+			menu.Item(locales.ImportDBeaver()).OnClick(func() {
 				a.pickImportDBeaver()
-			}
+			})
 		})
 	})
-	a.settingsNoticeLine(c, "profiles")
+	a.settingsNoticeLine("profiles")
 }

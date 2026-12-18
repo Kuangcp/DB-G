@@ -1,10 +1,20 @@
 # db-g MCP 只读查询服务设计
 
-> 状态：草案（未排期）。目标读者：后续实现者。
+> 状态：P0 已实现（2026-12-13）；GUI-only、只读。stdio bridge 已实现（`db-g mcp-bridge`）；headless 未做。目标读者：后续实现者。
 > 结论先行：MCP server 作为 GUI 进程内协程运行，对外只暴露 **127.0.0.1 上的 Streamable HTTP**；
 > 只读围栏以「会话级只读」为边界、SQL 分类器为提前拦截；审计写进现有 `history/<connID>.jsonl`。
-> **进程内协程的代价是：只支持能配置 HTTP MCP 的客户端**，只支持 stdio 的客户端需要 Phase 2 的
-> `db-g mcp-bridge` 薄转发进程。
+> **进程内协程的代价是：只支持能配置 HTTP MCP 的客户端**，只支持 stdio 的客户端使用
+> `db-g mcp-bridge` 薄转发进程（已实现）。
+
+## 0. 实现状态（2026-12-13）
+
+P0 已按本稿实现，差异如下：
+
+- **GUI-only**：`mcp.Manager` 只在主窗口 `Attach` 后启动，`FlushAll`/关窗即 `Stop`；没有 headless 或后台模式。
+- 工具面在 5 节基础上增加 `search_objects` 与 `table_stats`；`describe_table` 一次返回列/主键/外键/索引。
+- 只暴露能施加会话级只读的驱动：SQLite、MySQL 族、PostgreSQL 族、ClickHouse。
+  rqlite 与插件数据源暂不暴露（它们还没有等价的会话只读实现）。
+- 审计写入 `history/<connID>.jsonl`，字段 `source=mcp`、`client`、`tool`；历史面板显示 MCP 标记。
 
 ## 1. 目标与非目标
 
@@ -69,9 +79,9 @@ GUI 进程无法为外部 agent 提供 stdio，因此传输固定为
 }
 ```
 
-**不要写进仓库的 `.mcp.json`**（令牌会进 git）。Phase 2 提供
-`db-g mcp-bridge`：stdio ↔ 本地 HTTP 的无状态转发（读 `mcp.json` 拿端口/令牌），
-供只支持 `command` 型 MCP 的客户端使用；真正的 server 仍跟随 GUI。
+**不要写进仓库的 `.mcp.json`**（令牌会进 git）。`db-g mcp-bridge` 已提供
+stdio ↔ 本地 HTTP 的转发（读 `mcp.json` 拿端口/令牌），供只支持 `command` 型 MCP 的客户端使用；
+真正的 server 仍跟随 GUI。
 
 ## 3. 安全模型
 
@@ -133,7 +143,8 @@ GUI 进程无法为外部 agent 提供 stdio，因此传输固定为
 
 - 能力位不足时工具仍注册，但调用返回明确错误（「该数据源不支持执行计划」），
   不要按连接动态删工具（工具列表频繁变化会污染客户端上下文）。
-- 元数据列表不落盘缓存：进程内 60s TTL 即可，避免 `meta/*.json` 的 24h 陈旧让 agent 看到过期 schema。
+- 元数据列表不落盘缓存：进程内 60s TTL（已实现，连接变更/删除/allowlist 变化/服务停止时清理），
+  避免 `meta/*.json` 的 24h 陈旧让 agent 看到过期 schema。
 
 ## 6. 结果与预算
 
@@ -233,7 +244,7 @@ MCP 使用**自己的会话池**，不复用 `root.sessions`：
 
 | 风险 | 影响 | 对策 |
 |---|---|---|
-| 客户端不支持 HTTP MCP | 无法接入 | Phase 2 的 stdio bridge；文档优先推荐支持 HTTP 的客户端 |
+| 客户端不支持 HTTP MCP | 无法接入 | 使用已提供的 `db-g mcp-bridge`；文档优先推荐支持 HTTP 的客户端 |
 | GUI 未运行 | agent 工具全失败 | 明确报错文案；不做后台常驻 |
 | `WITH` 数据修改 CTE | 只读会话应挡住，但依赖驱动/引擎 | SQLite/MySQL/PG 已由只读事务拒绝；测试覆盖 |
 | MySQL `SELECT … INTO OUTFILE` | 写服务器文件 | 分类器显式拒绝；只读账号无 `FILE` 权限 |

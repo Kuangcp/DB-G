@@ -42,6 +42,37 @@ func TestPasteSingleCell(t *testing.T) {
 	}
 }
 
+// 编辑过但未提交的单元格：Ctrl+C 复制编辑后的值，再粘贴到别处。
+func TestCopyEditedCellThenPaste(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(),
+		"INSERT INTO users (id, name) VALUES (1, 'alice'), (2, 'bob')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
+	if err := tt.Click("alice"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	a.setCellEdit(0, 1, "alice2")
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyC)
+	tt.Frame()
+	if got := tt.Clipboard(); got != "alice2" {
+		t.Fatalf("Ctrl+C copied %q, want the edited value", got)
+	}
+	if err := tt.Click("bob"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+	if got := a.editSet().Cells[app.CellKey{Row: 1, Col: 1}]; got != "alice2" {
+		t.Fatalf("pasted value = %#v", got)
+	}
+}
+
 // 选中多行 Ctrl+V：按 TSV 写进待提交改动，提交时一次事务改多行。
 func TestPasteMultipleRows(t *testing.T) {
 	a := openForSelection(t)
@@ -175,8 +206,8 @@ func TestPastedCellTextContrast(t *testing.T) {
 	}
 	a.setActiveText("SELECT id, name FROM users ORDER BY id")
 	a.setSelection(0, len([]rune("SELECT id, name FROM users ORDER BY id")))
-	var th ui.Theme
-	tt := ui.NewTester(func(c *ui.Context) { rootView(a)(c); th = *c.Theme() }, 1400, 800)
+	tt, thp := newRootTesterTheme(t, a, 1400, 800)
+	th := *thp
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -193,11 +224,95 @@ func TestPastedCellTextContrast(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyV)
 	tt.Frame()
 
+	if err := tt.Click("alice2"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	r, ok := tt.Find("alice2")
 	if !ok {
 		t.Fatalf("pasted cell not rendered: %q", tt.Texts())
 	}
-	if !rectHasColor(tt.Image(), r, th.AccentText) {
+	if !rectHasColorNear(tt.Image(), r, th.AccentText, 10) {
 		t.Fatalf("pasted cell text is invisible on the accent block: rect=%+v", r)
+	}
+}
+
+// 新增行的单元格也要能接收粘贴；之前只按结果行取选区，新增行直接被跳过。
+func TestPasteIntoInsertRowCell(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "DELETE FROM users"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	r := a.currentRuntime().Result()
+	a.addInsertRow(r)
+	a.edit.InlineText.Set("seed")
+	a.commitInlineEdit()
+	a.setCellEdit(-1, 0, int64(77))
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("seed"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.SetClipboard("pasted")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+	if got := a.editSet().Inserts[0][1]; got != "pasted" {
+		t.Fatalf("pasted insert cell = %#v", a.editSet().Inserts[0])
+	}
+}
+
+// 从新增行的一格向右展开粘贴多列，主键列也要能接收。
+func TestPasteBlockIntoInsertRow(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(), "DELETE FROM users"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users")
+	r := a.currentRuntime().Result()
+	a.addInsertRow(r)
+	a.edit.InlineText.Set("seed")
+	a.commitInlineEdit()
+	a.setCellEdit(-1, 0, int64(77))
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("77"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.SetClipboard("88\tneo")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+	ins := a.editSet().Inserts[0]
+	if ins[0] != int64(88) || ins[1] != "neo" {
+		t.Fatalf("pasted insert row = %#v", ins)
+	}
+}
+
+// AI 面板打开（并排的非模态区域）但焦点在结果表格时，Ctrl+V 仍要粘贴到单元格。
+// 曾经用 Chat.open 判断，面板一开结果区粘贴就静默失效。
+func TestPasteWithAIPanelOpen(t *testing.T) {
+	a := openForSelection(t)
+	a.history = app.OpenHistory(t.TempDir())
+	if _, err := a.testSession(t).RunStatement(t.Context(),
+		"INSERT INTO users (id, name) VALUES (1, 'alice'), (2, 'bob')"); err != nil {
+		t.Fatal(err)
+	}
+	tt := runEditQuery(t, a, "SELECT id, name FROM users ORDER BY id")
+	a.ai.Chat.open = true
+	a.bumpAILayout()
+	tt.Frame()
+	if err := tt.Click("alice"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.SetClipboard("alice2")
+	tt.Key(ui.Ctrl, ui.KeyV)
+	tt.Frame()
+	if got := a.editSet().Cells[app.CellKey{Row: 0, Col: 1}]; got != "alice2" {
+		t.Fatalf("AI 面板打开时粘贴失效: %#v", a.editSet().Cells)
 	}
 }

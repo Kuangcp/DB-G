@@ -35,16 +35,18 @@ const (
 )
 
 var (
-	windowFrameRE = regexp.MustCompile(`mygo: frame \d+ took ([0-9.]+) ms: build ([0-9.]+).*?layout ([0-9.]+), paint ([0-9.]+), present ([0-9.]+)`)
-	windowAllocRE = regexp.MustCompile(`meanwhile the process made about ([0-9]+) allocations, ([0-9.]+) KB`)
+	windowFrameRE = regexp.MustCompile(`mygo: frame \d+ took ([0-9.]+) ms:.*?\blayout ([0-9.]+)(?: \([^)]*\))?, paint ([0-9.]+)(?: \([^)]*\))?, present ([0-9.]+)`)
+	windowBuildRE = regexp.MustCompile(`\bbuild ([0-9.]+)`)
+	windowAnimRE  = regexp.MustCompile(`\banimation ([0-9.]+)`)
+	windowAllocRE = regexp.MustCompile(`meanwhile the process made (?:about )?([0-9]+) allocations, ([0-9.]+) KB`)
 )
 
 type windowFrame struct {
-	at                   time.Time
-	total, build, layout time.Duration
-	paint, present       time.Duration
-	allocs               int64
-	bytes                int64
+	at                         time.Time
+	total, build, anim, layout time.Duration
+	paint, present             time.Duration
+	allocs                     int64
+	bytes                      int64
 }
 
 // frameLogCollector 解析 mygo 的 MYGO_FRAME_STATS 日志，同时把原始行转发出去。
@@ -81,10 +83,16 @@ func (c *frameLogCollector) parse(line string) {
 	}
 	f := windowFrame{
 		total:   ms(m[1]),
-		build:   ms(m[2]),
-		layout:  ms(m[3]),
-		paint:   ms(m[4]),
-		present: ms(m[5]),
+		layout:  ms(m[2]),
+		paint:   ms(m[3]),
+		present: ms(m[4]),
+	}
+	// 1.0 的帧日志没有独立的 build 阶段，从 animation/layout 里单独取。
+	if b := windowBuildRE.FindStringSubmatch(line); b != nil {
+		f.build = ms(b[1])
+	}
+	if a := windowAnimRE.FindStringSubmatch(line); a != nil {
+		f.anim = ms(a[1])
 	}
 	if len(line) >= len(windowLogLayout) {
 		if at, err := time.Parse(windowLogLayout, line[:len(windowLogLayout)]); err == nil {
@@ -185,7 +193,12 @@ func RunWindowPerf(opts WindowPerfOptions) error {
 				if now.After(deadline) {
 					break
 				}
-				win.Update(func() {})
+				// 1.0 的视图只构建一次，空 Update 没有失效区域就不会出帧；
+				// 每帧 bump 外壳/结果版本，持续重建编辑器与结果区。
+				win.Update(func() {
+					a.bumpLayout()
+					a.resultChanged()
+				})
 			}
 			time.Sleep(250 * time.Millisecond) // 最后一帧落盘
 			quit()
@@ -217,14 +230,14 @@ func windowPerfReport(env metrics.Env, frames []windowFrame) *metrics.Report {
 	rep := metrics.NewReport("window")
 	rep.Env = env
 	total := make([]time.Duration, len(frames))
-	build := make([]time.Duration, len(frames))
+	anim := make([]time.Duration, len(frames))
 	layout := make([]time.Duration, len(frames))
 	paint := make([]time.Duration, len(frames))
 	present := make([]time.Duration, len(frames))
 	intervals := make([]time.Duration, 0, len(frames)-1)
 	var allocs, bytes int64
 	for i, f := range frames {
-		total[i], build[i], layout[i] = f.total, f.build, f.layout
+		total[i], anim[i], layout[i] = f.total, f.anim, f.layout
 		paint[i], present[i] = f.paint, f.present
 		allocs += f.allocs
 		bytes += f.bytes
@@ -236,7 +249,7 @@ func windowPerfReport(env metrics.Env, frames []windowFrame) *metrics.Report {
 	}
 	n := int64(len(frames))
 	rep.Add(windowCase("frame", "frame", total, allocs/n, bytes/n, len(frames), ""))
-	rep.Add(windowCase("frame", "build", build, 0, 0, len(frames), ""))
+	rep.Add(windowCase("frame", "animation", anim, 0, 0, len(frames), ""))
 	rep.Add(windowCase("frame", "paint", paint, 0, 0, len(frames), ""))
 	rep.Add(windowCase("frame", "present", present, 0, 0, len(frames), ""))
 	rep.Add(windowCase("frame", "layout", layout, 0, 0, len(frames), ""))

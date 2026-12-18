@@ -5,7 +5,7 @@
 `docs/superpowers/specs/2026-11-05-db-g-roadmap-v2-design.md` 作为历史决策记录），
 怎么写看这里。**
 
-db-g 是 Go + [mygo](https://github.com/egoist/mygo) 的数据库客户端，对标 db-k（Kotlin + Compose Desktop）。
+db-g 是 Go + [mygo](https://github.com/egoist/mygo) 的数据库客户端。
 用户可见文案走 `locales` catalog（见「国际化」一节），源语言 `en`、中文翻译 `zh-Hans`；不再硬编码中文。
 
 ## Agent harness规约
@@ -13,16 +13,20 @@ db-g 是 Go + [mygo](https://github.com/egoist/mygo) 的数据库客户端，对
 
 ## 工具链（不要改动）
 
-- Go 1.27：`go1.27` 在 PATH 上（`go version` = go1.27.3），Makefile 用的就是它。
+- Go 1.27：`go` 在 PATH 上（`go version` = go1.27.5），Makefile 用的就是它。
 - **CGO 必须关**：本机 cgo 链接有 `.sframe` 问题，`CGO_ENABLED=0` 是唯一可靠组合。
 - mygo 工具已由 `go.mod` 的 `tool github.com/egoist/mygo/cmd/mygo` 提供，用 `go tool mygo …` 调用。
 
 ```bash
-make run      # 交互窗口（CGO_ENABLED=0 go1.27 run .）
-make build    # CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go1.27 build → ./db-g
-make install  # go1.27 install
-make test     # CGO_ENABLED=0 go1.27 test -skip 'Perf$|FrameBudget$' ./...（功能测试）
+make run      # 交互窗口（CGO_ENABLED=0 go run .）
+make build    # CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build → ./db-g
+make install  # go install
+make test     # CGO_ENABLED=0 go test -skip 'Perf$|FrameBudget$' ./...（功能测试）
 make vet      # go vet + go tool mygo vet .（UI 生命周期检查，无输出即通过）
+make ci       # gofmt + gen-check + mod-check + vet/mygo vet + staticcheck + l10n + 覆盖率门槛 + 英文界面 + 交叉编译
+make race-check # CGO_ENABLED=1 的 race 检查（全部包；CI 独立 job 跑）
+make integration # DBG_REQUIRE_INTEGRATION=1 的真实数据源测试（需本地 PG/MySQL/CK/rqlite）
+make fuzz      # SQL 切分/作用域 fuzz 冒烟（FUZZ_TIME 可调）
 
 CGO_ENABLED=0 go test ./ui -run 'TestEditor.*Perf' -v   # 只跑编辑器性能基准（完整性能套餐用 make perf）
 ```
@@ -40,19 +44,23 @@ CGO_ENABLED=0 go test ./ui -run 'TestEditor.*Perf' -v   # 只跑编辑器性能�
 main.go ──> ui ──> app ──> engine
         │         ├──> sync
         │         └──> sql
+        ├──> plugin ──> engine
         └──> _ driver/<kind> ──> engine
 ```
 
 | 包 | 职责 | 允许依赖 |
 |---|---|---|
 | `engine/` | **协议无关契约**：`Session` / `Capabilities` / `Profile` / `QueryResult` / `Params` | 只用标准库 |
+| `plugin/` | **sidecar 插件宿主**：manifest/安装目录扫描、进程生命周期、JSONL RPC、远端 `engine.Session` 适配；不含具体数据源实现 | 只用标准库 + `engine` + `plugin/protocol` |
+| `plugin/protocol/` | 插件 wire 协议（JSON-RPC、值编码、请求/响应 DTO），宿主与插件共用 | 只用标准库 |
 | `sql/` | **纯叶层**：SQL 词法/作用域/关系解析/标识符规则/示例 SQL | 只用标准库，**禁止 import mygo/ui/app/engine** |
+| `mcp/` | **只读 MCP server**：loopback HTTP、Bearer、工具注册、只读会话池、60s 元数据缓存、审计；`mcp-bridge` 做 stdio ↔ HTTP 的完整 JSON-RPC 转发（含通知/主动请求），不连库；server 只在 GUI 进程内运行 | `app` + `engine` + MCP Go SDK，**禁止 import ui/mygo** |
 | `metrics/` | **纯叶层**：耗时采样器与分位数 | 只用标准库 |
 | `driver/<kind>/` | 各数据源实现（`sqlite` `mysql` `postgres` `clickhouse` `rqlite` `redis`），`init()` 里 `engine.Register`；同协议的产品别名（MariaDB/TiDB、TimescaleDB/Neon/Supabase）在基类型包里用 `aliases.go` 注册 | `engine` + 驱动库，**禁止 import app/ui** |
 | `ai/` | **纯叶层**：Provider 接口、go-openai SDK 封装、上下文 DTO、提示词、检索、计划解析 | 标准库 + go-openai，**禁止 import ui/app/engine** |
-| `app/` | 纯逻辑与落盘：连接库、控制台文件、历史、日志、加解密、导出、SQL 切分/格式化/编辑计划、git 同步编排 | `engine`、`ai`、`sync`、`sql`、`locales`，**禁止 import ui / mygo** |
+| `app/` | 纯逻辑与落盘：连接库、控制台文件、历史、日志、加解密、导出、SQL 切分/格式化/编辑计划、git 同步编排、插件安装服务 | `engine`、`ai`、`sync`、`sql`、`locales`、`plugin`，**禁止 import ui / mygo** |
 | `sync/` | **纯叶层**：系统 git 封装、AES-GCM/KCV、仓库路径与 DTO、工作树读写 | 只用标准库 |
-| `ui/` | mygo 视图层（唯一 import mygo 的地方）：`root` 编排一切交互 | `ai`、`app`、`engine`、`sql`、`metrics`、`mygo` |
+| `ui/` | mygo 视图层（唯一 import mygo 的地方）：`root` 编排一切交互 | `ai`、`app`、`engine`、`sql`、`metrics`、`mcp`、`mygo` |
 | `tools/` | 生成器（`genicon` 应用图标、`lucideicons` 图标代码），不是运行时代码 | 标准库 / mygo |
 
 `engine` 是纯叶层：新增能力先加常量或可选接口，绝不为某个驱动开洞。
@@ -99,6 +107,40 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 （`connect` / 测试连接）都走这个函数**，不要各自拼 `engine.Profile`。
 `Protocol`（ClickHouse native/http/https）、`Params`（`key=value`，见 `engine.Params`）与
 `TLS`/`TLSCA`/`TLSInsecure`（除本地 SQLite 外所有数据源通用的传输层加密/自定义 CA）在这里带过去。
+
+## 插件宿主（sidecar）（★ 必读）
+
+- 插件是**独立进程**，不是 Go `plugin` / CGO 共享库：`plugin/` 负责 manifest 扫描、
+  进程生命周期、stdio JSONL RPC；插件实现放在 `plugins/<id>/` 或独立仓库，
+  本体不 import。
+- `plugins/<id>/` 是**独立 Go module**（`module db-g/plugins/<id>` + `replace db-g => ../..`），
+  插件的驱动依赖只出现在插件 `go.mod`：宿主 `go.mod` 与宿主二进制不得携带
+  DuckDB/`go-pduckdb` 这类插件专用依赖。构建/测试/静态检查/跨平台编译都要进插件目录
+  （`go -C plugins/<id> …` 或 `make duckdb-plugin`）。
+- 安装布局：`<config>/plugins/<pluginID>/<version>/manifest.json`，`active.json`
+  指定激活版本；`active.json` 缺失时取最高版本。清单、entrypoint、协议版本与
+  `engines.db-g` 在 `plugin.Store` 校验，损坏插件只跳过并记 warning。
+- 安装后的 kind 通过 `engine.RegisterExternal` 注册；卸载用 `engine.RemoveExternal`。
+  插件不能覆盖内置 kind。`engine.Open` 对未知 kind 返回 `ErrPluginNotInstalled`。
+- 插件协议与 manifest 只支持 **v2**：没有 `profile` 枚举，能力完全由 `caps` 决定。
+  关系型 caps 走 `relationalSession` / `explainSession` / `streamSession` / `txSession`；
+  `resources` / `records` / `health` 走通用资源包装器。关系型与资源能力暂不能混用。
+  `keys` / `key-edit` 仍未进入插件协议。DuckDB 插件已迁到 v2 relational caps。
+- 插件能力位、目录方法、计划、流式与资源协议集中在 `plugin/protocol`；新增可选接口时先
+  扩协议和宿主包装器，再改 manifest。DuckDB 插件在 `plugins/duckdb/`，用
+  `make duckdb-plugin` 构建；共享库由插件包 `lib/` 或 `DUCKDB_LIBRARY_PATH` 提供。
+- 一个插件 ID 在本应用运行期间复用一个守护进程；多会话复用，空闲 5 分钟退出，
+  崩溃后下次 `Open` 自动重启。数据库凭据只走协议，不写环境变量/日志。
+- 插件日志走 stderr，由宿主转 `app.Log*`，tag 用 `plugin`；stdout 只允许协议。
+- 安装器在 `plugin.InstallFile`：ZIP 路径穿越/符号链接/解压炸弹拦截、`checksums.json`
+  逐文件校验、`active.json` 原子切换；`app.PluginService` 负责目录 URL、SHA-256/Ed25519
+  校验、下载临时文件、停止旧进程并重新 `Manager.Load/RegisterAll`。插件中心在设置窗口
+  「插件」分区；本地 `.dbgp` 允许无校验和安装（显式按钮），目录下载必须带校验和。
+- Windows：插件进程用 `CREATE_NO_WINDOW` 隐藏控制台；manifest 的 target/entrypoint
+  必须匹配 `windows/amd64`，包内可执行文件用 `.exe`。DuckDB 插件用
+  `plugins/duckdb/build-windows.ps1` 生成 `.dbgp`，共享库放插件包 `lib/duckdb.dll`。
+- 新增/迁移插件时，先看 `docs/superpowers/specs/2026-12-11-plugin-architecture-design.md`；
+  DuckDB 的目标形态是第一个官方插件，驱动设计见同名 DuckDB 设计稿。
 
 ## 会话管理（★ 必读）
 
@@ -165,19 +207,24 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 | 内容 | 位置 | 说明 |
 |---|---|---|
 | 连接档案 / 工作区 / 控制台元数据 / 活动项 | `connections.json` | `ConnStore`；密码 **AES-256-GCM** 加密（密钥 `secret.key`，0600），启动时把存量明文自动加密回写；`aiContextStrict` 为连接级 AI 出网策略（只发 schema + 当前 SQL）；`tls`/`tlsCA`/`tlsInsecure` 是除本地 SQLite 外所有数据源通用的传输层加密与自定义 CA 配置；`collapsedFolders` 记录侧栏文件夹的展开/收起状态 |
+| 插件安装目录 | `plugins/<pluginID>/<version>/` + `active.json` | `plugin.Installer` 安装/卸载，`plugin.Store` 启动时扫描；版本目录不可变，`active.json` 选激活版本 |
+| 插件中心设置 | `plugins.json` | `app.PluginPrefs`；目录 URL；随连接库同目录 |
 | 控制台正文 | `consoles/<connectionID>-<consoleID>.sql` | 一个控制台一个文件；切标签/执行前/退出前落盘，平时防抖；启动时把旧 `<id>.sql` 迁移成新名字 |
 | 外部控制台正文 | 用户磁盘上的 `.sql`（`ConsoleRecord.External`） | 只在原文件写回，不复制；删除记录不删文件；写前校验外部修改，保留 BOM/换行/权限 |
-| 数据源元数据缓存 | `meta/<connID>.json` | `app.MetaCache`；schema/计数/已加载对象页，24h TTL，指纹不含密码/名称；删除连接/改目标地址/重载时清理 |
-| SQL 历史 | `history/<connectionID>.jsonl` | 每个数据源一个文件；到 6000 条惰性裁剪到 5000 条，面板只展示最近 100 条 |
+| 数据源元数据缓存 | `meta/<connID>.json` | `app.MetaCache`；schema/计数/已加载对象页/已展开表详情（字段/索引/外键/触发器），24h TTL，指纹不含密码/名称；删除连接/改目标地址/右键刷新时清理 |
+| SQL 历史 | `history/<connectionID>.jsonl` | 每个数据源一个文件；到 6000 条惰性裁剪到 5000 条，面板只展示最近 100 条；`source` 区分 GUI / `mcp` / `ai`（AI 工具查询） |
 | Redis REPL 命令历史 | `history/repl.json` | 按 connectionID → database 分桶，每桶最多 200 条；连续重复不重复记录；0600 |
 | 日志 | `logs/YYYY-MM/YYYY-MM-DD_N.log` | 纯文本（时间/级别/标签/消息/kv），一次启动一个文件，0600 |
 | 日志偏好 | `logging.json` | `app.LogPrefs`；调试日志开关（默认关），设置窗口「调试」即时切换；热路径的 DEBUG 日志必须先用 `app.DebugEnabled()` 守卫 |
 | 全局字体（编辑区/结果区/控制台标签/功能界面） | `fonts.json` | `app.FontPrefs`，改完即时生效；控制台标签字号也在这里；启动时把旧 `editor.json` 自动迁移过来 |
-| 外观设置（模式/强调色/密度/圆角/字号/GPU 渲染） | `theme.json` | `app.ThemePrefs`；系统模式无覆盖时不调 SetTheme，保留桌面偏好；关闭 GPU 时 `main` 在首帧前设 `MYGO_GPU=0`，重启生效 |
+|外观设置（模式/强调色/密度/圆角/字号/渲染方式）|`theme.json`|`app.ThemePrefs`；系统模式无覆盖时不调 SetTheme，保留桌面偏好；渲染方式自动/硬件/软件，自动在 Linux 旧 NVIDIA 驱动上退回软件渲染；关闭 GPU 时 `main` 在首帧前设 `MYGO_GPU=0`，重启生效|
 | 界面语言 | `locale.json` | `app.LocalizationPrefs`；`""` 跟随系统、`en`、`zh-Hans`；启动时 `mygo.App.SetLocale`，切换即时生效 |
 | 快捷键改绑 | `keymap.json` | `app.SaveKeymap`，只存与默认不同的动作 |
-| AI 服务配置 | `ai.json` | `app.AIPrefs`；API Key 用同一个 `secret.key` 加密；默认 Ollama，出网开关默认关；`contextWindow` 控制提示词预算（0 = 8192）；`allowSampleRows`/`allowDDL` 控制结果样本与相关表 DDL（默认关）；`completionModel`/`fixModel` 与各任务 `*MaxTokens`/`chatTemperature` 控制任务级模型参数 |
-| AI 会话 | `ai/conversations/<workspaceID>.json` | 按工作区保存多段会话与活动会话；只存文本，不存上下文快照/样本行 |
+| AI 服务配置 | `ai.json` | `app.AIPrefs`；API Key 用同一个 `secret.key` 加密；默认 Ollama，出网开关默认关；`contextWindow` 控制提示词预算（0 = 8192）；`allowSampleRows`/`allowDDL` 控制结果样本与相关表 DDL（默认关）；`enableTools` 控制 AI 只读工具调查（默认关）；`allowInstructions`/`allowSkills`/`projectRoot` 控制 AGENTS.md 与 Skills 上下文层；`completionModel`/`fixModel` 与各任务 `*MaxTokens`/`chatTemperature` 控制任务级模型参数；`agentApproval` 控制执行查询/计划/统计前询问，`agentMaxRounds`/`agentMaxToolCalls`/`agentMaxTotalToolCalls`/`agentMaxToolResultTokens` 控制原生 agent 预算 |
+| AI 会话 | `ai/conversations/<workspaceID>.json` | 按工作区保存多段会话与活动会话；只存文本与工具调用摘要，不存上下文快照/样本行 |
+| AI Skills | `skills/**/SKILL.md`、`ai/skills/<workspace>/**/SKILL.md`、`<projectRoot>/.agents/skills/**/SKILL.md` | Agent Skills 目录；全局/工作区/显式项目根，正文按需由 `load_skill` 读取；最多 200 个、单个 1 MiB |
+| AI 说明 | `AGENTS.md`、`ai/instructions/<workspace>.md` | 全局/工作区常驻说明；项目根目录另由设置显式绑定，只读 AGENTS.override.md / AGENTS.md / CLAUDE.md |
+| MCP 服务 | `mcp.json` | `app.MCPPrefs`；只读 MCP server 总开关、端口（默认 17831）、允许的数据源 ID、Bearer 令牌（同 `secret.key` 加密）。**只在 GUI 窗口运行期间监听；没有 headless/后台模式**；`db-g mcp-bridge` 读同一份配置做 stdio 转发 |
 | 结果加载预算/分页 | `results.json` | `app.ResultPrefs`；结果集大小上限（MB，默认 8）与每页行数（默认 500，50–5000），设置页「结果」可改；驱动按页大小读取并置 `HasMore`，UI 用派生表 `LIMIT/OFFSET` 翻页 |
 | 控制台自动保存 | `console.json` | `app.ConsolePrefs`；正文停止输入后的保存延迟（秒，默认 5，范围 1-60），命令历史面板的开关与宽度也在这里；设置页「控制台」可改 |
 | 结果导出设置 | `export.json` | `app.ExportPrefs`；上次导出格式、CSV 分隔符/引用符/列名、行数上限（0 = 不限）；导出时保存，下次弹窗沿用 |
@@ -210,7 +257,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 
 左右布局：左侧分区导航 + 右侧内容 + 左下角版本号（`app.Version()`，`db-g -version` 也能看）。
 
-- 分区在 `ui/settings.go` 的 `settingsSections()`：外观（第一项是界面语言）/ 字体 / 工作区 / AI / 快捷键 /
+- 分区在 `ui/settings.go` 的 `settingsSections()`：外观（第一项是界面语言）/ 字体 / 工作区 / 插件 / AI / MCP / 快捷键 /
   连接档案 / 同步 / 调试（日志入口 + 开发工具）。新增一个分区 = 加一行 `{标签, 构建函数}`，右侧内容自动可滚；
   标签取 `locales.Settings*()`。
 - 导航行用 `ui/navrow.go` 的 `sideNavRow()`：无按钮外观、行底 1px 分隔线、选中 accent 浅底 +
@@ -331,11 +378,15 @@ tt.Texts() / tt.Clipboard() / tt.Image()      // 文案表 / 剪贴板 / 像素
 - 每次改完必须过：
 
   ```bash
-  make ci          # gofmt + vet + mygo vet + l10n + go test -short
+  make ci          # 格式 + 生成物 + 模块 + vet/mygo vet + staticcheck + l10n + 覆盖率 + 英文界面 + 交叉编译
   make test        # 全量功能测试（跳过性能基准；基准由 make perf / make perf-ui 单独跑）
+  make race-check  # race（CGO_ENABLED=1；全部包）
   ```
 
-  CI 与本地共用 `make ci`；`-race` 因项目强制 `CGO_ENABLED=0` 不可用。
+  - CI 与本地共用 `make ci`（PR 门槛）：格式、生成物、模块、vet/mygo vet、staticcheck、i18n、
+    覆盖率下限、英文界面、交叉编译。CI 另有独立 `race` job，用 `CGO_ENABLED=1` 跑全部包。
+  - `.github/workflows/nightly.yml` 跑 PR 门槛放不下的重检查：真实数据源集成（服务缺失会失败，
+    不会静默 skip）、DuckDB 插件、性能预算与 alloc/op、fuzz、govulncheck。
 
 - 修 bug 先写**失败的测试**再改（不写测试的修复不算修完）。
 
@@ -343,10 +394,12 @@ tt.Texts() / tt.Clipboard() / tt.Image()      // 文案表 / 剪贴板 / 像素
 
 - 用 `app.LogInfo/LogWarn/LogError(tag, msg, "k", v, …)`，tag 已有：`startup` `conn` `exec`
   `console` `catalog` `export` `import` `write` `ddl` `install` `external` `ai` `sync` `panic`
-  `ui` `log`；新增行为先想"出事怎么查"。
+  `ui` `log` `mcp`；新增行为先想"出事怎么查"。
   `ai` 只记 provider/model/耗时/token，**不记 prompt 正文、API Key、DSN**；调试日志另记
   上下文分段数量/字节、预算上限与裁剪统计。
-- 调试日志：单次启动 DEBUG 行累计到 64 MiB 后停写并补一条 WARN；每 5 秒输出一次视图构建耗时分位数。
+- 调试日志：单次启动 DEBUG 行累计到 64 MiB 后停写并补一条 WARN；每 5 秒聚合一次数据源树重建
+  （`tree build stats`，按滚动跨块/状态变化分列），单次 >8ms 另记 `slow tree build`；
+  mygo 的视图函数每窗口只调用一次，整帧分段耗时用 `MYGO_FRAME_STATS=1` 看 stderr。
 - **密码与 DSN 必须脱敏**：`app.RedactDSN()`；日志里永远不出现 `Password`。
 - 日志写入失败不能影响调用方（日志不能把应用搞崩）。
 

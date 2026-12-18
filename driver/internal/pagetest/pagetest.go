@@ -40,7 +40,7 @@ func Open(total int) (*sql.DB, *Probe) {
 
 type connector struct{ p *Probe }
 
-func (c connector) Connect(context.Context) (driver.Conn, error) { return conn{c.p}, nil }
+func (c connector) Connect(context.Context) (driver.Conn, error) { return conn(c), nil }
 func (c connector) Driver() driver.Driver                        { return fakeDriver{} }
 
 type fakeDriver struct{}

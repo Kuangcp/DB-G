@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -24,29 +25,30 @@ type dbTab struct {
 	connID string
 	db     string
 
-	keys      map[string]*keyTab // key → 子视图状态
-	order     []string           // 子标签的打开顺序
-	activeKey string             // 右侧当前键（"" = 空态）
-	treeWidth float32            // 左侧键树的宽度（Split）
-	tabScroll ui.ScrollState     // 键子标签条的横向滚动
-	shownKey  string             // 上次已滚进可视区的活动键（避免每帧抢滚动）
+	keys      map[string]*keyTab  // key → 子视图状态
+	order     []string            // 子标签的打开顺序
+	activeKey string              // 右侧当前键（"" = 空态）
+	treeWidth *ui.Signal[float32] // 左侧键树的宽度（Split）
+	tabScroll *ui.ScrollState     // 键子标签条的横向滚动
+	shownKey  string              // 上次已滚进可视区的活动键（避免每帧抢滚动）
 
 	// 新建键表单（内联在 DB 头部下方）。
 	newOpen   bool
-	newKey    string
-	newType   string
-	newField  string
-	newValue  string
-	newScore  string
+	newKey    *ui.Signal[string]
+	newType   *ui.Signal[string]
+	newField  *ui.Signal[string]
+	newValue  *ui.Signal[string]
+	newScore  *ui.Signal[string]
 	newErr    string
 	newSaving bool
 
 	// 命令 REPL（弹窗）。
 	replOpen        bool
 	replInput       string
+	replSig         *ui.Signal[string]
 	replLines       []replLine
 	replBusy        bool
-	replScroll      ui.ScrollState
+	replScroll      *ui.ScrollState
 	replScrollToEnd bool
 	replHistory     []string
 	replHistPos     int
@@ -107,7 +109,7 @@ func (a *root) replHistoryPrev(t *dbTab) {
 	if t.replHistPos > 0 {
 		t.replHistPos--
 	}
-	t.replInput = t.replHistory[t.replHistPos]
+	a.setReplInput(t, t.replHistory[t.replHistPos])
 }
 
 // replHistoryNext 向下翻历史；越过最后一条回到草稿。
@@ -118,10 +120,18 @@ func (a *root) replHistoryNext(t *dbTab) {
 	t.replHistPos++
 	if t.replHistPos >= len(t.replHistory) {
 		t.replHistPos = len(t.replHistory)
-		t.replInput = t.replDraft
+		a.setReplInput(t, t.replDraft)
 		return
 	}
-	t.replInput = t.replHistory[t.replHistPos]
+	a.setReplInput(t, t.replHistory[t.replHistPos])
+}
+
+// setReplInput 同步 REPL 输入框信号与字段（历史/补全/执行都经过这里）。
+func (a *root) setReplInput(t *dbTab, v string) {
+	t.replInput = v
+	if t.replSig != nil {
+		t.replSig.Set(v)
+	}
 }
 
 func (t *dbTab) replAppend(lines ...replLine) {
@@ -144,7 +154,7 @@ func (t *dbTab) tempConnID() string { return t.connID }
 func dbTabID(connID, db string) string { return "db|" + connID + "|" + db }
 
 func (a *root) dbByID(id string) *dbTab {
-	t, _ := a.tabs.TempTabs[id].(*dbTab)
+	t, _ := a.tabs.tempTabOf(id).(*dbTab)
 	return t
 }
 
@@ -153,6 +163,7 @@ func (a *root) activeDBTab() *dbTab {
 }
 
 func (a *root) openDBTab(p app.ConnProfile, db string) {
+	defer a.tabsChanged()
 	id := dbTabID(p.ID, db)
 	if a.tabs.TempTabs == nil {
 		a.tabs.TempTabs = map[string]tempTab{}
@@ -160,9 +171,15 @@ func (a *root) openDBTab(p app.ConnProfile, db string) {
 	t := a.dbByID(id)
 	if t == nil {
 		t = &dbTab{
+			tabScroll: ui.NewScrollState(), replScroll: ui.NewScrollState(),
 			id: id, connID: p.ID, db: db,
 			keys:      map[string]*keyTab{},
-			treeWidth: dbTreeWidthDefault,
+			treeWidth: ui.NewSignal(dbTreeWidthDefault),
+			newKey:    ui.NewSignal(""),
+			newType:   ui.NewSignal("string"),
+			newField:  ui.NewSignal(""),
+			newValue:  ui.NewSignal(""),
+			newScore:  ui.NewSignal("0"),
 		}
 		if a.replHistory != nil {
 			t.replHistory = a.replHistory.Load(p.ID, db)
@@ -179,6 +196,7 @@ func (a *root) openDBTab(p app.ConnProfile, db string) {
 }
 
 func (a *root) activateDBTab(id string) {
+	defer a.tabsChanged()
 	t := a.dbByID(id)
 	if t == nil {
 		return
@@ -197,7 +215,8 @@ func (a *root) activateDBTab(id string) {
 	}
 	a.tabs.ActiveTemp = id
 	a.stopInlineEdit()
-	a.edit.CellOpen, a.edit.PreviewOpen, a.grid.filterOpen = false, false, false
+	a.edit.CellOpen, a.edit.PreviewOpen = false, false
+	a.setDialogFlag(&a.grid.filterOpen, false)
 	if a.tabs.ConsoleGrid == nil {
 		a.tabs.ConsoleGrid = newGridState()
 	}
@@ -208,6 +227,7 @@ func (a *root) activateDBTab(id string) {
 }
 
 func (a *root) closeDBTab(id string) {
+	defer a.tabsChanged()
 	t := a.dbByID(id)
 	if t == nil {
 		return
@@ -235,117 +255,78 @@ func (a *root) closeDBTab(id string) {
 	app.LogInfo("catalog", "redis db tab close", "db", t.db)
 }
 
-func (a *root) dbTabPane(c *ui.Context, t *dbTab) {
+func (a *root) dbTabPane(t *dbTab) {
 	p, ok := a.store.Get(t.connID)
 	if !ok {
-		ui.Text(c, locales.RunConnDeleted()).TextColor(c.Theme().TextMuted)
+		ui.Text(locales.RunConnDeleted()).Style(s.TextColor(s.Palette.TextMuted))
 		return
 	}
 	if t.keys == nil {
 		t.keys = map[string]*keyTab{}
 	}
-	if t.treeWidth <= 0 {
-		t.treeWidth = dbTreeWidthDefault
-	}
-	t.treeWidth = max(dbTreeWidthMin, min(dbTreeWidthMax, t.treeWidth))
-	th := c.Theme()
-	ui.Column(c).Fill().Gap(6).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, iconDatabase).FontSize(16).TextColor(connKindColor("redis"))
-			ui.Text(c, t.db).Bold()
-			ui.Text(c, p.Name).FontSize(12).TextColor(th.TextMuted)
-			ui.Spacer(c)
-			if iconButtonPlain(c, iconTerminal, locales.ReplOpen(), th.TextMuted).Clicked() {
-				t.replOpen = true
-			}
-			if iconButtonPlain(c, iconPlus, locales.KeyCreate(), th.TextMuted).Clicked() {
+
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Icon(iconDatabase).Style(s.FontSize(16), s.TextColor(connKindColor("redis")))
+			ui.Text(t.db).Style(s.FontWeight(s.Bold))
+			ui.Text(p.Name).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Spacer()
+			iconButtonPlain(iconTerminal, locales.ReplOpen(), s.Palette.TextMuted).OnClick(func() {
+				a.setDialogFlag(&t.replOpen, true)
+				a.bumpOverlay()
+			})
+			iconButtonPlain(iconPlus, locales.KeyCreate(), s.Palette.TextMuted).OnClick(func() {
 				a.keyCreateBegin(t)
-			}
-			if iconButtonPlain(c, iconRefresh, locales.KeyspaceRefresh(), th.TextMuted).Clicked() {
+			})
+			iconButtonPlain(iconRefresh, locales.KeyspaceRefresh(), s.Palette.TextMuted).OnClick(func() {
 				a.reloadKeyspace(p, t.db)
-			}
+			})
 		})
-		a.keyCreatePane(c, t, p)
+		a.keyCreatePane(t, p)
 		if len(t.order) > 0 {
-			a.keyViewTabs(c, t)
+			a.keyViewTabs(t)
 		}
-		split := ui.Split(c, &t.treeWidth, func() {
-			ui.Column(c).FillHeight().Children(func() {
-				a.keyspaceHeader(c, p, t.db, 0)
-				ui.Scroll(c).Grow(1).Children(func() {
-					a.keyspaceTree(c, p, t.db, 0)
+		split := ui.Split(t.treeWidth, func() {
+			ui.Column().Style(s.Height(s.Fill)).Children(func() {
+				a.keyspaceHeader(p, t.db, 0)
+				ui.ScrollView().Style(s.Grow(1)).Children(func() {
+					a.keyspaceTree(p, t.db, 0)
 				})
 			})
 		}, func() {
-			ui.Column(c).FillHeight().Grow(1).Children(func() {
+			ui.Column().Style(s.Height(s.Fill), s.Grow(1)).Children(func() {
 				if k := t.keys[t.activeKey]; k != nil {
-					a.keyPane(c, k)
+					a.keyPane(k)
 					return
 				}
-				ui.Text(c, locales.DbKeyEmpty()).TextColor(th.TextMuted)
+				ui.Text(locales.DbKeyEmpty()).Style(s.TextColor(s.Palette.TextMuted))
 			})
 		})
-		split.Fill()
+		split.Style(s.Width(s.Fill), s.Height(s.Fill))
 	})
 }
 
-func (a *root) dbTabButton(c *ui.Context, t *dbTab, first bool) ui.Element {
-	th := c.Theme()
-	size := a.tabFontSize()
-	height := a.tabContentHeight(c)
+func (a *root) tabPanelDBRow(t *dbTab, collapsed bool) ui.Element {
 	active := a.tabs.ActiveTemp == t.id
-	btn := ui.ButtonBase(c).Label(t.db).Gap(5).Height(height).Padding(2, 9)
-	if !first {
-		btn.BorderWidth(0, 0, 0, 1).BorderColor(th.Border)
-	}
-	if active {
-		btn.Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, th.Accent, 0)
-		})
-	} else if btn.Hovered() {
-		btn.Background(th.SurfaceHover)
-	}
-	btn.Children(func() {
-		ui.Icon(c, iconDatabase).FontSize(size).TextColor(th.TextMuted)
-		txt := ui.Text(c, t.db).FontSize(size).SingleLine()
-		if active {
-			txt.Bold()
-		}
-	})
-	btn.Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), t.db))
-	if btn.Clicked() {
-		a.activateDBTab(t.id)
-	}
-	btn.ContextMenu(func(m *ui.Menu) {
-		if m.Item(locales.CommonClose()).Chosen() {
-			a.closeDBTab(t.id)
-		}
-	})
-	return btn
-}
-
-func (a *root) tabPanelDBRow(c *ui.Context, t *dbTab, collapsed bool) ui.Element {
-	th := c.Theme()
-	active := a.tabs.ActiveTemp == t.id
-	row := a.tabPanelRowFrame(c, t.db, collapsed, active)
+	row := a.tabPanelRowFrame(t.db, collapsed, active)
 	row.Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), t.db))
 	row.Children(func() {
-		ui.Icon(c, iconDatabase).FontSize(15).TextColor(th.TextMuted)
+		ui.Icon(iconDatabase).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
 		if collapsed {
 			return
 		}
-		txt := ui.Text(c, t.db).FontSize(a.tabFontSize()).SingleLine()
+		txt := ui.Text(t.db).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
 		if active {
-			txt.Bold()
+			txt.Style(s.FontWeight(s.Bold))
 		}
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		a.activateDBTab(t.id)
-	}
+	})
 	row.ContextMenu(func(m *ui.Menu) {
-		if m.Item(locales.CommonClose()).Chosen() {
+		m.Item(locales.CommonClose()).OnClick(func() {
 			a.closeDBTab(t.id)
-		}
+		})
 	})
 	return row
 }
@@ -354,30 +335,33 @@ var redisKeyCreateTypes = []string{"string", "hash", "list", "set", "zset", "str
 
 func (a *root) keyCreateBegin(t *dbTab) {
 	t.newOpen = true
-	t.newKey, t.newField, t.newValue, t.newErr = "", "", "", ""
-	t.newScore = "0"
-	t.newType = "string"
+	t.newKey.Set("")
+	t.newField.Set("")
+	t.newValue.Set("")
+	t.newErr = ""
+	t.newScore.Set("0")
+	t.newType.Set("string")
 }
 
 func (a *root) keyCreateSubmit(t *dbTab, p app.ConnProfile) {
 	if t.newSaving {
 		return
 	}
-	name := strings.TrimSpace(t.newKey)
+	name := strings.TrimSpace(t.newKey.Peek())
 	if name == "" {
 		t.newErr = locales.KeyCreateNameEmpty()
 		return
 	}
-	create := engine.KeyCreate{Type: t.newType, Field: t.newField, Value: t.newValue}
-	switch t.newType {
+	create := engine.KeyCreate{Type: t.newType.Peek(), Field: t.newField.Peek(), Value: t.newValue.Peek()}
+	switch t.newType.Peek() {
 	case "hash", "stream", "zset":
 		if strings.TrimSpace(create.Field) == "" {
 			t.newErr = locales.KeyCreateFieldRequired()
 			return
 		}
 	}
-	if t.newType == "zset" {
-		score, err := strconv.ParseFloat(strings.TrimSpace(t.newScore), 64)
+	if t.newType.Peek() == "zset" {
+		score, err := strconv.ParseFloat(strings.TrimSpace(t.newScore.Peek()), 64)
 		if err != nil {
 			t.newErr = locales.KeyCreateScoreInvalid()
 			return
@@ -411,62 +395,65 @@ func (a *root) keyCreateSubmit(t *dbTab, p app.ConnProfile) {
 			return
 		}
 		t.newOpen = false
-		t.newKey, t.newField, t.newValue, t.newScore, t.newErr = "", "", "", "0", ""
+		t.newKey.Set("")
+		t.newField.Set("")
+		t.newValue.Set("")
+		t.newScore.Set("0")
+		t.newErr = ""
 		a.reloadKeyspace(p, t.db)
 		a.openKeyTab(p, t.db, name)
 	})
 }
 
-func (a *root) keyCreatePane(c *ui.Context, t *dbTab, p app.ConnProfile) {
+func (a *root) keyCreatePane(t *dbTab, p app.ConnProfile) {
+	c := ui.Current()
 	if !t.newOpen {
 		return
 	}
-	th := c.Theme()
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &t.newKey).Placeholder(locales.KeyCreateName()).Width(200)
-			sel := ui.SelectBase(c, &t.newType)
-			sel.Trigger.Gap(4).Padding(4, 8).Radius(th.Radius).Border(1, th.Border).
+	th := themeOf(c)
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+			ui.TextInput(t.newKey).Placeholder(locales.KeyCreateName()).Style(s.Width(200))
+			sel := ui.SelectBase(t.newType)
+			sel.Trigger.Style(s.Gap(4)).Style(s.Padding(4, 8)).Style(s.Radius(th.Radius)).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border)).
 				Tooltip(locales.KeyCreateType()).Children(func() {
-				ui.Text(c, keyTypeLabel(t.newType)).FontSize(12).SingleLine()
-				ui.Icon(c, iconChevronDown).FontSize(12).TextColor(th.TextMuted)
+				ui.Text(keyTypeLabel(t.newType.Peek())).Style(s.FontSize(12), s.SingleLine(true))
+				ui.Icon(iconChevronDown).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			})
 			sel.Popup(func(panel ui.Element) {
-				panel.Padding(4).Radius(th.Radius).Background(th.Background).Border(1, th.Border).Width(160)
+				panel.Style(s.Padding(4)).Style(s.Radius(th.Radius)).Style(s.Background(s.Palette.Background)).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Width(160))
 				for _, typ := range redisKeyCreateTypes {
-					it := sel.Item(typ).Padding(6, 10).Radius(controlRadius(c))
-					if it.Highlighted() {
-						it.Background(th.Accent.Alpha(0.12))
-					}
+					it := sel.Item(typ).Style(s.Padding(6, 10)).Style(s.Radius(controlRadius()))
+					it.Style(s.Hover(s.Background(s.Palette.Accent.Alpha(0.12))))
 					it.Children(func() {
-						ui.Text(c, keyTypeLabel(typ)).SingleLine()
+						ui.Text(keyTypeLabel(typ)).Style(s.SingleLine(true))
 					})
 				}
 			})
-			switch t.newType {
+			switch t.newType.Peek() {
 			case "string", "list":
-				ui.TextInput(c, &t.newValue).Placeholder(locales.KeyCreateValue()).Fill()
+				ui.TextInput(t.newValue).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "set":
-				ui.TextInput(c, &t.newValue).Placeholder(locales.KeyCreateMember()).Fill()
+				ui.TextInput(t.newValue).Placeholder(locales.KeyCreateMember()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "hash", "stream":
-				ui.TextInput(c, &t.newField).Placeholder(locales.KeyCreateField()).Width(140)
-				ui.TextInput(c, &t.newValue).Placeholder(locales.KeyCreateValue()).Fill()
+				ui.TextInput(t.newField).Placeholder(locales.KeyCreateField()).Style(s.Width(140))
+				ui.TextInput(t.newValue).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "zset":
-				ui.TextInput(c, &t.newScore).Placeholder(locales.KeyCreateScore()).Width(80)
-				ui.TextInput(c, &t.newField).Placeholder(locales.KeyCreateMember()).Width(140)
+				ui.TextInput(t.newScore).Placeholder(locales.KeyCreateScore()).Style(s.Width(80))
+				ui.TextInput(t.newField).Placeholder(locales.KeyCreateMember()).Style(s.Width(140))
 			}
 			if t.newSaving {
-				ui.Spinner(c)
+				ui.Spinner()
 			}
-			if ui.PrimaryButton(c, locales.KeyCreateSubmit()).Clicked() {
+			ui.PrimaryButton(locales.KeyCreateSubmit()).OnClick(func() {
 				a.keyCreateSubmit(t, p)
-			}
-			if ui.Button(c, locales.KeyCancel()).Clicked() {
+			})
+			ui.Button(locales.KeyCancel()).OnClick(func() {
 				t.newOpen, t.newErr = false, ""
-			}
+			})
 		})
 		if t.newErr != "" {
-			ui.Text(c, t.newErr).FontSize(11).TextColor(th.Danger).SingleLine().Tooltip(t.newErr)
+			ui.Text(t.newErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(t.newErr)
 		}
 	})
 }
@@ -553,7 +540,7 @@ func (a *root) replRun(t *dbTab, p app.ConnProfile) {
 	if cmd == "" || t.replBusy {
 		return
 	}
-	t.replInput = ""
+	a.setReplInput(t, "")
 	t.replRemember(cmd)
 	if a.replHistory != nil {
 		if saveErr := a.replHistory.Add(t.connID, t.db, cmd); saveErr != nil {
@@ -561,6 +548,7 @@ func (a *root) replRun(t *dbTab, p app.ConnProfile) {
 		}
 	}
 	t.replAppend(replLine{text: "> " + escapeControlChars(cmd), kind: replInput})
+	a.bumpOverlay()
 	sess := a.sessionFor(t.connID)
 	if sess == nil {
 		t.replAppend(replLine{text: locales.ReplNotConnected(), kind: replError})
@@ -587,65 +575,74 @@ func (a *root) replRun(t *dbTab, p app.ConnProfile) {
 		}
 		if err != nil {
 			t.replAppend(replLine{text: "(error) " + app.ErrorText(err), kind: replError})
+			a.bumpOverlay()
 			return
 		}
 		t.replAppend(replFormatResult(res)...)
+		a.bumpOverlay()
 	})
 }
 
 // replModal 渲染当前 DB 页签的 Redis 命令 REPL 弹窗。
-func (a *root) replModal(c *ui.Context) {
+func (a *root) replModal() {
 	t := a.activeDBTab()
 	if t == nil || !t.replOpen {
 		return
 	}
 	p, ok := a.store.Get(t.connID)
 	if !ok {
-		t.replOpen = false
+		a.setDialogFlag(&t.replOpen, false)
 		return
 	}
-	th := c.Theme()
+
 	if t.replScrollToEnd {
-		t.replScroll.Y = math.MaxFloat32
+		t.replScroll.ScrollTo(0, math.MaxFloat32)
 		t.replScrollToEnd = false
 	}
-	ui.Modal(c, &t.replOpen, func() {
-		ui.Column(c).Fill().Gap(6).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconTerminal).FontSize(16).TextColor(th.TextMuted)
-				ui.Text(c, locales.ReplTitle()).Bold()
-				ui.Text(c, p.Name+" · "+t.db).FontSize(12).TextColor(th.TextMuted)
-				ui.Spacer(c)
-				if iconButtonPlain(c, iconTrash, locales.ReplClear(), th.TextMuted).Clicked() {
+	ui.Dialog(a.dialogFlag(&t.replOpen), func(panel ui.Element) {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Icon(iconTerminal).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+				ui.Text(locales.ReplTitle()).Style(s.FontWeight(s.Bold))
+				ui.Text(p.Name+" · "+t.db).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				ui.Spacer()
+				iconButtonPlain(iconTrash, locales.ReplClear(), s.Palette.TextMuted).OnClick(func() {
 					t.replLines = nil
 					t.replScrollToEnd = true
-				}
+					a.bumpOverlay()
+				})
 			})
-			ui.Scroll(c).Grow(1).TrackScroll(&t.replScroll).Children(func() {
+			ui.ScrollView().Style(s.Grow(1)).TrackScroll(t.replScroll).Children(func() {
 				for _, ln := range t.replLines {
-					col := th.Text
+					col := s.Palette.Text
 					switch ln.kind {
 					case replInput:
-						col = th.Accent
+						col = s.Palette.Accent
 					case replError:
-						col = th.Danger
+						col = s.Palette.Danger
 					}
-					ui.Text(c, ln.text).Font("monospace").FontSize(12).TextColor(col)
+					ui.Text(ln.text).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(col))
 				}
 				if t.replBusy {
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						ui.Spinner(c)
-						ui.Text(c, locales.ReplRunning()).FontSize(11.5).TextColor(th.TextMuted)
+					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+						ui.Spinner()
+						ui.Text(locales.ReplRunning()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 					})
 				}
 			})
-			in := ui.TextInput(c, &t.replInput).Placeholder(locales.ReplPlaceholder()).
-				Font("monospace").AutoFocus()
-			in.Fill()
-			in.HandleInput(func(ev ui.InputEvent) bool {
-				if ev.Kind != ui.InputKeyDown {
-					return false
+			if t.replSig == nil {
+				t.replSig = ui.NewSignal(t.replInput)
+			}
+			in := ui.TextInput(t.replSig)
+			in.Placeholder(locales.ReplPlaceholder()).Style(s.Font("monospace")).AutoFocus()
+			in.Style(s.Width(s.Fill), s.Height(s.Fill))
+			ui.Dynamic(func() {
+				t.replSig.Get()
+				if hints := a.replCompletionHints(t); hints != "" {
+					ui.Text(hints).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 				}
+			})
+			in.OnKey(func(ev ui.KeyEvent) bool {
 				switch ev.Key {
 				case ui.KeyUp:
 					a.replHistoryPrev(t)
@@ -659,14 +656,12 @@ func (a *root) replModal(c *ui.Context) {
 				}
 				return false
 			})
-			if hints := a.replCompletionHints(t); hints != "" {
-				ui.Text(c, hints).Font("monospace").FontSize(11).TextColor(th.TextMuted).SingleLine()
-			}
-			if in.Submitted() {
+			in.OnSubmit(func() {
+				a.setReplInput(t, t.replSig.Peek())
 				a.replRun(t, p)
-			}
+			})
 		})
-	}).Width(760).Height(520)
+	})
 }
 
 // replCommandSpecs 返回当前会话的 Redis 命令目录。
@@ -820,6 +815,9 @@ func (a *root) replComplete(t *dbTab) {
 		t.replInput = chosen + space
 	}
 	t.replCompApplied = t.replInput
+	if t.replSig != nil {
+		t.replSig.Set(t.replInput)
+	}
 }
 
 // replCompletionHints 返回输入框下方提示的候选（最多 8 个）。

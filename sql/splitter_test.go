@@ -122,3 +122,34 @@ func TestSplitterKeepsMultilineStringExact(t *testing.T) {
 		t.Fatalf("got %#v", got)
 	}
 }
+
+func TestSplitterDuckDBDollarQuote(t *testing.T) {
+	text := "SELECT $$a;b$$ AS x; SELECT 2;"
+	got := collect(t, "duckdb", text)
+	if len(got) != 2 || got[0] != "SELECT $$a;b$$ AS x" || got[1] != "SELECT 2" {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestSplitterSQLServerBracketsAndGO(t *testing.T) {
+	text := "SELECT [a;b], 'c;d' FROM t\nGO\nSELECT 2\nGO\n"
+	got := collect(t, "sqlserver", text)
+	if len(got) != 2 || !strings.Contains(got[0], "[a;b]") || !strings.HasPrefix(got[1], "SELECT 2") {
+		t.Fatalf("got %#v", got)
+	}
+	incomplete := sql.NewSplitter("sqlserver", strings.NewReader("SELECT [x"))
+	if _, err := incomplete.Next(); !errors.Is(err, sql.ErrIncompleteSQL) {
+		t.Fatalf("bracket incomplete = %v", err)
+	}
+}
+
+func TestSplitterOracleQQuoteAndPLSQLSlash(t *testing.T) {
+	text := "SELECT q'[a;b]' FROM dual;\nCREATE OR REPLACE PROCEDURE p AS BEGIN NULL; NULL; END;\n/\nSELECT 2 FROM dual;\n"
+	got := collect(t, "oracle", text)
+	if len(got) != 3 {
+		t.Fatalf("got %d: %#v", len(got), got)
+	}
+	if !strings.Contains(got[0], "q'[a;b]'") || !strings.Contains(got[1], "END;") || !strings.HasPrefix(got[2], "SELECT 2") {
+		t.Fatalf("bad split: %#v", got)
+	}
+}

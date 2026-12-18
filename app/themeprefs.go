@@ -11,13 +11,20 @@ import (
 	"db-g/locales"
 )
 
-// ThemePalette 是一套自定义配色的中性色覆盖；空字段表示沿用 Lobe 主题。
+// ThemePalette 是一套自定义配色的颜色覆盖；空字段表示沿用 Lobe 主题
+// 或由基础色推导（SurfaceHover/SurfacePressed/BorderStrong/Scrollbar）。
 type ThemePalette struct {
-	Background string `json:"background,omitempty"`
-	Surface    string `json:"surface,omitempty"`
-	Border     string `json:"border,omitempty"`
-	Text       string `json:"text,omitempty"`
-	TextMuted  string `json:"textMuted,omitempty"`
+	Background     string `json:"background,omitempty"`
+	Surface        string `json:"surface,omitempty"`
+	SurfaceHover   string `json:"surfaceHover,omitempty"`
+	SurfacePressed string `json:"surfacePressed,omitempty"`
+	Border         string `json:"border,omitempty"`
+	BorderStrong   string `json:"borderStrong,omitempty"`
+	Text           string `json:"text,omitempty"`
+	TextMuted      string `json:"textMuted,omitempty"`
+	Danger         string `json:"danger,omitempty"`
+	Warning        string `json:"warning,omitempty"`
+	Success        string `json:"success,omitempty"`
 }
 
 // ThemePrefs 是外观设置：模式、配色方案、强调色、间距密度、圆角与界面字号。
@@ -32,8 +39,16 @@ type ThemePrefs struct {
 	// CustomLight/CustomDark 只在 Scheme == "custom" 时生效；均为空时沿用默认配色。
 	CustomLight ThemePalette `json:"customLight,omitempty"`
 	CustomDark  ThemePalette `json:"customDark,omitempty"`
-	// SoftwareRender 关闭 mygo 的 GPU 渲染，改用 CPU 光栅化；重启后生效。
+	// Renderer 选择 mygo 的渲染器：auto（自动）、gpu 或 software；重启后生效。
+	// auto 在 Linux 旧 NVIDIA 驱动上会退回 CPU 光栅化，避免 Vulkan 尝试留下
+	// 上百 MB 常驻内存后才回退。
+	Renderer string `json:"renderer,omitempty"`
+	// SoftwareRender 是 Renderer 之前的 GPU 开关，只用于读旧 theme.json；
+	// 新代码一律用 Renderer。
 	SoftwareRender bool `json:"softwareRender,omitempty"`
+	// VulkanPresent 选择 Linux Vulkan 渲染器的呈现方式：自动（NVIDIA 驱动上
+	// 等待 GPU）、syncFile（同步文件，最快）或 fence（每帧等 GPU 画完）；重启后生效。
+	VulkanPresent string `json:"vulkanPresent,omitempty"`
 }
 
 // 外观设置的可选范围与默认值。
@@ -42,11 +57,17 @@ const (
 	ThemeModeLight  = "light"
 	ThemeModeDark   = "dark"
 
-	ThemeSchemeDefault = "default"
-	ThemeSchemeOcean   = "ocean"
-	ThemeSchemeForest  = "forest"
-	ThemeSchemeWarm    = "warm"
-	ThemeSchemeCustom  = "custom"
+	ThemeSchemeDefault  = "default"
+	ThemeSchemeOcean    = "ocean"
+	ThemeSchemeForest   = "forest"
+	ThemeSchemeWarm     = "warm"
+	ThemeSchemeSlate    = "slate"
+	ThemeSchemeMidnight = "midnight"
+	ThemeSchemeLavender = "lavender"
+	ThemeSchemeSakura   = "sakura"
+	ThemeSchemeMint     = "mint"
+	ThemeSchemeContrast = "contrast"
+	ThemeSchemeCustom   = "custom"
 
 	ThemeDensityCompact = "compact"
 	ThemeDensityNormal  = "normal"
@@ -59,13 +80,23 @@ const (
 	MaxThemeFontSize     = 18
 	DefaultThemeFontSize = 0 // 0 = 跟随主题（含桌面 TextScale）
 
+	// Vulkan 呈现方式：自动 = 按驱动选择；syncFile = 不等 GPU；fence = 每帧等 GPU 画完。
+	VulkanPresentAuto     = ""
+	VulkanPresentSyncFile = "syncFile"
+	VulkanPresentFence    = "fence"
+
+	// 渲染方式：auto 按平台/驱动决定，gpu 强制 GPU，software 强制 CPU 光栅化。
+	RendererAuto     = "auto"
+	RendererGPU      = "gpu"
+	RendererSoftware = "software"
+
 	themeFileVersion = 2
 	themeFileApp     = "db-g"
 )
 
 // DefaultThemePrefs 返回默认外观：跟随系统、默认配色、主题强调色、标准密度、默认圆角。
 func DefaultThemePrefs() ThemePrefs {
-	return ThemePrefs{Mode: ThemeModeSystem, Scheme: ThemeSchemeDefault, Density: ThemeDensityNormal, Radius: DefaultThemeRadius}
+	return ThemePrefs{Mode: ThemeModeSystem, Scheme: ThemeSchemeDefault, Density: ThemeDensityNormal, Radius: DefaultThemeRadius, Renderer: RendererAuto}
 }
 
 // DefaultThemePrefsPath 返回外观设置路径（与连接库同目录）。
@@ -82,14 +113,19 @@ var accentHexPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 // accentPresets 是内置强调色名；"default"/空串表示主题或桌面的强调色。
 var accentPresets = map[string]bool{
-	"": true, "default": true, "blue": true, "violet": true,
-	"green": true, "orange": true, "rose": true,
+	"": true, "default": true, "blue": true, "indigo": true,
+	"violet": true, "rose": true, "pink": true, "orange": true,
+	"amber": true, "green": true, "teal": true,
 }
 
 // themeSchemes 是内置配色方案；custom 使用 ThemePrefs.CustomLight/CustomDark。
 var themeSchemes = map[string]bool{
 	ThemeSchemeDefault: true, ThemeSchemeOcean: true,
-	ThemeSchemeForest: true, ThemeSchemeWarm: true, ThemeSchemeCustom: true,
+	ThemeSchemeForest: true, ThemeSchemeWarm: true,
+	ThemeSchemeSlate: true, ThemeSchemeMidnight: true,
+	ThemeSchemeLavender: true, ThemeSchemeSakura: true,
+	ThemeSchemeMint: true, ThemeSchemeContrast: true,
+	ThemeSchemeCustom: true,
 }
 
 // ValidThemePaletteColor 报告调色板颜色是否合法；空串表示沿用主题默认。
@@ -113,11 +149,17 @@ func NormalizeThemePalette(p ThemePalette, label string) (ThemePalette, []string
 		return v
 	}
 	return ThemePalette{
-		Background: norm(p.Background, locales.AppPaletteBackground()),
-		Surface:    norm(p.Surface, locales.AppPaletteSurface()),
-		Border:     norm(p.Border, locales.AppPaletteBorder()),
-		Text:       norm(p.Text, locales.AppPaletteText()),
-		TextMuted:  norm(p.TextMuted, locales.AppPaletteMutedText()),
+		Background:     norm(p.Background, locales.AppPaletteBackground()),
+		Surface:        norm(p.Surface, locales.AppPaletteSurface()),
+		SurfaceHover:   norm(p.SurfaceHover, locales.AppPaletteSurfaceHover()),
+		SurfacePressed: norm(p.SurfacePressed, locales.AppPaletteSurfacePressed()),
+		Border:         norm(p.Border, locales.AppPaletteBorder()),
+		BorderStrong:   norm(p.BorderStrong, locales.AppPaletteBorderStrong()),
+		Text:           norm(p.Text, locales.AppPaletteText()),
+		TextMuted:      norm(p.TextMuted, locales.AppPaletteMutedText()),
+		Danger:         norm(p.Danger, locales.AppPaletteDanger()),
+		Warning:        norm(p.Warning, locales.AppPaletteWarning()),
+		Success:        norm(p.Success, locales.AppPaletteSuccess()),
 	}, warn
 }
 
@@ -125,7 +167,6 @@ func NormalizeThemePalette(p ThemePalette, label string) (ThemePalette, []string
 // 返回的 prefs 一定是可直接持久化的规范值。
 func (p ThemePrefs) Normalize() (ThemePrefs, []string) {
 	out := DefaultThemePrefs()
-	out.SoftwareRender = p.SoftwareRender
 	var warn []string
 	switch strings.ToLower(strings.TrimSpace(p.Mode)) {
 	case "", ThemeModeSystem:
@@ -181,6 +222,35 @@ func (p ThemePrefs) Normalize() (ThemePrefs, []string) {
 		out.FontSize = DefaultThemeFontSize
 	} else {
 		out.FontSize = p.FontSize
+	}
+	renderer := strings.ToLower(strings.TrimSpace(p.Renderer))
+	if renderer == "" {
+		// 旧 theme.json 只有 softwareRender=true 会被写出来；false 与缺省无法区分，
+		// 按 auto 处理，让自动降级也能照顾到升级用户。
+		if p.SoftwareRender {
+			renderer = RendererSoftware
+		} else {
+			renderer = RendererAuto
+		}
+	}
+	switch renderer {
+	case RendererAuto, RendererGPU, RendererSoftware:
+		out.Renderer = renderer
+	default:
+		warn = append(warn, locales.AppThemeUnknownRenderer(p.Renderer))
+		out.Renderer = RendererAuto
+	}
+	out.SoftwareRender = out.Renderer == RendererSoftware
+	switch strings.ToLower(strings.TrimSpace(p.VulkanPresent)) {
+	case "", "auto":
+		out.VulkanPresent = VulkanPresentAuto
+	case "syncfile", "sync":
+		out.VulkanPresent = VulkanPresentSyncFile
+	case "fence", "wait", "off":
+		out.VulkanPresent = VulkanPresentFence
+	default:
+		warn = append(warn, locales.AppThemeUnknownVulkanPresent(p.VulkanPresent))
+		out.VulkanPresent = VulkanPresentAuto
 	}
 	return out, warn
 }

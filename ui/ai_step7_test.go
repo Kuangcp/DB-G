@@ -139,15 +139,17 @@ func TestConnectionAIStrictPolicy(t *testing.T) {
 func TestConnFormSavesAIStrictPolicy(t *testing.T) {
 	a := newSidebarRoot(t)
 	a.openNewConnForm("")
-	a.connForm.Name = "strict_prod"
-	a.connForm.Path = seedConnFile(t)
-	a.connForm.AIStrict = true
+	a.connForm.Name.Set("strict_prod")
+	a.connForm.Path.Set(seedConnFile(t))
+	a.connForm.AIStrict.Set(true)
+	a.connForm.MaskColumns.Set("email, Phone")
 	a.saveConnForm()
 	if a.connForm.Err != "" {
 		t.Fatal(a.connForm.Err)
 	}
 	list := a.store.List()
-	if len(list) != 1 || !list[0].AIContextStrict {
+	if len(list) != 1 || !list[0].AIContextStrict || len(list[0].AIMaskColumns) != 2 ||
+		list[0].AIMaskColumns[0] != "email" || list[0].AIMaskColumns[1] != "Phone" {
 		t.Fatalf("profile: %+v", list)
 	}
 }

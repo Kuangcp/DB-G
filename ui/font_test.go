@@ -3,8 +3,6 @@ package ui
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/engine"
 )
 
@@ -16,7 +14,7 @@ func TestResultFontSizeAffectsCells(t *testing.T) {
 		Columns: []string{"id", "name"},
 		Rows:    [][]any{{int64(1), "alice"}},
 	}, "")
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	for range 3 {
 		tt.Frame()
 	}

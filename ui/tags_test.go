@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -36,7 +37,7 @@ func TestResultFooterShowsDatabaseVersionAndTags(t *testing.T) {
 	if !ok || info.Version == "" {
 		t.Fatalf("server info = %+v", info)
 	}
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	for _, want := range []string{"数据库", "footer.db", "版本", info.Version, "生产", "只读"} {
 		if !tt.HasText(want) {
@@ -48,7 +49,7 @@ func TestResultFooterShowsDatabaseVersionAndTags(t *testing.T) {
 func TestConnFormSavesTags(t *testing.T) {
 	a := newSidebarRoot(t)
 	path := seedConnFile(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -77,8 +78,8 @@ func TestConnFormSavesTags(t *testing.T) {
 	if diff := swatch.Bounds.X - colLeft; diff < -1 || diff > 1 {
 		t.Fatalf("「标签」文字应已移除，色点应贴着左缘: swatch.x=%v column.x=%v", swatch.Bounds.X, colLeft)
 	}
-	a.connForm.Name = "带标签的库"
-	a.connForm.Path = path
+	a.connForm.Name.Set("带标签的库")
+	a.connForm.Path.Set(path)
 	a.connForm.Tags = []connTagDraft{
 		{label: "  生产  ", color: "red"},
 		{label: "只读", color: "violet"},
@@ -205,7 +206,7 @@ func TestTagInputChoosesExistingSuggestion(t *testing.T) {
 	if err := a.store.Add(p); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -232,7 +233,7 @@ func TestTagInputChoosesExistingSuggestion(t *testing.T) {
 
 func TestTagChipRemove(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -258,7 +259,7 @@ func TestTagChipRemove(t *testing.T) {
 
 func TestTagInputEnterAddsTag(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -285,7 +286,7 @@ func TestTagInputEnterAddsTag(t *testing.T) {
 func TestTagColorsFollowTheme(t *testing.T) {
 	dark := &ui.Theme{Dark: true}
 	light := &ui.Theme{}
-	lum := func(c ui.Color) float64 {
+	lum := func(c s.Color) float64 {
 		return 0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B)
 	}
 	for _, spec := range tagColorSpecs {

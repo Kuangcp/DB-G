@@ -41,7 +41,23 @@ feature area. For the short overview see [README.en.md](README.en.md); for plans
 | TimescaleDB / Neon / Supabase | pgx (hosted PostgreSQL; enable TLS as required by the provider) | Writable; results editable | Switch “database.schema” | JSON |
 | ClickHouse | native / HTTP / HTTPS | Read-only | Switch database | JSON |
 | rqlite | HTTP API | SQL writable; result editing off | — | SQLite dialect |
+| DuckDB | Local file / `:memory:` (official sidecar plugin, install on demand) | SQL writable; results editable | Switch schema | `EXPLAIN` / `EXPLAIN ANALYZE` |
 | Redis | TCP (standalone / Cluster / Sentinel) | Writable through the command console and key editor | Switch DB 0–15 (Cluster: db0 only) | — |
+
+DuckDB is not part of the core binary. It ships as an official sidecar plugin:
+Enter a new `.duckdb` path or click “New…” to create a database; zero-byte placeholder files are initialized automatically.
+`make duckdb-plugin-install` for development builds (requires `libduckdb` or
+`DUCKDB_LIB`). The plugin binary and shared library are installed and upgraded
+independently. See `plugins/duckdb/README.md` for capabilities and limits.
+At startup the saved catalog is checked once for updates; available updates appear next to the Plugins
+navigation item and as a toast. Updates keep the old version, and installed plugins list older versions
+with a switch-back action. The default catalog is the GitHub Release `plugin-catalog.json`; catalogs and
+plugin packages are verified with SHA-256 and the built-in Ed25519 release key, and the plugin center shows
+the signature-verification state.
+Settings → Plugins accepts a catalog URL (loaded once when the section opens), installs/updates/uninstalls plugins with download progress, opens an installed plugin directory, and imports
+`.dbgp` files offline. Installed connection kinds appear in the new-connection list immediately.
+Packages are checked against their SHA-256; when trusted keys are configured, catalog and
+artifact Ed25519 signatures are verified too. Plugin development rules are in `docs/plugin.md`.
 
 Shared capabilities:
 
@@ -69,7 +85,9 @@ Shared capabilities:
   and destructive commands such as `FLUSHALL` / `SHUTDOWN` / `CONFIG SET` go through the same confirmation
   as risky SQL (`KEYS` suggests `SCAN`). Standalone, Cluster (comma-separated seed hosts, DB 0 only) and
   Sentinel are supported; `rediss://` enables TLS.
-- Redis databases open a key browser tab from the sidebar: a `SCAN`-paged key tree with `MATCH` filtering
+- Redis databases list in the sidebar; expanding one shows its key count, expired keys and average TTL
+  from `INFO keyspace` (refreshed with the sidebar), and the double-click hint appears on hover.
+  Double-clicking a database opens a key browser tab: a `SCAN`-paged key tree with `MATCH` filtering
   and virtual folders derived from the configurable key separator on the left, typed details on the right,
   and per-database key tabs. The key editor supports string/hash/list/set/zset/stream values, TTL, rename
   and delete, with `DUMP` fingerprint conflict checks before saving and `\xNN` escaping for binary data.
@@ -323,10 +341,8 @@ version (read asynchronously after connecting), data-source tags, and the last r
 
 ### 7.2 Inline AI completion
 
-- Press `Alt+\` in the editor or click “AI completion” in the toolbar to request a suggestion from the
-  current statement/cursor context.
-- The suggestion appears first in the completion menu (Detail “AI”) and is inserted only with Tab; stale
-  suggestions are dropped when the cursor or document version changes.
+- The entry points (`Alt+\` and the toolbar button) are temporarily disabled while the async flow is
+  redesigned; the request, suggestion and remembered-caret insertion code is kept for the redesign.
 
 ### 7.3 Execution plans
 
@@ -398,6 +414,108 @@ version (read asynchronously after connecting), data-source tags, and the last r
   (chat/completion/fix/rewrite Max Tokens).
 - The AI panel shows this request's prompt/completion/total tokens and the session total.
 
+### 8.6 Read-only MCP server
+
+- Enable it under Settings → MCP. It binds only to `127.0.0.1` and **runs only while the db-g window is
+  open**; closing the window stops it immediately, with no background or headless mode.
+- The default port is 17831. Enabling generates a 32-byte bearer token (encrypted locally); every request
+  must send `Authorization: Bearer <token>`. Settings can show/copy/rotate the token and copy a client
+  JSON config.
+- Only checked datasources are visible; the allow list has a fixed height and scrolls internally, so many datasources do not stretch the settings page. An empty allow list exposes nothing. SQLite, the MySQL family
+  (MySQL/MariaDB/TiDB), the PostgreSQL family (PostgreSQL/TimescaleDB/Neon/Supabase) and ClickHouse are
+  supported; rqlite, Redis and plugin datasources are not exposed yet.
+- Tools: `list_connections`, `list_schemas`, `list_tables`, `search_objects`, `describe_table`,
+  `table_ddl`, `table_stats`, `run_query`, `fetch_more`, `explain_query`.
+- Read-only end to end: drivers open sessions read-only (SQLite `query_only`, MySQL/PG read-only
+  transactions, ClickHouse `readonly=1`), and a SQL classifier rejects writes, DDL, multiple statements
+  and locking reads.
+- Clients that only support command/stdio can run `db-g mcp-bridge`: it reads the port and encrypted
+  token from `mcp.json` and transparently forwards the full MCP JSON-RPC protocol (initialize,
+  tools/resources/prompts, notifications, progress and server-initiated requests) to the local HTTP
+  server; the GUI must still be running. `--config-path`, `--url` and `--token` override the config;
+  Settings offers a ready-made stdio JSON config.
+- Metadata tools (schemas/tables/search/describe/DDL/stats) use an in-memory 60-second cache,
+  cleared when a connection changes or is removed, the allow list changes, or the server stops.
+  `run_query` and `explain_query` are never cached.
+- Metadata lists and queries support `offset` + `nextOffset` paging; a truncated query result also
+  returns `nextCursor`, and `fetch_more` reads the next page from it. Results default to 100 rows
+  (max 200) and 32 KiB, cells to 4 KiB, queries to 30 seconds. Every tool call
+  (including rejected ones) and dynamic resource read is appended to the datasource history with
+  `source=mcp`, client and tool name.
+- When a client supplies a `progressToken` for a tool call, db-g sends start/finish progress
+  notifications without SQL or result content; resource reads do not emit tool progress.
+- Resources: `db-g://connections` lists visible datasources; the templates
+  `db-g://connections/{connection}/schemas`, `.../tables`,
+  `.../schemas/{schema}/tables`, `.../schemas/{schema}/tables/{table}` and
+  `.../schemas/{schema}/tables/{table}/ddl` return read-only metadata JSON (never rows, DSNs or passwords).
+- Prompts: `investigate_database` (question + optional datasource), `diagnose_query` (SQL + error +
+  optional datasource) and `schema_overview` (optional datasource and focus) generate investigation
+  steps; they do not execute database operations themselves.
+- Completions: prompt `connection` arguments return allowlisted datasource names; resource templates
+  complete `connection`, `schema` and `table` from already-resolved context. Results cap at 100 values
+  with `total`/`hasMore`; metadata completions share the 60-second cache.
+
+### 8.7 Read-only tool investigation (agent loop)
+
+- Enable “Allow read-only tool use” under Settings → AI. The assistant may call read-only tools
+  before answering; the model must support OpenAI tool calling. If it does not, the turn reports an
+  error; disable the switch to return to plain single-turn answers.
+- The agent shares the same `app` read-only executor as the built-in MCP server:
+  `list_connections`, `list_schemas`, `list_tables`, `search_objects`, `describe_table`,
+  `table_ddl`, `table_stats`, `run_query`, `fetch_more`, `explain_query`, plus `load_skill` when skills are
+  enabled. `list_connections` exposes every non-strict datasource with session-level read-only
+  support; tools accept a `connection` name for cross-datasource investigation and omit it for the
+  current datasource. This path does not require the Settings → MCP switch or token.
+- Pagination is uniform `limit/offset`: `list_tables`, `search_objects` and `run_query` return
+  `nextOffset` (`run_query` only for SELECT/WITH/VALUES/TABLE). A truncated query result also returns
+  `nextCursor`; `fetch_more` reads the next page, bound to the datasource, query and offset. Queries
+  return at most 100 rows / 32 KiB, with 4 KiB per cell.
+- Settings → AI → “Agent budgets” configures “Ask before running queries/plans/statistics” plus max
+  rounds, calls per round, total calls and the tool-result token budget. Query/plan/statistics calls
+  wait at the bottom of the panel for Allow or Deny; a denial is fed back to the model as an error.
+  The panel can check “Allow all for this request”; the default shortcut is `Ctrl+Shift+Enter`
+  (rebindable under Settings → Shortcuts).
+- Every call is a card showing running/ok/error/stopped status, arguments, duration, result bytes and
+  a result preview; expand it for the full result. Identical name + arguments in one round reuse the
+  previous result instead of executing again.
+- The agent toolbox caches schema/table/search/describe/DDL/statistics results for 60 seconds within one
+  investigation, so repeats skip both the database and session open; queries, fetch-more and skills are
+  never cached.
+- Budgets: the prompt reserves room for output and counts tool definitions with history. Over budget,
+  the oldest tool round is dropped first; if it still exceeds the limit the turn stops with an error.
+  Tool results are capped at 6000 tokens per request and clipped when needed. The panel shows round,
+  prompt budget, tool-call count and tool-result budget.
+- `run_query` / `fetch_more` still pass `app.ReadOnlyIssue`: exactly one SELECT/SHOW/DESCRIBE/EXPLAIN-style
+  statement; writes, DDL, multiple statements and locking reads are rejected.
+- Tool calls and result summaries are shown under the answer and saved in the AI conversation file;
+  only the preview is persisted, never full result rows. Tool results are fed back to the model for
+  later rounds, subject to the prompt and result budgets. Every `run_query` / `fetch_more` / `explain_query` is
+  appended to execution history with `source=ai` and the tool name (rejected calls too).
+- The agent uses its own read-only session and does not occupy a GUI session slot. A connection-level
+  “schema and current SQL only” policy disables tool investigation because it would send query results
+  to the model. Only datasources with session-level read-only support (SQLite, MySQL family, PostgreSQL
+  family, ClickHouse) enable it; rqlite, Redis and plugin datasources fall back to plain chat.
+
+### 8.8 Skills and AGENTS.md context
+
+- Settings → AI has “Send AGENTS.md instructions” and “Enable project skills”, both off by default.
+  A connection-level “schema and current SQL only” policy forces both off so local instructions and query
+  results are not sent.
+- AGENTS.md order: config directory `AGENTS.md` → workspace `ai/instructions/<workspace>.md` → the
+  explicit project root (`AGENTS.override.md`, else `AGENTS.md`, then `CLAUDE.md`). The project root is read
+  only at that level; ancestors are not scanned. Limit: 16 KiB per file, 32 KiB total.
+  Content is marked as lower-priority context that cannot override system rules; the preview shows the
+  files actually sent.
+- Skills are scanned from `<config>/skills/**/SKILL.md`,
+  `<config>/ai/skills/<workspace>/**/SKILL.md`, and the explicit project root's `.agents/skills/**/SKILL.md` (max 200). `SKILL.md` follows Agent Skills frontmatter
+  (`name`, `description`, `disable-model-invocation`). The prompt lists only name/description/path; the model
+  calls `load_skill` to read the body (max 8 KiB).
+- Skills require read-only tool investigation; without tools they are not listed. A
+  `disable-model-invocation` skill is never listed or loadable by the model.
+- Settings → AI → “Skills & AGENTS.md” edits and saves the global/workspace instruction files. The skill
+  list shows name, description, path and disabled state, with body preview and open-folder actions;
+  “Preview effective context” shows the instructions and skill descriptions currently visible to the model.
+
 ## 9. SQL safety
 
 - Local deterministic rules flag UPDATE/DELETE without WHERE, tautological conditions, and DROP/TRUNCATE.
@@ -451,8 +569,6 @@ CSV / JSON / JSONL / SQL INSERT, selection export and full streaming export are 
   dark background/container/border/text/muted text separately; accent color (Default/presets/custom hex).
 - Density, corner radius and UI font size apply immediately and save to `theme.json`; Settings →
   Appearance previews live.
-- GPU rendering can be disabled in favor of CPU rasterization (takes effect after restart; works around
-  black-screen flicker on some Linux/X11 drivers).
 - Theme files can be exported/imported (with app/version validation, colors included, invalid fields
   ignored individually).
 - The system title bar is hidden; a draggable custom title bar (double-click maximizes) sits at the top
@@ -486,7 +602,9 @@ The normal position/size of the main and settings windows is saved on exit and r
   Sync / Debug, with the version in the bottom-left corner.
 - “Workspace” groups result settings, console autosave, profile export/import and DataGrip import;
   “Snippets” maps editor completion trigger keys to SQL content (`snippets.json`, edits apply
-  immediately); “Debug” groups the debug-log switch, the log entry point and developer tools.
+  immediately); “Debug” groups the rendering options (GPU rendering, Linux Vulkan presentation), health
+  checks, the debug-log switch, the log entry point and developer tools. GPU and Vulkan presentation
+  changes take effect after restarting db-g.
 - The same frameless custom title bar as the main window (draggable, double-click maximizes); size and
   position are remembered in `window-state.json`.
 - The top-bar “Settings” button opens a singleton settings window.
@@ -511,7 +629,6 @@ in the same scope automatically unbind the old action. Only non-default actions 
 | Comment/uncomment | `Ctrl+/` | Editor |
 | Format | `Ctrl+Shift+F` | Editor |
 | Trigger completion | `Ctrl+Space` | Editor |
-| Inline AI completion | `Alt+\` | Editor |
 | AI rewrite selected SQL | `Ctrl+K` | Editor |
 | Find/replace | `Ctrl+F` | Editor |
 
@@ -542,6 +659,10 @@ The command palette searches actions, consoles and SQL inside consoles.
 
 ## 15. Install, release and updates
 
+- Pre-release automated checks: `make ci`, `make test`, `make perf`, `make build`, plus Linux
+  packaging and a temporary-HOME install/uninstall smoke of `packaging/install.sh`; recorded in
+  `docs/design/2026-12-08-manual-acceptance.md`. The GUI checklist that needs a real window is
+  in the same file.
 - Release builds use mygo: pushing a `v*` tag makes GitHub Actions build Linux/Windows (`ubuntu-latest`)
   and a universal macOS bundle (`macos-latest`) in parallel, sign the update archives and publish a
   Release. The app ships mygo's native update window, checks automatically, downloads, verifies
@@ -564,8 +685,10 @@ The command palette searches actions, consoles and SQL inside consoles.
 
 ## 16. Performance and known limits
 
-- The editor supports viewport layout for millions of lines; editor and result-grid benchmarks require a
-  100k-row frame p50 < 16ms.
+- The editor supports viewport layout for millions of lines. The headless gate is `make perf`
+  (`*Perf` in the `ui` package, 3 rounds, median; report under the config dir `perf/`). Current
+  100k-row p99: typing ~2ms, scroll ~0.5ms, steady frame ~80µs, first frame ~5ms; the 12k
+  first-frame budget is 8ms, other budgets live in `ui/perf_test.go`.
 - Objects load page by page with a 24-hour disk cache; the completion catalog is capped at 2000 entries;
   results are read by budget and page size.
 - Cells preview only the first 512 characters and cap at 1 MiB each; the result budget defaults to 8 MB

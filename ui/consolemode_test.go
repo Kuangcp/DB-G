@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"db-g/app"
@@ -71,5 +72,55 @@ func TestCommandLanguageSelection(t *testing.T) {
 	}
 	if commandsLanguage.LineComment != "#" {
 		t.Fatalf("command line comment = %q", commandsLanguage.LineComment)
+	}
+}
+
+func TestRequestsConsoleExecRangesSplitsAndFollowsCursor(t *testing.T) {
+	text := "GET /a\n\nPOST /b\n{\"x\":1}\n\nGET /c"
+	// 光标在第二条请求内。
+	pos := strings.Index(text, `{"x":1}`)
+	got := execRangesFor(engine.SyntaxRequests, text, 0, 0, pos)
+	if len(got) != 1 || text[got[0].Start:got[0].End] != "POST /b\n{\"x\":1}" {
+		t.Fatalf("cursor request = %+v", got)
+	}
+	// 光标在分隔空行上取前一条。
+	blank := strings.Index(text, "\n\nGET /c") + 1
+	got = execRangesFor(engine.SyntaxRequests, text, 0, 0, blank)
+	if len(got) != 1 || text[got[0].Start:got[0].End] != "POST /b\n{\"x\":1}" {
+		t.Fatalf("blank line request = %+v", got)
+	}
+	// 选区按空行拆成多条请求。
+	got = execRangesFor(engine.SyntaxRequests, text, 0, len(text), 0)
+	if len(got) != 3 || text[got[2].Start:got[2].End] != "GET /c" {
+		t.Fatalf("selection requests = %+v", got)
+	}
+	// 纯空白选区退回光标当前请求。
+	blankSel := strings.Index(text, "\n\nGET /c") + 1
+	got = execRangesFor(engine.SyntaxRequests, text, blankSel, blankSel+1, 0)
+	if len(got) != 1 || text[got[0].Start:got[0].End] != "GET /a" {
+		t.Fatalf("whitespace selection = %+v", got)
+	}
+	if got := execRangesFor(engine.SyntaxRequests, "  \n\n", 0, 0, 0); len(got) != 0 {
+		t.Fatalf("blank requests = %+v", got)
+	}
+}
+
+func TestRequestsConsoleLanguageUsesCommandTokenizer(t *testing.T) {
+	if got := languageForKind("elasticsearch", engine.SyntaxRequests); got != commandsLanguage {
+		t.Fatalf("requests console language = %v", got)
+	}
+}
+
+func TestDocumentConsoleExecRangesWholeBuffer(t *testing.T) {
+	text := "{\n  \"query\": {\"match_all\": {}},\n  \"size\": 10\n}"
+	got := execRangesFor(engine.SyntaxDocument, text, 0, 0, 0)
+	if len(got) != 1 || got[0].Start != 0 || got[0].End != len(text) {
+		t.Fatalf("document ranges = %+v", got)
+	}
+	if textSlice(text, got[0].Start, got[0].End) != text {
+		t.Fatal("document console must execute the whole buffer")
+	}
+	if got := execRangesFor(engine.SyntaxDocument, "   ", 0, 0, 0); len(got) != 0 {
+		t.Fatalf("blank document must not execute: %+v", got)
 	}
 }

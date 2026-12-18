@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -17,124 +18,127 @@ import (
 )
 
 // syncSection 是设置窗口的「同步」分区。
-func (a *root) syncSection(c *ui.Context) {
-	t := c.Theme()
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.SyncTitle()).Bold()
-		ui.Spacer(c)
-		ui.Text(c, locales.SyncHint()).FontSize(11).TextColor(t.TextMuted)
+func (a *root) syncSection() {
+	c := ui.Current()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.SyncTitle()).Style(s.FontWeight(s.Bold))
+		ui.Spacer()
+		ui.Text(locales.SyncHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 
-	ui.Text(c, locales.SyncRepo()).FontSize(12).TextColor(t.TextMuted)
-	if ui.TextInput(c, &a.gitSync.Prefs.RepoURL).
+	ui.Text(locales.SyncRepo()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	repo := ui.NewSignal(a.gitSync.Prefs.RepoURL)
+	ui.TextInput(repo).
 		Placeholder("git@github.com:me/db-g-sync.git").
-		Label(locales.SyncRepoLabel()).
-		Changed() {
+		Label(locales.SyncRepoLabel()).OnChange(func() {
+		a.gitSync.Prefs.RepoURL = repo.Peek()
 		a.saveSyncPrefs()
-	}
-	ui.Row(c).Gap(8).Children(func() {
-		ui.Column(c).Grow(1).Gap(4).Children(func() {
-			ui.Text(c, locales.SyncBranch()).FontSize(12).TextColor(t.TextMuted)
-			if ui.TextInput(c, &a.gitSync.Prefs.Branch).
+	})
+	ui.Row().Style(s.Gap(8)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+			ui.Text(locales.SyncBranch()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			branch := ui.NewSignal(a.gitSync.Prefs.Branch)
+			ui.TextInput(branch).
 				Placeholder("main").
-				Label(locales.SyncBranchLabel()).
-				Changed() {
+				Label(locales.SyncBranchLabel()).OnChange(func() {
+				a.gitSync.Prefs.Branch = branch.Peek()
 				a.saveSyncPrefs()
-			}
+			})
 		})
-		ui.Column(c).Grow(2).Gap(4).Children(func() {
-			ui.Text(c, locales.SyncSSHKey()).FontSize(12).TextColor(t.TextMuted)
-			if ui.TextInput(c, &a.gitSync.Prefs.SSHKeyPath).
+		ui.Column().Style(s.Grow(2), s.Gap(4)).Children(func() {
+			ui.Text(locales.SyncSSHKey()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			sshKey := ui.NewSignal(a.gitSync.Prefs.SSHKeyPath)
+			ui.TextInput(sshKey).
 				Placeholder("~/.ssh/id_ed25519").
-				Label(locales.SyncSSHKeyLabel()).
-				Changed() {
+				Label(locales.SyncSSHKeyLabel()).OnChange(func() {
+				a.gitSync.Prefs.SSHKeyPath = sshKey.Peek()
 				a.saveSyncPrefs()
-			}
+			})
 		})
 	})
 	workTree := app.SyncWorkTree(a.gitSync.PrefsPath)
-	ui.Text(c, locales.SyncDir(workTree)).FontSize(11).
-		TextColor(t.TextMuted).SingleLine().Tooltip(locales.SyncDirHint())
+	ui.Text(locales.SyncDir(workTree)).Style(s.FontSize(11), s.TextColor(s.Palette.
+		TextMuted), s.SingleLine(true)).Tooltip(locales.SyncDirHint())
 	if _, err := os.Stat(filepath.Join(workTree, ".git")); err != nil {
-		ui.Text(c, locales.SyncFirstPullHint()).
-			FontSize(11).TextColor(t.Warning)
+		ui.Text(locales.SyncFirstPullHint()).
+			Style(s.FontSize(11), s.TextColor(s.Palette.Warning))
 	} else {
-		ui.Text(c, locales.SyncPullOverwriteHint()).
-			FontSize(11).TextColor(t.TextMuted)
+		ui.Text(locales.SyncPullOverwriteHint()).
+			Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	}
 
-	ui.Divider(c)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.SyncKey()).FontSize(12).TextColor(t.TextMuted)
+	ui.Divider()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(locales.SyncKey()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		if a.gitSync.KeySet {
-			ui.Text(c, locales.SyncKeyConfigured()).FontSize(12).TextColor(t.Success)
+			ui.Text(locales.SyncKeyConfigured()).Style(s.FontSize(12), s.TextColor(s.Palette.Success))
 			if a.gitSync.KeyKCV != "" {
-				ui.Text(c, "KCV "+a.gitSync.KeyKCV).FontSize(11).TextColor(t.TextMuted)
+				ui.Text("KCV "+a.gitSync.KeyKCV).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}
 		} else {
-			ui.Text(c, locales.SyncKeyMissing()).FontSize(12).TextColor(t.Warning)
+			ui.Text(locales.SyncKeyMissing()).Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 		if a.gitSync.KeySet {
-			if ui.Button(c, locales.SyncCopyKey()).Clicked() {
+			ui.Button(locales.SyncCopyKey()).OnClick(func() {
 				if key, ok := app.LoadSyncKey(a.gitSync.PrefsPath); ok {
 					c.WriteClipboard(sync.KeyString(key))
 					a.gitSync.Result = locales.SyncKeyCopied()
 				}
-			}
-			if ui.Button(c, locales.SyncImportKey()).Clicked() {
+			})
+			ui.Button(locales.SyncImportKey()).OnClick(func() {
 				a.openSyncKeyModal(false)
-			}
-			if ui.Button(c, locales.SyncClear()).Clicked() {
+			})
+			ui.Button(locales.SyncClear()).OnClick(func() {
 				if err := app.ClearSyncKey(a.gitSync.PrefsPath); err != nil {
 					a.gitSync.Warn = locales.SyncClearKeyFailed(err.Error())
 				} else {
 					a.gitSync.KeySet, a.gitSync.KeyKCV = false, ""
 					a.gitSync.Result = locales.SyncKeyCleared()
 				}
-			}
+			})
 		} else {
-			if ui.Button(c, locales.SyncImportKey()).Clicked() {
+			ui.Button(locales.SyncImportKey()).OnClick(func() {
 				a.openSyncKeyModal(false)
-			}
-			if ui.PrimaryButton(c, locales.SyncGenerateKey()).Clicked() {
+			})
+			ui.PrimaryButton(locales.SyncGenerateKey()).OnClick(func() {
 				a.generateSyncKey()
-			}
+			})
 		}
 	})
-	ui.Text(c, locales.SyncKeyAdvice()).
-		FontSize(11).TextColor(t.TextMuted)
-	ui.Text(c, locales.SyncKeyLocalHint()).
-		FontSize(11).TextColor(t.TextMuted)
+	ui.Text(locales.SyncKeyAdvice()).
+		Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	ui.Text(locales.SyncKeyLocalHint()).
+		Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
-	ui.Divider(c)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.PrimaryButton(c, locales.SyncPull()).Disabled(a.gitSync.Busy || strings.TrimSpace(a.gitSync.Prefs.RepoURL) == "").
-			Clicked() {
-			a.startSync("pull")
-		}
-		if ui.Button(c, locales.SyncCommitPush()).Disabled(a.gitSync.Busy || strings.TrimSpace(a.gitSync.Prefs.RepoURL) == "").
-			Clicked() {
-			a.startSync("push")
-		}
+	ui.Divider()
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.PrimaryButton(locales.SyncPull()).Disabled(a.gitSync.Busy || strings.TrimSpace(a.gitSync.Prefs.RepoURL) == "").
+			OnClick(func() {
+				a.startSync("pull")
+			})
+		ui.Button(locales.SyncCommitPush()).Disabled(a.gitSync.Busy || strings.TrimSpace(a.gitSync.Prefs.RepoURL) == "").
+			OnClick(func() {
+				a.startSync("push")
+			})
 		if a.gitSync.Busy {
-			ui.Spinner(c)
-			ui.Text(c, locales.SyncRunning()).FontSize(11).TextColor(t.TextMuted)
+			ui.Spinner()
+			ui.Text(locales.SyncRunning()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 		if a.gitSync.Prefs.LastSyncAt > 0 {
-			ui.Text(c, locales.SyncLast(time.UnixMilli(a.gitSync.Prefs.LastSyncAt).Format("01-02 15:04"))).
-				FontSize(11).TextColor(t.TextMuted)
+			ui.Text(locales.SyncLast(time.UnixMilli(a.gitSync.Prefs.LastSyncAt).Format("01-02 15:04"))).
+				Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
 	})
 	if a.gitSync.Result != "" {
-		ui.Text(c, a.gitSync.Result).FontSize(11).TextColor(t.Success).SingleLine().Tooltip(a.gitSync.Result)
+		ui.Text(a.gitSync.Result).Style(s.FontSize(11), s.TextColor(s.Palette.Success), s.SingleLine(true)).Tooltip(a.gitSync.Result)
 	}
 	if a.gitSync.Warn != "" {
-		ui.Text(c, a.gitSync.Warn).FontSize(11).TextColor(t.Danger).SingleLine().Tooltip(a.gitSync.Warn)
+		ui.Text(a.gitSync.Warn).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.gitSync.Warn)
 	}
-	ui.Text(c, locales.SyncTransportHint()).
-		FontSize(11).TextColor(t.TextMuted)
+	ui.Text(locales.SyncTransportHint()).
+		Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 }
 
 func (a *root) saveSyncPrefs() {
@@ -212,7 +216,7 @@ func (a *root) finishSync(res app.SyncOutcome) {
 		a.openSyncKeyModal(res.RepoHasKCV)
 	case len(res.Findings) > 0:
 		a.gitSync.Findings = res.Findings
-		a.gitSync.FindingsOpen = true
+		a.setDialogFlag(&a.gitSync.FindingsOpen, true)
 	case res.OK:
 		a.gitSync.Warn = ""
 		a.gitSync.PendingKind = ""
@@ -228,6 +232,10 @@ func (a *root) finishSync(res app.SyncOutcome) {
 // refreshAfterSync 丢弃旧会话与编辑器缓存，按新 store 重新加载活动工作区/控制台。
 func (a *root) refreshAfterSync() {
 	a.closeAllSessions()
+	if a.mcp.Manager != nil {
+		a.mcp.Manager.Close()
+	}
+
 	a.session.Err = map[string]string{}
 	for _, id := range append([]string(nil), a.tabs.TempOrder...) {
 		a.closeTempTab(id)
@@ -239,6 +247,7 @@ func (a *root) refreshAfterSync() {
 	}
 	a.reloadTree()
 	a.session.Catalog = newCatalogCache()
+	a.applyMCP()
 	if m := a.consoleMgr(); m != nil {
 		m.ResetForSync()
 	}
@@ -255,9 +264,10 @@ func (a *root) refreshAfterSync() {
 }
 
 func (a *root) openSyncKeyModal(importOnly bool) {
-	a.gitSync.KeyOpen = true
+	a.setDialogFlag(&a.gitSync.KeyOpen, true)
+	a.settingsChanged()
 	a.gitSync.KeyImportOnly = importOnly
-	a.gitSync.KeyInput = ""
+	a.gitSync.KeyInput.Set("")
 	a.gitSync.KeyErr = ""
 }
 
@@ -274,7 +284,8 @@ func (a *root) generateSyncKey() {
 	}
 	a.gitSync.KeySet = true
 	a.gitSync.KeyKCV = sync.KCV(key)
-	a.gitSync.KeyOpen = false
+	a.setDialogFlag(&a.gitSync.KeyOpen, false)
+	a.settingsChanged()
 	a.reloadSyncPrefs()
 	a.updateSettingsWindow()
 	a.gitSync.Result = locales.SyncKeyGenerated()
@@ -283,7 +294,7 @@ func (a *root) generateSyncKey() {
 
 func (a *root) importSyncKey() {
 	a.saveSyncPrefs()
-	key, err := sync.ParseKeyString(a.gitSync.KeyInput)
+	key, err := sync.ParseKeyString(a.gitSync.KeyInput.Peek())
 	if err != nil {
 		a.gitSync.KeyErr = err.Error()
 		return
@@ -298,8 +309,9 @@ func (a *root) importSyncKey() {
 	}
 	a.gitSync.KeySet = true
 	a.gitSync.KeyKCV = sync.KCV(key)
-	a.gitSync.KeyOpen = false
-	a.gitSync.KeyInput = ""
+	a.setDialogFlag(&a.gitSync.KeyOpen, false)
+	a.settingsChanged()
+	a.gitSync.KeyInput.Set("")
 	a.reloadSyncPrefs()
 	a.updateSettingsWindow()
 	a.gitSync.Result = locales.SyncKeyImported()
@@ -316,85 +328,79 @@ func (a *root) rerunSync() {
 }
 
 // syncKeyModal 是缺失/导入同步密钥时的弹窗。
-func (a *root) syncKeyModal(c *ui.Context) {
-	if !a.gitSync.KeyOpen {
-		return
-	}
-	t := c.Theme()
-	m := ui.Modal(c, &a.gitSync.KeyOpen, func() {
-		ui.Text(c, locales.SyncKeyTitle()).Bold()
+func (a *root) syncKeyModal() {
+
+	ui.Dialog(a.dialogFlag(&a.gitSync.KeyOpen), func(panel ui.Element) {
+		panel.Style(s.Width(620), s.MaxWidth(620), s.Height(300))
+		ui.Text(locales.SyncKeyTitle()).Style(s.FontWeight(s.Bold))
 		if a.gitSync.KeyImportOnly {
-			ui.Text(c, locales.SyncKeyRemoteHasData()).
-				FontSize(12).TextColor(t.Danger)
+			ui.Text(locales.SyncKeyRemoteHasData()).
+				Style(s.FontSize(12), s.TextColor(s.Palette.Danger))
 		} else {
-			ui.Text(c, locales.SyncKeyRemoteEmpty()).
-				FontSize(12).TextColor(t.TextMuted)
+			ui.Text(locales.SyncKeyRemoteEmpty()).
+				Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		}
 		if a.gitSync.KeyRepoKCV != "" {
-			ui.Text(c, locales.SyncRepoKCV(a.gitSync.KeyRepoKCV)).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(locales.SyncRepoKCV(a.gitSync.KeyRepoKCV)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
-		ui.TextInput(c, &a.gitSync.KeyInput).
+		ui.TextInput(a.gitSync.KeyInput).
 			Placeholder(locales.SyncKeyPlaceholder()).
-			Label(locales.SyncKeyTitle()).
-			Password().
-			AutoFocus().
+			Password(true).
 			OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEnter && k.Mods == 0 {
 					a.importSyncKey()
 					return true
 				}
 				return false
-			})
+			}).Label(locales.SyncKeyTitle()).
+			AutoFocus()
+
 		if a.gitSync.KeyErr != "" {
-			ui.Text(c, a.gitSync.KeyErr).FontSize(11).TextColor(t.Danger).SingleLine().Tooltip(a.gitSync.KeyErr)
+			ui.Text(a.gitSync.KeyErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(a.gitSync.KeyErr)
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
-				a.gitSync.KeyOpen = false
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Button(locales.CommonCancel()).OnClick(func() {
+				a.setDialogFlag(&a.gitSync.KeyOpen, false)
+				a.settingsChanged()
 				a.gitSync.PendingKind = ""
-			}
+			})
 			if !a.gitSync.KeyImportOnly {
-				if ui.Button(c, locales.SyncGenerateNew()).Clicked() {
+				ui.Button(locales.SyncGenerateNew()).OnClick(func() {
 					a.generateSyncKey()
-				}
+				})
 			}
-			if ui.PrimaryButton(c, locales.SyncImport()).Clicked() {
+			ui.PrimaryButton(locales.SyncImport()).OnClick(func() {
 				a.importSyncKey()
-			}
+			})
 		})
-	}).Width(620).Height(300)
-	if m.Dismissed() {
-		a.gitSync.PendingKind = ""
-	}
+	})
+	a.onDialogClose(&a.gitSync.KeyOpen, func() { a.gitSync.PendingKind = "" })
 }
 
 // syncFindingsModal 展示即将提交的 SQL 中疑似明文凭据，二次确认后才继续。
-func (a *root) syncFindingsModal(c *ui.Context) {
-	if !a.gitSync.FindingsOpen {
-		return
-	}
-	t := c.Theme()
-	ui.Modal(c, &a.gitSync.FindingsOpen, func() {
-		ui.Text(c, locales.SyncFindingsTitle()).Bold()
-		ui.Text(c, locales.SyncFindingsHint()).
-			FontSize(12).TextColor(t.Warning)
-		ui.Scroll(c).Height(300).Children(func() {
+func (a *root) syncFindingsModal() {
+
+	ui.Dialog(a.dialogFlag(&a.gitSync.FindingsOpen), func(panel ui.Element) {
+		ui.Text(locales.SyncFindingsTitle()).Style(s.FontWeight(s.Bold))
+		ui.Text(locales.SyncFindingsHint()).
+			Style(s.FontSize(12), s.TextColor(s.Palette.Warning))
+		ui.ScrollView().Style(s.Height(300)).Children(func() {
 			for _, f := range a.gitSync.Findings {
 				label := secretRuleLabel(f)
-				ui.Row(c).Gap(8).Children(func() {
-					ui.Text(c, label).FontSize(10.5).TextColor(t.Danger)
-					ui.Text(c, f.Path+":"+strconv.Itoa(f.Line)).FontSize(10.5).TextColor(t.TextMuted)
-					ui.Text(c, f.Preview).FontSize(11).SingleLine().Tooltip(f.Preview).Grow(1)
+				ui.Row().Style(s.Gap(8)).Children(func() {
+					ui.Text(label).Style(s.FontSize(10.5), s.TextColor(s.Palette.Danger))
+					ui.Text(f.Path+":"+strconv.Itoa(f.Line)).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
+					ui.Text(f.Preview).Style(s.FontSize(11), s.SingleLine(true), s.Grow(1)).Tooltip(f.Preview)
 				})
 			}
 		})
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.SyncCancelCommit()).Clicked() {
-				a.gitSync.FindingsOpen = false
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Button(locales.SyncCancelCommit()).OnClick(func() {
+				a.setDialogFlag(&a.gitSync.FindingsOpen, false)
 				a.gitSync.Findings = nil
 				a.gitSync.PendingKind = ""
-			}
-			if ui.PrimaryButton(c, locales.SyncCommitAnyway()).Clicked() {
+			})
+			ui.PrimaryButton(locales.SyncCommitAnyway()).OnClick(func() {
 				ids := make([]string, 0, len(a.gitSync.Findings))
 				for _, f := range a.gitSync.Findings {
 					ids = append(ids, f.Fingerprint)
@@ -404,12 +410,12 @@ func (a *root) syncFindingsModal(c *ui.Context) {
 					return
 				}
 				a.reloadSyncPrefs()
-				a.gitSync.FindingsOpen = false
+				a.setDialogFlag(&a.gitSync.FindingsOpen, false)
 				a.gitSync.Findings = nil
 				a.rerunSync()
-			}
+			})
 		})
-	}).Width(820).Height(520)
+	})
 }
 
 func secretRuleLabel(f app.SecretFinding) string {

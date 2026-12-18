@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/engine"
 )
 
@@ -47,7 +45,7 @@ func wideScrollResult(tag string) *engine.QueryResult {
 func TestRefreshKeepsColumnScrollAndWidths(t *testing.T) {
 	a := newTestRoot()
 	a.con.SetOutcome(wideScrollResult("a"), "")
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	for range 3 {
 		tt.Frame()
 	}
@@ -80,7 +78,10 @@ func TestRefreshKeepsColumnScrollAndWidths(t *testing.T) {
 	}
 
 	close(f.release)
-	waitFor(t, 2*time.Second, func() bool { return !a.isRefreshing(a.con) })
+	waitFor(t, 2*time.Second, func() bool {
+		tt.Frame()
+		return !a.isRefreshing(a.con)
+	})
 	for range 3 {
 		tt.Frame()
 	}

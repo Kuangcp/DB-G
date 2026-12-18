@@ -105,3 +105,31 @@ func TestStatementAt(t *testing.T) {
 		t.Fatalf("cursor at end must land on the statement: %+v", st)
 	}
 }
+
+func TestSplitStatementsForSQLServerAndOracle(t *testing.T) {
+	tsql := "SELECT [a;b] FROM t\nGO\nSELECT 2 FROM u"
+	got := SplitStatementsFor("sqlserver", tsql)
+	if len(got) != 2 || got[0].Start == got[1].Start {
+		t.Fatalf("sqlserver split = %+v", got)
+	}
+	var text []string
+	for _, st := range got {
+		text = append(text, tsql[st.Start:st.End])
+	}
+	if text[0] != "SELECT [a;b] FROM t" || text[1] != "SELECT 2 FROM u" {
+		t.Fatalf("sqlserver texts = %#v", text)
+	}
+
+	ora := "SELECT q'[x;y]' FROM dual;\nBEGIN NULL; NULL; END;\n/\nSELECT 3 FROM dual"
+	got = SplitStatementsFor("oracle", ora)
+	if len(got) != 3 {
+		t.Fatalf("oracle split = %+v", got)
+	}
+	text = text[:0]
+	for _, st := range got {
+		text = append(text, ora[st.Start:st.End])
+	}
+	if !strings.Contains(text[1], "END;") || text[2] != "SELECT 3 FROM dual" {
+		t.Fatalf("oracle texts = %#v", text)
+	}
+}

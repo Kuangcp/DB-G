@@ -2,17 +2,19 @@ package ui
 
 import (
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	my "github.com/egoist/mygo/ui"
 
 	"db-g/app"
 	_ "db-g/driver/clickhouse"
 
 	"db-g/engine"
+	"db-g/locales"
 )
 
 func TestPageSQL(t *testing.T) {
@@ -74,6 +76,44 @@ func TestResultViewSortAndFilter(t *testing.T) {
 	}
 }
 
+func TestResultViewMultiSortAndQuickFilter(t *testing.T) {
+	r := resultWith([]string{"grp", "n"},
+		[]any{"a", int64(2)},
+		[]any{"b", int64(1)},
+		[]any{"a", int64(1)},
+		[]any{"a", nil},
+		[]any{"b", nil},
+		[]any{"c", int64(3)},
+	)
+	v := newResultView()
+	// 主键 grp 升序、次键 n 降序；每级的 NULL 都排在最后。
+	v.setSortOrders(r, []my.SortOrder{{Column: "grp"}, {Column: "n", Descending: true}})
+	got := v.apply(r)
+	want := []int{0, 2, 3, 1, 4, 5}
+	if !slices.Equal(got, want) {
+		t.Fatalf("multi sort: got %v want %v", got, want)
+	}
+	if orders := v.sortOrders(r); len(orders) != 2 || orders[0].Column != "grp" || !orders[1].Descending {
+		t.Fatalf("sort orders roundtrip: %+v", orders)
+	}
+	// 快速过滤跨所有列、大小写不敏感，并与每列过滤叠加。
+	v.setQuickFilter(" B ")
+	got = v.apply(r)
+	if !slices.Equal(got, []int{1, 4}) {
+		t.Fatalf("quick filter: got %v", got)
+	}
+	v.setQuickFilter("")
+	v.setFilter(0, "a")
+	got = v.apply(r)
+	if !slices.Equal(got, []int{0, 2, 3}) {
+		t.Fatalf("column filter: got %v", got)
+	}
+	v.setQuickFilter("2")
+	if got = v.apply(r); !slices.Equal(got, []int{0}) {
+		t.Fatalf("quick + column filter: got %v", got)
+	}
+}
+
 func TestCompareCells(t *testing.T) {
 	if compareCells(nil, int64(1)) <= 0 {
 		t.Fatal("nil must sort last")
@@ -101,7 +141,7 @@ func TestPageNavigationAndCount(t *testing.T) {
 	}
 	a.setActiveText("SELECT id FROM big ORDER BY id")
 	a.setSelection(0, len([]rune("SELECT id FROM big ORDER BY id")))
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -148,7 +188,7 @@ func TestPageNavigationAndCount(t *testing.T) {
 	}
 }
 
-func waitPage(t *testing.T, a *root, tt *ui.Tester, done func() bool) {
+func waitPage(t *testing.T, a *root, tt *testRootTester, done func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -182,7 +222,7 @@ func TestExportCurrentAndFull(t *testing.T) {
 	}
 	a.setActiveText("SELECT id, name FROM users ORDER BY id")
 	a.setSelection(0, len([]rune("SELECT id, name FROM users ORDER BY id")))
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -251,7 +291,7 @@ func TestExportStatusDoubleClickOpensFolder(t *testing.T) {
 		got = path
 		return nil
 	}
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Exported 2 rows → /tmp/out.csv"); err != nil {
 		t.Fatal(err)
@@ -271,7 +311,7 @@ func TestExportOptionsApplyToCurrentSelectionAndFull(t *testing.T) {
 	}
 	a.setActiveText("SELECT id, name FROM users ORDER BY id")
 	a.setSelection(0, len([]rune("SELECT id, name FROM users ORDER BY id")))
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -311,5 +351,61 @@ func TestExportOptionsApplyToCurrentSelectionAndFull(t *testing.T) {
 	}
 	if got, want := read(full), "1;'a;b'\n2;c\n"; got != want {
 		t.Fatalf("full csv:\n got %q\nwant %q", got, want)
+	}
+}
+
+func TestResultHeaderMultiSortAndQuickFilterUI(t *testing.T) {
+	a := openForSelection(t)
+	if _, err := a.testSession(t).RunStatement(t.Context(),
+		`CREATE TABLE msort (grp TEXT, n INTEGER)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.testSession(t).RunStatement(t.Context(),
+		`INSERT INTO msort VALUES ('a', 2), ('b', 1), ('a', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	a.setActiveText("SELECT grp, n FROM msort")
+	a.setSelection(0, len([]rune("SELECT grp, n FROM msort")))
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	a.runSQL()
+	pollResult(t, a, tt)
+	tt.Frame()
+
+	if err := tt.ClickWith(0, "grp"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.grid.view.sorts) != 1 || a.grid.view.sorts[0].col != 0 || a.grid.view.sorts[0].desc {
+		t.Fatalf("first header click: sorts=%+v", a.grid.view.sorts)
+	}
+	if err := tt.ClickWith(my.Shift, "n"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.grid.view.sorts) != 2 || a.grid.view.sorts[1].col != 1 || a.grid.view.sorts[1].desc {
+		t.Fatalf("shift header click: sorts=%+v", a.grid.view.sorts)
+	}
+	if got := a.grid.data.rows; !slices.Equal(got, []int{2, 0, 1}) {
+		t.Fatalf("sorted rows: %v", got)
+	}
+
+	var field my.AccessInfo
+	ok := false
+	for _, info := range tt.AccessAll() {
+		if info.Role == my.RoleTextField && info.Placeholder == locales.ResultQuickFilter() {
+			field, ok = info, true
+			break
+		}
+	}
+	if !ok {
+		t.Fatalf("quick filter input missing")
+	}
+	tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+	tt.Frame()
+	tt.Type("b")
+	tt.Frame()
+	if a.grid.view.quick != "b" || !slices.Equal(a.grid.data.rows, []int{1}) {
+		t.Fatalf("quick filter: quick=%q rows=%v", a.grid.view.quick, a.grid.data.rows)
 	}
 }

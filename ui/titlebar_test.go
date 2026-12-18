@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"image"
 	"image/png"
+	"math"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -19,9 +21,9 @@ func TestTopBarRendersActionsWithoutAppName(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.SetAppIconPNG(buf.Bytes())
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.applyTheme(c)
-		a.topBar(c)
+	tt := newTester(t, func() {
+		a.applyTheme()
+		a.topBar()
 	}, 800, 80)
 	tt.Frame()
 	if tt.HasText(app.DisplayName) {
@@ -53,9 +55,9 @@ func TestWindowButtonsMaximizeAndRestore(t *testing.T) {
 	a := newTestRoot()
 	for _, max := range []bool{false, true} {
 		w := &fakeTitleWindow{maximized: max}
-		tt := ui.NewTester(func(c *ui.Context) {
-			a.applyTheme(c)
-			windowButtons(c, w)
+		tt := newTester(t, func() {
+			a.applyTheme()
+			windowButtons(w)
 		}, 300, 80)
 		tt.Frame()
 		want := "最大化"
@@ -72,12 +74,12 @@ func TestWindowButtonsMaximizeAndRestore(t *testing.T) {
 func TestWindowButtonsTrafficLights(t *testing.T) {
 	a := newTestRoot()
 	w := &fakeTitleWindow{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.applyTheme(c)
-		windowButtons(c, w)
+	tt := newTester(t, func() {
+		a.applyTheme()
+		windowButtons(w)
 	}, 300, 80)
 	tt.Frame()
-	buttons := map[string]ui.Color{
+	buttons := map[string]s.Color{
 		"最小化":  windowDotMinimize,
 		"最大化":  windowDotMaximize,
 		"关闭窗口": windowDotClose,
@@ -103,10 +105,16 @@ func TestWindowButtonsTrafficLights(t *testing.T) {
 	if !rectHasColor(img, minimize, windowInkMinimize) {
 		t.Fatal("hovered dot should show its glyph")
 	}
+	// 图标必须落在圆点中央，不能缩在左上角。
+	if cx, cy, ok := inkCenter(img, minimize, windowInkMinimize); !ok {
+		t.Fatal("glyph pixels missing")
+	} else if math.Abs(float64(cx-(minimize.X+minimize.W/2))) > 1.5 || math.Abs(float64(cy-(minimize.Y+minimize.H/2))) > 1.5 {
+		t.Fatalf("glyph off center: at (%.1f,%.1f), box %v", cx, cy, minimize)
+	}
 	if w := colorWidth(img, minimize, windowDotMinimize); w <= idle {
 		t.Fatalf("hovered dot should grow: %d -> %d", idle, w)
 	}
-	for label, ink := range map[string]ui.Color{
+	for label, ink := range map[string]s.Color{
 		"最大化":  windowInkMaximize,
 		"关闭窗口": windowInkClose,
 	} {
@@ -117,8 +125,27 @@ func TestWindowButtonsTrafficLights(t *testing.T) {
 	}
 }
 
+// inkCenter 返回矩形里指定颜色像素的几何中心。
+func inkCenter(img *image.RGBA, r ui.Rect, want s.Color) (float32, float32, bool) {
+	minX, minY, maxX, maxY := 1<<30, 1<<30, -1, -1
+	for y := max(0, int(r.Y)); y < int(r.Y+r.H) && y < img.Bounds().Dy(); y++ {
+		for x := max(0, int(r.X)); x < int(r.X+r.W) && x < img.Bounds().Dx(); x++ {
+			c := img.RGBAAt(x, y)
+			if c.R != want.R || c.G != want.G || c.B != want.B {
+				continue
+			}
+			minX, minY = min(minX, x), min(minY, y)
+			maxX, maxY = max(maxX, x), max(maxY, y)
+		}
+	}
+	if maxX < 0 {
+		return 0, 0, false
+	}
+	return float32(minX+maxX) / 2, float32(minY+maxY) / 2, true
+}
+
 // colorWidth 返回矩形里指定颜色的横向跨度，用来量圆点直径。
-func colorWidth(img *image.RGBA, r ui.Rect, want ui.Color) int {
+func colorWidth(img *image.RGBA, r ui.Rect, want s.Color) int {
 	minX, maxX := -1, -1
 	for y := int(r.Y); y < int(r.Y+r.H) && y < img.Bounds().Dy(); y++ {
 		for x := int(r.X); x < int(r.X+r.W) && x < img.Bounds().Dx(); x++ {

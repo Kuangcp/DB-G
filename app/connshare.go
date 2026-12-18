@@ -20,24 +20,27 @@ var ErrConnShareInvalid = errors.New("invalid db-g connection share")
 
 // connShareProfile 是分享文档里的连接字段；刻意不含 ID/FolderID/LastUsedAt。
 type connShareProfile struct {
-	Name            string    `json:"name"`
-	Kind            string    `json:"kind"`
-	Path            string    `json:"path,omitempty"`
-	Host            string    `json:"host,omitempty"`
-	Port            int       `json:"port,omitempty"`
-	User            string    `json:"user,omitempty"`
-	Password        string    `json:"password,omitempty"`
-	Database        string    `json:"database,omitempty"`
-	Protocol        string    `json:"protocol,omitempty"`
-	KeySep          string    `json:"keySep,omitempty"`
-	Params          string    `json:"params,omitempty"`
-	TLS             bool      `json:"tls,omitempty"`
-	TLSCA           string    `json:"tlsCA,omitempty"`
-	TLSInsecure     bool      `json:"tlsInsecure,omitempty"`
-	QueryTimeout    int       `json:"queryTimeout,omitempty"`
-	GuardBlock      bool      `json:"guardBlock,omitempty"`
-	AIContextStrict bool      `json:"aiContextStrict,omitempty"`
-	Tags            []ConnTag `json:"tags,omitempty"`
+	Name            string            `json:"name"`
+	Kind            string            `json:"kind"`
+	Path            string            `json:"path,omitempty"`
+	Host            string            `json:"host,omitempty"`
+	Port            int               `json:"port,omitempty"`
+	User            string            `json:"user,omitempty"`
+	Password        string            `json:"password,omitempty"`
+	Database        string            `json:"database,omitempty"`
+	Protocol        string            `json:"protocol,omitempty"`
+	KeySep          string            `json:"keySep,omitempty"`
+	Params          string            `json:"params,omitempty"`
+	Options         map[string]string `json:"options,omitempty"`
+	Secrets         map[string]string `json:"secrets,omitempty"`
+	TLS             bool              `json:"tls,omitempty"`
+	TLSCA           string            `json:"tlsCA,omitempty"`
+	TLSInsecure     bool              `json:"tlsInsecure,omitempty"`
+	QueryTimeout    int               `json:"queryTimeout,omitempty"`
+	GuardBlock      bool              `json:"guardBlock,omitempty"`
+	AIContextStrict bool              `json:"aiContextStrict,omitempty"`
+	AIMaskColumns   []string          `json:"aiMaskColumns,omitempty"`
+	Tags            []ConnTag         `json:"tags,omitempty"`
 }
 
 type connShareDoc struct {
@@ -63,12 +66,15 @@ func ExportConnProfile(p ConnProfile) string {
 			Protocol:        p.Protocol,
 			KeySep:          p.KeySep,
 			Params:          p.Params,
+			Options:         cloneStringMap(p.Options),
+			Secrets:         cloneStringMap(p.Secrets),
 			TLS:             p.TLS,
 			TLSCA:           p.TLSCA,
 			TLSInsecure:     p.TLSInsecure,
 			QueryTimeout:    p.QueryTimeout,
 			GuardBlock:      p.GuardBlock,
 			AIContextStrict: p.AIContextStrict,
+			AIMaskColumns:   NormalizeAIMaskColumns(p.AIMaskColumns),
 			Tags:            NormalizeTags(p.Tags),
 		},
 	}
@@ -105,12 +111,15 @@ func ParseConnProfileExport(raw string) (ConnProfile, error) {
 		Protocol:        s.Protocol,
 		KeySep:          s.KeySep,
 		Params:          s.Params,
+		Options:         cloneStringMap(s.Options),
+		Secrets:         cloneStringMap(s.Secrets),
 		TLS:             s.TLS,
 		TLSCA:           s.TLSCA,
 		TLSInsecure:     s.TLSInsecure,
 		QueryTimeout:    s.QueryTimeout,
 		GuardBlock:      s.GuardBlock,
 		AIContextStrict: s.AIContextStrict,
+		AIMaskColumns:   NormalizeAIMaskColumns(s.AIMaskColumns),
 		Tags:            NormalizeTags(s.Tags),
 	}, nil
 }

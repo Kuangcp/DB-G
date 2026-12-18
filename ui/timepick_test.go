@@ -11,7 +11,7 @@ import (
 )
 
 // timePickFixture 建一张带时间列的表并跑查询，返回测试器与结果。
-func timePickFixture(t *testing.T, ddl, insert, query string) (*root, *ui.Tester, string) {
+func timePickFixture(t *testing.T, ddl, insert, query string) (*root, *testRootTester, string) {
 	t.Helper()
 	a := openForSelection(t)
 	a.history = app.OpenHistory(t.TempDir())
@@ -31,7 +31,7 @@ func timePickFixture(t *testing.T, ddl, insert, query string) (*root, *ui.Tester
 }
 
 // popupBox 返回浮层面板的可见框。
-func popupBox(t *testing.T, tt *ui.Tester) ui.Rect {
+func popupBox(t *testing.T, tt *testRootTester) ui.Rect {
 	t.Helper()
 	for _, n := range tt.AccessAll() {
 		if n.Role == ui.RolePopup {
@@ -55,8 +55,8 @@ func TestInlineEditorPicksDate(t *testing.T) {
 	if !a.edit.InlineOn || a.edit.PickShape != app.TimeShapeDate {
 		t.Fatalf("date cell must edit inline with a date picker: inline=%v shape=%v", a.edit.InlineOn, a.edit.PickShape)
 	}
-	if a.edit.InlineText != "2026-01-02" {
-		t.Fatalf("inline text = %q", a.edit.InlineText)
+	if a.edit.InlineText.Get() != "2026-01-02" {
+		t.Fatalf("inline text = %q", a.edit.InlineText.Get())
 	}
 	var cell ui.Rect
 	var input ui.Rect
@@ -72,7 +72,7 @@ func TestInlineEditorPicksDate(t *testing.T) {
 	cx, cy := input.X+input.W/2, input.Y+input.H/2
 	found = false
 	for _, n := range tt.AccessAll() {
-		if n.Role == ui.RoleCell && n.Bounds.Contains(cx, cy) {
+		if n.Role == ui.RoleCell && n.Bounds.Contains(ui.Point{X: cx, Y: cy}) {
 			cell, found = n.Bounds, true
 		}
 	}
@@ -90,10 +90,10 @@ func TestInlineEditorPicksDate(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.edit.PickOpen {
+	if !a.edit.PickOpen.Get() {
 		t.Fatalf("date picker must open: %+v", tt.AccessAll())
 	}
-	day := a.edit.PickTime.AddDate(0, 0, 3)
+	day := a.edit.PickTime.Get().AddDate(0, 0, 3)
 	label := i18n.FormatDate("zh-Hans", day, i18n.DateOptions{Skeleton: "yMMMMd"})
 	info, ok := tt.AccessByRole(ui.RoleButton, label)
 	if !ok {
@@ -103,7 +103,7 @@ func TestInlineEditorPicksDate(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	want := day.Format("2006-01-02")
-	if a.edit.PickOpen {
+	if a.edit.PickOpen.Get() {
 		t.Fatal("picking a date must close the picker")
 	}
 	if a.edit.InlineOn {
@@ -112,7 +112,7 @@ func TestInlineEditorPicksDate(t *testing.T) {
 	got, ok := a.editSet().Cells[app.CellKey{Row: 0, Col: 1}]
 	if !ok || got != want {
 		t.Fatalf("picked date must be a pending edit: %#v (want %q), inline=%v text=%q",
-			got, want, a.edit.InlineOn, a.edit.InlineText)
+			got, want, a.edit.InlineOn, a.edit.InlineText.Get())
 	}
 	// 待提交值直接显示在表格里，用户不必再手动输入。
 	tt.Frame()
@@ -137,13 +137,13 @@ func TestInlineEditorPicksTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.edit.PickOpen {
+	if !a.edit.PickOpen.Get() {
 		t.Fatalf("time picker must open: %+v", tt.AccessAll())
 	}
 	// 时间形态没有日历，只有时分与秒。
 	panel := popupBox(t, tt)
 	for _, n := range tt.AccessAll() {
-		if n.Role == ui.RoleTable && panel.Contains(n.Bounds.X, n.Bounds.Y) {
+		if n.Role == ui.RoleTable && panel.Contains(ui.Point{X: n.Bounds.X, Y: n.Bounds.Y}) {
 			t.Fatalf("time-only picker must not show a calendar: %+v", n)
 		}
 	}
@@ -164,16 +164,16 @@ func TestInlineEditorPicksTime(t *testing.T) {
 	tt.Key(0, ui.KeyUp)
 	tt.Frame()
 	tt.Frame()
-	if a.edit.InlineText != "10:15:30" {
-		t.Fatalf("picked hour must update the text: %q", a.edit.InlineText)
+	if a.edit.InlineText.Get() != "10:15:30" {
+		t.Fatalf("picked hour must update the text: %q", a.edit.InlineText.Get())
 	}
 	if err := tt.Click("Increase"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	tt.Frame()
-	if a.edit.InlineText != "10:15:31" {
-		t.Fatalf("picked seconds must update the text: %q", a.edit.InlineText)
+	if a.edit.InlineText.Get() != "10:15:31" {
+		t.Fatalf("picked seconds must update the text: %q", a.edit.InlineText.Get())
 	}
 	if !a.edit.InlineOn {
 		t.Fatal("picking a time must not end inline editing")

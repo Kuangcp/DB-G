@@ -120,6 +120,13 @@ func tsvField(s string) string {
 
 // rowsTSVFor 把选中的行与列拼成 TSV（rowIdx 为结果行下标顺序，colsIdx 为数据列下标）。
 func rowsTSVFor(kind string, r *engine.QueryResult, rowIdx, colsIdx []int, header bool) string {
+	return rowsTSVForValues(kind, r, rowIdx, colsIdx, header, func(row, col int) any {
+		return cellAt(r.Rows[row], col)
+	})
+}
+
+// rowsTSVForValues 同 rowsTSVFor，但单元格值由 value 提供（复制待提交的编辑值用）。
+func rowsTSVForValues(kind string, r *engine.QueryResult, rowIdx, colsIdx []int, header bool, value func(row, col int) any) string {
 	var b strings.Builder
 	if header && len(colsIdx) > 0 {
 		heads := make([]string, len(colsIdx))
@@ -138,7 +145,7 @@ func rowsTSVFor(kind string, r *engine.QueryResult, rowIdx, colsIdx []int, heade
 		fields := make([]string, len(colsIdx))
 		for i, c := range colsIdx {
 			if c >= 0 && c < len(r.Rows[row]) {
-				fields[i] = tsvField(cellStringFor(kind, r, c, r.Rows[row][c]))
+				fields[i] = tsvField(cellStringFor(kind, r, c, value(row, c)))
 			} else {
 				fields[i] = "NULL"
 			}

@@ -250,7 +250,8 @@ func (s *session) KillQuery(ctx context.Context, id string) error {
 	err = s.db.QueryRowContext(ctx,
 		`SELECT pg_cancel_backend(pid)
 		 FROM pg_stat_activity
-		 WHERE pid = $1 AND query_start = to_timestamp($2::double precision / 1000000)`,
+		 WHERE pid = $1
+		   AND abs(extract(epoch FROM (query_start - to_timestamp($2::double precision / 1000000)))) < 0.001`,
 		pid, started.UnixMicro()).Scan(&canceled)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !canceled) {
 		return engine.NewUserError(engine.ErrQueryGone, "")

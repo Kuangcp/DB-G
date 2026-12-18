@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -83,6 +84,7 @@ func waitViewer(t *testing.T, a *root, id string) *viewerTab {
 		t.Fatalf("viewer tab %q missing", id)
 	}
 	for range 400 {
+		a.drainPostQueue()
 		if !tb.query.loading && tb.rt != nil && (tb.rt.Result() != nil || tb.rt.Err() != "") {
 			return tb
 		}
@@ -111,12 +113,12 @@ func TestViewerDoubleClickOpensOneTab(t *testing.T) {
 	}
 	p := a.store.List()[0]
 	a.testSetSession(p.ID, &viewerFakeSession{result: &engine.QueryResult{IsQuery: true, Columns: []string{"id"}}})
-	a.tree.Expand[p.ID] = true
-	a.groupOpenPtr(p.ID+"|"+kindKey(engine.ObjectTable), true)
-	a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{
+	a.tree.setConnExpanded(p.ID, true)
+	a.tree.setOpen(p.ID+"|"+kindKey(engine.ObjectTable), true)
+	a.tree.setData(map[string]map[engine.ObjectKind][]engine.DBObject{
 		objectTreeKey(p.ID, ""): {engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "users"}}},
-	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	})
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	rect, ok := tt.Find("users")
 	if !ok {
@@ -157,7 +159,7 @@ func TestViewerSQLComposition(t *testing.T) {
 	tb.query.sortBy = []ui.SortOrder{{Column: "name", Descending: true}}
 	tb.query.offset = 500
 	a.viewerReload(tb, nil)
-	waitViewerQuiet(t, tb)
+	waitViewerQuiet(t, tb, a.drainPostQueue)
 	q := fake.lastQuery()
 	for _, want := range []string{`WHERE name = 'a'`, `ORDER BY "name" DESC`, "LIMIT 500 OFFSET 500"} {
 		if !strings.Contains(q, want) {
@@ -170,6 +172,56 @@ func TestViewerSQLComposition(t *testing.T) {
 	}
 	if strings.Contains(full, "LIMIT") || !strings.Contains(full, `ORDER BY "name" DESC`) {
 		t.Fatalf("复制用的 SQL 不该带分页: %q", full)
+	}
+}
+
+// 数据页查询失败只弹浮窗，保留上一份结果和工具条，不把错误铺满整页。
+func TestViewerQueryErrorKeepsGridAndToasts(t *testing.T) {
+	fake := &viewerFakeSession{result: &engine.QueryResult{IsQuery: true,
+		Columns: []string{"id", "name"}, Rows: [][]any{{int64(1), "alice"}}}}
+	obj := engine.DBObject{Kind: engine.ObjectTable, Name: "users"}
+	a, p, id := viewerRoot(t, fake, obj)
+	a.openViewerTab(p, obj)
+	tb := waitViewer(t, a, id)
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("alice") {
+		t.Fatalf("数据页没读到行: %q", tt.Texts())
+	}
+
+	fake.mu.Lock()
+	fake.err = errors.New("no such column: nope")
+	fake.mu.Unlock()
+	tb.query.where = "nope = 1"
+	a.viewerReload(tb, nil)
+	waitViewerQuiet(t, tb, tt.Frame)
+	// headless 下后台回调把 toast 排进队列（有真实窗口时由 win.Update 直接交付）。
+	for range 200 {
+		if tb.query.err != "" && len(a.toasts.Queue) > 0 {
+			break
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	if tb.query.err != "no such column: nope" {
+		t.Fatalf("查询错误 = %q", tb.query.err)
+	}
+	tt.Frame()
+	if n := len(a.toasts.Queue); n == 0 {
+		// 回调现在跑在测试的 Frame 里，ui.Current() 可用，浮窗会直接交给视口。
+		if !tt.HasText("no such column: nope") {
+			t.Fatalf("错误应显示为浮窗: %q", tt.Texts())
+		}
+	} else if last := a.toasts.Queue[n-1]; last.Title != "no such column: nope" || last.Type != "error" {
+		t.Fatalf("浮窗 = %+v", last)
+	}
+	a.resultChanged()
+	tt.Frame()
+	if !tt.HasText("alice") {
+		t.Fatalf("查询失败后应保留上一份结果: %q", tt.Texts())
+	}
+	if !tt.HasText(locales.ViewerData()) {
+		t.Fatalf("数据页应保持可用: %q", tt.Texts())
 	}
 }
 
@@ -204,10 +256,7 @@ func TestViewerOpenInConsole(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.openSQLInConsole(p.ID, sql+"\n")
-	if len(a.deferred) != 1 {
-		t.Fatalf("应排队在控制台追加，deferred=%d", len(a.deferred))
-	}
-	a.drainDeferred()
+	// 1.0 里 deferUI 用 c.Post 回投 UI 线程；视图外调用（测试）立即执行。
 	if a.tabs.ActiveConsole == "" || !strings.Contains(a.activeText(), sql) {
 		t.Fatalf("应在控制台追加: active=%q text=%q", a.tabs.ActiveConsole, a.activeText())
 	}
@@ -227,7 +276,7 @@ func TestViewerDataIsEditable(t *testing.T) {
 	a.openViewerTab(prof, obj)
 	id := viewerTabID(prof.ID, "", obj)
 	tb := waitViewer(t, a, id)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if tb.rt.Result() == nil || len(tb.rt.Result().Rows) == 0 {
 		t.Fatal("数据页没读到行")
@@ -263,9 +312,10 @@ func TestViewerStructureAndDDL(t *testing.T) {
 	obj := engine.DBObject{Kind: engine.ObjectTable, Name: "users"}
 	a.openViewerTab(p, obj)
 	tb := waitViewer(t, a, id)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 
 	tb.page = viewerStructure
+	tb.pageSig.Set(int(viewerStructure))
 	a.ensureViewerPage(tb)
 	tt.Frame()
 	for _, want := range []string{
@@ -281,6 +331,7 @@ func TestViewerStructureAndDDL(t *testing.T) {
 	}
 
 	tb.page = viewerDDL
+	tb.pageSig.Set(int(viewerDDL))
 	a.ensureViewerPage(tb)
 	tt.Frame()
 	if tb.ddl == "" || !strings.Contains(tb.ddl, "CREATE TABLE") {
@@ -316,7 +367,7 @@ func TestViewerCloseFallsBackToConsole(t *testing.T) {
 	if a.tabs.ActiveTemp != "" || len(a.tabs.TempTabs) != 0 {
 		t.Fatalf("关闭后应回到控制台: active=%q tabs=%d", a.tabs.ActiveTemp, len(a.tabs.TempTabs))
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("lib") {
 		t.Fatalf("控制台标签应回来: %q", tt.Texts())
@@ -329,7 +380,7 @@ func TestViewerWhereColumnCompletion(t *testing.T) {
 	a, p, id := viewerRoot(t, fake, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	a.openViewerTab(p, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	tb := waitViewer(t, a, id)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	rect, ok := tt.Find("WHERE")
 	if !ok {
@@ -356,7 +407,7 @@ func TestViewerWhereColumnCompletion(t *testing.T) {
 	if got, want := tb.query.where, "id > 1 AND name"; got != want {
 		t.Fatalf("完整列名后 Enter 应应用条件: got %q want %q", got, want)
 	}
-	waitViewerQuiet(t, tb)
+	waitViewerQuiet(t, tb, tt.Frame)
 }
 
 // 数据页工具条：WHERE、排序、复制 SQL、在控制台打开、翻页都在。
@@ -365,7 +416,7 @@ func TestViewerDataToolbarVisible(t *testing.T) {
 	a, p, id := viewerRoot(t, fake, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	a.openViewerTab(p, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	waitViewer(t, a, id)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText(locales.ViewerData()) || !tt.HasText(locales.ViewerStructure()) || !tt.HasText(locales.ViewerDDL()) {
 		t.Fatalf("子页签缺失: %q", tt.Texts())
@@ -383,11 +434,11 @@ func TestViewerKeys(t *testing.T) {
 	a, p, id := viewerRoot(t, fake, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	a.openViewerTab(p, engine.DBObject{Kind: engine.ObjectTable, Name: "users"})
 	tb := waitViewer(t, a, id)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	before := len(fake.queries)
 	tt.Key(ui.Ctrl, ui.KeyEnter)
-	waitViewerQuiet(t, tb)
+	waitViewerQuiet(t, tb, tt.Frame)
 	if len(fake.queries) <= before {
 		t.Fatal("Ctrl+Enter 应重新读数据")
 	}
@@ -398,9 +449,12 @@ func TestViewerKeys(t *testing.T) {
 	}
 }
 
-func waitViewerQuiet(t *testing.T, tb *viewerTab) {
+func waitViewerQuiet(t *testing.T, tb *viewerTab, frame func()) {
 	t.Helper()
 	for range 400 {
+		if frame != nil {
+			frame()
+		}
 		if !tb.query.loading {
 			return
 		}
@@ -472,7 +526,7 @@ func TestViewerInlineEditThroughGrid(t *testing.T) {
 	a.openViewerTab(prof, obj)
 	id := viewerTabID(prof.ID, "", obj)
 	waitViewer(t, a, id)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if a.grid.plan == nil {
 		t.Fatalf("表视图应可编辑: %q", a.grid.readonly)

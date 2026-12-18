@@ -3,6 +3,7 @@ package ui
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -18,15 +19,17 @@ const (
 
 // enterSelectionMode 进入批量选择：清空上一次的选择，行点击改为勾选。
 func (a *root) enterSelectionMode() {
+	defer a.connChanged()
 	a.tree.Selecting = true
 	a.tree.SelectedConns = map[string]bool{}
 }
 
 // exitSelectionMode 退出批量选择并丢弃全部选择态（包括未确认的删除列表）。
 func (a *root) exitSelectionMode() {
+	defer a.connChanged()
 	a.tree.Selecting = false
 	a.tree.SelectedConns = nil
-	a.tree.BatchDeleteOpen = false
+	a.setDialogFlag(&a.tree.BatchDeleteOpen, false)
 	a.tree.BatchDeleteIDs = nil
 }
 
@@ -47,6 +50,7 @@ func (a *root) setConnSelected(id string, on bool) {
 
 func (a *root) toggleConnSelected(id string) {
 	a.setConnSelected(id, !a.connSelected(id))
+	a.connChanged()
 }
 
 // pruneSelection 丢掉已经不存在于连接库的 ID（别处删除/同步刷新后）。
@@ -137,30 +141,30 @@ func (a *root) setFolderSelected(idx *connTreeIndex, folderID string, on bool) {
 
 // selectAllVisible 选中当前搜索结果（没有搜索时就是全部连接）。
 func (a *root) selectAllVisible() {
+	defer a.connChanged()
 	for _, p := range a.connsInBranch(a.treeIndex(), "") {
 		a.setConnSelected(p.ID, true)
 	}
 }
 
 // selectionToolbar 是选择模式下替换侧栏工具条的一排动作。
-func (a *root) selectionToolbar(c *ui.Context) {
-	t := c.Theme()
+func (a *root) selectionToolbar() {
 	n := len(a.tree.SelectedConns)
-	ui.Text(c, locales.SidebarSelectedCount(n)).FontSize(12).Bold()
-	ui.Spacer(c)
-	if iconButtonPlain(c, iconCheck, locales.SidebarSelectAll(), t.Text).Clicked() {
+	ui.Text(locales.SidebarSelectedCount(n)).Style(s.FontSize(12), s.FontWeight(s.Bold))
+	ui.Spacer()
+	iconButtonPlain(iconCheck, locales.SidebarSelectAll(), s.Palette.Text).OnClick(func() {
 		a.selectAllVisible()
-	}
-	if iconButtonPlain(c, iconMinus, locales.SidebarClearSelection(), t.Text).Clicked() {
+	})
+	iconButtonPlain(iconMinus, locales.SidebarClearSelection(), s.Palette.Text).OnClick(func() {
 		a.tree.SelectedConns = map[string]bool{}
-	}
-	del := iconButtonPlain(c, iconTrash, locales.SidebarBatchDelete(), t.Danger).Disabled(n == 0)
-	if del.Clicked() {
+	})
+	del := iconButtonPlain(iconTrash, locales.SidebarBatchDelete(), s.Palette.Danger).Disabled(n == 0)
+	del.OnClick(func() {
 		a.openBatchDelete()
-	}
-	if iconButtonPlain(c, iconClose, locales.SidebarExitSelection(), t.Text).Clicked() {
+	})
+	iconButtonPlain(iconClose, locales.SidebarExitSelection(), s.Palette.Text).OnClick(func() {
 		a.exitSelectionMode()
-	}
+	})
 }
 
 func (a *root) openBatchDelete() {
@@ -169,16 +173,18 @@ func (a *root) openBatchDelete() {
 		return
 	}
 	a.tree.BatchDeleteIDs = ids
-	a.tree.BatchDeleteOpen = true
+	a.setDialogFlag(&a.tree.BatchDeleteOpen, true)
+	a.connChanged()
 }
 
 // batchDeleteModal 是批量删除的二次确认：逐个列出名称与上次使用时间，
 // 并把会一并删掉的控制台数量标红。
-func (a *root) batchDeleteModal(c *ui.Context) {
-	if !a.tree.BatchDeleteOpen || a.store == nil {
+func (a *root) batchDeleteModal() {
+	c := ui.Current()
+	if a.store == nil {
 		return
 	}
-	t := c.Theme()
+	t := themeOf(c)
 	ids := a.tree.BatchDeleteIDs
 	consoles := 0
 	if m := a.consoleMgr(); m != nil {
@@ -186,39 +192,41 @@ func (a *root) batchDeleteModal(c *ui.Context) {
 			consoles += len(m.ConsolesOf(id))
 		}
 	}
-	ui.Modal(c, &a.tree.BatchDeleteOpen, func() {
-		ui.Text(c, locales.ConnBatchDeleteTitle(len(ids))).Bold()
-		ui.Text(c, locales.ConnBatchDeleteHint()).TextColor(t.TextMuted)
-		ui.Scroll(c).Height(batchDeleteListHeight).Children(func() {
-			ui.Column(c).Gap(t.Space(0.5)).Children(func() {
+	ui.Dialog(a.dialogFlag(&a.tree.BatchDeleteOpen), func(panel ui.Element) {
+		ui.Text(locales.ConnBatchDeleteTitle(len(ids))).Style(s.FontWeight(s.Bold))
+		ui.Text(locales.ConnBatchDeleteHint()).Style(s.TextColor(s.Palette.TextMuted))
+		ui.ScrollView().Style(s.Height(batchDeleteListHeight)).Children(func() {
+			ui.Column().Style(s.Gap(t.Space(0.5))).Children(func() {
 				for _, id := range ids {
 					p, ok := a.store.Get(id)
 					if !ok {
 						continue
 					}
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(t.Space(2)).Children(func() {
-						ui.Text(c, p.Name).SingleLine()
-						ui.Spacer(c)
-						ui.Text(c, connLastUsedLabel(p.LastUsedAt)).FontSize(11).TextColor(t.TextMuted)
+					ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(t.Space(2))).Children(func() {
+						ui.Text(p.Name).Style(s.SingleLine(true))
+						ui.Spacer()
+						ui.Text(connLastUsedLabel(p.LastUsedAt)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 					})
 				}
 			})
 		})
 		if consoles > 0 {
-			ui.Text(c, locales.ConnBatchDeleteConsoles(consoles)).TextColor(t.Danger)
+			ui.Text(locales.ConnBatchDeleteConsoles(consoles)).Style(s.TextColor(s.Palette.Danger))
 		}
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
-				a.tree.BatchDeleteOpen = false
-			}
-			if ui.Button(c, locales.ConnBatchDeleteButton(len(ids))).Clicked() {
-				a.tree.BatchDeleteOpen = false
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			ui.Button(locales.CommonCancel()).OnClick(func() {
+				a.setDialogFlag(&a.tree.BatchDeleteOpen, false)
+				a.connChanged()
+			})
+			ui.Button(locales.ConnBatchDeleteButton(len(ids))).OnClick(func() {
+				a.setDialogFlag(&a.tree.BatchDeleteOpen, false)
+				a.connChanged()
 				if a.removeConns(ids) {
 					a.exitSelectionMode()
 				}
-			}
+			})
 		})
-	}).Width(batchDeleteWidth).Height(batchDeleteHeight)
+	})
 }
 
 // connLastUsedLabel 是确认框里的「上次使用」；从未连过的显示专用文案。

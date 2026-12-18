@@ -40,12 +40,13 @@ func init() {
 }
 
 type session struct {
-	dsn     string
-	opts    *clickhouse.Options // TLS 时用 OpenDB，才能挂自定义 CA
-	db      *sql.DB
-	mu      sync.Mutex
-	schema  string // 期望的当前库（UseSchema 设置）
-	applied string // 已应用到连接池的库
+	dsn    string
+	opts   *clickhouse.Options // TLS 时用 OpenDB，才能挂自定义 CA
+	db     *sql.DB
+	metaDB *sql.DB // 元数据专用连接：不排在用户长查询后面
+	mu     sync.Mutex
+	metaMu sync.Mutex // 串行化 metaDB 上的查询（metaDB 只有一条连接）
+	schema string     // 期望的当前库（UseSchema 设置）
 
 	// monitorNoQueryID 记录监控会话是否已回退到不带 SETTINGS query_id 的查询。
 	monitorNoQueryID atomic.Bool
@@ -101,6 +102,17 @@ func openSession(p engine.Profile) (engine.Session, error) {
 		}
 		dsn = u.String()
 	}
+	if p.ReadOnly {
+		// readonly=1 是服务端设置；分类器再挡一层，避免 SELECT … SETTINGS readonly=0。
+		u, err := url.Parse(dsn)
+		if err != nil {
+			return nil, fmt.Errorf("clickhouse: read-only dsn: %w", err)
+		}
+		q := u.Query()
+		q.Set("readonly", "1")
+		u.RawQuery = q.Encode()
+		dsn = u.String()
+	}
 	if !useTLS {
 		return &session{dsn: dsn}, nil
 	}
@@ -113,37 +125,106 @@ func openSession(p engine.Profile) (engine.Session, error) {
 	if err != nil {
 		return nil, fmt.Errorf("clickhouse: %w", err)
 	}
+	if p.ReadOnly {
+		if opts.Settings == nil {
+			opts.Settings = clickhouse.Settings{}
+		}
+		opts.Settings["readonly"] = 1
+	}
 	return &session{dsn: dsn, opts: opts}, nil
 }
 
-func (s *session) Open(ctx context.Context) error {
-	var (
-		db  *sql.DB
-		err error
-	)
+func (s *session) openDB() (*sql.DB, error) {
 	if s.opts != nil {
-		db = clickhouse.OpenDB(s.opts)
-	} else {
-		db, err = sql.Open("clickhouse", s.dsn)
-		if err != nil {
-			return err
-		}
+		return clickhouse.OpenDB(s.opts), nil
 	}
-	// USE 只作用于一条连接；限制为 1 条，切换库后连接池保持一致。
+	return sql.Open("clickhouse", s.dsn)
+}
+
+func (s *session) Open(ctx context.Context) error {
+	db, err := s.openDB()
+	if err != nil {
+		return err
+	}
+	// USE 只作用于一条连接；主连接池限制为 1 条，切换库后保持一致。
 	db.SetMaxOpenConns(1)
+	// 元数据用独立连接：用户长查询/导出不会把字段目录排在后面。
+	metaDB, err := s.openDB()
+	if err != nil {
+		_ = db.Close()
+		return err
+	}
+	metaDB.SetMaxOpenConns(1)
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
+		_ = metaDB.Close()
 		return fmt.Errorf("clickhouse: %w", err)
 	}
-	s.db = db
+	if err := metaDB.PingContext(ctx); err != nil {
+		_ = db.Close()
+		_ = metaDB.Close()
+		return fmt.Errorf("clickhouse: %w", err)
+	}
+	s.mu.Lock()
+	s.db, s.metaDB = db, metaDB
+	s.mu.Unlock()
 	return nil
 }
 
 func (s *session) Close() error {
-	if s.db == nil {
-		return nil
+	s.mu.Lock()
+	db, metaDB := s.db, s.metaDB
+	s.db, s.metaDB = nil, nil
+	s.mu.Unlock()
+	var err error
+	if db != nil {
+		err = db.Close()
 	}
-	return s.db.Close()
+	if metaDB != nil {
+		if e := metaDB.Close(); err == nil {
+			err = e
+		}
+	}
+	return err
+}
+
+// metaConn 返回元数据连接池；测试/旧路径没有独立连接时退回主连接。
+func (s *session) metaConn() (*sql.DB, error) {
+	s.mu.Lock()
+	db := s.metaDB
+	if db == nil {
+		db = s.db
+	}
+	s.mu.Unlock()
+	if db == nil {
+		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
+	}
+	return db, nil
+}
+
+// metaSchema 解析元数据查询要用的库；只短暂持有状态锁。
+func (s *session) metaSchema(ctx context.Context, database string) (string, error) {
+	if database != "" {
+		return database, nil
+	}
+	s.mu.Lock()
+	schema := s.schema
+	s.mu.Unlock()
+	if schema != "" {
+		return schema, nil
+	}
+	db, err := s.metaConn()
+	if err != nil {
+		return "", err
+	}
+	var name sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT currentDatabase()`).Scan(&name); err != nil {
+		return "", err
+	}
+	if !name.Valid {
+		return "", nil
+	}
+	return name.String, nil
 }
 
 func (s *session) Caps() engine.Capabilities {
@@ -152,13 +233,14 @@ func (s *session) Caps() engine.Capabilities {
 
 // ServerInfo 返回当前库名与 ClickHouse 版本。
 func (s *session) ServerInfo(ctx context.Context) (engine.ServerInfo, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db == nil {
-		return engine.ServerInfo{}, engine.NewUserError(engine.ErrSessionClosed, "")
+	db, err := s.metaConn()
+	if err != nil {
+		return engine.ServerInfo{}, err
 	}
+	s.metaMu.Lock()
+	defer s.metaMu.Unlock()
 	var version, database string
-	if err := s.db.QueryRowContext(ctx, "SELECT version(), currentDatabase()").Scan(&version, &database); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT version(), currentDatabase()").Scan(&version, &database); err != nil {
 		return engine.ServerInfo{}, err
 	}
 	return engine.ServerInfo{Database: database, Version: version}, nil
@@ -173,20 +255,30 @@ func (s *session) Explain(ctx context.Context, query string, opts engine.Explain
 }
 
 func (s *session) RunStatement(parent context.Context, query string) (*engine.QueryResult, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db == nil {
-		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
-	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	if err := s.applySchemaLocked(ctx); err != nil {
+	s.mu.Lock()
+	db, schema := s.db, s.schema
+	s.mu.Unlock()
+	if db == nil {
+		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
+	}
+	// 每次语句自己拿一条连接并应用当前库：连接池里的 USE 不会跨连接生效，
+	// 同时不再持有会话锁，元数据走独立连接时不会排队。
+	conn, err := db.Conn(ctx)
+	if err != nil {
 		return nil, err
 	}
+	defer conn.Close()
+	if schema != "" {
+		if _, err := conn.ExecContext(ctx, "USE "+quoteIdent(schema)); err != nil {
+			return nil, err
+		}
+	}
 	execStart := time.Now()
-	rows, err := s.db.QueryContext(ctx, query)
+	rows, err := conn.QueryContext(ctx, query)
 	if err != nil {
-		if res, eerr := s.db.ExecContext(ctx, query); eerr == nil {
+		if res, eerr := conn.ExecContext(ctx, query); eerr == nil {
 			n, _ := res.RowsAffected()
 			return &engine.QueryResult{Affected: n, ExecDuration: time.Since(execStart)}, nil
 		}
@@ -220,6 +312,7 @@ func (s *session) RunStatement(parent context.Context, query string) (*engine.Qu
 		ptrs[i] = &vals[i]
 	}
 	total := 0
+	rowCost := engine.ResultRowCost(len(cols))
 	limit := engine.PageSize(ctx)
 	for rows.Next() {
 		if len(out.Rows) >= limit {
@@ -248,6 +341,7 @@ func (s *session) RunStatement(parent context.Context, query string) (*engine.Qu
 				total += len(t)
 			}
 		}
+		total += rowCost
 		out.Rows = append(out.Rows, append([]any(nil), vals...))
 		if len(out.Rows) == 1 || len(out.Rows)%64 == 0 {
 			engine.ReportProgress(ctx, engine.QueryProgress{Rows: len(out.Rows), Bytes: int64(total)})
@@ -288,14 +382,19 @@ func trimBytes(b []byte, max int) []byte {
 	return b[:max]
 }
 
-// Schemas 列出可切换的库。
+// clickhouseSchemasQuery 列出所有库（含 system / INFORMATION_SCHEMA），用户库排在前面。
+const clickhouseSchemasQuery = `SELECT name FROM system.databases
+	ORDER BY name IN ('system','INFORMATION_SCHEMA','information_schema'), name`
+
+// Schemas 列出可切换的库（含内置系统库）。
 func (s *session) Schemas(ctx context.Context) ([]string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db == nil {
-		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
+	db, err := s.metaConn()
+	if err != nil {
+		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT name FROM system.databases WHERE name NOT IN ('system','INFORMATION_SCHEMA','information_schema') ORDER BY name`)
+	s.metaMu.Lock()
+	defer s.metaMu.Unlock()
+	rows, err := db.QueryContext(ctx, clickhouseSchemasQuery)
 	if err != nil {
 		return nil, err
 	}
@@ -311,27 +410,33 @@ func (s *session) Schemas(ctx context.Context) ([]string, error) {
 	return out, rows.Err()
 }
 
-// applySchemaLocked 把期望的库应用到连接（连接池只有一条连接）。
-func (s *session) applySchemaLocked(ctx context.Context) error {
-	if s.db == nil || s.schema == "" || s.schema == s.applied {
-		return nil
-	}
-	if _, err := s.db.ExecContext(ctx, "USE "+quoteIdent(s.schema)); err != nil {
-		return err
-	}
-	s.applied = s.schema
-	return nil
-}
-
-// UseSchema 切换当前库。
+// UseSchema 切换当前库。校验用一条独立连接，不持有会话锁，
+// 避免后台元数据在这里排队。
 func (s *session) UseSchema(ctx context.Context, schema string) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db == nil {
+	db, prev := s.db, s.schema
+	s.schema = schema
+	s.mu.Unlock()
+	if db == nil {
 		return engine.NewUserError(engine.ErrSessionClosed, "")
 	}
-	s.schema = schema
-	return s.applySchemaLocked(ctx)
+	if schema == "" {
+		return nil
+	}
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "USE "+quoteIdent(schema)); err != nil {
+		s.mu.Lock()
+		if s.schema == schema {
+			s.schema = prev
+		}
+		s.mu.Unlock()
+		return err
+	}
+	return nil
 }
 
 // ActiveSchema 返回当前库；没有时返回空串。
@@ -358,17 +463,6 @@ func (s *session) currentDatabaseLocked(ctx context.Context) (string, error) {
 	return name.String, nil
 }
 
-// schemaLocked 解析要用的库：显式传入优先，其次当前库/连接默认库。
-func (s *session) schemaLocked(ctx context.Context, database string) (string, error) {
-	if database != "" {
-		return database, nil
-	}
-	if s.schema != "" {
-		return s.schema, nil
-	}
-	return s.currentDatabaseLocked(ctx)
-}
-
 // clickhouseObjectClause 返回某类对象的 engine 过滤条件。
 func clickhouseObjectClause(kind engine.ObjectKind) (string, error) {
 	switch kind {
@@ -387,12 +481,13 @@ func clickhouseObjectClause(kind engine.ObjectKind) (string, error) {
 
 // ObjectCounts 只查 system.tables 的计数，供大库树分组标题使用。
 func (s *session) ObjectCounts(ctx context.Context, database string) (map[engine.ObjectKind]int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db == nil {
-		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
+	db, err := s.metaConn()
+	if err != nil {
+		return nil, err
 	}
-	database, err := s.schemaLocked(ctx, database)
+	s.metaMu.Lock()
+	defer s.metaMu.Unlock()
+	database, err = s.metaSchema(ctx, database)
 	if err != nil {
 		return nil, err
 	}
@@ -408,7 +503,7 @@ func (s *session) ObjectCounts(ctx context.Context, database string) (map[engine
 		q += ` AND database = currentDatabase()`
 	}
 	var tables, views, matviews, dictionaries uint64
-	if err := s.db.QueryRowContext(ctx, q, args...).Scan(&tables, &views, &matviews); err != nil {
+	if err := db.QueryRowContext(ctx, q, args...).Scan(&tables, &views, &matviews); err != nil {
 		return nil, err
 	}
 	dictQuery := `SELECT count(*) FROM system.dictionaries`
@@ -419,7 +514,7 @@ func (s *session) ObjectCounts(ctx context.Context, database string) (map[engine
 	} else {
 		dictQuery += ` WHERE database = currentDatabase()`
 	}
-	if err := s.db.QueryRowContext(ctx, dictQuery, dictArgs...).Scan(&dictionaries); err != nil {
+	if err := db.QueryRowContext(ctx, dictQuery, dictArgs...).Scan(&dictionaries); err != nil {
 		return nil, err
 	}
 	return map[engine.ObjectKind]int{
@@ -444,12 +539,13 @@ func (s *session) ObjectsPage(ctx context.Context, database string, kind engine.
 			return nil, err
 		}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db == nil {
-		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
+	db, err := s.metaConn()
+	if err != nil {
+		return nil, err
 	}
-	database, err = s.schemaLocked(ctx, database)
+	s.metaMu.Lock()
+	defer s.metaMu.Unlock()
+	database, err = s.metaSchema(ctx, database)
 	if err != nil {
 		return nil, err
 	}
@@ -480,7 +576,7 @@ func (s *session) ObjectsPage(ctx context.Context, database string, kind engine.
 		q += ` LIMIT ? OFFSET ?`
 		args = append(args, limit, offset)
 	}
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -505,21 +601,22 @@ func (s *session) ObjectsIn(ctx context.Context, database string, kind engine.Ob
 
 // ObjectDDLIn 按库取 DDL。
 func (s *session) ObjectDDLIn(ctx context.Context, schema string, obj engine.DBObject) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.objectDDLLocked(ctx, schema, obj)
+	db, err := s.metaConn()
+	if err != nil {
+		return "", err
+	}
+	s.metaMu.Lock()
+	defer s.metaMu.Unlock()
+	return s.objectDDL(ctx, db, schema, obj)
 }
 
-func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine.DBObject) (string, error) {
-	if s.db == nil {
-		return "", engine.NewUserError(engine.ErrSessionClosed, "")
-	}
+func (s *session) objectDDL(ctx context.Context, db *sql.DB, schema string, obj engine.DBObject) (string, error) {
 	if obj.Kind != engine.ObjectTable && obj.Kind != engine.ObjectView &&
 		obj.Kind != engine.ObjectMaterializedView && obj.Kind != engine.ObjectDictionary {
 		return "", engine.NewUserError(engine.ErrDDLUnsupported, "")
 	}
 	name := obj.Name
-	schema, err := s.schemaLocked(ctx, schema)
+	schema, err := s.metaSchema(ctx, schema)
 	if err != nil {
 		return "", err
 	}
@@ -532,7 +629,7 @@ func (s *session) objectDDLLocked(ctx context.Context, schema string, obj engine
 		stmt = "SHOW CREATE DICTIONARY "
 	}
 	q := stmt + qualified
-	rows, err := s.db.QueryContext(ctx, q)
+	rows, err := db.QueryContext(ctx, q)
 	if err != nil {
 		return "", err
 	}
@@ -567,21 +664,22 @@ func quoteIdent(name string) string { return engine.QuoteIdent("clickhouse", nam
 
 // ColumnsIn 按库列出列；多库补全走这里。
 func (s *session) ColumnsIn(ctx context.Context, schema, table string) ([]engine.Column, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.columnsLocked(ctx, schema, table)
+	db, err := s.metaConn()
+	if err != nil {
+		return nil, err
+	}
+	s.metaMu.Lock()
+	defer s.metaMu.Unlock()
+	return s.columns(ctx, db, schema, table)
 }
 
-func (s *session) columnsLocked(ctx context.Context, schema, table string) ([]engine.Column, error) {
-	if s.db == nil {
-		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
-	}
-	database, err := s.schemaLocked(ctx, schema)
+func (s *session) columns(ctx context.Context, db *sql.DB, schema, table string) ([]engine.Column, error) {
+	database, err := s.metaSchema(ctx, schema)
 	if err != nil {
 		return nil, err
 	}
 	const q = `SELECT name, type, ifNull(comment, '') FROM system.columns WHERE database = ? AND table = ? ORDER BY position`
-	rows, err := s.db.QueryContext(ctx, q, database, table)
+	rows, err := db.QueryContext(ctx, q, database, table)
 	if err != nil {
 		return nil, err
 	}
@@ -601,22 +699,23 @@ func (s *session) columnsLocked(ctx context.Context, schema, table string) ([]en
 
 // IndexesIn 按库列出索引。
 func (s *session) IndexesIn(ctx context.Context, schema, table string) ([]engine.Index, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.indexesLocked(ctx, schema, table)
+	db, err := s.metaConn()
+	if err != nil {
+		return nil, err
+	}
+	s.metaMu.Lock()
+	defer s.metaMu.Unlock()
+	return s.indexes(ctx, db, schema, table)
 }
 
-func (s *session) indexesLocked(ctx context.Context, schema, table string) ([]engine.Index, error) {
-	if s.db == nil {
-		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
-	}
-	database, err := s.schemaLocked(ctx, schema)
+func (s *session) indexes(ctx context.Context, db *sql.DB, schema, table string) ([]engine.Index, error) {
+	database, err := s.metaSchema(ctx, schema)
 	if err != nil {
 		return nil, err
 	}
 	const q = `SELECT name, type, expr FROM system.data_skipping_indices
 		WHERE database = ? AND table = ? ORDER BY name`
-	rows, err := s.db.QueryContext(ctx, q, database, table)
+	rows, err := db.QueryContext(ctx, q, database, table)
 	if err != nil {
 		return nil, err
 	}
@@ -634,14 +733,23 @@ func (s *session) indexesLocked(ctx context.Context, schema, table string) ([]en
 
 func (s *session) Stream(ctx context.Context, query string, onColumns func([]string) error, onRow func([]any) error) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db == nil {
+	db, schema := s.db, s.schema
+	s.mu.Unlock()
+	if db == nil {
 		return engine.NewUserError(engine.ErrSessionClosed, "")
 	}
-	if err := s.applySchemaLocked(ctx); err != nil {
+	// 导出与用户语句一样按连接应用当前库；元数据走 metaDB，不受这里影响。
+	conn, err := db.Conn(ctx)
+	if err != nil {
 		return err
 	}
-	rows, err := s.db.QueryContext(ctx, query)
+	defer conn.Close()
+	if schema != "" {
+		if _, err := conn.ExecContext(ctx, "USE "+quoteIdent(schema)); err != nil {
+			return err
+		}
+	}
+	rows, err := conn.QueryContext(ctx, query)
 	if err != nil {
 		return err
 	}

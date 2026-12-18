@@ -198,8 +198,3 @@ func sqlCheckKeywords() map[string]bool {
 	}
 	return out
 }
-
-// aiSQLCheckText 兼容旧调用：只根据表列问题拼一行提示。
-func aiSQLCheckText(issues []aiSQLIssue) string {
-	return aiSQLReport{Issues: issues}.Summary()
-}

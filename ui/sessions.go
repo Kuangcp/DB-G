@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -17,8 +18,9 @@ import (
 // maxOpenSessions 是同时保持连接的数据源个数上限；超过就按 LRU 关掉最久没用的。
 const maxOpenSessions = 6
 
-// openTimeout 是一次建连（含 ping）的上限。
-const openTimeout = 5 * time.Second
+// openTimeout 是一次建连（含 ping）的上限。远端大库/慢链路握手 5s 太紧，
+// 元数据查询另有 metaQueryTimeout。
+const openTimeout = 10 * time.Second
 
 // sessionFor 返回该数据源的会话并刷新它的 LRU 序号；没连上返回 nil。
 // 所有按数据源取会话的地方都走这里，不要缓存返回值。
@@ -74,10 +76,16 @@ func (a *root) markConnUsed(connID string) {
 // activeConnID 返回当前的执行目标数据源：优先激活控制台所属的那个；
 // 没有控制台时（临时缓冲执行、脚本导入）退回最近用过的会话。
 func (a *root) activeConnID() string {
+	if t := a.activeResourceTab(); t != nil {
+		return t.connID
+	}
 	if t := a.activeDBTab(); t != nil {
 		return t.connID
 	}
 	if t := a.activeViewerTab(); t != nil {
+		return t.connID
+	}
+	if t := a.activeMonitorTab(); t != nil {
 		return t.connID
 	}
 	if id := a.activeConsoleConnID(); id != "" {
@@ -234,6 +242,8 @@ func (a *root) applyProbe(p app.ConnProfile, probe connProbe) {
 // connect 同步打开一个数据源的会话并装进会话表；已经连着就只刷新 LRU。
 // 打开失败会记进 sessionErr（侧栏圆点变红）。UI 路径请用 connectAsync，别在事件回调里直连。
 func (a *root) connect(p app.ConnProfile) error {
+	defer a.resultChanged()
+	defer a.connChanged()
 	if a.session.Sessions == nil {
 		a.session.Sessions = map[string]engine.Session{}
 	}
@@ -255,6 +265,9 @@ func (a *root) connect(p app.ConnProfile) error {
 	}
 	a.installSession(p, sess)
 	a.applyProbe(p, probe)
+	if a.shouldEnsureConnTree(p) {
+		a.ensureConnTree(p)
+	}
 	return nil
 }
 
@@ -285,6 +298,7 @@ func (a *root) connectAsync(p app.ConnProfile, done func(error)) {
 	}
 	a.session.Opening[p.ID] = true
 	a.clearServerInfo(p.ID)
+	a.connChanged() // 侧栏圆点/「连接中…」立即跟随
 	app.LogInfo("conn", "open", "kind", p.Kind, "name", p.Name, "dsn", app.RedactDSN(p.Path))
 	cur := a.tree.ConnSchema[p.ID]
 	var (
@@ -329,12 +343,17 @@ func (a *root) finishConnect(p app.ConnProfile, sess engine.Session, probe connP
 	} else {
 		a.installSession(p, sess)
 		a.applyProbe(p, probe)
+		a.resourceConnReady(p.ID)
+		if a.shouldEnsureConnTree(p) {
+			a.ensureConnTree(p)
+		}
 	}
 	waiters := a.session.Waiters[p.ID]
 	delete(a.session.Waiters, p.ID)
 	for _, w := range waiters {
 		w(err)
 	}
+	a.connChanged() // 连接完成/失败后刷新侧栏状态
 }
 
 // connOpeningNow 报告该数据源是否正在后台建连（侧栏画「连接中」）。
@@ -601,7 +620,7 @@ func (a *root) consoleConnID(consoleID string) string {
 }
 
 // connDotColor 是数据源状态点的颜色：黄=建连中，红=上次打开失败，绿=连着，灰=没连。
-func (a *root) connDotColor(connID string, t *ui.Theme) ui.Color {
+func (a *root) connDotColor(connID string, t *ui.Theme) s.Color {
 	switch {
 	case a.connOpeningNow(connID):
 		return t.Warning
@@ -613,12 +632,18 @@ func (a *root) connDotColor(connID string, t *ui.Theme) ui.Color {
 	return t.TextMuted
 }
 
-// connDot 画数据源状态点；建连中/失败时 Tooltip 给原因。
-func (a *root) connDot(c *ui.Context, connID string) {
-	dot := ui.Text(c, "●").TextColor(a.connDotColor(connID, c.Theme()))
-	if a.connOpeningNow(connID) {
+// connDot 画数据源状态点：只在建连中/失败/已连接时显示，未连接不占位。
+func (a *root) connDot(connID string) {
+	opening := a.connOpeningNow(connID)
+	msg := a.connErrOf(connID)
+	if !opening && msg == "" && !a.connected(connID) {
+		return
+	}
+	c := ui.Current()
+	dot := ui.Text("●").Style(s.TextColor(a.connDotColor(connID, themeOf(c))))
+	if opening {
 		dot.Tooltip(locales.SessionConnecting())
-	} else if msg := a.connErrOf(connID); msg != "" {
+	} else if msg != "" {
 		dot.Tooltip(msg)
 	}
 }
@@ -626,21 +651,21 @@ func (a *root) connDot(c *ui.Context, connID string) {
 // topBarConn 是第二行的数据源连接开关：只显示一个图标（插头=已连接，
 // 拔掉的插头=未连接，红色=上次打开失败），不重复显示数据源名。
 // 单击在连接/断开之间切换；断开只关会话并保留已加载的树（下次展开时按 stale 重拉首页）。
-func (a *root) topBarConn(c *ui.Context, p app.ConnProfile) {
-	t := c.Theme()
-	icon, col := iconUnplug, t.TextMuted
+func (a *root) topBarConn(p app.ConnProfile) {
+	c := ui.Current()
+	t := themeOf(c)
+	icon, col := iconUnplug, s.Palette.TextMuted
 	errMsg := a.connErrOf(p.ID)
 	opening := a.connOpeningNow(p.ID)
 	switch {
 	case opening:
-		icon, col = iconUnplug, t.Warning
+		icon, col = iconUnplug, s.Palette.Warning
 	case errMsg != "":
-		icon, col = iconUnplug, t.Danger
+		icon, col = iconUnplug, s.Palette.Danger
 	case a.connected(p.ID):
-		icon, col = iconPlug, t.Success
+		icon, col = iconPlug, s.Palette.Success
 	}
-	row := ui.ButtonBase(c).Label(locales.SessionDatasource(p.Name)).Gap(4).AlignItems(ui.Center).
-		Padding(t.Space(0.5), t.Space(0.75)).Radius(t.Space(1))
+	row := ui.ButtonBase().Label(locales.SessionDatasource(p.Name)).Style(s.Gap(4), s.Align(s.Center), s.Padding(t.Space(0.5), t.Space(0.75)), s.Radius(t.Space(1)))
 	switch {
 	case opening:
 		row.Tooltip(locales.SessionConnecting())
@@ -649,19 +674,17 @@ func (a *root) topBarConn(c *ui.Context, p app.ConnProfile) {
 	default:
 		row.Tooltip(locales.SessionConnectTip())
 	}
-	if row.Hovered() {
-		row.Background(t.SurfaceHover)
-	}
+	row.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 	row.Children(func() {
-		iconChild(c, icon, col)
+		iconChild(icon, col)
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		if a.connected(p.ID) {
 			a.disconnectConn(p)
 		} else {
 			a.expandConnAndTree(p)
 		}
-	}
+	})
 }
 
 // disconnectConn 断开用户当前数据源：关会话、失效补全缓存，并把树分组标成过期，
@@ -704,19 +727,20 @@ func (a *root) markConnTreeStale(connID string) {
 	if a.tree.GroupStale == nil {
 		a.tree.GroupStale = map[string]bool{}
 	}
-	for base, byKind := range a.tree.Data {
+	for base, byKind := range a.tree.data() {
 		if !connBaseMatch(connID, base) {
 			continue
 		}
 		for kind := range byKind {
 			key := objectGroupKey(base, kind)
 			delete(a.tree.PageStarted, key)
+			delete(a.tree.GroupDone, key)
 			a.tree.GroupStale[key] = true
 		}
 	}
-	for base := range a.tree.Counts {
+	for base := range a.tree.counts() {
 		if connBaseMatch(connID, base) {
-			delete(a.tree.Counts, base)
+			delete(a.tree.counts(), base)
 		}
 	}
 	for key := range a.tree.Loading {

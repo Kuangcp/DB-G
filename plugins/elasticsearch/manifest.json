@@ -1,0 +1,223 @@
+{
+  "manifestVersion": 2,
+  "id": "io.db-g.elasticsearch",
+  "name": "Elasticsearch",
+  "version": "1.2.0",
+  "protocol": 2,
+  "engines": {
+    "db-g": ">=1.1.0"
+  },
+  "source": "https://github.com/Kuangcp/DB-G",
+  "homepage": "https://github.com/Kuangcp/DB-G",
+  "license": "MIT",
+  "entrypoint": "bin/db-g-plugin-elasticsearch",
+  "permissions": [
+    "network"
+  ],
+  "kinds": [
+    {
+      "kind": "elasticsearch",
+      "label": "Elasticsearch",
+      "order": 60,
+      "defaultPort": 9200,
+      "console": "requests",
+      "queryLabel": "REST request",
+      "querySyntax": "json",
+      "caps": [
+        "server-info",
+        "resources",
+        "records",
+        "health"
+      ],
+      "brandColor": "#FEC514",
+      "icon": {
+        "viewBox": "0 0 24 24",
+        "path": "M13.394 0C8.683 0 4.609 2.716 2.644 6.667h15.641a4.77 4.77 0 0 0 3.073-1.11c.446-.375.864-.785 1.247-1.243l.001-.002A11.974 11.974 0 0 0 13.394 0zM1.804 8.889a12.009 12.009 0 0 0 0 6.222h14.7a3.111 3.111 0 1 0 0-6.222zm.84 8.444C4.61 21.283 8.684 24 13.395 24c3.701 0 7.011-1.677 9.212-4.312l-.001-.002a9.958 9.958 0 0 0-1.247-1.243 4.77 4.77 0 0 0-3.073-1.11z"
+      },
+      "fields": [
+        {
+          "key": "endpoints",
+          "label": "Endpoints",
+          "labels": {
+            "zh-Hans": "节点地址"
+          },
+          "type": "text",
+          "required": true,
+          "placeholder": "http://localhost:9200",
+          "help": "Comma-separated endpoints"
+        },
+        {
+          "key": "auth",
+          "label": "Authentication",
+          "labels": {
+            "zh-Hans": "认证方式"
+          },
+          "type": "select",
+          "default": "none",
+          "options": [
+            {
+              "value": "none",
+              "label": "None"
+            },
+            {
+              "value": "basic",
+              "label": "Basic"
+            },
+            {
+              "value": "apiKey",
+              "label": "API Key"
+            }
+          ]
+        },
+        {
+          "key": "username",
+          "label": "Username",
+          "labels": {
+            "zh-Hans": "用户名"
+          },
+          "type": "text",
+          "visibleWhen": {
+            "key": "auth",
+            "equals": "basic"
+          }
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "labels": {
+            "zh-Hans": "密码"
+          },
+          "type": "secret",
+          "visibleWhen": {
+            "key": "auth",
+            "equals": "basic"
+          }
+        },
+        {
+          "key": "api_key",
+          "label": "API Key",
+          "labels": {
+            "zh-Hans": "API Key"
+          },
+          "type": "secret",
+          "visibleWhen": {
+            "key": "auth",
+            "equals": "apiKey"
+          }
+        },
+        {
+          "key": "index_pattern",
+          "label": "Default index",
+          "labels": {
+            "zh-Hans": "默认索引"
+          },
+          "type": "text",
+          "default": "*",
+          "placeholder": "*"
+        }
+      ]
+    },
+    {
+      "kind": "opensearch",
+      "label": "OpenSearch",
+      "order": 61,
+      "defaultPort": 9200,
+      "console": "requests",
+      "queryLabel": "REST request",
+      "querySyntax": "json",
+      "caps": [
+        "server-info",
+        "resources",
+        "records",
+        "health"
+      ],
+      "brandColor": "#005EB8",
+      "icon": {
+        "viewBox": "0 0 24 24",
+        "path": "M23.1515 8.8125a.8484.8484 0 0 0-.8484.8485c0 6.982-5.6601 12.6421-12.6421 12.6421a.8485.8485 0 0 0 0 1.6969C17.5802 24 24 17.5802 24 9.661a.8485.8485 0 0 0-.8485-.8485Zm-5.121 5.4375c.816-1.3311 1.6051-3.1058 1.4498-5.5905-.3216-5.1468-4.9832-9.0512-9.3851-8.6281C8.372.1971 6.6025 1.6017 6.7598 4.1177c.0683 1.0934.6034 1.7386 1.473 2.2348.8279.4722 1.8914.7713 3.097 1.1104 1.4563.4096 3.1455.8697 4.4438 1.8265 1.5561 1.1467 2.6198 2.4759 2.2569 4.9606Zm-16.561-9C.6535 6.581-.1355 8.3558.0197 10.8405c.3216 5.1468 4.9832 9.0512 9.385 8.6281 1.7233-.1657 3.4927-1.5703 3.3355-4.0863-.0683-1.0934-.6034-1.7386-1.4731-2.2348-.8278-.4722-1.8913-.7713-3.0969-1.1104-1.4563-.4096-3.1455-.8697-4.4438-1.8265-1.5561-1.1467-2.6198-2.476-2.257-4.9606Z"
+      },
+      "fields": [
+        {
+          "key": "endpoints",
+          "label": "Endpoints",
+          "labels": {
+            "zh-Hans": "节点地址"
+          },
+          "type": "text",
+          "required": true,
+          "placeholder": "http://localhost:9200",
+          "help": "Comma-separated endpoints"
+        },
+        {
+          "key": "auth",
+          "label": "Authentication",
+          "labels": {
+            "zh-Hans": "认证方式"
+          },
+          "type": "select",
+          "default": "none",
+          "options": [
+            {
+              "value": "none",
+              "label": "None"
+            },
+            {
+              "value": "basic",
+              "label": "Basic"
+            },
+            {
+              "value": "apiKey",
+              "label": "API Key"
+            }
+          ]
+        },
+        {
+          "key": "username",
+          "label": "Username",
+          "labels": {
+            "zh-Hans": "用户名"
+          },
+          "type": "text",
+          "visibleWhen": {
+            "key": "auth",
+            "equals": "basic"
+          }
+        },
+        {
+          "key": "password",
+          "label": "Password",
+          "labels": {
+            "zh-Hans": "密码"
+          },
+          "type": "secret",
+          "visibleWhen": {
+            "key": "auth",
+            "equals": "basic"
+          }
+        },
+        {
+          "key": "api_key",
+          "label": "API Key",
+          "labels": {
+            "zh-Hans": "API Key"
+          },
+          "type": "secret",
+          "visibleWhen": {
+            "key": "auth",
+            "equals": "apiKey"
+          }
+        },
+        {
+          "key": "index_pattern",
+          "label": "Default index",
+          "labels": {
+            "zh-Hans": "默认索引"
+          },
+          "type": "text",
+          "default": "*",
+          "placeholder": "*"
+        }
+      ]
+    }
+  ]
+}

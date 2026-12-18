@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"image"
+	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -49,7 +52,7 @@ func seedConnFile(t *testing.T) string {
 
 func TestSidebarEmptyHint(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("新建连接") {
 		t.Fatalf("empty hint missing: %q", tt.Texts())
@@ -59,7 +62,7 @@ func TestSidebarEmptyHint(t *testing.T) {
 func TestSidebarCreateConnFlow(t *testing.T) {
 	path := seedConnFile(t)
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -68,8 +71,8 @@ func TestSidebarCreateConnFlow(t *testing.T) {
 	if !a.connForm.Open {
 		t.Fatal("modal must open")
 	}
-	a.connForm.Name = "本地库"
-	a.connForm.Path = path
+	a.connForm.Name.Set("本地库")
+	a.connForm.Path.Set(path)
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -89,14 +92,14 @@ func TestSidebarCreateConnFlow(t *testing.T) {
 func TestSidebarCreateConnOpensDefaultConsole(t *testing.T) {
 	path := seedConnFile(t)
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.connForm.Name = "本地库"
-	a.connForm.Path = path
+	a.connForm.Name.Set("本地库")
+	a.connForm.Path.Set(path)
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -142,16 +145,59 @@ func TestSidebarCreateConnOpensDefaultConsole(t *testing.T) {
 	}
 }
 
+// 复制数据源要把整份连接档案带过去，尤其是内存里的明文密码：落盘时仍会加密。
+func TestDuplicateConnCopiesFullProfile(t *testing.T) {
+	a := newSidebarRoot(t)
+	src := app.ConnProfile{
+		Name: "生产", Kind: "postgres", Host: "194.0.65.5", Port: 5432,
+		User: "u_brain", Password: "s3cret-pass", Database: "doctor_brain",
+		Params: "sslmode=disable", TLS: true, TLSCA: filepath.Join(t.TempDir(), "ca.pem"), TLSInsecure: true,
+		KeySep: "::", QueryTimeout: 12, GuardBlock: true, AIContextStrict: true,
+		Tags:    []app.ConnTag{{Label: "prod", Color: "red"}},
+		Options: map[string]string{"endpoint": "http://x"},
+		Secrets: map[string]string{"token": "secret"},
+	}
+	if err := a.store.Add(src); err != nil {
+		t.Fatal(err)
+	}
+	conns := a.store.List()
+	src = conns[len(conns)-1]
+	a.duplicateConn(src)
+
+	var dup app.ConnProfile
+	for _, p := range a.store.List() {
+		if p.ID != src.ID {
+			dup = p
+		}
+	}
+	if dup.ID == "" {
+		t.Fatal("duplicate missing")
+	}
+	want := src
+	want.ID, want.Name, want.LastUsedAt = dup.ID, dup.Name, 0
+	want.Secrets = nil
+	if !reflect.DeepEqual(want, dup) {
+		t.Fatalf("duplicate must copy the whole profile:\nwant %+v\n got %+v", want, dup)
+	}
+
+	// 重启后密码必须能从 vault 解出来，而不是只剩密文。
+	reloaded := app.LoadStore(a.store.Path())
+	got, ok := reloaded.Get(dup.ID)
+	if !ok || got.Password != src.Password {
+		t.Fatalf("duplicated password not persisted: %+v", got)
+	}
+}
+
 func TestSidebarCreateConnValidation(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.connForm.Name = "无路径"
-	a.connForm.Path = filepath.Join(t.TempDir(), "missing.db")
+	a.connForm.Name.Set("无路径")
+	a.connForm.Path.Set(filepath.Join(t.TempDir(), "missing.db"))
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -186,7 +232,7 @@ func TestOpenConnAndRunEndToEnd(t *testing.T) {
 		t.Fatalf("active: %+v %v", act, ok)
 	}
 	a.setActiveText("SELECT name FROM users")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	a.setSelection(0, len([]rune("SELECT name FROM users")))
 	a.runSQL()
@@ -282,9 +328,9 @@ func TestObjectTreeRendersLeaves(t *testing.T) {
 	a.testSetSession(stored.ID, treeFakeSession{objs: []engine.DBObject{
 		{Kind: engine.ObjectTable, Name: "users"},
 	}})
-	a.tree.Expand[stored.ID] = true
-	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTable), true)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	openTreeConnForTest(t, a, stored)
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("users") {
 		t.Fatalf("leaf missing: %q", tt.Texts())
@@ -307,8 +353,8 @@ func TestObjectTreeConsolesAndKindsAreSiblings(t *testing.T) {
 	if _, err := a.consoleMgr().Create(stored.ID, "查询"); err != nil {
 		t.Fatal(err)
 	}
-	a.tree.Expand[stored.ID] = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	openTreeConnForTest(t, a, stored)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	// 控制台与表/视图分组是数据源下的同级项，不再套「数据库」虚拟文件夹。
 	if !tt.HasText("控制台") || !tt.HasText("查询") || !tt.HasText("表 (1)") {
@@ -352,9 +398,9 @@ func TestObjectTreeErrorLine(t *testing.T) {
 	}
 	stored := a.store.List()[0]
 	a.testSetSession(stored.ID, treeFakeSession{err: errors.New("枚举失败")})
-	a.tree.Expand[stored.ID] = true
-	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTable), true)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	openTreeConnForTest(t, a, stored)
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("枚举失败") {
 		t.Fatalf("error line missing: %q", tt.Texts())
@@ -363,11 +409,11 @@ func TestObjectTreeErrorLine(t *testing.T) {
 
 func TestReloadTreeClearsCache(t *testing.T) {
 	a := newSidebarRoot(t)
-	a.tree.Data = map[string]map[engine.ObjectKind][]engine.DBObject{"x": {}}
+	a.tree.setData(map[string]map[engine.ObjectKind][]engine.DBObject{"x": {}})
 	a.tree.Err = map[string]string{"x|table": "boom"}
 	a.reloadTree()
-	if a.tree.Data != nil || len(a.tree.Err) != 0 {
-		t.Fatalf("reloadTree must clear cache: %v %v", a.tree.Data, a.tree.Err)
+	if a.tree.data() != nil || len(a.tree.Err) != 0 {
+		t.Fatalf("reloadTree must clear cache: %v %v", a.tree.data(), a.tree.Err)
 	}
 }
 
@@ -378,7 +424,7 @@ func TestExpandInactiveAutoConnects(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored := a.store.List()[0]
-	a.tree.Expand[stored.ID] = true
+	a.tree.setConnExpanded(stored.ID, true)
 	a.expandConn(stored)
 	if !a.connected(stored.ID) {
 		t.Fatalf("expand of inactive conn must connect: %d sessions", len(a.session.Sessions))
@@ -412,7 +458,7 @@ func TestObjectTreeWithoutSessionDrawsNothing(t *testing.T) {
 	if got := a.tree.Err[stored.ID]; got != "" {
 		t.Fatalf("没连上不该写错误行（点已经是灰的）: %q", got)
 	}
-	if _, ok := a.tree.Data[stored.ID]; ok {
+	if _, ok := a.tree.data()[stored.ID]; ok {
 		t.Fatal("must not cache another connection's objects")
 	}
 }
@@ -439,6 +485,57 @@ func seedConnFileWithTable(t *testing.T, name, table string) string {
 	return path
 }
 
+// 编辑、复制、删除、刷新元数据后侧栏必须立即重建，而不是等下一次别的事件。
+func TestSidebarRefreshesAfterConnMutations(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := addConn(t, a, "原库")
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+
+	edited := p
+	edited.Name = "改名库"
+	a.openConnEdit(edited)
+	a.saveConnForm()
+	tt.Frame()
+	if !tt.HasText("改名库") {
+		t.Fatalf("编辑连接后侧栏未刷新: %q", tt.Texts())
+	}
+
+	a.duplicateConn(edited)
+	tt.Frame()
+	dupName := locales.ConnDupName("改名库")
+	if !tt.HasText(dupName) {
+		t.Fatalf("复制连接后侧栏未刷新: %q", tt.Texts())
+	}
+
+	var dup app.ConnProfile
+	for _, q := range a.store.List() {
+		if q.Name == dupName {
+			dup = q
+		}
+	}
+	if dup.ID == "" {
+		t.Fatalf("duplicated connection missing")
+	}
+	a.removeConn(dup.ID)
+	tt.Frame()
+	if tt.HasText(dupName) {
+		t.Fatalf("删除连接后侧栏未刷新: %q", tt.Texts())
+	}
+
+	before := a.session.ConnVersion.Get()
+	if err := tt.RightClick("改名库"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem(locales.ConnRefreshMeta()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.session.ConnVersion.Get() == before {
+		t.Fatal("刷新元数据后必须重建侧栏")
+	}
+}
+
 func TestDuplicateNameConnsIsolated(t *testing.T) {
 	a := newSidebarRoot(t)
 	pathA := seedConnFileWithTable(t, "a.db", "alpha")
@@ -458,17 +555,17 @@ func TestDuplicateNameConnsIsolated(t *testing.T) {
 	}
 	a.reloadTree()
 	a.loadGroupsIn(pa, "")
-	if objs := a.tree.Data[pa.ID][engine.ObjectTable]; len(objs) != 1 || objs[0].Name != "alpha" {
+	if objs := a.tree.data()[pa.ID][engine.ObjectTable]; len(objs) != 1 || objs[0].Name != "alpha" {
 		t.Fatalf("A cache: %+v", objs)
 	}
 	a.loadGroupsIn(pb, "")
 	if got := a.tree.Err[pb.ID]; got != "" {
 		t.Fatalf("B 没连上时不该写错误行（圆点是灰的）: %q", got)
 	}
-	if _, ok := a.tree.Data[pb.ID]; ok {
+	if _, ok := a.tree.data()[pb.ID]; ok {
 		t.Fatal("must not cache A's objects under B's ID")
 	}
-	a.tree.Expand[pb.ID] = true
+	a.tree.setConnExpanded(pb.ID, true)
 	a.expandConn(pb)
 	if !a.connected(pb.ID) || !a.connected(pa.ID) {
 		t.Fatal("expand must connect B, and A must stay connected")
@@ -478,10 +575,10 @@ func TestDuplicateNameConnsIsolated(t *testing.T) {
 	if err := a.tree.Err[pb.ID]; err != "" {
 		t.Fatalf("B load after reconnect: %q", err)
 	}
-	if objs := a.tree.Data[pb.ID][engine.ObjectTable]; len(objs) != 1 || objs[0].Name != "beta" {
+	if objs := a.tree.data()[pb.ID][engine.ObjectTable]; len(objs) != 1 || objs[0].Name != "beta" {
 		t.Fatalf("B cache must be B's objects: %+v", objs)
 	}
-	if _, ok := a.tree.Data[pa.ID]; ok {
+	if _, ok := a.tree.data()[pa.ID]; ok {
 		t.Fatal("must not overwrite A's cache while loading B")
 	}
 }
@@ -541,7 +638,7 @@ func TestExpandRetryClearsStickyTreeErr(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.toggleExpandConn(p)
-	if !a.tree.Expand[p.ID] {
+	if !a.tree.connExpanded(p.ID) {
 		t.Fatal("toggle must expand")
 	}
 	// 连不上时不留错误行（树里不再写「未连接」），改为圆点变红 + 记失败原因
@@ -568,7 +665,7 @@ func TestExpandRetryClearsStickyTreeErr(t *testing.T) {
 	}
 	_ = s.Close()
 	a.toggleExpandConn(p)
-	if a.tree.Expand[p.ID] {
+	if a.tree.connExpanded(p.ID) {
 		t.Fatal("second toggle must collapse")
 	}
 	a.toggleExpandConn(p)
@@ -580,14 +677,14 @@ func TestExpandRetryClearsStickyTreeErr(t *testing.T) {
 	}
 	a.reloadTree()
 	a.loadGroupsIn(p, "")
-	if got := a.tree.Data[p.ID][engine.ObjectTable]; len(got) != 1 || got[0].Name != "recovered" {
+	if got := a.tree.data()[p.ID][engine.ObjectTable]; len(got) != 1 || got[0].Name != "recovered" {
 		t.Fatalf("recovered objects: %+v err=%q", got, a.tree.Err[p.ID])
 	}
 }
 
 func TestSidebarMySQLConnFlow(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -600,12 +697,12 @@ func TestSidebarMySQLConnFlow(t *testing.T) {
 	if a.connForm.Kind != "mysql" {
 		t.Fatalf("kind toggle: %q", a.connForm.Kind)
 	}
-	a.connForm.Name = "远程库"
-	a.connForm.DB = "app"
-	a.connForm.Host = "10.0.0.1"
-	a.connForm.Port = "3306"
-	a.connForm.User = "root"
-	a.connForm.Pass = "secret"
+	a.connForm.Name.Set("远程库")
+	a.connForm.DB.Set("app")
+	a.connForm.Host.Set("10.0.0.1")
+	a.connForm.Port.Set("3306")
+	a.connForm.User.Set("root")
+	a.connForm.Pass.Set("secret")
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -629,8 +726,8 @@ func TestSidebarMySQLConnFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if !a.connForm.Open || a.connForm.Kind != "mysql" || a.connForm.Host != "10.0.0.1" || a.connForm.Port != "3306" || a.connForm.Pass != "secret" {
-		t.Fatalf("edit refill: kind=%q host=%q port=%q pass=%q", a.connForm.Kind, a.connForm.Host, a.connForm.Port, a.connForm.Pass)
+	if !a.connForm.Open || a.connForm.Kind != "mysql" || a.connForm.Host.Get() != "10.0.0.1" || a.connForm.Port.Get() != "3306" || a.connForm.Pass.Get() != "secret" {
+		t.Fatalf("edit refill: kind=%q host=%q port=%q pass=%q", a.connForm.Kind, a.connForm.Host.Get(), a.connForm.Port.Get(), a.connForm.Pass.Get())
 	}
 }
 
@@ -666,8 +763,8 @@ func TestSidebarConsolesListOpenState(t *testing.T) {
 	}
 	closed, _ := m.Create(prof.ID, "关掉的")
 	_ = m.CloseConsole(closed.ID)
-	a.tree.Expand[prof.ID] = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	a.tree.setConnExpanded(prof.ID, true)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if !tt.HasText("开着的") || !tt.HasText("关掉的") {
 		t.Fatalf("consoles missing: %q", tt.Texts())
@@ -682,8 +779,8 @@ func TestSidebarReopenClosedConsole(t *testing.T) {
 	m.SetText(rec.ID, "SELECT 5")
 	_ = m.Flush(rec.ID)
 	_ = m.CloseConsole(rec.ID)
-	a.tree.Expand[prof.ID] = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	a.tree.setConnExpanded(prof.ID, true)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("草稿"); err != nil {
 		t.Fatal(err)
@@ -703,8 +800,8 @@ func TestSidebarCreateConsoleWithoutConnection(t *testing.T) {
 	if len(a.session.Sessions) != 0 {
 		t.Fatal("precondition: not connected")
 	}
-	a.tree.Expand[prof.ID] = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	a.tree.setConnExpanded(prof.ID, true)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建控制台"); err != nil {
 		t.Fatal("must be clickable without a connection:", err)
@@ -739,8 +836,8 @@ func TestSidebarRenameConsoleFlow(t *testing.T) {
 	prof := seedConsoleConn(t, a, "本地")
 	m := a.consoleMgr()
 	rec, _ := m.Create(prof.ID, "旧名")
-	a.tree.Expand[prof.ID] = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	a.tree.setConnExpanded(prof.ID, true)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("旧名"); err != nil {
 		t.Fatal(err)
@@ -752,7 +849,7 @@ func TestSidebarRenameConsoleFlow(t *testing.T) {
 	if !tt.HasText("重命名控制台") {
 		t.Fatalf("rename modal missing: %q", tt.Texts())
 	}
-	a.modal.Text = "新名"
+	a.modal.Text.Set("新名")
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -775,8 +872,8 @@ func TestSidebarDeleteConsoleFlow(t *testing.T) {
 	if err := files.Write(rec.ID, "SELECT 1"); err != nil {
 		t.Fatal(err)
 	}
-	a.tree.Expand[prof.ID] = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	a.tree.setConnExpanded(prof.ID, true)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("要删的"); err != nil {
 		t.Fatal(err)
@@ -821,8 +918,8 @@ func TestSchemaTreeRendersSchemasThenObjects(t *testing.T) {
 	}
 	stored := a.store.List()[0]
 	a.testSetSession(stored.ID, treeSchemaFake{})
-	a.tree.Expand[stored.ID] = true
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	openTreeConnForTest(t, a, stored)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	for _, want := range []string{"app", "public"} {
 		if !tt.HasText(want) {
@@ -842,9 +939,11 @@ func TestSchemaTreeRendersSchemasThenObjects(t *testing.T) {
 		t.Fatalf("console and schema should be siblings: console x=%v schema x=%v", consoleRect.X, schemaRect.X)
 	}
 	// 展开 app schema → 出现它的表（测试里直接置展开态，再走两帧让懒加载完成）
-	*a.groupOpenPtr(stored.ID+"|app|schema", true) = true
+	openTreeSchemaForTest(t, a, stored, "app")
+	a.tabsChanged()
 	tt.Frame()
-	*a.groupOpenPtr(stored.ID+"|app|"+kindKey(engine.ObjectTable), true) = true
+	openTreeKindForTest(t, a, stored, "app", engine.ObjectTable)
+	a.tabsChanged()
 	tt.Frame()
 	tt.Frame()
 	if !tt.HasText("app_t") {
@@ -864,7 +963,7 @@ func TestQualifiedPreviewName(t *testing.T) {
 
 func TestConnFormLeftRightNav(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -882,8 +981,8 @@ func TestConnFormLeftRightNav(t *testing.T) {
 	if a.connForm.Kind != "postgres" {
 		t.Fatalf("kind: %q", a.connForm.Kind)
 	}
-	if a.connForm.Port != "5432" {
-		t.Fatalf("default port must follow the kind: %q", a.connForm.Port)
+	if a.connForm.Port.Get() != "5432" {
+		t.Fatalf("default port must follow the kind: %q", a.connForm.Port.Get())
 	}
 	if !tt.HasText("PostgreSQL 连接") {
 		t.Fatalf("right pane title missing: %q", tt.Texts())
@@ -893,13 +992,13 @@ func TestConnFormLeftRightNav(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.connForm.Port != "9000" {
-		t.Fatalf("clickhouse default port: %q", a.connForm.Port)
+	if a.connForm.Port.Get() != "9000" {
+		t.Fatalf("clickhouse default port: %q", a.connForm.Port.Get())
 	}
 }
 
 func TestConnKindIcons(t *testing.T) {
-	seen := map[ui.Color]bool{}
+	seen := map[style.Color]bool{}
 	for _, m := range connKindMetas() {
 		icon := connKindIcon(m.Kind)
 		if icon == nil {
@@ -925,14 +1024,14 @@ func TestConnKindIcons(t *testing.T) {
 func TestAliasKindIconsPaint(t *testing.T) {
 	labels := map[string]string{
 		"mariadb": "MariaDB", "tidb": "TiDB", "timescaledb": "TimescaleDB",
-		"neon": "Neon", "supabase": "Supabase",
+		"neon": "Neon", "supabase": "Supabase", "duckdb": "DuckDB",
 	}
 	for kind := range labels {
 		col := connKindColor(kind)
 		icon := connKindIcon(kind)
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(96).Height(96).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, icon).FontSize(64).TextColor(col)
+		tt := newTester(t, func() {
+			ui.Column().Style(style.Width(96), style.Height(96), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
+				ui.Icon(icon).Style(style.FontSize(64), style.TextColor(col))
 			})
 		}, 96, 96)
 		tt.Frame()
@@ -945,10 +1044,10 @@ func TestAliasKindIconsPaint(t *testing.T) {
 // 数据源图标在行内必须等宽，否则图标后的文字在不同类型之间左右跳。
 func TestConnKindIconRowsAlign(t *testing.T) {
 	metas := connKindMetas()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(400).Children(func() {
+	tt := newTester(t, func() {
+		ui.Column().Style(style.Width(400)).Children(func() {
 			for _, m := range metas {
-				sideNavRow(c, m.Label, connKindIcon(m.Kind), connKindColor(m.Kind), false)
+				sideNavRow(m.Label, connKindIcon(m.Kind), connKindColor(m.Kind), false)
 			}
 		})
 	}, 400, 400)
@@ -970,7 +1069,7 @@ func TestConnKindIconRowsAlign(t *testing.T) {
 }
 
 // rectHasColor 在矩形里找是否有指定颜色（用于确认品牌图标真的画出来了）。
-func rectHasColor(img *image.RGBA, r ui.Rect, want ui.Color) bool {
+func rectHasColor(img *image.RGBA, r ui.Rect, want style.Color) bool {
 	x0, y0 := int(r.X), int(r.Y)
 	x1, y1 := int(r.X+r.W), int(r.Y+r.H)
 	if x0 < 0 {
@@ -996,6 +1095,20 @@ func rectHasColor(img *image.RGBA, r ui.Rect, want ui.Color) bool {
 	return false
 }
 
+func rectHasColorNear(img *image.RGBA, r ui.Rect, want style.Color, tol int) bool {
+	x0, y0 := max(int(r.X), 0), max(int(r.Y), 0)
+	x1, y1 := min(int(r.X+r.W), img.Bounds().Dx()), min(int(r.Y+r.H), img.Bounds().Dy())
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			c := img.RGBAAt(x, y)
+			if math.Abs(float64(c.R)-float64(want.R)) <= float64(tol) && math.Abs(float64(c.G)-float64(want.G)) <= float64(tol) && math.Abs(float64(c.B)-float64(want.B)) <= float64(tol) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func TestSidebarFolderTreeAndIndent(t *testing.T) {
 	path := seedConnFile(t)
 	a := newSidebarRoot(t)
@@ -1011,7 +1124,7 @@ func TestSidebarFolderTreeAndIndent(t *testing.T) {
 	if err := a.store.Add(p); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	for _, want := range []string{"生产", "订单", "订单库"} {
 		if !tt.HasText(want) {
@@ -1050,14 +1163,14 @@ func TestSidebarFolderTreeAndIndent(t *testing.T) {
 func TestSidebarFolderCreateRenameDelete(t *testing.T) {
 	path := seedConnFile(t)
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 
 	if err := tt.Click("新建文件夹"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.modal.FolderText = "生产"
+	a.modal.FolderText.Set("生产")
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -1085,7 +1198,7 @@ func TestSidebarFolderCreateRenameDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.modal.FolderText = "线上"
+	a.modal.FolderText.Set("线上")
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -1125,7 +1238,7 @@ func TestSidebarConnFormFolderSelect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -1134,9 +1247,9 @@ func TestSidebarConnFormFolderSelect(t *testing.T) {
 	if _, ok := tt.Find(locales.ConnFormLocation()); !ok {
 		t.Fatalf("folder select missing in conn form: %q", tt.Texts())
 	}
-	a.connForm.Name = "订单库"
-	a.connForm.Path = path
-	a.connForm.Folder = f.ID
+	a.connForm.Name.Set("订单库")
+	a.connForm.Path.Set(path)
+	a.connForm.Folder.Set(f.ID)
 	tt.Frame()
 	if err := tt.Click("保存"); err != nil {
 		t.Fatal(err)
@@ -1160,7 +1273,7 @@ func TestConnFormFolderSelectChoosesFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -1175,8 +1288,8 @@ func TestConnFormFolderSelectChoosesFolder(t *testing.T) {
 		t.Fatalf("choose folder: %v (texts %q)", err, tt.Texts())
 	}
 	tt.Frame()
-	if a.connForm.Folder != sub.ID {
-		t.Fatalf("folder select = %q, want %q", a.connForm.Folder, sub.ID)
+	if a.connForm.Folder.Get() != sub.ID {
+		t.Fatalf("folder select = %q, want %q", a.connForm.Folder.Get(), sub.ID)
 	}
 	p, err := a.connFormProfile()
 	if err != nil {
@@ -1188,7 +1301,7 @@ func TestConnFormFolderSelectChoosesFolder(t *testing.T) {
 }
 
 // dragRow 按住 Ctrl 从 from 拖到 to 的指定纵向位置（相对文本矩形）。
-func dragRowCtrl(tt *ui.Tester, from, to ui.Rect, toY float32) {
+func dragRowCtrl(tt *testRootTester, from, to ui.Rect, toY float32) {
 	tt.HoldModifiers(ui.Ctrl)
 	tt.Frame()
 	sx, sy := from.X+from.W/2, from.Y+from.H/2
@@ -1212,7 +1325,7 @@ func TestSidebarDragFolderRequiresCtrl(t *testing.T) {
 	a := newSidebarRoot(t)
 	fa, _ := a.store.AddFolder("A", "")
 	fb, _ := a.store.AddFolder("B", "")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	ra, _ := tt.Find("A")
 	rb, _ := tt.Find("B")
@@ -1262,7 +1375,7 @@ func TestSidebarDragSortConnections(t *testing.T) {
 	}
 	mk("Alpha", "a.db")
 	beta := mk("Beta", "b.db")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	ra, _ := tt.Find("Alpha")
 	rb, _ := tt.Find("Beta")
@@ -1286,7 +1399,7 @@ func TestSidebarDragSortFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	fb, _ := a.store.AddFolder("B", "")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	ra, _ := tt.Find("A")
 	rb, _ := tt.Find("B")
@@ -1304,7 +1417,7 @@ func TestSidebarDragFolderCycleRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	ra, _ := tt.Find("A")
 	rb, _ := tt.Find("B")
@@ -1327,7 +1440,7 @@ func TestSidebarFolderRowClickToggles(t *testing.T) {
 	if err := a.store.Add(app.ConnProfile{Name: "订单库", Kind: "sqlite", Path: path, FolderID: f.ID}); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("生产"); err != nil {
 		t.Fatal(err)
@@ -1349,11 +1462,31 @@ func TestConnPasswordEyeTogglesPlaintext(t *testing.T) {
 	a := newSidebarRoot(t)
 	a.openNewConnForm("")
 	a.connForm.Kind = "mysql"
-	a.connForm.Pass = "s3cret"
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	a.connForm.Pass.Set("s3cret")
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if a.connForm.ShowPass {
 		t.Fatal("密码默认应隐藏")
+	}
+	eye, ok := tt.Find(locales.ConnFormShowPassword())
+	if !ok {
+		t.Fatalf("eye button missing: %q", tt.Texts())
+	}
+	pw, ok := tt.AccessByRole(ui.RoleTextField, locales.ConnFormPassword())
+	if !ok {
+		t.Fatalf("password field missing: %q", tt.Texts())
+	}
+	if eye.Y < pw.Bounds.Y || eye.Y+eye.H > pw.Bounds.Y+pw.Bounds.H ||
+		eye.X < pw.Bounds.X || eye.X+eye.W > pw.Bounds.X+pw.Bounds.W {
+		t.Fatalf("eye not inside password field: eye=%v field=%v", eye, pw.Bounds)
+	}
+	user, ok := tt.AccessByRole(ui.RoleTextField, locales.ConnFormUser())
+	if !ok {
+		t.Fatalf("user field missing: %q", tt.Texts())
+	}
+	// 密码框内部右侧保留眼睛按钮的空间，可访问宽度略小；外框两列等宽。
+	if pw.Bounds.W < user.Bounds.W*0.9 || pw.Bounds.W > user.Bounds.W {
+		t.Fatalf("user/password widths should match: user=%v password=%v", user.Bounds, pw.Bounds)
 	}
 	if err := tt.Click(locales.ConnFormShowPassword()); err != nil {
 		t.Fatalf("密码框右侧应有显示密码按钮: %v", err)
@@ -1374,7 +1507,7 @@ func TestConnPasswordEyeTogglesPlaintext(t *testing.T) {
 // TLS 是所有网络数据源的通用连接选项；本地 SQLite 不显示。
 func TestConnFormTLSFields(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -1409,8 +1542,8 @@ func TestConnFormTLSFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.connForm.Kind != "rqlite" || a.connForm.Port != "4001" {
-		t.Fatalf("rqlite form: kind=%q port=%q", a.connForm.Kind, a.connForm.Port)
+	if a.connForm.Kind != "rqlite" || a.connForm.Port.Get() != "4001" {
+		t.Fatalf("rqlite form: kind=%q port=%q", a.connForm.Kind, a.connForm.Port.Get())
 	}
 	if tt.HasText(locales.ConnFormDatabase()) {
 		t.Fatal("rqlite has a single database; DB input must be hidden")
@@ -1423,12 +1556,12 @@ func TestConnFormTLSFields(t *testing.T) {
 func TestConnFormTLSProfile(t *testing.T) {
 	a := newSidebarRoot(t)
 	a.connForm.Kind = "rqlite"
-	a.connForm.Name = "dev"
-	a.connForm.Host = "localhost"
-	a.connForm.Port = "4001"
-	a.connForm.TLS = true
-	a.connForm.TLSCA = "/tmp/ca.pem"
-	a.connForm.TLSInsecure = true
+	a.connForm.Name.Set("dev")
+	a.connForm.Host.Set("localhost")
+	a.connForm.Port.Set("4001")
+	a.connForm.TLS.Set(true)
+	a.connForm.TLSCA.Set("/tmp/ca.pem")
+	a.connForm.TLSInsecure.Set(true)
 	p, err := a.connFormProfile()
 	if err != nil {
 		t.Fatal(err)
@@ -1484,14 +1617,14 @@ func TestParamsPlaceholderFamilies(t *testing.T) {
 
 func TestSidebarFolderModalEnterSaves(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 
 	if err := tt.Click("新建文件夹"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.modal.FolderText = "生产"
+	a.modal.FolderText.Set("生产")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -1507,7 +1640,7 @@ func TestSidebarFolderModalEnterSaves(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.modal.FolderText = "  "
+	a.modal.FolderText.Set("  ")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -1527,7 +1660,7 @@ func TestSidebarFolderModalEnterSaves(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	a.modal.FolderText = "线上"
+	a.modal.FolderText.Set("线上")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -1539,26 +1672,33 @@ func TestSidebarFolderModalEnterSaves(t *testing.T) {
 func TestSidebarConnDotClearsScrollbar(t *testing.T) {
 	a := newSidebarRoot(t)
 	path := seedConnFile(t)
+	var first app.ConnProfile
 	for i := range 20 {
 		p := app.ConnProfile{Name: "conn-" + string(rune('a'+i)), Kind: "sqlite", Path: path}
 		if err := a.store.Add(p); err != nil {
 			t.Fatal(err)
 		}
+		if i == 0 {
+			first = a.store.List()[0]
+		}
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	if err := a.openConn(first); err != nil {
+		t.Fatal(err)
+	}
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	dot, ok := tt.Find("●")
 	if !ok {
 		t.Fatalf("connection dot missing: %q", tt.Texts())
 	}
-	if limit := a.sidebarWidth - sidebarScrollbarWidth; dot.X+dot.W > limit {
-		t.Fatalf("connection dot overlaps scrollbar: dot right=%v sidebar=%v", dot.X+dot.W, a.sidebarWidth)
+	if limit := a.sidebarWidth.Get() - sidebarScrollbarWidth; dot.X+dot.W > limit {
+		t.Fatalf("connection dot overlaps scrollbar: dot right=%v sidebar=%v", dot.X+dot.W, a.sidebarWidth.Get())
 	}
 }
 
 func TestConnFormSaveButtonStaysInsideWindow(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1280, 800)
+	tt := newRootTester(t, a, 1280, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -1613,7 +1753,7 @@ func TestConnFormLocationBesideName(t *testing.T) {
 	if _, err := a.store.AddFolder("生产", ""); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -1650,7 +1790,7 @@ func TestConnFormLocationBesideName(t *testing.T) {
 // TLS 展开的内容要整体右缩进，和标题（箭头+文字）对齐，视觉上归属这一组。
 func TestConnFormTLSContentIndented(t *testing.T) {
 	a := newSidebarRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 900)
+	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
 	if err := tt.Click("新建连接"); err != nil {
 		t.Fatal(err)
@@ -1695,5 +1835,67 @@ func TestConnFormTLSContentIndented(t *testing.T) {
 	}
 	if caX-colLeft < 4 {
 		t.Fatalf("TLS 内容应比表单左缘缩进: ca.x=%v column.x=%v", caX, colLeft)
+	}
+}
+
+func TestConnFormFolderSelectShowsChoice(t *testing.T) {
+	a := newSidebarRoot(t)
+	parent, err := a.store.AddFolder("父", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := a.store.AddFolder("子", parent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	if err := tt.Click("新建连接"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	loc, ok := tt.AccessByRole(ui.RolePopUpButton, locales.ConnFormLocation())
+	if !ok {
+		t.Fatalf("location select missing: %q", tt.Texts())
+	}
+	tt.ClickAt(loc.Bounds.X+loc.Bounds.W/2, loc.Bounds.Y+loc.Bounds.H/2)
+	tt.Frame()
+	if err := tt.Click("父 / 子"); err != nil {
+		t.Fatalf("folder option: %v (%q)", err, tt.Texts())
+	}
+	tt.Frame()
+	if a.connForm.Folder.Get() != child.ID {
+		t.Fatalf("folder = %q, want %q", a.connForm.Folder.Get(), child.ID)
+	}
+	if !tt.HasText("父 / 子") {
+		t.Fatalf("trigger still shows old location: %q", tt.Texts())
+	}
+}
+
+func TestConnEditModalOpens(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := seedConsoleConn(t, a, "订单库")
+	a.openConnEdit(p)
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	if !a.connForm.OpenSig.Peek() {
+		t.Fatal("edit modal signal not set")
+	}
+	want := locales.ConnFormTitle(kindLabel(p.Kind))
+	if !tt.HasText(want) {
+		t.Fatalf("edit modal missing %q: %q", want, tt.Texts())
+	}
+}
+
+func TestDuckDBIconRegistered(t *testing.T) {
+	icon := connKindIcon("duckdb")
+	if icon == nil {
+		t.Fatal("duckdb icon missing")
+	}
+	if w, h := icon.Size(); w != h {
+		t.Fatalf("duckdb icon viewBox must be square, got %vx%v", w, h)
+	}
+	if connKindColor("duckdb") == connKindColor("clickhouse") {
+		t.Fatal("duckdb brand color must differ from clickhouse")
 	}
 }

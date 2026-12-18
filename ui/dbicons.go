@@ -1,7 +1,12 @@
 package ui
 
 import (
+	"strconv"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"db-g/engine"
 )
 
 // 数据源品牌图标：官方标识的单色剪影（单路径 + currentColor，细线图标可加描边配重），
@@ -52,6 +57,9 @@ const (
 
 	// Simple Icons "supabase"（CC0），闪电标记，24×24。
 	svgSupabasePath = `M11.9 1.036c-.015-.986-1.26-1.41-1.874-.637L.764 12.05C-.33 13.427.65 15.455 2.409 15.455h9.579l.113 7.51c.014.985 1.259 1.408 1.873.636l9.262-11.653c1.093-1.375.113-3.403-1.645-3.403h-9.642z`
+
+	// Simple Icons "duckdb"（CC0），圆形鸭头剪影，24×24。
+	svgDuckDBPath = `M12 0C5.363 0 0 5.363 0 12s5.363 12 12 12 12-5.363 12-12S18.637 0 12 0zM9.502 7.03a4.974 4.974 0 0 1 4.97 4.97 4.974 4.974 0 0 1-4.97 4.97A4.974 4.974 0 0 1 4.532 12a4.974 4.974 0 0 1 4.97-4.97zm6.563 3.183h2.351c.98 0 1.787.782 1.787 1.762s-.807 1.789-1.787 1.789h-2.351v-3.551z`
 )
 
 func brandSVG(viewBox, path, stroke string) *ui.SVG {
@@ -77,6 +85,7 @@ var (
 	svgTimescale  = brandSVG("0 0 24 24", svgTimescalePath, "")
 	svgNeon       = brandSVG("0 0 24 24", svgNeonPath, "")
 	svgSupabase   = brandSVG("0 0 24 24", svgSupabasePath, "")
+	svgDuckDB     = brandSVG("0 0 24 24", svgDuckDBPath, "")
 )
 
 // connKindIcon 返回数据源类型图标；未知类型给 nil。
@@ -104,39 +113,56 @@ func connKindIcon(kind string) *ui.SVG {
 		return svgNeon
 	case "supabase":
 		return svgSupabase
+	case "duckdb":
+		return svgDuckDB
+	}
+	if meta, ok := engine.Meta(kind); ok && meta.Icon != nil && meta.Icon.Path != "" {
+		stroke := ""
+		if meta.Icon.Stroke > 0 {
+			stroke = strconv.FormatFloat(float64(meta.Icon.Stroke), 'f', -1, 32)
+		}
+		return brandSVG(meta.Icon.ViewBox, meta.Icon.Path, stroke)
 	}
 	return nil
 }
 
 // connKindColor 返回数据源品牌色（取自 db-k 的 badgeColor）。
-func connKindColor(kind string) ui.Color {
+func connKindColor(kind string) s.Color {
 	switch kind {
 	case "sqlite":
-		return ui.RGB(0x0F, 0x80, 0xCC)
+		return s.RGB(0x0F, 0x80, 0xCC)
 	case "mysql":
-		return ui.RGB(0x00, 0x75, 0x8F)
+		return s.RGB(0x00, 0x75, 0x8F)
 	case "postgres":
-		return ui.RGB(0x33, 0x67, 0x91)
+		return s.RGB(0x33, 0x67, 0x91)
 	case "clickhouse":
-		return ui.RGB(0xB8, 0x86, 0x0B) // 官方黄对比度太低，取暗金
+		return s.RGB(0xB8, 0x86, 0x0B) // 官方黄对比度太低，取暗金
 	case "rqlite":
-		return ui.RGB(0x01, 0x97, 0xFD) // 官方亮蓝
+		return s.RGB(0x01, 0x97, 0xFD) // 官方亮蓝
 	case "redis":
-		return ui.RGB(0xDC, 0x38, 0x2D) // 官方 Redis 红
+		return s.RGB(0xDC, 0x38, 0x2D) // 官方 Redis 红
 	case "mariadb":
 		// 官方棕 #C0765A 在浅色底上偏淡，压深一档以兼顾亮暗主题。
-		return ui.RGB(0xA4, 0x5F, 0x42)
+		return s.RGB(0xA4, 0x5F, 0x42)
 	case "tidb":
-		return ui.RGB(0xDC, 0x15, 0x0B) // 官方 TiDB 红
+		return s.RGB(0xDC, 0x15, 0x0B) // 官方 TiDB 红
 	case "timescaledb":
 		// 官方亮黄 #FDB515 在浅色底上看不清，取暗琥珀。
-		return ui.RGB(0xA8, 0x73, 0x00)
+		return s.RGB(0xA8, 0x73, 0x00)
 	case "neon":
 		// 官方亮绿 #34D59A 在浅色底上太淡，取深青绿。
-		return ui.RGB(0x0D, 0x94, 0x88)
+		return s.RGB(0x0D, 0x94, 0x88)
 	case "supabase":
 		// 官方绿 #3FCF8E 在浅色底上太淡，取深绿。
-		return ui.RGB(0x27, 0x86, 0x4F)
+		return s.RGB(0x27, 0x86, 0x4F)
+	case "duckdb":
+		// 官方亮黄 #FFF000 在浅色底上不可读，取琥珀；与 ClickHouse 暗金区分。
+		return s.RGB(0xC9, 0x9A, 0x00)
 	}
-	return ui.RGB(0x80, 0x80, 0x80)
+	if meta, ok := engine.Meta(kind); ok && len(meta.BrandColor) == 7 && meta.BrandColor[0] == '#' {
+		if v, err := strconv.ParseUint(meta.BrandColor[1:], 16, 32); err == nil {
+			return s.RGB(uint8(v>>16), uint8(v>>8), uint8(v))
+		}
+	}
+	return s.RGB(0x80, 0x80, 0x80)
 }

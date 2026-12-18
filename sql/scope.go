@@ -22,30 +22,45 @@ type Token struct {
 
 // Tokenize 做补全所需的词法近似：标识符、标点；字符串与注释整体跳过。
 // 带引号的标识符（"x" / `x`）按标识符返回并去掉包裹；数字不参与补全。
-func Tokenize(s string) []Token {
+func Tokenize(s string) []Token { return TokenizeFor("", s) }
+
+// TokenizeFor 按数据源方言把 SQL 切成补全/关系解析用的 token；
+// SQL Server 的 [schema].[table] 与其它方言的引号标识符一样按标识符处理。
+func TokenizeFor(kind, s string) []Token {
+	toks, _ := LexComplete(kind, s)
 	var out []Token
-	for _, tok := range Lex(s) {
+	for _, tok := range toks {
 		switch tok.Kind {
 		case LexWord:
 			out = append(out, Token{Kind: 'i', Text: tok.Text})
 		case LexString:
-			if tok.Text == "" {
-				continue
-			}
-			switch tok.Text[0] {
-			case '"', '`':
-				if len(tok.Text) < 2 {
-					continue
-				}
-				if inner := tok.Text[1 : len(tok.Text)-1]; inner != "" {
-					out = append(out, Token{Kind: 'i', Text: inner})
-				}
+			if inner, ok := quotedIdent(tok.Text); ok && inner != "" {
+				out = append(out, Token{Kind: 'i', Text: inner})
 			}
 		case LexPunct:
 			out = append(out, Token{Kind: 'p', Text: tok.Text})
 		}
 	}
 	return out
+}
+
+func quotedIdent(text string) (string, bool) {
+	if len(text) < 2 {
+		return "", false
+	}
+	switch text[0] {
+	case '"', '`':
+		if text[len(text)-1] != text[0] {
+			return "", false
+		}
+		return text[1 : len(text)-1], true
+	case '[':
+		if text[len(text)-1] != ']' {
+			return "", false
+		}
+		return strings.ReplaceAll(text[1:len(text)-1], "]]", "]"), true
+	}
+	return "", false
 }
 
 // skipQuoted 返回闭合引号之后的位置（未闭合则到结尾）；引号规则与词法器共用。
@@ -473,15 +488,18 @@ func RelationPositionAt(scope string, offset int) bool {
 // relationsIn 从作用域文本里提取表：FROM 列表、JOIN、UPDATE、INTO；
 // CTE（WITH 名 AS (…)) 展开为其内部 FROM 的表（递归，深度上限 8，环保护）；
 // 派生表（FROM (SELECT …) s）登记为 Table 空、Alias 非空的占位。
-func Relations(scope string) []Relation {
-	return relationsInDepth(scope, nil, 0)
+func Relations(scope string) []Relation { return RelationsFor("", scope) }
+
+// RelationsFor 按数据源方言解析语句里引用的表（支持 SQL Server 方括号与 Oracle 引号）。
+func RelationsFor(kind, scope string) []Relation {
+	return relationsInDepth(kind, scope, nil, 0)
 }
 
-func relationsInDepth(scope string, inherited map[string][]Relation, depth int) []Relation {
+func relationsInDepth(kind, scope string, inherited map[string][]Relation, depth int) []Relation {
 	if depth > 8 {
 		return nil
 	}
-	toks := Tokenize(scope)
+	toks := TokenizeFor(kind, scope)
 	cte := map[string][]Relation{}
 	for k, v := range inherited {
 		cte[k] = v
@@ -504,7 +522,7 @@ func relationsInDepth(scope string, inherited map[string][]Relation, depth int) 
 				break
 			}
 			body, next := parenBody(toks, open)
-			cte[strings.ToLower(name)] = relationsInDepth(body, cte, depth+1)
+			cte[strings.ToLower(name)] = relationsInDepth(kind, body, cte, depth+1)
 			i = next
 			if i < len(toks) && toks[i].Text == "," {
 				i++
@@ -516,16 +534,16 @@ func relationsInDepth(scope string, inherited map[string][]Relation, depth int) 
 
 	var out []Relation
 	seen := map[string]bool{}
-	add := func(table, alias string) {
+	add := func(schema, table, alias string) {
 		if table != "" {
 			for _, r := range cte[strings.ToLower(table)] {
-				add2(&out, seen, r.Table, r.Alias)
+				add2(&out, seen, r.Schema, r.Table, r.Alias)
 			}
 		}
 		if table != "" && cte[strings.ToLower(table)] != nil {
 			return
 		}
-		add2(&out, seen, table, alias)
+		add2(&out, seen, schema, table, alias)
 	}
 	nest := 0
 	for ; i < len(toks); i++ {
@@ -553,7 +571,7 @@ func relationsInDepth(scope string, inherited map[string][]Relation, depth int) 
 					break
 				}
 				for _, r := range refs {
-					add(r.Table, r.Alias)
+					add(r.Schema, r.Table, r.Alias)
 				}
 				next = after
 				if next < len(toks) && toks[next].Text == "," {
@@ -567,7 +585,7 @@ func relationsInDepth(scope string, inherited map[string][]Relation, depth int) 
 			refs, after, ok := parseRelation(toks, i+1)
 			if ok {
 				for _, r := range refs {
-					add(r.Table, r.Alias)
+					add(r.Schema, r.Table, r.Alias)
 				}
 				i = after - 1
 			}
@@ -576,15 +594,15 @@ func relationsInDepth(scope string, inherited map[string][]Relation, depth int) 
 	return out
 }
 
-func add2(out *[]Relation, seen map[string]bool, table, alias string) {
+func add2(out *[]Relation, seen map[string]bool, schema, table, alias string) {
 	if table != "" {
-		key := strings.ToLower(table)
+		key := strings.ToLower(schema + "|" + table)
 		if seen[key] {
 			return
 		}
 		seen[key] = true
 	}
-	*out = append(*out, Relation{Table: table, Alias: alias})
+	*out = append(*out, Relation{Schema: schema, Table: table, Alias: alias})
 }
 
 // clauseKeywords 是 FROM/JOIN 列表的终止词：碰到它们说明关系列表结束。

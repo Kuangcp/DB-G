@@ -2,8 +2,6 @@ package ui
 
 import (
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestRunSQLWarnsRiskyStatement(t *testing.T) {
@@ -14,7 +12,7 @@ func TestRunSQLWarnsRiskyStatement(t *testing.T) {
 	if !a.modal.GuardOpen || a.modal.GuardBlocked || len(a.modal.GuardRisks) != 1 {
 		t.Fatalf("guard: %+v", a)
 	}
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("高危 SQL 提醒") || !tt.HasText("仍然执行") {
 		t.Fatalf("guard modal missing: %q", tt.Texts())
@@ -41,9 +39,36 @@ func TestRunSQLBlocksRiskyStatementOnConnection(t *testing.T) {
 	if !a.modal.GuardOpen || !a.modal.GuardBlocked || a.consoleErr == "" {
 		t.Fatalf("blocked: open=%v blocked=%v err=%q", a.modal.GuardOpen, a.modal.GuardBlocked, a.consoleErr)
 	}
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("已阻断高危 SQL") || tt.HasText("仍然执行") {
 		t.Fatalf("blocked modal: %q", tt.Texts())
+	}
+}
+
+// 关闭后再次触发高危 SQL，确认弹窗必须重新出现（开关信号不能停在旧的 false）。
+func TestGuardModalReopensAfterClose(t *testing.T) {
+	a := newConsoleRoot(t)
+	seedConsoleConn(t, a, "本地")
+	a.setActiveText("update users set name = 'x'")
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+
+	a.runSQL()
+	tt.Frame()
+	if !tt.HasText("高危 SQL 提醒") {
+		t.Fatalf("首次运行应弹确认: %q", tt.Texts())
+	}
+	if err := tt.Click("取消"); err != nil {
+		t.Fatal(err)
+	}
+	if a.modal.GuardOpen {
+		t.Fatal("取消后应关闭")
+	}
+
+	a.runSQL()
+	tt.Frame()
+	if !tt.HasText("高危 SQL 提醒") {
+		t.Fatalf("再次运行必须立刻重新弹确认: %q", tt.Texts())
 	}
 }

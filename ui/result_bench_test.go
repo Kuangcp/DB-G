@@ -5,13 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/engine"
 )
 
 // newPerfResultGrid 构建 rows×cols 的结果网格并预热 5 帧。
-func newPerfResultGrid(t *testing.T, rows, cols int) *ui.Tester {
+func newPerfResultGrid(t *testing.T, rows, cols int) *testRootTester {
 	t.Helper()
 	labels := make([]any, cols)
 	for j := range labels {
@@ -33,7 +31,7 @@ func newPerfResultGrid(t *testing.T, rows, cols int) *ui.Tester {
 
 	a := newRoot("")
 	a.con.SetOutcome(r, "")
-	tt := ui.NewTester(rootView(a), 1600, 900)
+	tt := newRootTester(t, a, 1600, 900)
 	for range 5 {
 		tt.Frame()
 	}
@@ -49,6 +47,7 @@ func TestResultGridFrameBudget(t *testing.T) {
 	tt := newPerfResultGrid(t, rows, cols)
 	res := perfCase(t, "result-grid", "steady-frame", rows, 100, func() { tt.Frame() })
 	checkBudget(t, "result-grid steady-frame p50", res.P50, 16*time.Millisecond)
+	checkAllocs(t, "result-grid steady-frame", res.Allocs, 100)
 }
 
 func TestResultGridScrollPerf(t *testing.T) {
@@ -61,4 +60,5 @@ func TestResultGridScrollPerf(t *testing.T) {
 		tt.Frame()
 	})
 	checkBudget(t, "result-grid scroll p99", res.P99, 16*time.Millisecond)
+	checkAllocs(t, "result-grid scroll", res.Allocs, 150)
 }

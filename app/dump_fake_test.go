@@ -79,6 +79,9 @@ func (f *fakeDumpSession) ForeignKeys(context.Context, string, string) ([]engine
 func (f *fakeDumpSession) SequenceValues(context.Context, string) ([]engine.SequenceValue, error) {
 	return f.seq, nil
 }
+func (f *fakeDumpSession) RestoreSequenceSQL(v engine.SequenceValue) string {
+	return v.RestoreSQL
+}
 
 func TestDumpPostgresOrderingAndSequenceValue(t *testing.T) {
 	f := &fakeDumpSession{
@@ -146,5 +149,47 @@ func TestDumpMySQLDelimiterAndIndexSkip(t *testing.T) {
 	}
 	if strings.Index(out, "INSERT INTO `db`.`users`") > strings.Index(out, "DELIMITER $$") {
 		t.Fatalf("trigger before data:\n%s", out)
+	}
+}
+
+func TestDumpSequenceRestorer(t *testing.T) {
+	if err := engine.RegisterExternal("duckdb", engine.DriverMeta{
+		Dump: true,
+		ObjectTypes: []engine.ObjectType{
+			{Kind: engine.ObjectSequence, DDL: true},
+			{Kind: engine.ObjectTable, DDL: true},
+		},
+	}, func(engine.Profile) (engine.Session, error) { return nil, nil }); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { engine.RemoveExternal("duckdb") })
+	f := &fakeDumpSession{
+		objects: map[engine.ObjectKind][]engine.DBObject{
+			engine.ObjectSequence: {{Kind: engine.ObjectSequence, Name: "seq"}},
+			engine.ObjectTable:    {{Kind: engine.ObjectTable, Name: "users"}},
+		},
+		ddl: map[string]string{
+			"sequence|seq": `CREATE SEQUENCE "main"."seq" START 5;`,
+			"table|users":  `CREATE TABLE "main"."users" ("id" BIGINT);`,
+		},
+		cols: []engine.Column{{Name: "id", Type: "BIGINT"}},
+		rows: [][]any{{int64(5)}},
+		seq: []engine.SequenceValue{{
+			Schema: "main", Name: "seq", Last: 5, Called: true,
+			RestoreSQL: `ALTER SEQUENCE "main"."seq" RESTART WITH 6`,
+		}},
+	}
+	var buf bytes.Buffer
+	if _, err := app.DumpDB(context.Background(), &buf, f, app.DumpOptions{
+		Kind: "duckdb", Schemas: []string{"main"}, Mode: app.DumpBoth,
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, `ALTER SEQUENCE "main"."seq" RESTART WITH 6;`) {
+		t.Fatalf("missing sequence restart:\n%s", out)
+	}
+	if strings.Contains(out, "setval") {
+		t.Fatalf("duckdb dump must not use setval:\n%s", out)
 	}
 }

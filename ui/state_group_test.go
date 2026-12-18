@@ -33,10 +33,10 @@ func TestCellViewStateIsGrouped(t *testing.T) {
 
 func TestTreeStateIsGrouped(t *testing.T) {
 	a := newRoot("")
-	a.tree.ObjSearch = "users"
+	a.tree.ObjSearch.Set("users")
 	a.tree.ConnSchema = map[string]string{"c1": "public"}
 	a.tree.Selected = "c1"
-	if a.tree.ObjSearch != "users" || a.tree.ConnSchema["c1"] != "public" || a.tree.Selected != "c1" {
+	if a.tree.ObjSearch.Get() != "users" || a.tree.ConnSchema["c1"] != "public" || a.tree.Selected != "c1" {
 		t.Fatalf("tree state = %+v", a.tree)
 	}
 }

@@ -1,8 +1,13 @@
 package ui
 
 import (
+	"context"
 	"slices"
+	"strings"
 	"testing"
+
+	"db-g/app"
+	"db-g/engine"
 )
 
 // headless 下 work/apply 同步执行，测试可在调用后立即断言。
@@ -71,5 +76,47 @@ func TestHeadlessHelper(t *testing.T) {
 	}
 	if a.hasWindow() {
 		t.Fatal("hasWindow must agree with headless")
+	}
+}
+
+// Async 管道的 fetch + apply 覆盖 schema、表详情、DDL 三类请求。
+func TestTreeAsyncFetchAndApply(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "async", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	sess := tableDetailFakeSession{}
+	a.testSetSession(stored.ID, sess)
+	obj := engine.DBObject{Kind: engine.ObjectTable, Name: "users"}
+
+	detail := &treeAsyncReq{
+		Kind: "detail", ConnID: stored.ID, ConnKind: stored.Kind,
+		Object: obj, Session: sess, Gen: a.tree.Gen,
+	}
+	res, err := fetchTreeAsync(context.Background(), detail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.applyTreeAsync(res)
+	key := tableDetailKey(objectTreeKey(stored.ID, ""), obj)
+	d := a.tree.TableDetails[key]
+	if d == nil || d.loading || len(d.cols) != 2 || len(d.idx) != 1 || len(d.fks) != 1 {
+		t.Fatalf("detail not applied: %+v", d)
+	}
+
+	ddlObj := engine.DBObject{Kind: engine.ObjectIndex, Name: "idx_users_name", Owner: "users"}
+	dreq := &treeAsyncReq{
+		Kind: "ddl", ConnID: stored.ID, ConnKind: stored.Kind,
+		Object: ddlObj, Session: sess, Gen: a.tree.Gen,
+	}
+	dres, err := fetchTreeAsync(context.Background(), dreq)
+	if err != nil || !dres.supported || dres.ddl == "" {
+		t.Fatalf("ddl fetch: supported=%v ddl=%q err=%v", dres.supported, dres.ddl, err)
+	}
+	a.applyTreeAsync(dres)
+	if a.modal.DDLText == "" || !strings.Contains(a.modal.DDLText, "idx_users_name") {
+		t.Fatalf("ddl not applied: %q", a.modal.DDLText)
 	}
 }

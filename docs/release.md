@@ -8,10 +8,13 @@
 - 正式版标签为 `v<major>.<minor>.<patch>`（例如 `v1.0.1`）或四段的
   `v<major>.<minor>.<patch>.<patch>`（例如 `v1.0.9.1`）；应用版本取自标签，`mygo.json` 的
   `version` 只用于本地构建，CI 会在检出副本里改写，不提交版本号改动。
+- 预发布标签在版本号后加 `-<pre>`，例如 `v1.1.0-beta`。Release workflow 会把它发布为
+  GitHub prerelease 且**不设为 latest**：稳定用户的自动更新、`install.sh` 默认下载与
+  `latest/download/plugin-catalog.json` 都继续指向稳定版；预发布资产需要从对应标签页手动下载。
 - **段数决定是否构建 macOS**：四段标签才构建 `darwin/universal`（`.app` / DMG / 更新归档）并
   发布 macOS 资产；三段标签只构建 Linux 与 Windows，macOS 用户停留在上一个带 macOS 包的版本。
-  GitHub 托管的 arm64 macOS runner 经常无容量，任务排队 15 分钟后被取消，所以 macOS 腿改为在
-  `macos-26-intel` 上交叉编译两个 slice。
+  预发布后缀不改变段数（`v1.1.0-beta` 按三段处理）。GitHub 托管的 arm64 macOS runner 经常无容量，
+  任务排队 15 分钟后被取消，所以 macOS 腿改为在 `macos-26-intel` 上交叉编译两个 slice。
 - 每个标签必须在 `CHANGELOG.md` 有 `## <version>` 小节；该小节会进入更新清单，显示在应用的更新窗口。
 - 标签必须与 `CHANGELOG.md` 对应；`Release` workflow 校验失败时不会创建构建产物。
 
@@ -19,6 +22,11 @@
 
 更新归档用 Ed25519 私钥签名，公钥已写入 `mygo.json` 的 `updates.publicKey`，随安装包分发。
 已安装应用只接受同一私钥签名的更新。
+
+mygo 1.0.0-beta.13 起更新清单还会写入 `signature2`（签名归档的平台/版本/应用标识），
+新版应用必须校验它；私钥和 `updates.publicKey` 不变，旧版应用仍校验兼容的 `signature`。
+如果以后启用 ML-DSA / SLH-DSA，再在 `mygo.json` 的 `updates.publicKeys` 增加公钥并配置对应的
+`MYGO_UPDATER_PRIVATE_KEY_<ALGORITHM>` secret。
 
 密钥位置（本机，权限 0600，**绝不提交**）：
 
@@ -35,6 +43,45 @@ gh secret set MYGO_UPDATER_PRIVATE_KEY < ~/.config/db-g/update-keys/mygo-update.
 
 丢失私钥会使已安装应用无法再收到更新；泄露则可向用户推送任意代码。私钥同时保存在密码管理器里。
 重新生成密钥会让旧安装无法更新，只能让用户手动重装。
+
+## 插件目录与签名
+
+官方插件目录是 GitHub Release 资产 `plugin-catalog.json`，旁边是 `plugin-catalog.json.sig`；
+应用默认从 `https://github.com/Kuangcp/DB-G/releases/latest/download/plugin-catalog.json`
+读取，并用内置的 `plugin/official.go:OfficialPublicKey` 校验目录签名。目录里的每个
+`.dbgp` 还带一个对 SHA-256 的签名，宿主安装前再次校验。
+
+插件的签名和本体更新共用 `MYGO_UPDATER_PRIVATE_KEY` / `mygo.json:updates.publicKey`，
+因此已安装 DB-G 的用户无需额外分发插件公钥。私钥轮换会同时影响本体更新与插件校验；
+如果以后要拆成独立密钥，改 `plugin/official.go` 的常量并在发布流程里使用独立 secret。
+
+Release workflow 的 `plugins` job 会从 DuckDB 官方 Release 下载共享库，构建
+`linux/amd64`、`windows/amd64`、`darwin/amd64`、`darwin/arm64` 四个 `.dbgp`；`plugin-catalog` job
+用发布私钥签目录与包。插件是纯 Go + 运行时加载的共享库，四个平台都在 `ubuntu-latest` 交叉编译，
+所以三段标签即使不构建 macOS 本体，插件目录仍包含两个 darwin 包。官方目录和插件包必须一起
+上传到同一个 Release。
+
+预发布 Release 也会带签名插件目录，但应用默认读取 `latest/download/plugin-catalog.json`，
+看到的仍是稳定版目录；要测试某个预发布的插件，在插件中心把目录 URL 改成该标签的
+`https://github.com/Kuangcp/DB-G/releases/download/<tag>/plugin-catalog.json`。
+
+手动生成（本地）：
+
+```sh
+go run ./tools/plugincatalog \
+  -manifest plugins/duckdb/manifest.json \
+  -tag v1.1.0 \
+  -artifact linux/amd64=dist/plugins/duckdb-1.1.0-linux-amd64.dbgp \
+  -artifact windows/amd64=dist/plugins/duckdb-1.1.0-windows-amd64.dbgp \
+  -artifact darwin/amd64=dist/plugins/duckdb-1.1.0-darwin-amd64.dbgp \
+  -artifact darwin/arm64=dist/plugins/duckdb-1.1.0-darwin-arm64.dbgp \
+  -out dist/plugins/official/plugin-catalog.json \
+  -key "$MYGO_UPDATER_PRIVATE_KEY"
+```
+
+目录签名格式是 base64 Ed25519(目录原始 JSON 字节)；插件包签名是
+base64 Ed25519(包的 SHA-256)。签名工具也提供 `tools/pluginsign -digest` 用于单独签名
+已有的 `.dbgp`。
 
 ## 本地构建与验证
 
@@ -57,21 +104,23 @@ MYGO_UPDATER_PRIVATE_KEY="$(cat ~/.config/db-g/update-keys/mygo-update.key)" \
 
 ## 发布步骤
 
-1. 在 `CHANGELOG.md` 写好目标版本的小节，确认 `main` 已包含要发布的提交。
-2. 打标签并推送：
+1. 在 `CHANGELOG.md` 写好目标版本的小节，确认目标提交已包含要发布的内容。
+2. 打标签并推送到 GitHub 仓库（本仓库 GitHub remote 为 `hub`）：
 
    ```sh
-   git tag v1.0.1
-   git push origin v1.0.1
+   git tag v1.1.0-beta
+   git push hub v1.1.0-beta
    ```
 
 3. `.github/workflows/release.yml` 自动执行：
    - **draft-release**：校验标签、CHANGELOG 与 `mygo.json` 更新配置，按标签段数生成构建矩阵
-     （四段含 macOS），创建草稿 Release。
+     （四段含 macOS），创建草稿 Release；带 `-` 后缀的标签同时标记为 prerelease 且不设为 latest。
    - **build**：`linux/amd64`、`windows/amd64` 在 `ubuntu-latest` 上、`darwin/universal` 在
      `macos-26-intel` 上并行；均写入版本/构建标记，`go tool mygo build` 构建并用 secret 签名更新。
      macOS 的 `.app` 签名、DMG 生成需要 `codesign` / `hdiutil`，只能在该平台上跑。
-   - **publish**：核对安装包、更新归档、清单与安装脚本齐全后发布 Release，并设为 latest。
+   - **plugins / plugin-catalog**：四个平台交叉构建 DuckDB 插件并签名目录。
+   - **publish**：核对安装包、更新归档、清单与安装脚本齐全后发布 Release；稳定版设为 latest，
+     预发布保持 prerelease 且不设为 latest。
 4. 失败时可在 Actions 里 “Re-run failed jobs”；发布前先看草稿资产。标签或 CHANGELOG 有误时，
    修正后删除并重打标签。
 
@@ -87,6 +136,9 @@ MYGO_UPDATER_PRIVATE_KEY="$(cat ~/.config/db-g/update-keys/mygo-update.key)" \
 | `db-g-<version>-darwin-universal.tar.gz` | macOS 更新归档，内含签名后的 `DB-G.app` |
 | `update-linux-amd64.json` / `update-windows-amd64.json` / `update-darwin-universal.json` | 签名更新清单，应用从这里检查新版本 |
 | `install.sh` / `install-macos.sh` / `install.ps1` / `SHA256SUMS` / `PKGBUILD` | 安装与校验辅助文件 |
+
+预发布的 Debian 包用 `~` 表示预发布顺序，例如 `db-g_1.1.0~beta_amd64.deb`；GitHub Release
+会把资产名里的 `~` 改写成 `.`（`db-g_1.1.0.beta_amd64.deb`），workflow 在核对时做同样归一化。
 
 macOS 资产（`.dmg`、`darwin-universal` 归档、`update-darwin-universal.json`、`install-macos.sh`）
 只在四段标签的发布里存在；三段标签的发布没有它们，`publish` 的资产核对也会按矩阵跳过。

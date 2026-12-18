@@ -21,6 +21,8 @@ type settingsState struct {
 	ResultPrefsPath  string
 	ConsolePrefs     app.ConsolePrefs
 	ConsolePrefsPath string
+	TreePrefs        app.TreePrefs
+	TreePrefsPath    string
 	Snippets         app.SnippetPrefs // 编辑器片段（snippets.json）
 	SnippetsPath     string
 	SnippetEdit      snippetEditState // 「片段」分区的编辑弹窗
@@ -43,10 +45,42 @@ type settingsState struct {
 	LocalePref      string // 界面语言："" 跟随系统，或 en / zh-Hans
 	LocalePrefsPath string
 
-	Section       int                       // 设置窗口选中的分区
+	PluginURL          *ui.Signal[string] // 插件目录 URL 输入
+	PluginOffers       []app.PluginOffer  // 目录中当前平台可安装项
+	PluginStatus       string
+	PluginStatusErr    bool
+	PluginBusy         bool
+	PluginCancel       func() // 正在进行的目录加载/更新检查取消函数（nil = 不可取消）
+	PluginLoaded       bool
+	PluginConfirm      string // 正在确认卸载的插件 id
+	PluginAutoTried    bool   // 打开插件分区时是否已自动刷新过
+	PluginCheckStarted bool   // 启动后是否已发起自动更新检查
+	PluginChecking     bool   // 自动更新检查进行中
+	PluginUpdateCount  int    // 当前可更新插件数
+	PluginProgress     float64
+	PluginProgressText string
+
+	Section       *ui.Signal[int]           // 设置窗口选中的分区
 	CaptureAction string                    // 正在录制键位的动作
 	Notice        map[string]settingsNotice // 分区内联提示（key = 分区）
 	Requested     bool
 	Win           settingsWin
 	OpenWin       func(mygo.WindowOptions) settingsWin // 测试注入；nil = 真实窗口
+	Version       *ui.Signal[int]                      // 设置窗口内容变化版本
+}
+
+func newSettingsState() settingsState {
+	return settingsState{
+		Section:       ui.NewSignal(0),
+		Chords:        defaultChords(),
+		SnippetEdit:   newSnippetEditState(),
+		MouseBindings: defaultMouseBindings(),
+		FontPrefs:     app.DefaultFontPrefs(),
+		ResultPrefs:   app.DefaultResultPrefs(),
+		ConsolePrefs:  app.DefaultConsolePrefs(),
+		ExportPrefs:   app.DefaultExportPrefs(),
+		ThemePrefs:    app.DefaultThemePrefs(),
+		PluginURL:     ui.NewSignal(""),
+		Version:       ui.NewSignal(0),
+	}
 }

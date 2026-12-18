@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 )
 
@@ -14,7 +12,7 @@ func TestExecRecordsHistory(t *testing.T) {
 	a.history = app.OpenHistory(t.TempDir())
 	a.setActiveText("SELECT 1 AS x")
 	a.setSelection(0, len([]rune("SELECT 1 AS x")))
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	a.runSQL()
 	pollResult(t, a, tt)
@@ -35,7 +33,7 @@ func TestHistoryPanelInsertAtCursor(t *testing.T) {
 	if err := a.history.Add(app.HistoryEntry{ConnID: a.activeConnID(), SQL: "SELECT 42 AS answer", OK: true}); err != nil {
 		t.Fatal(err)
 	}
-	a.modal.HistoryOpen = true
+	a.modal.HistoryOpen.Set(true)
 	tt.Frame()
 	if !tt.HasText("SQL 历史") {
 		t.Fatalf("panel missing: %q", tt.Texts())
@@ -47,7 +45,7 @@ func TestHistoryPanelInsertAtCursor(t *testing.T) {
 	if got := a.activeText(); !strings.Contains(got, "SELECT 42 AS answer") {
 		t.Fatalf("insert into editor failed: %q", got)
 	}
-	if a.modal.HistoryOpen {
+	if a.modal.HistoryOpen.Get() {
 		t.Fatal("panel must close after insert")
 	}
 }

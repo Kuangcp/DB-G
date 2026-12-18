@@ -54,6 +54,19 @@ func (s *session) MonitorDetail(ctx context.Context) (*engine.MonitorDetail, err
 	return detail, nil
 }
 
+// KeyspaceStats 只取 INFO 的 keyspace 分节，供侧栏 DB 节点显示基础统计。
+func (s *session) KeyspaceStats(ctx context.Context) ([]engine.KeyspaceStat, error) {
+	client, _, err := s.dbClient("")
+	if err != nil {
+		return nil, err
+	}
+	info, err := client.Info(ctx).Result()
+	if err != nil {
+		return nil, err
+	}
+	return redisKeyspaces(parseRedisInfo(info)), nil
+}
+
 func slowlogFromEntries(entries []redis.SlowLog) []engine.SlowlogEntry {
 	out := make([]engine.SlowlogEntry, 0, len(entries))
 	for _, e := range entries {

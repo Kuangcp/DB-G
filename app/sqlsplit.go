@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"db-g/engine"
 	"db-g/sql"
 )
 
@@ -11,17 +12,34 @@ type SQLStatement struct {
 	Start, End int
 }
 
-// SplitStatements 按顶层 ';' 切语句：跳过字符串（'…'、"…"、`…`）、行注释（--）、
-// 块注释（/*…*/）与触发器/存储过程的 BEGIN…END 体（仅当语句里出现 TRIGGER 时）。
-// 空语句与只有注释的片段被丢弃。
+// SplitStatements 按顶层 ';' 切语句（通用 SQL）。
 func SplitStatements(text string) []SQLStatement {
+	return SplitStatementsFor("", text)
+}
+
+// SplitStatementsFor 按数据源方言切语句：跳过字符串（'…'、"…"、`…`、SQL Server [...]、
+// Oracle q'[…]'）、注释与 BEGIN…END 复合体；SQL Server 单独一行的 GO 与 Oracle
+// 单独一行的 / 也作为语句分隔。
+func SplitStatementsFor(kind, text string) []SQLStatement {
 	var out []SQLStatement
 	start := 0
 	depth := 0 // 括号深度
-	block := 0 // BEGIN…END 深度（仅 TRIGGER 语句）
-	for _, tok := range sql.Lex(text) {
+	block := 0 // BEGIN…END 深度（TRIGGER 语句）
+	firstWord := ""
+	wordCount := 0
+	oracleBlock := false
+	family := engine.Family(kind)
+	tokens, _ := sql.LexComplete(kind, text)
+	for _, tok := range tokens {
 		switch tok.Kind {
 		case sql.LexPunct:
+			if family == "oracle" && tok.Text == "/" && standaloneLine(text, tok.Start, tok.End, "/") {
+				appendStatement(&out, text, start, tok.Start)
+				start = tok.End
+				oracleBlock = false
+				firstWord, wordCount = "", 0
+				continue
+			}
 			switch tok.Text {
 			case "(":
 				depth++
@@ -30,13 +48,36 @@ func SplitStatements(text string) []SQLStatement {
 					depth--
 				}
 			case ";":
-				if depth == 0 && block == 0 {
+				if depth == 0 && block == 0 && !oracleBlock {
 					appendStatement(&out, text, start, tok.Start)
 					start = tok.End
+					firstWord, wordCount = "", 0
 				}
 			}
 		case sql.LexWord:
-			switch strings.ToUpper(tok.Text) {
+			up := strings.ToUpper(tok.Text)
+			if family == "sqlserver" && up == "GO" && standaloneLine(text, tok.Start, tok.End, "GO") {
+				if strings.TrimSpace(text[start:tok.Start]) != "" {
+					appendStatement(&out, text, start, tok.Start)
+				}
+				start = tok.End
+				firstWord, wordCount, oracleBlock = "", 0, false
+				continue
+			}
+			if wordCount == 0 {
+				firstWord = up
+			}
+			wordCount++
+			if family == "oracle" {
+				if wordCount == 1 && (up == "DECLARE" || up == "BEGIN") {
+					oracleBlock = true
+				}
+				if firstWord == "CREATE" && (up == "PROCEDURE" || up == "FUNCTION" ||
+					up == "PACKAGE" || up == "TRIGGER" || up == "TYPE") {
+					oracleBlock = true
+				}
+			}
+			switch up {
 			case "BEGIN":
 				if isTriggerPrefix(text[start:tok.Start]) {
 					block++
@@ -52,9 +93,25 @@ func SplitStatements(text string) []SQLStatement {
 	return out
 }
 
-// StatementAt 返回光标所在语句；光标落在空白/分隔符上时取前一条（没有则后一条）。
+func standaloneLine(text string, start, end int, word string) bool {
+	lineStart := strings.LastIndexByte(text[:start], '\n') + 1
+	lineEnd := strings.IndexByte(text[end:], '\n')
+	if lineEnd < 0 {
+		lineEnd = len(text)
+	} else {
+		lineEnd = end + lineEnd
+	}
+	return strings.EqualFold(strings.TrimSpace(text[lineStart:lineEnd]), word)
+}
+
+// StatementAt 返回光标所在语句。
 func StatementAt(text string, offset int) (SQLStatement, bool) {
-	stmts := SplitStatements(text)
+	return StatementAtFor("", text, offset)
+}
+
+// StatementAtFor 返回光标所在语句；光标落在空白/分隔符上时取前一条（没有则后一条）。
+func StatementAtFor(kind, text string, offset int) (SQLStatement, bool) {
+	stmts := SplitStatementsFor(kind, text)
 	if len(stmts) == 0 {
 		return SQLStatement{}, false
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -47,20 +48,20 @@ type viewerTab struct {
 	schema string
 	obj    engine.DBObject
 
-	page viewerPage
-	rt   *app.Console // 数据页的独立运行态（进度/停止/结果都复用它）
-	grid *gridState
+	page     viewerPage
+	pageSig  *ui.Signal[int]
+	whereSig *ui.Signal[string]
+	rt       *app.Console // 数据页的独立运行态（进度/停止/结果都复用它）
+	grid     *gridState
 
 	query viewerQuery
 	seq   uint64 // 请求轮次：刷新/翻页后旧结果作废
 
 	cols        []engine.Column
-	colsState   ui.ListState
 	colsErr     string
 	colsLoading bool
 
 	idx        []engine.Index
-	idxState   ui.ListState
 	idxErr     string
 	idxLoading bool
 
@@ -81,6 +82,7 @@ func viewerTabID(connID, schema string, o engine.DBObject) string {
 
 // openViewerTab 打开（或激活）一个表/视图浏览标签。
 func (a *root) openViewerTab(p app.ConnProfile, o engine.DBObject) {
+	defer a.tabsChanged()
 	if o.Kind != engine.ObjectTable && o.Kind != engine.ObjectView && o.Kind != engine.ObjectMaterializedView {
 		return
 	}
@@ -92,7 +94,7 @@ func (a *root) openViewerTab(p app.ConnProfile, o engine.DBObject) {
 	if t == nil {
 		t = &viewerTab{
 			id: id, connID: p.ID, schema: o.Schema, obj: o,
-			page: viewerData,
+			page: viewerData, pageSig: ui.NewSignal(int(viewerData)),
 			grid: newGridState(),
 		}
 		a.tabs.TempTabs[id] = t
@@ -104,6 +106,8 @@ func (a *root) openViewerTab(p app.ConnProfile, o engine.DBObject) {
 
 // activateViewer 切到表视图标签：只把当前网格指针切到该标签自己的状态。
 func (a *root) activateViewer(id string) {
+	defer a.tabsChanged()
+	defer a.resultChanged()
 	t := a.viewerByID(id)
 	if t == nil {
 		return
@@ -125,7 +129,11 @@ func (a *root) activateViewer(id string) {
 	}
 	a.grid = t.grid
 	a.stopInlineEdit()
-	a.edit.CellOpen, a.edit.PreviewOpen, a.grid.filterOpen = false, false, false
+	if r := a.gridRuntimeResult(t); r != nil {
+		a.resetGridSelection(r)
+	}
+	a.edit.CellOpen, a.edit.PreviewOpen = false, false
+	a.setDialogFlag(&a.grid.filterOpen, false)
 	a.touchConsoleMRU(viewerRuntimeID(id))
 	a.ensureViewerPage(t)
 }
@@ -141,11 +149,13 @@ func (a *root) leaveViewer() {
 	}
 	a.grid = a.tabs.ConsoleGrid
 	a.stopInlineEdit()
-	a.edit.CellOpen, a.edit.PreviewOpen, a.grid.filterOpen = false, false, false
+	a.edit.CellOpen, a.edit.PreviewOpen = false, false
+	a.setDialogFlag(&a.grid.filterOpen, false)
 }
 
 // closeViewerTab 关闭一个表视图标签；关的是当前标签时回落到控制台。
 func (a *root) closeViewerTab(id string) {
+	defer a.tabsChanged()
 	t := a.viewerByID(id)
 	if t == nil {
 		return
@@ -173,6 +183,7 @@ func (a *root) closeViewerTab(id string) {
 
 // closeViewersOf 关掉某数据源的全部临时标签（删连接/同步刷新时用）。
 func (a *root) closeViewersOf(connID string) {
+	defer a.tabsChanged()
 	for _, id := range append([]string(nil), a.tabs.TempOrder...) {
 		if t := a.viewerByID(id); t != nil && t.connID == connID {
 			a.closeViewerTab(id)
@@ -287,6 +298,7 @@ func (a *root) viewerReload(t *viewerTab, after func()) {
 	if err != nil {
 		t.query.loading = false
 		t.query.err = err.Error()
+		a.toastError(err.Error())
 		return
 	}
 	sess := a.sessionFor(t.connID)
@@ -314,19 +326,25 @@ func (a *root) viewerReload(t *viewerTab, after func()) {
 			}
 			t.query.loading = false
 			t.query.err = errMsg
+			if errMsg != "" {
+				// 查询失败只弹浮窗，保留上一份结果与工具条，不让错误占满数据页。
+				a.toastError(errMsg)
+			}
 			if a.viewerActive() && a.tabs.ActiveTemp == t.id {
 				a.grid.editKey = "" // 结果变了，可编辑计划重算
+				// 无窗口（headless 测试）时回调在 Console goroutine 上，
+				// 不写 reactive 信号；下一次激活/渲染由测试辅助同步。
+				if a.hasWindow() {
+					if r := a.gridRuntimeResult(t); r != nil {
+						a.resetGridSelection(r)
+					}
+				}
 			}
 			if after != nil {
 				after()
 			}
 		}
-		if a.hasWindow() {
-			win := a.win
-			a.safeUpdate(win, apply)
-			return
-		}
-		apply()
+		a.postUI(apply)
 	})
 	timeout := a.viewerQueryTimeout(t)
 	a.markRefreshing(t.rt, t.grid)
@@ -375,7 +393,7 @@ func (a *root) viewerLoadColumns(t *viewerTab) {
 	load := func() ([]engine.Column, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), openTimeout)
 		defer cancel()
-		cols, err := engine.ColumnsOf(ctx, sess, t.schema, t.obj.Name)
+		cols, err := engine.ColumnsOf(ctx, sess, metadataSchema(t.schema, t.obj), t.obj.Name)
 		if errors.Is(err, engine.ErrUnsupported) {
 			return nil, nil
 		}
@@ -421,7 +439,7 @@ func (a *root) viewerLoadIndexes(t *viewerTab) {
 	load := func() ([]engine.Index, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), openTimeout)
 		defer cancel()
-		idx, err := engine.IndexesOf(ctx, sess, t.schema, t.obj.Name)
+		idx, err := engine.IndexesOf(ctx, sess, metadataSchema(t.schema, t.obj), t.obj.Name)
 		if errors.Is(err, engine.ErrUnsupported) {
 			return nil, nil
 		}
@@ -495,36 +513,45 @@ func (a *root) viewerLoadDDL(t *viewerTab) {
 }
 
 // viewerPane 渲染表视图标签的内容区。
-func (a *root) viewerPane(c *ui.Context) {
+func (a *root) viewerPane() {
 	t := a.activeViewerTab()
 	if t == nil {
 		return
 	}
-	ui.Column(c).Fill().Gap(6).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ui.Segmented(c, (*int)(&t.page), locales.ViewerData(), locales.ViewerStructure(), locales.ViewerDDL()).
-				Changed() {
-				a.ensureViewerPage(t)
-			}
-			ui.Spacer(c)
+	if t.pageSig == nil {
+		t.pageSig = ui.NewSignal(int(t.page))
+	}
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6)).Children(func() {
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Segmented(t.pageSig, locales.ViewerData(), locales.ViewerStructure(), locales.ViewerDDL()).
+				OnChange(func() {
+					t.page = viewerPage(t.pageSig.Get())
+					a.ensureViewerPage(t)
+				})
+			ui.Spacer()
 			if icon := objectKindIcon(t.obj.Kind); icon != nil {
-				ui.Icon(c, icon).FontSize(14).TextColor(c.Theme().TextMuted)
+				ui.Icon(icon).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
 			}
 			label := t.obj.Name
 			if t.schema != "" {
 				label = t.schema + "." + t.obj.Name
 			}
-			ui.Text(c, label).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().
+			ui.Text(label).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).
 				Tooltip(locales.ViewerTabTooltip(a.connName(t.connID), label))
 		})
-		switch t.page {
-		case viewerData:
-			a.viewerDataPage(c, t)
-		case viewerStructure:
-			a.viewerStructurePage(c, t)
-		case viewerDDL:
-			a.viewerDDLPage(c, t)
-		}
+		ui.DynamicOn(func() [2]int {
+			return [2]int{a.resultVersion.Get(), t.pageSig.Get()}
+		}, func([2]int) {
+			t.page = viewerPage(t.pageSig.Peek())
+			switch t.page {
+			case viewerData:
+				a.viewerDataPage(t)
+			case viewerStructure:
+				a.viewerStructurePage(t)
+			case viewerDDL:
+				a.viewerDDLPage(t)
+			}
+		})
 	})
 }
 
@@ -540,58 +567,58 @@ func (a *root) connName(connID string) string {
 }
 
 // viewerDataPage 渲染数据页。
-func (a *root) viewerDataPage(c *ui.Context, t *viewerTab) {
+func (a *root) viewerDataPage(t *viewerTab) {
 	if t.query.loading && (t.rt == nil || !t.rt.Running()) {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, locales.ViewerLoading()).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			ui.Text(locales.ViewerLoading()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		})
 	}
 	if t.rt != nil && t.rt.Running() {
 		rows, bytes := t.rt.Progress()
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, locales.ViewerLoading())
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			ui.Text(locales.ViewerLoading())
 			if rows > 0 {
 				detail := locales.ResultReceivedRows(rows)
 				if bytes > 0 {
 					detail += " · " + humanBytes(bytes)
 				}
-				ui.Text(c, detail).FontSize(12).TextColor(c.Theme().TextMuted)
+				ui.Text(detail).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			}
-			if ui.Button(c, locales.ResultStop()).Clicked() {
+			ui.Button(locales.ResultStop()).OnClick(func() {
 				t.rt.Cancel()
-			}
-		})
-	}
-	if t.query.err != "" {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, t.query.err).TextColor(c.Theme().Danger).SingleLine().Tooltip(t.query.err)
-			if ui.Button(c, locales.ViewerRetry()).Clicked() {
-				a.viewerReload(t, nil)
-			}
+			})
 		})
 	}
 	r := a.gridRuntimeResult(t)
 	if r == nil {
-		if !t.query.loading && t.query.err == "" {
-			ui.Text(c, locales.ResultRunHint()).TextColor(c.Theme().TextMuted)
+		// 没有可保留的结果时才在页内显示错误；有旧结果时只弹浮窗。
+		if t.query.err != "" {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(t.query.err).Style(style.TextColor(style.Palette.Danger), style.SingleLine(true)).Tooltip(t.query.err)
+				ui.Button(locales.ViewerRetry()).OnClick(func() {
+					a.viewerReload(t, nil)
+				})
+			})
+		} else if !t.query.loading {
+			ui.Text(locales.ResultRunHint()).Style(style.TextColor(style.Palette.TextMuted))
 		}
 		return
 	}
 	a.ensureEditState(r)
-	a.viewerDataToolbar(c, t, r)
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		a.resultActions(c, func() { a.editToolbar(c, r) })
+	a.viewerDataToolbar(t, r)
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		a.resultActions(func() { a.editToolbar(r) })
 		if a.edit.Status != "" {
-			ui.Text(c, a.edit.Status).FontSize(12).TextColor(c.Theme().Success).SingleLine()
+			ui.Text(a.edit.Status).Style(style.FontSize(12), style.TextColor(style.Palette.Success), style.SingleLine(true))
 		}
 		if r.Truncated {
-			ui.Badge(c, locales.ResultTruncated(a.settings.ResultPrefs.BudgetMB))
+			ui.Badge(locales.ResultTruncated(a.settings.ResultPrefs.BudgetMB))
 		}
 	})
-	a.gridTable(c, r, gridViewer)
-	a.viewerDataFooter(c, t, r)
+	a.gridTable(r, gridViewer)
+	a.viewerDataFooter(t, r)
 }
 
 // gridRuntimeResult 返回表视图运行态的结果（刷新期间回退到上一份结果，无结果时 nil）。
@@ -602,28 +629,27 @@ func (a *root) gridRuntimeResult(t *viewerTab) *engine.QueryResult {
 	if r := t.rt.Result(); r != nil {
 		return r
 	}
-	if a.isRefreshing(t.rt) {
-		return t.rt.LastResult()
-	}
-	return nil
+	// 刷新或失败期间都保留上一份成功结果，错误只弹浮窗。
+	return t.rt.LastResult()
 }
 
 // viewerDataToolbar 是数据页的第一行：WHERE、排序、刷新、复制 SQL、带去控制台、翻页。
-func (a *root) viewerDataToolbar(c *ui.Context, t *viewerTab, r *engine.QueryResult) {
-	th := c.Theme()
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		box := ui.Row(c).Gap(6).Grow(1).Padding(3, 6).Radius(th.Radius).Background(th.Surface).
-			Border(1, th.Border)
+func (a *root) viewerDataToolbar(t *viewerTab, r *engine.QueryResult) {
+	c := ui.Current()
+	th := themeOf(c)
+	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+		box := ui.Row().Style(style.Gap(6), style.Grow(1), style.Padding(3, 6), style.Radius(th.Radius), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.
+			Border))
 		box.Children(func() {
-			ui.Icon(c, iconSearch).FontSize(13).TextColor(th.TextMuted)
-			ui.Text(c, "WHERE").Font("monospace").FontSize(11.5).TextColor(th.TextMuted)
-			a.viewerWhereField(c, t, r)
+			ui.Icon(iconSearch).Style(style.FontSize(13), style.TextColor(style.Palette.TextMuted))
+			ui.Text("WHERE").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
+			a.viewerWhereField(t, r)
 			if t.query.where != "" {
-				if iconButtonPlain(c, iconClose, locales.ViewerClearWhere(), ui.Transparent).Clicked() {
+				iconButtonPlain(iconClose, locales.ViewerClearWhere(), style.Transparent).OnClick(func() {
 					t.query.where, t.query.whereIn = "", ""
 					t.query.offset = 0
 					a.viewerReload(t, nil)
-				}
+				})
 			}
 		})
 		// 排序：单列服务端 ORDER BY；再点同一列切降序/取消。
@@ -637,112 +663,145 @@ func (a *root) viewerDataToolbar(c *ui.Context, t *viewerTab, r *engine.QueryRes
 				sortLabel += " ↑"
 			}
 		}
-		ui.Button(c, sortLabel).FontSize(12).Menu(func(m *ui.Menu) {
+		ui.Button(sortLabel).Style(style.FontSize(12)).Menu(func(m *ui.Menu) {
 			for _, name := range r.Columns {
+				name := name
 				label := name
-				desc := false
-				if len(t.query.sortBy) > 0 && t.query.sortBy[0].Column == name {
-					desc = t.query.sortBy[0].Descending
+				same := len(t.query.sortBy) > 0 && t.query.sortBy[0].Column == name
+				desc := same && t.query.sortBy[0].Descending
+				if same {
 					if desc {
 						label += " ↓"
 					} else {
 						label += " ↑"
 					}
 				}
-				if !m.Item(label).Chosen() {
-					continue
-				}
-				switch {
-				case len(t.query.sortBy) > 0 && t.query.sortBy[0].Column == name && !desc:
-					t.query.sortBy = []ui.SortOrder{{Column: name, Descending: true}}
-				case len(t.query.sortBy) > 0 && t.query.sortBy[0].Column == name && desc:
-					t.query.sortBy = nil
-				default:
-					t.query.sortBy = []ui.SortOrder{{Column: name}}
-				}
-				t.query.offset = 0
-				a.viewerReload(t, nil)
-				return
+				m.Item(label).OnClick(func() {
+					switch {
+					case same && !desc:
+						t.query.sortBy = []ui.SortOrder{{Column: name, Descending: true}}
+					case same && desc:
+						t.query.sortBy = nil
+					default:
+						t.query.sortBy = []ui.SortOrder{{Column: name}}
+					}
+					t.query.offset = 0
+					a.viewerReload(t, nil)
+				})
 			}
 			if len(t.query.sortBy) > 0 {
 				m.Separator()
-				if m.Item(locales.ViewerSortClear()).Chosen() {
+				m.Item(locales.ViewerSortClear()).OnClick(func() {
 					t.query.sortBy = nil
 					t.query.offset = 0
 					a.viewerReload(t, nil)
-				}
+				})
 			}
 		})
-		if iconButtonPlain(c, iconRefresh, locales.ViewerRefresh(), ui.Transparent).Clicked() {
+		iconButtonPlain(iconRefresh, locales.ViewerRefresh(), style.Transparent).OnClick(func() {
 			if a.editSet().Count() > 0 {
 				a.toastError(locales.PageDirty())
 			} else {
 				a.viewerReload(t, nil)
 			}
-		}
-		if iconButtonPlain(c, iconCopy, locales.ViewerCopySQL(), ui.Transparent).Clicked() {
+		})
+		iconButtonPlain(iconCopy, locales.ViewerCopySQL(), style.Transparent).OnClick(func() {
 			if sql, err := a.viewerSQL(t, false); err == nil {
 				c.WriteClipboard(sql)
 				a.toastInfo(locales.ViewerCopied())
 			}
-		}
-		if iconButtonPlain(c, iconTerminal, locales.ViewerOpenInConsole(), ui.Transparent).Clicked() {
+		})
+		iconButtonPlain(iconTerminal, locales.ViewerOpenInConsole(), style.Transparent).OnClick(func() {
 			if sql, err := a.viewerSQL(t, false); err == nil {
 				a.openSQLInConsole(t.connID, sql+"\n")
 			}
-		}
-		ui.Divider(c)
-		if iconButtonFlat(c, iconChevronLeft, locales.PagingPrev(), ui.Transparent).
-			Disabled(t.query.loading || t.query.offset <= 0).Clicked() {
+		})
+		ui.Divider()
+		iconButtonFlat(iconChevronLeft, locales.PagingPrev(), style.Transparent).
+			Disabled(t.query.loading || t.query.offset <= 0).OnClick(func() {
 			t.query.offset = max(t.query.offset-a.settings.ResultPrefs.PageSize, 0)
 			a.viewerReload(t, nil)
-		}
+		})
 		pageNo := t.query.offset/a.pageSize() + 1
-		ui.Text(c, locales.PagingPage(pageNo)).FontSize(12).TextColor(th.TextMuted).SingleLine()
-		if iconButtonFlat(c, iconChevronRight, locales.PagingNext(), ui.Transparent).
-			Disabled(t.query.loading || !a.viewerHasMore(t)).Clicked() {
+		ui.Text(locales.PagingPage(pageNo)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		iconButtonFlat(iconChevronRight, locales.PagingNext(), style.Transparent).
+			Disabled(t.query.loading || !a.viewerHasMore(t)).OnClick(func() {
 			t.query.offset += a.pageSize()
 			a.viewerReload(t, nil)
-		}
+		})
 	})
 }
 
 // viewerWhereField 是 WHERE 条件输入框：输入当前词时补全结果集的列名。
 // 选中候选后只替换光标所在的词，条件其余部分保持不变。
-func (a *root) viewerWhereField(c *ui.Context, t *viewerTab, r *engine.QueryResult) {
+func (a *root) viewerWhereField(t *viewerTab, r *engine.QueryResult) {
+	c := ui.Current()
 	kind := a.viewerKind(t)
-	cb := ui.ComboboxBase(c, &t.query.whereIn)
-	in := cb.Input.FontSize(12).Fill().Padding(2, 0).
-		Placeholder(locales.ViewerWherePlaceholder()).Label(locales.ViewerWhereLabel()).
-		AutoComplete(ui.AutoCompleteList)
-
-	_, caret := in.TextAnchorCaret()
-	start, end, prefix := viewerFilterWordAt(t.query.whereIn, caret)
-	columns := viewerFilterColumns(r.Columns, prefix, cb.Filtering())
-	if sqlInComment(t.query.whereIn, caret, kind) || sqlInString(t.query.whereIn, caret, kind) {
-		columns = nil
+	if t.whereSig == nil {
+		t.whereSig = ui.NewSignal(t.query.whereIn)
 	}
-	cb.Popup(func(panel ui.Element) {
-		th := c.Theme()
-		panel.Padding(4).Radius(th.Radius).Background(th.Background).Border(1, th.Border)
-		for _, name := range columns {
-			item := cb.Item(name).Padding(3, 8).Radius(th.Radius)
-			if item.Highlighted() {
-				item.Background(th.Accent.Alpha(0.12))
+	cb := ui.ComboboxBase(t.whereSig)
+	in := cb.Input
+	in.AutoComplete(ui.AutoCompleteList)
+	in.Placeholder(locales.ViewerWherePlaceholder())
+	in.Label(locales.ViewerWhereLabel())
+	in.Style(style.FontSize(12), style.Width(style.Fill), style.Height(style.Fill), style.Padding(2, 0))
+	in.OnSubmit(func() {
+		full := t.whereSig.Peek()
+		_, caret := in.TextSelection()
+		start, end, prefix := viewerFilterWordAt(full, caret)
+		if prefix != "" {
+			if cands := viewerFilterColumns(r.Columns, prefix, true); len(cands) > 0 {
+				next := string([]rune(full)[:start]) + viewerFilterInsert(kind, cands[0]) + string([]rune(full)[end:])
+				in.ReplaceText(start, end, viewerFilterInsert(kind, cands[0]))
+				t.whereSig.Set(next)
+				t.query.whereIn = next
+				return // 先补全；下一次 Enter 才应用条件
 			}
-			item.Children(func() {
-				ui.Text(c, name).FontSize(12).SingleLine()
-			})
 		}
-	})
-	if chosen, ok := cb.Chosen(); ok {
-		in.ReplaceText(start, end, viewerFilterInsert(kind, chosen))
-	}
-	if in.Submitted() {
+		t.query.whereIn = full
 		t.query.where = strings.TrimSpace(t.query.whereIn)
 		t.query.offset = 0
 		a.viewerReload(t, nil)
-	}
+	})
+
+	cb.Popup(func(panel ui.Element) {
+		th := themeOf(c)
+		panel.Style(style.Padding(4), style.Radius(th.Radius), style.Background(style.Palette.Background),
+			style.BorderWidth(1), style.BorderColor(style.Palette.Border))
+		ui.Dynamic(func() {
+			full := t.whereSig.Get()
+			_, caret := in.TextSelection()
+			start, end, prefix := viewerFilterWordAt(full, caret)
+			columns := viewerFilterColumns(r.Columns, prefix, cb.Filtering())
+			if sqlInComment(full, caret, kind) || sqlInString(full, caret, kind) {
+				columns = nil
+			}
+			for _, name := range columns {
+				item := cb.Item(name).Style(style.Padding(3, 8), style.Radius(th.Radius))
+				item.OnHover(func(in bool) {
+					if in {
+						item.Style(style.Background(style.Palette.Accent.Alpha(0.12)))
+					}
+				})
+				item.Children(func() {
+					ui.Text(name).Style(style.FontSize(12), style.SingleLine(true))
+				})
+				item.OnClick(func() {
+					// Item 的 choose 已把输入改成 name；恢复整段条件再只替换当前词。
+					next := string([]rune(full)[:start]) + viewerFilterInsert(kind, name) + string([]rune(full)[end:])
+					in.ReplaceText(0, len([]rune(name)), next)
+					t.whereSig.Set(next)
+					t.query.whereIn = next
+					caret := start + len([]rune(viewerFilterInsert(kind, name)))
+					in.SetTextSelection(caret, caret)
+				})
+			}
+			if len(columns) == 0 {
+				ui.Text(locales.CellViewerFindNoMatch()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+			}
+		})
+	})
 }
 
 // viewerFilterWordAt 返回光标所在标识符的起止（rune 偏移）与光标前的词前缀。
@@ -818,28 +877,28 @@ func (a *root) viewerHasMore(t *viewerTab) bool {
 }
 
 // viewerDataFooter 显示已读行数与页大小。
-func (a *root) viewerDataFooter(c *ui.Context, t *viewerTab, r *engine.QueryResult) {
-	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.ViewerRowsRead(len(r.Rows))).FontSize(11.5).TextColor(c.Theme().TextMuted)
-		ui.Spacer(c)
-		ui.Text(c, locales.PagingPerPage(a.pageSize())).FontSize(11.5).TextColor(c.Theme().TextMuted)
+func (a *root) viewerDataFooter(t *viewerTab, r *engine.QueryResult) {
+	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+		ui.Text(locales.ViewerRowsRead(len(r.Rows))).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
+		ui.Spacer()
+		ui.Text(locales.PagingPerPage(a.pageSize())).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
 	})
 }
 
 // viewerStructurePage 渲染结构页：字段与索引两张表格。
-func (a *root) viewerStructurePage(c *ui.Context, t *viewerTab) {
+func (a *root) viewerStructurePage(t *viewerTab) {
 	a.viewerLoadColumns(t)
 	a.viewerLoadIndexes(t)
-	th := c.Theme()
-	ui.Column(c).Fill().Gap(6).Children(func() {
-		ui.Text(c, locales.ViewerFieldsTitle()).FontSize(12).Bold()
+
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6)).Children(func() {
+		ui.Text(locales.ViewerFieldsTitle()).Style(style.FontSize(12), style.FontWeight(style.Bold))
 		switch {
 		case t.colsErr != "":
-			ui.Text(c, t.colsErr).TextColor(th.TextMuted).Padding(4)
+			ui.Text(t.colsErr).Style(style.TextColor(style.Palette.TextMuted), style.Padding(4))
 		case t.colsLoading || t.cols == nil:
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, locales.ViewerLoading()).FontSize(12).TextColor(th.TextMuted)
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.ViewerLoading()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			})
 		default:
 			cols := []ui.TableColumn{
@@ -849,44 +908,48 @@ func (a *root) viewerStructurePage(c *ui.Context, t *viewerTab) {
 				{Title: locales.ViewerColPrimaryKey(), ID: "pk", Width: 90, Fixed: true},
 				{Title: locales.ViewerColComment(), ID: "comment", MinWidth: 160},
 			}
-			ui.Table(c, &t.colsState, cols, len(t.cols), func(row, col int) {
+			rows := make([]int, len(t.cols))
+			for i := range rows {
+				rows[i] = i
+			}
+			ui.Table(rows, func(i int) int { return i }, cols, func(row, col int) {
 				if row < 0 || row >= len(t.cols) {
 					return
 				}
 				cl := t.cols[row]
 				switch col {
 				case 0:
-					ui.Text(c, cl.Name).SingleLine()
+					ui.Text(cl.Name).Style(style.SingleLine(true))
 				case 1:
-					ui.Text(c, cl.Type).Font("monospace").FontSize(12).SingleLine()
+					ui.Text(cl.Type).Style(style.Font("monospace"), style.FontSize(12), style.SingleLine(true))
 				case 2:
 					if cl.Nullable {
-						ui.Text(c, "NULL").FontSize(12).TextColor(th.TextMuted)
+						ui.Text("NULL").Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 					} else {
-						ui.Text(c, "NOT NULL").FontSize(12)
+						ui.Text("NOT NULL").Style(style.FontSize(12))
 					}
 				case 3:
 					if cl.PrimaryKey {
-						ui.Text(c, "PK").FontSize(12).TextColor(th.Warning)
+						ui.Text("PK").Style(style.FontSize(12), style.TextColor(style.Palette.Warning))
 					}
 				case 4:
-					ui.Text(c, cl.Comment).FontSize(12).TextColor(th.TextMuted).SingleLine().
-						Tooltip(cl.Comment)
+					ui.Text(cl.Comment).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).
+						Tooltip(commentTip(cl.Comment))
 				}
-			}).Grow(1)
+			}).Style(style.Grow(1))
 		}
 
-		ui.Text(c, locales.ViewerIndexesTitle()).FontSize(12).Bold()
+		ui.Text(locales.ViewerIndexesTitle()).Style(style.FontSize(12), style.FontWeight(style.Bold))
 		switch {
 		case t.idxErr != "":
-			ui.Text(c, t.idxErr).TextColor(th.TextMuted).Padding(4)
+			ui.Text(t.idxErr).Style(style.TextColor(style.Palette.TextMuted), style.Padding(4))
 		case t.idxLoading || t.idx == nil:
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c)
-				ui.Text(c, locales.ViewerLoading()).FontSize(12).TextColor(th.TextMuted)
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Spinner()
+				ui.Text(locales.ViewerLoading()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 			})
 		case len(t.idx) == 0:
-			ui.Text(c, locales.ViewerNoIndexes()).FontSize(12).TextColor(th.TextMuted).Padding(4)
+			ui.Text(locales.ViewerNoIndexes()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.Padding(4))
 		default:
 			idxCols := []ui.TableColumn{
 				{Title: locales.ViewerIndexName(), ID: "name", Width: 200},
@@ -896,56 +959,64 @@ func (a *root) viewerStructurePage(c *ui.Context, t *viewerTab) {
 				{Title: locales.ViewerIndexType(), ID: "type", Width: 110},
 				{Title: locales.ViewerIndexPredicate(), ID: "predicate", MinWidth: 160},
 			}
-			ui.Table(c, &t.idxState, idxCols, len(t.idx), func(row, col int) {
+			idxRows := make([]int, len(t.idx))
+			for i := range idxRows {
+				idxRows[i] = i
+			}
+			ui.Table(idxRows, func(i int) int { return i }, idxCols, func(row, col int) {
 				if row < 0 || row >= len(t.idx) {
 					return
 				}
 				ix := t.idx[row]
 				switch col {
 				case 0:
-					ui.Text(c, ix.Name).SingleLine()
+					ui.Text(ix.Name).Style(style.SingleLine(true))
 				case 1:
-					ui.Text(c, strings.Join(ix.Columns, ", ")).Font("monospace").FontSize(12).
-						SingleLine().Tooltip(strings.Join(ix.Columns, ", "))
+					ui.Text(strings.Join(ix.Columns, ", ")).Style(style.Font("monospace"), style.FontSize(12), style.SingleLine(true)).Tooltip(strings.Join(ix.Columns, ", "))
 				case 2:
 					if ix.Unique {
-						ui.Icon(c, iconCheck).FontSize(13).TextColor(th.Success)
+						ui.Icon(iconCheck).Style(style.FontSize(13), style.TextColor(style.Palette.Success))
 					}
 				case 3:
 					if ix.Primary {
-						ui.Icon(c, iconCheck).FontSize(13).TextColor(th.Warning)
+						ui.Icon(iconCheck).Style(style.FontSize(13), style.TextColor(style.Palette.Warning))
 					}
 				case 4:
-					ui.Text(c, ix.Type).FontSize(12).TextColor(th.TextMuted).SingleLine()
+					ui.Text(ix.Type).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				case 5:
-					ui.Text(c, ix.Predicate).FontSize(12).TextColor(th.TextMuted).SingleLine().
+					ui.Text(ix.Predicate).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).
 						Tooltip(ix.Predicate)
 				}
-			}).Grow(1)
+			}).Style(style.Grow(1))
 		}
 	})
 }
 
 // viewerDDLPage 渲染 DDL 页：只读高亮编辑器（与 Ctrl+Q 弹窗同源）。
-func (a *root) viewerDDLPage(c *ui.Context, t *viewerTab) {
+func (a *root) viewerDDLPage(t *viewerTab) {
+	c := ui.Current()
 	a.viewerLoadDDL(t)
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		if iconButtonPlain(c, iconCopy, locales.TreeCopyAll(), ui.Transparent).Clicked() && t.ddl != "" {
-			c.WriteClipboard(t.ddl)
-			a.toastInfo(locales.ViewerCopied())
-		}
-		if iconButtonPlain(c, iconTerminal, locales.ViewerOpenInConsole(), ui.Transparent).Clicked() && t.ddl != "" {
-			a.openSQLInConsole(t.connID, t.ddl+"\n")
-		}
-		ui.Spacer(c)
+	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+		iconButtonPlain(iconCopy, locales.TreeCopyAll(), style.Transparent).OnClick(func() {
+			if t.ddl != "" {
+				c.WriteClipboard(t.ddl)
+				a.toastInfo(locales.ViewerCopied())
+			}
+		})
+		iconButtonPlain(iconTerminal, locales.ViewerOpenInConsole(), style.Transparent).OnClick(func() {
+			if t.ddl != "" {
+				a.openSQLInConsole(t.connID, t.ddl+"\n")
+			}
+		})
+		ui.Spacer()
 	})
 	switch {
 	case t.ddlErr != "":
-		ui.Text(c, t.ddlErr).TextColor(c.Theme().TextMuted).Padding(4)
+		ui.Text(t.ddlErr).Style(style.TextColor(style.Palette.TextMuted), style.Padding(4))
 	case t.ddlLoading || t.ddl == "":
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, locales.ViewerLoading()).FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Spinner()
+			ui.Text(locales.ViewerLoading()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		})
 	default:
 		if t.ddlView == nil {
@@ -962,7 +1033,7 @@ func (a *root) viewerDDLPage(c *ui.Context, t *viewerTab) {
 			t.ddlView.Buffer.Reset(t.ddl)
 			t.ddlView.Buffer.SetLanguage(sqlLanguageForKind(a.viewerKind(t)))
 		}
-		myeditor.View(c, t.ddlView).Grow(1).FillWidth()
+		myeditor.View(t.ddlView).Style(style.Grow(1), style.Width(style.Fill))
 	}
 }
 

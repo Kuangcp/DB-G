@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
@@ -27,88 +28,103 @@ type paletteItem struct {
 
 // openPalette 打开命令面板（标题栏搜索框或 Ctrl+P）。
 func (a *root) openPalette() {
-	a.modal.PaletteQuery = ""
-	a.modal.PaletteOpen = true
+	if a.modal.PaletteQuery != nil {
+		a.modal.PaletteQuery.Set("")
+	}
+	if a.modal.PaletteOpen != nil {
+		a.modal.PaletteOpen.Set(true)
+	}
 }
 
 // palette 渲染命令面板：搜索框 + 操作 / 控制台 / 控制台内 SQL 三段结果。
-func (a *root) palette(c *ui.Context) {
-	if !a.modal.PaletteOpen {
+func (a *root) palette() {
+	open, query := a.modal.PaletteOpen, a.modal.PaletteQuery
+	if open == nil || query == nil {
 		return
 	}
-	t := c.Theme()
-	q := strings.ToLower(strings.TrimSpace(a.modal.PaletteQuery))
-	actions := a.paletteActions(c)
-	if q != "" {
-		actions = filterPalette(actions, q)
-	}
-	consoles := a.paletteConsoles()
-	if q != "" {
-		consoles = filterPalette(consoles, q)
-	}
-	sql := a.paletteSQL(q)
-	var first *paletteItem
-	for _, group := range [][]paletteItem{actions, consoles, sql} {
-		if len(group) > 0 {
-			it := group[0]
-			first = &it
-			break
-		}
-	}
-	ui.Modal(c, &a.modal.PaletteOpen, func() {
-		in := ui.TextInput(c, &a.modal.PaletteQuery).
-			Placeholder(locales.PaletteSearchPlaceholder()).
-			Label(locales.PaletteOpen()).AutoFocus()
-		ui.Scroll(c).Grow(1).Children(func() {
-			if len(actions) == 0 && len(consoles) == 0 && len(sql) == 0 {
-				ui.Text(c, locales.PaletteEmpty()).TextColor(t.TextMuted).FontSize(12)
+	ui.Dialog(open, func(panel ui.Element) {
+		panel.Style(s.Width(paletteWidth), s.Height(paletteHeight))
+		in := ui.TextInput(query).
+			Placeholder(locales.PaletteSearchPlaceholder())
+		in.Label(locales.PaletteOpen()).AutoFocus()
+		ui.ScrollView().Style(s.Grow(1)).Children(func() {
+			ui.Dynamic(func() {
+				actions, consoles, sql := a.paletteMatches(query.Get())
+				if len(actions) == 0 && len(consoles) == 0 && len(sql) == 0 {
+					ui.Text(locales.PaletteEmpty()).Style(s.TextColor(s.Palette.TextMuted), s.FontSize(12))
+					return
+				}
+				a.paletteSection(locales.PaletteSectionActions(), actions)
+				a.paletteSection(locales.PaletteSectionConsoles(), consoles)
+				a.paletteSection(locales.PaletteSectionSQL(), sql)
+			})
+		})
+		in.OnSubmit(func() {
+			item, ok := a.paletteFirst(query.Get())
+			if !ok {
 				return
 			}
-			a.paletteSection(c, locales.PaletteSectionActions(), actions)
-			a.paletteSection(c, locales.PaletteSectionConsoles(), consoles)
-			a.paletteSection(c, locales.PaletteSectionSQL(), sql)
-		})
-		if in.Submitted() && first != nil {
-			item := *first
-			a.modal.PaletteOpen = false
+			open.Set(false)
 			if item.run != nil {
 				item.run()
 			}
+		})
+	})
+}
+
+// paletteMatches 按当前查询过滤三段结果；空查询只给操作与控制台。
+func (a *root) paletteMatches(raw string) (actions, consoles, sql []paletteItem) {
+	q := strings.ToLower(strings.TrimSpace(raw))
+	actions = a.paletteActions()
+	consoles = a.paletteConsoles()
+	if q == "" {
+		return actions, consoles, nil
+	}
+	return filterPalette(actions, q), filterPalette(consoles, q), a.paletteSQL(q)
+}
+
+// paletteFirst 返回三段里第一项，回车即执行。
+func (a *root) paletteFirst(raw string) (paletteItem, bool) {
+	actions, consoles, sql := a.paletteMatches(raw)
+	for _, group := range [][]paletteItem{actions, consoles, sql} {
+		if len(group) > 0 {
+			return group[0], true
 		}
-	}).Width(paletteWidth).Height(paletteHeight)
+	}
+	return paletteItem{}, false
 }
 
 // paletteSection 渲染一段标题与它的行。
-func (a *root) paletteSection(c *ui.Context, title string, items []paletteItem) {
+func (a *root) paletteSection(title string, items []paletteItem) {
+	c := ui.Current()
 	if len(items) == 0 {
 		return
 	}
-	t := c.Theme()
-	ui.Text(c, title).FontSize(11).Bold().TextColor(t.TextMuted).Padding(t.Space(1), t.Space(2))
+	t := themeOf(c)
+	ui.Text(title).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted), s.Padding(t.Space(1), t.Space(2)))
 	for _, item := range items {
 		item := item
-		row := ui.ButtonBase(c).Label(item.label).Justify(ui.Start).Gap(8).
-			Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1))
-		if row.Hovered() {
-			row.Background(t.SurfaceHover)
-		}
+		row := ui.ButtonBase().Label(item.label).Style(s.Justify(s.Start), s.Gap(8), s.Padding(t.Space(1.25), t.Space(2)), s.Radius(t.Space(1)),
+			s.Hover(s.Background(s.Palette.SurfaceHover)))
 		row.Children(func() {
-			ui.Text(c, item.label).FontSize(12.5).SingleLine()
+			ui.Text(item.label).Style(s.FontSize(12.5), s.SingleLine(true))
 			if item.hint != "" {
-				ui.Text(c, item.hint).FontSize(11).TextColor(t.TextMuted).SingleLine().Grow(1)
+				ui.Text(item.hint).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Grow(1))
 			}
 		})
-		if row.Clicked() {
-			a.modal.PaletteOpen = false
+		row.OnClick(func() {
+			if a.modal.PaletteOpen != nil {
+				a.modal.PaletteOpen.Set(false)
+			}
 			if item.run != nil {
 				item.run()
 			}
-		}
+		})
 	}
 }
 
 // paletteActions 是可搜索的操作：窗口级快捷键动作 + 常用入口。
-func (a *root) paletteActions(c *ui.Context) []paletteItem {
+func (a *root) paletteActions() []paletteItem {
 	var items []paletteItem
 	for _, act := range keyActions {
 		if act.ID == "commandPalette" || act.Cmd != myeditor.NoCommand {
@@ -118,7 +134,7 @@ func (a *root) paletteActions(c *ui.Context) []paletteItem {
 		items = append(items, paletteItem{
 			label: act.Label(),
 			hint:  formatChords(a.settings.Chords[id]),
-			run:   func() { a.runKeyAction(c, id) },
+			run:   func() { a.runKeyAction(id) },
 		})
 	}
 	sidebarLabel := locales.SidebarHide()
@@ -128,7 +144,7 @@ func (a *root) paletteActions(c *ui.Context) []paletteItem {
 	extras := []paletteItem{
 		{label: locales.SidebarNewConn(), run: func() { a.openNewConnForm("") }},
 		{label: locales.TopOpenSQLFile(), run: a.pickOpenSQLFiles},
-		{label: locales.TopHistory(), run: func() { a.modal.HistoryOpen = true }},
+		{label: locales.TopHistory(), run: a.openHistoryPanel},
 		{label: locales.TopAIAssistant(), run: a.toggleAIChat},
 		{label: locales.SidebarReloadTree(), run: a.reloadTree},
 		{label: sidebarLabel, run: func() { a.sidebarHidden = !a.sidebarHidden }},
@@ -220,9 +236,10 @@ func (a *root) paletteSQL(q string) []paletteItem {
 				label: label,
 				hint:  fmt.Sprintf("%d: %s", i+1, snippet),
 				run: func() {
-					a.deferActivateConsole(id, "")
 					a.modal.PaletteJumpID = id
 					a.modal.PaletteJumpSel = [2]int{selStart, selEnd}
+					a.deferActivateConsole(id, "")
+					a.deferUI(a.applyPaletteJump)
 				},
 			})
 			if len(items) >= paletteMaxSQL {

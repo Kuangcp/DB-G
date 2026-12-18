@@ -36,9 +36,9 @@ func TestObjectTreeListsTriggersAndOpensDDL(t *testing.T) {
 		{Kind: engine.ObjectTrigger, Name: "users_audit", Owner: "users"},
 	}}}
 	a.testSetSession(stored.ID, fake)
-	a.tree.Expand[stored.ID] = true
-	a.groupOpenPtr(stored.ID+"|"+kindKey(engine.ObjectTrigger), true)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	openTreeConnForTest(t, a, stored)
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTrigger)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 
 	if !tt.HasText("触发器 (1)") {
@@ -58,7 +58,7 @@ func TestObjectTreeListsTriggersAndOpensDDL(t *testing.T) {
 	}
 	tt.ClickAtWith(ui.Ctrl, rect.X+2, rect.Y+rect.H/2)
 	tt.Frame()
-	if !a.modal.DDLOpen || fake.ddlCalls != 1 {
-		t.Fatalf("Ctrl+click must open trigger DDL: open=%v calls=%d", a.modal.DDLOpen, fake.ddlCalls)
+	if !a.modal.DDLOpen.Get() || fake.ddlCalls != 1 {
+		t.Fatalf("Ctrl+click must open trigger DDL: open=%v calls=%d", a.modal.DDLOpen.Get(), fake.ddlCalls)
 	}
 }

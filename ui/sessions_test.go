@@ -39,7 +39,7 @@ func TestMultipleConnectionsStayOpen(t *testing.T) {
 	if err := a.tree.Err[a1.ID]; err != "" {
 		t.Fatalf("甲不该报 %q", err)
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if tt.HasText("未连接") {
 		t.Fatalf("树里不该再出现「未连接」: %q", tt.Texts())
@@ -121,12 +121,12 @@ func TestStartupConnectsNothing(t *testing.T) {
 	if n := len(a.session.Sessions); n != 0 {
 		t.Fatalf("启动时不该连任何数据源，实际 %d 个", n)
 	}
-	if len(a.tree.Data) != 0 {
-		t.Fatalf("启动时不该预载对象树: %d", len(a.tree.Data))
+	if len(a.tree.data()) != 0 {
+		t.Fatalf("启动时不该预载对象树: %d", len(a.tree.data()))
 	}
 }
 
-// 圆点：没连是灰的，连上是绿的，打开失败是红的。
+// 圆点：没连不画（颜色查询仍为灰），连上是绿的，打开失败是红的。
 func TestConnDotColors(t *testing.T) {
 	a := newSidebarRoot(t)
 	th := ui.LightTheme()
@@ -146,11 +146,28 @@ func TestConnDotColors(t *testing.T) {
 	}
 }
 
+// 未连接的数据源不画灰点；连接失败的红点仍要出现。
+func TestSidebarHidesDisconnectedConnDot(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := addConn(t, a, "未连")
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	if tt.HasText("●") {
+		t.Fatalf("未连接的数据源不应显示状态点: %q", tt.Texts())
+	}
+	a.session.Err[p.ID] = "boom"
+	a.connChanged()
+	tt.Frame()
+	if !tt.HasText("●") {
+		t.Fatalf("连接失败的数据源应显示红点: %q", tt.Texts())
+	}
+}
+
 // 点数据源名就连上它（启动时不预连，连接入口只有这一处）。
 func TestClickingConnNameConnects(t *testing.T) {
 	a := newSidebarRoot(t)
 	p := addConn(t, a, "点我来连")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if len(a.session.Sessions) != 0 {
 		t.Fatal("还没点就不该连")
@@ -162,7 +179,7 @@ func TestClickingConnNameConnects(t *testing.T) {
 	if !a.connected(p.ID) {
 		t.Fatal("点数据源名应当连上")
 	}
-	if !a.tree.Expand[p.ID] {
+	if !a.tree.connExpanded(p.ID) {
 		t.Fatal("点数据源名应当展开")
 	}
 }
@@ -171,7 +188,7 @@ func TestClickingConnNameConnects(t *testing.T) {
 func TestRefreshDoesNotConnect(t *testing.T) {
 	a := newSidebarRoot(t)
 	addConn(t, a, "别自动连")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("重载对象树（不连接数据源）"); err != nil {
 		t.Fatal(err)

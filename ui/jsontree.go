@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/locales"
@@ -15,6 +16,10 @@ import (
 // maxJSONTreeRows 是 JSON 树一次最多构建的行数；列表是虚拟滚动的，
 // 但树本身仍要按这个上限截断，避免超大文档把内存吃满。
 const maxJSONTreeRows = 5000
+
+// maxJSONTreeValueRunes 是 JSON 树里单个值的展示上限；超出后保留省略号，
+// 完整原文仍可通过「复制原文」取得。展示时允许折行，避免长文本在窄弹窗里被截断。
+const maxJSONTreeValueRunes = 4000
 
 // jsonTreeNode 是 JSON 树的一个节点。渲染时先展平成 jsonTreeRow 列表，
 // 交给虚拟列表，折叠只重建列表，不递归构建界面。
@@ -146,6 +151,7 @@ func (a *root) expandAllJSON(open bool) {
 	if !open {
 		a.cellView.JSONExpanded = map[string]bool{"": true}
 		a.rebuildCellJSONRows()
+		a.bumpCellView()
 		return
 	}
 	var walk func(n *jsonTreeNode)
@@ -159,18 +165,20 @@ func (a *root) expandAllJSON(open bool) {
 	}
 	walk(a.cellView.JSONRoot)
 	a.rebuildCellJSONRows()
+	a.bumpCellView()
 }
 
 // cellViewFindBar 是 JSON 预览里的搜索条：匹配键名和值，Enter/Shift+Enter 或按钮跳转。
-func (a *root) cellViewFindBar(c *ui.Context) {
-	t := c.Theme()
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(4, 8).
-		BorderWidth(0, 0, 1, 0).BorderColor(t.Border).Children(func() {
-		ui.Icon(c, iconSearch).FontSize(14).TextColor(t.TextMuted)
-		input := ui.TextInput(c, &a.cellView.FindQuery).
+func (a *root) cellViewFindBar() {
+	ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Padding(4, 8), style.BorderColor(style.Palette.
+		Border), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+		ui.Icon(iconSearch).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
+		q := a.cellView.FindQuery
+		ui.Watch(func() string { return q.Get() }, func(_, _ string) {
+			a.refreshCellFind()
+		})
+		input := ui.TextInput(q).
 			Placeholder(locales.CellViewerFindPlaceholder()).
-			Label(locales.CellViewerFind()).
-			FontSize(12).Grow(1).AutoFocus().
 			OnTextKey(func(k ui.TextKey) bool {
 				switch {
 				case k.Key == ui.KeyEnter && k.Mods == ui.Shift:
@@ -181,37 +189,40 @@ func (a *root) cellViewFindBar(c *ui.Context) {
 					return true
 				case k.Key == ui.KeyEscape:
 					a.cellView.FindOpen = false
+					a.bumpCellView()
 					return true
 				}
 				return false
-			})
-		if input.Changed() {
+			}).Label(locales.CellViewerFind()).
+			Style(style.FontSize(12), style.Grow(1)).AutoFocus()
+
+		input.OnChange(func() {
 			a.refreshCellFind()
-		}
+		})
 		switch {
-		case strings.TrimSpace(a.cellView.FindQuery) == "":
-			ui.Text(c, locales.CellViewerFindHint()).FontSize(11).TextColor(t.TextMuted)
+		case strings.TrimSpace(a.cellView.FindQuery.Peek()) == "":
+			ui.Text(locales.CellViewerFindHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		case len(a.cellView.FindHits) == 0:
-			ui.Text(c, locales.CellViewerFindNoMatch()).FontSize(11).TextColor(t.Danger)
+			ui.Text(locales.CellViewerFindNoMatch()).Style(style.FontSize(11), style.TextColor(style.Palette.Danger))
 		default:
-			ui.Text(c, fmt.Sprintf("%d / %d", a.cellView.FindCur+1, len(a.cellView.FindHits))).
-				FontSize(11).TextColor(t.TextMuted)
+			ui.Textf("%d / %d", a.cellView.FindCur+1, len(a.cellView.FindHits)).
+				Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		}
-		if iconButtonPlain(c, iconChevronLeft, locales.CellViewerFindPrev(), ui.Transparent).Clicked() {
+		iconButtonPlain(iconChevronLeft, locales.CellViewerFindPrev(), style.Transparent).OnClick(func() {
 			a.cellViewFindStep(-1)
-		}
-		if iconButtonPlain(c, iconChevronRight, locales.CellViewerFindNext(), ui.Transparent).Clicked() {
+		})
+		iconButtonPlain(iconChevronRight, locales.CellViewerFindNext(), style.Transparent).OnClick(func() {
 			a.cellViewFindStep(1)
-		}
-		if iconButtonPlain(c, iconClose, locales.CommonClose(), ui.Transparent).Clicked() {
+		})
+		iconButtonPlain(iconClose, locales.CommonClose(), style.Transparent).OnClick(func() {
 			a.cellView.FindOpen = false
-		}
+		})
 	})
 }
 
 // refreshCellFind 重新计算匹配：展开命中节点的所有祖先，再重建可见行。
 func (a *root) refreshCellFind() {
-	q := strings.ToLower(strings.TrimSpace(a.cellView.FindQuery))
+	q := strings.ToLower(strings.TrimSpace(a.cellView.FindQuery.Peek()))
 	if q == a.cellView.FindLast {
 		return
 	}
@@ -250,6 +261,7 @@ func (a *root) cellViewFindStep(delta int) {
 	n := len(a.cellView.FindHits)
 	a.cellView.FindCur = (a.cellView.FindCur + delta + n) % n
 	a.scrollToCellFind()
+	a.bumpCellView()
 }
 
 func (a *root) scrollToCellFind() {
@@ -257,28 +269,24 @@ func (a *root) scrollToCellFind() {
 		return
 	}
 	hit := a.cellView.FindHits[a.cellView.FindCur]
-	for i, row := range a.cellView.JSONRows {
+	for _, row := range a.cellView.JSONRows {
 		if row.node == hit {
-			a.cellView.JSONList.ScrollTo(i, ui.Center)
 			return
 		}
 	}
 }
 
-// jsonRowsView 是 JSON 查看器的虚拟列表：每行一个节点，折叠只改行列表。
-func (a *root) jsonRowsView(c *ui.Context) {
-	t := c.Theme()
-	// 折叠后行数会变少，等列表这一帧画完再重建，避免迭代中的旧下标越界。
-	toggle := ""
-	ui.List(c, &a.cellView.JSONList, len(a.cellView.JSONRows), func(i int) {
-		if i < 0 || i >= len(a.cellView.JSONRows) {
-			return
-		}
-		row := a.cellView.JSONRows[i]
+// jsonRowsView 是 JSON 查看器的虚拟列表：每个节点一行，只建视口内的行。
+func (a *root) jsonRowsView() {
+	c := ui.Current()
+	t := themeOf(c)
+	ui.List(a.cellView.JSONRows, func(row jsonTreeRow) string {
+		return fmt.Sprintf("%s\x00%t", row.node.path, row.open)
+	}, func(row jsonTreeRow, lr ui.ListRow) {
 		node := row.node
-		root := node.key == ""
+		rootNode := node.key == ""
 		display := node.key
-		if root {
+		if rootNode {
 			display = "root"
 		}
 		label := display
@@ -288,49 +296,57 @@ func (a *root) jsonRowsView(c *ui.Context) {
 				label = locales.JsonCollapseKey(display)
 			}
 		}
-		btn := ui.ButtonBase(c).Label(label).Justify(ui.Start).Padding(1, 4).Radius(3)
-		if a.cellView.FindOpen && a.cellView.FindCur < len(a.cellView.FindHits) &&
-			a.cellView.FindHits[a.cellView.FindCur] == node {
-			btn.Background(t.Accent.Alpha(0.16))
-		} else if btn.Hovered() {
-			btn.Background(t.SurfaceHover)
-		}
-		btn.Children(func() {
-			ui.Box(c).Width(float32(node.depth) * 14)
+		rowEl := ui.Row().Style(style.Padding(2, 6), style.Align(style.Start), style.Width(style.Fill)).Children(func() {
+			ui.Box().Style(style.Width(float32(node.depth) * 14))
 			if len(node.children) > 0 {
 				icon := iconChevronRight
 				if row.open {
 					icon = iconChevronDown
 				}
-				ui.Icon(c, icon).FontSize(11).TextColor(t.TextMuted).Width(14)
+				ui.Icon(icon).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.Width(14))
 			} else {
-				ui.Box(c).Width(14)
+				ui.Box().Style(style.Width(14))
 			}
-			if root {
-				a.withResultFont(ui.Text(c, "root").Font("monospace").
-					FontSize(11.5).TextColor(t.TextMuted).Shrink(0))
+			if rootNode {
+				a.withResultFont(ui.Text("root").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
+					TextMuted), style.NoShrink(true)))
 			} else {
 				// 键名不参与收缩，只让值占剩余宽度并在不够时省略。
-				a.withResultFont(ui.Text(c, cutRunes(node.key, 120)).Font("monospace").
-					FontSize(11.5).TextColor(t.Accent).SingleLine().Shrink(0))
-				a.withResultFont(ui.Text(c, ": ").Font("monospace").
-					FontSize(11.5).TextColor(t.TextMuted).Shrink(0))
+				a.withResultFont(ui.Text(cutRunes(node.key, 120)).Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
+					Accent), style.SingleLine(true), style.NoShrink(true), style.MaxWidth(240))).Tooltip(node.key)
+				a.withResultFont(ui.Text(": ").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
+					TextMuted), style.NoShrink(true)))
 			}
-			a.withResultFont(ui.Text(c, cutRunes(node.summary, 600)).Font("monospace").
-				FontSize(11.5).TextColor(jsonTreeValueColor(t, node.kind)).SingleLine().Grow(1))
+			// 值占满剩余宽度并按弹窗宽度折行；BreakAll 让没有空格的 JSON/URL 也能断开。
+			a.withResultFont(ui.Text(cutRunes(node.summary, maxJSONTreeValueRunes)).Style(
+				style.Font("monospace"), style.FontSize(11.5),
+				style.TextColor(jsonTreeValueColor(t, node.kind)),
+				style.SingleLine(false), style.BreakAll(true), style.Grow(1), style.MinWidth(0)))
 		})
-		if btn.Clicked() && len(node.children) > 0 {
-			toggle = node.path
+		rowEl.Label(label)
+		rowEl.OnClick(func() {
+			if len(node.children) == 0 {
+				return
+			}
+			a.toggleJSONRow(node)
+		})
+		lr.Element().Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
+		if a.cellView.FindOpen && a.cellView.FindCur < len(a.cellView.FindHits) &&
+			a.cellView.FindHits[a.cellView.FindCur] == node {
+			lr.Element().Style(style.Background(style.Palette.Accent.Alpha(0.16)))
 		}
-	}).Grow(1).Padding(6, 8)
-	if toggle != "" {
-		a.cellView.JSONExpanded[toggle] = !a.cellView.JSONExpanded[toggle]
-		a.rebuildCellJSONRows()
-	}
+	}).EstimatedRowHeight(22).RowStyle(style.Of(style.Direction(style.Horizontal))).Style(style.Grow(1))
+}
+
+// toggleJSONRow 展开/折叠一个 JSON 节点，只重建可见行列表。
+func (a *root) toggleJSONRow(node *jsonTreeNode) {
+	a.cellView.JSONExpanded[node.path] = !a.cellView.JSONExpanded[node.path]
+	a.rebuildCellJSONRows()
+	a.bumpCellView()
 }
 
 // jsonTreeValueColor 给不同类型的 JSON 值上色：字符串绿、数字/布尔黄、null 灰。
-func jsonTreeValueColor(t *ui.Theme, kind string) ui.Color {
+func jsonTreeValueColor(t *ui.Theme, kind string) style.Color {
 	switch kind {
 	case "string":
 		return t.Success

@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"db-g/engine"
 	"db-g/locales"
 )
 
@@ -45,7 +46,7 @@ func CoerceValue(kind, dbType string, v any) (any, error) {
 	if v == nil {
 		return nil, nil
 	}
-	switch classifyColumn(dbType) {
+	switch classifyColumnFor(kind, dbType) {
 	case valueText:
 		return coerceText(kind, dbType, v)
 	case valueInteger:
@@ -64,8 +65,11 @@ func CoerceValue(kind, dbType string, v any) (any, error) {
 // 它只做“看起来就对”的解析：数字列里的 "123" 变数字、文本列里的 "123" 保持
 // 字符串，bool 列认 true/false/0/1，其余（含时间）保留原文交给 CoerceValue 规范化。
 // 解析不了时保留原字符串，让 CoerceValue 在提交前给出带列名的错误。
-func InputValue(dbType, text string) any {
-	switch classifyColumn(dbType) {
+func InputValue(dbType, text string) any { return InputValueFor("", dbType, text) }
+
+// InputValueFor 按数据源方言和列类型解析编辑框文本。
+func InputValueFor(kind, dbType, text string) any {
+	switch classifyColumnFor(kind, dbType) {
 	case valueInteger:
 		if n, err := strconv.ParseInt(strings.TrimSpace(text), 10, 64); err == nil {
 			return n
@@ -101,7 +105,9 @@ type CoerceOperand struct {
 	DBType string
 }
 
-func classifyColumn(dbType string) valueClass {
+func classifyColumn(dbType string) valueClass { return classifyColumnFor("", dbType) }
+
+func classifyColumnFor(kind, dbType string) valueClass {
 	s := strings.ToUpper(strings.TrimSpace(dbType))
 	if s == "" {
 		return valueFree
@@ -121,6 +127,36 @@ func classifyColumn(dbType string) valueClass {
 	// MySQL 的 BOOLEAN 是 TINYINT(1) 的别名。
 	if base == "TINYINT" && params == "1" {
 		return valueBool
+	}
+	family := engine.Family(kind)
+	if family == "sqlserver" {
+		switch base {
+		case "BIT":
+			return valueBool
+		case "UNIQUEIDENTIFIER", "NTEXT", "IMAGE", "HIERARCHYID":
+			if base == "IMAGE" {
+				return valueBytes
+			}
+			return valueText
+		}
+	}
+	if family == "oracle" {
+		switch base {
+		case "NUMBER":
+			if params == "" {
+				return valueFloat
+			}
+			if !strings.Contains(params, ",") || strings.HasSuffix(params, ",0") {
+				return valueInteger
+			}
+			return valueFloat
+		case "BINARY_FLOAT", "BINARY_DOUBLE":
+			return valueFloat
+		case "RAW", "LONG RAW":
+			return valueBytes
+		case "ROWID", "UROWID", "XMLTYPE":
+			return valueText
+		}
 	}
 	switch {
 	case isBoolType(base):
@@ -201,7 +237,7 @@ func isFloatType(base string) bool {
 
 func isTextType(base string) bool {
 	switch base {
-	case "TEXT", "TINYTEXT", "MEDIUMTEXT", "LONGTEXT", "CLOB", "NCLOB",
+	case "TEXT", "TINYTEXT", "MEDIUMTEXT", "LONGTEXT", "NTEXT", "CLOB", "NCLOB",
 		"CHAR", "NCHAR", "VARCHAR", "NVARCHAR", "CHARACTER", "CHARACTER VARYING",
 		"NAME", "UUID", "JSON", "JSONB", "XML", "INET", "CIDR", "MACADDR",
 		"ENUM", "SET", "STRING", "FIXEDSTRING", "INTERVAL", "ARRAY", "MAP", "TUPLE":
@@ -216,7 +252,7 @@ func isTextType(base string) bool {
 
 func isBytesType(base string) bool {
 	switch base {
-	case "BLOB", "TINYBLOB", "MEDIUMBLOB", "LONGBLOB", "BYTEA", "BINARY", "VARBINARY", "BIT", "GEOMETRY":
+	case "BLOB", "TINYBLOB", "MEDIUMBLOB", "LONGBLOB", "BYTEA", "BINARY", "VARBINARY", "BIT", "GEOMETRY", "IMAGE":
 		return true
 	}
 	return strings.HasPrefix(base, "BLOB") || strings.HasPrefix(base, "VARBINARY")

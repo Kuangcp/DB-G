@@ -9,7 +9,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	myeditor "github.com/egoist/mygo/ui/editor"
 
 	"db-g/app"
 	"db-g/engine"
@@ -38,8 +40,8 @@ func (a *root) discardEditState(id string) {
 	a.grid.plan = nil
 	a.grid.readonly = ""
 	a.stopInlineEdit()
-	a.edit.CellOpen = false
-	a.edit.PreviewOpen = false
+	a.setDialogFlag(&a.edit.CellOpen, false)
+	a.setDialogFlag(&a.edit.PreviewOpen, false)
 }
 
 // ensureEditState 在结果变化时重算可编辑计划（只读原因也一并算出）。
@@ -74,34 +76,31 @@ func (a *root) ensureEditState(r *engine.QueryResult) {
 	connID := a.gridConnID()
 	if t := a.activeViewerTab(); t != nil {
 		// 表视图总是浏览一个已知对象：直接用它，不必从 SQL 里反推关系名。
-		// 编辑 SQL 用裸表名（会话当前 schema）；浏览别的 schema 时按跨 schema 只读处理。
-		if cur := a.tree.ConnSchema[connID]; t.schema != "" && cur != "" && t.schema != cur {
-			a.grid.readonly = locales.EditReadonlyCrossSchema()
-			return
-		}
+		// 写回 SQL 会按对象 schema 限定表名，跨 schema 浏览也可以编辑。
 		table, schema = t.obj.Name, t.schema
+		if schema == "" {
+			schema = a.tree.ConnSchema[connID]
+		}
 	} else {
-		rels := sql.Relations(sql.StatementScopeOnly(a.gridSQL(), 0))
-		seen := map[string]string{}
+		rels := sql.RelationsFor(a.gridKind(), sql.StatementScopeOnly(a.gridSQL(), 0))
+		seen := map[string]sql.Relation{}
 		for _, rel := range rels {
 			if rel.Table != "" {
-				seen[strings.ToLower(rel.Table)] = rel.Table
+				seen[strings.ToLower(rel.Table)] = rel
 			}
 		}
 		if len(seen) != 1 {
 			a.grid.readonly = locales.EditReadonlySingleTable()
 			return
 		}
-		for _, rel := range rels {
-			if rel.Table != "" && rel.Schema != "" {
-				a.grid.readonly = locales.EditReadonlyCrossSchema()
-				return
+		for _, rel := range seen {
+			table = rel.Table
+			if rel.Schema != "" {
+				schema = rel.Schema
+			} else {
+				schema = a.tree.ConnSchema[connID]
 			}
 		}
-		for _, name := range seen {
-			table = name
-		}
-		schema = a.tree.ConnSchema[connID]
 	}
 	scopeKey := catalogKey(connID, schema)
 	cols, all := a.session.Catalog.getColumnsMany(scopeKey, []string{table})
@@ -117,9 +116,9 @@ func (a *root) ensureEditState(r *engine.QueryResult) {
 	}
 	infos := make([]app.ColumnInfo, 0, len(cols[0]))
 	for _, c := range cols[0] {
-		infos = append(infos, app.ColumnInfo{Name: c.Name, Type: c.Type, Nullable: c.Nullable, PrimaryKey: c.PrimaryKey})
+		infos = append(infos, app.ColumnInfo{Name: c.Name, Type: c.Type, Nullable: c.Nullable, PrimaryKey: c.PrimaryKey, Generated: c.Generated})
 	}
-	plan, err := app.BuildEditPlan(a.gridKind(), table, r.Columns, infos)
+	plan, err := app.BuildEditPlanInSchema(a.gridKind(), schema, table, r.Columns, infos)
 	if err != nil {
 		a.grid.readonly = err.Error()
 		return
@@ -149,6 +148,7 @@ func (a *root) rowsForPlan() [][]any {
 
 // setCellEdit 暂存一格改动（结果行下标 + 结果列下标；row < 0 为新增行 -row-1）。
 func (a *root) setCellEdit(row, col int, v any) {
+	defer a.resultChanged()
 	if a.grid.plan == nil || col < 0 || col >= len(a.grid.plan.Columns) {
 		return
 	}
@@ -216,6 +216,7 @@ func (a *root) setSelectedNull(r *engine.QueryResult) {
 		}
 	}
 	if changed > 0 {
+		a.resultChanged()
 		return
 	}
 	switch {
@@ -228,6 +229,7 @@ func (a *root) setSelectedNull(r *engine.QueryResult) {
 
 // clearRowEdit 还原一行（取消删除标记或丢弃该行改格）。
 func (a *root) clearRowEdit(row int) {
+	defer a.resultChanged()
 	es := a.editSet()
 	es.RestoreRow(row)
 	for k := range es.Cells {
@@ -239,12 +241,13 @@ func (a *root) clearRowEdit(row int) {
 
 // addInsertRow 追加一行待新增，选中它并直接编辑第一个可编辑列。
 func (a *root) addInsertRow(r *engine.QueryResult) int {
+	defer a.resultChanged()
 	es := a.editSet()
 	idx := es.AddInsert()
 	if r != nil {
 		row := len(a.grid.view.apply(r)) + idx
 		a.grid.row = row
-		a.grid.state.ScrollTo(row, ui.End)
+		a.grid.state.ScrollTo(row, style.End)
 		if a.grid.plan != nil {
 			for col, editable := range a.grid.plan.Editable {
 				if editable {
@@ -259,6 +262,7 @@ func (a *root) addInsertRow(r *engine.QueryResult) int {
 
 // removeInsertRow 删掉一条新增行，并修正选中行。
 func (a *root) removeInsertRow(r *engine.QueryResult, idx int) {
+	defer a.resultChanged()
 	es := a.editSet()
 	if idx < 0 || idx >= len(es.Inserts) {
 		return
@@ -289,6 +293,7 @@ func (a *root) deleteSelectedRow(r *engine.QueryResult) {
 
 // deleteRow 标记删除某结果行。
 func (a *root) deleteRow(row int) {
+	defer a.resultChanged()
 	if a.grid.plan == nil || row < 0 || row >= len(a.rowsForPlan()) {
 		return
 	}
@@ -321,7 +326,17 @@ func (a *root) applyEditsSync() error {
 	if len(ops) == 0 {
 		return errors.New(locales.EditNoEffectiveChange())
 	}
-	txer, ok := a.gridSession().(engine.Transactional)
+	if err := a.applyOps(a.gridSession(), plan.Table, ops); err != nil {
+		return err
+	}
+	es.Clear()
+	return nil
+}
+
+// applyOps 在事务里执行快照好的写操作。调用方保证不在 UI 线程做长活；
+// sess/table/ops 都由调用方在 UI 线程先取好，后台不再读 root 状态。
+func (a *root) applyOps(sess engine.Session, table string, ops []app.Op) error {
+	txer, ok := sess.(engine.Transactional)
 	if !ok {
 		return errors.New(locales.EditReadonlyNoTx())
 	}
@@ -338,20 +353,20 @@ func (a *root) applyEditsSync() error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	es.Clear()
-	app.LogInfo("write", "committed", "table", plan.Table, "ops", len(ops))
+	app.LogInfo("write", "committed", "table", table, "ops", len(ops))
 	return nil
 }
 
 // commitEdits 打开预览确认弹窗。
 func (a *root) commitEdits() {
+	defer a.resultChanged()
 	lines, err := a.previewEdits()
 	if err != nil {
 		a.gridErr(err.Error())
 		return
 	}
 	a.edit.PreviewLines = lines
-	a.edit.PreviewOpen = true
+	a.setDialogFlag(&a.edit.PreviewOpen, true)
 }
 
 // setEditStatus 在结果工具条显示一条短状态，3 秒后自动消失。
@@ -359,6 +374,7 @@ func (a *root) commitEdits() {
 func (a *root) setEditStatus(msg string) {
 	a.edit.Status = msg
 	seq := a.edit.StatusSeq.Add(1)
+	a.resultChanged() // 工具条按 resultVersion 重建，状态变化必须 bump
 	if msg == "" || a.headless() {
 		return
 	}
@@ -375,30 +391,58 @@ func (a *root) setEditStatus(msg string) {
 	})
 }
 
-// applyConfirmedEdits 在确认后执行（有窗口时后台 + Update）。
+// applyConfirmedEdits 在确认后执行：写操作先在 UI 线程快照好，事务放到后台；
+// 弹窗保持打开并显示提交中，完成后关闭，避免长事务期间窗口看起来卡住。
 func (a *root) applyConfirmedEdits() {
-	a.edit.PreviewOpen = false
-	if a.grid.plan == nil || a.editSet().Count() == 0 {
+	if a.edit.Busy.Peek() {
 		return
 	}
-	a.edit.Busy = true
+	plan := a.grid.plan
+	es := a.editSet()
+	if plan == nil || es.Count() == 0 {
+		a.setDialogFlag(&a.edit.PreviewOpen, false)
+		return
+	}
+	ops, err := es.BuildOps(plan, a.rowsForPlan())
+	if err != nil {
+		a.setDialogFlag(&a.edit.PreviewOpen, false)
+		a.gridErr(app.ErrorText(err))
+		return
+	}
+	if len(ops) == 0 {
+		a.setDialogFlag(&a.edit.PreviewOpen, false)
+		a.gridErr(locales.EditNoEffectiveChange())
+		return
+	}
+	sess := a.gridSession()
+	table := plan.Table
+	started := time.Now()
+	a.edit.Busy.Set(true)
+	a.resultChanged()
+	app.LogInfo("write", "commit start", "table", table, "ops", len(ops))
 	done := func(err error) {
-		a.edit.Busy = false
+		a.edit.Busy.Set(false)
+		a.setDialogFlag(&a.edit.PreviewOpen, false)
+		app.LogInfo("write", "commit done", "table", table, "ops", len(ops),
+			"dur_ms", time.Since(started).Milliseconds(), "ok", err == nil)
 		if err != nil {
 			a.setEditStatus("")
 			a.gridErr(locales.EditCommitFailed(app.ErrorText(err)))
 			app.LogWarn("write", "commit failed", "err", err.Error())
+			a.resultChanged()
 			return
 		}
+		es.Clear()
 		a.gridErr("")
 		a.grid.editKey = ""
 		a.refreshGrid(func() { a.setEditStatus(locales.EditCommitOK()) })
+		a.resultChanged()
 	}
-	var err error
+	var applyErr error
 	a.runBackground(func() {
-		err = a.applyEditsSync()
+		applyErr = a.applyOps(sess, table, ops)
 	}, func() {
-		done(err)
+		done(applyErr)
 	})
 }
 
@@ -426,12 +470,7 @@ func (a *root) refreshResult(onDone func()) {
 				onDone()
 			}
 		}
-		if a.hasWindow() {
-			win := a.win
-			a.safeUpdate(win, apply)
-			return
-		}
-		apply()
+		a.postUI(apply)
 	})
 	a.markRefreshing(rt, a.grid)
 	if !rt.Run(sess, sql) {
@@ -440,52 +479,119 @@ func (a *root) refreshResult(onDone func()) {
 }
 
 // editCellModal 渲染单元格编辑弹窗；尺寸与查看弹窗一致，长文本用多行编辑器。
-func (a *root) editCellModal(c *ui.Context) {
-	if !a.edit.CellOpen {
-		return
-	}
-	w, h := a.cellModalSize()
-	ui.Modal(c, &a.edit.CellOpen, func() {
+func (a *root) editCellModal() {
+	c := ui.Current()
+	ui.Dialog(a.dialogFlag(&a.edit.CellOpen), func(panel ui.Element) {
+		// 与查看弹窗一样：面板尺寸走信号，拖拽手柄才能实时改大小。
+		panel.Style(
+			style.Width(func() float32 { a.cellView.Version.Get(); return a.cellView.ModalW }),
+			style.Height(func() float32 { a.cellView.Version.Get(); return a.cellView.ModalH }),
+			style.MinWidth(cellModalMinW), style.MinHeight(cellModalMinH),
+			style.MaxWidth(func() float32 {
+				sz := c.Size().Get()
+				return max(min(sz.Width-40, cellModalMaxW), cellModalMinW)
+			}),
+			style.MaxHeight(func() float32 {
+				sz := c.Size().Get()
+				return max(min(sz.Height-40, cellModalMaxH), cellModalMinH)
+			}),
+		)
 		pos := locales.EditRowPos(a.edit.CellRow + 1)
 		if a.edit.CellRow < 0 {
 			pos = locales.EditNewRowPos(-a.edit.CellRow)
 		}
-		ui.Text(c, locales.EditCellTitle(a.grid.plan.Columns[a.edit.CellCol], pos)).Bold()
-		ui.TextArea(c, &a.edit.CellText).AutoFocus().Grow(1)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
-				a.edit.CellOpen = false
-			}
-			if ui.Button(c, locales.SetNull()).Clicked() {
+		ui.Text(locales.EditCellTitle(a.grid.plan.Columns[a.edit.CellCol], pos)).Style(style.FontWeight(style.Bold))
+		// 用代码编辑器而不是 TextArea：它的滚动条可以按住拖动，长文本也能跟随光标。
+		if a.edit.CellEditor != nil {
+			a.cellEditorView(locales.EditCellTitle(a.grid.plan.Columns[a.edit.CellCol], pos))
+		}
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			ui.Button(locales.CommonCancel()).OnClick(func() {
+				a.setDialogFlag(&a.edit.CellOpen, false)
+			})
+			ui.Button(locales.SetNull()).OnClick(func() {
 				a.setCellEdit(a.edit.CellRow, a.edit.CellCol, nil)
-				a.edit.CellOpen = false
+				a.setDialogFlag(&a.edit.CellOpen, false)
+			})
+			ui.PrimaryButton(locales.CommonSave()).OnClick(func() {
+				text := a.edit.CellText
+				if st := a.edit.CellEditor; st != nil && st.Buffer != nil {
+					text = st.Buffer.String()
+				}
+				a.commitCellEdit(a.edit.CellRow, a.edit.CellCol, text)
+				a.setDialogFlag(&a.edit.CellOpen, false)
+			})
+		})
+		a.cellModalGrip(panel)
+	})
+}
+
+// cellEditorView 挂载编辑弹窗里的多行编辑器。弹窗层可能被重建，编辑器
+// State 和主编辑器一样每次重挂换一份，避免旧清理清空新挂载的 Context。
+func (a *root) cellEditorView(label string) ui.Element {
+	st := a.edit.CellEditor
+	var sels []myeditor.Selection
+	var scrollX float32
+	var scrollY float64
+	focused := false
+	if a.edit.CellEditorMounted {
+		old := st
+		_ = ui.Untrack(func() bool {
+			sels = old.Selections()
+			scrollX, scrollY = old.ScrollX(), old.ScrollY()
+			focused = old.Focused()
+			return true
+		})
+		st = cloneEditorState(old)
+		a.edit.CellEditor = st
+	}
+	a.edit.CellEditorMounted = true
+	ui.OnCleanup(func() {
+		if a.edit.CellEditor == st {
+			a.edit.CellEditorMounted = false
+		}
+	})
+	el := myeditor.View(st).Label(label).Style(style.Grow(1), style.Width(style.Fill)).AutoFocus()
+	if len(sels) > 0 || scrollX != 0 || scrollY != 0 || focused {
+		ui.Current().Post(func() {
+			if len(sels) > 0 {
+				st.SetSelections(sels...)
 			}
-			if ui.PrimaryButton(c, locales.CommonSave()).Clicked() {
-				a.commitCellEdit(a.edit.CellRow, a.edit.CellCol, a.edit.CellText)
-				a.edit.CellOpen = false
+			st.SetScrollX(scrollX)
+			st.SetScrollY(scrollY)
+			if focused {
+				el.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		})
-		a.cellModalGrip(c)
-	}).Width(w).Height(h)
+	}
+	return el
 }
 
 // previewModal 渲染提交预览。
-func (a *root) previewModal(c *ui.Context) {
-	if !a.edit.PreviewOpen {
-		return
-	}
-	ui.Modal(c, &a.edit.PreviewOpen, func() {
-		ui.Text(c, locales.EditPreviewTitle(len(a.edit.PreviewLines))).Bold()
-		ui.ScrollBoth(c).Height(320).Children(func() {
-			ui.Text(c, strings.Join(a.edit.PreviewLines, "\n")).Font("monospace").FontSize(12)
+func (a *root) previewModal() {
+	ui.Dialog(a.dialogFlag(&a.edit.PreviewOpen), func(panel ui.Element) {
+		ui.Text(locales.EditPreviewTitle(len(a.edit.PreviewLines))).Style(style.FontWeight(style.Bold))
+		ui.ScrollView().Style(style.Overflow(style.ScrollBoth), style.Height(320)).Children(func() {
+			ui.Text(strings.Join(a.edit.PreviewLines, "\n")).Style(style.Font("monospace"), style.FontSize(12))
 		})
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.CommonCancel()).Clicked() {
-				a.edit.PreviewOpen = false
-			}
-			if ui.PrimaryButton(c, locales.EditConfirmCommit()).Clicked() {
-				a.applyConfirmedEdits()
-			}
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			cancel := func() { a.setDialogFlag(&a.edit.PreviewOpen, false) }
+			ui.Show(a.edit.Busy, func() {
+				ui.Button(locales.CommonCancel()).Disabled(true).OnClick(cancel)
+				btn := ui.PrimaryButton("").Disabled(true)
+				btn.Label(locales.EditCommitting())
+				btn.Children(func() {
+					ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+						ui.Spinner()
+						ui.Text(locales.EditCommitting())
+					})
+				})
+			}, func() {
+				ui.Button(locales.CommonCancel()).OnClick(cancel)
+				ui.PrimaryButton(locales.EditConfirmCommit()).OnClick(func() {
+					a.applyConfirmedEdits()
+				})
+			})
 		})
 	})
 }
@@ -500,7 +606,7 @@ func (a *root) parseCellText(col int, text string) any {
 		return nil
 	}
 	if a.grid.plan != nil && col >= 0 && col < len(a.grid.plan.Types) {
-		return app.InputValue(a.grid.plan.Types[col], text)
+		return app.InputValueFor(a.grid.plan.Kind, a.grid.plan.Types[col], text)
 	}
 	return parseEditValue(text)
 }
@@ -557,38 +663,40 @@ func parseEditValue(s string) any {
 }
 
 // editToolbar 渲染写操作按钮；只读时禁用并显示原因。
-func (a *root) editToolbar(c *ui.Context, r *engine.QueryResult) {
+func (a *root) editToolbar(r *engine.QueryResult) {
 	es := a.editSet()
 	n := es.Count()
 	editable := a.grid.plan != nil
 	if editable {
-		if iconButtonPlain(c, iconSquarePen, locales.EditCurrentCell(), ui.Transparent).Clicked() {
+		iconButtonPlain(iconSquarePen, locales.EditCurrentCell(), style.Transparent).OnClick(func() {
 			a.beginEditCurrent(r)
-		}
-		if iconButtonPlain(c, iconPlus, locales.EditAddRow(), ui.Transparent).Clicked() {
+		})
+		iconButtonPlain(iconPlus, locales.EditAddRow(), style.Transparent).OnClick(func() {
 			a.addInsertRow(r)
-		}
-		if iconButtonPlain(c, iconMinus, locales.EditDeleteRow(), c.Theme().Danger).
-			Disabled(len(a.rowsForPlan()) == 0 && len(es.Inserts) == 0).Clicked() {
+		})
+		iconButtonPlain(iconMinus, locales.EditDeleteRow(), style.Palette.Danger).
+			Disabled(len(a.rowsForPlan()) == 0 && len(es.Inserts) == 0).OnClick(func() {
 			a.deleteSelectedRow(r)
-		}
+		})
 		// 没有待提交改动时撤销/提交没有意义：只在真正改过数据后出现。
 		if n > 0 {
-			if iconButtonPlain(c, iconUndo, locales.EditUndoChanges(), ui.Transparent).Clicked() {
+			busy := a.edit.Busy.Peek()
+			iconButtonPlain(iconUndo, locales.EditUndoChanges(), style.Transparent).Disabled(busy).OnClick(func() {
 				a.editSet().Clear()
 				a.grid.editKey = ""
-			}
-			label := locales.EditCommitN(n)
-			col := ui.Transparent
-			if !a.edit.Busy {
-				col = c.Theme().Accent
-			}
-			if iconButtonPlain(c, iconCheck, label, col).Disabled(a.edit.Busy).Clicked() {
-				a.commitEdits()
+				a.resultChanged()
+			})
+			if busy {
+				ui.Spinner()
+				ui.Text(locales.EditCommitting()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+			} else {
+				iconButtonPlain(iconCheck, locales.EditCommitN(n), style.Palette.Accent).OnClick(func() {
+					a.commitEdits()
+				})
 			}
 		}
 	} else if a.grid.readonly != "" {
-		ui.Text(c, locales.EditReadonlyPrefix(a.grid.readonly)).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
+		ui.Text(locales.EditReadonlyPrefix(a.grid.readonly)).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	}
 }
 
@@ -612,6 +720,7 @@ func editTextFor(kind string, r *engine.QueryResult, col int, v any) string {
 // beginEditAt 按内容长度选择行内编辑或弹窗编辑。
 // row >= 0 是结果行下标；row < 0 表示新增行，编号为 -row-1。
 func (a *root) beginEditAt(r *engine.QueryResult, row, col int) {
+	defer a.resultChanged()
 	if a.grid.plan == nil || col < 0 || col >= len(a.grid.plan.Editable) {
 		if a.grid.readonly != "" {
 			a.gridErr(locales.EditReadonlyPrefix(a.grid.readonly))
@@ -650,14 +759,31 @@ func (a *root) beginEditAt(r *engine.QueryResult, row, col int) {
 	}
 	a.edit.CellRow, a.edit.CellCol, a.edit.CellText = row, col, text
 	a.fitCellModal(text, false)
-	a.edit.CellOpen = true
+	// 编辑弹窗不用内容自适应出来的窄长比例，给一个更舒服的起点。
+	a.cellView.ModalW = max(a.cellView.ModalW, 900)
+	a.cellView.ModalH = max(a.cellView.ModalH, 560)
+	a.edit.CellEditorMounted = false
+	a.edit.CellEditor = &myeditor.State{
+		Buffer:          myeditor.NewBuffer(text),
+		LineNumbers:     myeditor.LineNumbersOff,
+		NoFolding:       true,
+		NoAutoClose:     true,
+		SoftWrap:        true,
+		NoIndentGuides:  true,
+		NoScrollPastEnd: true,
+	}
+	a.setDialogFlag(&a.edit.CellOpen, true)
 }
 
 // startInlineEdit 进入表格内联编辑（短内容）。时间列的单元格另外准备一个
 // 日期/时间选择浮层，输入框照旧可以直接改文本。
 func (a *root) startInlineEdit(row, col int, text string) {
+	if app.DebugEnabled() {
+		app.LogDebug("write", "inline edit start", "row", row, "col", col, "text_len", len(text))
+	}
 	a.edit.InlineOn, a.edit.InlineRow, a.edit.InlineCol = true, row, col
-	a.edit.InlineText, a.edit.InlineHadFocus = text, false
+	a.edit.InlineText.Set(text)
+	a.edit.InlineHadFocus = false
 	if shape := a.columnTimeShape(col); shape != app.TimeShapeNone {
 		a.startInlinePick(text, shape)
 	} else {
@@ -667,9 +793,14 @@ func (a *root) startInlineEdit(row, col int, text string) {
 
 // stopInlineEdit 退出内联编辑，不提交。
 func (a *root) stopInlineEdit() {
+	defer a.resultChanged()
+	if app.DebugEnabled() {
+		app.LogDebug("write", "inline edit stop", "row", a.edit.InlineRow, "col", a.edit.InlineCol)
+	}
 	a.edit.InlineOn = false
 	a.edit.InlineRow, a.edit.InlineCol = -1, -1
-	a.edit.InlineText, a.edit.InlineHadFocus = "", false
+	a.edit.InlineText.Set("")
+	a.edit.InlineHadFocus = false
 	a.stopInlinePick()
 }
 
@@ -714,6 +845,7 @@ func (a *root) commitCellEdit(row, col int, text string) {
 	}
 	if a.sameCell(col, next, cellValueOf(a.gridRuntime().Result(), row, col)) {
 		a.editSet().ClearCell(row, col)
+		a.resultChanged()
 		return
 	}
 	a.setCellEdit(row, col, next)
@@ -736,42 +868,47 @@ func (a *root) editCellValue(row, col int) any {
 
 // commitInlineEdit 把内联编辑写进待提交改动。
 func (a *root) commitInlineEdit() {
-	a.commitCellEdit(a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineText)
+	defer a.resultChanged()
+	a.commitCellEdit(a.edit.InlineRow, a.edit.InlineCol, a.edit.InlineText.Peek())
 	a.stopInlineEdit()
 }
 
 // inlineCellEditor 在结果表格的单元格里渲染输入框：Enter/失焦提交，Escape 取消。
 // 输入框绝对定位铺满单元格的边框盒（Insets 相对表格单元格的 padding box），
 // 不吃单元格的行内边距，字号与字体跟随结果区设置，内容才不会被裁得看不清。
-func (a *root) inlineCellEditor(c *ui.Context) {
+func (a *root) inlineCellEditor() {
 	// 水平内边距与 table 单元格一致（减去输入框 1px 边框），文字不跳位。
 	// 时间列在右侧留一条给日历按钮，输入框仍然铺满其余部分。
-	padX := max(c.Theme().Space(2.5)-1, 0)
+	c := ui.Current()
+	padX := max(themeOf(c).Space(2.5)-1, 0)
 	right := float32(0)
 	if a.edit.PickShape != app.TimeShapeNone {
 		right = inlinePickButtonW
 	}
-	in := ui.TextInput(c, &a.edit.InlineText).
-		Absolute().Left(0).Right(right).Top(0).Bottom(0).
-		Radius(0).Padding(0, padX)
+	in := ui.TextInput(a.edit.InlineText)
+	in.Style(style.Position(style.Absolute), style.Left(0), style.Right(right), style.Top(0), style.Bottom(0), style.Radius(0), style.Padding(0, padX))
 	if !a.edit.InlineHadFocus {
-		in.AutoFocus()
+		in.Focus()
 	}
 	if in.Focused() {
 		a.edit.InlineHadFocus = true
 	}
 	if a.edit.PickShape != app.TimeShapeNone {
-		a.inlinePickButton(c)
+		a.inlinePickButton()
 	}
-	switch {
-	case in.Submitted():
-		a.commitInlineEdit()
-	case in.Shortcut(0, ui.KeyEscape):
-		a.stopInlineEdit()
-	case a.edit.InlineHadFocus && !in.Focused() && !a.edit.PickOpen:
-		// 焦点在日期/时间浮层里时不算失焦，选完回来还能继续改文本。
-		a.commitInlineEdit()
-	}
+	in.OnSubmit(func() { a.commitInlineEdit() })
+	in.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Key == ui.KeyEscape {
+			a.stopInlineEdit()
+			return true
+		}
+		return false
+	})
+	in.OnFocusLeave(func() {
+		if !a.edit.PickOpen.Peek() {
+			a.commitInlineEdit()
+		}
+	})
 }
 
 // beginEditCurrent 打开「编辑格」（当前选中单元格），按内容长度选择行内/弹窗。

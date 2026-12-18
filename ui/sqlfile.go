@@ -3,12 +3,14 @@ package ui
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -23,12 +25,13 @@ type sqlDumpState struct {
 	ConnName     string
 	Kind         string
 	Mode         int // app.DumpStructure / DumpData / DumpBoth
+	ModeSig      *ui.Signal[int]
 	Schemas      []string
 	Selected     map[string]bool
 	SchemasLoad  bool
-	Path         string
-	Encrypt      bool
-	Passphrase   string
+	Path         *ui.Signal[string]
+	Encrypt      *ui.Signal[bool]
+	Passphrase   *ui.Signal[string]
 	ShowPass     bool
 	Status       string
 	StatusErr    bool
@@ -45,15 +48,15 @@ type sqlImportState struct {
 	ConnID        string
 	ConnName      string
 	Kind          string
-	Path          string
+	Path          *ui.Signal[string]
 	Encrypted     bool
-	Passphrase    string
+	Passphrase    *ui.Signal[string]
 	ShowPass      bool
 	Schemas       []string
 	Target        string
 	TargetLabels  []string
 	SchemasLoad   bool
-	ContinueOnErr bool
+	ContinueOnErr *ui.Signal[bool]
 	Status        string
 	StatusErr     bool
 	CloseConfirm  bool
@@ -102,15 +105,23 @@ func (a *root) openSQLDump(p app.ConnProfile) {
 	if st.Busy {
 		return
 	}
-	st.Open = true
+	a.setDialogFlag(&st.Open, true)
+	a.bumpOverlay()
 	st.ConnID, st.ConnName, st.Kind = p.ID, p.Name, p.Kind
 	st.Mode = int(app.DumpBoth)
+	st.ModeSig = ui.NewSignal(st.Mode)
 	st.Schemas, st.Selected, st.SchemasLoad = nil, map[string]bool{}, false
-	st.Path = dumpFileName(p.Name)
-	st.Encrypt, st.Passphrase, st.ShowPass = false, "", false
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		home = "."
+	}
+	st.Path.Set(filepath.Join(home, dumpFileName(p.Name)))
+	st.Encrypt.Set(false)
+	st.Passphrase.Set("")
+	st.ShowPass = false
 	st.Status, st.StatusErr, st.CloseConfirm, st.Cancel = "", false, false, nil
 	st.ResultPath, st.Tables, st.Rows = "", 0, 0
-	if p.Kind == "sqlite" || p.Kind == "rqlite" {
+	if kindMeta(p.Kind).NoSchema {
 		st.Schemas = []string{""}
 		st.Selected[""] = true
 		return
@@ -133,16 +144,24 @@ func (a *root) openSQLImport(p app.ConnProfile) {
 	if st.Busy {
 		return
 	}
-	st.Open = true
+	a.setDialogFlag(&st.Open, true)
+	a.bumpOverlay()
 	st.ConnID, st.ConnName, st.Kind = p.ID, p.Name, p.Kind
-	st.Path, st.Encrypted, st.Passphrase, st.ShowPass = "", false, "", false
+	st.Path.Set("")
+	st.Encrypted = false
+	st.Passphrase.Set("")
+	st.ShowPass = false
 	st.Schemas, st.Target, st.TargetLabels, st.SchemasLoad = nil, "", nil, false
-	st.ContinueOnErr = false
+	st.ContinueOnErr.Set(false)
 	st.Status, st.StatusErr, st.CloseConfirm, st.Cancel = "", false, false, nil
 	st.Statements, st.Tables = 0, 0
-	if p.Kind == "sqlite" || p.Kind == "rqlite" {
+	if kindMeta(p.Kind).NoSchema {
 		st.Schemas = []string{""}
-		st.TargetLabels = []string{locales.DumpSQLiteDatabase()}
+		label := locales.DumpSQLiteDatabase()
+		if p.Kind != "sqlite" && p.Kind != "rqlite" {
+			label = locales.DumpLocalDatabase()
+		}
+		st.TargetLabels = []string{label}
 		st.Target = ""
 		return
 	}
@@ -224,12 +243,12 @@ func (a *root) pickSQLDumpPath() {
 	}
 	go func() {
 		path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-			Parent: win, Title: locales.DumpTitle(st.ConnName), DefaultPath: filepath.Base(st.Path),
+			Parent: win, Title: locales.DumpTitle(st.ConnName), DefaultPath: st.Path.Peek(),
 		})
 		if err != nil || path == "" {
 			return
 		}
-		a.safeUpdate(win, func() { st.Path = path })
+		a.safeUpdate(win, func() { st.Path.Set(path) })
 	}()
 }
 
@@ -250,9 +269,9 @@ func (a *root) pickSQLImportPath() {
 		path := paths[0]
 		encrypted, derr := app.IsEncryptedDump(path)
 		a.safeUpdate(win, func() {
-			st.Path = path
+			st.Path.Set(path)
 			st.Encrypted = derr == nil && encrypted
-			st.Passphrase = ""
+			st.Passphrase.Set("")
 			st.ShowPass = false
 			st.StatusErr = false
 			if derr != nil {
@@ -264,107 +283,114 @@ func (a *root) pickSQLImportPath() {
 	}()
 }
 
-func (a *root) sqlDumpModal(c *ui.Context) {
-	st := &a.sqlDump
-	if !st.Open {
+func (a *root) sqlDumpModal() {
+	if a.store == nil {
 		return
 	}
+	st := &a.sqlDump
 	p, _ := a.store.Get(st.ConnID)
-	ui.Modal(c, &st.Open, func() {
-		ui.Column(c).Gap(10).Children(func() {
-			ui.Text(c, locales.DumpTitle(st.ConnName)).Bold().SingleLine()
+	ui.Dialog(a.dialogFlag(&st.Open), func(panel ui.Element) {
+		panel.Style(style.Width(720), style.MaxWidth(820))
+		ui.Dynamic(func() {
+			a.resultVersion.Get()
+			ui.Column().Style(style.Gap(10)).Children(func() {
+				ui.Text(locales.DumpTitle(st.ConnName)).Style(style.FontWeight(style.Bold), style.SingleLine(true))
 
-			// SQLite/rqlite 只有一个隐含库，不占一行放一个无意义的复选框。
-			if !(len(st.Schemas) == 1 && st.Schemas[0] == "") {
-				ui.Text(c, locales.DumpScope()).FontSize(12).TextColor(c.Theme().TextMuted)
-				if st.SchemasLoad {
-					ui.Text(c, locales.DumpSchemaLoading()).TextColor(c.Theme().TextMuted)
-				} else if len(st.Schemas) == 0 {
-					ui.Text(c, locales.DumpNoSchemas()).TextColor(c.Theme().Danger)
-				} else {
-					ui.Scroll(c).Height(96).Children(func() {
-						ui.Column(c).Gap(2).Children(func() {
-							for _, s := range st.Schemas {
-								v := st.Selected[s]
-								if ui.Checkbox(c, &v, dumpSchemaLabel(s)).Disabled(st.Busy).Changed() {
-									st.Selected[s] = v
+				// SQLite/rqlite 只有一个隐含库，不占一行放一个无意义的复选框。
+				if !(len(st.Schemas) == 1 && st.Schemas[0] == "") {
+					ui.Text(locales.DumpScope()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+					if st.SchemasLoad {
+						ui.Text(locales.DumpSchemaLoading()).Style(style.TextColor(style.Palette.TextMuted))
+					} else if len(st.Schemas) == 0 {
+						ui.Text(locales.DumpNoSchemas()).Style(style.TextColor(style.Palette.Danger))
+					} else {
+						ui.ScrollView().Style(style.Height(96)).Children(func() {
+							ui.Column().Style(style.Gap(2)).Children(func() {
+								for _, s := range st.Schemas {
+									sel := ui.NewSignal(st.Selected[s])
+									ui.Checkbox(sel, dumpSchemaLabel(s)).Disabled(st.Busy).OnChange(func() {
+										st.Selected[s] = sel.Peek()
+									})
 								}
-							}
+							})
 						})
-					})
-					ui.Row(c).Gap(8).Children(func() {
-						if ui.Button(c, locales.DumpScopeAll()).Disabled(st.Busy).Clicked() {
-							for _, s := range st.Schemas {
-								st.Selected[s] = true
-							}
-						}
-						if ui.Button(c, locales.DumpScopeNone()).Disabled(st.Busy).Clicked() {
-							for _, s := range st.Schemas {
-								st.Selected[s] = false
-							}
-						}
-					})
-				}
-			}
-
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.DumpContent()).Width(90).TextColor(c.Theme().TextMuted)
-				mode := st.Mode
-				if ui.Segmented(c, &mode, locales.DumpModeStructure(), locales.DumpModeData(), locales.DumpModeBoth()).
-					Disabled(st.Busy).Changed() {
-					st.Mode = mode
-				}
-			})
-
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.DumpFile()).Width(90).TextColor(c.Theme().TextMuted)
-				ui.TextInput(c, &st.Path).Label(locales.DumpFile()).Fill().Disabled(st.Busy)
-				if ui.Button(c, locales.DumpBrowse()).Disabled(st.Busy).Clicked() {
-					a.pickSQLDumpPath()
-				}
-			})
-
-			ui.Checkbox(c, &st.Encrypt, locales.DumpEncrypt()).Disabled(st.Busy).Changed()
-			if st.Encrypt {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, locales.DumpPassphrase()).Width(90).TextColor(c.Theme().TextMuted)
-					passwordField(c, &st.Passphrase, &st.ShowPass, controlRadius(c),
-						locales.DumpPassphrase(), locales.DumpPassphrase()).Disabled(st.Busy)
-				})
-				ui.Text(c, locales.DumpPassphraseHint()).FontSize(11).TextColor(c.Theme().TextMuted)
-			}
-
-			if st.Status != "" {
-				color := c.Theme().TextMuted
-				if st.StatusErr {
-					color = c.Theme().Danger
-				}
-				ui.Text(c, st.Status).FontSize(11).TextColor(color).SingleLine()
-			}
-			ui.Spacer(c)
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if st.ResultPath != "" && !st.Busy {
-					if ui.Button(c, locales.DumpOpenFolder()).Clicked() {
-						reveal := app.RevealPath
-						if a.revealPath != nil {
-							reveal = a.revealPath
-						}
-						if err := reveal(st.ResultPath); err != nil {
-							st.Status, st.StatusErr = locales.DumpFailed(err.Error()), true
-						}
+						ui.Row().Style(style.Gap(8)).Children(func() {
+							ui.Button(locales.DumpScopeAll()).Disabled(st.Busy).OnClick(func() {
+								for _, s := range st.Schemas {
+									st.Selected[s] = true
+								}
+							})
+							ui.Button(locales.DumpScopeNone()).Disabled(st.Busy).OnClick(func() {
+								for _, s := range st.Schemas {
+									st.Selected[s] = false
+								}
+							})
+						})
 					}
 				}
-				if ui.Button(c, locales.CommonCancel()).Disabled(st.Busy).Clicked() {
-					st.Open = false
+
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Text(locales.DumpContent()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
+					if st.ModeSig == nil {
+						st.ModeSig = ui.NewSignal(st.Mode)
+					}
+					ui.Watch(st.ModeSig.Get, func(v, _ int) { st.Mode = v })
+					ui.Segmented(st.ModeSig, locales.DumpModeStructure(), locales.DumpModeData(), locales.DumpModeBoth()).
+						Disabled(st.Busy)
+				})
+
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Text(locales.DumpFile()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
+					ui.TextInput(st.Path).Label(locales.DumpFile()).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(st.Busy)
+					ui.Button(locales.DumpBrowse()).Disabled(st.Busy).OnClick(func() {
+						a.pickSQLDumpPath()
+					})
+				})
+
+				enc := st.Encrypt
+				ui.Checkbox(enc, locales.DumpEncrypt()).Disabled(st.Busy)
+				ui.Show(enc.Get, func() {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						ui.Text(locales.DumpPassphrase()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
+						passwordSignalField(st.Passphrase, &st.ShowPass, controlRadius(),
+							locales.DumpPassphrase(), locales.DumpPassphrase(), func() { a.resultChanged() }).Disabled(st.Busy)
+					})
+					ui.Text(locales.DumpPassphraseHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+				})
+
+				if st.Status != "" {
+					color := style.Palette.TextMuted
+					if st.StatusErr {
+						color = style.Palette.Danger
+					}
+					ui.Text(st.Status).Style(style.FontSize(11), style.TextColor(color), style.SingleLine(true))
 				}
-				if ui.PrimaryButton(c, locales.DumpStart()).
-					Disabled(st.Busy || st.SchemasLoad || !st.hasSelection() || p.ID == "").
-					Clicked() {
-					a.startSQLDump(p)
-				}
+				ui.Spacer()
+				ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+					if st.ResultPath != "" && !st.Busy {
+						ui.Button(locales.DumpOpenFolder()).OnClick(func() {
+							reveal := app.RevealPath
+							if a.revealPath != nil {
+								reveal = a.revealPath
+							}
+							if err := reveal(st.ResultPath); err != nil {
+								st.Status, st.StatusErr = locales.DumpFailed(err.Error()), true
+							}
+						})
+					}
+					ui.Button(locales.CommonCancel()).Disabled(st.Busy).OnClick(func() {
+						a.setDialogFlag(&st.Open, false)
+						a.bumpOverlay()
+					})
+					ui.PrimaryButton(locales.DumpStart()).
+						Disabled(st.Busy || st.SchemasLoad || !st.hasSelection() || p.ID == "").
+						OnClick(func() {
+							a.startSQLDump(p)
+						})
+				})
 			})
 		})
-	}).Width(640).Height(520)
+	})
 }
 
 func (s *sqlDumpState) hasSelection() bool {
@@ -398,21 +424,28 @@ func (a *root) startSQLDump(p app.ConnProfile) {
 	}
 	if len(schemas) == 0 {
 		st.Status, st.StatusErr = locales.DumpNoSchemas(), true
+		a.resultChanged()
 		return
 	}
-	if strings.TrimSpace(st.Path) == "" {
+	if strings.TrimSpace(st.Path.Peek()) == "" {
 		st.Status, st.StatusErr = locales.DumpNeedPath(), true
+		a.resultChanged()
 		return
 	}
-	if st.Encrypt && st.Passphrase == "" {
+	if st.Encrypt.Peek() && st.Passphrase.Peek() == "" {
 		st.Status, st.StatusErr = locales.DumpNeedPassphrase(), true
+		a.resultChanged()
 		return
+	}
+	mode := app.DumpMode(st.Mode)
+	if st.ModeSig != nil {
+		mode = app.DumpMode(st.ModeSig.Peek())
 	}
 	opt := app.DumpOptions{
-		Kind: p.Kind, Schemas: schemas, Mode: app.DumpMode(st.Mode),
-		Passphrase: st.Passphrase,
+		Kind: p.Kind, Schemas: schemas, Mode: mode,
+		Passphrase: st.Passphrase.Peek(),
 	}
-	if !st.Encrypt {
+	if !st.Encrypt.Peek() {
 		opt.Passphrase = ""
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -420,9 +453,10 @@ func (a *root) startSQLDump(p app.ConnProfile) {
 	st.Busy = true
 	st.StatusErr = false
 	st.Status = locales.DumpPlanning()
+	a.resultChanged()
 	win := a.win
 	var existing engine.Session
-	if p.Kind == "sqlite" && p.Path == ":memory:" {
+	if kindMeta(p.Kind).LocalFile && p.Path == ":memory:" {
 		existing = a.sessionFor(p.ID)
 	}
 	a.runBackground(func() {
@@ -450,7 +484,7 @@ func (a *root) startSQLDump(p app.ConnProfile) {
 			if closeSess {
 				defer sess.Close()
 			}
-			res, err = app.WriteDumpFile(ctx, st.Path, sess, opt, func(pr app.DumpProgress) {
+			res, err = app.WriteDumpFile(ctx, st.Path.Peek(), sess, opt, func(pr app.DumpProgress) {
 				a.sqlFileUpdate(win, func() {
 					st.Status = locales.DumpProgress(pr.Index, pr.Total, pr.Object, int(pr.Rows))
 					st.StatusErr = false
@@ -460,96 +494,101 @@ func (a *root) startSQLDump(p app.ConnProfile) {
 		a.sqlFileUpdate(win, func() {
 			st.Busy = false
 			st.Cancel = nil
-			st.CloseConfirm = false
+			a.setDialogFlag(&st.CloseConfirm, false)
 			if err != nil {
 				st.Status, st.StatusErr = locales.DumpFailed(app.ErrorText(err)), true
 				app.LogError("export", "dump failed", "conn", p.Name, "err", err.Error())
 				return
 			}
-			st.ResultPath = st.Path
+			st.ResultPath = st.Path.Peek()
 			st.Tables, st.Rows = res.Tables, res.Rows
-			st.Status, st.StatusErr = locales.DumpDone(res.Tables, int(res.Rows), st.Path), false
+			st.Status, st.StatusErr = locales.DumpDone(res.Tables, int(res.Rows), st.Path.Peek()), false
 			app.LogInfo("export", "dump", "conn", p.Name, "kind", p.Kind, "schemas", strings.Join(schemas, ","),
-				"tables", res.Tables, "rows", res.Rows, "encrypted", st.Encrypt)
+				"tables", res.Tables, "rows", res.Rows, "encrypted", st.Encrypt.Peek())
 		})
 	}, func() {})
 }
 
-func (a *root) sqlImportModal(c *ui.Context) {
-	st := &a.sqlImport
-	if !st.Open {
+func (a *root) sqlImportModal() {
+	if a.store == nil {
 		return
 	}
+	st := &a.sqlImport
 	p, _ := a.store.Get(st.ConnID)
-	ui.Modal(c, &st.Open, func() {
-		ui.Column(c).Gap(10).Children(func() {
-			ui.Text(c, locales.ImportTitle(st.ConnName)).Bold().SingleLine()
+	ui.Dialog(a.dialogFlag(&st.Open), func(panel ui.Element) {
+		panel.Style(style.Width(720), style.MaxWidth(820))
+		ui.Dynamic(func() {
+			a.resultVersion.Get()
+			ui.Column().Style(style.Gap(10)).Children(func() {
+				ui.Text(locales.ImportTitle(st.ConnName)).Style(style.FontWeight(style.Bold), style.SingleLine(true))
 
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, locales.DumpFile()).Width(90).TextColor(c.Theme().TextMuted)
-				ui.TextInput(c, &st.Path).Label(locales.DumpFile()).Fill().Disabled(st.Busy)
-				if ui.Button(c, locales.DumpBrowse()).Disabled(st.Busy).Clicked() {
-					a.pickSQLImportPath()
+				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Text(locales.DumpFile()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
+					ui.TextInput(st.Path).Label(locales.DumpFile()).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(st.Busy)
+					ui.Button(locales.DumpBrowse()).Disabled(st.Busy).OnClick(func() {
+						a.pickSQLImportPath()
+					})
+				})
+				if st.Path.Peek() != "" {
+					kind := locales.ImportKindPlain()
+					if st.Encrypted {
+						kind = locales.ImportKindEncrypted()
+					}
+					ui.Text(kind).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 				}
-			})
-			if st.Path != "" {
-				kind := locales.ImportKindPlain()
+
 				if st.Encrypted {
-					kind = locales.ImportKindEncrypted()
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						ui.Text(locales.DumpPassphrase()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
+						passwordSignalField(st.Passphrase, &st.ShowPass, controlRadius(),
+							locales.DumpPassphrase(), locales.DumpPassphrase(), func() { a.resultChanged() }).Disabled(st.Busy)
+					})
 				}
-				ui.Text(c, kind).FontSize(11).TextColor(c.Theme().TextMuted)
-			}
 
-			if st.Encrypted {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, locales.DumpPassphrase()).Width(90).TextColor(c.Theme().TextMuted)
-					passwordField(c, &st.Passphrase, &st.ShowPass, controlRadius(c),
-						locales.DumpPassphrase(), locales.DumpPassphrase()).Disabled(st.Busy)
-				})
-			}
-
-			if len(st.Schemas) > 1 {
-				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, locales.ImportTarget()).Width(90).TextColor(c.Theme().TextMuted)
-					selected := st.Target
-					if selected == "" {
-						selected = st.Schemas[0]
-					}
-					labels := st.TargetLabels
-					selLabel := dumpSchemaLabel(selected)
-					if ui.Select(c, &selLabel, labels).Label(locales.ImportTarget()).Fill().Disabled(st.Busy).Changed() {
-						for i, label := range labels {
-							if label == selLabel {
-								st.Target = st.Schemas[i]
-								break
-							}
+				if len(st.Schemas) > 1 {
+					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+						ui.Text(locales.ImportTarget()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
+						selected := st.Target
+						if selected == "" {
+							selected = st.Schemas[0]
 						}
+						labels := st.TargetLabels
+						sel := ui.NewSignal(dumpSchemaLabel(selected))
+						ui.Select(sel, labels).Label(locales.ImportTarget()).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(st.Busy).OnChange(func() {
+							for i, label := range labels {
+								if label == sel.Peek() {
+									st.Target = st.Schemas[i]
+									break
+								}
+							}
+						})
+					})
+				}
+
+				ui.Checkbox(st.ContinueOnErr, locales.ImportContinueOnError()).Disabled(st.Busy)
+				ui.Text(locales.ImportWarning()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+
+				if st.Status != "" {
+					color := style.Palette.TextMuted
+					if st.StatusErr {
+						color = style.Palette.Danger
 					}
+					ui.Text(st.Status).Style(style.FontSize(11), style.TextColor(color), style.SingleLine(true))
+				}
+				ui.Spacer()
+				ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+					ui.Button(locales.CommonCancel()).Disabled(st.Busy).OnClick(func() {
+						a.setDialogFlag(&st.Open, false)
+						a.bumpOverlay()
+					})
+					ui.PrimaryButton(locales.ImportStart()).
+						Disabled(st.Busy || st.SchemasLoad || st.Path.Peek() == "" || p.ID == "").OnClick(func() {
+						a.startSQLImport(p)
+					})
 				})
-			}
-
-			ui.Checkbox(c, &st.ContinueOnErr, locales.ImportContinueOnError()).Disabled(st.Busy).Changed()
-			ui.Text(c, locales.ImportWarning()).FontSize(11).TextColor(c.Theme().TextMuted)
-
-			if st.Status != "" {
-				color := c.Theme().TextMuted
-				if st.StatusErr {
-					color = c.Theme().Danger
-				}
-				ui.Text(c, st.Status).FontSize(11).TextColor(color).SingleLine()
-			}
-			ui.Spacer(c)
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, locales.CommonCancel()).Disabled(st.Busy).Clicked() {
-					st.Open = false
-				}
-				if ui.PrimaryButton(c, locales.ImportStart()).
-					Disabled(st.Busy || st.SchemasLoad || st.Path == "" || p.ID == "").Clicked() {
-					a.startSQLImport(p)
-				}
 			})
 		})
-	}).Width(640).Height(480)
+	})
 }
 
 func (a *root) startSQLImport(p app.ConnProfile) {
@@ -557,29 +596,30 @@ func (a *root) startSQLImport(p app.ConnProfile) {
 	if st.Busy || p.ID == "" {
 		return
 	}
-	if strings.TrimSpace(st.Path) == "" {
+	if strings.TrimSpace(st.Path.Peek()) == "" {
 		st.Status, st.StatusErr = locales.ImportNeedFile(), true
 		return
 	}
-	if enc, err := app.IsEncryptedDump(st.Path); err == nil {
+	if enc, err := app.IsEncryptedDump(st.Path.Peek()); err == nil {
 		st.Encrypted = enc
 	}
-	if st.Encrypted && st.Passphrase == "" {
+	if st.Encrypted && st.Passphrase.Peek() == "" {
 		st.Status, st.StatusErr = locales.ImportNeedPassphrase(), true
 		return
 	}
 	opt := app.ImportOptions{
-		Kind: p.Kind, Schema: st.Target, Passphrase: st.Passphrase,
-		ContinueOnError: st.ContinueOnErr,
+		Kind: p.Kind, Schema: st.Target, Passphrase: st.Passphrase.Peek(),
+		ContinueOnError: st.ContinueOnErr.Peek(),
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	st.Cancel = cancel
 	st.Busy = true
 	st.StatusErr = false
 	st.Status = locales.DumpPlanning()
+	a.resultChanged()
 	win := a.win
 	var existing engine.Session
-	if p.Kind == "sqlite" && p.Path == ":memory:" {
+	if kindMeta(p.Kind).LocalFile && p.Path == ":memory:" {
 		existing = a.sessionFor(p.ID)
 	}
 	a.runBackground(func() {
@@ -607,7 +647,7 @@ func (a *root) startSQLImport(p app.ConnProfile) {
 			if closeSess {
 				defer sess.Close()
 			}
-			res, err = app.ImportSQLFile(ctx, st.Path, sess, opt, func(pr app.ImportProgress) {
+			res, err = app.ImportSQLFile(ctx, st.Path.Peek(), sess, opt, func(pr app.ImportProgress) {
 				a.sqlFileUpdate(win, func() {
 					st.Status = locales.ImportProgress(int(pr.Statements), int(pr.Bytes), int(pr.TotalBytes), pr.Line)
 					st.Statements, st.Tables = pr.Statements, pr.Tables
@@ -617,7 +657,7 @@ func (a *root) startSQLImport(p app.ConnProfile) {
 		a.sqlFileUpdate(win, func() {
 			st.Busy = false
 			st.Cancel = nil
-			st.CloseConfirm = false
+			a.setDialogFlag(&st.CloseConfirm, false)
 			if err != nil {
 				var ie *app.ImportError
 				switch {
@@ -644,58 +684,73 @@ func (a *root) startSQLImport(p app.ConnProfile) {
 				st.Status += " · " + locales.ImportWarnings(len(res.Warnings))
 			}
 			a.closeViewersOf(p.ID)
+			a.tree.setConnExpanded(p.ID, true)
 			a.refreshConnMeta(p.ID)
-			a.tree.Expand[p.ID] = true
+			a.connChanged()
 			app.LogInfo("import", "sql", "conn", p.Name, "kind", p.Kind, "statements", res.Statements,
 				"tables", res.Tables, "failed", res.Failed, "encrypted", st.Encrypted)
 		})
 	}, func() {})
 }
 
-func (a *root) sqlDumpCloseModal(c *ui.Context) {
+func (a *root) sqlDumpCloseModal() {
 	st := &a.sqlDump
-	if !st.CloseConfirm {
+	open := a.dialogFlag(&st.CloseConfirm)
+	if !open.Get() {
 		return
 	}
-	ui.Modal(c, &st.CloseConfirm, func() {
-		ui.Text(c, locales.DumpCloseConfirm()).Bold()
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.DumpContinue()).Clicked() {
-				st.CloseConfirm = false
-			}
-			if ui.Button(c, locales.DumpExitAnyway()).TextColor(c.Theme().Danger).Clicked() {
-				st.CloseConfirm, st.Busy = false, false
+	ui.Dialog(open, func(panel ui.Element) {
+		ui.Text(locales.DumpCloseConfirm()).Style(style.FontWeight(style.Bold))
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			ui.Button(locales.DumpContinue()).OnClick(func() {
+				a.setDialogFlag(&st.CloseConfirm, false)
+			})
+			ui.Button(locales.DumpExitAnyway()).Style(style.TextColor(style.Palette.Danger)).OnClick(func() {
+				a.setDialogFlag(&st.CloseConfirm, false)
+				st.Busy = false
 				if st.Cancel != nil {
 					st.Cancel()
 				}
 				if a.win != nil {
 					a.win.Close()
 				}
-			}
+			})
 		})
 	})
 }
 
-func (a *root) sqlImportCloseModal(c *ui.Context) {
+func (a *root) sqlImportCloseModal() {
 	st := &a.sqlImport
-	if !st.CloseConfirm {
+	open := a.dialogFlag(&st.CloseConfirm)
+	if !open.Get() {
 		return
 	}
-	ui.Modal(c, &st.CloseConfirm, func() {
-		ui.Text(c, locales.ImportCloseConfirm()).Bold()
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c, locales.ImportContinue()).Clicked() {
-				st.CloseConfirm = false
-			}
-			if ui.Button(c, locales.ImportExitAnyway()).TextColor(c.Theme().Danger).Clicked() {
-				st.CloseConfirm, st.Busy = false, false
+	ui.Dialog(open, func(panel ui.Element) {
+		ui.Text(locales.ImportCloseConfirm()).Style(style.FontWeight(style.Bold))
+		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
+			ui.Button(locales.ImportContinue()).OnClick(func() {
+				a.setDialogFlag(&st.CloseConfirm, false)
+			})
+			ui.Button(locales.ImportExitAnyway()).Style(style.TextColor(style.Palette.Danger)).OnClick(func() {
+				a.setDialogFlag(&st.CloseConfirm, false)
+				st.Busy = false
 				if st.Cancel != nil {
 					st.Cancel()
 				}
 				if a.win != nil {
 					a.win.Close()
 				}
-			}
+			})
 		})
 	})
+}
+
+// newSQLDumpState 返回带已初始化表单信号的导出状态。
+func newSQLDumpState() sqlDumpState {
+	return sqlDumpState{Path: ui.NewSignal(""), Encrypt: ui.NewSignal(false), Passphrase: ui.NewSignal("")}
+}
+
+// newSQLImportState 返回带已初始化表单信号的导入状态。
+func newSQLImportState() sqlImportState {
+	return sqlImportState{Path: ui.NewSignal(""), Passphrase: ui.NewSignal(""), ContinueOnErr: ui.NewSignal(false)}
 }

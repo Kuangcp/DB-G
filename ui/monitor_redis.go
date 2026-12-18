@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/engine"
@@ -81,154 +82,158 @@ func redisInfoRows(detail *engine.MonitorDetail, filter string) []redisMonitorRo
 const redisTableRightGap float32 = 12
 
 // monitorRedisPanels 渲染 ARDM 风格的 Redis 服务信息、键空间与 INFO 表。
-func (a *root) monitorRedisPanels(c *ui.Context, t *monitorTab) {
-	th := c.Theme()
+func (a *root) monitorRedisPanels(t *monitorTab) {
 	if t.detailErr != "" {
-		ui.Text(c, t.detailErr).FontSize(11).TextColor(th.Danger).SingleLine().Tooltip(t.detailErr)
+		ui.Text(t.detailErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).Tooltip(t.detailErr)
 	}
 	if t.detail == nil {
 		return
 	}
 	for _, warn := range t.detail.Warnings {
-		ui.Text(c, warn).FontSize(11).TextColor(th.TextMuted).SingleLine().Tooltip(warn)
+		ui.Text(warn).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(warn)
 	}
 
 	// 服务信息。
-	ui.Column(c).Gap(4).MarginTop(6).Children(func() {
-		ui.Text(c, locales.MonitorRedisServer()).FontSize(12).Bold()
-		server := redisServerRows(t.detail)
-		if len(server) == 0 {
-			ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
-			return
-		}
-		cols := []ui.TableColumn{
-			{Title: locales.MonitorRedisName(), Width: 260},
-			{Title: locales.MonitorRedisValue()},
-		}
-		ui.Table(c, &t.serverList, cols, len(server), func(row, col int) {
-			if row < 0 || row >= len(server) {
-				return
+	ui.Column().Style(s.Gap(4), s.Margin(6, 0, 0, 0)).Children(func() {
+		ui.Text(locales.MonitorRedisServer()).Style(s.FontSize(12), s.FontWeight(s.Bold))
+		server := t.redisServer.Items()
+		ui.Show(func() bool { return len(server.Get()) == 0 }, func() {
+			ui.Text(locales.MonitorRedisEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+		}, func() {
+			cols := []ui.TableColumn{
+				{Title: locales.MonitorRedisName(), Width: 260},
+				{Title: locales.MonitorRedisValue()},
 			}
-			r := server[row]
-			text := r.key
-			if col == 1 {
-				text = r.value
-			}
-			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-		}).Height(280).MarginRight(redisTableRightGap)
+			ui.Table(server, func(r redisMonitorRow) string { return r.section + "|" + r.key }, cols, func(r redisMonitorRow, col int) {
+				text := r.key
+				if col == 1 {
+					text = r.value
+				}
+				ui.Text(text).Style(s.FontSize(12), s.SingleLine(true)).Tooltip(text)
+			}).Style(s.Height(redisMonitorTableHeight(len(server.Peek()), 100, 240)), s.Margin(0, redisTableRightGap, 0, 0))
+		})
 	})
 
 	// 按 DB 的键空间统计；行数少时不要把表格撑得过高。
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Text(c, locales.MonitorRedisKeyspace()).FontSize(12).Bold()
-		ks := t.detail.Keyspaces
-		if len(ks) == 0 {
-			ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
-			return
-		}
-		cols := []ui.TableColumn{
-			{Title: locales.MonitorRedisDB(), Width: 90},
-			{Title: locales.MonitorRedisKeys(), Width: 120},
-			{Title: locales.MonitorRedisExpires(), Width: 120},
-			{Title: locales.MonitorRedisAvgTTL(), Width: 140},
-		}
-		h := float32(36 + 28*len(ks))
-		if h < 120 {
-			h = 120
-		} else if h > 260 {
-			h = 260
-		}
-		ui.Table(c, &t.keyspaceList, cols, len(ks), func(row, col int) {
-			if row < 0 || row >= len(ks) {
-				return
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Text(locales.MonitorRedisKeyspace()).Style(s.FontSize(12), s.FontWeight(s.Bold))
+		ks := t.redisKeyspace.Items()
+		ui.Show(func() bool { return len(ks.Get()) == 0 }, func() {
+			ui.Text(locales.MonitorRedisEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+		}, func() {
+			cols := []ui.TableColumn{
+				{Title: locales.MonitorRedisDB(), Width: 90},
+				{Title: locales.MonitorRedisKeys(), Width: 120},
+				{Title: locales.MonitorRedisExpires(), Width: 120},
+				{Title: locales.MonitorRedisAvgTTL(), Width: 140},
 			}
-			stat := ks[row]
-			var text string
-			switch col {
-			case 0:
-				text = stat.Database
-			case 1:
-				text = strconv.FormatInt(stat.Keys, 10)
-			case 2:
-				text = strconv.FormatInt(stat.Expires, 10)
-			case 3:
-				if stat.AvgTTL > 0 {
-					text = formatMonitorDuration(stat.AvgTTL)
-				} else {
-					text = "—"
+			ui.Table(ks, func(stat engine.KeyspaceStat) string { return stat.Database }, cols, func(stat engine.KeyspaceStat, col int) {
+				var text string
+				switch col {
+				case 0:
+					text = stat.Database
+				case 1:
+					text = strconv.FormatInt(stat.Keys, 10)
+				case 2:
+					text = strconv.FormatInt(stat.Expires, 10)
+				case 3:
+					if stat.AvgTTL > 0 {
+						text = formatMonitorDuration(stat.AvgTTL)
+					} else {
+						text = "—"
+					}
 				}
-			}
-			ui.Text(c, text).FontSize(12).SingleLine()
-		}).Height(h).MarginRight(redisTableRightGap)
+				ui.Text(text).Style(s.FontSize(12), s.SingleLine(true))
+			}).Style(s.Height(redisMonitorTableHeight(len(ks.Peek()), 120, 260)), s.Margin(0, redisTableRightGap, 0, 0))
+		})
 	})
 
 	// 慢日志。
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Text(c, locales.MonitorRedisSlowlog()).FontSize(12).Bold()
-		slow := t.detail.Slowlog
-		if len(slow) == 0 {
-			ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
-			return
-		}
-		cols := []ui.TableColumn{
-			{Title: locales.MonitorRedisSlowID(), Width: 70},
-			{Title: locales.MonitorRedisSlowTime(), Width: 170},
-			{Title: locales.MonitorRedisSlowDuration(), Width: 100},
-			{Title: locales.MonitorRedisSlowClient(), Width: 160},
-			{Title: locales.MonitorRedisSlowCommand()},
-		}
-		ui.Table(c, &t.slowlogList, cols, len(slow), func(row, col int) {
-			if row < 0 || row >= len(slow) {
-				return
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Text(locales.MonitorRedisSlowlog()).Style(s.FontSize(12), s.FontWeight(s.Bold))
+		slow := t.redisSlow.Items()
+		ui.Show(func() bool { return len(slow.Get()) == 0 }, func() {
+			ui.Text(locales.MonitorRedisEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+		}, func() {
+			cols := []ui.TableColumn{
+				{Title: locales.MonitorRedisSlowID(), Width: 70},
+				{Title: locales.MonitorRedisSlowTime(), Width: 170},
+				{Title: locales.MonitorRedisSlowDuration(), Width: 100},
+				{Title: locales.MonitorRedisSlowClient(), Width: 160},
+				{Title: locales.MonitorRedisSlowCommand()},
 			}
-			e := slow[row]
-			var text string
-			switch col {
-			case 0:
-				text = strconv.FormatInt(e.ID, 10)
-			case 1:
-				text = e.At.Format("2006-01-02 15:04:05")
-			case 2:
-				text = formatMonitorDuration(e.Duration)
-			case 3:
-				text = e.Client
-			default:
-				text = escapeControlChars(strings.Join(e.Args, " "))
-			}
-			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-		}).Height(280).MarginRight(redisTableRightGap)
+			ui.Table(slow, func(e engine.SlowlogEntry) int64 { return e.ID }, cols, func(e engine.SlowlogEntry, col int) {
+				var text string
+				switch col {
+				case 0:
+					text = strconv.FormatInt(e.ID, 10)
+				case 1:
+					text = e.At.Format("2006-01-02 15:04:05")
+				case 2:
+					text = formatMonitorDuration(e.Duration)
+				case 3:
+					text = e.Client
+				default:
+					text = escapeControlChars(strings.Join(e.Args, " "))
+				}
+				ui.Text(text).Style(s.FontSize(12), s.SingleLine(true)).Tooltip(text)
+			}).Style(s.Height(redisMonitorTableHeight(len(slow.Peek()), 100, 240)), s.Margin(0, redisTableRightGap, 0, 0))
+		})
 	})
 
 	// 完整 INFO：过滤框保持单行高度，表格给足空间并在内部滚动。
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Text(c, locales.MonitorRedisInfo()).FontSize(12).Bold()
-		ui.TextInput(c, &t.infoFilter).Placeholder(locales.MonitorRedisFilter()).
-			Padding(3, 6).Radius(4).FillWidth()
-		info := redisInfoRows(t.detail, t.infoFilter)
-		if len(info) == 0 {
-			ui.Text(c, locales.MonitorRedisEmpty()).FontSize(11.5).TextColor(th.TextMuted)
-			return
-		}
-		cols := []ui.TableColumn{
-			{Title: locales.MonitorRedisSection(), Width: 140},
-			{Title: locales.MonitorRedisName(), Width: 240},
-			{Title: locales.MonitorRedisValue()},
-		}
-		ui.Table(c, &t.infoList, cols, len(info), func(row, col int) {
-			if row < 0 || row >= len(info) {
-				return
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		ui.Text(locales.MonitorRedisInfo()).Style(s.FontSize(12), s.FontWeight(s.Bold))
+		ui.TextInput(t.infoSig).Placeholder(locales.MonitorRedisFilter()).
+			Style(s.Padding(3, 6), s.Radius(4), s.Width(s.Fill))
+		info := ui.NewMemoFunc(func() []indexedRow[redisMonitorRow] {
+			all := t.redisInfo.Items().Get()
+			filter := strings.ToLower(strings.TrimSpace(t.infoSig.Get()))
+			out := make([]redisMonitorRow, 0, len(all))
+			for _, r := range all {
+				if filter != "" {
+					hay := strings.ToLower(r.section + " " + r.key + " " + r.value)
+					if !strings.Contains(hay, filter) {
+						continue
+					}
+				}
+				out = append(out, r)
 			}
-			r := info[row]
-			var text string
-			switch col {
-			case 0:
-				text = r.section
-			case 1:
-				text = r.key
-			default:
-				text = r.value
+			return indexedRows(out)
+		}, nil)
+		ui.Show(func() bool { return len(info.Get()) == 0 }, func() {
+			ui.Text(locales.MonitorRedisEmpty()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+		}, func() {
+			cols := []ui.TableColumn{
+				{Title: locales.MonitorRedisSection(), Width: 140},
+				{Title: locales.MonitorRedisName(), Width: 240},
+				{Title: locales.MonitorRedisValue()},
 			}
-			ui.Text(c, text).FontSize(12).SingleLine().Tooltip(text)
-		}).Height(420).MarginRight(redisTableRightGap)
+			ui.Table(info, func(r indexedRow[redisMonitorRow]) int { return r.Index }, cols, func(r indexedRow[redisMonitorRow], col int) {
+				row := r.Row
+				var text string
+				switch col {
+				case 0:
+					text = row.section
+				case 1:
+					text = row.key
+				default:
+					text = row.value
+				}
+				ui.Text(text).Style(s.FontSize(12), s.SingleLine(true)).Tooltip(text)
+			}).Style(s.Height(redisMonitorTableHeight(len(info.Peek()), 120, 320)), s.Margin(0, redisTableRightGap, 0, 0))
+		})
 	})
+}
+
+// redisMonitorTableHeight 按行数收窄表格，避免短表把下方面板挤出视口。
+func redisMonitorTableHeight(rows int, minH, maxH float32) float32 {
+	h := float32(36 + 28*rows)
+	if h < minH {
+		h = minH
+	}
+	if h > maxH {
+		h = maxH
+	}
+	return h
 }

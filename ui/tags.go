@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -16,9 +17,16 @@ type connTagDraft struct {
 }
 
 // resetConnTagForm 清空标签列表与输入框，颜色回到默认蓝。
+func (a *root) setConnTagInput(v string) {
+	a.connForm.TagInput = v
+	if a.connForm.TagSig != nil {
+		a.connForm.TagSig.Set(v)
+	}
+}
+
 func (a *root) resetConnTagForm() {
 	a.connForm.Tags = nil
-	a.connForm.TagInput = ""
+	a.setConnTagInput("")
 	a.connForm.TagColor = defaultTagColor(0)
 }
 
@@ -55,7 +63,7 @@ func (a *root) addConnFormTag(label, color string) bool {
 		color = a.connForm.TagColor
 	}
 	a.connForm.Tags = append(a.connForm.Tags, connTagDraft{label: label, color: color})
-	a.connForm.TagInput = ""
+	a.setConnTagInput("")
 	return true
 }
 
@@ -120,23 +128,23 @@ func (a *root) tagSuggestions() []app.ConnTag {
 type tagColorSpec struct {
 	Key   string
 	Label func() string
-	Light ui.Color
-	Dark  ui.Color
+	Light style.Color
+	Dark  style.Color
 }
 
 // tagColorSpecs 是固定调色板：浅色主题用更深、更饱和的一档（白底上更浓），
 // 深色主题用更亮的一档（暗底上更跳）。标签只存 Key，主题切换不影响已保存的标签。
 // Label 用函数以便切语言即时生效。
 var tagColorSpecs = []tagColorSpec{
-	{Key: "red", Label: locales.TagColorRed, Light: ui.Hex("#ce2c31"), Dark: ui.Hex("#ff6369")},
-	{Key: "orange", Label: locales.TagColorOrange, Light: ui.Hex("#cc4e00"), Dark: ui.Hex("#ff801f")},
-	{Key: "amber", Label: locales.TagColorAmber, Light: ui.Hex("#a35200"), Dark: ui.Hex("#ffc53d")},
-	{Key: "green", Label: locales.TagColorGreen, Light: ui.Hex("#218358"), Dark: ui.Hex("#3dd68c")},
-	{Key: "teal", Label: locales.TagColorTeal, Light: ui.Hex("#008573"), Dark: ui.Hex("#0eb39e")},
-	{Key: "blue", Label: locales.TagColorBlue, Light: ui.Hex("#0d74ce"), Dark: ui.Hex("#52a9ff")},
-	{Key: "violet", Label: locales.TagColorViolet, Light: ui.Hex("#6e56cf"), Dark: ui.Hex("#a78bfa")},
-	{Key: "pink", Label: locales.TagColorPink, Light: ui.Hex("#c0369d"), Dark: ui.Hex("#f75fb4")},
-	{Key: "gray", Label: locales.TagColorGray, Light: ui.Hex("#6f717c"), Dark: ui.Hex("#b0b4ba")},
+	{Key: "red", Label: locales.TagColorRed, Light: style.Hex("#ce2c31"), Dark: style.Hex("#ff6369")},
+	{Key: "orange", Label: locales.TagColorOrange, Light: style.Hex("#cc4e00"), Dark: style.Hex("#ff801f")},
+	{Key: "amber", Label: locales.TagColorAmber, Light: style.Hex("#a35200"), Dark: style.Hex("#ffc53d")},
+	{Key: "green", Label: locales.TagColorGreen, Light: style.Hex("#218358"), Dark: style.Hex("#3dd68c")},
+	{Key: "teal", Label: locales.TagColorTeal, Light: style.Hex("#008573"), Dark: style.Hex("#0eb39e")},
+	{Key: "blue", Label: locales.TagColorBlue, Light: style.Hex("#0d74ce"), Dark: style.Hex("#52a9ff")},
+	{Key: "violet", Label: locales.TagColorViolet, Light: style.Hex("#6e56cf"), Dark: style.Hex("#a78bfa")},
+	{Key: "pink", Label: locales.TagColorPink, Light: style.Hex("#c0369d"), Dark: style.Hex("#f75fb4")},
+	{Key: "gray", Label: locales.TagColorGray, Light: style.Hex("#6f717c"), Dark: style.Hex("#b0b4ba")},
 }
 
 func tagColorSpecOf(key string) tagColorSpec {
@@ -154,7 +162,7 @@ func tagColorSpecOf(key string) tagColorSpec {
 }
 
 // tagColor 把落盘的调色板键换成当前主题的颜色；未知键回落默认蓝。
-func tagColor(t *ui.Theme, key string) ui.Color {
+func tagColor(t *ui.Theme, key string) style.Color {
 	spec := tagColorSpecOf(key)
 	if t != nil && t.Dark {
 		return spec.Dark
@@ -186,30 +194,28 @@ func defaultTagColor(i int) string {
 }
 
 // tagChip 是只读标签胶囊：彩色圆点 + 标签名，底色取同色低透明度。
-func tagChip(c *ui.Context, tag app.ConnTag) {
-	t := c.Theme()
+func tagChip(tag app.ConnTag) {
+	c := ui.Current()
+	t := themeOf(c)
 	col := tagColor(t, tag.Color)
-	ui.Row(c).Gap(4).AlignItems(ui.Center).
-		Padding(1, 7).Radius(t.Space(1)).
-		Background(col.Alpha(0.16)).
+	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Padding(1, 7), style.Radius(t.Space(1)), style.Background(col.Alpha(0.16))).
 		Children(func() {
-			ui.Text(c, "●").FontSize(8).TextColor(col)
-			ui.Text(c, tag.Label).FontSize(11).TextColor(t.Text).SingleLine()
+			ui.Text("●").Style(style.FontSize(8), style.TextColor(col))
+			ui.Text(tag.Label).Style(style.FontSize(11), style.TextColor(style.Palette.Text), style.SingleLine(true))
 		})
 }
 
 // editTagChip 是连接弹窗里的可删除标签胶囊：右侧 × 移除标签。
-func editTagChip(c *ui.Context, tag connTagDraft, remove func()) {
-	t := c.Theme()
+func editTagChip(tag connTagDraft, remove func()) {
+	c := ui.Current()
+	t := themeOf(c)
 	col := tagColor(t, tag.color)
-	ui.Row(c).Gap(3).AlignItems(ui.Center).Shrink(0).
-		Padding(1, 5).Radius(t.Space(1)).
-		Background(col.Alpha(0.16)).
+	ui.Row().Style(style.Gap(3), style.Align(style.Center), style.NoShrink(true), style.Padding(1, 5), style.Radius(t.Space(1)), style.Background(col.Alpha(0.16))).
 		Children(func() {
-			ui.Text(c, "●").FontSize(8).TextColor(col)
-			ui.Text(c, tag.label).FontSize(11).TextColor(t.Text).SingleLine()
-			if iconButtonPlain(c, iconClose, locales.TagRemove(tag.label), ui.Transparent).Clicked() {
+			ui.Text("●").Style(style.FontSize(8), style.TextColor(col))
+			ui.Text(tag.label).Style(style.FontSize(11), style.TextColor(style.Palette.Text), style.SingleLine(true))
+			iconButtonPlain(iconClose, locales.TagRemove(tag.label), style.Transparent).OnClick(func() {
 				remove()
-			}
+			})
 		})
 }

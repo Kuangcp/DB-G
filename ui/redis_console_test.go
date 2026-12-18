@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
 	"db-g/app"
@@ -117,20 +116,20 @@ func TestRedisCommandHistoryPanel(t *testing.T) {
 		}
 	}
 	a.settings.ConsolePrefs.CmdHistoryOpen = true
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if !tt.HasText("命令历史") || !tt.HasText("GET user:1") || !tt.HasText("SET a 1") {
 		t.Fatalf("history panel missing: %v", tt.Texts())
 	}
 
-	a.cmdHistoryFilter = "set"
+	a.cmdHistoryFilterSig.Set("set")
 	tt.Frame()
 	if !tt.HasText("SET a 1") || tt.HasText("GET user:1") {
 		t.Fatalf("filter not applied: %v", tt.Texts())
 	}
 
 	// 点击命令直接执行。
-	a.cmdHistoryFilter = ""
+	a.cmdHistoryFilterSig.Set("")
 	tt.Frame()
 	if err := tt.Click("GET user:1"); err != nil {
 		t.Fatal(err)
@@ -149,6 +148,7 @@ func TestRedisCommandHistoryPanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.cmdHistoryStale = true
+	a.tabsChanged()
 	tt.Frame()
 	if err := tt.Click("FLUSHALL"); err != nil {
 		t.Fatal(err)

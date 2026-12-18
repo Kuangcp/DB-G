@@ -22,6 +22,18 @@ func TestResultBudgetContext(t *testing.T) {
 	}
 }
 
+// 预算除了值字节，还要计入每格 any 与每行切片头的固定开销。
+func TestResultRowCost(t *testing.T) {
+	for _, tc := range []struct {
+		cols int
+		want int
+	}{{0, 24}, {1, 40}, {3, 72}, {50, 24 + 50*16}} {
+		if got := ResultRowCost(tc.cols); got != tc.want {
+			t.Fatalf("ResultRowCost(%d) = %d, want %d", tc.cols, got, tc.want)
+		}
+	}
+}
+
 // 预算挂在 ctx 上，同一进程里的多次执行互不影响。
 func TestResultBudgetIsolation(t *testing.T) {
 	a := WithResultBudget(context.Background(), 3)

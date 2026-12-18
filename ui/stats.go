@@ -8,18 +8,13 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
 	"db-g/app"
 	"db-g/engine"
 	"db-g/locales"
-)
-
-// 统计弹窗固定尺寸：维度数量随数据源变化，面板不跟着一弹一弹。
-const (
-	statsPanelWidth  = 680
-	statsPanelHeight = 560
 )
 
 // showStats 取表的统计信息并弹窗（headless 同步，有窗口时后台 + Update）。
@@ -29,7 +24,9 @@ func (a *root) showStats(p app.ConnProfile, o engine.DBObject) {
 		return
 	}
 	// 先把弹窗按「加载中」打开：建连/取数的网络等待都在后台，不卡界面。
-	a.modal.StatsOpen, a.modal.StatsLoading = true, true
+	a.setDialogFlag(&a.modal.StatsOpen, true)
+	a.modal.StatsLoading = true
+	a.bumpOverlay()
 	a.modal.StatsTitle, a.modal.StatsKind = o.Name, p.Kind
 	a.modal.Stats, a.modal.StatsErr, a.modal.StatsSQLOpen = nil, "", false
 	a.connectAsync(p, func(err error) {
@@ -77,6 +74,7 @@ func (a *root) loadStats(p app.ConnProfile, o engine.DBObject) {
 // setStats 把统计结果装进弹窗；SQL 默认折叠，但缓冲区先备好，复制不受折叠影响。
 func (a *root) setStats(stats *engine.ObjectStats) {
 	a.modal.Stats, a.modal.StatsErr, a.modal.StatsLoading = stats, "", false
+	a.bumpOverlay()
 	view := a.statsSQLView()
 	view.Buffer.SetLanguage(sqlLanguageForKind(a.modal.StatsKind))
 	view.Buffer.Reset(joinStatsSQL(stats))
@@ -85,6 +83,7 @@ func (a *root) setStats(stats *engine.ObjectStats) {
 // setStatsNote 在弹窗里显示一行提示（不支持 / 读取失败）。
 func (a *root) setStatsNote(msg string) {
 	a.modal.Stats, a.modal.StatsErr, a.modal.StatsLoading = nil, msg, false
+	a.bumpOverlay()
 }
 
 // statsSQLView 返回统计 SQL 的只读高亮视图（首次用时创建）。
@@ -127,72 +126,70 @@ func joinStatsSQL(stats *engine.ObjectStats) string {
 }
 
 // statsPanel 渲染统计弹窗：常用指标 + 数据源特有项 + 可折叠、可复制的统计 SQL。
-func (a *root) statsPanel(c *ui.Context) {
-	if !a.modal.StatsOpen {
-		return
-	}
-	t := c.Theme()
-	ui.Modal(c, &a.modal.StatsOpen, func() {
-		ui.Text(c, locales.StatsTitle(a.modal.StatsTitle)).Bold().SingleLine()
+func (a *root) statsPanel() {
+	c := ui.Current()
+	t := themeOf(c)
+	ui.Dialog(a.dialogFlag(&a.modal.StatsOpen), func(panel ui.Element) {
+		ui.Text(locales.StatsTitle(a.modal.StatsTitle)).Style(s.FontWeight(s.Bold), s.SingleLine(true))
 		switch {
 		case a.modal.StatsLoading:
-			ui.Text(c, locales.StatsLoading()).TextColor(t.TextMuted)
+			ui.Text(locales.StatsLoading()).Style(s.TextColor(s.Palette.TextMuted))
 		case a.modal.StatsErr != "":
-			note := ui.Text(c, a.modal.StatsErr).SingleLine().TextColor(t.Danger)
+			note := ui.Text(a.modal.StatsErr).Style(s.SingleLine(true), s.TextColor(s.Palette.Danger))
 			note.Tooltip(a.modal.StatsErr)
 		case a.modal.Stats != nil:
 			bodyHeight := float32(420)
 			if a.modal.StatsSQLOpen {
 				bodyHeight = 270
 			}
-			ui.Scroll(c).Height(bodyHeight).Children(func() {
-				a.statsBody(c)
+			ui.ScrollView().Style(s.Height(bodyHeight)).Children(func() {
+				a.statsBody()
 			})
-			header := ui.ButtonBase(c).Label(locales.StatsSQL()).Gap(6).AlignItems(ui.Center).
-				Padding(t.Space(0.75), t.Space(1.5)).Radius(t.Space(1)).FillWidth()
-			if header.Hovered() {
-				header.Background(t.SurfaceHover)
-			}
+			header := ui.ButtonBase().Label(locales.StatsSQL()).Style(s.Gap(6), s.Align(s.Center), s.Padding(t.Space(0.75), t.Space(1.5)), s.Radius(t.Space(1)), s.Width(s.Fill))
+			header.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
 			header.Children(func() {
-				ic := ui.Icon(c, iconChevronDown).FontSize(14)
+				ic := ui.Icon(iconChevronDown).Style(s.FontSize(14))
 				if !a.modal.StatsSQLOpen {
-					ic.Rotate(-90)
+					ic.Style(s.Rotate(-90))
 				}
-				ic.TextColor(t.TextMuted)
-				ui.Text(c, locales.StatsSQL())
-				ui.Spacer(c)
+				ic.Style(s.TextColor(s.Palette.TextMuted))
+				ui.Text(locales.StatsSQL())
+				ui.Spacer()
 				n := len(a.modal.Stats.SQL)
 				if a.modal.Stats.ExactRowsSQL != "" {
 					n++
 				}
 				if n == 0 {
-					ui.Text(c, locales.StatsSQLEmpty()).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(locales.StatsSQLEmpty()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				} else {
-					ui.Text(c, locales.StatsSQLCount(n)).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(locales.StatsSQLCount(n)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				}
 			})
-			if header.Clicked() {
+			header.OnClick(func() {
 				a.modal.StatsSQLOpen = !a.modal.StatsSQLOpen
-			}
+				a.bumpOverlay()
+			})
 			if a.modal.StatsSQLOpen {
-				myeditor.View(c, a.statsSQLView()).FillWidth().Height(150)
+				myeditor.View(a.statsSQLView()).Style(s.Width(s.Fill), s.Height(150))
 			}
 		}
-		ui.Spacer(c)
-		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if a.modal.Stats != nil && len(a.modal.Stats.SQL) > 0 &&
-				ui.Button(c, locales.HistoryCopySQL()).Tooltip(locales.StatsCopySQLTip()).Clicked() {
-				c.WriteClipboard(joinStatsSQL(a.modal.Stats))
+		ui.Spacer()
+		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
+			if a.modal.Stats != nil && len(a.modal.Stats.SQL) > 0 {
+				ui.Button(locales.HistoryCopySQL()).Tooltip(locales.StatsCopySQLTip()).OnClick(func() {
+					c.WriteClipboard(joinStatsSQL(a.modal.Stats))
+				})
 			}
-			if ui.PrimaryButton(c, locales.CommonClose()).Clicked() {
-				a.modal.StatsOpen = false
-			}
+			ui.PrimaryButton(locales.CommonClose()).OnClick(func() {
+				a.setDialogFlag(&a.modal.StatsOpen, false)
+				a.bumpOverlay()
+			})
 		})
-	}).Width(statsPanelWidth).Height(statsPanelHeight)
+	})
 }
 
 // statsBody 渲染通用指标与数据源特有统计。
-func (a *root) statsBody(c *ui.Context) {
+func (a *root) statsBody() {
 	count := func(v *int64) string {
 		if v == nil {
 			return "—"
@@ -205,30 +202,31 @@ func (a *root) statsBody(c *ui.Context) {
 		}
 		return formatByteSize(*v), strconv.FormatInt(*v, 10) + " B"
 	}
-	statsKV(c, locales.StatsRows(), count(a.modal.Stats.Rows), "")
-	statsKV(c, locales.StatsColumns(), count(a.modal.Stats.Columns), "")
+	statsKV(locales.StatsRows(), count(a.modal.Stats.Rows), "")
+	statsKV(locales.StatsColumns(), count(a.modal.Stats.Columns), "")
 	value, tip := size(a.modal.Stats.DataBytes)
-	statsKV(c, locales.StatsDataSize(), value, tip)
+	statsKV(locales.StatsDataSize(), value, tip)
 	value, tip = size(a.modal.Stats.IndexBytes)
-	statsKV(c, locales.StatsIndexSize(), value, tip)
+	statsKV(locales.StatsIndexSize(), value, tip)
 	for _, item := range a.modal.Stats.Extra {
 		value, tip = statDisplay(item.Key, item.Value)
-		statsKV(c, statLabel(item.Key), value, tip)
+		statsKV(statLabel(item.Key), value, tip)
 	}
 }
 
 // statsKV 是统计面板里的一行：左侧固定宽度的弱化标签 + 右侧值。
-func statsKV(c *ui.Context, label, value, tip string) {
-	t := c.Theme()
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(t.Space(0.5), t.Space(0.5)).Children(func() {
-		ui.Text(c, label).FontSize(12).TextColor(t.TextMuted).Width(150).SingleLine()
+func statsKV(label, value, tip string) {
+	c := ui.Current()
+	t := themeOf(c)
+	ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Padding(t.Space(0.5), t.Space(0.5))).Children(func() {
+		ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(150), s.SingleLine(true))
 		if value != "" {
-			v := ui.Text(c, value).SingleLine()
+			v := ui.Text(value).Style(s.SingleLine(true))
 			if tip != "" && tip != value {
 				v.Tooltip(tip)
 			}
 		}
-		ui.Spacer(c)
+		ui.Spacer()
 	})
 }
 

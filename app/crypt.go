@@ -50,6 +50,18 @@ func LoadVault(storePath string) (*Vault, error) {
 	return &Vault{key: key}, nil
 }
 
+// LoadVaultExisting 读取已有密钥，不生成新密钥；供只读工具进程使用。
+func LoadVaultExisting(storePath string) (*Vault, error) {
+	data, err := os.ReadFile(SecretKeyPath(storePath))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) != secretKeyLen {
+		return nil, errors.New("secret.key is corrupt")
+	}
+	return &Vault{key: data}, nil
+}
+
 // Encrypt 加密明文；空串原样返回。
 func (v *Vault) Encrypt(plain string) (string, error) {
 	if plain == "" {

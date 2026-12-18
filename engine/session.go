@@ -23,6 +23,11 @@ type Profile struct {
 	TLS         bool
 	TLSCA       string // CA 证书文件路径（PEM）；空 = 系统根证书
 	TLSInsecure bool   // 跳过证书链与主机名校验（仅自签调试用）
+	// ReadOnly 要求驱动在打开会话时施加只读限制（MCP/只读连接用）。
+	// 它不属于 ConnProfile，也不会写回连接档案。
+	ReadOnly bool
+	// Options 是插件声明的连接字段合并值；秘密字段由宿主解密后一并放入。
+	Options map[string]string
 }
 
 // Session 是协议无关的数据源会话契约；实现由 driver 包提供。
@@ -113,18 +118,27 @@ type Transactional interface {
 	Begin(ctx context.Context) (Tx, error)
 }
 
-// SequenceValue 是 PostgreSQL 序列导出时的当前值。
+// SequenceValue 是导出后需要推进的序列当前值。
 type SequenceValue struct {
-	Schema string
-	Name   string
-	Last   int64
-	Called bool
+	Schema    string
+	Name      string
+	Last      int64
+	Increment int64 // 序列步长；0 按 1 处理
+	Called    bool
+	// RestoreSQL 是驱动提供的方言推进语句；为空时 app 使用 PostgreSQL setval。
+	RestoreSQL string
 }
 
 // SequenceValuer 是可选能力接口：整库导出数据后把序列推进到当前值，
-// 避免重放后自增主键从初始值开始。只有 PostgreSQL 族实现。
+// 避免重放后自增主键从初始值开始。
 type SequenceValuer interface {
 	SequenceValues(ctx context.Context, schema string) ([]SequenceValue, error)
+}
+
+// SequenceRestorer 是可选能力接口：把 SequenceValue 转成方言专用的推进 SQL。
+// 不实现时 app.DumpDB 沿用 PostgreSQL 的 setval。
+type SequenceRestorer interface {
+	RestoreSequenceSQL(v SequenceValue) string
 }
 
 // SchemaObjectDDLer 是可选能力接口：按对象所在 schema/库取 DDL。
@@ -156,14 +170,21 @@ type RowStreamer interface {
 type Factory func(p Profile) (Session, error)
 
 type registration struct {
-	meta    DriverMeta
-	factory Factory
+	meta     DriverMeta
+	factory  Factory
+	external bool // 由插件宿主在运行时注册，卸载时可以移除
 }
 
 var (
 	regMu    sync.RWMutex
 	registry = map[string]registration{}
 )
+
+func registerLocked(kind string, meta DriverMeta, f Factory, external bool) {
+	meta.Kind = kind
+	registry[kind] = registration{meta: meta.Normalized(), factory: f, external: external}
+	driverOrder = append(driverOrder, kind)
+}
 
 // Register 注册数据源元数据与工厂，由 driver 包 init() 调用；重复注册 panic。
 func Register(kind string, meta DriverMeta, f Factory) {
@@ -172,9 +193,57 @@ func Register(kind string, meta DriverMeta, f Factory) {
 	if _, dup := registry[kind]; dup {
 		panic("engine: duplicate Register " + kind)
 	}
-	meta.Kind = kind
-	registry[kind] = registration{meta: meta.Normalized(), factory: f}
-	driverOrder = append(driverOrder, kind)
+	registerLocked(kind, meta, f, false)
+}
+
+// RegisterExternal 注册插件在运行时发现的数据源。与内置 Register 不同：
+// 可以重复调用（同 kind 覆盖元数据与工厂），也可以被 RemoveExternal 卸载；
+// 内置 kind 不能被插件覆盖。返回错误由宿主记录并跳过该插件。
+func RegisterExternal(kind string, meta DriverMeta, f Factory) error {
+	regMu.Lock()
+	defer regMu.Unlock()
+	if kind == "" {
+		return fmt.Errorf("engine: empty external kind")
+	}
+	if f == nil {
+		return fmt.Errorf("engine: nil factory for external kind %q", kind)
+	}
+	if old, ok := registry[kind]; ok {
+		if !old.external {
+			return fmt.Errorf("engine: kind %q is built in", kind)
+		}
+		meta.Kind = kind
+		registry[kind] = registration{meta: meta.Normalized(), factory: f, external: true}
+		return nil
+	}
+	registerLocked(kind, meta, f, true)
+	return nil
+}
+
+// RemoveExternal 移除一个插件注册的 kind；内置 kind 与未知 kind 返回 false。
+func RemoveExternal(kind string) bool {
+	regMu.Lock()
+	defer regMu.Unlock()
+	r, ok := registry[kind]
+	if !ok || !r.external {
+		return false
+	}
+	delete(registry, kind)
+	for i, k := range driverOrder {
+		if k == kind {
+			driverOrder = append(driverOrder[:i], driverOrder[i+1:]...)
+			break
+		}
+	}
+	return true
+}
+
+// ExternalRegistered 报告 kind 是否由插件运行时注册。
+func ExternalRegistered(kind string) bool {
+	regMu.RLock()
+	defer regMu.RUnlock()
+	r, ok := registry[kind]
+	return ok && r.external
 }
 
 // Registered 报告某种数据源的工厂是否已注册：程序没有链接对应的 driver 包时
@@ -192,7 +261,7 @@ func Open(p Profile) (Session, error) {
 	r, ok := registry[p.Kind]
 	regMu.RUnlock()
 	if !ok {
-		return nil, fmt.Errorf("engine: unknown data source kind %q", p.Kind)
+		return nil, NewUserError(ErrPluginNotInstalled, p.Kind)
 	}
 	return r.factory(p)
 }

@@ -316,8 +316,10 @@ func binaryLiteral(kind string, b []byte) string {
 	switch engine.Family(kind) {
 	case "postgres":
 		return `'\x` + hexText + `'::bytea`
-	case "sqlite", "mysql":
-		return "X'" + hexText + "'"
+	case "sqlserver":
+		return "0x" + hexText
+	case "oracle":
+		return "HEXTORAW('" + hexText + "')"
 	default:
 		return "X'" + hexText + "'"
 	}
@@ -338,6 +340,13 @@ func dumpFloat(kind string, bits int, v float64) string {
 			typ := "float8"
 			if bits == 32 {
 				typ = "float4"
+			}
+			return quoteSQLString(kind, text) + "::" + typ
+		}
+		if engine.Family(kind) == "duckdb" {
+			typ := "DOUBLE"
+			if bits == 32 {
+				typ = "FLOAT"
 			}
 			return quoteSQLString(kind, text) + "::" + typ
 		}
@@ -538,7 +547,6 @@ type jsonWriter struct {
 	w     *bufio.Writer
 	cols  []string
 	first bool
-	init  bool
 }
 
 func (j *jsonWriter) Start(cols []string) error {

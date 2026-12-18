@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
 	"db-g/app"
@@ -14,19 +15,19 @@ type modalState struct {
 
 	Kind   string // "" / "rename" / "delete" / "ws-new" / "ws-rename" / "ws-delete"
 	Target string
-	Text   string
+	Text   *ui.Signal[string]
 	Err    string
 
 	FolderKind   string // "" / "new" / "rename" / "delete"
 	FolderTarget string
-	FolderText   string
+	FolderText   *ui.Signal[string]
 	FolderErr    string
 
 	ReloadConfirmOpen bool
 	ReloadConsoleID   string
 	ReloadPausedID    string
 
-	DDLOpen  bool
+	DDLOpen  *ui.Signal[bool]
 	DDLTitle string
 	DDLText  string
 	DDLState *myeditor.State // 只读高亮编辑器（惰性创建）
@@ -41,10 +42,10 @@ type modalState struct {
 	StatsSQLOpen  bool
 	StatsSQLState *myeditor.State // 统计 SQL 的只读高亮编辑器（惰性创建）
 
-	HistoryOpen bool
+	HistoryOpen *ui.Signal[bool]
 
-	PaletteOpen    bool
-	PaletteQuery   string
+	PaletteOpen    *ui.Signal[bool]
+	PaletteQuery   *ui.Signal[string]
 	PaletteJumpID  string
 	PaletteJumpSel [2]int
 
@@ -58,7 +59,7 @@ type modalState struct {
 	BundleOpen bool
 	BundleMode string // "export" / "import"
 	BundlePath string // 导入文件
-	BundlePass string
+	BundlePass *ui.Signal[string]
 	BundleShow bool
 	BundleErr  string
 }

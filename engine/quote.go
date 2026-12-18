@@ -3,10 +3,13 @@ package engine
 import "strings"
 
 // QuoteIdent 按数据源方言引用标识符：MySQL 族（含 MariaDB/TiDB）与 ClickHouse
-// 用反引号，其余（PostgreSQL 族、SQLite 族）双引号。
+// 用反引号，SQL Server 用方括号，其余（PostgreSQL 族、SQLite 族、Oracle）双引号。
 func QuoteIdent(kind, name string) string {
-	if f := Family(kind); f == "mysql" || f == "clickhouse" {
+	switch Family(kind) {
+	case "mysql", "clickhouse":
 		return "`" + strings.ReplaceAll(name, "`", "``") + "`"
+	case "sqlserver":
+		return "[" + strings.ReplaceAll(name, "]", "]]") + "]"
 	}
 	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
 }

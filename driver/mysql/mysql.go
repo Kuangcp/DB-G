@@ -53,12 +53,13 @@ func mysqlDriverMeta(kind string, order int, label string, port int, types []eng
 }
 
 type session struct {
-	kind    string // 数据源类型：mysql / mariadb / tidb
-	cfg     *mysql.Config
-	db      *sql.DB
-	mu      sync.Mutex
-	schema  string // 期望的当前库（UseSchema 设置）
-	applied string // 已应用到连接池的库
+	kind     string // 数据源类型：mysql / mariadb / tidb
+	cfg      *mysql.Config
+	db       *sql.DB
+	mu       sync.Mutex
+	schema   string // 期望的当前库（UseSchema 设置）
+	applied  string // 已应用到连接池的库
+	readOnly bool
 }
 
 func openSession(p engine.Profile) (engine.Session, error) {
@@ -109,7 +110,7 @@ func openSession(p engine.Profile) (engine.Session, error) {
 		// Config.TLS 优先于 tls=... 参数；ServerName 由驱动按地址补。
 		cfg.TLS = tlsCfg
 	}
-	return &session{kind: p.Kind, cfg: cfg}, nil
+	return &session{kind: p.Kind, cfg: cfg, readOnly: p.ReadOnly}, nil
 }
 
 func (s *session) Open(ctx context.Context) error {
@@ -122,6 +123,13 @@ func (s *session) Open(ctx context.Context) error {
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
 		return err
+	}
+	if s.readOnly {
+		// 只读事务模式作用于这条连接上的后续 autocommit 事务；不能靠提示词兜底。
+		if _, err := db.ExecContext(ctx, "SET SESSION TRANSACTION READ ONLY"); err != nil {
+			_ = db.Close()
+			return fmt.Errorf("mysql: enable read-only: %w", err)
+		}
 	}
 	s.db = db
 	return nil
@@ -249,6 +257,7 @@ func (s *session) query(ctx context.Context, query string) (*engine.QueryResult,
 		}
 	}
 	total := 0
+	rowCost := engine.ResultRowCost(len(cols))
 	limit := engine.PageSize(ctx)
 	for rows.Next() {
 		if len(out.Rows) >= limit {
@@ -282,6 +291,7 @@ func (s *session) query(ctx context.Context, query string) (*engine.QueryResult,
 				total += len(t)
 			}
 		}
+		total += rowCost
 		out.Rows = append(out.Rows, vals)
 		if len(out.Rows) == 1 || len(out.Rows)%64 == 0 {
 			engine.ReportProgress(ctx, engine.QueryProgress{Rows: len(out.Rows), Bytes: int64(total)})
@@ -325,16 +335,18 @@ func trimBytes(b []byte, max int) []byte {
 	return b[:max]
 }
 
-// Schemas 列出可切换的库（排除系统库）。
+// mysqlSchemasQuery 列出所有库（含内置库）；用户库排在系统库前面。
+const mysqlSchemasQuery = `SELECT schema_name FROM information_schema.schemata
+	ORDER BY schema_name IN ('information_schema','mysql','performance_schema','sys'), schema_name`
+
+// Schemas 列出可切换的库（含内置系统库）。
 func (s *session) Schemas(ctx context.Context) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
 		return nil, engine.NewUserError(engine.ErrSessionClosed, "")
 	}
-	const q = `SELECT schema_name FROM information_schema.schemata
-		WHERE schema_name NOT IN ('mysql','information_schema','performance_schema','sys') ORDER BY 1`
-	rows, err := s.db.QueryContext(ctx, q)
+	rows, err := s.db.QueryContext(ctx, mysqlSchemasQuery)
 	if err != nil {
 		return nil, err
 	}
@@ -421,7 +433,7 @@ func mysqlObjectQuery(kind engine.ObjectKind) (string, error) {
 	case engine.ObjectTable:
 		return `SELECT TABLE_NAME, '', COALESCE(TABLE_COMMENT, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE'`, nil
 	case engine.ObjectView:
-		return `SELECT TABLE_NAME, '', COALESCE(TABLE_COMMENT, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'VIEW'`, nil
+		return `SELECT TABLE_NAME, '', COALESCE(TABLE_COMMENT, '') FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE IN ('VIEW', 'SYSTEM VIEW')`, nil
 	case engine.ObjectIndex:
 		return `SELECT INDEX_NAME, TABLE_NAME, '' FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? GROUP BY TABLE_NAME, INDEX_NAME`, nil
 	case engine.ObjectTrigger:
@@ -464,8 +476,8 @@ func (s *session) ObjectCounts(ctx context.Context, schema string) (map[engine.O
 		switch typ {
 		case "BASE TABLE":
 			out[engine.ObjectTable] = n
-		case "VIEW":
-			out[engine.ObjectView] = n
+		case "VIEW", "SYSTEM VIEW":
+			out[engine.ObjectView] += n
 		}
 	}
 	if err := rows.Err(); err != nil {

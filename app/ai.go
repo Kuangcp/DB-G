@@ -23,8 +23,32 @@ type AIPrefs struct {
 	AllowSampleRows bool   `json:"allowSampleRows"`
 	// AllowDDL 为 true 时发送当前 SQL 引用表的 DDL（默认关）。
 	AllowDDL bool `json:"allowDDL"`
+	// EnableTools 允许 AI 在回答前调用只读 DB 工具（默认关）。
+	EnableTools bool `json:"enableTools,omitempty"`
+	// AllowInstructions 发送 AGENTS.md/工作区说明（默认关）。
+	AllowInstructions bool `json:"allowInstructions,omitempty"`
+	// AllowSkills 允许 AI 扫描并使用 Skill（默认关）。
+	AllowSkills bool `json:"allowSkills,omitempty"`
+	// ProjectRoot 是显式绑定的项目根目录；空 = 不读取项目级 AGENTS.md。
+	ProjectRoot string `json:"projectRoot,omitempty"`
 	// AITitle 为 true 时用模型生成会话标题；默认用首条消息截取。
 	AITitle bool `json:"aiTitle,omitempty"`
+	// AgentApproval 要求在 Agent 执行查询/计划/统计前确认。
+	AgentApproval bool `json:"agentApproval"`
+	// Agent 预算；0 在读取时补默认值。
+	AgentMaxRounds           int `json:"agentMaxRounds,omitempty"`
+	AgentMaxToolCalls        int `json:"agentMaxToolCalls,omitempty"`
+	AgentMaxTotalToolCalls   int `json:"agentMaxTotalToolCalls,omitempty"`
+	AgentMaxToolResultTokens int `json:"agentMaxToolResultTokens,omitempty"`
+	// 整次调查的硬上限；0 在读取时补默认值。
+	AgentMaxRunSeconds   int `json:"agentMaxRunSeconds,omitempty"`
+	AgentMaxTotalTokens  int `json:"agentMaxTotalTokens,omitempty"`
+	AgentMaxOutputTokens int `json:"agentMaxOutputTokens,omitempty"`
+	// AgentRestrictConnections 为 true 时，agent 只能看到 AgentAllowedConnections 里的数据源。
+	AgentRestrictConnections bool     `json:"agentRestrictConnections,omitempty"`
+	AgentAllowedConnections  []string `json:"agentAllowedConnections,omitempty"`
+	// MCPClientServers 是显式配置的外部只读 MCP server（stdio）。
+	MCPClientServers []MCPClientServer `json:"mcpClientServers,omitempty"`
 	// ContextWindow 是模型上下文窗口（token）；0 = 使用 ai.DefaultContextWindow。
 	ContextWindow int `json:"contextWindow,omitempty"`
 	// 任务级模型：空串表示继承主 Model。
@@ -49,12 +73,20 @@ const aiPrefsVersion = 1
 // DefaultAIPrefs 返回默认配置：本地 Ollama，默认只发表结构、当前 SQL 与结果形状。
 func DefaultAIPrefs() AIPrefs {
 	return AIPrefs{
-		BaseURL:             DefaultAIBaseURL,
-		ChatTemperature:     0.2,
-		ChatMaxTokens:       4096,
-		CompletionMaxTokens: 160,
-		FixMaxTokens:        4096,
-		RewriteMaxTokens:    1600,
+		BaseURL:                  DefaultAIBaseURL,
+		ChatTemperature:          0.2,
+		ChatMaxTokens:            4096,
+		CompletionMaxTokens:      160,
+		FixMaxTokens:             4096,
+		RewriteMaxTokens:         1600,
+		AgentApproval:            true,
+		AgentMaxRounds:           6,
+		AgentMaxToolCalls:        8,
+		AgentMaxTotalToolCalls:   12,
+		AgentMaxToolResultTokens: 6000,
+		AgentMaxRunSeconds:       600,
+		AgentMaxTotalTokens:      200000,
+		AgentMaxOutputTokens:     32000,
 	}
 }
 
@@ -91,7 +123,110 @@ func NormalizeAIPrefs(p AIPrefs) AIPrefs {
 	default:
 		p.ReasoningEffort = ""
 	}
+	if p.AgentMaxRounds <= 0 {
+		p.AgentMaxRounds = 6
+	} else if p.AgentMaxRounds > 12 {
+		p.AgentMaxRounds = 12
+	}
+	if p.AgentMaxToolCalls <= 0 {
+		p.AgentMaxToolCalls = 8
+	} else if p.AgentMaxToolCalls > 16 {
+		p.AgentMaxToolCalls = 16
+	}
+	if p.AgentMaxTotalToolCalls <= 0 {
+		p.AgentMaxTotalToolCalls = 12
+	} else if p.AgentMaxTotalToolCalls > 32 {
+		p.AgentMaxTotalToolCalls = 32
+	}
+	if p.AgentMaxToolResultTokens <= 0 {
+		p.AgentMaxToolResultTokens = 6000
+	} else if p.AgentMaxToolResultTokens > 32000 {
+		p.AgentMaxToolResultTokens = 32000
+	}
+	if p.AgentMaxRunSeconds <= 0 {
+		p.AgentMaxRunSeconds = 600
+	} else if p.AgentMaxRunSeconds > 3600 {
+		p.AgentMaxRunSeconds = 3600
+	}
+	if p.AgentMaxTotalTokens <= 0 {
+		p.AgentMaxTotalTokens = 200000
+	} else if p.AgentMaxTotalTokens > 2000000 {
+		p.AgentMaxTotalTokens = 2000000
+	}
+	if p.AgentMaxOutputTokens <= 0 {
+		p.AgentMaxOutputTokens = 32000
+	} else if p.AgentMaxOutputTokens > 200000 {
+		p.AgentMaxOutputTokens = 200000
+	}
+	if p.AgentMaxOutputTokens > p.AgentMaxTotalTokens {
+		p.AgentMaxOutputTokens = p.AgentMaxTotalTokens
+	}
+	p.AgentAllowedConnections = normalizeAIConnIDs(p.AgentAllowedConnections)
+	p.MCPClientServers = NormalizeMCPClientServers(p.MCPClientServers)
 	return p
+}
+
+// MCPClientServer 是显式配置的外部 MCP server；只接受 stdio command。
+type MCPClientServer struct {
+	Name       string   `json:"name"`
+	Command    string   `json:"command"`
+	Args       []string `json:"args,omitempty"`
+	AllowTools []string `json:"allowTools,omitempty"`
+}
+
+// NormalizeMCPClientServers 去空白/重名，拒绝没有 name 或 command 的项，最多 8 个。
+func NormalizeMCPClientServers(in []MCPClientServer) []MCPClientServer {
+	if len(in) == 0 {
+		return nil
+	}
+	seen := map[string]bool{}
+	out := make([]MCPClientServer, 0, len(in))
+	for _, server := range in {
+		server.Name = strings.TrimSpace(server.Name)
+		server.Command = strings.TrimSpace(server.Command)
+		if server.Name == "" || server.Command == "" || seen[strings.ToLower(server.Name)] {
+			continue
+		}
+		seen[strings.ToLower(server.Name)] = true
+		args := make([]string, 0, len(server.Args))
+		for _, arg := range server.Args {
+			args = append(args, strings.TrimSpace(arg))
+		}
+		server.Args = args
+		allow := make([]string, 0, len(server.AllowTools))
+		allowSeen := map[string]bool{}
+		for _, name := range server.AllowTools {
+			name = strings.TrimSpace(name)
+			if name == "" || allowSeen[name] {
+				continue
+			}
+			allowSeen[name] = true
+			allow = append(allow, name)
+		}
+		server.AllowTools = allow
+		out = append(out, server)
+		if len(out) >= 8 {
+			break
+		}
+	}
+	return out
+}
+
+func normalizeAIConnIDs(ids []string) []string {
+	if len(ids) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(ids))
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
 }
 
 // DefaultAIPrefsPath 返回 ai.json 路径。

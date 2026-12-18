@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	"db-g/locales"
 )
@@ -64,7 +62,7 @@ func TestConsoleReloadConfirmsDirtyChanges(t *testing.T) {
 	if !a.consoleMgr().Dirty(id) {
 		t.Fatal("setup: console should be dirty")
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.RightClick("note.sql"); err != nil {
 		t.Fatal(err)
@@ -75,6 +73,9 @@ func TestConsoleReloadConfirmsDirtyChanges(t *testing.T) {
 	tt.Frame()
 	if !a.modal.ReloadConfirmOpen {
 		t.Fatal("未保存改动应先弹确认")
+	}
+	if !tt.HasText(locales.ConsoleReloadTitle()) {
+		t.Fatalf("确认弹窗必须立刻出现: %q", tt.Texts())
 	}
 	if got := a.code.Text(); got != "local edit\n" {
 		t.Fatalf("确认前不应改动正文: %q", got)
@@ -178,7 +179,7 @@ func TestExternalConflictAndResolve(t *testing.T) {
 	if _, still := a.externalRecord(a.tabs.ActiveConsole); !still {
 		t.Fatal("冲突未处理时不应关闭标签")
 	}
-	a.external.ResolveOpen = false
+	a.setDialogFlag(&a.external.ResolveOpen, false)
 	a.reloadExternal()
 	if got := a.code.Text(); got != "outside edit\n" {
 		t.Fatalf("重新加载: %q", got)
@@ -281,7 +282,7 @@ func TestExternalDropPickerUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.handleDroppedFiles([]string{path})
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if !tt.HasText("选择数据源") {
 		t.Fatalf("缺少数据源选择弹窗: %q", tt.Texts())

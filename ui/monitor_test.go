@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	"db-g/engine"
 	"db-g/locales"
@@ -17,7 +15,7 @@ import (
 func TestMonitorMenuOpensTab(t *testing.T) {
 	a := newConsoleRoot(t)
 	p := seedConsoleConn(t, a, "本地")
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if err := tt.RightClick("本地"); err != nil {
 		t.Fatal(err)
@@ -29,8 +27,12 @@ func TestMonitorMenuOpensTab(t *testing.T) {
 		t.Fatalf("monitor not opened: %+v", a.tabs.TempOrder)
 	}
 	tt.Frame()
+	tt.Frame()
 	if !tt.HasText("监控") {
 		t.Fatalf("monitor tab missing: %q", tt.Texts())
+	}
+	if tt.HasText(locales.MonitorConnecting()) {
+		t.Fatalf("monitor stuck connecting: %q", tt.Texts())
 	}
 }
 
@@ -44,6 +46,49 @@ func TestOpenMonitorTabOncePerConnection(t *testing.T) {
 	}
 	if a.activeMonitorTab() == nil {
 		t.Fatal("monitor tab must be active")
+	}
+}
+
+// 从监控切到控制台，再点回监控标签必须立即重画：activateMonitor 既要切
+// ActiveTemp，也要 bump tabs，否则视图停留在控制台/旧临时标签。
+func TestReactivateMonitorFromConsole(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	rec, err := a.consoleMgr().Create(p.ID, "查询")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate console failed")
+	}
+	a.openMonitorTab(p)
+	if a.tabs.ActiveTemp != monitorTabID(p.ID) {
+		t.Fatalf("monitor not active: %q", a.tabs.ActiveTemp)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("switch back to console failed")
+	}
+	if a.tabs.ActiveTemp != "" {
+		t.Fatalf("console must leave the monitor tab: %q", a.tabs.ActiveTemp)
+	}
+	a.activateMonitor(p.ID)
+	if a.tabs.ActiveTemp != monitorTabID(p.ID) {
+		t.Fatalf("monitor not reactivated: %q", a.tabs.ActiveTemp)
+	}
+	// 不靠额外帧修补：标签条本身必须在这一步就标记监控为激活。
+	active := false
+	for _, it := range a.tabs.Strip.Peek() {
+		if it.Kind == tabMonitor && it.ID == monitorTabID(p.ID) {
+			active = it.Active
+		}
+	}
+	if !active {
+		t.Fatal("monitor tab must be marked active immediately after activation")
+	}
+	tt := newRootTester(t, a, 1200, 700)
+	tt.Frame()
+	if _, ok := tt.Find(locales.MonitorRefresh()); !ok {
+		t.Fatalf("monitor pane not rendered after reactivation: %v", tt.Texts())
 	}
 }
 
@@ -111,6 +156,50 @@ func (s *fakeMonitorSession) MonitorDetail(context.Context) (*engine.MonitorDeta
 	return s.detail, s.detailErr
 }
 
+type countingMonitorSession struct {
+	fakeMonitorSession
+	calls int
+}
+
+func (s *countingMonitorSession) MonitorSnapshot(ctx context.Context) (*engine.MonitorSnapshot, error) {
+	s.calls++
+	return s.fakeMonitorSession.MonitorSnapshot(ctx)
+}
+
+// 进入监控页立即抓一次，再按 interval 周期抓取；再次进入也立即刷新。
+func TestMonitorEnterFetchesImmediately(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	tb := a.newMonitorTab(p)
+	tb.interval = 5 * time.Second
+	sess := &countingMonitorSession{fakeMonitorSession: fakeMonitorSession{
+		snap: &engine.MonitorSnapshot{CapturedAt: time.Now()},
+	}}
+	tb.session = sess
+	id := monitorTabID(p.ID)
+	a.tabs.TempTabs[id] = tb
+	a.tabs.TempOrder = append(a.tabs.TempOrder, id)
+
+	before := time.Now()
+	a.activateMonitor(p.ID)
+	if sess.calls != 1 {
+		t.Fatalf("entering monitor must fetch once, calls=%d", sess.calls)
+	}
+	if tb.nextAt.Before(before.Add(4 * time.Second)) {
+		t.Fatalf("next fetch must wait for interval, nextAt=%v", tb.nextAt)
+	}
+
+	rec, err := a.consoleMgr().Create(p.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.activateConsole(rec.ID)
+	a.activateMonitor(p.ID)
+	if sess.calls != 2 {
+		t.Fatalf("re-entering monitor must fetch again, calls=%d", sess.calls)
+	}
+}
+
 func TestMonitorRateAndReset(t *testing.T) {
 	prev := monitorSample{At: time.Unix(100, 0), Values: map[string]float64{"queries": 100}}
 	curr := monitorSample{At: time.Unix(102, 0), Values: map[string]float64{"queries": 160}}
@@ -165,7 +254,7 @@ func TestMonitorPaneGroupsMetrics(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	for _, want := range []string{
 		"核心指标", "流量", "语句", "存储", "其他指标",
@@ -218,7 +307,7 @@ func TestMonitorPaneRendersSnapshot(t *testing.T) {
 	tb.samples = []monitorSample{monitorSampleFromSnapshot(fk.snap)}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	for _, want := range []string{"12", "3", "16.2"} {
 		if !tt.HasText(want) {
@@ -235,7 +324,7 @@ func TestMonitorIntervalOffStopsScheduling(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if !tb.nextAt.IsZero() {
 		t.Fatalf("nextAt = %v, want zero while auto refresh off", tb.nextAt)
@@ -249,15 +338,16 @@ func TestMonitorProcessFilter(t *testing.T) {
 	a := newConsoleRoot(t)
 	p := seedConsoleConn(t, a, "本地")
 	tb := a.newMonitorTab(p)
-	tb.snap = &engine.MonitorSnapshot{Queries: []engine.QueryStat{
+	tb.setSnapshot(&engine.MonitorSnapshot{Queries: []engine.QueryStat{
 		{PID: "1", SQL: "select a", Running: true},
 		{PID: "2", SQL: "select b", Running: false},
-	}}
-	tb.runningOnly = true
+	}})
+	tb.runningSig.Set(true)
 	if got := a.monitorVisibleQueries(tb); len(got) != 1 || got[0].PID != "1" {
 		t.Fatalf("running filter = %+v", got)
 	}
-	tb.runningOnly, tb.processFilter = false, "select b"
+	tb.runningSig.Set(false)
+	tb.processSig.Set("select b")
 	if got := a.monitorVisibleQueries(tb); len(got) != 1 || got[0].PID != "2" {
 		t.Fatalf("search filter = %+v", got)
 	}
@@ -273,7 +363,7 @@ func TestMonitorChartDegradesWithFewSamples(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if !tt.HasText("采集中") {
 		t.Fatalf("chart placeholder missing: %q", tt.Texts())
@@ -323,7 +413,7 @@ func TestMonitorChartHoverShowsLinkedValues(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	title, ok := tt.Find("吞吐")
 	if !ok {
@@ -381,7 +471,7 @@ func TestMonitorChartWithSamplesDoesNotPanic(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 }
 
@@ -445,7 +535,7 @@ func TestMonitorChartRendersThroughput(t *testing.T) {
 	tb.chartSel = []int{1}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	for _, want := range []string{"吞吐", "连接/会话"} {
 		if !tt.HasText(want) {
@@ -489,7 +579,7 @@ func TestRedisMonitorPanels(t *testing.T) {
 		Connections: &engine.ConnStat{Total: 3, Max: 100},
 		Memory:      &engine.MemStat{Used: 2048},
 	}
-	tb.detail = &engine.MonitorDetail{
+	tb.setDetail(&engine.MonitorDetail{
 		Info: []engine.InfoSection{
 			{Name: "Server", Values: []engine.RawValue{
 				{Name: "redis_version", Value: "7.2.0"},
@@ -504,13 +594,13 @@ func TestRedisMonitorPanels(t *testing.T) {
 			ID: 7, At: time.Unix(1700000000, 0), Duration: 2 * time.Millisecond,
 			Args: []string{"GET", "user:1"}, Client: "127.0.0.1:5555",
 		}},
-	}
+	})
 	id := monitorTabID(added.ID)
 	a.tabs.TempTabs[id] = tb
 	a.tabs.TempOrder = append(a.tabs.TempOrder, id)
 	a.tabs.ActiveTemp = id
 
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	for _, want := range []string{"服务信息", "redis_version", "7.2.0", "键空间统计", "db0", "慢日志", "GET user:1", "Redis INFO", "connected_clients"} {
 		if !tt.HasText(want) {
@@ -528,7 +618,7 @@ func TestMonitorOpenWatchdog(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if tb.opening {
 		t.Fatal("watchdog should clear opening")
@@ -557,7 +647,7 @@ func TestMonitorPlaceholderChartsWithRealTitles(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if !tt.HasText(locales.MonitorChartCollecting()) {
 		t.Fatalf("collecting placeholder missing: %q", tt.Texts())
@@ -577,7 +667,7 @@ func TestMonitorFirstSnapshotErrorShown(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if !tt.HasText(locales.MonitorSnapshotFailed()) {
 		t.Fatalf("snapshot error not shown: %q", tt.Texts())
@@ -597,7 +687,7 @@ func TestMonitorSnapshotWatchdog(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	if tb.loading {
 		t.Fatal("watchdog should clear loading")
@@ -617,20 +707,20 @@ func TestMonitorRawStatusTable(t *testing.T) {
 	p := seedConsoleConn(t, a, "本地")
 	p.Kind = "sqlite"
 	tb := a.newMonitorTab(p)
-	tb.snap = &engine.MonitorSnapshot{
+	tb.setSnapshot(&engine.MonitorSnapshot{
 		CapturedAt: time.Now(),
 		Raw: []engine.RawValue{
 			{Name: "file_size", Value: "16384"},
 			{Name: "page_count", Value: "4"},
 			{Name: "journal_mode", Value: "delete"},
 		},
-	}
+	})
 	tb.session = &fakeMonitorSession{snap: tb.snap}
 	tb.samples = []monitorSample{monitorSampleFromSnapshot(tb.snap)}
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := ui.NewTester(rootView(a), 1200, 700)
+	tt := newRootTester(t, a, 1200, 700)
 	tt.Frame()
 	for _, want := range []string{locales.MonitorRawName(), locales.MonitorRawValue(), "file_size", "16384", "journal_mode"} {
 		if !tt.HasText(want) {
@@ -646,7 +736,7 @@ func TestMonitorRawStatusTable(t *testing.T) {
 	}
 
 	// 过滤后只剩匹配项。
-	tb.rawFilter = "page"
+	tb.rawSig.Set("page")
 	tt.Frame()
 	if tt.HasText("journal_mode") {
 		t.Fatalf("filter did not drop rows: %q", tt.Texts())
@@ -677,7 +767,7 @@ func TestMonitorMetricLayout(t *testing.T) {
 	tb.interval, tb.nextAt = 0, time.Time{}
 	a.tabs.TempTabs[monitorTabID(p.ID)] = tb
 	a.tabs.ActiveTemp = monitorTabID(p.ID)
-	tt := ui.NewTester(rootView(a), 1600, 900)
+	tt := newRootTester(t, a, 1600, 900)
 	tt.Frame()
 
 	// 前 6 个指标同一行，第 7 个换行。

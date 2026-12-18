@@ -12,6 +12,10 @@ type ConsolePrefs struct {
 	SaveDelaySeconds int `json:"saveDelaySeconds"`
 	// TabPosition 是控制台标签的位置：TabPositionTop（默认）/Left/Right。
 	TabPosition string `json:"tabPosition"`
+	// TabGroup 是控制台标签的分组方式：TabGroupNone（默认）/Connection/Kind。
+	TabGroup string `json:"tabGroup"`
+	// TabCollapsedGroups 是左右布局里已折叠的分组键。
+	TabCollapsedGroups []string `json:"tabCollapsedGroups,omitempty"`
 	// TabPanelCollapsed 是左右布局时标签面板是否折叠成图标条。
 	TabPanelCollapsed bool `json:"tabPanelCollapsed"`
 	// TabPanelWidth 是左右布局时标签面板的宽度（DIP，分隔线可拖）。
@@ -20,6 +24,8 @@ type ConsolePrefs struct {
 	CmdHistoryOpen bool `json:"cmdHistoryOpen"`
 	// CmdHistoryWidth 是命令历史面板的宽度（DIP，分隔线可拖）。
 	CmdHistoryWidth float32 `json:"cmdHistoryWidth"`
+	// ResourcePaneWidth 是资源标签里左树面板的宽度（DIP，分隔线可拖）。
+	ResourcePaneWidth float32 `json:"resourcePaneWidth"`
 }
 
 // 控制台标签的位置。
@@ -27,6 +33,13 @@ const (
 	TabPositionTop   = "top"
 	TabPositionLeft  = "left"
 	TabPositionRight = "right"
+)
+
+// 控制台标签的分组方式。
+const (
+	TabGroupNone       = "none"
+	TabGroupConnection = "connection"
+	TabGroupKind       = "kind"
 )
 
 const (
@@ -41,15 +54,21 @@ const (
 	DefaultCmdHistoryWidth float32 = 320
 	MinCmdHistoryWidth     float32 = 240
 	MaxCmdHistoryWidth     float32 = 520
+
+	DefaultResourcePaneWidth float32 = 260
+	MinResourcePaneWidth     float32 = 160
+	MaxResourcePaneWidth     float32 = 720
 )
 
 // DefaultConsolePrefs 返回默认控制台设置：自动保存延迟 5 秒、标签在上方、面板 200 宽。
 func DefaultConsolePrefs() ConsolePrefs {
 	return ConsolePrefs{
-		SaveDelaySeconds: DefaultConsoleSaveDelaySeconds,
-		TabPosition:      TabPositionTop,
-		TabPanelWidth:    DefaultTabPanelWidth,
-		CmdHistoryWidth:  DefaultCmdHistoryWidth,
+		SaveDelaySeconds:  DefaultConsoleSaveDelaySeconds,
+		TabPosition:       TabPositionTop,
+		TabGroup:          TabGroupNone,
+		TabPanelWidth:     DefaultTabPanelWidth,
+		CmdHistoryWidth:   DefaultCmdHistoryWidth,
+		ResourcePaneWidth: DefaultResourcePaneWidth,
 	}
 }
 
@@ -70,6 +89,11 @@ func NormalizeConsolePrefs(p ConsolePrefs) ConsolePrefs {
 	default:
 		p.TabPosition = TabPositionTop
 	}
+	switch p.TabGroup {
+	case TabGroupConnection, TabGroupKind:
+	default:
+		p.TabGroup = TabGroupNone
+	}
 	if p.TabPanelWidth == 0 {
 		p.TabPanelWidth = DefaultTabPanelWidth
 	}
@@ -87,6 +111,15 @@ func NormalizeConsolePrefs(p ConsolePrefs) ConsolePrefs {
 	}
 	if p.CmdHistoryWidth > MaxCmdHistoryWidth {
 		p.CmdHistoryWidth = MaxCmdHistoryWidth
+	}
+	if p.ResourcePaneWidth == 0 {
+		p.ResourcePaneWidth = DefaultResourcePaneWidth
+	}
+	if p.ResourcePaneWidth < MinResourcePaneWidth {
+		p.ResourcePaneWidth = MinResourcePaneWidth
+	}
+	if p.ResourcePaneWidth > MaxResourcePaneWidth {
+		p.ResourcePaneWidth = MaxResourcePaneWidth
 	}
 	return p
 }

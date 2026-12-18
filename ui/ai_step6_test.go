@@ -62,7 +62,7 @@ func TestAIContextHydratesTablesAndColumns(t *testing.T) {
 		},
 	}
 	a.testSetSession(prof.ID, fake)
-	a.ai.Chat.input = "users 有哪些列"
+	a.ai.Chat.input.Set("users 有哪些列")
 
 	snap := a.chatSnapshot()
 	if len(snap.Tables) != 0 {
@@ -107,9 +107,9 @@ func TestAISnapshotFallsBackToTreeData(t *testing.T) {
 	if !a.activateConsole(rec.ID) {
 		t.Fatal("activate")
 	}
-	a.tree.Data[prof.ID] = map[engine.ObjectKind][]engine.DBObject{
+	a.tree.setDataAt(prof.ID, map[engine.ObjectKind][]engine.DBObject{
 		engine.ObjectTable: {{Kind: engine.ObjectTable, Name: "tree_t"}},
-	}
+	})
 	snap := a.aiSnapshot()
 	if len(snap.Tables) != 1 || snap.Tables[0].Name != "tree_t" {
 		t.Fatalf("tree fallback: %+v", snap.Tables)

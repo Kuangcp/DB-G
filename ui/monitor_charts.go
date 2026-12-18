@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 
@@ -74,9 +75,9 @@ func monitorAnyCPU(samples []monitorSample) bool {
 	return false
 }
 
-func (a *root) monitorCharts(c *ui.Context, t *monitorTab) {
+func (a *root) monitorCharts(t *monitorTab) {
 	if len(t.samples) < 2 {
-		a.monitorPlaceholderCharts(c, t)
+		a.monitorPlaceholderCharts(t)
 		return
 	}
 	specs := monitorChartSpecs(t)
@@ -96,18 +97,27 @@ func (a *root) monitorCharts(c *ui.Context, t *monitorTab) {
 		}
 		t.hoverOn = false
 	}
+	if len(t.chartSigs) != len(specs) {
+		t.chartSigs = make([]*ui.Signal[int], len(specs))
+		for i := range t.chartSigs {
+			t.chartSigs[i] = ui.NewSignal(t.chartSel[i])
+		}
+	}
+	if t.hoverVer == nil {
+		t.hoverVer = ui.NewSignal(0)
+	}
 
-	ui.Row(c).Gap(12).FillWidth().Padding(0, 14, 0, 14).Children(func() {
+	ui.Row().Style(style.Gap(12), style.Width(style.Fill), style.Padding(0, 14, 0, 14)).Children(func() {
 		for i, spec := range specs {
 			i, spec := i, spec
-			ui.Column(c).Grow(1).MinWidth(0).Gap(10).Children(func() {
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(func() {
 				// 标题与图例压在一起，和下方绘图区之间留出间距，
 				// 避免纵轴顶端刻度贴到图例上。
-				ui.Column(c).Gap(3).Children(func() {
-					a.monitorChartHeader(c, spec)
-					a.monitorChartLegend(c, spec)
+				ui.Column().Style(style.Gap(3)).Children(func() {
+					a.monitorChartHeader(spec)
+					a.monitorChartLegend(spec)
 				})
-				a.monitorLineChart(c, t, i, spec, from, to)
+				a.monitorLineChart(t, i, spec, from, to)
 			})
 		}
 	})
@@ -116,8 +126,7 @@ func (a *root) monitorCharts(c *ui.Context, t *monitorTab) {
 // monitorPlaceholderCharts 在还没有两个采样点时画空白图，占住正式图表的高度，
 // 避免数据到达时页面跳动。有一个采样点时用真实图表标题与数量；连接中的第一帧
 // 按数据源类型给出常见图表。
-func (a *root) monitorPlaceholderCharts(c *ui.Context, t *monitorTab) {
-	th := c.Theme()
+func (a *root) monitorPlaceholderCharts(t *monitorTab) {
 	titles := monitorChartPlaceholderTitles(t.profile.Kind)
 	if specs := monitorChartSpecs(t); len(specs) > 0 {
 		titles = titles[:0]
@@ -125,15 +134,15 @@ func (a *root) monitorPlaceholderCharts(c *ui.Context, t *monitorTab) {
 			titles = append(titles, spec.Title)
 		}
 	}
-	ui.Row(c).Gap(12).FillWidth().Padding(0, 14, 0, 14).Children(func() {
+	ui.Row().Style(style.Gap(12), style.Width(style.Fill), style.Padding(0, 14, 0, 14)).Children(func() {
 		for _, title := range titles {
 			title := title
-			ui.Column(c).Grow(1).MinWidth(0).Gap(10).Children(func() {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, title).FontSize(11).TextColor(th.TextMuted).SingleLine().Grow(1)
-					ui.Text(c, locales.MonitorChartCollecting()).FontSize(10).TextColor(th.TextMuted).SingleLine()
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(func() {
+				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+					ui.Text(title).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Grow(1))
+					ui.Text(locales.MonitorChartCollecting()).Style(style.FontSize(10), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				})
-				ui.Box(c).FillWidth().Height(monitorChartHeight).Radius(4).Background(th.Surface)
+				ui.Box().Style(style.Width(style.Fill), style.Height(monitorChartHeight), style.Radius(4), style.Background(style.Palette.Surface))
 			})
 		}
 	})
@@ -167,23 +176,23 @@ func monitorChartPlaceholderTitles(kind string) []string {
 	return []string{locales.MonitorChartSessions()}
 }
 
-func (a *root) monitorChartHeader(c *ui.Context, spec monitorChartSpec) {
-	th := c.Theme()
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, spec.Title).FontSize(11).TextColor(th.TextMuted).SingleLine().Grow(1)
+func (a *root) monitorChartHeader(spec monitorChartSpec) {
+	ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+		ui.Text(spec.Title).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.Grow(1))
 		if len(spec.Series) == 1 {
-			ui.Text(c, monitorSeriesLast(spec.Series[0], spec.Format)).FontSize(12).Bold().SingleLine()
+			ui.Text(monitorSeriesLast(spec.Series[0], spec.Format)).Style(style.FontSize(12), style.FontWeight(style.Bold), style.SingleLine(true))
 		}
 	})
 }
 
-func (a *root) monitorChartLegend(c *ui.Context, spec monitorChartSpec) {
-	th := c.Theme()
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
+func (a *root) monitorChartLegend(spec monitorChartSpec) {
+	c := ui.Current()
+	th := themeOf(c)
+	ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
 		for i, series := range spec.Series {
-			ui.Box(c).Width(8).Height(8).Radius(4).Background(monitorSeriesColor(i, th))
-			ui.Text(c, series.Name+" "+monitorSeriesLast(series, spec.Format)).FontSize(10).
-				TextColor(th.TextMuted).SingleLine()
+			ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(monitorSeriesColor(i, th)))
+			ui.Text(series.Name+" "+monitorSeriesLast(series, spec.Format)).Style(style.FontSize(10), style.TextColor(style.Palette.
+				TextMuted), style.SingleLine(true))
 		}
 	})
 }
@@ -341,8 +350,9 @@ func monitorChartSpecs(t *monitorTab) []monitorChartSpec {
 	return specs
 }
 
-func (a *root) monitorLineChart(c *ui.Context, t *monitorTab, chartIndex int, spec monitorChartSpec, from, to time.Time) {
-	th := c.Theme()
+func (a *root) monitorLineChart(t *monitorTab, chartIndex int, spec monitorChartSpec, from, to time.Time) {
+	c := ui.Current()
+	th := themeOf(c)
 	samples := spec.Samples
 	if len(samples) < 2 || len(spec.Series) == 0 {
 		return
@@ -388,7 +398,7 @@ func (a *root) monitorLineChart(c *ui.Context, t *monitorTab, chartIndex int, sp
 		return b.String()
 	}
 	label := func(_ chart.Side, tick chart.Tick) {
-		ui.Text(c, tick.Label).NoWrap().FontSize(9).TextColor(th.TextMuted)
+		ui.Text(tick.Label).Style(style.NoWrap(true), style.FontSize(9), style.TextColor(style.Palette.TextMuted))
 	}
 	// 最后一个刻度贴着右边缘时标签会被滚动条裁掉，留出右侧一小段空白。
 	bottom := x.Ticks(4)
@@ -398,43 +408,51 @@ func (a *root) monitorLineChart(c *ui.Context, t *monitorTab, chartIndex int, sp
 			visible = append(visible, tick)
 		}
 	}
-	chart.Plot(c, chart.Axes{Left: y.Ticks(3), Bottom: visible, Label: label}, func(area ui.Element) {
-		if chart.Select(c, area, &t.chartSel[chartIndex], xs, describe) {
-			if t.chartSel[chartIndex] >= 0 {
-				t.hoverOn = true
-				t.hoverOwner = chartIndex
-				t.hoverAt = samples[t.chartSel[chartIndex]].At
+	chart.Plot(chart.Axes{Left: y.Ticks(3), Bottom: visible, Label: label}, func(area ui.Element) {
+		sig := t.chartSigs[chartIndex]
+		chart.Select(area, chart.Selection{Index: sig, Xs: func() []float32 { return xs }, Describe: describe})
+		ui.Watch(func() int { return sig.Get() }, func(i, _ int) {
+			if i >= 0 && i < len(samples) {
+				t.hoverOn, t.hoverOwner, t.hoverAt = true, chartIndex, samples[i].At
 			} else if t.hoverOwner == chartIndex {
 				t.hoverOn = false
 			}
-		}
-		if t.hoverOn {
+			t.chartSel[chartIndex] = i
+			t.hoverVer.Update(func(n int) int { return n + 1 })
+		})
+		ui.Dynamic(func() {
+			t.hoverVer.Get()
+			if !t.hoverOn {
+				return
+			}
+
 			hoverF := x.At(t.hoverAt)
 			if hover := chart.Nearest(xs, hoverF); hover >= 0 {
-				chart.RuleX(c, hoverF, 1).Background(th.TextMuted)
+				chart.RuleX(hoverF, 1).Style(style.Background(style.Palette.TextMuted))
 				for si, series := range spec.Series {
 					if hover >= len(series.Values) || math.IsNaN(series.Values[hover]) {
 						continue
 					}
-					chart.Point(c, hoverF, y.At(series.Values[hover]), 6, 6).
-						Radius(3).Background(colors[si%len(colors)])
+					chart.Point(hoverF, y.At(series.Values[hover]), 6, 6).
+						Style(style.Radius(3), style.Background(colors[si%len(colors)]))
 				}
-				align := ui.Center
+				align := style.Center
 				switch {
 				case hoverF < 0.25:
-					align = ui.Start
+					align = style.Start
 				case hoverF > 0.75:
-					align = ui.End
+					align = style.End
 				}
-				chart.Anchor(c, hoverF, 1, align, ui.Start, func() {
-					ui.Text(c, describe(hover)).NoWrap().FontSize(10).Padding(2, 6).
-						Background(th.Surface).BorderWidth(1).BorderColor(th.Border).Radius(4)
+				chart.Anchor(hoverF, 1, align, style.Start, func() {
+					ui.Text(describe(hover)).Style(style.NoWrap(true), style.FontSize(10), style.Padding(2, 6), style.Background(style.Palette.
+						Surface), style.BorderWidth(1), style.BorderColor(style.Palette.
+						Border), style.Radius(4))
 				})
 			}
-		}
+		})
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
 			for _, tick := range y.Ticks(3) {
-				p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, th.Border)
+				p.Line(r.X, chart.Y(r, tick.At), r.X+r.W, chart.Y(r, tick.At), 1, style.Palette.Border)
 			}
 			for i, series := range spec.Series {
 				ys := make([]float32, len(series.Values))
@@ -451,7 +469,7 @@ func (a *root) monitorLineChart(c *ui.Context, t *monitorTab, chartIndex int, sp
 				p.StrokePath(chart.Line(r, xs, ys, chart.CurveMonotone), 2, color)
 			}
 		})
-	}).Height(monitorChartHeight).GapX(6).GapY(6)
+	}).Style(style.Height(monitorChartHeight), style.GapX(6), style.GapY(6))
 }
 
 // monitorTimeScale 用完整的时钟标签画横轴：跨度短时精确到秒，
@@ -485,11 +503,11 @@ func monitorFormatValue(format func(float64) string, v float64) string {
 	return format(v)
 }
 
-func monitorSeriesColors(th *ui.Theme) []ui.Color {
-	return []ui.Color{th.Accent, th.Success, th.Warning, th.Danger}
+func monitorSeriesColors(th *ui.Theme) []style.Color {
+	return []style.Color{th.Accent, th.Success, th.Warning, th.Danger}
 }
 
-func monitorSeriesColor(i int, th *ui.Theme) ui.Color {
+func monitorSeriesColor(i int, th *ui.Theme) style.Color {
 	colors := monitorSeriesColors(th)
 	return colors[i%len(colors)]
 }

@@ -28,7 +28,7 @@ func TestEditorSelectionContextMenuRunsSelection(t *testing.T) {
 		t.Fatal("activate console")
 	}
 	a.setActiveText("SELECT 1;\nSELECT 2;")
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	// 选中第一条语句，Shift+F10 打开编辑器菜单。
 	rect, ok := tt.Find(locales.TopEditor())
@@ -60,6 +60,43 @@ func TestEditorSelectionContextMenuRunsSelection(t *testing.T) {
 	}
 	if !ran {
 		t.Fatalf("menu Run should execute the selection: %+v", a.tabs.StmtRuns)
+	}
+}
+
+// 有真实窗口时右键菜单改为窗口内绘制，颜色跟随应用主题，而不是系统的
+// 深灰色原生菜单；headless 测试默认仍是系统菜单（便于 tt.Menu 断言）。
+func TestContextMenusDrawnInWindow(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "本地")
+	if err := a.openConn(prof); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := a.consoleMgr().Create(prof.ID, "查询")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate console")
+	}
+	a.setActiveText("SELECT 1;")
+	a.drawnMenus = true
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	rect, ok := tt.Find(locales.TopEditor())
+	if !ok {
+		t.Fatalf("editor missing: %q", tt.Texts())
+	}
+	tt.ClickAt(rect.X+90, rect.Y+20)
+	tt.Frame()
+	a.setSelection(0, len([]rune("SELECT 1")))
+	tt.Frame()
+	tt.Key(ui.Shift, ui.KeyF10)
+	tt.Frame()
+	if menu := tt.Menu(); menu != nil {
+		t.Fatalf("menus must be drawn in the window, got system menu: %v", menu)
+	}
+	if !tt.HasText(locales.EditorRun()) {
+		t.Fatalf("drawn menu missing %q: %q", locales.EditorRun(), tt.Texts())
 	}
 }
 
@@ -148,8 +185,8 @@ func TestCodeEditorDropForgetsBuffer(t *testing.T) {
 func TestCtrlEnterIsTakenFromTheEditor(t *testing.T) {
 	c := newTestCode()
 	c.SetActive("a", "SELECT 1")
-	tt := ui.NewTester(func(ctx *ui.Context) {
-		c.View(ctx).AutoFocus()
+	tt := newTester(t, func() {
+		c.View().AutoFocus()
 	}, 800, 400)
 	tt.Frame()
 	before := c.Text()
@@ -220,10 +257,11 @@ func TestGutterDotsStayLeftOfLineNumbers(t *testing.T) {
 	c.SetActive("a", strings.Join(lines, "\n"))
 	c.state.ScrollTo(100)
 	var th *ui.Theme
-	tt := ui.NewTester(func(ctx *ui.Context) {
-		th = ctx.Theme()
+	tt := newTester(t, func() {
+		ctx := ui.Current()
+		th = ui.Untrack(func() *ui.Theme { return ctx.Theme() })
 		c.marks = []myeditor.GutterMark{{Line: 100, Color: th.Success}}
-		c.ViewWithDots(ctx).Label("ed")
+		c.ViewWithDots().Label("ed")
 	}, 800, 400)
 	tt.Frame()
 	tt.Frame()
@@ -385,5 +423,39 @@ func TestEditorStopsAtLastLine(t *testing.T) {
 	}
 	if float64(rect.H)-st.ViewportHeight() < 4 {
 		t.Fatalf("末行会顶到外框: rect.H=%.2f viewH=%.2f", rect.H, st.ViewportHeight())
+	}
+}
+
+// 布局重建会重挂编辑器（Dynamic 先挂新树再清理旧树）：重挂后的滚动与
+// 输入必须落到新 State 上，不能踩到已被清理的旧编辑器上下文。
+func TestEditorSurvivesLayoutRebuild(t *testing.T) {
+	a, tt := focusEditor(t, strings.Join(slices.Repeat([]string{"SELECT 1;"}, 60), "\n"))
+	tt.Frame()
+	text := a.activeText()
+	a.bumpLayout()
+	tt.Frame()
+	rect, ok := tt.Find(locales.TopEditor())
+	if !ok {
+		t.Fatalf("editor missing after rebuild: %q", tt.Texts())
+	}
+	tt.Wheel(rect.X+rect.W/2, rect.Y+rect.H/2, 0, 400)
+	tt.Frame()
+	if got := a.code.state.ScrollY(); got <= 0 {
+		t.Fatalf("wheel did not scroll the remounted editor: %v", got)
+	}
+	tt.Type("x")
+	tt.Frame()
+	got := a.activeText()
+	if got == text || strings.ReplaceAll(got, "x", "") != text {
+		t.Fatalf("typing did not reach the remounted editor: %q", got)
+	}
+}
+
+// 帧构建不能顺手读会话/编辑器信号：它们只在构建时读一次，不会跟随更新。
+func TestEditorFrameHasNoUntrackedReads(t *testing.T) {
+	_, tt := focusEditor(t, "SELECT 1")
+	tt.Frame()
+	if reads := tt.Untracked(); len(reads) > 0 {
+		t.Fatalf("signals read outside bindings: %v", reads)
 	}
 }

@@ -5,11 +5,13 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	stdsync "sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	myeditor "github.com/egoist/mygo/ui/editor"
 
 	"db-g/app"
 	"db-g/engine"
@@ -18,33 +20,52 @@ import (
 )
 
 type root struct {
+	// shell/view 级信号：跨领域的外壳事件总线；领域内信号放在各自 state 里。
+	overlayVersion *ui.Signal[int]       // 弹窗内容变化时 bump（统计/守卫/导入导出等）
+	layoutVersion  *ui.Signal[int]       // 标签位置/折叠变化时 bump，驱动外壳重排
+	themeVersion   *ui.Signal[int]       // 主题/配色变化时 bump，驱动整棵视图重建
+	windowVersion  *ui.Signal[int]       // 原生窗口句柄接通/断开时 bump，标题栏窗口按钮据此显示
+	resultVersion  *ui.Signal[int]       // 结果/网格变化时 bump，驱动工具条与网格重建
+	resultInfo     *ui.Store[resultInfo] // 结果信息栏模型（形态/进度/错误/影响行数）
+	editorVersion  *ui.Signal[int]       // 编辑器标记/语法变化时 bump
+	settingsScroll *ui.ScrollState       // 设置窗口右侧滚动位置，重建时保留
+	treeScroll     *ui.ScrollState       // 数据源树的滚动位置
+
 	code                  *codeEditor
-	stmtOKColor           ui.Color // 执行成功圆点（主题 Success）
-	stmtErrColor          ui.Color // 执行失败圆点（主题 Danger）
-	stmtRunColor          ui.Color // 执行中圆点（主题 Accent）
+	stmtOKColor           style.Color // 执行成功圆点（主题 Success）
+	stmtErrColor          style.Color // 执行失败圆点（主题 Danger）
+	stmtRunColor          style.Color // 执行中圆点（主题 Accent）
 	ai                    aiState
 	con                   *app.Console
 	win                   *mygo.Window
+	postMu                stdsync.Mutex
+	postQueue             []func() // headless：后台完成回调排队，由测试 Frame 在 UI 线程排空
+	uiPending             atomic.Int32
 	grid                  *gridState                  // 当前展示的网格（控制台或表视图）
 	refreshing            map[*app.Console]*gridState // 正在刷新（而非执行新语句）的运行态 → 对应网格
 	resultClickMods       ui.Modifiers                // 结果表格最近一次指针按下/抬起时的修饰键
-	pointerDouble         bool                        // 最近一次指针事件是否是双击的第二次按下
-	editorPercent         float32                     // 编辑器占上下的百分比（结果区在下方）
-	resultsHidden         bool                        // Alt+D 临时隐藏结果区
-	resultsMaximized      bool                        // 结果区临时占满控制台区域（盖住编辑器）
-	resultsIntroHidden    bool                        // 启动时默认隐藏结果区，首次执行后自动让位
-	sidebarHidden         bool                        // 临时隐藏左侧数据源面板（纯瞬态）
+	lastPointerX          float32                     // 最近一次指针按下位置（单元格命中用）
+	lastPointerY          float32
+	pointerDouble         bool                // 最近一次指针事件是否是双击的第二次按下
+	pointerDown           bool                // 指针是否仍按着（滚动条自动隐藏要避开拖动）
+	editorPercent         *ui.Signal[float32] // 编辑器占上下的百分比（结果区在下方）
+	resultsHidden         bool                // Alt+D 临时隐藏结果区
+	resultsMaximized      bool                // 结果区临时占满控制台区域（盖住编辑器）
+	resultsIntroHidden    bool                // 启动时默认隐藏结果区，首次执行后自动让位
+	sidebarHidden         bool                // 临时隐藏左侧数据源面板（纯瞬态）
 	selConn               app.ConnProfile
 	selObj                engine.DBObject
 	hasSelObj             bool
-	sidebarWidth          float32
+	sidebarWidth          *ui.Signal[float32]
 	cmdHistoryWidthDirty  bool
 	cmdHistoryWidthSaveAt time.Time
-	cmdHistoryFilter      string
+	cmdHistoryFilterSig   *ui.Signal[string]
 	cmdHistoryConn        string
 	cmdHistoryEntries     []app.HistoryEntry
 	cmdHistoryStale       bool
 	store                 *app.ConnStore
+	plugins               *app.PluginService
+	mcp                   mcpState
 	toasts                toastState
 	connForm              connFormState    // 新建/编辑连接弹窗
 	connProto             int              // ClickHouse 协议：0 native / 1 http / 2 https
@@ -52,17 +73,24 @@ type root struct {
 	health                healthState      // 启动健康检查与连接探测
 	frameStats            frameTimingState // 调试日志的帧构建耗时聚合
 	gitSync               syncState        // Git 同步：配置、密钥弹窗、发现项
-	tree                  treeState
-	deferred              []func()      // 下一帧帧首执行的动作（FIFO）
-	modals                modalRegistry // 每帧按顺序询问的弹窗
+	tree                  treeModel
+	treeWindow            treeWindowState // 本帧数据源树的行窗口
+	treeProbe             treeProbeState  // 调试日志：一次树构建内各段耗时
+	deferred              []func()        // 下一帧帧首执行的动作（FIFO）
+	modals                modalRegistry   // 每帧按顺序询问的弹窗
+	dialogs               dialogFlagState
 
 	appIconPNG []byte       // 窗口图标；自举安装时写入图标目录
 	install    installState // 自举安装/升级（仅发布构建）
 
+	drawnMenus   bool                  // 有真实窗口时改用窗口内绘制菜单，跟随主题
+	windowStates mygo.WindowStateStore // 窗口位置/大小存储（main 注入，headless 为 nil）
+
 	external externalState
 
 	session             sessionState
-	tabs                consoleTabsState
+	async               asyncState
+	tabs                tabsModel
 	history             *app.History
 	replHistory         *app.ReplHistory
 	edit                editState
@@ -70,6 +98,7 @@ type root struct {
 	exportState         exportState
 	sqlDump             sqlDumpState
 	sqlImport           sqlImportState
+	resourceExport      resourceExportState
 	revealPath          func(string) error // 测试注入；nil = app.RevealPath
 	cellView            cellViewState
 	consoleErr          string
@@ -83,104 +112,58 @@ func newRoot(text string) *root {
 	a := &root{
 		code:            newCodeEditor(locales.TabEmptyHint()),
 		con:             app.NewConsole(),
-		editorPercent:   65,
-		sidebarWidth:    280,
+		editorPercent:   ui.NewSignal(float32(65)),
+		sidebarWidth:    ui.NewSignal(float32(280)),
 		cmdHistoryStale: true,
-		tree: treeState{
-			Expand:           map[string]bool{},
-			Open:             map[string]*bool{},
-			Data:             map[string]map[engine.ObjectKind][]engine.DBObject{},
-			Counts:           map[string]map[engine.ObjectKind]int{},
-			Loading:          map[string]bool{},
-			PageStarted:      map[string]bool{},
-			Schemas:          map[string][]string{},
-			Keyspace:         map[string]*keyspaceState{},
-			SchemaLoading:    map[string]bool{},
-			ConnSchema:       map[string]string{},
-			Err:              map[string]string{},
-			FolderCollapsed:  map[string]bool{},
-			MetaCacheTried:   map[string]bool{},
-			MetaCacheLoading: map[string]bool{},
-			MetaCacheStale:   map[string]bool{},
-			MetaSaveSeq:      map[string]uint64{},
-			GroupStale:       map[string]bool{},
+		tree:            newTreeModel(),
+		modal: modalState{
+			Text:         ui.NewSignal(""),
+			BundlePass:   ui.NewSignal(""),
+			FolderText:   ui.NewSignal(""),
+			DDLOpen:      ui.NewSignal(false),
+			HistoryOpen:  ui.NewSignal(false),
+			PaletteOpen:  ui.NewSignal(false),
+			PaletteQuery: ui.NewSignal(""),
 		},
-		connForm: connFormState{Kind: "sqlite", TagColor: app.DefaultConnTagColor},
-		cellView: cellViewState{ModalW: cellModalDefaultW, ModalH: cellModalDefaultH, Wrap: true},
-		settings: settingsState{
-			Chords:        defaultChords(),
-			MouseBindings: defaultMouseBindings(),
-			FontPrefs:     app.DefaultFontPrefs(),
-			ResultPrefs:   app.DefaultResultPrefs(),
-			ConsolePrefs:  app.DefaultConsolePrefs(),
-			ExportPrefs:   app.DefaultExportPrefs(),
-			ThemePrefs:    app.DefaultThemePrefs(),
-		},
-		session: sessionState{
-			Sessions:      map[string]engine.Session{},
-			Use:           map[string]uint64{},
-			Err:           map[string]string{},
-			Opening:       map[string]bool{},
-			Waiters:       map[string][]func(error){},
-			ServerInfo:    map[string]engine.ServerInfo{},
-			ServerInfoErr: map[string]string{},
-			ServerInfoSeq: map[string]uint64{},
-		},
-		tabs: consoleTabsState{
-			Consoles:   map[string]*app.Console{},
-			TempTabs:   map[string]tempTab{},
-			LastVer:    map[string]uint64{},
-			PageStates: map[string]*pageState{},
-		},
-		external: externalState{Files: map[string]*extFile{}},
+		ai:             newAIState(),
+		install:        installState{Open: ui.NewSignal(false), Ver: ui.NewSignal(0)},
+		connForm:       newConnFormState(),
+		mcp:            mcpState{Prefs: app.DefaultMCPPrefs()},
+		cellView:       newCellViewState(),
+		settings:       newSettingsState(),
+		session:        newSessionState(),
+		overlayVersion: ui.NewSignal(0),
+		layoutVersion:  ui.NewSignal(0),
+		themeVersion:   ui.NewSignal(0),
+		windowVersion:  ui.NewSignal(0),
+		resultVersion:  ui.NewSignal(0),
+		resultInfo:     ui.NewStore(resultInfo{}),
+		settingsScroll: ui.NewScrollState(),
+		editorVersion:  ui.NewSignal(0),
+		treeScroll:     ui.NewScrollState(),
+		tabs:           newTabsModel(),
+		external:       externalState{Files: map[string]*extFile{}},
+		exportState:    newExportState(),
+		edit:           editState{Busy: ui.NewSignal(false), InlineText: ui.NewSignal(""), PickOpen: ui.NewSignal(false), PickTime: ui.NewSignal(time.Time{})},
+		gitSync:        syncState{KeyInput: ui.NewSignal("")},
+		sqlDump:        newSQLDumpState(),
+		sqlImport:      newSQLImportState(),
+		resourceExport: newResourceExportState(),
 	}
 	a.con.SetOnDone(a.execDoneLogger(""))
 	a.con.SetPageSize(a.settings.ResultPrefs.PageSize)
 	a.con.SetResultBudgetMB(a.settings.ResultPrefs.BudgetMB)
 	a.grid = newGridState()
 	a.tabs.ConsoleGrid = a.grid
+	a.ai.Chat.scroll = ui.NewScrollState()
+	a.ai.Chat.historyScroll = ui.NewScrollState()
+	a.cmdHistoryFilterSig = ui.NewSignal("")
 	a.code.SetActive("", text)
 	a.session.Catalog = newCatalogCache()
-	a.code.state.OnCompletion = a.onCompletion
-	// 编辑器里 Ctrl+点击 / F12 标识符 = Ctrl+Q：打开该表/视图的 DDL。
-	a.code.state.OnDefinition = a.onEditorDefinition
-	// 右键菜单末尾追加「运行」；编辑器自带的编辑项由 mygo 放在前面。
-	a.code.state.ContextMenu = func(m *ui.Menu) {
-		if m.Item(locales.EditorRun()).Shortcut(ui.Ctrl, ui.KeyEnter).Chosen() {
-			a.runSQL()
-		}
-	}
+	a.wireEditor()
 	a.applyEditorBindings()
 	a.applyFontPrefs()
-	a.modals.add(
-		a.tabModal,
-		a.consoleReloadModal,
-		a.cellViewer,
-		a.filterModal,
-		a.exportModal,
-		a.exportCloseModal,
-		a.sqlDumpModal,
-		a.sqlDumpCloseModal,
-		a.sqlImportModal,
-		a.sqlImportCloseModal,
-		a.historyPanel,
-		a.palette,
-		a.ddlPanel,
-		a.statsPanel,
-		a.aiLintModal,
-		a.editCellModal,
-		a.previewModal,
-		a.installModal,
-		a.externalPickerModal,
-		a.externalResolveModal,
-		a.aiDebugModal,
-		a.aiFixModal,
-		a.aiRewriteModal,
-		a.syncKeyModal,
-		a.syncFindingsModal,
-		a.planConfirmModal,
-		a.guardModal,
-	)
+	a.registerModals()
 	return a
 }
 
@@ -193,64 +176,7 @@ func NewRoot() *root {
 func newRootWithStore(storePath string) *root {
 	r := newRoot("")
 	paths := app.ConfigPathsForStore(storePath)
-	r.settings.KeymapPath = paths.Keymap()
-	if warn := r.loadKeymap(); warn != "" {
-		r.setSettingsNotice("keymap", warn, true)
-	}
-	r.applyEditorBindings()
-	r.settings.FontPrefsPath = paths.Fonts()
-	var fontWarn string
-	r.settings.FontPrefs, fontWarn = app.LoadFontPrefs(r.settings.FontPrefsPath)
-	if fontWarn != "" {
-		r.setSettingsNotice("font", fontWarn, true)
-	}
-	r.applyFontPrefs()
-	r.settings.ResultPrefsPath = paths.Results()
-	var resultWarn string
-	r.settings.ResultPrefs, resultWarn = app.LoadResultPrefs(r.settings.ResultPrefsPath)
-	if resultWarn != "" {
-		r.setSettingsNotice("result", resultWarn, true)
-	}
-	r.applyResultLimits()
-	r.settings.ConsolePrefsPath = paths.Console()
-	var consoleWarn string
-	r.settings.ConsolePrefs, consoleWarn = app.LoadConsolePrefs(r.settings.ConsolePrefsPath)
-	if consoleWarn != "" {
-		r.setSettingsNotice("console", consoleWarn, true)
-	}
-	r.settings.SnippetsPath = paths.Snippets()
-	var snippetWarn string
-	r.settings.Snippets, snippetWarn = app.LoadSnippets(r.settings.SnippetsPath)
-	if snippetWarn != "" {
-		r.setSettingsNotice("snippet", snippetWarn, true)
-	}
-	r.settings.LogPrefsPath = paths.Logs()
-	var logPrefsWarn string
-	r.settings.LogPrefs, logPrefsWarn = app.LoadLogPrefs(r.settings.LogPrefsPath)
-	if logPrefsWarn != "" {
-		r.setSettingsNotice("debug", logPrefsWarn, true)
-	}
-	app.SetDebugLogs(r.settings.LogPrefs.Debug)
-	r.settings.ExportPrefsPath = paths.Export()
-	var exportWarn string
-	r.settings.ExportPrefs, exportWarn = app.LoadExportPrefs(r.settings.ExportPrefsPath)
-	if exportWarn != "" {
-		r.setSettingsNotice("export", exportWarn, true)
-	}
-	r.settings.ThemePath = paths.Theme()
-	var themeWarn string
-	r.settings.ThemePrefs, themeWarn = app.LoadThemePrefs(r.settings.ThemePath)
-	if themeWarn != "" {
-		r.setSettingsNotice("theme", themeWarn, true)
-	}
-	r.settings.LocalePrefsPath = paths.Locale()
-	var localePrefs app.LocalizationPrefs
-	var localeWarn string
-	localePrefs, localeWarn = app.LoadLocalePrefs(r.settings.LocalePrefsPath)
-	if localeWarn != "" {
-		r.setSettingsNotice("locale", localeWarn, true)
-	}
-	r.settings.LocalePref = localePrefs.Locale
+	r.loadPreferences(paths)
 	r.health.Path = paths.Health()
 	r.health.Prefs, _ = app.LoadHealthPrefs(r.health.Path)
 	r.health.Probes = map[string]app.ProbeResult{}
@@ -267,6 +193,7 @@ func newRootWithStore(storePath string) *root {
 		r.ai.Vault = vault
 		prefs, warn := app.LoadAIPrefs(r.ai.PrefsPath, vault)
 		r.ai.Prefs = prefs
+		r.ai.Settings.load(prefs)
 		r.ai.Warn = warn
 	}
 	r.store = app.LoadStore(storePath)
@@ -276,8 +203,9 @@ func newRootWithStore(storePath string) *root {
 	r.tree.MetaCache = app.NewMetaCache(paths.MetaDir())
 	r.history = app.OpenHistory(paths.HistoryDir())
 	r.replHistory = app.OpenReplHistory(paths.ReplHistory())
+	r.initMCP(paths.MCP())
 	if err := r.history.MigrateLegacy(filepath.Join(filepath.Dir(storePath), "history.jsonl")); err != nil {
-		app.LogWarn("history", "legacy migration failed", "err", err.Error())
+		app.LogWarn("history", "old format migration failed", "err", err.Error())
 	}
 	files := app.ConsoleFiles{Dir: r.store.ConsolesDir(), Store: r.store}
 	files.Migrate()
@@ -317,73 +245,14 @@ func (a *root) FlushAll() {
 		m.FlushCarets()
 		m.FlushAll()
 	}
+	if a.mcp.Manager != nil {
+		a.mcp.Manager.Close()
+	}
 }
 
 // flushTabPanelWidth 立即把分隔线宽度落盘（退出/切布局时用，不等防抖）。
 func (a *root) flushTabPanelWidth() {
 	a.saveTabPanelWidth()
-}
-
-// consoleMgr 懒初始化控制台管理器；没有连接库（无持久化）时返回 nil。
-func (a *root) consoleMgr() *app.ConsoleManager {
-	if a.session.Mgr == nil && a.store != nil {
-		a.session.Mgr = app.NewConsoleManager(a.store, app.ConsoleFiles{Dir: a.store.ConsolesDir(), Store: a.store})
-	}
-	return a.session.Mgr
-}
-
-// execDoneLogger 返回一次执行结束的日志回调（连接名在执行时读取，避免陈旧）。
-func (a *root) execDoneLogger(consoleID string) func(*engine.QueryResult, string, time.Duration) {
-	return func(_ *engine.QueryResult, errMsg string, dur time.Duration) {
-		// 成功不落日志（语句已在 exec/start 记过）；失败只补错误与耗时。
-		if errMsg == "" {
-			return
-		}
-		app.LogError("exec", "failed", "console", consoleID, "dur_ms", dur.Milliseconds(), "err", errMsg)
-	}
-}
-
-// newConsole 创建一个带当前结果设置（页大小/预算）的运行态。
-func (a *root) newConsole() *app.Console {
-	c := app.NewConsole()
-	c.SetPageSize(a.settings.ResultPrefs.PageSize)
-	c.SetResultBudgetMB(a.settings.ResultPrefs.BudgetMB)
-	return c
-}
-
-// applyResultLimits 把结果设置下发给所有已存在的运行态（含表视图）。
-func (a *root) applyResultLimits() {
-	set := func(c *app.Console) {
-		if c == nil {
-			return
-		}
-		c.SetPageSize(a.settings.ResultPrefs.PageSize)
-		c.SetResultBudgetMB(a.settings.ResultPrefs.BudgetMB)
-	}
-	set(a.con)
-	for _, c := range a.tabs.Consoles {
-		set(c)
-	}
-	for _, tt := range a.tabs.TempTabs {
-		if t, ok := tt.(*viewerTab); ok && t.rt != nil {
-			set(t.rt)
-		}
-	}
-}
-
-// runtime 返回某控制台的执行运行态（懒创建，结果按控制台各自保留）。
-func (a *root) runtime(id string) *app.Console {
-	if c, ok := a.tabs.Consoles[id]; ok {
-		return c
-	}
-	c := a.newConsole()
-	c.SetOnDone(a.execDoneLogger(id))
-	if a.hasWindow() {
-		win := a.win
-		c.SetPublisher(func(f func()) { a.safeUpdate(win, f) })
-	}
-	a.tabs.Consoles[id] = c
-	return c
 }
 
 // pageState 是一个结果 tab 的分页状态。页大小在每次执行时从结果设置取。
@@ -400,298 +269,31 @@ type pageState struct {
 	CountRuntime string // 统计执行用的运行态 id
 }
 
-// runtimeFor 返回某个运行态 id 的实例；空 id 用默认实例（scratch 执行/测试口）。
-func (a *root) runtimeFor(id string) *app.Console {
-	if id == "" {
-		return a.con
-	}
-	return a.runtime(id)
-}
-
-// currentRuntimeID 返回当前结果对应的运行态 id（多语句时为 consoleID#i）。
-func (a *root) currentRuntimeID() string {
-	if len(a.tabs.StmtRuns) > 0 && a.tabs.ActiveStmt < len(a.tabs.StmtRuns) {
-		return a.tabs.StmtRuns[a.tabs.ActiveStmt].runtimeID
-	}
-	return a.tabs.ActiveConsole
-}
-
-// currentRuntime 返回结果区展示的运行态：多语句时是当前语句，否则是当前控制台。
-func (a *root) currentRuntime() *app.Console {
-	if len(a.tabs.StmtRuns) > 0 && a.tabs.ActiveStmt < len(a.tabs.StmtRuns) {
-		return a.runtimeFor(a.tabs.StmtRuns[a.tabs.ActiveStmt].runtimeID)
-	}
-	return a.runtimeFor(a.tabs.ActiveConsole)
-}
-
-// hasPinned 报告本次执行里是否有钉住的结果 tab。
-func (a *root) hasPinned() bool {
-	for _, run := range a.tabs.StmtRuns {
-		if run.pinned {
-			return true
-		}
-	}
-	return false
-}
-
-// refreshStmtMarks 按语句范围与状态刷新编辑器 gutter 上的状态圆点：
-// 执行中强调色、成功绿色、失败红色。正文不再整行着色，免得和当前行高亮抢注意力。
-func (a *root) refreshStmtMarks() {
-	st := a.code.state
-	st.GutterMarks = nil
-	if len(a.tabs.StmtRuns) == 0 || st.Buffer == nil {
-		a.code.marks = nil
-		st.LineBackgrounds = nil
-		return
-	}
-	buf := st.Buffer
-	out := make([]myeditor.GutterMark, 0, len(a.tabs.StmtRuns))
-	for _, run := range a.tabs.StmtRuns {
-		// 钉住的结果来自旧正文，行号已经失效，不画 gutter 标记。
-		if run.pinned || !run.started || run.sql == "" {
-			continue
-		}
-		// 正文被编辑后偏移不再可信：只有当前切片仍等于执行时的语句快照才上色。
-		// 这样改过的语句、删掉的行以及被编辑挤位的后续语句都不会再挂错颜色。
-		if run.stmt.Start < 0 || run.stmt.Start >= run.stmt.End || run.stmt.End > buf.Len() ||
-			buf.Slice(run.stmt.Start, run.stmt.End) != run.sql {
-			continue
-		}
-		first := buf.Pos(run.stmt.Start).Line
-		last := buf.Pos(run.stmt.End - 1).Line
-		rt := a.runtimeFor(run.runtimeID)
-		col := a.stmtOKColor
-		switch {
-		case rt.Running():
-			col = a.stmtRunColor
-		case rt.Err() != "":
-			col = a.stmtErrColor
-		}
-		for line := first; line <= last; line++ {
-			out = append(out, myeditor.GutterMark{Line: line, Color: col})
-		}
-	}
-	a.code.marks = out
-	st.LineBackgrounds = nil
-}
-
-// activateConsole 把编辑器切成该控制台的正文，并安排光标回位。
-func (a *root) activateConsole(id string) bool {
-	m := a.consoleMgr()
-	if m == nil {
-		return false
-	}
-	if a.tempActive() {
-		a.leaveTemp()
-		if id == a.tabs.ActiveConsole {
-			return true
-		}
-	}
-	if id == a.tabs.ActiveConsole {
-		return true
-	}
-	a.ai.Plan.open = false
-	prev := a.tabs.ActiveConsole
-	if err := a.flushActive(); err != nil {
-		return false // 落盘失败不切换，避免丢编辑
-	}
-	// 旧控制台：flush 之后磁盘是权威，丢掉它的编辑器来源与内存正文。
-	m.DetachTextSource(prev)
-	rec, ok := m.OpenConsole(id)
-	if !ok {
-		return false
-	}
-	if rec.External {
-		a.ensureExternal(rec.ID)
-	}
-	// 目标控制台：同样以磁盘为准（它上次离开时已落盘）。
-	m.DetachTextSource(rec.ID)
-	a.saveStmtRuns(prev)
-	a.loadStmtRuns(rec.ID)
-	text, _ := m.Text(rec.ID)
-	a.code.SetActive(rec.ID, text)
-	start, end := m.Caret(rec.ID)
-	a.code.SetSelection(start, end)
-	a.tabs.ActiveConsole = rec.ID
-	// 状态点来自该控制台的 stmtRuns，必须在 SetActive 换成它的正文之后再算，
-	// 否则会沿用上一个控制台的圆点或按错误正文校验而全部丢掉。
-	a.refreshStmtMarks()
-	a.touchConsoleMRU(rec.ID)
-	// 活动控制台的正文惰性取自编辑器：逐帧只比较版本号，落盘时才拷贝。
-	m.SetTextSource(rec.ID, func() string { return a.code.Text() })
-	a.tabs.LastVer[rec.ID] = a.code.Version()
-	a.tabs.LastCaret = [2]int{start, end}
-	// 还原上次的视口：记住的是可视区首行，而不是光标行——否则几百行的控制台
-	// 重启后会把光标那行顶到编辑器最上面，看起来像没记住位置。
-	line := m.Scroll(rec.ID)
-	if n := a.code.state.Buffer.LineCount(); line > n-1 {
-		line = max(0, n-1)
-	}
-	a.code.state.ScrollTo(line)
-	a.tabs.LastScroll = line
-	a.runtime(rec.ID)
-	return true
-}
-
-// formatActive 格式化选区（无选区时整篇）；看不懂就保持原样。
-// 命令式控制台没有 SQL 格式化。格式化后光标与选区按 token 对齐留在原处。
-func (a *root) formatActive() {
-	if a.commandConsole() {
-		return
-	}
-	text := a.code.Text()
-	segStart, segEnd := 0, len(text)
-	selStart, selEnd, hadSel := a.code.Selection()
-	if hadSel {
-		segStart, segEnd = selStart, selEnd
-	}
-	if segStart >= segEnd {
-		return
-	}
-	// 要映射的是用户的光标/选区（相对片段）；无选区时映射光标。
-	spots := []int{selStart - segStart}
-	if hadSel {
-		spots = append(spots, selEnd-segStart)
-	}
-	formatted, mapped := app.FormatSQLMapped(a.connKind(), text[segStart:segEnd], spots...)
-	if formatted == text[segStart:segEnd] || formatted == "" {
-		return
-	}
-	if a.tabs.ActiveConsole != "" {
-		a.syncActiveBuffer()
-	}
-	a.code.Replace(segStart, segEnd, formatted)
-	if mapped == nil {
-		return // 映射失败：保留 Replace 后的光标（替换区末尾）
-	}
-	caret := segStart + mapped[0]
-	end := caret
-	if hadSel {
-		end = segStart + mapped[1]
-	}
-	// LastCaret 存 rune 偏移，由下一帧的 saveActiveCaret 从编辑器重新取，避免单位混用。
-	a.code.SetSelectionBytes(caret, end)
-}
-
-// hasSelection 报告当前是否有选区（「仅执行选中」的开关）。
-func (a *root) hasSelection() bool {
-	_, _, has := a.code.Selection()
-	return has
-}
-
-// setActiveText 整体替换当前正文（测试与设置窗口预设用）。
-func (a *root) setActiveText(text string) { a.code.SetText(text) }
-
-// activeText 返回当前正文。
-func (a *root) activeText() string { return a.code.Text() }
-
-// insertSQLAtCaret 在当前光标处插入一条 SQL，必要时补换行，避免和已有语句粘连。
-func (a *root) insertSQLAtCaret(sql string) {
-	runes := []rune(a.code.Text())
-	start, _ := a.code.CaretRunes()
-	if start < 0 || start > len(runes) {
-		start = len(runes)
-	}
-	insert := sql
-	if start > 0 && runes[start-1] != '\n' {
-		insert = "\n" + insert
-	}
-	if start < len(runes) && runes[start] != '\n' {
-		insert += "\n"
-	}
-	a.setSelection(start, start)
-	a.code.Insert(insert)
-	// 光标停在这条 SQL 的末尾，紧接着的执行才会命中它而不是后面的语句。
-	end := start + len([]rune(insert))
-	if insert[len(insert)-1] == '\n' {
-		end--
-	}
-	a.setSelection(end, end)
-}
-
-// setSelection 用 rune 偏移设置选区（测试用；编辑器内部是字节）。
-func (a *root) setSelection(startRune, endRune int) { a.code.SetSelection(startRune, endRune) }
-
-// flushActive 落盘当前控制台的正文与光标（切标签/关闭/执行前/退出）。
-func (a *root) flushActive() error {
-	if a.tabs.ActiveConsole == "" {
-		return nil
-	}
-	m := a.consoleMgr()
-	if m == nil {
-		return nil
-	}
-	s, e := a.code.CaretRunes()
-	m.SetCaret(a.tabs.ActiveConsole, s, e)
-	// 退出/切标签前补记一次视口首行：滚轮之后可能还没到下一帧。
-	if line := firstVisibleLine(a.code.state); line != a.tabs.LastScroll {
-		a.tabs.LastScroll = line
-		m.SetScroll(a.tabs.ActiveConsole, line)
-	}
-	m.FlushCarets()
-	if _, st, ok := a.activeExternal(); ok && (st.conflict || st.missing) {
-		// 外部文件冲突/缺失：把编辑器正文存回内存缓存，切标签不丢内容。
-		m.SetText(a.tabs.ActiveConsole, a.code.Text())
-		return nil
-	}
-	if err := m.Flush(a.tabs.ActiveConsole); err != nil {
-		a.consoleErr = err.Error()
-		app.LogWarn("console", "flush failed", "console", a.tabs.ActiveConsole, "err", err.Error())
-		return err
-	}
-	return nil
-}
-
-// syncActiveBuffer 把编辑器改动同步给管理器：只在文本版本变化时取 String()（O(n)），
-// 只在选区变化时记光标，保持逐帧成本为常数级。
-func (a *root) syncActiveBuffer() {
-	// 没有激活控制台时的临时缓冲同样要响应编辑：否则旧语句的行底色会留在正文上。
-	ver := a.code.Version()
-	if a.tabs.ActiveConsole == "" {
-		if ver != a.tabs.LastVer[""] {
-			a.tabs.LastVer[""] = ver
-			a.refreshStmtMarks()
-		}
-		return
-	}
-	m := a.consoleMgr()
-	if m == nil {
-		return
-	}
-	if ver != a.tabs.LastVer[a.tabs.ActiveConsole] {
-		a.tabs.LastVer[a.tabs.ActiveConsole] = ver
-		m.TouchVersion(a.tabs.ActiveConsole, ver)
-		a.refreshStmtMarks()
-	}
-	if s, e := a.code.CaretRunes(); [2]int{s, e} != a.tabs.LastCaret {
-		a.tabs.LastCaret = [2]int{s, e}
-		m.SetCaret(a.tabs.ActiveConsole, s, e)
-	}
-	// 视口首行同样防抖落库：滚动时逐帧算，SetScroll 内部去重。
-	if line := firstVisibleLine(a.code.state); line != a.tabs.LastScroll {
-		a.tabs.LastScroll = line
-		m.SetScroll(a.tabs.ActiveConsole, line)
-	}
-}
-
 // Attach 在窗口创建后接通主线程回投与原生窗口句柄。
 func (a *root) Attach(win *mygo.Window) {
 	a.win = win
+	a.drawnMenus = true
+	// 首帧视图可能早于窗口句柄接通；标题栏的窗口按钮靠这个信号补画。
+	a.bumpWindow()
 	win.OnFileDrop(func(e *mygo.FileDropEvent) { a.handleDroppedFiles(e.Paths) })
-	win.OnFocus(func() { a.pollExternalFiles(true) })
+	win.OnFocus(func() {
+		// 窗口重新获得焦点时先让当前事件处理完，再做外部文件轮询，
+		// 避免切换窗口后的第一次点击/右键等待磁盘扫描。
+		a.deferUI(func() { a.pollExternalFiles(true) })
+	})
 	win.OnClose(func(e *mygo.CloseEvent) {
 		// 整库导出/导入尚未完成时先确认，避免用户顺手关窗把文件/事务中断。
 		if a.sqlDump.Busy {
 			e.PreventDefault()
 			if !a.sqlDump.CloseConfirm {
-				a.safeUpdate(win, func() { a.sqlDump.CloseConfirm = true })
+				a.safeUpdate(win, func() { a.setDialogFlag(&a.sqlDump.CloseConfirm, true) })
 			}
 			return
 		}
 		if a.sqlImport.Busy {
 			e.PreventDefault()
 			if !a.sqlImport.CloseConfirm {
-				a.safeUpdate(win, func() { a.sqlImport.CloseConfirm = true })
+				a.safeUpdate(win, func() { a.setDialogFlag(&a.sqlImport.CloseConfirm, true) })
 			}
 			return
 		}
@@ -699,7 +301,14 @@ func (a *root) Attach(win *mygo.Window) {
 		if a.exportState.Busy {
 			e.PreventDefault()
 			if !a.exportState.CloseConfirm {
-				a.safeUpdate(win, func() { a.exportState.CloseConfirm = true })
+				a.safeUpdate(win, func() { a.setDialogFlag(&a.exportState.CloseConfirm, true) })
+			}
+			return
+		}
+		if a.resourceExport.Busy {
+			e.PreventDefault()
+			if !a.resourceExport.CloseConfirm {
+				a.safeUpdate(win, func() { a.setDialogFlag(&a.resourceExport.CloseConfirm, true) })
 			}
 			return
 		}
@@ -707,7 +316,7 @@ func (a *root) Attach(win *mygo.Window) {
 		if id := a.firstBlockedExternal(); id != "" {
 			e.PreventDefault()
 			a.deferActivateConsole(id, "")
-			a.external.ResolveOpen = true
+			a.setDialogFlag(&a.external.ResolveOpen, true)
 			return
 		}
 		a.FlushAll()
@@ -725,17 +334,10 @@ func (a *root) Attach(win *mygo.Window) {
 			a.settings.Win.SetTitle(locales.SettingsTitle() + " — " + app.DisplayName)
 		}
 	})
-}
-
-// applyEditorLanguage 让编辑器的语法跟随当前数据源与控制台方言
-// （MySQL 的 AUTO_INCREMENT 等按方言高亮；命令式控制台不套 SQL 词表）。
-func (a *root) applyEditorLanguage() {
-	a.code.SetLanguage(a.connKind(), a.consoleSyntax())
-}
-
-// View 是窗口内容入口。
-func (a *root) View(c *ui.Context) {
-	rootView(a)(c)
+	// 启动后后台检查一次插件更新；失败只写调试日志，不打扰使用。
+	a.startPluginUpdateCheck()
+	// MCP 只在 GUI 窗口存在时启动；关闭窗口后 listener 立即停止。
+	a.applyMCP()
 }
 
 // recoverPanic 是 UI 线程兜底：panic 只记日志并显示在顶栏，不让应用退出。
@@ -767,191 +369,8 @@ func (a *root) safeUpdateFunc(update func(func()), fn func()) {
 	}
 	update(func() {
 		defer a.recoverPanic("async update")
+		defer a.resultChanged()
+		defer a.bumpEditor()
 		fn()
 	})
-}
-
-func rootView(a *root) func(c *ui.Context) {
-	return func(c *ui.Context) {
-		if !app.DebugEnabled() {
-			a.guardView(func() { a.view(c) })
-			return
-		}
-		start := time.Now()
-		a.guardView(func() { a.view(c) })
-		a.recordFrameBuild(time.Since(start))
-	}
-}
-
-// frameStart 是一帧开始时的状态迁移阶段：主题、编辑器缓冲、外部文件轮询，
-// 以及上一帧排队的延迟动作。渲染分支此后只读，不再消费 pending* 字段。
-func (a *root) frameStart(c *ui.Context) {
-	a.applyTheme(c)
-	a.flushToasts(c)
-	a.maybeOpenSettings()
-	a.syncActiveBuffer()
-	a.applyEditorLanguage()
-	a.pollExternalFiles(false)
-	a.drainDeferred()
-	a.applyPaletteJump()
-	a.dispatchKeys(c)
-}
-
-// view 是一帧的真正构建（由 guardView 包裹）。
-func (a *root) view(c *ui.Context) {
-	defer func() { a.pointerDouble = false }()
-	a.frameStart(c)
-	{
-		a.modals.draw(c)
-		a.replModal(c)
-
-		pane := func() {
-			main := func() {
-				ui.Column(c).Fill().Children(func() {
-					// 标题栏（命令面板入口）；标签位置决定后面怎么排。
-					a.topBar(c)
-					pos := a.tabPosition()
-					if pos == app.TabPositionTop {
-						a.tabsRow(c)
-						a.connBar(c)
-						a.consoleContent(c)
-						return
-					}
-					left := pos == app.TabPositionLeft
-					panel := func() { a.tabsPanel(c, left) }
-					content := func() {
-						ui.Column(c).Direction(ui.LeftToRight).Grow(1).FillHeight().Children(func() {
-							a.connBar(c)
-							a.consoleContent(c)
-						})
-					}
-					// 折叠时是固定宽度的图标条，不需要分隔线。
-					if a.tabPanelCollapsed() {
-						ui.Row(c).Grow(1).FillWidth().Children(func() {
-							if left {
-								panel()
-							}
-							content()
-							if !left {
-								panel()
-							}
-						})
-						return
-					}
-					a.clampTabPanelWidth()
-					buildSplit := func() {
-						split := ui.Split(c, &a.settings.ConsolePrefs.TabPanelWidth, panel, content)
-						split.Fill()
-						if split.Changed() {
-							a.rememberTabPanelWidth(c.Now())
-						}
-						a.tickTabPanelWidth(c)
-					}
-					if left {
-						buildSplit()
-						return
-					}
-					// 右侧面板：整块在「从右到左」的容器里出生，第一块（面板）落到
-					// 右边；分隔线与拖动方向自然镜像，鼠标左移分隔线也左移。
-					// 必须先给容器 Direction 再建 Split，否则分隔线自身还是从左到右，
-					// 拖动方向会和布局相反。两个 pane 内部再强制回从左到右。
-					box := ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth()
-					box.Children(buildSplit)
-				})
-			}
-			if a.ai.Chat.open {
-				if a.ai.Chat.split <= 0 || a.ai.Chat.split >= 100 {
-					a.ai.Chat.split = 68
-				}
-				ui.SplitPercent(c, &a.ai.Chat.split, main, func() {
-					a.aiPanel(c)
-				}).Fill().SplitReset(68)
-				return
-			}
-			main()
-		}
-		ui.Box(c).Fill().ObserveInput(a.observeInputMods).Children(func() {
-			if a.sidebarHidden {
-				pane()
-				return
-			}
-			ui.Split(c, &a.sidebarWidth, func() {
-				a.sidebar(c)
-			}, pane).Fill()
-		})
-		// 最后画：浮窗提示盖在内容与弹窗之上。
-		a.toastViewport(c)
-	}
-}
-
-// consoleContent 是数据源栏下面的编辑器/结果区（含状态栏）。
-func (a *root) consoleContent(c *ui.Context) {
-	ui.Column(c).Grow(1).FillWidth().Padding(8).Gap(6).Children(func() {
-		if a.activeMonitorTab() != nil {
-			a.monitorPane(c)
-			return
-		}
-		if t := a.activeDBTab(); t != nil {
-			a.dbTabPane(c, t)
-			return
-		}
-		if a.viewerActive() {
-			a.viewerPane(c)
-			a.resultFooter(c)
-			return
-		}
-		// 编辑器 / 结果 分屏：按窗口高度取比例，结果区可 Alt+D 隐藏。
-		editor := func() {
-			a.externalBanner(c)
-			a.code.ViewWithDots(c).Label(locales.TopEditor())
-		}
-		work := func() {
-			if a.resultsHidden {
-				ui.Column(c).Grow(1).Children(editor)
-			} else if a.resultsMaximized {
-				a.resultPane(c)
-			} else {
-				ui.SplitVerticalPercent(c, &a.editorPercent, editor, func() {
-					a.resultPane(c)
-				}).Grow(1).SplitReset(65)
-			}
-		}
-		prefs := &a.settings.ConsolePrefs
-		if a.commandConsole() && prefs.CmdHistoryOpen {
-			prefs.CmdHistoryWidth = max(app.MinCmdHistoryWidth, min(app.MaxCmdHistoryWidth, prefs.CmdHistoryWidth))
-			// 面板在右侧：整个 Split 在「从右到左」容器里出生，第一块（历史）
-			// 落到右边，分隔线与拖动方向自然镜像。
-			box := ui.Column(c).Direction(ui.RightToLeft).Grow(1).FillWidth()
-			box.Children(func() {
-				split := ui.Split(c, &prefs.CmdHistoryWidth, func() {
-					a.commandHistoryPanel(c)
-				}, func() {
-					ui.Column(c).Direction(ui.LeftToRight).Grow(1).FillHeight().Children(work)
-				})
-				if split.Changed() {
-					a.rememberCmdHistoryWidth(c.Now())
-				}
-				split.Fill()
-			})
-			a.tickCmdHistoryWidth(c)
-		} else {
-			work()
-		}
-		// 状态栏贴在主窗口底部：结果区隐藏、执行计划或结果很高时都不会被挤掉。
-		a.resultFooter(c)
-		if a.resultsHidden {
-			a.resultRestoreButton(c)
-		}
-	})
-}
-
-// observeInputMods 记录指针按下/抬起时的修饰键和双击状态，供结果表格
-// 的双击手势判定使用。指针事件自带修饰键；不能用键盘累计状态兜底——
-// 弹窗打开期间可能收不到修饰键松开事件，累计值会粘住。
-func (a *root) observeInputMods(ev ui.InputEvent) {
-	switch ev.Kind {
-	case ui.InputPointerDown, ui.InputPointerUp:
-		a.resultClickMods = ev.Mods
-		a.pointerDouble = ev.Clicks >= 2
-	}
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
@@ -18,6 +19,9 @@ import (
 const (
 	keyspacePageSize = 200
 	keyspaceMaxKeys  = 5000
+	// keyspaceScanMaxRounds 是一次加载/点击「加载更多键」最多连续 SCAN 的轮数：
+	// MATCH 过滤可能在服务端返回空页但游标未结束，连续扫几轮才能拿到匹配键。
+	keyspaceScanMaxRounds = 10
 )
 
 type keyNode struct {
@@ -54,16 +58,17 @@ func (n *keyNode) insert(k engine.KeyInfo, sep string) {
 }
 
 type keyspaceState struct {
-	match   string // 输入框里的模式
-	applied string // 已提交给 SCAN 的模式
-	keys    map[string]engine.KeyInfo
-	root    *keyNode
-	cursor  string
-	done    bool
-	loaded  bool
-	loading bool
-	err     string
-	seq     uint64
+	match      *ui.Signal[string] // 输入框里的模式
+	applied    string             // 已提交给 SCAN 的模式
+	keys       map[string]engine.KeyInfo
+	root       *keyNode
+	cursor     string
+	done       bool
+	loaded     bool
+	loading    bool
+	roundEmpty bool // 本轮连续扫描达到上限仍未找到匹配键
+	err        string
+	seq        uint64
 
 	count        int64
 	countKnown   bool
@@ -72,7 +77,7 @@ type keyspaceState struct {
 }
 
 func newKeyspaceState() *keyspaceState {
-	return &keyspaceState{keys: map[string]engine.KeyInfo{}, root: newKeyNode("", "")}
+	return &keyspaceState{keys: map[string]engine.KeyInfo{}, root: newKeyNode("", ""), match: ui.NewSignal("")}
 }
 
 // keyspaceSep 返回 Redis 键名分隔符；空配置使用默认的冒号。
@@ -116,79 +121,157 @@ func (a *root) keyspaceFor(connID, schema string) *keyspaceState {
 	return st
 }
 
+// keyspaceStat 返回某 DB 的键空间统计快照；found 为 false 表示服务端未列出
+// 这个 DB（Redis 的 INFO keyspace 不列空库，含义是 0 个键）。
+func (a *root) keyspaceStat(connID, db string) (engine.KeyspaceStat, bool) {
+	st, ok := a.tree.KeyspaceStats[keyspaceKey(connID, db)]
+	return st, ok
+}
+
+// keyspaceStatRow 渲染 DB 节点展开后的基础统计；第一次展开时向会话拉取整条
+// 连接的 INFO keyspace，按 DB 缓存到下次刷新。
+func (a *root) keyspaceStatRow(p app.ConnProfile, schema string, depth int) {
+	if !a.tree.KeyspaceStatsTried[p.ID] && !a.tree.KeyspaceStatsLoading[p.ID] {
+		a.deferUI(func() { a.loadKeyspaceStats(p) })
+	}
+	st, found := a.keyspaceStat(p.ID, schema)
+	if !found && !a.tree.KeyspaceStatsTried[p.ID] {
+		return
+	}
+	ttl := "—"
+	if st.AvgTTL > 0 {
+		ttl = formatMonitorDuration(st.AvgTTL)
+	}
+	a.treeInfoRow(locales.KeyspaceStats(int(st.Keys), int(st.Expires), ttl), depth, style.Palette.TextMuted)
+}
+
+// loadKeyspaceStats 取一次 INFO keyspace 并按 DB 写入缓存；失败只记日志，
+// 侧栏仍显示零值统计，下次刷新再取。
+func (a *root) loadKeyspaceStats(p app.ConnProfile) {
+	if a.tree.KeyspaceStatsTried[p.ID] || a.tree.KeyspaceStatsLoading[p.ID] {
+		return
+	}
+	sess := a.sessionFor(p.ID)
+	statter, ok := sess.(engine.KeyspaceStatter)
+	if !ok {
+		return
+	}
+	if a.tree.KeyspaceStatsLoading == nil {
+		a.tree.KeyspaceStatsLoading = map[string]bool{}
+	}
+	if a.tree.KeyspaceStatsTried == nil {
+		a.tree.KeyspaceStatsTried = map[string]bool{}
+	}
+	a.tree.KeyspaceStatsLoading[p.ID] = true
+	gen := a.tree.Gen
+	var (
+		stats []engine.KeyspaceStat
+		err   error
+	)
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), schemaQueryTimeout)
+		defer cancel()
+		stats, err = statter.KeyspaceStats(ctx)
+	}, func() {
+		delete(a.tree.KeyspaceStatsLoading, p.ID)
+		a.tree.KeyspaceStatsTried[p.ID] = true
+		if gen != a.tree.Gen {
+			return
+		}
+		if err != nil {
+			app.LogWarn("catalog", "redis keyspace stats failed", "conn", p.ID, "err", err.Error())
+		} else {
+			if a.tree.KeyspaceStats == nil {
+				a.tree.KeyspaceStats = map[string]engine.KeyspaceStat{}
+			}
+			for _, st := range stats {
+				a.tree.KeyspaceStats[keyspaceKey(p.ID, st.Database)] = st
+			}
+		}
+		a.connChanged()
+	})
+}
+
 // keyspaceBody 是键空间主体（固定头 + 可滚动树）；测试与单标签渲染直接调用。
 // DB 页签里头部固定、只让树滚动，所以拆成 keyspaceHeader/keyspaceTree。
-func (a *root) keyspaceBody(c *ui.Context, p app.ConnProfile, schema string, depth int) {
-	a.keyspaceHeader(c, p, schema, depth)
-	a.keyspaceTree(c, p, schema, depth)
+func (a *root) keyspaceBody(p app.ConnProfile, schema string, depth int) {
+	ui.Dynamic(func() {
+		a.tabs.TempVersion.Get()
+		a.keyspaceHeader(p, schema, depth)
+		a.keyspaceTree(p, schema, depth)
+	})
 }
 
 // keyspaceHeader 渲染 MATCH 过滤、键数/加载状态与错误行；固定在滚动区外。
-func (a *root) keyspaceHeader(c *ui.Context, p app.ConnProfile, schema string, depth int) {
+func (a *root) keyspaceHeader(p app.ConnProfile, schema string, depth int) {
 	if a.sessionFor(p.ID) == nil {
 		return
 	}
 	st := a.keyspaceFor(p.ID, schema)
+	// 视图体只读状态；首次加载排到帧后，由事件回合写回。
 	if !st.loaded && !st.loading && st.err == "" {
-		a.loadKeyspace(p, schema, false)
+		a.deferUI(func() { a.loadKeyspace(p, schema, false) })
 	}
 	if !st.countKnown && !st.countLoading && st.countErr == "" {
-		a.loadKeyCount(p, schema)
+		a.deferUI(func() { a.loadKeyCount(p, schema) })
 	}
 
-	t := c.Theme()
-	ui.Row(c).Gap(4).AlignItems(ui.Center).PaddingStart(float32(4 + depth*folderIndent)).Children(func() {
-		in := ui.TextInput(c, &st.match).Placeholder(locales.KeyspacePattern()).Radius(controlRadius(c)).Fill()
-		if in.Submitted() {
+	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.PaddingStart(float32(4+depth*folderIndent))).Children(func() {
+		in := ui.TextInput(st.match)
+		in.Placeholder(locales.KeyspacePattern())
+		in.Style(style.Radius(controlRadius()), style.Width(style.Fill), style.Height(style.Fill))
+		in.OnSubmit(func() {
 			a.reloadKeyspace(p, schema)
-		}
-		if iconButtonPlain(c, iconRefresh, locales.KeyspaceRefresh(), t.TextMuted).Clicked() {
+		})
+		iconButtonPlain(iconRefresh, locales.KeyspaceRefresh(), style.Palette.TextMuted).OnClick(func() {
 			a.reloadKeyspace(p, schema)
-		}
+		})
 	})
 	if st.countKnown {
-		treeInfoRow(c, locales.KeyspaceApprox(int(st.count)), depth, t.TextMuted)
+		a.treeInfoRow(locales.KeyspaceApprox(int(st.count)), depth, style.Palette.TextMuted)
 	} else if st.countErr != "" {
-		treeInfoRow(c, st.countErr, depth, t.TextMuted)
+		a.treeInfoRow(st.countErr, depth, style.Palette.TextMuted)
 	}
 	if st.loading {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).PaddingStart(float32(4 + depth*folderIndent)).Children(func() {
-			ui.Spinner(c)
-			ui.Text(c, locales.TreeLoadingMeta()).FontSize(11.5).TextColor(t.TextMuted)
+		ui.Row().Style(style.Gap(6), style.Align(style.Center), style.PaddingStart(float32(4+depth*folderIndent))).Children(func() {
+			ui.Spinner()
+			ui.Text(locales.TreeLoadingMeta()).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted))
 		})
 	}
 	if st.err != "" {
-		treeInfoRow(c, st.err, depth, t.Danger)
+		a.treeInfoRow(st.err, depth, style.Palette.Danger)
 	}
 }
 
 // keyspaceTree 渲染空态、虚拟文件夹、键列表与加载更多；随左栏滚动。
-func (a *root) keyspaceTree(c *ui.Context, p app.ConnProfile, schema string, depth int) {
+func (a *root) keyspaceTree(p app.ConnProfile, schema string, depth int) {
 	st := a.keyspaceFor(p.ID, schema)
-	t := c.Theme()
+
 	if st.loaded && len(st.keys) == 0 && st.done && st.err == "" {
-		treeInfoRow(c, locales.KeyspaceEmpty(), depth, t.TextMuted)
+		a.treeInfoRow(locales.KeyspaceEmpty(), depth, style.Palette.TextMuted)
 	}
-	a.keyNodeRows(c, p, schema, st.root, depth, st.applied)
+	if st.roundEmpty {
+		a.treeInfoRow(locales.KeyspaceRoundEmpty(keyspaceScanMaxRounds), depth, style.Palette.TextMuted)
+	}
+	a.keyNodeRows(p, schema, st.root, depth, st.applied)
 	if len(st.keys) > keyspaceMaxKeys {
-		treeInfoRow(c, locales.KeyspaceTooMany(), depth, t.Warning)
+		a.treeInfoRow(locales.KeyspaceTooMany(), depth, style.Palette.Warning)
 		return
 	}
 	if st.loaded && !st.done && !st.loading {
-		row := treeRowBase(c, locales.KeyspaceLoadMore()).PaddingStart(float32(4 + depth*folderIndent))
+		row := a.treeRowBase(locales.KeyspaceLoadMore()).Style(style.PaddingStart(float32(4 + depth*folderIndent)))
 		row.Children(func() {
-			ui.Text(c, locales.KeyspaceLoadMore()).SingleLine()
-			ui.Spacer(c)
-			ui.Text(c, strconv.Itoa(len(st.keys))).FontSize(11).TextColor(t.TextMuted)
+			ui.Text(locales.KeyspaceLoadMore()).Style(style.SingleLine(true))
+			ui.Spacer()
+			ui.Text(strconv.Itoa(len(st.keys))).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
-		if row.Clicked() {
+		row.OnClick(func() {
 			a.loadKeyspace(p, schema, false)
-		}
+		})
 	}
 }
 
-func (a *root) keyNodeRows(c *ui.Context, p app.ConnProfile, schema string, n *keyNode, depth int, match string) {
-	t := c.Theme()
+func (a *root) keyNodeRows(p app.ConnProfile, schema string, n *keyNode, depth int, match string) {
 	names := make([]string, 0, len(n.folders))
 	for name := range n.folders {
 		names = append(names, name)
@@ -205,15 +288,15 @@ func (a *root) keyNodeRows(c *ui.Context, p app.ConnProfile, schema string, n *k
 		openKey := "ks|" + p.ID + "|" + schema + "|" + child.path
 		open := a.groupOpen(openKey, false)
 		icon := iconFolder
-		if *open {
+		if open {
 			icon = iconFolderOpen
 		}
-		row := treeGroupRow(c, name+"/", open, depth, icon, t.TextMuted, func() {
-			ui.Text(c, strconv.Itoa(child.count)).FontSize(11).TextColor(t.TextMuted)
-		})
+		row := a.treeGroupRow(openKey, name+"/", false, depth, icon, style.Palette.TextMuted, func() {
+			ui.Text(strconv.Itoa(child.count)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+		}, func(bool) { a.tempChanged() })
 		_ = row
-		if *open {
-			a.keyNodeRows(c, p, schema, child, depth+1, match)
+		if open {
+			a.keyNodeRows(p, schema, child, depth+1, match)
 		}
 	}
 	keys := append([]engine.KeyInfo(nil), n.keys...)
@@ -222,7 +305,7 @@ func (a *root) keyNodeRows(c *ui.Context, p app.ConnProfile, schema string, n *k
 		if a.searchFiltersObjects(p) && !a.objMatch(k.Key) {
 			continue
 		}
-		a.keyRow(c, p, schema, k, depth)
+		a.keyRow(p, schema, k, depth)
 	}
 }
 
@@ -288,33 +371,33 @@ func globMatch(pattern, s string) bool {
 	return strings.HasSuffix(s, parts[len(parts)-1])
 }
 
-func (a *root) keyRow(c *ui.Context, p app.ConnProfile, schema string, k engine.KeyInfo, depth int) {
-	t := c.Theme()
+func (a *root) keyRow(p app.ConnProfile, schema string, k engine.KeyInfo, depth int) {
+	c := ui.Current()
 	selKey := "key|" + p.ID + "|" + schema + "|" + k.Key
-	row := treeRowBase(c, k.Key).PaddingStart(float32(4 + depth*folderIndent))
+	row := a.treeRowBase(k.Key).Style(style.PaddingStart(float32(4 + depth*folderIndent)))
 	active := a.tree.Selected == selKey
 	if cur := a.activeKeyTab(); cur != nil && cur.connID == p.ID && cur.db == schema && cur.key == k.Key {
 		active = true
 	}
 	if active {
-		row.Background(t.Accent.Alpha(0.12))
+		row.Style(style.Background(style.Palette.Accent.Alpha(0.12)))
 	}
 	row.Children(func() {
-		ui.Icon(c, iconHash).FontSize(14).TextColor(t.TextMuted)
-		ui.Text(c, escapeControlChars(k.Key)).SingleLine()
-		ui.Spacer(c)
-		ui.Text(c, keyTypeLabel(k.Type)).FontSize(10.5).TextColor(t.TextMuted)
+		ui.Icon(iconHash).Style(style.FontSize(14), style.TextColor(style.Palette.TextMuted))
+		ui.Text(escapeControlChars(k.Key)).Style(style.SingleLine(true))
+		ui.Spacer()
+		ui.Text(keyTypeLabel(k.Type)).Style(style.FontSize(10.5), style.TextColor(style.Palette.TextMuted))
 		if k.TTL > 0 {
-			ui.Text(c, formatDuration(k.TTL)).FontSize(10.5).TextColor(t.Warning)
+			ui.Text(formatDuration(k.TTL)).Style(style.FontSize(10.5), style.TextColor(style.Palette.Warning))
 		}
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		a.openKeyTab(p, schema, k.Key)
-	}
+	})
 	row.ContextMenu(func(m *ui.Menu) {
-		if m.Item(locales.KeyCopy()).Chosen() {
+		m.Item(locales.KeyCopy()).OnClick(func() {
 			c.WriteClipboard(k.Key)
-		}
+		})
 	})
 }
 
@@ -389,11 +472,11 @@ func keyspaceMatchPattern(match string) string {
 
 func (a *root) reloadKeyspace(p app.ConnProfile, schema string) {
 	st := a.keyspaceFor(p.ID, schema)
-	st.applied = keyspaceMatchPattern(st.match)
+	st.applied = keyspaceMatchPattern(st.match.Peek())
 	st.seq++
 	st.keys = map[string]engine.KeyInfo{}
 	st.root = newKeyNode("", "")
-	st.cursor, st.done, st.loaded, st.loading, st.err = "", false, false, false, ""
+	st.cursor, st.done, st.loaded, st.loading, st.roundEmpty, st.err = "", false, false, false, false, ""
 	st.countKnown, st.countErr, st.countLoading = false, "", false
 	a.loadKeyspace(p, schema, true)
 }
@@ -414,33 +497,52 @@ func (a *root) loadKeyspace(p app.ConnProfile, schema string, reset bool) {
 		st.seq++
 		st.keys = map[string]engine.KeyInfo{}
 		st.root = newKeyNode("", "")
-		st.cursor, st.done, st.loaded, st.err = "", false, false, ""
+		st.cursor, st.done, st.loaded, st.roundEmpty, st.err = "", false, false, false, ""
 	}
 	st.loading = true
+	st.roundEmpty = false
 	seq := st.seq
 	cursor, match := st.cursor, st.applied
-	var page engine.KeyScan
-	var err error
+	var (
+		keys      []engine.KeyInfo
+		restarted bool
+		err       error
+	)
+	done := st.done
 	a.runBackground(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		page, err = scanner.ScanKeys(ctx, schema, cursor, match, keyspacePageSize)
+		for range keyspaceScanMaxRounds {
+			var page engine.KeyScan
+			page, err = scanner.ScanKeys(ctx, schema, cursor, match, keyspacePageSize)
+			if err != nil {
+				return
+			}
+			restarted = restarted || page.Restarted
+			cursor, done = page.Cursor, page.Done
+			keys = append(keys, page.Keys...)
+			if len(page.Keys) > 0 || page.Done {
+				break
+			}
+		}
 	}, func() {
 		if st.seq != seq {
 			return
 		}
 		st.loading = false
 		st.loaded = true
+		defer a.tempChanged()
 		if err != nil {
 			st.err = app.ErrorText(err)
 			return
 		}
 		st.err = ""
-		for _, k := range page.Keys {
+		for _, k := range keys {
 			st.add(k, p.KeySep)
 		}
-		st.cursor, st.done = page.Cursor, page.Done
-		if page.Restarted {
+		st.cursor, st.done = cursor, done
+		st.roundEmpty = len(keys) == 0 && !done
+		if restarted {
 			app.LogWarn("catalog", "redis keyspace restarted", "conn", p.ID, "db", schema)
 			a.toastInfo(locales.KeyspaceRestarted())
 		}
@@ -469,6 +571,7 @@ func (a *root) loadKeyCount(p app.ConnProfile, schema string) {
 		if st.seq != seq {
 			return
 		}
+		defer a.tempChanged()
 		st.countLoading = false
 		if err != nil {
 			st.countErr = app.ErrorText(err)

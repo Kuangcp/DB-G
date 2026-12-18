@@ -27,3 +27,18 @@ d'` {
 		t.Fatalf("pg literal = %q", got)
 	}
 }
+
+func TestQuoteIdentSQLServerAndOracle(t *testing.T) {
+	if got := QuoteIdent("sqlserver", "a]b"); got != "[a]]b]" {
+		t.Fatalf("sqlserver ident = %q", got)
+	}
+	if got := QuoteIdent("mssql", "x"); got != "[x]" {
+		t.Fatalf("mssql alias ident = %q", got)
+	}
+	if got := QuoteIdent("oracle", `a"b`); got != `"a""b"` {
+		t.Fatalf("oracle ident = %q", got)
+	}
+	if got := QuoteString("oracle", "a'b"); got != "'a''b'" {
+		t.Fatalf("oracle literal = %q", got)
+	}
+}

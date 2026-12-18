@@ -9,6 +9,7 @@ import (
 
 	"db-g/ai"
 	"db-g/app"
+	"db-g/locales"
 )
 
 func TestCtrlKOpensRewriteForSelection(t *testing.T) {
@@ -19,17 +20,20 @@ func TestCtrlKOpensRewriteForSelection(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyK)
 	tt.Frame()
 
-	if !a.ai.Rewrite.open {
+	if !a.ai.Rewrite.open.Get() {
 		t.Fatal("Ctrl+K should open the rewrite modal")
 	}
-	if a.ai.Rewrite.target != sql {
-		t.Fatalf("target: %q", a.ai.Rewrite.target)
+	if a.ai.Rewrite.target.Get() != sql {
+		t.Fatalf("target: %q", a.ai.Rewrite.target.Get())
 	}
 	if got := a.code.Text(); got != sql {
 		t.Fatalf("Ctrl+K must not cut to line end: %q", got)
 	}
 	if !tt.HasText("AI 改写 SQL") || !tt.HasText("Ctrl+Enter 发送指令") {
 		t.Fatalf("modal missing: %q", tt.Texts())
+	}
+	if !tt.HasText(locales.AiRewriteSend()) {
+		t.Fatalf("modal should offer a send button: %q", tt.Texts())
 	}
 }
 
@@ -49,7 +53,7 @@ func TestAIRewriteReplacesSelection(t *testing.T) {
 	a.ai.Prefs.Model = "fake"
 	a.ai.PrefsPath = filepath.Join(t.TempDir(), "ai.json")
 	a.history = app.OpenHistory(t.TempDir())
-	a.ai.Rewrite.instruction = "只查 id"
+	a.ai.Rewrite.instruction.Set("只查 id")
 	a.startAIRewrite()
 
 	if a.ai.Rewrite.loading || a.ai.Rewrite.err != "" || a.ai.Rewrite.diff == nil {
@@ -57,6 +61,10 @@ func TestAIRewriteReplacesSelection(t *testing.T) {
 	}
 	if got := a.ai.Rewrite.result; got != "SELECT id FROM users WHERE id = 1" {
 		t.Fatalf("result: %q", got)
+	}
+	tt.Frame()
+	if !tt.HasText(locales.AiReplaceSelection()) || !tt.HasText(locales.AiAppendAfter()) {
+		t.Fatalf("rewrite modal did not refresh after the result: %q", tt.Texts())
 	}
 	body := p.req.Messages[1].Content
 	for _, want := range []string{"SQL to Rewrite", "只查 id", sql} {
@@ -68,7 +76,7 @@ func TestAIRewriteReplacesSelection(t *testing.T) {
 	if got := a.code.Text(); got != "SELECT id FROM users WHERE id = 1" {
 		t.Fatalf("editor: %q", got)
 	}
-	if a.ai.Rewrite.open {
+	if a.ai.Rewrite.open.Get() {
 		t.Fatal("modal should close after apply")
 	}
 	// 执行历史只记真实执行；这次改写不能混进去。
@@ -95,6 +103,7 @@ func TestAIRewriteReplacesSelection(t *testing.T) {
 	a.ai.Chat.open = true
 	a.ai.Chat.showHistory = true
 	a.loadAIChat()
+	a.bumpAILayout()
 	tt.Frame()
 	if !tt.HasText("改写：只查 id") {
 		t.Fatalf("AI history missing rewrite: %q", tt.Texts())
@@ -112,7 +121,7 @@ func TestAIRewriteAppendsAfterSelection(t *testing.T) {
 		{Kind: ai.EventDone},
 	}}
 	a.ai.Prefs.Model = "fake"
-	a.ai.Rewrite.instruction = "再来一条"
+	a.ai.Rewrite.instruction.Set("再来一条")
 	a.startAIRewrite()
 	a.applyAIRewrite(true)
 	if got := a.code.Text(); got != "SELECT 1;\nSELECT 2;" {
@@ -131,7 +140,7 @@ func TestAIRewriteRejectsStaleTarget(t *testing.T) {
 		{Kind: ai.EventDone},
 	}}
 	a.ai.Prefs.Model = "fake"
-	a.ai.Rewrite.instruction = "改成 2"
+	a.ai.Rewrite.instruction.Set("改成 2")
 	a.startAIRewrite()
 	a.setActiveText("SELECT 9;")
 	a.applyAIRewrite(false)
@@ -150,7 +159,7 @@ func TestAIRewriteFallsBackToStatement(t *testing.T) {
 	tt.Frame()
 	tt.Key(ui.Ctrl, ui.KeyK)
 	tt.Frame()
-	if !a.ai.Rewrite.open || !strings.Contains(a.ai.Rewrite.target, "SELECT 2") {
+	if !a.ai.Rewrite.open.Get() || !strings.Contains(a.ai.Rewrite.target.Get(), "SELECT 2") {
 		t.Fatalf("rewrite state: %+v", a.ai.Rewrite)
 	}
 }

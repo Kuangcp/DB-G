@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/app"
 	"db-g/locales"
 )
@@ -45,7 +43,7 @@ func TestConnFailureShowsToastNotTopBar(t *testing.T) {
 		t.Fatal("B 打开失败不该影响 A 的会话")
 	}
 
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	// 浮窗文本带原始驱动错误，按前缀从实际文案里取完整那一行。
 	full := ""
@@ -77,7 +75,7 @@ func TestConnFailureShowsToastNotTopBar(t *testing.T) {
 func TestToastCloseButtonDismisses(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.toastError("可以手动关掉")
-	tt := ui.NewTester(rootView(a), 800, 600)
+	tt := newRootTester(t, a, 800, 600)
 	tt.Frame()
 	if !tt.HasText("可以手动关掉") {
 		t.Fatalf("浮窗没显示: %q", tt.Texts())
@@ -96,7 +94,7 @@ func TestToastCopyButtonCopiesText(t *testing.T) {
 	a := newConsoleRoot(t)
 	msg := "Error 1045 (28000): Access denied for user 'root'@'172.25.0.1' (using password: NO)"
 	a.toastError(msg)
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	tt.Frame()
 	copyRect, ok := tt.Find(locales.CommonCopy())
 	if !ok {
@@ -131,7 +129,7 @@ func TestInfoToastIsCompactAndShort(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.toastInfo(locales.ViewerCopied())
 	a.toastError("连接失败：错误要留得久一些")
-	tt := ui.NewTester(rootView(a), 900, 600)
+	tt := newRootTester(t, a, 900, 600)
 	tt.Frame()
 	if !tt.HasText(locales.ViewerCopied()) || !tt.HasText("错误要留得久一些") {
 		t.Fatalf("两条提示都应显示: %q", tt.Texts())
@@ -149,7 +147,7 @@ func TestInfoToastIsCompactAndShort(t *testing.T) {
 }
 
 // countLabels 数一帧里同名标签出现几次。
-func countLabels(tt *ui.Tester, text string) int {
+func countLabels(tt *testRootTester, text string) int {
 	n := 0
 	for _, s := range tt.Texts() {
 		if s == text {
@@ -190,7 +188,7 @@ func TestEnsureConsoleConnFailureLeavesTopBarClean(t *testing.T) {
 	if a.connErrOf(p.ID) == "" {
 		t.Fatal("失败原因要记在数据源名下（红点 + Tooltip）")
 	}
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("坏库 连接失败") {
 		t.Fatalf("应弹出连接失败浮窗: %q", tt.Texts())

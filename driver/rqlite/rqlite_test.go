@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"db-g/engine"
+	"db-g/internal/integration"
 
 	rqlhttp "github.com/rqlite/rqlite-go-http"
 )
@@ -179,7 +180,7 @@ func TestCaps(t *testing.T) {
 func TestIntegration(t *testing.T) {
 	raw := os.Getenv("RQLITE_URL")
 	if raw == "" {
-		t.Skip("RQLITE_URL not set")
+		integration.SkipOrFail(t, "RQLITE_URL not set")
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" {

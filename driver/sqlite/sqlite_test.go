@@ -228,11 +228,31 @@ func TestCellAndResultBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(q.Rows) != 17 {
-		t.Fatalf("rows = %d, want 17 (one row overshoots the 16MB budget)", len(q.Rows))
+	if len(q.Rows) != 16 {
+		t.Fatalf("rows = %d, want 16 (16×1MB values plus per-row overhead hit the 16MB budget)", len(q.Rows))
 	}
 	if !q.Truncated {
 		t.Fatal("16MB budget must mark Truncated")
+	}
+}
+
+// 全 NULL 列的值字节为 0；预算仍要按每格 any + 行头的固定开销停读，
+// 否则宽表/大量 NULL 可以远超预算而完全不截断。
+func TestResultBudgetCountsRowOverhead(t *testing.T) {
+	s := newMemSession(t)
+	ctx := engine.WithPageSize(context.Background(), 100_000)
+	ctx = engine.WithResultBudget(ctx, 1)
+	q, err := s.RunStatement(ctx,
+		"WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM c WHERE i<50000) SELECT NULL FROM c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := (1 << 20) / engine.ResultRowCost(1)
+	if !q.Truncated {
+		t.Fatalf("1MB budget must truncate: rows=%d", len(q.Rows))
+	}
+	if len(q.Rows) < want-1 || len(q.Rows) > want+1 {
+		t.Fatalf("rows = %d, want about %d (budget counts 40-byte row overhead)", len(q.Rows), want)
 	}
 }
 
@@ -663,5 +683,27 @@ func TestTriggerObjectsAndDDL(t *testing.T) {
 	ddl, err := s.(engine.SchemaObjectDDLer).ObjectDDLIn(ctx, "", engine.DBObject{Kind: engine.ObjectTrigger, Name: "trig_t_ai"})
 	if err != nil || !strings.Contains(strings.ToUpper(ddl), "CREATE TRIGGER") {
 		t.Fatalf("trigger ddl = %q err=%v", ddl, err)
+	}
+}
+
+func TestReadOnlySessionRejectsWrites(t *testing.T) {
+	ctx := context.Background()
+	s, err := engine.Open(engine.Profile{Kind: "sqlite", Name: "ro", DSN: ":memory:", ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Open(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.RunStatement(ctx, "CREATE TABLE t (id INTEGER)"); err == nil {
+		t.Fatal("CREATE must fail in a read-only session")
+	}
+	res, err := s.RunStatement(ctx, "SELECT 42 AS answer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Rows) != 1 || res.Rows[0][0] != int64(42) {
+		t.Fatalf("rows = %#v", res.Rows)
 	}
 }

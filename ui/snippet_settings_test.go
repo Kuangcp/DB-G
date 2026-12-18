@@ -10,7 +10,7 @@ import (
 	"db-g/locales"
 )
 
-func openSnippetSettings(t *testing.T) (*root, *ui.Tester) {
+func openSnippetSettings(t *testing.T) (*root, *testRootTester) {
 	t.Helper()
 	a := newConsoleRoot(t)
 	a.settings.SnippetsPath = filepath.Join(t.TempDir(), "snippets.json")
@@ -64,6 +64,7 @@ func TestSnippetSettingsAddSaves(t *testing.T) {
 func TestSnippetSettingsRejectsDuplicate(t *testing.T) {
 	a, tt := openSnippetSettings(t)
 	a.settings.Snippets = app.SnippetPrefs{Items: []app.Snippet{{Key: "ccount", Body: "select 1"}}}
+	a.settingsChanged()
 	tt.Frame()
 	if err := tt.Click(locales.SnippetsAdd()); err != nil {
 		t.Fatal(err)
@@ -96,6 +97,7 @@ func TestSnippetSettingsEditRow(t *testing.T) {
 		{Key: "ccount", Body: "select count(*) from "},
 		{Key: "sel", Body: "select * from "},
 	}}
+	a.settingsChanged()
 	tt.Frame()
 	if err := tt.Click("ccount"); err != nil {
 		t.Fatal(err)
@@ -104,11 +106,11 @@ func TestSnippetSettingsEditRow(t *testing.T) {
 	if !a.settings.SnippetEdit.Open || a.settings.SnippetEdit.Index != 0 {
 		t.Fatalf("row click did not open the editor: %+v", a.settings.SnippetEdit)
 	}
-	if a.settings.SnippetEdit.Key != "ccount" || a.settings.SnippetEdit.Body != "select count(*) from " {
+	if a.settings.SnippetEdit.Key.Get() != "ccount" || a.settings.SnippetEdit.Body.Get() != "select count(*) from " {
 		t.Fatalf("editor not prefilled: %+v", a.settings.SnippetEdit)
 	}
 	// 输入交互由新增用例覆盖；这里改正文并保存，验证更新落盘。
-	a.settings.SnippetEdit.Body = "select count(*) "
+	a.settings.SnippetEdit.Body.Set("select count(*) ")
 	if err := tt.Click(locales.CommonSave()); err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +131,7 @@ func TestSnippetSettingsEditRow(t *testing.T) {
 func TestSnippetSettingsDeleteNeedsConfirm(t *testing.T) {
 	a, tt := openSnippetSettings(t)
 	a.settings.Snippets = app.SnippetPrefs{Items: []app.Snippet{{Key: "ccount", Body: "select 1"}}}
+	a.settingsChanged()
 	tt.Frame()
 	if err := tt.Click("ccount"); err != nil {
 		t.Fatal(err)
@@ -169,6 +172,7 @@ func TestSnippetRowsAlignPreviewColumn(t *testing.T) {
 		{Key: "sel", Body: "select 1"},
 		{Key: "ccount", Body: "select 2"},
 	}}
+	a.settingsChanged()
 	tt.Frame()
 	first, ok := tt.Find("select 1")
 	if !ok {

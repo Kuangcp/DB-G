@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,14 +11,15 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
+	"db-g/engine"
 	"db-g/locales"
 	"db-g/sql"
 )
 
 // openSettingsSection 打开设置窗口并切到指定分区。
-func openSettingsSection(t *testing.T, a *root, label string) *ui.Tester {
+func openSettingsSection(t *testing.T, a *root, label string) *testRootTester {
 	t.Helper()
-	tt := ui.NewTester(a.settingsView, 720, 520)
+	tt := newTester(t, a.settingsView, 720, 520)
 	tt.Frame()
 	if err := tt.Click(label); err != nil {
 		t.Fatalf("切到「%s」分区: %v", label, err)
@@ -38,7 +40,7 @@ func TestSettingsViewShowsPerformanceControls(t *testing.T) {
 
 func TestTopBarDropsDebugControls(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	for _, gone := range []string{"3k", "12k", "100k"} {
 		if tt.HasText(gone) {
@@ -64,7 +66,7 @@ func TestSettingsPresetWritesActiveConsole(t *testing.T) {
 		t.Fatal("activate")
 	}
 	tt := openSettingsSection(t, a, "调试")
-	tt.Scroll(360, 300, 0, 600) // 健康检查占用更多高度，滚到预设区
+	tt.Scroll(360, 300, 0, 900) // 渲染与健康检查占用更多高度，滚到预设区
 	tt.Frame()
 	if err := tt.Click("3k"); err != nil {
 		t.Fatal(err)
@@ -86,7 +88,7 @@ func TestSettingsPresetNeedsActiveConsole(t *testing.T) {
 	a := newConsoleRoot(t)
 	before := a.activeText()
 	tt := openSettingsSection(t, a, "调试")
-	tt.Scroll(360, 300, 0, 600)
+	tt.Scroll(360, 300, 0, 900)
 	tt.Frame()
 	_ = tt.Click("12k")
 	if got := a.activeText(); got != before {
@@ -95,19 +97,67 @@ func TestSettingsPresetNeedsActiveConsole(t *testing.T) {
 }
 
 type fakeSettingsWin struct {
-	focuses int
-	updates int
-	options mygo.WindowOptions
+	focuses  int
+	updates  int
+	options  mygo.WindowOptions
+	position [2]int
+	size     [2]int
+	gotPos   bool
+	gotSize  bool
 }
 
-func (f *fakeSettingsWin) Focus()                          { f.focuses++ }
-func (f *fakeSettingsWin) Update(func())                   { f.updates++ }
-func (f *fakeSettingsWin) Minimize()                       {}
-func (f *fakeSettingsWin) IsMaximized() bool               { return false }
-func (f *fakeSettingsWin) ToggleMaximize()                 {}
-func (f *fakeSettingsWin) Close()                          {}
-func (f *fakeSettingsWin) SetTitle(string)                 {}
-func (f *fakeSettingsWin) SetBackgroundColor(string) error { return nil }
+func (f *fakeSettingsWin) Focus()            { f.focuses++ }
+func (f *fakeSettingsWin) Update(func())     { f.updates++ }
+func (f *fakeSettingsWin) Minimize()         {}
+func (f *fakeSettingsWin) IsMaximized() bool { return false }
+func (f *fakeSettingsWin) ToggleMaximize()   {}
+func (f *fakeSettingsWin) Close()            {}
+func (f *fakeSettingsWin) SetTitle(string)   {}
+func (f *fakeSettingsWin) SetBackgroundColor(string) error {
+	return nil
+}
+func (f *fakeSettingsWin) SetPosition(x, y int) {
+	f.position, f.gotPos = [2]int{x, y}, true
+}
+func (f *fakeSettingsWin) SetSize(w, h int) {
+	f.size, f.gotSize = [2]int{w, h}, true
+}
+
+type fakeWindowStates struct {
+	states map[string]mygo.WindowState
+}
+
+func (f fakeWindowStates) LoadWindowStates() (map[string]mygo.WindowState, error) {
+	return f.states, nil
+}
+
+func (f fakeWindowStates) SaveWindowStates(map[string]mygo.WindowState) error { return nil }
+
+func TestSettingsWindowRestoresPositionAndSize(t *testing.T) {
+	open := func(t *testing.T, st mygo.WindowState) *fakeSettingsWin {
+		t.Helper()
+		a := newConsoleRoot(t)
+		a.SetWindowStateStore(fakeWindowStates{states: map[string]mygo.WindowState{settingsStateKey: st}})
+		f := &fakeSettingsWin{}
+		a.settings.OpenWin = func(mygo.WindowOptions) settingsWin { return f }
+		a.openSettings()
+		return f
+	}
+
+	f := open(t, mygo.WindowState{X: 120, Y: 80, Width: 900, Height: 700})
+	if !f.gotPos || f.position != [2]int{120, 80} {
+		t.Fatalf("position = %v (set=%v), want 120,80", f.position, f.gotPos)
+	}
+	if !f.gotSize || f.size != [2]int{900, 700} {
+		t.Fatalf("size = %v (set=%v), want 900x700", f.size, f.gotSize)
+	}
+
+	// 最大化时保存的不是普通窗口范围，不能套用。
+	f = open(t, mygo.WindowState{X: 120, Y: 80, Width: 900, Height: 700, Maximized: true})
+	if f.gotPos || f.gotSize {
+		t.Fatalf("maximized state must not set bounds: pos=%v size=%v", f.gotPos, f.gotSize)
+	}
+}
 
 func TestSettingsButtonOpensSingletonWindow(t *testing.T) {
 	a := newConsoleRoot(t)
@@ -117,7 +167,7 @@ func TestSettingsButtonOpensSingletonWindow(t *testing.T) {
 		created = append(created, f)
 		return f
 	}
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
@@ -261,10 +311,11 @@ func TestFontSectionCoversThreeAreas(t *testing.T) {
 	a.settings.FontPrefs.UI = "Noto Sans CJK SC"
 	a.applyFontPrefs()
 	var got string
-	tt = ui.NewTester(func(c *ui.Context) {
-		a.applyTheme(c)
-		got = c.Theme().Font
-		ui.Text(c, "x")
+	tt = newTester(t, func() {
+		c := ui.Current()
+		a.applyTheme()
+		got = ui.Untrack(func() string { return c.Theme().Font })
+		ui.Text("x")
 	}, 400, 200)
 	tt.Frame()
 	if got != "Noto Sans CJK SC" {
@@ -279,7 +330,7 @@ func TestFontSectionCoversThreeAreas(t *testing.T) {
 // 窗口左下角显示版本号。
 func TestSettingsShowsVersion(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(a.settingsView, 720, 520)
+	tt := newTester(t, a.settingsView, 720, 520)
 	tt.Frame()
 	if !tt.HasText(app.Version()) {
 		t.Fatalf("缺少版本号 %q: %q", app.Version(), tt.Texts())
@@ -291,7 +342,9 @@ func TestAppearanceSectionControls(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.settings.ThemePath = filepath.Join(t.TempDir(), "theme.json")
 	tt := openSettingsSection(t, a, "外观")
-	for _, want := range []string{"跟随系统", "浅色", "深色", "强调色", "密度", "预览", "恢复默认", "导出主题…", "导入主题…", "启用 GPU 渲染"} {
+	tt.SetSize(720, 900)
+	tt.Frame()
+	for _, want := range []string{"跟随系统", "浅色", "深色", "强调色", "密度", "预览", "恢复默认", "导出主题…", "导入主题…"} {
 		if !tt.HasText(want) {
 			t.Fatalf("appearance section missing %q: %q", want, tt.Texts())
 		}
@@ -312,21 +365,52 @@ func TestAppearanceSectionControls(t *testing.T) {
 	if a.settings.ThemePrefs.Accent != "violet" {
 		t.Fatalf("accent: %+v", a.settings.ThemePrefs)
 	}
+	if err := tt.Click("强调色：青绿"); err != nil {
+		t.Fatal(err)
+	}
+	if a.settings.ThemePrefs.Accent != "teal" {
+		t.Fatalf("accent: %+v", a.settings.ThemePrefs)
+	}
 	if err := tt.Click("紧凑"); err != nil {
 		t.Fatal(err)
 	}
 	if a.settings.ThemePrefs.Density != app.ThemeDensityCompact {
 		t.Fatalf("density: %+v", a.settings.ThemePrefs)
 	}
-	if err := tt.Click("启用 GPU 渲染"); err != nil {
+}
+
+// 调试分区：渲染方式（三档 + Vulkan 呈现）与其它调试项一起。
+func TestDebugSectionRendererControls(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.settings.ThemePath = filepath.Join(t.TempDir(), "theme.json")
+	tt := openSettingsSection(t, a, "调试")
+	tt.SetSize(720, 1000)
+	tt.Frame()
+	for _, want := range []string{"渲染", "自动选择", "硬件渲染", "软件渲染", "Vulkan 呈现方式", "自动", "同步文件", "等待 GPU"} {
+		if !tt.HasText(want) {
+			t.Fatalf("debug section missing %q: %q", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("软件渲染"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	if !a.settings.ThemePrefs.SoftwareRender {
-		t.Fatalf("GPU switch did not turn off rendering: %+v", a.settings.ThemePrefs)
+	if a.settings.ThemePrefs.Renderer != app.RendererSoftware || !a.settings.ThemePrefs.SoftwareRender {
+		t.Fatalf("software renderer not selected: %+v", a.settings.ThemePrefs)
 	}
-	if got, _ := app.LoadThemePrefs(a.settings.ThemePath); !got.SoftwareRender {
-		t.Fatalf("persisted software render: %+v", got)
+	if err := tt.Click("硬件渲染"); err != nil {
+		t.Fatal(err)
+	}
+	if a.settings.ThemePrefs.Renderer != app.RendererGPU || a.settings.ThemePrefs.SoftwareRender {
+		t.Fatalf("hardware renderer not selected: %+v", a.settings.ThemePrefs)
+	}
+	if err := tt.Click("等待 GPU"); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.settings.ThemePrefs.VulkanPresent; got != app.VulkanPresentFence {
+		t.Fatalf("vulkan present: %q", got)
+	}
+	if got, _ := app.LoadThemePrefs(a.settings.ThemePath); got.Renderer != app.RendererGPU || got.VulkanPresent != app.VulkanPresentFence {
+		t.Fatalf("persisted rendering: %+v", got)
 	}
 }
 
@@ -360,7 +444,7 @@ func TestThemeExportImport(t *testing.T) {
 		t.Fatalf("import: warn=%v err=%v", warn, err)
 	}
 	a.applyImportedTheme(prefs, warn)
-	want := app.ThemePrefs{Mode: "light", Scheme: app.ThemeSchemeDefault, Accent: "#7c3aed", Density: "roomy", Radius: 4, FontSize: 15}
+	want := app.ThemePrefs{Mode: "light", Scheme: app.ThemeSchemeDefault, Accent: "#7c3aed", Density: "roomy", Radius: 4, FontSize: 15, Renderer: app.RendererAuto}
 	if a.settings.ThemePrefs != want {
 		t.Fatalf("imported: %+v want %+v", a.settings.ThemePrefs, want)
 	}
@@ -369,7 +453,7 @@ func TestThemeExportImport(t *testing.T) {
 func TestSettingsTitleBarControls(t *testing.T) {
 	a := newConsoleRoot(t)
 	a.settings.Win = &fakeSettingsWin{}
-	tt := ui.NewTester(a.settingsView, 760, 600)
+	tt := newTester(t, a.settingsView, 760, 600)
 	tt.Frame()
 	for _, label := range []string{"设置", "最小化", "最大化", "关闭窗口"} {
 		if _, ok := tt.Find(label); !ok {
@@ -379,7 +463,7 @@ func TestSettingsTitleBarControls(t *testing.T) {
 }
 
 // clickNumberPlus 点指定数字输入框右侧的 +；同页有多个 Increase 时按输入框位置定位。
-func clickNumberPlus(t *testing.T, tt *ui.Tester, label string) {
+func clickNumberPlus(t *testing.T, tt *testRootTester, label string) {
 	t.Helper()
 	r, ok := tt.Find(label)
 	if !ok {
@@ -390,7 +474,7 @@ func clickNumberPlus(t *testing.T, tt *ui.Tester, label string) {
 }
 
 // clickRestoreAtTitle 点标题行右端的「恢复默认」；同页有两个时按标题的纵向位置定位。
-func clickRestoreAtTitle(t *testing.T, tt *ui.Tester, title string) {
+func clickRestoreAtTitle(t *testing.T, tt *testRootTester, title string) {
 	t.Helper()
 	heading, ok := tt.Find(title)
 	if !ok {
@@ -402,6 +486,50 @@ func clickRestoreAtTitle(t *testing.T, tt *ui.Tester, title string) {
 	}
 	tt.ClickAt(btn.X+btn.W/2, heading.Y+heading.H/2)
 	tt.Frame()
+}
+
+func TestTreeHideEmptySettingHidesZeroGroups(t *testing.T) {
+	a := newSidebarRoot(t)
+	a.settings.TreePrefsPath = filepath.Join(t.TempDir(), "tree.json")
+	p := app.ConnProfile{Name: "lib", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	a.testSetSession(stored.ID, treeFakeSession{objs: []engine.DBObject{
+		{Kind: engine.ObjectTable, Name: "users"},
+	}})
+	openTreeConnForTest(t, a, stored)
+	openTreeKindForTest(t, a, stored, "", engine.ObjectTable)
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	if !tt.HasText("表 (1)") || !tt.HasText("视图 (0)") || !tt.HasText("触发器 (0)") {
+		t.Fatalf("default tree groups missing: %q", tt.Texts())
+	}
+	stt := openSettingsSection(t, a, locales.SettingsWorkspace())
+	if !stt.HasText(locales.SettingsTreeTitle()) || !stt.HasText(locales.SettingsTreeHideEmpty()) {
+		t.Fatalf("tree settings section missing: %q", stt.Texts())
+	}
+	cb, ok := stt.AccessByRole(ui.RoleCheckBox, locales.SettingsTreeHideEmpty())
+	if !ok {
+		t.Fatalf("hide-empty checkbox missing: %q", stt.Texts())
+	}
+	stt.ClickAt(cb.Bounds.X+cb.Bounds.W/2, cb.Bounds.Y+cb.Bounds.H/2)
+	stt.Frame()
+	if !a.settings.TreePrefs.HideEmpty {
+		t.Fatal("hide-empty pref not toggled")
+	}
+	prefs, warn := app.LoadTreePrefs(a.settings.TreePrefsPath)
+	if warn != "" || !prefs.HideEmpty {
+		t.Fatalf("tree prefs not saved: %+v warn=%q", prefs, warn)
+	}
+	tt.Frame()
+	if !tt.HasText("表 (1)") {
+		t.Fatalf("non-empty group should stay: %q", tt.Texts())
+	}
+	if tt.HasText("视图 (0)") || tt.HasText("触发器 (0)") {
+		t.Fatalf("empty groups should be hidden: %q", tt.Texts())
+	}
 }
 
 func TestResultBudgetSettingAppliesAndSaves(t *testing.T) {
@@ -524,7 +652,7 @@ func TestSettingsNumberFieldsWideEnough(t *testing.T) {
 // 设置窗口左侧导航固定 120px，所有分区标签都在这一列内可见。
 func TestSettingsNavWidth(t *testing.T) {
 	a := newConsoleRoot(t)
-	tt := ui.NewTester(a.settingsView, 720, 520)
+	tt := newTester(t, a.settingsView, 720, 520)
 	tt.Frame()
 	for _, label := range []string{"外观", "字体", "工作区", "调试"} {
 		r, ok := tt.Find(label)
@@ -539,7 +667,7 @@ func TestSettingsNavWidth(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	for _, title := range []string{locales.SettingsResultsTitle(), locales.SettingsConsoleTitle(), locales.SettingsProfiles()} {
+	for _, title := range []string{locales.SettingsTreeTitle(), locales.SettingsResultsTitle(), locales.SettingsConsoleTitle(), locales.SettingsProfiles()} {
 		if !tt.HasText(title) {
 			t.Fatalf("工作区分区缺少标题 %q: %v", title, tt.Texts())
 		}
@@ -553,6 +681,8 @@ func TestSettingsHealthSection(t *testing.T) {
 	app.LogWarn("exec", "health probe warning")
 	app.LogError("conn", "dial failed")
 	tt := openSettingsSection(t, a, "调试")
+	tt.SetSize(720, 900)
+	tt.Frame()
 	for _, want := range []string{
 		locales.SettingsHealthTitle(),
 		locales.HealthItemConfigDir(),
@@ -583,6 +713,8 @@ func TestSettingsHealthProbe(t *testing.T) {
 	a := newConsoleRoot(t)
 	p := seedConsoleConn(t, a, "本地")
 	tt := openSettingsSection(t, a, "调试")
+	tt.SetSize(720, 900)
+	tt.Frame()
 	if !tt.HasText(locales.SettingsHealthProbeNever()) {
 		t.Fatalf("probe state missing: %q", tt.Texts())
 	}
@@ -601,6 +733,25 @@ func TestSettingsHealthProbe(t *testing.T) {
 	}
 }
 
+// 连接多时探测列表限高滚动：最近错误仍留在窗口内，不用滚过整张连接表。
+func TestSettingsHealthProbeListScrolls(t *testing.T) {
+	a := newConsoleRoot(t)
+	path := seedConnFile(t)
+	for i := 0; i < 30; i++ {
+		if err := a.store.Add(app.ConnProfile{Name: fmt.Sprintf("conn-%02d", i), Kind: "sqlite", Path: path}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt := openSettingsSection(t, a, "调试")
+	tt.Frame()
+	if !tt.HasText("conn-00") {
+		t.Fatalf("probe list missing the first connection: %q", tt.Texts())
+	}
+	if !tt.HasText(locales.SettingsHealthRecentErrors()) {
+		t.Fatalf("recent errors pushed below the debug page: %q", tt.Texts())
+	}
+}
+
 // 顶栏错误旁的「复制诊断」：剪贴板得到脱敏诊断行。
 func TestTitleBarCopyDiagnostic(t *testing.T) {
 	a := newConsoleRoot(t)
@@ -609,7 +760,7 @@ func TestTitleBarCopyDiagnostic(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.consoleErr = "dial tcp 127.0.0.1:1: connection refused"
-	tt := ui.NewTester(rootView(a), 1400, 800)
+	tt := newRootTester(t, a, 1400, 800)
 	tt.Frame()
 	if err := tt.Click(locales.HealthCopyDiagnostic()); err != nil {
 		t.Fatal(err)
@@ -617,5 +768,22 @@ func TestTitleBarCopyDiagnostic(t *testing.T) {
 	got := tt.Clipboard()
 	if !strings.Contains(got, "class=network") || !strings.Contains(got, "kind=sqlite") {
 		t.Fatalf("diagnostic clipboard = %q", got)
+	}
+}
+
+// 设置窗口在句柄接通前先建视图时，标题栏按钮要随后补画。
+func TestSettingsTitleBarButtonsAfterAttach(t *testing.T) {
+	a := newConsoleRoot(t)
+	a.settings.Win = nil
+	tt := newTester(t, a.settingsView, 760, 600)
+	tt.Frame()
+	if tt.HasText("最小化") {
+		t.Fatalf("buttons shown before a window: %q", tt.Texts())
+	}
+	a.settings.Win = &fakeSettingsWin{}
+	a.bumpWindow()
+	tt.Frame()
+	if !tt.HasText("最小化") {
+		t.Fatalf("buttons missing after attach: %q", tt.Texts())
 	}
 }

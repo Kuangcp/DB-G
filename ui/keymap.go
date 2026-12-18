@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"sort"
 	"strconv"
 	"strings"
 
@@ -30,12 +29,11 @@ const (
 // keyAction 是一个可绑定的动作。Cmd 非 NoCommand 时由编辑器自己执行（复用
 // mygo 的编辑命令）；否则由本包的 dispatchKeys 处理。
 type keyAction struct {
-	ID     string // 持久化用的键名，别随便改
-	Label  func() string
-	Scope  keyScope
-	Def    []chord // 默认键位（空 = 默认不绑）
-	Cmd    myeditor.Command
-	needsE bool // 需要编辑器聚焦才执行（由 Scope 推导，见 applies）
+	ID    string // 持久化用的键名，别随便改
+	Label func() string
+	Scope keyScope
+	Def   []chord // 默认键位（空 = 默认不绑）
+	Cmd   myeditor.Command
 	// Active 非 nil 时只在条件满足时注册（例如批量选择模式下的 Esc）。
 	Active func(*root) bool
 }
@@ -51,6 +49,9 @@ var keyActions = []keyAction{
 		Def: []chord{{ui.Ctrl, ui.KeyS}}},
 	{ID: "commandPalette", Label: locales.KeyCommandPalette, Scope: scopeAlways,
 		Def: []chord{{ui.Ctrl, ui.KeyP}}},
+	{ID: "aiApprove", Label: locales.KeyAIApprove, Scope: scopeAlways,
+		Def:    []chord{{ui.Ctrl | ui.Shift, ui.KeyEnter}},
+		Active: func(a *root) bool { return a.ai.Chat.approval != nil }},
 	{ID: "duplicateLine", Label: locales.KeyDuplicateLine, Scope: scopeEditor, Cmd: myeditor.DuplicateLinesDown,
 		Def: []chord{{ui.Ctrl, ui.KeyY}}},
 	{ID: "deleteLine", Label: locales.KeyDeleteLine, Scope: scopeEditor, Cmd: myeditor.DeleteLine,
@@ -76,8 +77,6 @@ var keyActions = []keyAction{
 		Active: func(a *root) bool { return a.tree.Selecting || a.tree.BatchDeleteOpen }},
 	{ID: "completion", Label: locales.KeyCompletion, Scope: scopeEditor,
 		Def: []chord{{ui.Ctrl, ui.KeySpace}}},
-	{ID: "aiComplete", Label: locales.KeyAIComplete, Scope: scopeEditor,
-		Def: []chord{{ui.Alt, ui.KeyBackslash}}},
 	{ID: "aiRewrite", Label: locales.KeyAIRewrite, Scope: scopeEditor,
 		Def: []chord{{ui.Ctrl, ui.KeyK}}},
 }
@@ -213,17 +212,6 @@ func mouseGestureOptions() []ui.Modifiers {
 		ui.Ctrl | ui.Shift, ui.Ctrl | ui.Alt, ui.Shift | ui.Alt,
 		ui.Ctrl | ui.Shift | ui.Alt,
 	}
-}
-
-// applies 报告该动作在「编辑器是否聚焦」时是否生效。
-func (k keyAction) applies(editorFocused bool) bool {
-	switch k.Scope {
-	case scopeEditor:
-		return editorFocused
-	case scopeNoEditor:
-		return !editorFocused
-	}
-	return true
 }
 
 // actionByID 按 id 找动作。
@@ -371,6 +359,7 @@ func (a *root) applyEditorBindings() {
 		}
 	}
 	a.code.state.Bindings = out
+	a.code.state.Refresh()
 }
 
 // chordsEqual 比较两组键位。
@@ -528,13 +517,3 @@ type chordError string
 func (e chordError) Error() string { return locales.KeymapUnknownChord(string(e)) }
 
 func errBadChord(s string) error { return chordError(s) }
-
-// sortedActionIDs 返回动作 id 的稳定顺序（测试与调试用）。
-func sortedActionIDs() []string {
-	ids := make([]string, 0, len(keyActions))
-	for _, k := range keyActions {
-		ids = append(ids, k.ID)
-	}
-	sort.Strings(ids)
-	return ids
-}

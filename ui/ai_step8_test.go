@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"db-g/ai"
 )
 
@@ -19,8 +17,8 @@ func TestAILintModalShowsRisksAndIssues(t *testing.T) {
 		t.Fatalf("expected both risk and issue: %+v", rep)
 	}
 	a.ai.LintReport = rep
-	a.ai.LintOpen = true
-	tt := ui.NewTester(rootView(a), 1200, 800)
+	a.setDialogFlag(&a.ai.LintOpen, true)
+	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	for _, want := range []string{"SQL 自检", "检查的 SQL", "missing_t"} {
 		if !tt.HasText(want) {
@@ -83,7 +81,7 @@ func TestAITaskModelsAndUsage(t *testing.T) {
 		{Kind: ai.EventDone},
 	}}
 	a.ai.TestProvider = p
-	a.ai.Chat.input = "hi"
+	a.ai.Chat.input.Set("hi")
 	a.sendAI()
 	if p.req.Model != "chat-model" || p.req.Temperature != 0.7 || p.req.MaxTokens != 2222 ||
 		p.req.ReasoningEffort != "low" {
@@ -97,7 +95,7 @@ func TestAITaskModelsAndUsage(t *testing.T) {
 		{Kind: ai.EventUsage, Usage: &ai.Usage{PromptTokens: 1, CompletionTokens: 2, TotalTokens: 3}},
 		{Kind: ai.EventDone},
 	}
-	a.ai.Chat.input = "again"
+	a.ai.Chat.input.Set("again")
 	a.sendAI()
 	if a.ai.Chat.totalUsage.TotalTokens != 10 {
 		t.Fatalf("session usage: %+v", a.ai.Chat.totalUsage)
