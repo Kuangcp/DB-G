@@ -97,15 +97,22 @@ func TestAliasMap(t *testing.T) {
 
 func TestStmtScopeAtIsBounded(t *testing.T) {
 	// 大文件下补全不能全文扫描：100k 行（11MB）也要在毫秒级完成。
+	// 取多次运行的最小值，避免并行测试调度抢占造成的偶发抖动；真正的全文扫描每次都会超限。
 	text := BuildSQL(100_000)
-	start := time.Now()
-	scope := StatementScopeOnly(text, len(text)/2)
-	d := time.Since(start)
+	var scope string
+	var best time.Duration
+	for i := range 5 {
+		start := time.Now()
+		scope = StatementScopeOnly(text, len(text)/2)
+		if d := time.Since(start); i == 0 || d < best {
+			best = d
+		}
+	}
 	if scope == "" {
 		t.Fatal("empty scope")
 	}
-	if d > 2*time.Millisecond {
-		t.Fatalf("StatementScopeOnly on %d bytes took %v (must stay bounded)", len(text), d)
+	if best > 2*time.Millisecond {
+		t.Fatalf("StatementScopeOnly on %d bytes took %v (must stay bounded)", len(text), best)
 	}
 	if got := relationsOf(scope); len(got) == 0 {
 		t.Fatalf("relations lost in the windowed scan: %q", scope)

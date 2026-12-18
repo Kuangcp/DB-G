@@ -594,9 +594,11 @@ func (a *root) rerunDone(rtID, sql string) func(*engine.QueryResult, string, tim
 				e.Rows = len(res.Rows)
 			}
 			_ = a.history.Add(e)
-			a.cmdHistoryStale = true
 		}
 		rec := func() {
+			if a.history != nil {
+				a.cmdHistoryStale = true
+			}
 			if a.hasWindow() {
 				a.tabsChanged()
 			}
@@ -763,9 +765,11 @@ func (a *root) stmtDoneFor(rtID, sql, connID string) func(*engine.QueryResult, s
 				e.Rows = len(res.Rows)
 			}
 			_ = a.history.Add(e)
-			a.cmdHistoryStale = true
 		}
 		rec := func() {
+			if a.history != nil {
+				a.cmdHistoryStale = true
+			}
 			if a.hasWindow() {
 				a.tabsChanged()
 			}
