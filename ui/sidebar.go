@@ -229,29 +229,98 @@ func (a *root) connBranch(parent string, depth int, idx *connTreeIndex) {
 }
 
 // objSearchActive 报告对象树搜索是否生效。
-func (a *root) objSearchActive() bool { return strings.TrimSpace(a.tree.ObjSearch.Peek()) != "" }
+func (a *root) objSearchActive() bool { return a.searchNeedle() != "" }
+
+// searchNeedle 返回归一化后的搜索词；只有原始信号变化时才重新去空白/小写，
+// 避免每个对象都重复 TrimSpace + ToLower。
+func (a *root) searchNeedle() string {
+	raw := a.tree.ObjSearch.Peek()
+	if raw != a.tree.searchRaw {
+		a.tree.searchRaw = raw
+		a.tree.searchNeedle = strings.ToLower(strings.TrimSpace(raw))
+		if a.tree.searchNeedle == "" {
+			a.tree.search = treeSearchIndex{}
+		}
+	}
+	return a.tree.searchNeedle
+}
+
+// nameMatches 报告 name 是否包含已归一化的搜索词 q（大小写不敏感）。
+func nameMatches(name, q string) bool {
+	return strings.Contains(strings.ToLower(name), q)
+}
 
 // objMatch 报告名字是否命中当前搜索词（大小写不敏感）。
 func (a *root) objMatch(name string) bool {
-	q := strings.ToLower(strings.TrimSpace(a.tree.ObjSearch.Peek()))
-	return q != "" && strings.Contains(strings.ToLower(name), q)
+	q := a.searchNeedle()
+	return q != "" && nameMatches(name, q)
+}
+
+// searchMatches 返回当前搜索词在当前数据版本上的匹配缓存；没有搜索词时为 nil。
+// 索引只建一次：对象按 base/kind 过滤，连接命中状态同时记下，后续连接判定、
+// 分组计数和叶子过滤都复用这份结果。
+func (a *root) searchMatches() *treeSearchIndex {
+	q := a.searchNeedle()
+	if q == "" {
+		return nil
+	}
+	var rev uint64
+	if a.tree.Rev != nil {
+		rev = a.tree.Rev.Peek()
+	}
+	idx := &a.tree.search
+	if idx.Query == q && idx.Rev == rev && idx.Objects != nil {
+		return idx
+	}
+	*idx = treeSearchIndex{
+		Query:   q,
+		Rev:     rev,
+		Objects: map[string]map[engine.ObjectKind][]engine.DBObject{},
+		Conns:   map[string]bool{},
+	}
+	for base, kinds := range a.tree.data() {
+		for kind, objs := range kinds {
+			var kept []engine.DBObject
+			for _, o := range objs {
+				if nameMatches(o.Name, q) {
+					kept = append(kept, o)
+				}
+			}
+			if len(kept) == 0 {
+				continue
+			}
+			byKind := idx.Objects[base]
+			if byKind == nil {
+				byKind = map[engine.ObjectKind][]engine.DBObject{}
+				idx.Objects[base] = byKind
+			}
+			byKind[kind] = kept
+			connID, _, _ := strings.Cut(base, "|")
+			idx.Conns[connID] = true
+		}
+	}
+	return idx
+}
+
+// searchObjects 返回某 base 下某类型命中搜索词的对象；无搜索词时为空。
+func (a *root) searchObjects(base string, kind engine.ObjectKind) []engine.DBObject {
+	idx := a.searchMatches()
+	if idx == nil {
+		return nil
+	}
+	return idx.Objects[base][kind]
+}
+
+// searchBaseHasMatch 报告某 base（schema/库）下是否有命中搜索词的对象。
+func (a *root) searchBaseHasMatch(base string) bool {
+	idx := a.searchMatches()
+	return idx != nil && idx.Objects[base] != nil
 }
 
 // connObjectMatches 报告连接已加载的对象里是否有命中搜索词的对象。
 func (a *root) connObjectMatches(connID string) bool {
-	for base, m := range a.tree.data() {
-		if base != connID && !strings.HasPrefix(base, connID+"|") {
-			continue
-		}
-		for _, objs := range m {
-			for _, o := range objs {
-				if a.objMatch(o.Name) {
-					return true
-				}
-			}
-		}
-	}
-	return false
+	idx := a.searchMatches()
+	return idx != nil && idx.Conns[connID]
 }
 
 // searchFiltersObjects 报告搜索时是否要过滤该数据源的对象：数据源名本身命中时
@@ -285,13 +354,8 @@ func (a *root) folderMatches(idx *connTreeIndex, folderID string) bool {
 
 // schemaHasMatch 报告某 schema 下已加载对象是否有命中。
 func (a *root) schemaHasMatch(connID, schema string) bool {
-	base := objectTreeKey(connID, schema)
-	for _, objs := range a.tree.data()[base] {
-		for _, o := range objs {
-			if a.objMatch(o.Name) {
-				return true
-			}
-		}
+	if a.searchBaseHasMatch(objectTreeKey(connID, schema)) {
+		return true
 	}
 	if st := a.tree.Keyspace[keyspaceKey(connID, schema)]; st != nil {
 		for key := range st.keys {

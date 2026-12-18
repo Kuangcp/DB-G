@@ -309,12 +309,7 @@ func (a *root) kindGroups(p app.ConnProfile, schema string, depth int) {
 		g.ddl = ot.DDL
 		label := g.label()
 		if searching {
-			n := 0
-			for _, o := range a.tree.data()[base][g.kind] {
-				if a.objMatch(o.Name) {
-					n++
-				}
-			}
+			n := len(a.searchObjects(base, g.kind))
 			if n == 0 {
 				continue
 			}
@@ -341,19 +336,12 @@ func (a *root) kindGroups(p app.ConnProfile, schema string, depth int) {
 // objectLeaves 渲染某组已加载的对象，以及加载中/失败/继续加载行。
 func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.ObjectKind, depth int) {
 	groupKey := objectGroupKey(base, kind)
-	var objs []engine.DBObject
-	if m := a.tree.data()[base]; m != nil {
-		objs = m[kind]
-	}
 	searching := a.searchFiltersObjects(p)
+	var objs []engine.DBObject
 	if searching {
-		kept := objs[:0:0]
-		for _, o := range objs {
-			if a.objMatch(o.Name) {
-				kept = append(kept, o)
-			}
-		}
-		objs = kept
+		objs = a.searchObjects(base, kind)
+	} else if m := a.tree.data()[base]; m != nil {
+		objs = m[kind]
 	}
 	if !searching && !a.objSearchActive() && len(objs) == 0 && (a.tree.Loading[groupKey] || a.tree.Loading[base+"|all"] || a.tree.Loading[base+"|counts"]) {
 		a.treeInfoRow(locales.TreeLoading(), depth, s.Palette.TextMuted)

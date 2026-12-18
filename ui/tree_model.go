@@ -14,6 +14,16 @@ type treeState struct {
 	Counts map[string]map[engine.ObjectKind]int
 }
 
+// treeSearchIndex 是当前搜索词在某个数据版本上的匹配结果：对象按
+// base/kind 过滤一次，连接是否有命中一并记下，避免同一帧里连接判定、
+// 分组计数和叶子过滤各扫一遍。
+type treeSearchIndex struct {
+	Query   string
+	Rev     uint64
+	Objects map[string]map[engine.ObjectKind][]engine.DBObject
+	Conns   map[string]bool
+}
+
 // treeModel 是左侧数据源/对象树的数据与加载状态。数据缓存是 Store，
 // 展开状态是 Set；视图只通过访问器读快照，加载由事件/后台回调推进。
 type treeModel struct {
@@ -44,6 +54,9 @@ type treeModel struct {
 	Err                  map[string]string
 	Selected             string
 	ObjSearch            *ui.Signal[string] // 搜索词；非空时过滤连接/文件夹/已加载对象
+	searchRaw            string             // ObjSearch 的原始值，用于判断归一化缓存是否过期
+	searchNeedle         string             // TrimSpace + ToLower 后的搜索词
+	search               treeSearchIndex    // 当前搜索词与数据版本的匹配缓存
 	FolderCollapsed      map[string]bool    // folderID → 收起；缺省 = 展开
 	MetaCache            *app.MetaCache
 	MetaCacheTried       map[string]bool
