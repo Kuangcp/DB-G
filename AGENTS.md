@@ -24,7 +24,7 @@ make install  # go install
 make test     # CGO_ENABLED=0 go test -skip 'Perf$|FrameBudget$' ./...（功能测试）
 make vet      # go vet + go tool mygo vet .（UI 生命周期检查，无输出即通过）
 make ci       # gofmt + gen-check + mod-check + vet/mygo vet + staticcheck + l10n + 覆盖率门槛 + 英文界面 + 交叉编译
-make race-check # CGO_ENABLED=1 的 race 检查（全部包；CI 独立 job 跑）
+make race-check # CGO_ENABLED=1 的 race 检查（全部包；发布前跑，日常验证不跑）
 make integration # DBG_REQUIRE_INTEGRATION=1 的真实数据源测试（需本地 PG/MySQL/CK/rqlite）
 make fuzz      # SQL 切分/作用域 fuzz 冒烟（FUZZ_TIME 可调）
 
@@ -375,16 +375,24 @@ tt.Texts() / tt.Clipboard() / tt.Image()      // 文案表 / 剪贴板 / 像素
 - `tt.Image()` 可以取像素做断言（本项目用它审过图标形状与高亮色，但**别拿它当"截图给人看"**）。
 - 拖拽手感、深色下的主观观感、像素级美观这类判断不了的事：**写清步骤让用户验收**，
   不要自己开 GUI 实例、不要动用户真实的数据目录。
-- 每次改完必须过：
+- 日常改完（功能验证）只跑：
+
+  ```bash
+  make test        # 全量功能测试（跳过性能基准；基准由 make perf / make perf-ui 单独跑）
+  ```
+
+  性能和 race 都不在每次改动的门槛里：性能基准按需跑；`make race-check` 只在**发布前**跑，
+  太耗时，不要在日常改动里重复。
+
+- 发布前必须过：
 
   ```bash
   make ci          # 格式 + 生成物 + 模块 + vet/mygo vet + staticcheck + l10n + 覆盖率 + 英文界面 + 交叉编译
-  make test        # 全量功能测试（跳过性能基准；基准由 make perf / make perf-ui 单独跑）
   make race-check  # race（CGO_ENABLED=1；全部包）
   ```
 
-  - CI 与本地共用 `make ci`（PR 门槛）：格式、生成物、模块、vet/mygo vet、staticcheck、i18n、
-    覆盖率下限、英文界面、交叉编译。CI 另有独立 `race` job，用 `CGO_ENABLED=1` 跑全部包。
+  - CI 的 PR 门槛跑 `make ci`；独立的 `race` job 用 `CGO_ENABLED=1` 跑全部包，本地不必在
+    每次改动后重复。发布构建前本地仍应跑一遍 `make ci` 与 `make race-check`。
   - `.github/workflows/nightly.yml` 跑 PR 门槛放不下的重检查：真实数据源集成（服务缺失会失败，
     不会静默 skip）、DuckDB 插件、性能预算与 alloc/op、fuzz、govulncheck。
 
