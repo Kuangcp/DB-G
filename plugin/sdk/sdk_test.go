@@ -43,6 +43,22 @@ func (s *testSession) RecordDetail(ctx context.Context, resourceID, recordID str
 func (s *testSession) Health(context.Context) (*protocol.Health, error) {
 	return &protocol.Health{Status: "ok", Version: "9"}, nil
 }
+func (s *testSession) BeginTx(ctx context.Context) (Tx, error) {
+	return &testTx{beginCtx: ctx}, nil
+}
+
+type testTx struct{ beginCtx context.Context }
+
+func (t *testTx) Exec(context.Context, string, []any) (int64, error) {
+	if err := t.beginCtx.Err(); err != nil {
+		return 0, err
+	}
+	return 1, nil
+}
+func (t *testTx) Commit() error {
+	return t.beginCtx.Err()
+}
+func (t *testTx) Rollback() error { return nil }
 
 func TestServeDispatch(t *testing.T) {
 	inR, inW := io.Pipe()
@@ -76,6 +92,9 @@ func TestServeDispatch(t *testing.T) {
 	if _, rpcErr := call(2, protocol.MethodSessionOpen, protocol.OpenParams{SessionID: "s1", Profile: protocol.Profile{Kind: "test"}}); rpcErr != nil {
 		t.Fatalf("open: %+v", rpcErr)
 	}
+	if _, rpcErr := call(20, protocol.MethodSessionOpen, protocol.OpenParams{SessionID: "s1", Profile: protocol.Profile{Kind: "test"}}); rpcErr == nil {
+		t.Fatal("duplicate session id must fail")
+	}
 	if _, rpcErr := call(3, protocol.MethodServerInfo, protocol.SessionParams{SessionID: "s1"}); rpcErr != nil {
 		t.Fatalf("server info: %+v", rpcErr)
 	}
@@ -97,6 +116,20 @@ func TestServeDispatch(t *testing.T) {
 	}
 	if _, rpcErr := call(6, protocol.MethodHealthGet, protocol.HealthParams{SessionID: "s1"}); rpcErr != nil {
 		t.Fatalf("health: %+v", rpcErr)
+	}
+	raw, rpcErr = call(8, protocol.MethodTxBegin, protocol.SessionParams{SessionID: "s1"})
+	if rpcErr != nil {
+		t.Fatalf("tx begin: %+v", rpcErr)
+	}
+	var txBegin protocol.TxBeginResult
+	if err := json.Unmarshal(raw, &txBegin); err != nil || txBegin.TxID == "" {
+		t.Fatalf("tx begin = %+v, %v", txBegin, err)
+	}
+	if _, rpcErr := call(9, protocol.MethodTxExec, protocol.TxExecParams{SessionID: "s1", TxID: txBegin.TxID, SQL: "UPDATE t SET x = 1"}); rpcErr != nil {
+		t.Fatalf("tx exec: %+v", rpcErr)
+	}
+	if _, rpcErr := call(10, protocol.MethodTxCommit, protocol.TxParams{SessionID: "s1", TxID: txBegin.TxID}); rpcErr != nil {
+		t.Fatalf("tx commit: %+v", rpcErr)
 	}
 	if _, rpcErr := call(7, protocol.MethodSessionClose, protocol.SessionParams{SessionID: "s1"}); rpcErr != nil {
 		t.Fatalf("close: %+v", rpcErr)

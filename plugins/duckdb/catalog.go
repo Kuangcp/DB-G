@@ -12,6 +12,59 @@ import (
 	"db-g/plugin/protocol"
 )
 
+func (s *duckSession) Schemas(ctx context.Context) ([]string, error) {
+	out, err := s.schemas(ctx)
+	return out, rpcError(err)
+}
+
+func (s *duckSession) ObjectCounts(ctx context.Context, schema string) (map[string]int, error) {
+	out, err := s.objectCounts(ctx, schema)
+	return out, rpcError(err)
+}
+
+func (s *duckSession) ObjectsPage(ctx context.Context, schema, kind string, offset, limit int) ([]protocol.Object, error) {
+	k, ok := engine.ObjectKindFromString(kind)
+	if !ok {
+		return nil, fmt.Errorf("duckdb: unknown object kind %q", kind)
+	}
+	out, err := s.objectsPage(ctx, schema, k, offset, limit)
+	return out, rpcError(err)
+}
+
+func (s *duckSession) Columns(ctx context.Context, schema, table string) ([]protocol.Column, error) {
+	out, err := s.columns(ctx, schema, table)
+	return out, rpcError(err)
+}
+
+func (s *duckSession) Indexes(ctx context.Context, schema, table string) ([]protocol.Index, error) {
+	out, err := s.indexes(ctx, schema, table)
+	return out, rpcError(err)
+}
+
+func (s *duckSession) ObjectDDL(ctx context.Context, schema string, object protocol.Object) (string, error) {
+	out, err := s.ddl(ctx, schema, object)
+	return out, rpcError(err)
+}
+
+func (s *duckSession) ObjectStats(ctx context.Context, schema, kind, name string) (*protocol.ObjectStatsResult, error) {
+	k, ok := engine.ObjectKindFromString(kind)
+	if !ok {
+		k = engine.ObjectTable
+	}
+	out, err := s.stats(ctx, schema, k, name)
+	return out, rpcError(err)
+}
+
+func (s *duckSession) ForeignKeys(ctx context.Context, schema, table string) ([]protocol.ForeignKey, error) {
+	out, err := s.foreignKeys(ctx, schema, table)
+	return out, rpcError(err)
+}
+
+func (s *duckSession) SequenceValues(ctx context.Context, schema string) ([]protocol.SequenceValue, error) {
+	out, err := s.sequenceValues(ctx, schema)
+	return out, rpcError(err)
+}
+
 func (s *duckSession) schemas(ctx context.Context) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

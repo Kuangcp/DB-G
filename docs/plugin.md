@@ -259,6 +259,9 @@ engine.RegisterExternal(kind, meta, factory)
   `ObjectCounter`、`ObjectPager`、`ColumnProvider`、`IndexProvider`、`DDLProvider`、
   `StatsProvider`、`ForeignKeyProvider`、`SequenceProvider`、`Explainer`、`Streamer`、
   `TxSession`/`Tx`，以及资源/记录/健康/资源导出接口。流式 chunk 封包和事务路由由 SDK 负责。
+  SDK 给 `BeginTx` 传入脱离单次请求取消的 context，事务不会在 Begin RPC 返回后被 `database/sql` 自动回滚。
+  DuckDB 插件也已全部走 SDK：`main.go` 只保留 handler，协议分发与取消/错误码由 SDK 处理；
+  `session.go`/`catalog.go` 只实现 DuckDB 会话和 SDK 可选接口。
 - 未安装返回 `ErrPluginNotInstalled`；启动失败/崩溃按插件错误处理。
 - `localFile` 的连接探测走 `app.probeLocalFile`，不会启动插件。
 
@@ -460,7 +463,7 @@ DUCKDB_LIBRARY_PATH=/path/to/libduckdb.so \
 
 ## 10. 新插件最短路径
 
-1. 复制 `plugins/duckdb` 的 `main.go`/`session.go` 骨架，保留 `--stdio`。
+1. 参考 `plugins/duckdb` 的 `main.go`（SDK handler）与 `session.go`/`catalog.go`（会话实现），保留 `--stdio`。
 2. 在 `manifest.json` 声明 kind、caps、fields、对象类型和本地文件能力。
 3. 在 `session.open` 打开驱动，在 `run` 实现分页/预算/结果错误。
 4. 按需实现 metadata/explain/stream/tx RPC；只声明真正实现的能力。

@@ -275,6 +275,11 @@ func (s *server) dispatch(ctx context.Context, msg protocol.Message) (any, *prot
 			return nil, rpcError(err)
 		}
 		s.sessMu.Lock()
+		if _, exists := s.sessions[p.SessionID]; exists {
+			s.sessMu.Unlock()
+			_ = sess.Close()
+			return nil, &protocol.RPCError{Code: "plugin_error", Message: "duplicate session id"}
+		}
 		s.sessions[p.SessionID] = sess
 		s.sessMu.Unlock()
 		return struct{}{}, nil
@@ -546,7 +551,9 @@ func (s *server) dispatch(ctx context.Context, msg protocol.Message) (any, *prot
 		if !ok {
 			return nil, unsupported(msg.Method)
 		}
-		tx, err := txSession.BeginTx(ctx)
+		// 请求级 ctx 在响应后立即取消；事务生命周期必须独立于 BeginTx 这一次 RPC，
+		// 否则 database/sql 会在事务刚创建后把它回滚。
+		tx, err := txSession.BeginTx(context.WithoutCancel(ctx))
 		if err != nil {
 			return nil, rpcError(err)
 		}

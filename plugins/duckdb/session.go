@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"db-g/engine"
 	"db-g/plugin/protocol"
+	"db-g/plugin/sdk"
 
 	_ "github.com/fpt/go-pduckdb"
 )
@@ -27,10 +27,7 @@ type duckSession struct {
 	version string
 	major   int
 
-	mu   sync.Mutex
-	txMu sync.Mutex
-	txs  map[string]*sql.Tx
-	next int
+	mu sync.Mutex
 }
 
 func openDuckSession(p protocol.Profile) (*duckSession, error) {
@@ -48,7 +45,7 @@ func openDuckSession(p protocol.Profile) (*duckSession, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	s := &duckSession{db: db, path: p.DSN, txs: map[string]*sql.Tx{}}
+	s := &duckSession{db: db, path: p.DSN}
 	name := strings.TrimSpace(p.DSN)
 	if name == ":memory:" || name == "" {
 		name = "memory"
@@ -163,37 +160,25 @@ func filepathBase(path string) string {
 	return path
 }
 
-func (s *duckSession) begin(ctx context.Context) (string, error) {
+func (s *duckSession) BeginTx(ctx context.Context) (sdk.Tx, error) {
 	s.mu.Lock()
 	db := s.db
+	s.mu.Unlock()
 	if db == nil {
-		s.mu.Unlock()
-		return "", errSessionClosed()
+		return nil, rpcError(errSessionClosed())
 	}
 	tx, err := db.BeginTx(ctx, nil)
-	s.mu.Unlock()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	s.txMu.Lock()
-	s.next++
-	id := "tx-" + strconv.Itoa(s.next)
-	s.txs[id] = tx
-	s.txMu.Unlock()
-	return id, nil
+	return &duckTx{tx: tx}, nil
 }
 
-func (s *duckSession) txExec(ctx context.Context, id, query string, args []any, timeoutMS int64) (int64, error) {
-	s.txMu.Lock()
-	tx := s.txs[id]
-	s.txMu.Unlock()
-	if tx == nil {
-		return 0, errors.New("duckdb: transaction not found")
-	}
-	ctx, cancel := withTimeout(ctx, timeoutMS)
-	defer cancel()
+type duckTx struct{ tx *sql.Tx }
+
+func (t *duckTx) Exec(ctx context.Context, query string, args []any) (int64, error) {
 	if q, ok := txReturningSQL(query); ok {
-		rows, err := tx.QueryContext(ctx, q, args...)
+		rows, err := t.tx.QueryContext(ctx, q, args...)
 		if err != nil {
 			return 0, err
 		}
@@ -207,26 +192,15 @@ func (s *duckSession) txExec(ctx context.Context, id, query string, args []any, 
 		}
 		return n, nil
 	}
-	res, err := tx.ExecContext(ctx, query, args...)
+	res, err := t.tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
 }
 
-func (s *duckSession) txFinish(id string, commit bool) error {
-	s.txMu.Lock()
-	tx := s.txs[id]
-	delete(s.txs, id)
-	s.txMu.Unlock()
-	if tx == nil {
-		return errors.New("duckdb: transaction not found")
-	}
-	if commit {
-		return tx.Commit()
-	}
-	return tx.Rollback()
-}
+func (t *duckTx) Commit() error   { return t.tx.Commit() }
+func (t *duckTx) Rollback() error { return t.tx.Rollback() }
 
 // txReturningSQL 给参数化 DML 追加 RETURNING *，绕开 go-pduckdb 的
 // RowsAffected 不可靠问题；返回 true 时按查询结果行数计算影响行数。
@@ -246,12 +220,6 @@ func txReturningSQL(query string) (string, bool) {
 }
 
 func (s *duckSession) Close() error {
-	s.txMu.Lock()
-	for id, tx := range s.txs {
-		_ = tx.Rollback()
-		delete(s.txs, id)
-	}
-	s.txMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
@@ -259,42 +227,47 @@ func (s *duckSession) Close() error {
 	}
 	err := s.db.Close()
 	s.db = nil
-	return err
+	return rpcError(err)
 }
 
-func (s *duckSession) ServerInfo(ctx context.Context) (protocol.ServerInfoResult, error) {
+func (s *duckSession) ServerInfo(ctx context.Context) (*protocol.ServerInfoResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
-		return protocol.ServerInfoResult{}, errSessionClosed()
+		return nil, rpcError(errSessionClosed())
 	}
-	return protocol.ServerInfoResult{Database: s.name, Version: s.version}, nil
+	return &protocol.ServerInfoResult{Database: s.name, Version: s.version}, nil
 }
 
 func (s *duckSession) UseSchema(ctx context.Context, schema string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
-		return errSessionClosed()
+		return rpcError(errSessionClosed())
 	}
 	if strings.TrimSpace(schema) == "" {
 		schema = "main"
 	}
 	_, err := s.db.ExecContext(ctx, "USE "+quoteIdent(schema))
-	return err
+	return rpcError(err)
 }
 
 func (s *duckSession) ActiveSchema(ctx context.Context) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
-		return "", errSessionClosed()
+		return "", rpcError(errSessionClosed())
 	}
 	var schema string
 	if err := s.db.QueryRowContext(ctx, "SELECT current_schema()").Scan(&schema); err != nil {
-		return "", err
+		return "", rpcError(err)
 	}
 	return schema, nil
+}
+
+func (s *duckSession) Run(ctx context.Context, p protocol.RunParams) (*protocol.QueryResult, error) {
+	res, err := s.run(ctx, p.SQL, int64(p.PageSize), int64(p.BudgetBytes), p.TimeoutMS)
+	return res, rpcError(err)
 }
 
 func (s *duckSession) run(ctx context.Context, query string, pageSize, budget, timeoutMS int64) (*protocol.QueryResult, error) {
@@ -318,6 +291,11 @@ func (s *duckSession) run(ctx context.Context, query string, pageSize, budget, t
 		n = 0
 	}
 	return &protocol.QueryResult{Affected: n, ExecDurationMS: time.Since(start).Milliseconds()}, nil
+}
+
+func (s *duckSession) Explain(ctx context.Context, query string, opts sdk.ExplainOptions) (*protocol.QueryResult, error) {
+	res, err := s.explain(ctx, query, opts.Analyze, 0)
+	return res, rpcError(err)
 }
 
 func (s *duckSession) explain(ctx context.Context, query string, analyze bool, timeoutMS int64) (*protocol.QueryResult, error) {
@@ -392,85 +370,42 @@ func (s *duckSession) queryLocked(ctx context.Context, query string, pageSize, b
 	return out, nil
 }
 
-// stream 逐行读取并把结果分批交给回调；回调负责写协议通知。
-func (s *duckSession) stream(ctx context.Context, query string, chunkRows, chunkBytes int, timeoutMS int64, send func(protocol.StreamChunk) error) (int64, error) {
+// Stream 逐行读取查询结果；SDK 负责分块编码并发送 stream.chunk 通知。
+func (s *duckSession) Stream(ctx context.Context, query string, onColumns func([]string) error, onRow func([]any) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db == nil {
-		return 0, errSessionClosed()
+		return rpcError(errSessionClosed())
 	}
-	ctx, cancel := withTimeout(ctx, timeoutMS)
-	defer cancel()
 	rows, err := s.db.QueryContext(ctx, query)
 	if err != nil {
-		return 0, err
+		return rpcError(err)
 	}
 	defer rows.Close()
 	cols, err := rows.Columns()
 	if err != nil {
-		return 0, err
+		return rpcError(err)
 	}
-	if chunkRows <= 0 {
-		chunkRows = 500
-	}
-	if chunkBytes <= 0 {
-		chunkBytes = 256 << 10
-	}
-	var (
-		batch      [][]protocol.Value
-		batchBytes int
-		first      = true
-		total      int64
-	)
-	flush := func() error {
-		if len(batch) == 0 && !first {
-			return nil
-		}
-		chunk := protocol.StreamChunk{Rows: batch, Bytes: int64(batchBytes)}
-		if first {
-			chunk.Columns = cols
-			first = false
-		}
-		if err := send(chunk); err != nil {
+	if onColumns != nil {
+		if err := onColumns(cols); err != nil {
 			return err
 		}
-		batch = nil
-		batchBytes = 0
-		return nil
 	}
 	for rows.Next() {
 		if err := ctx.Err(); err != nil {
-			return total, err
+			return err
 		}
-		vals, size, err := scanRow(rows, len(cols))
+		vals, _, err := scanRow(rows, len(cols))
 		if err != nil {
-			return total, err
+			return rpcError(err)
 		}
-		batch = append(batch, protocol.EncodeRow(vals))
-		batchBytes += size + engine.ResultRowCost(len(cols))
-		total++
-		if len(batch) >= chunkRows || batchBytes >= chunkBytes {
-			if err := flush(); err != nil {
-				return total, err
+		if onRow != nil {
+			if err := onRow(vals); err != nil {
+				return err
 			}
 		}
 	}
-	if err := rows.Err(); err != nil {
-		return total, err
-	}
-	if err := ctx.Err(); err != nil {
-		return total, err
-	}
-	if err := flush(); err != nil {
-		return total, err
-	}
-	if first {
-		// 空结果也要把列名交给宿主一次。
-		if err := send(protocol.StreamChunk{Columns: cols}); err != nil {
-			return 0, err
-		}
-	}
-	return total, nil
+	return rpcError(rows.Err())
 }
 
 func scanRow(rows *sql.Rows, n int) ([]any, int, error) {
@@ -533,6 +468,16 @@ func withTimeout(parent context.Context, ms int64) (context.Context, context.Can
 		return context.WithTimeout(parent, time.Duration(ms)*time.Millisecond)
 	}
 	return context.WithCancel(parent)
+}
+
+func rpcError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if ue, ok := engine.AsUserError(err); ok {
+		return &protocol.RPCError{Code: string(ue.Code), Message: ue.Arg}
+	}
+	return err
 }
 
 func errSessionClosed() error {

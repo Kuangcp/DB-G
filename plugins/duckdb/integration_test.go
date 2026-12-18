@@ -130,15 +130,17 @@ func TestDuckDBIntegration(t *testing.T) {
 
 	var colsSeen []string
 	var streamRows int
-	n, err := s.stream(ctx, `SELECT id FROM main.parent ORDER BY id`, 1, 1, 5000, func(chunk protocol.StreamChunk) error {
-		if len(chunk.Columns) > 0 {
-			colsSeen = chunk.Columns
-		}
-		streamRows += len(chunk.Rows)
-		return nil
-	})
-	if err != nil || n != 3 || streamRows != 3 || len(colsSeen) != 1 {
-		t.Fatalf("stream n=%d rows=%d cols=%v err=%v", n, streamRows, colsSeen, err)
+	err = s.Stream(ctx, `SELECT id FROM main.parent ORDER BY id`,
+		func(cols []string) error {
+			colsSeen = cols
+			return nil
+		},
+		func(row []any) error {
+			streamRows++
+			return nil
+		})
+	if err != nil || streamRows != 3 || len(colsSeen) != 1 {
+		t.Fatalf("stream rows=%d cols=%v err=%v", streamRows, colsSeen, err)
 	}
 }
 
