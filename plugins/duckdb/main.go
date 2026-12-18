@@ -16,7 +16,7 @@ import (
 // pluginVersion 必须与 manifest.json 的 version 保持一致。
 const (
 	pluginID      = "io.db-g.duckdb"
-	pluginVersion = "1.1.0"
+	pluginVersion = "1.1.1"
 )
 
 type handler struct{}

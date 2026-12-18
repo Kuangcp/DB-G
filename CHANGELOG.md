@@ -2,6 +2,22 @@
 
 本文件每个 `## <版本号>` 小节会被 `mygo build` 用作更新说明；发布标签必须在这里有对应小节。
 
+## 1.1.1.1
+
+四段版本号补丁版：恢复 macOS 通用安装包（v1.1.0 仅发布 Windows / Linux），并修复 DuckDB 插件元数据浏览。
+
+### 修复
+
+- DuckDB 对象树可浏览 `information_schema` / `pg_catalog` 系统 schema 及其视图、列与 DDL；
+  此前只显示 `main`。
+- DuckDB 插件迁移到通用 `plugin/sdk`：协议分发、取消、流式封包与事务路由统一由 SDK 处理，
+  插件版本升级到 1.1.1。
+- 插件 SDK 修复事务在 Begin RPC 返回后被提前回滚，以及重复 session id 覆盖旧会话的问题。
+
+### 工程
+
+- Linux 运行要求明确为 GTK 4.14 或更新。
+
 ## 1.1.0
 
 1.1 正式版。本版把数据源扩展为可独立安装的 sidecar 插件体系，新增 DuckDB、Elasticsearch/OpenSearch、

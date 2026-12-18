@@ -9,14 +9,14 @@
   Install from file".
 
 .PARAMETER Version
-  Plugin version written into the package name (default 1.0.0).
+  Plugin version written into the package name (default 1.1.1).
 
 .PARAMETER DuckDBLib
   Optional path to duckdb.dll. If omitted, the plugin uses DUCKDB_LIBRARY_PATH
   or a system-wide DuckDB installation.
 #>
 param(
-    [string]$Version = "1.0.3",
+    [string]$Version = "1.1.1",
     [string]$DuckDBLib = ""
 )
 
