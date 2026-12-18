@@ -372,13 +372,16 @@ func main() {
 	applyVulkanSyncFile(software, themePrefs.VulkanPresent)
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:           app.DisplayName,
-			Width:           1280,
-			Height:          800,
-			StateKey:        "main",
-			Content:         mygoUI.View(r.View),
-			Frameless:       true,
-			CornerRadius:    themePrefs.Radius + 4,
+			Title:     app.DisplayName,
+			Width:     1280,
+			Height:    800,
+			StateKey:  "main",
+			Content:   mygoUI.View(r.View),
+			Frameless: true,
+			// Linux 只在透明窗口上由原生 UI 把每帧裁到圆角；不透明窗口的
+			// 直角由窗口管理器决定，GTK 无边框窗口通常保持直角。
+			Transparent:     true,
+			CornerRadius:    themePrefs.Radius,
 			BackgroundColor: ui.WindowBackgroundColor(themePrefs),
 		})
 		if err := win.SetIcon(appIconPNG); err != nil {

@@ -611,7 +611,8 @@ func (a *root) openSettings() {
 		Height:          600,
 		StateKey:        settingsStateKey,
 		Frameless:       true,
-		CornerRadius:    a.settings.ThemePrefs.Radius + 4,
+		Transparent:     true,
+		CornerRadius:    a.settings.ThemePrefs.Radius,
 		BackgroundColor: WindowBackgroundColor(a.settings.ThemePrefs),
 		Content:         ui.View(func() { a.guardView(func() { a.settingsView() }) }),
 	})
