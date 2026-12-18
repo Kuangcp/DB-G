@@ -26,6 +26,7 @@ type Manifest struct {
 	ManifestVersion int        `json:"manifestVersion"`
 	ID              string     `json:"id"`
 	Name            string     `json:"name"`
+	Description     string     `json:"description,omitempty"`
 	Version         string     `json:"version"`
 	Protocol        int        `json:"protocol"`
 	Engines         Engines    `json:"engines"`

@@ -2,6 +2,7 @@
   "manifestVersion": 2,
   "id": "io.db-g.oracle",
   "name": "Oracle",
+  "description": "Oracle Database",
   "version": "1.2.0",
   "protocol": 2,
   "engines": {

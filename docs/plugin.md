@@ -358,27 +358,28 @@ catalog 签名是 Ed25519 对目录原始 JSON 字节的签名；每个 artifact
 
 ```bash
 go run ./tools/plugincatalog \
-  -manifest plugins/mydb/manifest.json \
+  -plugins plugins \
+  -artifacts dist/plugins \
+  -targets linux/amd64,windows/amd64,darwin/amd64,darwin/arm64 \
   -tag v1.0.3 \
-  -artifact linux/amd64=dist/plugins/mydb-1.0.0-linux-amd64.dbgp \
-  -artifact windows/amd64=dist/plugins/mydb-1.0.0-windows-amd64.dbgp \
-  -artifact darwin/amd64=dist/plugins/mydb-1.0.0-darwin-amd64.dbgp \
-  -artifact darwin/arm64=dist/plugins/mydb-1.0.0-darwin-arm64.dbgp \
   -out dist/plugins/official/plugin-catalog.json \
   -key "$MYGO_UPDATER_PRIVATE_KEY"
 ```
 
-工具会写 `plugin-catalog.json` 和 `plugin-catalog.json.sig`，URL 默认指向
-`https://github.com/Kuangcp/DB-G/releases/download/<tag>/...`。
+工具扫描 `plugins/*/manifest.json`，按 `<目录名>-<插件版本>-<os>-<arch>.dbgp` 匹配包目录里的
+`.dbgp`，并为每个插件生成一个目录条目；`manifest.json` 的 `description` 与 `name` 进入目录。
+缺少任一插件或任一目标平台的包会直接报错。工具会写 `plugin-catalog.json` 和
+`plugin-catalog.json.sig`，URL 默认指向 `https://github.com/Kuangcp/DB-G/releases/download/<tag>/...`。
 
 ### 7.3 Release 流程
 
 `.github/workflows/release.yml` 当前会：
 
-1. `plugins` job：从 DuckDB 官方 Release 下载共享库，构建
-   `linux/amd64`、`windows/amd64`、`darwin/amd64`、`darwin/arm64` 四个 `.dbgp`。
-2. `plugin-catalog` job：汇总包、计算 SHA-256、签 artifact、签目录。
-3. `publish` job：把四个 `.dbgp`、`plugin-catalog.json`、`.sig` 与本体安装包一起
+1. `plugins` job：为 `plugins/*` 下的全部官方插件构建
+   `linux/amd64`、`windows/amd64`、`darwin/amd64`、`darwin/arm64` 四个 `.dbgp`；
+   DuckDB 额外从官方 Release 下载共享库并放入插件包。
+2. `plugin-catalog` job：汇总所有插件的包、计算 SHA-256、签 artifact、签目录。
+3. `publish` job：把全部 `.dbgp`、`plugin-catalog.json`、`.sig` 与本体安装包一起
    上传到同一个 Release。
 4. 官方 URL 用 latest；插件中心的更新检测读取该 Release。
 
@@ -386,7 +387,7 @@ go run ./tools/plugincatalog \
 
 - `plugins/<name>/manifest.json` 的版本已递增。
 - 原生库是真实文件且平台匹配。
-- catalog 的四个 artifact 都能下载并验签。
+- catalog 里每个插件的四个平台 artifact 都能下载并验签。
 - 官方 catalog 与本体 Release 在同一个 tag，且 Release 被设为 latest。
 
 ## 8. 测试清单

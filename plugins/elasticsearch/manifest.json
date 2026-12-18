@@ -2,6 +2,7 @@
   "manifestVersion": 2,
   "id": "io.db-g.elasticsearch",
   "name": "Elasticsearch",
+  "description": "Elasticsearch and OpenSearch browser with REST console",
   "version": "1.2.0",
   "protocol": 2,
   "engines": {
