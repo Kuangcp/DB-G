@@ -73,8 +73,30 @@ func TestDuckDBIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !contains(schemas, "main") || !contains(schemas, "information_schema") {
+	if !contains(schemas, "main") || !contains(schemas, "information_schema") || !contains(schemas, "pg_catalog") {
 		t.Fatalf("schemas = %v", schemas)
+	}
+	sysViews, err := s.objectsPage(ctx, "information_schema", engine.ObjectView, 0, 5)
+	if err != nil || len(sysViews) == 0 {
+		t.Fatalf("system views = %+v, %v", sysViews, err)
+	}
+	sysCounts, err := s.objectCounts(ctx, "information_schema")
+	if err != nil || sysCounts["view"] == 0 {
+		t.Fatalf("system counts = %v, %v", sysCounts, err)
+	}
+	sysCols, err := s.columns(ctx, "information_schema", "tables")
+	if err != nil || len(sysCols) == 0 {
+		t.Fatalf("system columns = %+v, %v", sysCols, err)
+	}
+	sysDDL, err := s.ddl(ctx, "information_schema", protocol.Object{Kind: "view", Name: "tables"})
+	if err != nil || !strings.Contains(sysDDL, "CREATE") {
+		t.Fatalf("system ddl = %q, %v", sysDDL, err)
+	}
+	if err := s.UseSchema(ctx, "information_schema"); err != nil {
+		t.Fatal(err)
+	}
+	if active, err := s.ActiveSchema(ctx); err != nil || active != "information_schema" {
+		t.Fatalf("system active = %q, %v", active, err)
 	}
 	if err := s.UseSchema(ctx, "main"); err != nil {
 		t.Fatal(err)

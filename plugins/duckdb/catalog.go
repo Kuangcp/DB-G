@@ -65,6 +65,11 @@ func (s *duckSession) SequenceValues(ctx context.Context, schema string) ([]prot
 	return out, rpcError(err)
 }
 
+const (
+	schemaDBFilter       = `(database_name = current_database() OR (database_name = 'system' AND schema_name IN ('information_schema', 'pg_catalog')))`
+	columnSchemaDBFilter = `(c.database_name = current_database() OR (c.database_name = 'system' AND c.schema_name IN ('information_schema', 'pg_catalog')))`
+)
+
 func (s *duckSession) schemas(ctx context.Context) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -72,8 +77,8 @@ func (s *duckSession) schemas(ctx context.Context) ([]string, error) {
 		return nil, errSessionClosed()
 	}
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT schema_name FROM duckdb_schemas()
-		 WHERE database_name = current_database()
+		`SELECT DISTINCT schema_name FROM duckdb_schemas()
+		 WHERE `+schemaDBFilter+`
 		 ORDER BY schema_name IN ('information_schema', 'pg_catalog'), schema_name`)
 	if err != nil {
 		return nil, err
@@ -102,10 +107,10 @@ func (s *duckSession) objectCounts(ctx context.Context, schema string) (map[stri
 	}
 	out := map[string]int{}
 	queries := map[engine.ObjectKind]string{
-		engine.ObjectTable:    `SELECT COUNT(*) FROM duckdb_tables() WHERE database_name = current_database() AND schema_name = ? AND (NOT internal OR schema_name IN ('information_schema', 'pg_catalog'))`,
-		engine.ObjectView:     `SELECT COUNT(*) FROM duckdb_views() WHERE database_name = current_database() AND schema_name = ? AND (NOT internal OR schema_name IN ('information_schema', 'pg_catalog'))`,
-		engine.ObjectIndex:    `SELECT COUNT(*) FROM duckdb_indexes() WHERE database_name = current_database() AND schema_name = ?`,
-		engine.ObjectSequence: `SELECT COUNT(*) FROM duckdb_sequences() WHERE database_name = current_database() AND schema_name = ?`,
+		engine.ObjectTable:    `SELECT COUNT(*) FROM duckdb_tables() WHERE ` + schemaDBFilter + ` AND schema_name = ? AND (NOT internal OR schema_name IN ('information_schema', 'pg_catalog'))`,
+		engine.ObjectView:     `SELECT COUNT(*) FROM duckdb_views() WHERE ` + schemaDBFilter + ` AND schema_name = ? AND (NOT internal OR schema_name IN ('information_schema', 'pg_catalog'))`,
+		engine.ObjectIndex:    `SELECT COUNT(*) FROM duckdb_indexes() WHERE ` + schemaDBFilter + ` AND schema_name = ?`,
+		engine.ObjectSequence: `SELECT COUNT(*) FROM duckdb_sequences() WHERE ` + schemaDBFilter + ` AND schema_name = ?`,
 	}
 	for kind, query := range queries {
 		var n int
@@ -165,21 +170,21 @@ func objectPageQuery(kind engine.ObjectKind, schema string, offset, limit int) (
 	switch kind {
 	case engine.ObjectTable:
 		query = `SELECT table_name, comment FROM duckdb_tables()
-		 WHERE database_name = current_database() AND schema_name = ?
+		 WHERE ` + schemaDBFilter + ` AND schema_name = ?
 		   AND (NOT internal OR schema_name IN ('information_schema', 'pg_catalog'))
 		 ORDER BY table_name`
 	case engine.ObjectView:
 		query = `SELECT view_name, comment FROM duckdb_views()
-		 WHERE database_name = current_database() AND schema_name = ?
+		 WHERE ` + schemaDBFilter + ` AND schema_name = ?
 		   AND (NOT internal OR schema_name IN ('information_schema', 'pg_catalog'))
 		 ORDER BY view_name`
 	case engine.ObjectIndex:
 		query = `SELECT index_name, table_name, comment FROM duckdb_indexes()
-		 WHERE database_name = current_database() AND schema_name = ?
+		 WHERE ` + schemaDBFilter + ` AND schema_name = ?
 		 ORDER BY index_name`
 	case engine.ObjectSequence:
 		query = `SELECT sequence_name, comment FROM duckdb_sequences()
-		 WHERE database_name = current_database() AND schema_name = ?
+		 WHERE ` + schemaDBFilter + ` AND schema_name = ?
 		 ORDER BY sequence_name`
 	default:
 		return "", nil, fmt.Errorf("duckdb: unsupported object kind %s", kind)
@@ -223,7 +228,7 @@ func (s *duckSession) columns(ctx context.Context, schema, table string) ([]prot
 	         LIMIT 1
 	       ), FALSE)
 	FROM duckdb_columns() c
-	WHERE c.database_name = current_database() AND c.schema_name = ? AND c.table_name = ?
+	WHERE ` + columnSchemaDBFilter + ` AND c.schema_name = ? AND c.table_name = ?
 	ORDER BY c.column_index`
 	rows, err := s.db.QueryContext(ctx, query, schema, table)
 	if err != nil {
@@ -255,7 +260,7 @@ func (s *duckSession) indexes(ctx context.Context, schema, table string) ([]prot
 	}
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT index_name, is_unique, comment, sql FROM duckdb_indexes()
-		 WHERE database_name = current_database() AND schema_name = ? AND table_name = ?
+		 WHERE `+schemaDBFilter+` AND schema_name = ? AND table_name = ?
 		 ORDER BY index_name`, schema, table)
 	if err != nil {
 		return nil, err
@@ -292,25 +297,25 @@ func (s *duckSession) ddl(ctx context.Context, schema string, obj protocol.Objec
 	switch kind {
 	case engine.ObjectTable:
 		err = s.db.QueryRowContext(ctx,
-			`SELECT sql FROM duckdb_tables() WHERE database_name = current_database() AND schema_name = ? AND table_name = ?`,
+			`SELECT sql FROM duckdb_tables() WHERE `+schemaDBFilter+` AND schema_name = ? AND table_name = ?`,
 			schema, obj.Name).Scan(&ddl)
 	case engine.ObjectView:
 		err = s.db.QueryRowContext(ctx,
-			`SELECT sql FROM duckdb_views() WHERE database_name = current_database() AND schema_name = ? AND view_name = ?`,
+			`SELECT sql FROM duckdb_views() WHERE `+schemaDBFilter+` AND schema_name = ? AND view_name = ?`,
 			schema, obj.Name).Scan(&ddl)
 	case engine.ObjectIndex:
 		if obj.Owner == "" {
 			err = s.db.QueryRowContext(ctx,
-				`SELECT sql FROM duckdb_indexes() WHERE database_name = current_database() AND schema_name = ? AND index_name = ?`,
+				`SELECT sql FROM duckdb_indexes() WHERE `+schemaDBFilter+` AND schema_name = ? AND index_name = ?`,
 				schema, obj.Name).Scan(&ddl)
 		} else {
 			err = s.db.QueryRowContext(ctx,
-				`SELECT sql FROM duckdb_indexes() WHERE database_name = current_database() AND schema_name = ? AND index_name = ? AND table_name = ?`,
+				`SELECT sql FROM duckdb_indexes() WHERE `+schemaDBFilter+` AND schema_name = ? AND index_name = ? AND table_name = ?`,
 				schema, obj.Name, obj.Owner).Scan(&ddl)
 		}
 	case engine.ObjectSequence:
 		err = s.db.QueryRowContext(ctx,
-			`SELECT sql FROM duckdb_sequences() WHERE database_name = current_database() AND schema_name = ? AND sequence_name = ?`,
+			`SELECT sql FROM duckdb_sequences() WHERE `+schemaDBFilter+` AND schema_name = ? AND sequence_name = ?`,
 			schema, obj.Name).Scan(&ddl)
 	default:
 		return "", engine.NewUserError(engine.ErrDDLUnsupported, kind.String())
@@ -344,7 +349,7 @@ func (s *duckSession) stats(ctx context.Context, schema string, kind engine.Obje
 		ExactRowsSQL: "SELECT COUNT(*) FROM " + qualifiedName(schema, table),
 	}
 	rowsSQL := `SELECT estimated_size, column_count, index_count FROM duckdb_tables()
-		WHERE database_name = current_database() AND schema_name = ? AND table_name = ?`
+		WHERE ` + schemaDBFilter + ` AND schema_name = ? AND table_name = ?`
 	var estimated, columnCount, indexCount sql.NullInt64
 	if err := s.db.QueryRowContext(ctx, rowsSQL, schema, table).Scan(&estimated, &columnCount, &indexCount); err != nil {
 		return nil, err
@@ -407,7 +412,7 @@ func (s *duckSession) foreignKeys(ctx context.Context, schema, table string) ([]
 	}
 	query := `SELECT unnest(constraint_column_names), referenced_table, unnest(referenced_column_names)
 		FROM duckdb_constraints()
-		WHERE database_name = current_database() AND schema_name = ? AND table_name = ?
+		WHERE ` + schemaDBFilter + ` AND schema_name = ? AND table_name = ?
 		  AND constraint_type = 'FOREIGN KEY'`
 	rows, err := s.db.QueryContext(ctx, query, schema, table)
 	if err != nil {
@@ -440,7 +445,7 @@ func (s *duckSession) sequenceValues(ctx context.Context, schema string) ([]prot
 		return nil, err
 	}
 	query := `SELECT sequence_name, last_value, increment_by FROM duckdb_sequences()
-		WHERE database_name = current_database() AND schema_name = ?
+		WHERE ` + schemaDBFilter + ` AND schema_name = ?
 		  AND last_value IS NOT NULL
 		ORDER BY sequence_name`
 	rows, err := s.db.QueryContext(ctx, query, schema)
