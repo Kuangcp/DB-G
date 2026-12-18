@@ -85,7 +85,7 @@ func WriteResourceExportFile(ctx context.Context, path string, sess engine.Sessi
 		}
 		res.Keys += page.Entries
 		if progress != nil {
-			progress(ResourceExportProgress{Keys: res.Keys, Bytes: res.Bytes})
+			progress(ResourceExportProgress(res))
 		}
 		if page.Done {
 			break

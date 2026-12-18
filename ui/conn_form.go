@@ -228,7 +228,7 @@ func (a *root) connModal() {
 					}
 					// 底栏左侧「解析URL」+「更多操作」，右侧紧挨的「测试/保存」；关闭是面板右上角的 X。
 					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-						ui.Button(locales.ConnFormURLParseClipboard()).Style(s.Radius(radius)).OnClick(func() {
+						ui.Button(locales.ConnFormURLParseClipboard()).Style(s.Radius(radius), s.Height(36)).OnClick(func() {
 							a.connForm.URL = c.Clipboard().Text()
 							a.applyConnURL()
 						})

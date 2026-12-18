@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	myeditor "github.com/egoist/mygo/ui/editor"
@@ -14,6 +15,7 @@ import (
 )
 
 type fakeCommandSession struct {
+	mu    sync.Mutex
 	calls []string
 }
 
@@ -21,8 +23,16 @@ func (f *fakeCommandSession) Open(context.Context) error { return nil }
 func (f *fakeCommandSession) Close() error               { return nil }
 func (f *fakeCommandSession) Caps() engine.Capabilities  { return 0 }
 func (f *fakeCommandSession) RunStatement(_ context.Context, sql string) (*engine.QueryResult, error) {
+	f.mu.Lock()
 	f.calls = append(f.calls, sql)
+	f.mu.Unlock()
 	return &engine.QueryResult{Columns: []string{"value"}, Rows: [][]any{{"OK"}}, IsQuery: true}, nil
+}
+
+func (f *fakeCommandSession) snapshotCalls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.calls...)
 }
 
 func (f *fakeCommandSession) Commands(context.Context) []engine.CommandSpec {
@@ -139,8 +149,9 @@ func TestRedisCommandHistoryPanel(t *testing.T) {
 		t.Fatal("session missing")
 	}
 	cs := a.session.Sessions[added.ID].(*fakeCommandSession)
-	if len(cs.calls) == 0 || cs.calls[0] != "GET user:1" {
-		t.Fatalf("history command not executed: %+v", cs.calls)
+	calls := cs.snapshotCalls()
+	if len(calls) == 0 || calls[0] != "GET user:1" {
+		t.Fatalf("history command not executed: %+v", calls)
 	}
 
 	// 高危命令仍需确认；确认后执行的是历史里的这条命令。
@@ -162,13 +173,14 @@ func TestRedisCommandHistoryPanel(t *testing.T) {
 	}
 	tt.Frame()
 	found := false
-	for _, call := range cs.calls {
+	calls = cs.snapshotCalls()
+	for _, call := range calls {
 		if call == "FLUSHALL" {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("confirmed history command not executed: %+v", cs.calls)
+		t.Fatalf("confirmed history command not executed: %+v", calls)
 	}
 
 	// 面板开关与宽度写入 console.json。
