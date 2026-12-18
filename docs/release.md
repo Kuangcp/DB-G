@@ -55,11 +55,12 @@ gh secret set MYGO_UPDATER_PRIVATE_KEY < ~/.config/db-g/update-keys/mygo-update.
 因此已安装 DB-G 的用户无需额外分发插件公钥。私钥轮换会同时影响本体更新与插件校验；
 如果以后要拆成独立密钥，改 `plugin/official.go` 的常量并在发布流程里使用独立 secret。
 
-Release workflow 的 `plugins` job 会从 DuckDB 官方 Release 下载共享库，构建
-`linux/amd64`、`windows/amd64`、`darwin/amd64`、`darwin/arm64` 四个 `.dbgp`；`plugin-catalog` job
-用发布私钥签目录与包。插件是纯 Go + 运行时加载的共享库，四个平台都在 `ubuntu-latest` 交叉编译，
-所以三段标签即使不构建 macOS 本体，插件目录仍包含两个 darwin 包。官方目录和插件包必须一起
-上传到同一个 Release。
+Release workflow 的 `plugins` job 会为 `plugins/*` 下的全部官方插件（DuckDB、Elasticsearch/OpenSearch、
+etcd、SQL Server、Oracle）在 `linux/amd64`、`windows/amd64`、`darwin/amd64`、`darwin/arm64`
+四个平台各打一个 `.dbgp`，DuckDB 还会从官方 Release 下载并打包对应平台的共享库；`plugin-catalog` job
+汇总所有插件包，用发布私钥签 artifact 与目录。插件是纯 Go（DuckDB 运行时加载共享库），四个平台都在
+`ubuntu-latest` 交叉编译，所以三段标签即使不构建 macOS 本体，插件目录仍包含两个 darwin 包。
+官方目录和插件包必须一起上传到同一个 Release。
 
 预发布 Release 也会带签名插件目录，但应用默认读取 `latest/download/plugin-catalog.json`，
 看到的仍是稳定版目录；要测试某个预发布的插件，在插件中心把目录 URL 改成该标签的
@@ -69,15 +70,16 @@ Release workflow 的 `plugins` job 会从 DuckDB 官方 Release 下载共享库�
 
 ```sh
 go run ./tools/plugincatalog \
-  -manifest plugins/duckdb/manifest.json \
+  -plugins plugins \
+  -artifacts dist/plugins \
+  -targets linux/amd64,windows/amd64,darwin/amd64,darwin/arm64 \
   -tag v1.1.0 \
-  -artifact linux/amd64=dist/plugins/duckdb-1.1.0-linux-amd64.dbgp \
-  -artifact windows/amd64=dist/plugins/duckdb-1.1.0-windows-amd64.dbgp \
-  -artifact darwin/amd64=dist/plugins/duckdb-1.1.0-darwin-amd64.dbgp \
-  -artifact darwin/arm64=dist/plugins/duckdb-1.1.0-darwin-arm64.dbgp \
   -out dist/plugins/official/plugin-catalog.json \
   -key "$MYGO_UPDATER_PRIVATE_KEY"
 ```
+
+工具扫描 `plugins/*/manifest.json`，按 `<目录名>-<插件版本>-<os>-<arch>.dbgp` 匹配
+`dist/plugins` 里的包，并检查每个插件都具备 `-targets` 指定的全部平台。
 
 目录签名格式是 base64 Ed25519(目录原始 JSON 字节)；插件包签名是
 base64 Ed25519(包的 SHA-256)。签名工具也提供 `tools/pluginsign -digest` 用于单独签名
@@ -118,7 +120,7 @@ MYGO_UPDATER_PRIVATE_KEY="$(cat ~/.config/db-g/update-keys/mygo-update.key)" \
    - **build**：`linux/amd64`、`windows/amd64` 在 `ubuntu-latest` 上、`darwin/universal` 在
      `macos-26-intel` 上并行；均写入版本/构建标记，`go tool mygo build` 构建并用 secret 签名更新。
      macOS 的 `.app` 签名、DMG 生成需要 `codesign` / `hdiutil`，只能在该平台上跑。
-   - **plugins / plugin-catalog**：四个平台交叉构建 DuckDB 插件并签名目录。
+   - **plugins / plugin-catalog**：四个平台交叉构建 `plugins/*` 下的全部插件，汇总并签名目录。
    - **publish**：核对安装包、更新归档、清单与安装脚本齐全后发布 Release；稳定版设为 latest，
      预发布保持 prerelease 且不设为 latest。
 4. 失败时可在 Actions 里 “Re-run failed jobs”；发布前先看草稿资产。标签或 CHANGELOG 有误时，

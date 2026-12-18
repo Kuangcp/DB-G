@@ -62,7 +62,7 @@ etcd、SQL Server 与 Oracle 插件，并完成 mygo 1.0 原生 UI 迁移、AI �
   `vet` / `staticcheck` / `tidy` / 覆盖率合并，并提供各插件构建、打包与集成测试入口。
 - CI 增加 nightly（每周日 21:00）：真实数据源集成、DuckDB 插件、性能预算与分配量、fuzz、
   govulncheck；PR 门槛覆盖格式、生成物、i18n、覆盖率、英文界面与三平台交叉编译。
-- 插件发布包统一使用 DuckDB v2.0.1 共享库，四个平台在 Ubuntu 交叉构建并随签名插件目录发布；
+- 全部官方插件均在四个平台交叉构建并随签名插件目录发布；DuckDB 包统一使用 v2.0.1 共享库，
   发布流程支持预发布标签与 Debian 预发布包名归一化。
 
 ## 1.0.9

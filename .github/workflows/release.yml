@@ -235,13 +235,13 @@ jobs:
             dist/SHA256SUMS
 
   plugins:
-    name: Build plugin (${{ matrix.dir }})
+    name: Build plugins (${{ matrix.dir }})
     needs: draft-release
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      # The plugin is pure Go + a shared library it loads at runtime, so every
+      # Plugins are pure Go (DuckDB loads a shared library at runtime), so every
       # target cross-compiles on Linux; macOS runners are not needed and would
       # drop the darwin packages when the macOS app leg is skipped.
       matrix:
@@ -295,31 +295,36 @@ jobs:
           lib=$(find /tmp/duckdb-libs -name "${{ matrix.lib }}" -print -quit)
           test -n "$lib"
           echo "DUCKDB_LIB_PATH=$lib" >> "$GITHUB_ENV"
-      - name: Build plugin package
+      - name: Build plugin packages
         shell: bash
         run: |
           set -eu
-          version=$(jq -r .version plugins/duckdb/manifest.json)
-          out="dist/plugins/duckdb/${version}-${{ matrix.dir }}"
-          mkdir -p "$out/bin" "$out/lib"
-          cp plugins/duckdb/manifest.json "$out/manifest.json"
-          cp "$DUCKDB_LIB_PATH" "$out/lib/${{ matrix.lib }}"
-          case "${{ matrix.target }}" in
-            windows/amd64)
-              CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go -C plugins/duckdb build -trimpath -o "$PWD/$out/bin/db-g-plugin-duckdb.exe" .
-              ;;
-            *)
-              CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go -C plugins/duckdb build -trimpath -o "$PWD/$out/bin/db-g-plugin-duckdb" .
-              ;;
-          esac
-          go run ./tools/pluginpack \
-            -in "$out" \
-            -out "dist/plugins/duckdb-${version}-${{ matrix.dir }}.dbgp" \
-            -target "${{ matrix.target }}"
-      - name: Upload the plugin package
+          repo=$PWD
+          for manifest in plugins/*/manifest.json; do
+            plugin=$(basename "$(dirname "$manifest")")
+            version=$(jq -r .version "$manifest")
+            out="dist/plugins/$plugin/${version}-${{ matrix.dir }}"
+            mkdir -p "$out/bin"
+            cp "$manifest" "$out/manifest.json"
+            exe="db-g-plugin-$plugin"
+            if [ "${{ matrix.goos }}" = "windows" ]; then
+              exe="${exe}.exe"
+            fi
+            CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
+              go -C "plugins/$plugin" build -trimpath -o "$repo/$out/bin/$exe" .
+            if [ "$plugin" = "duckdb" ]; then
+              mkdir -p "$out/lib"
+              cp "$DUCKDB_LIB_PATH" "$out/lib/${{ matrix.lib }}"
+            fi
+            go run ./tools/pluginpack \
+              -in "$out" \
+              -out "dist/plugins/${plugin}-${version}-${{ matrix.dir }}.dbgp" \
+              -target "${{ matrix.target }}"
+          done
+      - name: Upload the plugin packages
         uses: actions/upload-artifact@v4
         with:
-          name: plugin-${{ matrix.dir }}
+          name: plugins-${{ matrix.dir }}
           path: dist/plugins/*.dbgp
 
   plugin-catalog:
@@ -339,6 +344,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: plugin-artifacts
+          merge-multiple: true
       - name: Generate and sign the catalog
         shell: bash
         env:
@@ -349,22 +355,12 @@ jobs:
             echo "ERROR: MYGO_UPDATER_PRIVATE_KEY is required to sign the official plugin catalog"
             exit 1
           }
-          args=()
-          for target in linux/amd64 windows/amd64 darwin/amd64 darwin/arm64; do
-            dir="${target//\//-}"
-            file=$(find "plugin-artifacts/plugin-$dir" -name '*.dbgp' -print -quit)
-            test -n "$file" || {
-              echo "ERROR: missing plugin package for $target"
-              exit 1
-            }
-            args+=(-artifact "$target=$file")
-          done
           go run ./tools/plugincatalog \
-            -manifest plugins/duckdb/manifest.json \
+            -plugins plugins \
+            -artifacts plugin-artifacts \
+            -targets linux/amd64,windows/amd64,darwin/amd64,darwin/arm64 \
             -tag "$GITHUB_REF_NAME" \
             -out dist/plugins/official/plugin-catalog.json \
-            -description "DuckDB analytical database" \
-            "${args[@]}" \
             -key "$MYGO_UPDATER_PRIVATE_KEY"
       - name: Upload the signed catalog
         uses: actions/upload-artifact@v4
