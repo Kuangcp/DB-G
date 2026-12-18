@@ -23,10 +23,11 @@ var perfBudget = map[int]perfLimits{
 	// 2026-11-28 实测 p99 × 1.5 复核（每个样本来回滚动，测真实滚动帧）：
 	// typing 3k 10.9ms / 12k 9.8ms / 100k 10.3ms；completion 8.7–11.5ms；
 	// scroll 实测 5.4–5.9ms，取 9ms；steady 实测 1.7–1.9ms，取 3ms。
-	// 首帧：3k 实测 ~0.3ms（限 5ms）；12k 实测 ~5.1ms（按 ×1.5 限 8ms）；
+	// 首帧：3k 实测 ~0.3ms（限 5ms）；12k 在 mygo beta.14 实测 ~9.5ms、
+	// 18.3k allocs（beta.13 约 5.1ms，改动来自依赖内的首帧成本），按 ×1.5 限 14ms；
 	// 100k 在 1.0 的惰性行布局下实测 ~4.7ms（限沿用宽松的 300ms）。
 	3_000:   {typing: 12 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 5 * time.Millisecond, completion: 14 * time.Millisecond},
-	12_000:  {typing: 16 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 8 * time.Millisecond, completion: 18 * time.Millisecond},
+	12_000:  {typing: 16 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 14 * time.Millisecond, completion: 18 * time.Millisecond},
 	100_000: {typing: 15 * time.Millisecond, scroll: 9 * time.Millisecond, firstFrame: 300 * time.Millisecond, completion: 16 * time.Millisecond},
 }
 
@@ -113,8 +114,12 @@ func TestEditorFirstFramePerf(t *testing.T) {
 			checkBudget(t, fmt.Sprintf("size=%d first-frame", size), res.P90, lim.firstFrame)
 		}
 		allocLimit := int64(15_000)
-		if size == 3_000 {
+		switch size {
+		case 3_000:
 			allocLimit = 3_000
+		case 12_000:
+			// mygo beta.14 首帧实测 18.3k allocs（beta.13 约 15k 以内）。
+			allocLimit = 24_000
 		}
 		checkAllocs(t, fmt.Sprintf("size=%d first-frame", size), res.Allocs, allocLimit)
 	}

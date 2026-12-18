@@ -260,7 +260,8 @@ func (c *codeEditor) ViewWithDots() ui.Element {
 	box.Children(func() {
 		c.View()
 		if c.dotsVersion != nil {
-			scroll, vh := c.state.ScrollY(), c.state.ViewportHeight()
+			scroll := ui.Untrack(func() float64 { return c.state.ScrollY() })
+			vh := ui.Untrack(func() float64 { return c.state.ViewportHeight() })
 			ui.Current().Post(func() {
 				if c.state.ScrollY() != scroll || c.state.ViewportHeight() != vh {
 					c.dotsVersion.Update(func(n int) int { return n + 1 })
@@ -308,7 +309,7 @@ func firstVisibleLine(st *myeditor.State) int {
 	if n <= 1 {
 		return 0
 	}
-	scroll := st.ScrollY()
+	scroll := ui.Untrack(func() float64 { return st.ScrollY() })
 	lo, hi := 0, n-1
 	for lo < hi {
 		mid := (lo + hi + 1) / 2
