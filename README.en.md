@@ -68,7 +68,7 @@ Releases provide installers (GitHub / Gitee):
 | Platform | File | Requirements |
 |---|---|---|
 | Windows x64 | `db-g-setup-<version>-amd64.exe` | Windows 10 / 11; per-user install with signed auto-updates |
-| Linux x64 | `db-g-<version>-linux-amd64.tar.gz` (with `install.sh`) or `db-g_<version>_amd64.deb` | GTK 3 (Arch `gtk3`, Debian/Ubuntu `libgtk-3-0`, Fedora `gtk3`); unpack the archive and run `sh install.sh` to install per user |
+| Linux x64 | `db-g-<version>-linux-amd64.tar.gz` (with `install.sh`) or `db-g_<version>_amd64.deb` | GTK 4.14 or newer (Arch `gtk4`, Debian/Ubuntu `libgtk-4-1`, Fedora `gtk4`); unpack the archive and run `sh install.sh` to install per user |
 | macOS (universal) | `db-g-<version>.dmg` | macOS 12 or later, one package for Apple silicon and Intel; drag into Applications, signed auto-updates |
 
 Configuration, logs, and consoles live in `~/.config/db-g/` (`%AppData%\db-g\` on Windows,
