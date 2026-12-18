@@ -20,7 +20,7 @@ func parseOraclePlan(columns []string, rows [][]any) ([]PlanNode, error) {
 		}
 	}
 	if headerIdx < 0 {
-		return nil, errors.New("Oracle 计划缺少执行计划表")
+		return nil, errors.New("执行计划缺少 Oracle 表格")
 	}
 	colIdx := map[string]int{}
 	for i, h := range headers {
@@ -29,7 +29,7 @@ func parseOraclePlan(columns []string, rows [][]any) ([]PlanNode, error) {
 	idI, okID := colIdx["id"]
 	opI, okOp := colIdx["operation"]
 	if !okID || !okOp {
-		return nil, errors.New("Oracle 计划缺少 Id/Operation 列")
+		return nil, errors.New("执行计划缺少 Id/Operation 列")
 	}
 	nameI := oracleColumnIndex(colIdx, "name")
 	rowsI := oracleColumnIndex(colIdx, "e-rows", "rows")
@@ -99,7 +99,7 @@ func parseOraclePlan(columns []string, rows [][]any) ([]PlanNode, error) {
 		indents = append(indents, indent)
 	}
 	if len(roots) == 0 {
-		return nil, errors.New("Oracle 计划没有可解析的节点")
+		return nil, errors.New("执行计划没有可解析的节点")
 	}
 	out := make([]PlanNode, 0, len(roots))
 	for _, r := range roots {
@@ -133,9 +133,7 @@ func flattenPlanLines(columns []string, rows [][]any) []string {
 		}
 		return lines
 	}
-	for _, v := range columns {
-		lines = append(lines, v)
-	}
+	lines = append(lines, columns...)
 	return lines
 }
 
