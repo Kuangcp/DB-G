@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -87,6 +88,19 @@ func (r *Report) Finish() {
 		return
 	}
 	r.DurationMs = time.Since(r.start).Milliseconds()
+}
+
+// LoadReport 读取一份报告 JSON。
+func LoadReport(path string) (*Report, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var r Report
+	if err := json.Unmarshal(data, &r); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return &r, nil
 }
 
 // WriteJSON 把报告写到 path（自动建目录，0644，末尾带换行）。

@@ -400,6 +400,8 @@ func (a *root) debugSection() {
 	a.logGroup()
 	ui.Divider()
 	a.devSection()
+	ui.Divider()
+	a.perfDiffSection()
 }
 
 // rendererGroup 是渲染方式：GPU 光栅化开关与 Linux Vulkan 呈现方式；

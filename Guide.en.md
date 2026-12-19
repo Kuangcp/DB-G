@@ -603,8 +603,9 @@ The normal position/size of the main and settings windows is saved on exit and r
 - “Workspace” groups result settings, console autosave, profile export/import and DataGrip import;
   “Snippets” maps editor completion trigger keys to SQL content (`snippets.json`, edits apply
   immediately); “Debug” groups the rendering options (GPU rendering, Linux Vulkan presentation), health
-  checks, the debug-log switch, the log entry point and developer tools. GPU and Vulkan presentation
-  changes take effect after restarting db-g.
+  checks, the debug-log switch, the log entry point, developer tools and a performance-report comparison
+  (choose an A baseline and B current report from the perf / perf-ui directories; a dedicated window shows red/green deltas).
+  GPU and Vulkan presentation changes take effect after restarting db-g.
 - The same frameless custom title bar as the main window (draggable, double-click maximizes); size and
   position are remembered in `window-state.json`.
 - The top-bar “Settings” button opens a singleton settings window.

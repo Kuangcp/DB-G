@@ -113,7 +113,7 @@ func TestSettingsDebugLogToggle(t *testing.T) {
 	a.settings.LogPrefsPath = filepath.Join(t.TempDir(), "logging.json")
 	t.Cleanup(func() { app.SetDebugLogs(false) })
 	tt := openSettingsSection(t, a, locales.SettingsDebugTitle())
-	tt.Scroll(360, 300, 0, 900) // 健康检查在上方，滚到日志开关
+	tt.Scroll(360, 300, 0, 500) // 健康检查在上方，滚到日志开关
 	tt.Frame()
 	if a.settings.LogPrefs.Debug || app.DebugEnabled() {
 		t.Fatal("debug logging must default to off")

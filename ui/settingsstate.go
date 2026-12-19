@@ -31,6 +31,7 @@ type settingsState struct {
 
 	LogPrefs     app.LogPrefs // 调试日志开关（logging.json）
 	LogPrefsPath string
+	PerfDiff     perfDiffState // 调试分区底部的性能报告对比
 
 	ThemePrefs    app.ThemePrefs
 	ThemePath     string
@@ -79,6 +80,7 @@ func newSettingsState() settingsState {
 		ResultPrefs:   app.DefaultResultPrefs(),
 		ConsolePrefs:  app.DefaultConsolePrefs(),
 		ExportPrefs:   app.DefaultExportPrefs(),
+		PerfDiff:      newPerfDiffState(),
 		ThemePrefs:    app.DefaultThemePrefs(),
 		PluginURL:     ui.NewSignal(""),
 		Version:       ui.NewSignal(0),

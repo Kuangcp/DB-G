@@ -4,12 +4,10 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -116,15 +114,11 @@ func resolveReport(name string, dirs []string) (string, error) {
 }
 
 func load(path string) (*metrics.Report, error) {
-	data, err := os.ReadFile(path)
+	r, err := metrics.LoadReport(path)
 	if err != nil {
 		return nil, err
 	}
-	var r metrics.Report
-	if err := json.Unmarshal(data, &r); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return &r, nil
+	return r, nil
 }
 
 type caseKey struct {
@@ -143,19 +137,8 @@ type caseRow struct {
 	values []metricCell
 }
 
-type metricSpec struct {
-	name string
-	// value 返回该指标的数值、是否按毫秒显示，以及报告里是否有这一项
-	// （旧报告的 p95 为零值，按缺失处理）。
-	value func(c metrics.Case) (v float64, ms, known bool)
-}
-
-var metricSpecs = []metricSpec{
-	{"p50", func(c metrics.Case) (float64, bool, bool) { return c.P50Ms, true, true }},
-	{"p95", func(c metrics.Case) (float64, bool, bool) { return c.P95Ms, true, c.P95Ms > 0 }},
-	{"p99", func(c metrics.Case) (float64, bool, bool) { return c.P99Ms, true, true }},
-	{"allocs", func(c metrics.Case) (float64, bool, bool) { return float64(c.AllocsPerOp), false, true }},
-}
+// metricNames 是表格的指标列顺序，与 metrics.CompareReports 的输出一致。
+var metricNames = []string{"p50", "p95", "p99", "allocs"}
 
 // compare 把两份报告按 suite/case/size 并集对齐，一个用例一行，每个指标一组 A→B 列。
 // color 为真时，变化超过 5% 的单元标红（变慢）或标绿（变快）。
@@ -168,53 +151,19 @@ func compare(a, b *metrics.Report, color bool) (string, []caseRow) {
 	}
 	out.WriteString("\n")
 
-	index := func(r *metrics.Report) map[caseKey]metrics.Case {
-		m := make(map[caseKey]metrics.Case, len(r.Cases))
-		for _, c := range r.Cases {
-			m[caseKey{c.Suite, c.Case, c.Size}] = c
-		}
-		return m
-	}
-	am, bm := index(a), index(b)
-	keys := make([]caseKey, 0, len(am)+len(bm))
-	seen := map[caseKey]bool{}
-	for k := range am {
-		keys = append(keys, k)
-		seen[k] = true
-	}
-	for k := range bm {
-		if !seen[k] {
-			keys = append(keys, k)
-		}
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		if keys[i].suite != keys[j].suite {
-			return keys[i].suite < keys[j].suite
-		}
-		if keys[i].name != keys[j].name {
-			return keys[i].name < keys[j].name
-		}
-		return keys[i].size < keys[j].size
-	})
-
-	rows := make([]caseRow, 0, len(keys))
-	for _, k := range keys {
-		ac, aok := am[k]
-		bc, bok := bm[k]
-		vals := make([]metricCell, len(metricSpecs))
-		for i, spec := range metricSpecs {
-			av, ms, aknown := spec.value(ac)
-			bv, _, bknown := spec.value(bc)
-			avok, bvok := aok && aknown, bok && bknown
-			p := pctOf(avok, av, bvok, bv)
+	deltas := metrics.CompareReports(a, b)
+	rows := make([]caseRow, 0, len(deltas))
+	for _, d := range deltas {
+		vals := make([]metricCell, len(d.Metrics))
+		for i, m := range d.Metrics {
 			vals[i] = metricCell{
-				a:     valueCell(avok, av, ms),
-				b:     valueCell(bvok, bv, ms),
-				delta: pctCell(p),
-				pct:   p,
+				a:     valueCell(m.AOK, m.A, m.Ms),
+				b:     valueCell(m.BOK, m.B, m.Ms),
+				delta: pctCell(m.Pct),
+				pct:   m.Pct,
 			}
 		}
-		rows = append(rows, caseRow{key: k, values: vals})
+		rows = append(rows, caseRow{key: caseKey{d.Suite, d.Case, d.Size}, values: vals})
 	}
 	writeTable(&out, rows, color)
 	return out.String(), rows
@@ -242,10 +191,10 @@ func regressions(rows []caseRow) []string {
 // writeTable 逐列计算宽度后输出；颜色码在补齐之后插入，不参与宽度。
 func writeTable(out *strings.Builder, rows []caseRow, color bool) {
 	// 每个指标列内部对齐 A、B、变化率三段。
-	aW := make([]int, len(metricSpecs))
-	bW := make([]int, len(metricSpecs))
-	dW := make([]int, len(metricSpecs))
-	for i := range metricSpecs {
+	aW := make([]int, len(metricNames))
+	bW := make([]int, len(metricNames))
+	dW := make([]int, len(metricNames))
+	for i := range metricNames {
 		aW[i], bW[i], dW[i] = 0, 0, len("—")
 	}
 	for _, r := range rows {
@@ -255,10 +204,10 @@ func writeTable(out *strings.Builder, rows []caseRow, color bool) {
 			dW[i] = max(dW[i], displayWidth(v.delta))
 		}
 	}
-	colW := make([]int, len(metricSpecs))
-	for i, spec := range metricSpecs {
+	colW := make([]int, len(metricNames))
+	for i, name := range metricNames {
 		colW[i] = aW[i] + 7 + bW[i] + dW[i]
-		colW[i] = max(colW[i], len(spec.name+" A → B (Δ)"))
+		colW[i] = max(colW[i], len(name+" A → B (Δ)"))
 	}
 
 	labelW, sizeW := len("case"), len("size")
@@ -287,8 +236,8 @@ func writeTable(out *strings.Builder, rows []caseRow, color bool) {
 
 	header := []string{"case", "size"}
 	widths := []int{labelW, sizeW}
-	for i, spec := range metricSpecs {
-		header = append(header, spec.name+" A → B (Δ)")
+	for i, name := range metricNames {
+		header = append(header, name+" A → B (Δ)")
 		widths = append(widths, colW[i])
 	}
 	writeCols(header, widths, nil)
@@ -338,13 +287,6 @@ func pctCell(p float64) string {
 		return "—"
 	}
 	return fmt.Sprintf("%+.1f%%", p)
-}
-
-func pctOf(aok bool, a float64, bok bool, b float64) float64 {
-	if !aok || !bok || a == 0 {
-		return math.NaN()
-	}
-	return (b - a) / a * 100
 }
 
 func envDiff(a, b metrics.Env) string {
