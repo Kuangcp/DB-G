@@ -315,6 +315,20 @@ func (a *root) postUI(fn func()) {
 		a.safeUpdate(a.win, fn)
 		return
 	}
+	a.enqueueHeadlessUI(fn)
+}
+
+// postUIOnly 把回调接回 UI 线程但不做 blanket 结果区/编辑器失效；
+// 适用于自己已更新对应信号的异步完成回调（如后台过滤）。
+func (a *root) postUIOnly(fn func()) {
+	if a.hasWindow() {
+		a.safeUpdateOnly(a.win, fn)
+		return
+	}
+	a.enqueueHeadlessUI(fn)
+}
+
+func (a *root) enqueueHeadlessUI(fn func()) {
 	// headless 没有 UI 线程：先排队，等测试的 Frame 在测试 goroutine 上执行。
 	// 不能在后台 goroutine 直接执行，否则会与测试线程同时读写 root/mygo signal。
 	a.uiPending.Add(1)

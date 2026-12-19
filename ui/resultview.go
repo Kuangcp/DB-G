@@ -89,8 +89,12 @@ func (v *resultView) sortOrders(r *engine.QueryResult) []my.SortOrder {
 	return out
 }
 
+func normalizeQuickFilter(text string) string {
+	return strings.ToLower(strings.TrimSpace(text))
+}
+
 func (v *resultView) setQuickFilter(text string) {
-	v.quick = strings.ToLower(strings.TrimSpace(text))
+	v.quick = normalizeQuickFilter(text)
 	v.touch() // 过滤命中集合可继续用于前缀延长，不能清掉
 }
 
@@ -161,39 +165,38 @@ func (v *resultView) apply(r *engine.QueryResult) []int {
 	}
 	sameFilters := v.matchedResult == r && v.matchedRows == len(r.Rows) &&
 		v.matchedFilters != nil && equalFilters(v.filters, v.matchedFilters)
-	var out []int
-	switch {
-	case sameFilters && v.quick == v.matchedQuick:
-		// 只有排序变化等：过滤命中集合仍然有效。
-		out = v.matched
-	case sameFilters && v.quick != "" && v.matchedQuick != "" &&
-		strings.HasPrefix(v.quick, v.matchedQuick):
-		// 快速过滤前缀延长：结果只能是上次命中集合的子集。
-		out = make([]int, 0, len(v.matched))
-		for _, i := range v.matched {
-			if matchesFilters(r.Rows[i], v.filters, v.quick) {
-				out = append(out, i)
-			}
-		}
-	default:
-		out = make([]int, 0, len(r.Rows))
-		for i, row := range r.Rows {
-			if matchesFilters(row, v.filters, v.quick) {
-				out = append(out, i)
-			}
-		}
-	}
-	matched := out
-	if valid := validSorts(v.sorts, len(r.Columns)); len(valid) > 0 && len(out) > 1 {
-		out = sortResultRows(r, out, valid)
-	}
+	res := computeResultOrder(filterOrderInput{
+		rows:        r.Rows,
+		filters:     v.filters,
+		quick:       v.quick,
+		sorts:       validSorts(v.sorts, len(r.Columns)),
+		prevMatched: v.matched,
+		prevQuick:   v.matchedQuick,
+		sameFilters: sameFilters,
+	}, nil)
+	v.installOrder(r, res.matched, res.order)
+	v.key = key
+	return v.order
+}
+
+// installOrder 记录过滤命中集合与最终显示顺序；调用方负责推进 v.rev
+// （同步 apply 用当前 rev，异步安装先更新 quick 再装结果）。
+func (v *resultView) installOrder(r *engine.QueryResult, matched, order []int) {
 	v.matched = matched
 	v.matchedResult = r
 	v.matchedRows = len(r.Rows)
 	v.matchedQuick = v.quick
 	v.matchedFilters = cloneFilters(v.filters)
-	v.order, v.key = out, key
-	return out
+	v.order = order
+	v.key = resultViewKey{result: r, rows: len(r.Rows), rev: v.rev}
+}
+
+// installComputedQuick 安装后台算好的快速过滤结果：先切到新过滤词并推进
+// 修订号，再把预计算顺序写入缓存，使随后 syncGridTable 的 apply 命中缓存。
+func (v *resultView) installComputedQuick(r *engine.QueryResult, quick string, matched, order []int) {
+	v.quick = quick
+	v.touch()
+	v.installOrder(r, matched, order)
 }
 
 func validSorts(sorts []resultSort, cols int) []resultSort {
@@ -252,15 +255,15 @@ type sortColumnPlan struct {
 	keys  []sortCell
 }
 
-func (p *sortColumnPlan) prepare(r *engine.QueryResult, out []int) {
+func (p *sortColumnPlan) prepare(rows [][]any, out []int) {
 	if p.state != 0 {
 		return
 	}
 	for _, ri := range out {
-		if !cheapSortValue(cellAt(r.Rows[ri], p.by.col)) {
+		if !cheapSortValue(cellAt(rows[ri], p.by.col)) {
 			p.keys = make([]sortCell, len(out))
 			for i, ri := range out {
-				p.keys[i] = makeSortCell(cellAt(r.Rows[ri], p.by.col))
+				p.keys[i] = makeSortCell(cellAt(rows[ri], p.by.col))
 			}
 			p.state = 2
 			return
@@ -281,7 +284,8 @@ func cheapSortValue(v any) bool {
 }
 
 // sortResultRows 返回稳定多列排序后的新切片（不修改 out），NULL 无论升降序都排最后。
-func sortResultRows(r *engine.QueryResult, out []int, sorts []resultSort) []int {
+// cancel 非 nil 时每批比较检查一次取消，过期的后台任务会尽快退化返回。
+func sortResultRows(rows [][]any, out []int, sorts []resultSort, cancel func() bool) []int {
 	plans := make([]sortColumnPlan, len(sorts))
 	for i, s := range sorts {
 		plans[i].by = s
@@ -290,11 +294,22 @@ func sortResultRows(r *engine.QueryResult, out []int, sorts []resultSort) []int 
 	for i := range idx {
 		idx[i] = i
 	}
+	calls := 0
+	canceled := false
 	sort.SliceStable(idx, func(a, b int) bool {
+		if cancel != nil {
+			calls++
+			if calls&255 == 0 && cancel() {
+				canceled = true
+			}
+			if canceled {
+				return false
+			}
+		}
 		ai, bi := idx[a], idx[b]
 		for pi := range plans {
 			p := &plans[pi]
-			p.prepare(r, out)
+			p.prepare(rows, out)
 			if p.state == 2 {
 				av, bv := p.keys[ai], p.keys[bi]
 				if av.kind == 0 || bv.kind == 0 {
@@ -312,7 +327,7 @@ func sortResultRows(r *engine.QueryResult, out []int, sorts []resultSort) []int 
 				}
 				return c < 0
 			}
-			av, bv := cellAt(r.Rows[out[ai]], p.by.col), cellAt(r.Rows[out[bi]], p.by.col)
+			av, bv := cellAt(rows[out[ai]], p.by.col), cellAt(rows[out[bi]], p.by.col)
 			if av == nil || bv == nil {
 				if av == nil && bv == nil {
 					continue
@@ -330,6 +345,9 @@ func sortResultRows(r *engine.QueryResult, out []int, sorts []resultSort) []int 
 		}
 		return false
 	})
+	if canceled || (cancel != nil && cancel()) {
+		return nil
+	}
 	sorted := make([]int, len(out))
 	for i, at := range idx {
 		sorted[i] = out[at]
