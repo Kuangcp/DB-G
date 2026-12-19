@@ -248,9 +248,9 @@ func (a *root) gridTable(r *engine.QueryResult, mode int) {
 	savedX := ui.Untrack(func() float32 { return a.grid.hscroll.X() })
 	items := make([]gridRow, len(displayRows)+len(editSet.Inserts))
 	for i := range items {
-		items[i] = gridRow{Pos: i, Gen: 1}
+		items[i] = gridRow{Pos: i}
 	}
-	a.grid.data = gridTableData{result: r, rows: displayRows, inserts: len(editSet.Inserts), cols: cols, locked: locked}
+	a.grid.data = gridTableData{result: r, rows: displayRows, inserts: len(editSet.Inserts), cols: cols, timeShapes: resultTimeShapes(r), locked: locked}
 	resultTableFor(a, items, cols, locked, nil, savedX, mode == gridConsole)
 }
 
@@ -355,7 +355,7 @@ func resultTableFor[V ui.ListValue[gridRow]](a *root, items V, cols []ui.TableCo
 		if pending, ok := editSet.Cells[app.CellKey{Row: ri, Col: col - 1}]; ok {
 			v = pending
 		}
-		txt := a.withResultFont(ui.Text(cellTextFor(kind, r, col-1, v)).Style(style.SingleLine(true)))
+		txt := a.withResultFont(ui.Text(cellTextForShape(kind, timeShapeAt(d.timeShapes, col-1), v)).Style(style.SingleLine(true)))
 		if editSet.Deletes[ri] {
 			txt.Style(style.TextColor(style.Palette.TextMuted))
 			return
@@ -379,7 +379,8 @@ func resultTableFor[V ui.ListValue[gridRow]](a *root, items V, cols []ui.TableCo
 			a.grid.headerIDs[col] = cols[col].ID
 		}
 	})
-	tbl.CellsStyle(a.grid.state.CellsStyle).
+	tbl.VirtualColumns().
+		CellsStyle(a.grid.state.CellsStyle).
 		SelectMany(a.grid.chosen).CellSelect(a.grid.cells).Columns(a.grid.layout).
 		OnActivate(func(row gridRow) {
 			pos, action := row.Pos, a.mouseActionFor(a.resultClickMods)

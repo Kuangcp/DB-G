@@ -209,7 +209,7 @@ func (a *root) runKeyAction(id string) {
 			a.resultsHidden = true
 			a.resultsMaximized = false
 		}
-		a.bumpLayout()
+		a.bumpResultsDock()
 		a.resultChanged()
 	case "viewDDL":
 		// 光标处的标识符优先（控制台里写 select * from t 时用光标查 t），

@@ -524,7 +524,7 @@ func (a *root) startAIRequest(task, kind string, rep ai.PromptReport, note, disp
 		if err != nil {
 			if ctx.Err() == nil {
 				app.LogWarn("ai", "stream failed", "model", model, "err", err.Error())
-				a.safeUpdate(win, func() { a.applyAIEvent(seq, ai.Event{Kind: ai.EventError, Err: err}) })
+				a.safeUpdateOnly(win, func() { a.applyAIEvent(seq, ai.Event{Kind: ai.EventError, Err: err}) })
 			}
 			return
 		}
@@ -553,7 +553,7 @@ func (a *root) consumeAI(seq uint64, ch <-chan ai.Event) {
 			}
 			text := buf.String()
 			buf.Reset()
-			a.safeUpdate(win, func() { a.applyAIEvent(seq, ai.Event{Kind: ai.EventText, Text: text}) })
+			a.safeUpdateOnly(win, func() { a.applyAIEvent(seq, ai.Event{Kind: ai.EventText, Text: text}) })
 		}
 		for {
 			select {
@@ -568,7 +568,7 @@ func (a *root) consumeAI(seq uint64, ch <-chan ai.Event) {
 				}
 				flush()
 				event := ev
-				a.safeUpdate(win, func() { a.applyAIEvent(seq, event) })
+				a.safeUpdateOnly(win, func() { a.applyAIEvent(seq, event) })
 			case <-ticker.C:
 				flush()
 			}
@@ -1018,7 +1018,7 @@ func (a *root) generateAITitle(convID, firstMessage string) {
 			return
 		}
 		title := read(ch)
-		a.safeUpdate(win, func() { apply(title) })
+		a.safeUpdateOnly(win, func() { apply(title) })
 	}()
 }
 

@@ -44,6 +44,63 @@ func TestEditorResultSplitIsProportional(t *testing.T) {
 	}
 }
 
+func TestSafeUpdateOnlyDoesNotInvalidateResults(t *testing.T) {
+	a := newTestRoot()
+	a.con.SetOutcome(&engine.QueryResult{
+		IsQuery: true,
+		Columns: []string{"v"},
+		Rows:    [][]any{{"alice"}},
+	}, "")
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	rv, dots := a.resultVersion.Peek(), a.code.dotsVersion.Peek()
+	made := tt.Stats().Made
+	ran := false
+	a.safeUpdateOnlyFunc(func(f func()) { f() }, func() { ran = true })
+	if !ran {
+		t.Fatal("callback must run")
+	}
+	if a.resultVersion.Peek() != rv || a.code.dotsVersion.Peek() != dots {
+		t.Fatalf("light update must not bump result/editor signals: result %d->%d dots %d->%d",
+			rv, a.resultVersion.Peek(), dots, a.code.dotsVersion.Peek())
+	}
+	tt.Frame()
+	if got := tt.Stats().Made; got != made {
+		t.Fatalf("light update rebuilt nodes: %d -> %d", made, got)
+	}
+}
+
+// 结果区隐藏/最大化只触发停靠信号，不再 bump 外壳布局或标签版本。
+func TestResultsDockUsesFocusedSignal(t *testing.T) {
+	a := newTestRoot()
+	a.con.SetOutcome(&engine.QueryResult{
+		IsQuery: true,
+		Columns: []string{"v"},
+		Rows:    [][]any{{"alice"}},
+	}, "")
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	layout, tabs, dock := a.layoutVersion.Peek(), a.tabs.Version.Peek(), a.resultsDockVersion.Peek()
+	if err := tt.Click(locales.ResultHide()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.resultsDockVersion.Peek() == dock {
+		t.Fatal("hiding results must bump resultsDockVersion")
+	}
+	if a.layoutVersion.Peek() != layout || a.tabs.Version.Peek() != tabs {
+		t.Fatalf("dock change must not bump shell/tabs versions: layout %d->%d tabs %d->%d",
+			layout, a.layoutVersion.Peek(), tabs, a.tabs.Version.Peek())
+	}
+	if err := tt.Click(locales.ResultShow()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("alice") {
+		t.Fatalf("result must be back after restore: %q", tt.Texts())
+	}
+}
+
 // Alt+D 显示/隐藏结果区；再按一次恢复。
 func TestAltDTogglesResults(t *testing.T) {
 	a := newTestRoot()

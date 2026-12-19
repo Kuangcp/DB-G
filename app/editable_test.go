@@ -13,6 +13,52 @@ var editTestCols = []ColumnInfo{
 	{Name: "score", Type: "REAL"},
 }
 
+func TestEditSetRevisions(t *testing.T) {
+	e := NewEditSet()
+	if e.RowRevision(0) != 0 || e.InsertRevision() != 0 || e.Epoch() != 0 {
+		t.Fatal("fresh edit set must start at zero revisions")
+	}
+	e.SetCell(0, 1, "a")
+	r0 := e.RowRevision(0)
+	if r0 == 0 || e.RowRevision(1) != 0 {
+		t.Fatalf("SetCell must bump only its row: row0=%d row1=%d", r0, e.RowRevision(1))
+	}
+	e.ClearCell(0, 1)
+	if e.RowRevision(0) <= r0 {
+		t.Fatal("ClearCell must bump the row revision")
+	}
+	e.SetCell(0, 1, "b")
+	e.SetCell(1, 1, "c")
+	r0, r1 := e.RowRevision(0), e.RowRevision(1)
+	e.ClearRow(0)
+	if e.RowRevision(0) <= r0 || e.RowRevision(1) != r1 {
+		t.Fatalf("ClearRow must bump only row 0: row0=%d row1=%d", e.RowRevision(0), e.RowRevision(1))
+	}
+	e.MarkDeleted(1)
+	if e.RowRevision(1) <= r1 {
+		t.Fatal("MarkDeleted must bump the row revision")
+	}
+	r1 = e.RowRevision(1)
+	e.RestoreRow(1)
+	if e.RowRevision(1) <= r1 {
+		t.Fatal("RestoreRow must bump the row revision")
+	}
+	ins := e.AddInsert()
+	if e.InsertRevision() == 0 {
+		t.Fatal("AddInsert must bump the insert revision")
+	}
+	ir := e.InsertRevision()
+	e.SetInsertCell(ins, 0, int64(7))
+	e.ClearInsertCell(ins, 0)
+	if e.InsertRevision() <= ir+1 {
+		t.Fatalf("insert cell edits must bump insert revision: %d -> %d", ir, e.InsertRevision())
+	}
+	e.Clear()
+	if e.Epoch() == 0 {
+		t.Fatal("Clear must bump the epoch so every row refreshes")
+	}
+}
+
 func TestBuildEditPlanOK(t *testing.T) {
 	plan, err := BuildEditPlan("sqlite", "users", []string{"id", "name"}, editTestCols)
 	if err != nil {

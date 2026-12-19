@@ -92,6 +92,7 @@ func (a *root) runExplain(analyze bool) {
 	if a.resultsIntroHidden || a.resultsHidden {
 		a.resultsIntroHidden = false
 		a.resultsHidden = false
+		a.bumpResultsDock()
 	}
 	run := func() (*engine.QueryResult, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), planTimeout)

@@ -169,6 +169,10 @@ func TestTimeTextFor(t *testing.T) {
 		if !ok || got != c.want {
 			t.Errorf("%s: TimeTextFor = %q ok=%v want %q", c.name, got, ok, c.want)
 		}
+		gotShape, okShape := TimeTextForShape(c.kind, TimeShapeOf(c.dbType), c.in)
+		if gotShape != got || okShape != ok {
+			t.Errorf("%s: TimeTextForShape = %q ok=%v, want %q ok=%v", c.name, gotShape, okShape, got, ok)
+		}
 	}
 	if _, ok := TimeTextFor("mysql", "VARCHAR", "hello"); ok {
 		t.Fatal("non-time text must not be formatted as time")

@@ -199,7 +199,7 @@ func (a *root) browseConnField(sig *ui.Signal[string], title string) {
 		if err != nil || len(paths) == 0 {
 			return
 		}
-		a.safeUpdate(win, func() { sig.Set(paths[0]) })
+		a.safeUpdateOnly(win, func() { sig.Set(paths[0]) })
 	}()
 }
 

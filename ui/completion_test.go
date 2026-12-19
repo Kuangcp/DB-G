@@ -538,3 +538,23 @@ func TestColumnLoadDoesNotPopCompletionsWithoutRequest(t *testing.T) {
 		t.Fatalf("没有补全请求时不该弹补全浮窗: %v", tt.Texts())
 	}
 }
+
+func TestSQLInCommentAtScopesToStatement(t *testing.T) {
+	prefix := strings.Repeat("SELECT 1;\n", 20000)
+	text := prefix + "SELECT 1 -- tail"
+	if !sqlInCommentAt(text, len(text), "sqlite") {
+		t.Fatal("comment at end of long script")
+	}
+	text2 := text + "\nSELECT 2"
+	if sqlInCommentAt(text2, len(text2), "sqlite") {
+		t.Fatal("code after comment must not be treated as comment")
+	}
+	// 前一条语句的字符串/注释不能影响后一条语句的注释判断。
+	text3 := "SELECT '-- x'; SELECT 1 -- tail"
+	if !sqlInCommentAt(text3, len(text3), "sqlite") {
+		t.Fatal("second statement comment")
+	}
+	if sqlInCommentAt("SELECT '-- x'; SELECT 1", len("SELECT '-- x'; SELECT 1"), "sqlite") {
+		t.Fatal("string in previous statement must not leak")
+	}
+}

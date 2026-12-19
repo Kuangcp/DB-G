@@ -685,7 +685,7 @@ func (a *root) newDatabaseFile() {
 		if err != nil || path == "" {
 			return
 		}
-		a.safeUpdate(win, func() { a.connForm.Path.Set(path) })
+		a.safeUpdateOnly(win, func() { a.connForm.Path.Set(path) })
 	}()
 }
 
@@ -713,7 +713,7 @@ func (a *root) browsePath() {
 		if err != nil || len(paths) == 0 {
 			return
 		}
-		a.safeUpdate(win, func() { a.connForm.Path.Set(paths[0]) })
+		a.safeUpdateOnly(win, func() { a.connForm.Path.Set(paths[0]) })
 	}()
 }
 

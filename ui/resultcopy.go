@@ -90,10 +90,34 @@ func cellTextDisplay(v any) string {
 // cellTextFor 是表格单元格的展示文本：时间列与复制文本一致，其余列只渲染前
 // 512 个字符。
 func cellTextFor(kind string, r *engine.QueryResult, col int, v any) string {
-	if text, ok := app.TimeTextFor(kind, resultColumnType(r, col), v); ok {
+	return cellTextForShape(kind, app.TimeShapeOf(resultColumnType(r, col)), v)
+}
+
+// cellTextForShape 同 cellTextFor，但使用建表时预解析好的列时间形态。
+func cellTextForShape(kind string, shape app.TimeShape, v any) string {
+	if text, ok := app.TimeTextForShape(kind, shape, v); ok {
 		return text
 	}
 	return cellTextDisplay(v)
+}
+
+// resultTimeShapes 预解析结果各列的时间形态；单元格渲染不再逐格解析列类型。
+func resultTimeShapes(r *engine.QueryResult) []app.TimeShape {
+	if r == nil || len(r.Columns) == 0 {
+		return nil
+	}
+	out := make([]app.TimeShape, len(r.Columns))
+	for i := range out {
+		out[i] = app.TimeShapeOf(resultColumnType(r, i))
+	}
+	return out
+}
+
+func timeShapeAt(shapes []app.TimeShape, col int) app.TimeShape {
+	if col < 0 || col >= len(shapes) {
+		return app.TimeShapeNone
+	}
+	return shapes[col]
 }
 
 // formatCellText 返回查看器里的文本：JSON 美化（仅当文本是合法 JSON 对象/数组），

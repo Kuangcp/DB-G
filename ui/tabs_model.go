@@ -97,6 +97,11 @@ type tabsModel struct {
 
 	Version     *ui.Signal[int] // 标签/工作区结构变化版本
 	TempVersion *ui.Signal[int] // 临时标签内容变化版本
+
+	// TreeVersion 只在对象树依赖的模型变化（控制台列表/名称、工作区成员、
+	// 资源标签打开状态）时递增；普通标签切换不重建整棵对象树。
+	TreeVersion *ui.Signal[int]
+	TreeKey     string
 }
 
 func newTabsModel() tabsModel {
@@ -111,6 +116,7 @@ func newTabsModel() tabsModel {
 		PanelFilter: ui.NewSignal(""),
 		Version:     ui.NewSignal(0),
 		TempVersion: ui.NewSignal(0),
+		TreeVersion: ui.NewSignal(0),
 	}
 }
 

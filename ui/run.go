@@ -359,7 +359,7 @@ func (a *root) startRuns(ranges []app.SQLStatement) {
 	if a.resultsIntroHidden {
 		a.resultsIntroHidden = false
 		a.resultsHidden = false
-		a.bumpLayout()
+		a.bumpResultsDock()
 	}
 	a.resetStmtRuns(ranges)
 	a.startStmt(a.tabs.ActiveStmt) // 跳过左侧已钉住的结果
@@ -369,7 +369,7 @@ func (a *root) startRuns(ranges []app.SQLStatement) {
 func (a *root) startCommandSQL(sql string) {
 	a.resultsIntroHidden = false
 	a.resultsHidden = false
-	a.bumpLayout()
+	a.bumpResultsDock()
 	a.resetStmtRunsWithSQL([]app.SQLStatement{{}}, []string{sql})
 	a.startStmt(a.tabs.ActiveStmt)
 }

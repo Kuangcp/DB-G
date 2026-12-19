@@ -97,22 +97,67 @@ func (a *root) columnWidths(r *engine.QueryResult) []float32 {
 }
 
 // resultWidths 按表头与每一行渲染后的文本量出各列宽度。
+// 达到上限的列立即停止扫描：再宽也不会改变截断后的列宽。
 func resultWidths(r *engine.QueryResult) []float32 {
 	out := make([]float32, len(r.Columns))
 	for i := range r.Columns {
 		units := displayWidth(r.Columns[i])
+		if columnWidthFor(units) >= maxColumnWidth {
+			out[i] = maxColumnWidth
+			continue
+		}
+		capped := false
 		for _, row := range r.Rows {
 			if i >= len(row) {
 				continue
 			}
-			if u := displayWidth(cutRunes(cellTextDisplay(row[i]), 128)); u > units {
+			if u := cellDisplayUnits(row[i], 128); u > units {
 				units = u
+				if columnWidthFor(units) >= maxColumnWidth {
+					capped = true
+					break
+				}
 			}
 		}
-		w := float32(units*charWidth + cellPad)
-		out[i] = min(max(w, minColumnWidth), maxColumnWidth)
+		if capped {
+			out[i] = maxColumnWidth
+			continue
+		}
+		out[i] = columnWidthFor(units)
 	}
 	return out
+}
+
+func columnWidthFor(units int) float32 {
+	w := float32(units*charWidth + cellPad)
+	return min(max(w, minColumnWidth), maxColumnWidth)
+}
+
+// cellDisplayUnits 等价于 displayWidth(cutRunes(cellTextDisplay(v), maxRunes))，
+// 但不为截断分配中间字符串；字符串列直接扫原串。
+func cellDisplayUnits(v any, maxRunes int) int {
+	if s, ok := v.(string); ok {
+		return cappedWidth(s, maxRunes)
+	}
+	return cappedWidth(cellTextDisplay(v), maxRunes)
+}
+
+func cappedWidth(s string, maxRunes int) int {
+	units, i := 0, 0
+	for n := 0; n < maxRunes && i < len(s); n++ {
+		if s[i] < utf8.RuneSelf {
+			units += runeWidth(rune(s[i]))
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(s[i:])
+		i += size
+		units += runeWidth(r)
+	}
+	if i < len(s) {
+		units += runeWidth('…') // cutRunes 截断时追加的省略号
+	}
+	return units
 }
 
 // displayWidth 估算字符串的显示宽度：半角 1 个单位，中日韩/全角 2 个单位。

@@ -110,8 +110,9 @@ type connTreeIndex struct {
 }
 
 // treeRowsKey 是树可见行模型的键：数据版本 + 展开集合 + 搜索词 +
-// 连接/会话状态 + 控制台标签状态。视图用它建 NewMemoFunc，只有这些
-// 输入变化时才重建整棵树；块内滚动仍由 treeWindowKey 处理。
+// 连接/会话状态 + 控制台列表/打开状态（TreeVersion，只在树相关模型变化时
+// 递增，普通标签切换不重建整棵树）。视图用它建 NewMemoFunc，只有这些
+// 输入变化时才重建；块内滚动仍由 treeWindowKey 处理。
 func (a *root) treeRowsKey() string {
 	var b strings.Builder
 	b.WriteString(strconv.FormatUint(a.tree.rev(), 10))
@@ -120,8 +121,8 @@ func (a *root) treeRowsKey() string {
 		b.WriteString(strconv.Itoa(a.session.ConnVersion.Get()))
 	}
 	b.WriteByte('|')
-	if a.tabs.Version != nil {
-		b.WriteString(strconv.Itoa(a.tabs.Version.Get()))
+	if a.tabs.TreeVersion != nil {
+		b.WriteString(strconv.Itoa(a.tabs.TreeVersion.Get()))
 	}
 	b.WriteByte('|')
 	b.WriteString(a.tree.ObjSearch.Get())
@@ -136,6 +137,57 @@ func (a *root) treeRowsKey() string {
 		b.WriteByte('\x01')
 	}
 	return b.String()
+}
+
+// treeConsoleKey 汇总对象树行里依赖标签模型的部分：各数据源的控制台
+// 列表与名称、当前工作区的成员（决定控制台「已打开」状态）、资源标签是否打开。
+// 该键不变时 tabsChanged 不重建树；只切临时标签/视图标签时树节点保持。
+func (a *root) treeConsoleKey() string {
+	var b strings.Builder
+	if a.store != nil {
+		for _, p := range a.store.List() {
+			for _, rec := range a.store.ListConsoles(p.ID) {
+				b.WriteString(p.ID)
+				b.WriteByte('\x00')
+				b.WriteString(rec.ID)
+				b.WriteByte('\x00')
+				b.WriteString(rec.Name)
+				b.WriteByte('\n')
+			}
+		}
+	}
+	if m := a.consoleMgr(); m != nil {
+		if ws, ok := m.ActiveWorkspace(); ok {
+			b.WriteString("ws\x00")
+			b.WriteString(ws.ID)
+			for _, id := range ws.Members {
+				b.WriteByte('\x00')
+				b.WriteString(id)
+			}
+			b.WriteByte('\n')
+		} else {
+			b.WriteString("ws\x00none\n")
+		}
+	}
+	for _, id := range a.tabs.TempOrder {
+		if strings.HasPrefix(id, "rs|") {
+			b.WriteString(id)
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
+}
+
+func (a *root) syncTreeConsoleVersion() {
+	if a.tabs.TreeVersion == nil {
+		return
+	}
+	key := a.treeConsoleKey()
+	if key == a.tabs.TreeKey {
+		return
+	}
+	a.tabs.TreeKey = key
+	a.tabs.TreeVersion.Update(func(n int) int { return n + 1 })
 }
 
 func (a *root) treeIndex() *connTreeIndex {

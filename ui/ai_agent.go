@@ -122,7 +122,7 @@ func (a *root) consumeAgentEvents(seq uint64, ctx context.Context, events <-chan
 			}
 			chunk := text.String()
 			text.Reset()
-			a.safeUpdate(win, func() {
+			a.safeUpdateOnly(win, func() {
 				a.applyAgentEvent(seq, app.AgentEvent{Kind: app.AgentText, Text: chunk})
 			})
 		}
@@ -139,7 +139,7 @@ func (a *root) consumeAgentEvents(seq uint64, ctx context.Context, events <-chan
 				}
 				flush()
 				event := ev
-				a.safeUpdate(win, func() { a.applyAgentEvent(seq, event) })
+				a.safeUpdateOnly(win, func() { a.applyAgentEvent(seq, event) })
 			case <-ticker.C:
 				flush()
 			case <-ctx.Done():
@@ -263,7 +263,7 @@ func (a *root) requestAgentApproval(win interface {
 		return true, nil
 	}
 	ap := &aiApproval{Call: call, Reply: make(chan bool, 1)}
-	a.safeUpdateFunc(win.Update, func() {
+	a.safeUpdateOnlyFunc(win.Update, func() {
 		if seq != a.ai.Chat.seq {
 			select {
 			case ap.Reply <- false:
@@ -284,7 +284,7 @@ func (a *root) requestAgentApproval(win interface {
 	case ok := <-ap.Reply:
 		return ok, nil
 	case <-ctx.Done():
-		a.safeUpdateFunc(win.Update, func() {
+		a.safeUpdateOnlyFunc(win.Update, func() {
 			if a.ai.Chat.approval == ap {
 				a.ai.Chat.approval = nil
 				a.bumpAIChat()

@@ -11,10 +11,15 @@ import (
 
 const queryTimeout = 30 * time.Second
 
+// progressPublishInterval 是执行进度回投 UI 的最小间隔；首次进度立即上报，
+// 之后按时间合并，避免按行/页批量上报造成每 64 行一次 UI 唤醒。
+const progressPublishInterval = 100 * time.Millisecond
+
 // Console 承载一条控制台的执行状态；所有字段由 mu 保护。
 type Console struct {
 	mu        sync.Mutex
 	publish   func(func())
+	progress  func(func())
 	gen       uint64
 	running   bool
 	canceling bool
@@ -83,6 +88,14 @@ func (c *Console) SetPublisher(f func(func())) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.publish = f
+}
+
+// SetProgressPublisher 设置执行中进度通知的回投通道；未设置时沿用 publish。
+// 进度只影响信息栏，调用方可以只做局部刷新而不触发整块结果区重建。
+func (c *Console) SetProgressPublisher(f func(func())) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.progress = f
 }
 
 func (c *Console) Running() bool {
@@ -234,12 +247,15 @@ func (c *Console) reportProgress(p engine.QueryProgress) {
 		c.mu.Unlock()
 		return
 	}
-	if p.Rows-c.progRows < 50 && now.Sub(c.progAt) < 200*time.Millisecond {
+	if !c.progAt.IsZero() && now.Sub(c.progAt) < progressPublishInterval {
 		c.mu.Unlock()
 		return
 	}
 	c.progRows, c.progBytes, c.progAt = p.Rows, p.Bytes, now
-	pub := c.publish
+	pub := c.progress
+	if pub == nil {
+		pub = c.publish
+	}
 	c.mu.Unlock()
 	pub(func() {})
 }

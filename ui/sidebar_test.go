@@ -831,6 +831,38 @@ func TestRemoveConnDeletesConsoleFiles(t *testing.T) {
 	}
 }
 
+func TestTreeVersionTracksConsoleModelOnly(t *testing.T) {
+	a := newConsoleRoot(t)
+	prof := seedConsoleConn(t, a, "本地")
+	m := a.consoleMgr()
+	rec, err := m.Create(prof.ID, "旧名")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.tabsChanged()
+	tv := a.tabs.TreeVersion.Peek()
+	// 普通标签状态变化（未改控制台列表/成员/资源标签）不应推进树版本。
+	a.tabsChanged()
+	if a.tabs.TreeVersion.Peek() != tv {
+		t.Fatal("unchanged console model must not bump tree version")
+	}
+	if err := m.Rename(rec.ID, "新名"); err != nil {
+		t.Fatal(err)
+	}
+	a.tabsChanged()
+	if a.tabs.TreeVersion.Peek() == tv {
+		t.Fatal("renaming a console must bump tree version")
+	}
+	tv = a.tabs.TreeVersion.Peek()
+	if err := m.DeleteConsole(rec.ID); err != nil {
+		t.Fatal(err)
+	}
+	a.tabsChanged()
+	if a.tabs.TreeVersion.Peek() == tv {
+		t.Fatal("deleting a console must bump tree version")
+	}
+}
+
 func TestSidebarRenameConsoleFlow(t *testing.T) {
 	a := newConsoleRoot(t)
 	prof := seedConsoleConn(t, a, "本地")

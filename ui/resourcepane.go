@@ -469,7 +469,7 @@ func (a *root) scheduleResourceSearch(t *resourceTab) {
 	go func() {
 		timer := time.NewTimer(250 * time.Millisecond)
 		<-timer.C
-		a.safeUpdate(win, func() { a.applyResourceFilter(t, seq) })
+		a.safeUpdateOnly(win, func() { a.applyResourceFilter(t, seq) })
 	}()
 }
 

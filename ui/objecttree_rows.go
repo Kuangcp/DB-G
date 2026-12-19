@@ -362,51 +362,43 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 		if a.treeProbe.on {
 			t0 = time.Now()
 		}
-		for _, o := range objs {
-			totalRows += a.objectDetailRows(p, base, o)
+		// 一次遍历同时算出总行数、可见对象区间与上下占位行数；
+		// objectDetailRows 会查会话/分组规格，不能再为同一批对象扫两遍。
+		row := 0
+		lo, hi = -1, -1
+		hiEnd := 0
+		for i, o := range objs {
+			rows := 1 + a.objectDetailRows(p, base, o)
+			if lo < 0 && row+rows > firstRel {
+				lo = i
+				topRows = row
+			}
+			if row <= lastRel {
+				hi = i
+				hiEnd = row + rows
+			}
+			row += rows
 		}
+		totalRows = row
 		if a.treeProbe.on {
 			a.treeProbe.scan += time.Since(t0)
 		}
 		virtual = totalRows > treeWindowMinRows
-	}
-	if virtual {
-		switch {
-		case lastRel < 0 || firstRel >= totalRows:
-			// 分组整体在视口上方或下方：只留占位，不构建任何行。
-			topRows = min(max(firstRel, 0), totalRows)
-			bottomRows = totalRows - topRows
-			lo, hi = 0, -1
-		default:
-			row := 0
-			lo = -1
-			hi = -1
-			hiEnd := 0
-			var t0 time.Time
-			if a.treeProbe.on {
-				t0 = time.Now()
-			}
-			for i, o := range objs {
-				rows := 1 + a.objectDetailRows(p, base, o)
-				if lo < 0 && row+rows > firstRel {
-					lo = i
-					topRows = row
-				}
-				if row <= lastRel {
-					hi = i
-					hiEnd = row + rows
-				}
-				row += rows
-			}
-			if a.treeProbe.on {
-				a.treeProbe.scan += time.Since(t0)
-			}
-			if lo < 0 {
+		if virtual {
+			switch {
+			case lastRel < 0 || firstRel >= totalRows:
+				// 分组整体在视口上方或下方：只留占位，不构建任何行。
+				topRows = min(max(firstRel, 0), totalRows)
+				bottomRows = totalRows - topRows
 				lo, hi = 0, -1
+			default:
+				if lo < 0 {
+					lo, hi = 0, -1
+				}
+				bottomRows = totalRows - hiEnd
 			}
-			bottomRows = totalRows - hiEnd
+			treeSpacer(topRows)
 		}
-		treeSpacer(topRows)
 	}
 	for i, o := range objs {
 		if virtual && (i < lo || i > hi) {

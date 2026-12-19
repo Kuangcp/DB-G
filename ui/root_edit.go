@@ -10,10 +10,10 @@ import (
 )
 
 // afterEditorInput syncs the edited buffer and marks after each input.
+// 圆点重画由 refreshStmtMarks 在标记集合变化时自己触发，不再每键 bump。
 func (a *root) afterEditorInput(myeditor.InputEvent) bool {
 	a.deferUI(func() {
 		a.syncActiveBuffer()
-		a.bumpEditor()
 	})
 	return false
 }

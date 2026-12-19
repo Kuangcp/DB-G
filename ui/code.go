@@ -25,6 +25,9 @@ type codeEditor struct {
 	syntax      engine.ConsoleSyntax  // 当前控制台语法；命令式控制台不套 SQL 高亮
 	marks       []myeditor.GutterMark // 语句执行状态点；由编辑器自己画在最左侧，避开行号
 	mounted     bool                  // 当前 State 是否已经挂到过视图上
+	textBuf     *myeditor.Buffer      // Text 缓存的 Buffer 身份
+	textVer     uint64                // Text 缓存对应的正文版本
+	textCache   string                // 同版本多次读取共享的正文快照
 }
 
 // newCodeEditor 创建编辑器封装；placeholder 在正文为空时显示。
@@ -97,12 +100,19 @@ func (c *codeEditor) Drop(consoleID string) {
 	}
 }
 
-// Text 返回当前正文。
+// Text 返回当前正文。按 Buffer 身份与版本缓存快照：补全、执行等路径在
+// 同一次输入里会多次取全文，避免反复拼接整份 rope（11MB 约 2.2ms/次）。
 func (c *codeEditor) Text() string {
-	if c.state.Buffer == nil {
+	buf := c.state.Buffer
+	if buf == nil {
 		return ""
 	}
-	return c.state.Buffer.String()
+	ver := buf.Version()
+	if c.textBuf != buf || c.textVer != ver {
+		c.textCache = buf.String()
+		c.textBuf, c.textVer = buf, ver
+	}
+	return c.textCache
 }
 
 // SetText 整体替换正文（Reset：不产生撤销步，正如切换控制台）。

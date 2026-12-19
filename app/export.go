@@ -120,7 +120,12 @@ func parseTimeShape(s string) (time.Time, bool) {
 // TimeTextFor 把时间列的值渲染成可直接粘进 SQL 的文本。
 // dbType 为空但值是 time.Time 时按日期时间处理；字符串只在类型明确时解析。
 func TimeTextFor(kind, dbType string, v any) (string, bool) {
-	shape := TimeShapeOf(dbType)
+	return TimeTextForShape(kind, TimeShapeOf(dbType), v)
+}
+
+// TimeTextForShape 同 TimeTextFor，但列类型已经由调用方预解析成 TimeShape：
+// 结果表格每格都会渲染，避免逐格重复 TrimSpace/ToUpper 列类型名。
+func TimeTextForShape(kind string, shape TimeShape, v any) (string, bool) {
 	switch t := v.(type) {
 	case time.Time:
 		if shape == TimeShapeNone {

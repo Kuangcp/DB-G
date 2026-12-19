@@ -29,7 +29,7 @@ func (a *root) onCompletion(r myeditor.CompletionRequest) {
 	}
 	kind := a.connKindOf(a.activeConsoleConnID())
 	// 注释里不做自动补全；显式 Ctrl+Space 仍然可以调出候选。
-	if !r.Explicit && sqlInComment(a.code.Text(), r.Offset, kind) {
+	if !r.Explicit && sqlInCommentAt(a.code.Text(), r.Offset, kind) {
 		a.code.state.ShowCompletions(-1, nil)
 		return
 	}
@@ -58,6 +58,15 @@ func (a *root) debugCompletion(event, connID, prefix string, items []myeditor.Co
 // sqlInComment 报告 offset 是否落在 SQL 注释（--、#、/* */）里。
 func sqlInComment(text string, offset int, kind string) bool {
 	inComment, _ := sqlLexAt(text, offset, kind)
+	return inComment
+}
+
+// sqlInCommentAt 与 sqlInComment 相同，但只扫描 offset 所在语句作用域。
+// 补全每次按键都会调用；StatementScope 已把扫描限制在光标附近的 64KB 窗口内，
+// 避免 10 万行控制台每次补全都从头扫全文（实测约 15ms）。
+func sqlInCommentAt(text string, offset int, kind string) bool {
+	scope, off := sql.StatementScope(text, offset)
+	inComment, _ := sqlLexAt(scope, off, kind)
 	return inComment
 }
 
@@ -493,7 +502,7 @@ func (a *root) showCompletionsAtCursor() {
 	kind := a.connKindOf(a.activeConsoleConnID())
 	text := a.code.Text()
 	off := min(a.code.state.Cursor(), len(text))
-	if sqlInComment(text, off, kind) {
+	if sqlInCommentAt(text, off, kind) {
 		a.code.state.ShowCompletions(-1, nil)
 		return
 	}

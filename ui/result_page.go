@@ -133,6 +133,12 @@ func (a *root) changePage(delta int) {
 			r.HasMore = res.HasMore
 			r.ExecDuration = res.ExecDuration
 			r.FetchDuration = res.FetchDuration
+			// 结果行被原地替换：控制台网格的视图缓存与行纪元都要失效，
+			// 即使翻页完成时用户正停在别的标签上。
+			if cg := a.tabs.ConsoleGrid; cg != nil {
+				cg.view.invalidate()
+				cg.rowEpoch++
+			}
 			ps.Page = target
 			ps.HasMore = res.HasMore && !res.Truncated
 			if a.currentRuntimeID() == id {
@@ -272,7 +278,7 @@ func (a *root) recordPageState(runtimeID, sql string, res *engine.QueryResult) {
 		Size: size, BaseSQL: sql,
 		HasMore: res.HasMore && !res.Truncated,
 	}
-	a.grid.view.key = ""
+	a.grid.view.invalidate()
 }
 
 // canStream 报告能否全量流式导出（驱动实现 RowStreamer 且有可重放的 SQL）。

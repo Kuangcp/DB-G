@@ -34,9 +34,6 @@ func (a *root) bumpTheme() {
 
 // bumpEditor marks the editor's markers/language as changed.
 func (a *root) bumpEditor() {
-	if a.editorVersion != nil {
-		a.editorVersion.Update(func(n int) int { return n + 1 })
-	}
 	if a.code != nil && a.code.dotsVersion != nil {
 		a.code.dotsVersion.Update(func(n int) int { return n + 1 })
 	}
@@ -63,7 +60,6 @@ func (a *root) bumpAIChat() {
 	}
 }
 
-// bumpLayout marks the tab layout (position, collapsed panel) as changed.
 // bumpInstall marks the self-install state as changed (icon, modal content).
 func (a *root) bumpInstall() {
 	if a.install.Ver != nil {
@@ -71,9 +67,25 @@ func (a *root) bumpInstall() {
 	}
 }
 
+// bumpLayout marks shell-level layout as changed (sidebar visibility, tree move).
 func (a *root) bumpLayout() {
 	if a.layoutVersion != nil {
 		a.layoutVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// bumpResultsDock marks the results dock mode (hidden/maximized/intro) as changed.
+// Only the editor/results area and the floating restore button re-render.
+func (a *root) bumpResultsDock() {
+	if a.resultsDockVersion != nil {
+		a.resultsDockVersion.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// bumpTabChrome marks tab bar position/panel collapse as changed.
+func (a *root) bumpTabChrome() {
+	if a.tabChromeVersion != nil {
+		a.tabChromeVersion.Update(func(n int) int { return n + 1 })
 	}
 }
 
@@ -115,4 +127,5 @@ func (a *root) tabsChanged() {
 	if a.tabs.Version != nil {
 		a.tabs.Version.Update(func(n int) int { return n + 1 })
 	}
+	a.syncTreeConsoleVersion()
 }

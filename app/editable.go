@@ -107,6 +107,11 @@ type EditSet struct {
 	Cells   map[CellKey]any
 	Inserts []map[int]any
 	Deletes map[int]bool
+
+	rev       uint64
+	rowRev    map[int]uint64
+	insertRev uint64
+	epoch     uint64
 }
 
 func NewEditSet() *EditSet {
@@ -116,11 +121,40 @@ func NewEditSet() *EditSet {
 // Count 返回改动数（改格 + 新增行 + 删除行）。
 func (e *EditSet) Count() int { return len(e.Cells) + len(e.Inserts) + len(e.Deletes) }
 
-func (e *EditSet) SetCell(row, col int, v any) {
-	e.Cells[CellKey{Row: row, Col: col}] = v
+// RowRevision 返回某结果行的改动修订号；每次该行改动递增，供表格只重挂
+// 受影响的行。整体清空由 Epoch 统一体现。
+func (e *EditSet) RowRevision(row int) uint64 {
+	if e.rowRev == nil {
+		return 0
+	}
+	return e.rowRev[row]
 }
 
-func (e *EditSet) ClearCell(row, col int) { delete(e.Cells, CellKey{Row: row, Col: col}) }
+// InsertRevision 返回新增行集合的改动修订号（插入/删除/改格都会递增）。
+func (e *EditSet) InsertRevision() uint64 { return e.insertRev }
+
+// Epoch 在整体清空改动时递增，让所有行都刷新。
+func (e *EditSet) Epoch() uint64 { return e.epoch }
+
+func (e *EditSet) bumpRow(row int) {
+	e.rev++
+	if e.rowRev == nil {
+		e.rowRev = map[int]uint64{}
+	}
+	e.rowRev[row] = e.rev
+}
+
+func (e *EditSet) bumpInserts() { e.insertRev++ }
+
+func (e *EditSet) SetCell(row, col int, v any) {
+	e.Cells[CellKey{Row: row, Col: col}] = v
+	e.bumpRow(row)
+}
+
+func (e *EditSet) ClearCell(row, col int) {
+	delete(e.Cells, CellKey{Row: row, Col: col})
+	e.bumpRow(row)
+}
 
 func (e *EditSet) MarkDeleted(row int) {
 	e.Deletes[row] = true
@@ -129,13 +163,29 @@ func (e *EditSet) MarkDeleted(row int) {
 			delete(e.Cells, k) // 既改又删：以删为准
 		}
 	}
+	e.bumpRow(row)
 }
 
-func (e *EditSet) RestoreRow(row int) { delete(e.Deletes, row) }
+func (e *EditSet) RestoreRow(row int) {
+	delete(e.Deletes, row)
+	e.bumpRow(row)
+}
+
+// ClearRow 丢弃某结果行的改格与删除标记（还原该行）。
+func (e *EditSet) ClearRow(row int) {
+	delete(e.Deletes, row)
+	for k := range e.Cells {
+		if k.Row == row {
+			delete(e.Cells, k)
+		}
+	}
+	e.bumpRow(row)
+}
 
 // AddInsert 追加一行待新增（返回其下标）；未填的列走库默认。
 func (e *EditSet) AddInsert() int {
 	e.Inserts = append(e.Inserts, map[int]any{})
+	e.bumpInserts()
 	return len(e.Inserts) - 1
 }
 
@@ -144,6 +194,7 @@ func (e *EditSet) RemoveInsert(i int) {
 		return
 	}
 	e.Inserts = append(e.Inserts[:i], e.Inserts[i+1:]...)
+	e.bumpInserts()
 }
 
 // SetInsertCell 设置新增行的一列；col 是结果列下标。
@@ -155,6 +206,7 @@ func (e *EditSet) SetInsertCell(i, col int, v any) {
 		e.Inserts[i] = map[int]any{}
 	}
 	e.Inserts[i][col] = v
+	e.bumpInserts()
 }
 
 // ClearInsertCell 清掉新增行的一列（该列走库默认）。
@@ -163,6 +215,7 @@ func (e *EditSet) ClearInsertCell(i, col int) {
 		return
 	}
 	delete(e.Inserts[i], col)
+	e.bumpInserts()
 }
 
 // Clear 丢弃全部本地改动。
@@ -170,6 +223,7 @@ func (e *EditSet) Clear() {
 	e.Cells = map[CellKey]any{}
 	e.Inserts = nil
 	e.Deletes = map[int]bool{}
+	e.epoch++
 }
 
 // Op 是一条待执行的写操作。

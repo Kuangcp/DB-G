@@ -1,8 +1,8 @@
 package ui
 
 import (
-	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	my "github.com/egoist/mygo/ui"
@@ -17,12 +17,27 @@ type resultSort struct {
 }
 
 // resultView 是结果区的纯视图状态：多列排序、每列过滤与全局快速过滤（不重跑 SQL）。
+type resultViewKey struct {
+	result *engine.QueryResult
+	rows   int
+	rev    uint64
+}
+
 type resultView struct {
 	sorts   []resultSort
 	filters map[int]string
 	quick   string
 	order   []int
-	key     string
+	key     resultViewKey
+	rev     uint64 // 排序/过滤条件修订号；命中缓存只比较它，不再全表重扫
+
+	// 上一轮过滤的命中集合（按行号升序、未排序）：快速过滤输入追加字符时
+	// 只需在前一次命中集合里继续过滤，不必每次按键都扫全表。
+	matched        []int
+	matchedResult  *engine.QueryResult
+	matchedRows    int
+	matchedQuick   string
+	matchedFilters map[int]string
 }
 
 func newResultView() *resultView {
@@ -36,14 +51,14 @@ func (v *resultView) sortBy(r *engine.QueryResult, col int, desc bool) {
 	} else {
 		v.sorts = []resultSort{{col: col, desc: desc}}
 	}
-	v.key = ""
+	v.touch()
 }
 
 // setSortOrders 按表头点击产生的列名排序更新视图；未知列忽略。
 func (v *resultView) setSortOrders(r *engine.QueryResult, orders []my.SortOrder) {
 	if r == nil {
 		v.sorts = nil
-		v.key = ""
+		v.touch()
 		return
 	}
 	sorts := make([]resultSort, 0, len(orders))
@@ -56,7 +71,7 @@ func (v *resultView) setSortOrders(r *engine.QueryResult, orders []my.SortOrder)
 		}
 	}
 	v.sorts = sorts
-	v.key = ""
+	v.touch()
 }
 
 // sortOrders 返回当前排序对应的表头排序信号值。
@@ -76,7 +91,7 @@ func (v *resultView) sortOrders(r *engine.QueryResult) []my.SortOrder {
 
 func (v *resultView) setQuickFilter(text string) {
 	v.quick = strings.ToLower(strings.TrimSpace(text))
-	v.key = ""
+	v.touch() // 过滤命中集合可继续用于前缀延长，不能清掉
 }
 
 func (v *resultView) setFilter(col int, text string) {
@@ -86,17 +101,52 @@ func (v *resultView) setFilter(col int, text string) {
 	} else {
 		v.filters[col] = text
 	}
-	v.key = ""
+	v.invalidate()
 }
 
 func (v *resultView) clearFilter(col int) {
 	delete(v.filters, col)
-	v.key = ""
+	v.invalidate()
 }
 
 func (v *resultView) clear() {
-	v.sorts, v.quick, v.key = nil, "", ""
+	v.sorts, v.quick = nil, ""
 	v.filters = map[int]string{}
+	v.invalidate()
+}
+
+// touch 只递增条件修订号，让 apply 重新计算顺序，但保留可复用的过滤命中集合。
+func (v *resultView) touch() { v.rev++ }
+
+// invalidate 丢弃 apply 的全部缓存（含过滤命中集合）；
+// 过滤条件或结果行被替换（翻页）时必须调用。
+func (v *resultView) invalidate() {
+	v.rev++
+	v.matched = nil
+	v.matchedResult = nil
+	v.matchedRows = 0
+	v.matchedQuick = ""
+	v.matchedFilters = nil
+}
+
+func cloneFilters(filters map[int]string) map[int]string {
+	out := make(map[int]string, len(filters))
+	for k, val := range filters {
+		out[k] = val
+	}
+	return out
+}
+
+func equalFilters(a, b map[int]string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, val := range a {
+		if b[k] != val {
+			return false
+		}
+	}
+	return true
 }
 
 // apply 返回要显示的结果行下标：先过滤，再按排序列排序（NULL 最后）。
@@ -105,70 +155,199 @@ func (v *resultView) apply(r *engine.QueryResult) []int {
 		v.order = nil
 		return nil
 	}
-	key := fmt.Sprintf("%p|%d|%v|%q|%v", r, len(r.Rows), v.sorts, v.quick, v.filters)
-	if key == v.key && len(v.order) == countVisible(r, v.filters, v.quick) {
+	key := resultViewKey{result: r, rows: len(r.Rows), rev: v.rev}
+	if key == v.key {
 		return v.order
 	}
-	out := make([]int, 0, len(r.Rows))
-	for i, row := range r.Rows {
-		if matchesFilters(row, v.filters, v.quick) {
-			out = append(out, i)
+	sameFilters := v.matchedResult == r && v.matchedRows == len(r.Rows) &&
+		v.matchedFilters != nil && equalFilters(v.filters, v.matchedFilters)
+	var out []int
+	switch {
+	case sameFilters && v.quick == v.matchedQuick:
+		// 只有排序变化等：过滤命中集合仍然有效。
+		out = v.matched
+	case sameFilters && v.quick != "" && v.matchedQuick != "" &&
+		strings.HasPrefix(v.quick, v.matchedQuick):
+		// 快速过滤前缀延长：结果只能是上次命中集合的子集。
+		out = make([]int, 0, len(v.matched))
+		for _, i := range v.matched {
+			if matchesFilters(r.Rows[i], v.filters, v.quick) {
+				out = append(out, i)
+			}
+		}
+	default:
+		out = make([]int, 0, len(r.Rows))
+		for i, row := range r.Rows {
+			if matchesFilters(row, v.filters, v.quick) {
+				out = append(out, i)
+			}
 		}
 	}
-	if len(v.sorts) > 0 && len(out) > 1 {
-		sorts := v.sorts
-		sort.SliceStable(out, func(a, b int) bool {
-			ra, rb := r.Rows[out[a]], r.Rows[out[b]]
-			for _, s := range sorts {
-				if s.col < 0 || s.col >= len(r.Columns) {
-					continue
-				}
-				av, bv := cellAt(ra, s.col), cellAt(rb, s.col)
-				// NULL 无论升降序都排在最后（与常见数据库客户端一致）。
-				if av == nil || bv == nil {
-					if av == nil && bv == nil {
-						continue
-					}
-					return av != nil
-				}
-				c := compareCells(av, bv)
-				if c == 0 {
-					continue
-				}
-				if s.desc {
-					c = -c
-				}
-				return c < 0
-			}
-			return false
-		})
+	matched := out
+	if valid := validSorts(v.sorts, len(r.Columns)); len(valid) > 0 && len(out) > 1 {
+		out = sortResultRows(r, out, valid)
 	}
+	v.matched = matched
+	v.matchedResult = r
+	v.matchedRows = len(r.Rows)
+	v.matchedQuick = v.quick
+	v.matchedFilters = cloneFilters(v.filters)
 	v.order, v.key = out, key
 	return out
 }
 
-func countVisible(r *engine.QueryResult, filters map[int]string, quick string) int {
-	n := 0
-	for _, row := range r.Rows {
-		if matchesFilters(row, filters, quick) {
-			n++
+func validSorts(sorts []resultSort, cols int) []resultSort {
+	valid := sorts[:0:0]
+	for _, s := range sorts {
+		if s.col >= 0 && s.col < cols {
+			valid = append(valid, s)
 		}
 	}
-	return n
+	return valid
+}
+
+// sortCell 是排序前按列预计算的值，避免 O(N log N) 次比较里反复
+// cellString/asFloat（尤其 []byte、time.Time 每次都会重新格式化）。
+// kind: 0 NULL, 1 number, 2 text；数字也存好文本，与文本混排时直接用。
+type sortCell struct {
+	kind uint8
+	num  float64
+	text string
+}
+
+func makeSortCell(v any) sortCell {
+	if v == nil {
+		return sortCell{}
+	}
+	if f, ok := asFloat(v); ok {
+		return sortCell{kind: 1, num: f, text: cellString(v)}
+	}
+	if s, ok := v.(string); ok {
+		return sortCell{kind: 2, text: s}
+	}
+	return sortCell{kind: 2, text: cellString(v)}
+}
+
+func compareSortCells(a, b sortCell) int {
+	if a.kind == 1 && b.kind == 1 {
+		switch {
+		case a.num < b.num:
+			return -1
+		case a.num > b.num:
+			return 1
+		default:
+			return 0
+		}
+	}
+	return strings.Compare(a.text, b.text)
+}
+
+// sortColumnPlan 按列决定排序方式：数字/字符串列直接比较（没有额外分配）；
+// []byte、time.Time 等每次 cellString 都要格式化的列在第一次真正比较到它时
+// 预计算一次 key，把 O(N log N) 次格式化降为 O(N)。惰性准备也让主键已唯一
+// 时的次级列完全不做工作。
+type sortColumnPlan struct {
+	by    resultSort
+	state uint8 // 0 未检查，1 直接比较，2 已预计算
+	keys  []sortCell
+}
+
+func (p *sortColumnPlan) prepare(r *engine.QueryResult, out []int) {
+	if p.state != 0 {
+		return
+	}
+	for _, ri := range out {
+		if !cheapSortValue(cellAt(r.Rows[ri], p.by.col)) {
+			p.keys = make([]sortCell, len(out))
+			for i, ri := range out {
+				p.keys[i] = makeSortCell(cellAt(r.Rows[ri], p.by.col))
+			}
+			p.state = 2
+			return
+		}
+	}
+	p.state = 1
+}
+
+func cheapSortValue(v any) bool {
+	if v == nil {
+		return true
+	}
+	if _, ok := v.(string); ok {
+		return true
+	}
+	_, ok := asFloat(v)
+	return ok
+}
+
+// sortResultRows 返回稳定多列排序后的新切片（不修改 out），NULL 无论升降序都排最后。
+func sortResultRows(r *engine.QueryResult, out []int, sorts []resultSort) []int {
+	plans := make([]sortColumnPlan, len(sorts))
+	for i, s := range sorts {
+		plans[i].by = s
+	}
+	idx := make([]int, len(out))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool {
+		ai, bi := idx[a], idx[b]
+		for pi := range plans {
+			p := &plans[pi]
+			p.prepare(r, out)
+			if p.state == 2 {
+				av, bv := p.keys[ai], p.keys[bi]
+				if av.kind == 0 || bv.kind == 0 {
+					if av.kind == 0 && bv.kind == 0 {
+						continue
+					}
+					return av.kind != 0
+				}
+				c := compareSortCells(av, bv)
+				if c == 0 {
+					continue
+				}
+				if p.by.desc {
+					c = -c
+				}
+				return c < 0
+			}
+			av, bv := cellAt(r.Rows[out[ai]], p.by.col), cellAt(r.Rows[out[bi]], p.by.col)
+			if av == nil || bv == nil {
+				if av == nil && bv == nil {
+					continue
+				}
+				return av != nil
+			}
+			c := compareCells(av, bv)
+			if c == 0 {
+				continue
+			}
+			if p.by.desc {
+				c = -c
+			}
+			return c < 0
+		}
+		return false
+	})
+	sorted := make([]int, len(out))
+	for i, at := range idx {
+		sorted[i] = out[at]
+	}
+	return sorted
 }
 
 // matchesFilters 同时应用每列过滤与跨所有列的快速过滤。
 func matchesFilters(row []any, filters map[int]string, quick string) bool {
 	for col, want := range filters {
-		got := strings.ToLower(cellString(cellAt(row, col)))
-		if !strings.Contains(got, want) {
+		if !cellMatches(cellAt(row, col), want) {
 			return false
 		}
 	}
 	if quick != "" {
 		hit := false
 		for _, cell := range row {
-			if strings.Contains(strings.ToLower(cellString(cell)), quick) {
+			if cellMatches(cell, quick) {
 				hit = true
 				break
 			}
@@ -178,6 +357,145 @@ func matchesFilters(row []any, filters map[int]string, quick string) bool {
 		}
 	}
 	return true
+}
+
+// cellMatches 判断单元格文本的小写形式是否包含已小写的 needle。
+// 常见扁平类型走零分配路径；其余类型回退到 cellString，保证与复制文本一致。
+func cellMatches(v any, lowerNeedle string) bool {
+	switch t := v.(type) {
+	case nil:
+		return strings.Contains("null", lowerNeedle)
+	case string:
+		return containsLower(t, lowerNeedle)
+	case bool:
+		if t {
+			return strings.Contains("true", lowerNeedle)
+		}
+		return strings.Contains("false", lowerNeedle)
+	case int:
+		return intContains(int64(t), lowerNeedle)
+	case int8:
+		return intContains(int64(t), lowerNeedle)
+	case int16:
+		return intContains(int64(t), lowerNeedle)
+	case int32:
+		return intContains(int64(t), lowerNeedle)
+	case int64:
+		return intContains(t, lowerNeedle)
+	case uint:
+		return uintContains(uint64(t), lowerNeedle)
+	case uint8:
+		return uintContains(uint64(t), lowerNeedle)
+	case uint16:
+		return uintContains(uint64(t), lowerNeedle)
+	case uint32:
+		return uintContains(uint64(t), lowerNeedle)
+	case uint64:
+		return uintContains(t, lowerNeedle)
+	default:
+		return containsLower(cellString(v), lowerNeedle)
+	}
+}
+
+func intContains(v int64, needle string) bool {
+	var buf [24]byte
+	return bytesContainsString(strconv.AppendInt(buf[:0], v, 10), needle)
+}
+
+func uintContains(v uint64, needle string) bool {
+	var buf [24]byte
+	return bytesContainsString(strconv.AppendUint(buf[:0], v, 10), needle)
+}
+
+func bytesContainsString(b []byte, needle string) bool {
+	n := len(needle)
+	if n == 0 {
+		return true
+	}
+	if n > len(b) {
+		return false
+	}
+	for i := range len(b) - n + 1 {
+		if b[i] != needle[0] {
+			continue
+		}
+		j := 1
+		for ; j < n; j++ {
+			if b[i+j] != needle[j] {
+				break
+			}
+		}
+		if j == n {
+			return true
+		}
+	}
+	return false
+}
+
+// containsLower 判断 s 的小写形式是否包含已小写的 needle。
+// 纯 ASCII 文本做无分配的折叠查找；含非 ASCII 字节时回退 ToLower，
+// 保持 Kelvin 符号/土耳其 İ 等 Unicode 大小写映射语义与旧实现一致。
+func containsLower(s, lowerNeedle string) bool {
+	if lowerNeedle == "" {
+		return true
+	}
+	if strings.Contains(s, lowerNeedle) {
+		return true
+	}
+	if isASCIIString(lowerNeedle) {
+		if hit, ok := containsASCIIFold(s, lowerNeedle); ok {
+			return hit
+		}
+	}
+	return strings.Contains(strings.ToLower(s), lowerNeedle)
+}
+
+func isASCIIString(s string) bool {
+	for i := range len(s) {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+// containsASCIIFold 在纯 ASCII 的 s 上做大小写不敏感包含查找；
+// ok=false 表示 s 含非 ASCII 字节，需要交给 ToLower 处理。
+func containsASCIIFold(s, lowerNeedle string) (hit, ok bool) {
+	n := len(lowerNeedle)
+	for i := range len(s) {
+		c := s[i]
+		if c >= 0x80 {
+			return false, false
+		}
+		if i+n > len(s) {
+			continue
+		}
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != lowerNeedle[0] {
+			continue
+		}
+		matched := true
+		for j := 1; j < n; j++ {
+			sc := s[i+j]
+			if sc >= 0x80 {
+				return false, false
+			}
+			if sc >= 'A' && sc <= 'Z' {
+				sc += 'a' - 'A'
+			}
+			if sc != lowerNeedle[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true, true
+		}
+	}
+	return false, true
 }
 
 func cellAt(row []any, col int) any {

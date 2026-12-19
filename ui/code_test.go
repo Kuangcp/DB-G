@@ -459,3 +459,31 @@ func TestEditorFrameHasNoUntrackedReads(t *testing.T) {
 		t.Fatalf("signals read outside bindings: %v", reads)
 	}
 }
+
+func TestEditorTextCacheFollowsBufferVersion(t *testing.T) {
+	c := newCodeEditor("")
+	c.SetActive("c1", "SELECT 1")
+	if got := c.Text(); got != "SELECT 1" {
+		t.Fatalf("initial text = %q", got)
+	}
+	if got := c.Text(); got != "SELECT 1" {
+		t.Fatalf("cached text = %q", got)
+	}
+	c.SetText("SELECT 2")
+	if got := c.Text(); got != "SELECT 2" {
+		t.Fatalf("after reset = %q", got)
+	}
+	c.SetSelectionBytes(len("SELECT 2"), len("SELECT 2"))
+	c.Insert("\nSELECT 3")
+	if got := c.Text(); got != "SELECT 2\nSELECT 3" {
+		t.Fatalf("after insert = %q", got)
+	}
+	c.SetActive("c2", "SELECT 9")
+	if got := c.Text(); got != "SELECT 9" {
+		t.Fatalf("after buffer switch = %q", got)
+	}
+	c.SetActive("c1", "SELECT 2\nSELECT 3")
+	if got := c.Text(); got != "SELECT 2\nSELECT 3" {
+		t.Fatalf("after switching back = %q", got)
+	}
+}

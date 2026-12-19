@@ -230,13 +230,7 @@ func (a *root) setSelectedNull(r *engine.QueryResult) {
 // clearRowEdit 还原一行（取消删除标记或丢弃该行改格）。
 func (a *root) clearRowEdit(row int) {
 	defer a.resultChanged()
-	es := a.editSet()
-	es.RestoreRow(row)
-	for k := range es.Cells {
-		if k.Row == row {
-			delete(es.Cells, k)
-		}
-	}
+	a.editSet().ClearRow(row)
 }
 
 // addInsertRow 追加一行待新增，选中它并直接编辑第一个可编辑列。

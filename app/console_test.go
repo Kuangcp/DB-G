@@ -261,3 +261,46 @@ func TestConsoleKeepsLastResultWhileRunning(t *testing.T) {
 		t.Fatalf("last result after run must stay the previous one: %+v", got)
 	}
 }
+
+func TestProgressPublisherThrottleAndRouting(t *testing.T) {
+	c := NewConsole()
+	var progress, normal int
+	c.SetPublisher(func(f func()) { normal++; f() })
+	c.SetProgressPublisher(func(f func()) { progress++; f() })
+	c.mu.Lock()
+	c.running = true
+	c.mu.Unlock()
+
+	// 首次进度立即上报；同一时间窗内的后续上报被合并。
+	c.reportProgress(engine.QueryProgress{Rows: 7, Bytes: 100})
+	c.reportProgress(engine.QueryProgress{Rows: 9, Bytes: 200})
+	if progress != 1 || normal != 0 {
+		t.Fatalf("progress=%d normal=%d, want progress=1 normal=0", progress, normal)
+	}
+	if rows, _ := c.Progress(); rows != 7 {
+		t.Fatalf("progress state rows = %d, want 7", rows)
+	}
+	// 超过间隔后的进度继续上报，并只走进度通道。
+	c.mu.Lock()
+	c.progAt = time.Now().Add(-progressPublishInterval)
+	c.mu.Unlock()
+	c.reportProgress(engine.QueryProgress{Rows: 10, Bytes: 300})
+	if progress != 2 || normal != 0 {
+		t.Fatalf("after interval: progress=%d normal=%d, want 2/0", progress, normal)
+	}
+	if rows, _ := c.Progress(); rows != 10 {
+		t.Fatalf("progress state rows = %d, want 10", rows)
+	}
+
+	// 未设置进度通道时沿用普通通知通道，保持旧调用方兼容。
+	c2 := NewConsole()
+	var fallback int
+	c2.SetPublisher(func(f func()) { fallback++; f() })
+	c2.mu.Lock()
+	c2.running = true
+	c2.mu.Unlock()
+	c2.reportProgress(engine.QueryProgress{Rows: 1, Bytes: 1})
+	if fallback != 1 {
+		t.Fatalf("fallback publish count = %d, want 1", fallback)
+	}
+}

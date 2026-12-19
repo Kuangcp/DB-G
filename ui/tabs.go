@@ -469,7 +469,7 @@ func (a *root) setTabPosition(pos string) {
 	a.tabs.PanelSearch, a.tabs.ShownTab = false, ""
 	a.tabs.PanelFilter.Set("")
 	a.setConsolePrefs(p)
-	a.bumpLayout()
+	a.bumpTabChrome()
 	a.tabsChanged()
 	app.LogInfo("console", "tab position", "pos", pos)
 }
@@ -486,7 +486,7 @@ func (a *root) setTabPanelCollapsed(on bool) {
 		a.tabs.PanelFilter.Set("")
 	}
 	a.setConsolePrefs(p)
-	a.bumpLayout()
+	a.bumpTabChrome()
 	a.tabsChanged()
 }
 
@@ -541,7 +541,7 @@ func (a *root) clampTabPanelWidth() {
 // left 表示面板在内容左侧，边框与折叠箭头方向随之翻转。
 func (a *root) tabsPanel(left bool) {
 	ui.DynamicOn(func() [2]int {
-		return [2]int{a.tabs.Version.Get(), a.layoutVersion.Get()}
+		return [2]int{a.tabs.Version.Get(), a.tabChromeVersion.Get()}
 	}, func([2]int) {
 		a.tabsPanelNow(left)
 	})

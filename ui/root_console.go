@@ -64,8 +64,7 @@ func (a *root) runtime(id string) *app.Console {
 	c := a.newConsole()
 	c.SetOnDone(a.execDoneLogger(id))
 	if a.hasWindow() {
-		win := a.win
-		c.SetPublisher(func(f func()) { a.safeUpdate(win, f) })
+		a.wireConsolePublisher(a.win, c)
 	}
 	a.tabs.Consoles[id] = c
 	return c
@@ -111,8 +110,7 @@ func (a *root) refreshStmtMarks() {
 	st := a.code.state
 	st.GutterMarks = nil
 	if len(a.tabs.StmtRuns) == 0 || st.Buffer == nil {
-		a.code.marks = nil
-		st.LineBackgrounds = nil
+		a.setStmtMarks(nil)
 		return
 	}
 	buf := st.Buffer
@@ -142,8 +140,36 @@ func (a *root) refreshStmtMarks() {
 			out = append(out, myeditor.GutterMark{Line: line, Color: col})
 		}
 	}
+	if len(out) == 0 {
+		out = nil
+	}
+	a.setStmtMarks(out)
+}
+
+// setStmtMarks 只在圆点集合（行号或颜色）真的变化时重画 gutter 层；
+// 普通输入、无圆点控制台编辑等不再每键触发一次动态重建。
+func (a *root) setStmtMarks(out []myeditor.GutterMark) {
+	a.code.state.LineBackgrounds = nil
+	old := a.code.marks
+	if len(old) == len(out) {
+		same := true
+		for i := range old {
+			if old[i] != out[i] {
+				same = false
+				break
+			}
+		}
+		if same {
+			if len(out) == 0 {
+				a.code.marks = nil
+			}
+			return
+		}
+	}
 	a.code.marks = out
-	st.LineBackgrounds = nil
+	// refreshStmtMarks 可能在帧首/frameStart（owned 作用域）里被调用，
+	// 信号写入必须排到帧外；headless/无上下文时 deferUI 会同步执行。
+	a.deferUI(func() { a.bumpEditor() })
 }
 
 // activateConsole 把编辑器切成该控制台的正文，并安排光标回位。

@@ -585,7 +585,7 @@ func (a *root) requestSettings() {
 	}
 	if a.hasWindow() {
 		win := a.win
-		a.safeUpdate(win, func() { a.openSettings() })
+		a.safeUpdateOnly(win, func() { a.openSettings() })
 		return
 	}
 	a.settings.Requested = true
@@ -637,7 +637,7 @@ func (a *root) maybeOpenSettings() {
 func (a *root) newSettingsWindow(opts mygo.WindowOptions) settingsWin {
 	win := mygo.NewWindow(opts)
 	win.OnClose(func(*mygo.CloseEvent) {
-		a.safeUpdate(win, func() {
+		a.safeUpdateOnly(win, func() {
 			a.settings.Win = nil
 			a.bumpWindow()
 		})
@@ -648,7 +648,7 @@ func (a *root) newSettingsWindow(opts mygo.WindowOptions) settingsWin {
 // updateSettingsWindow 让设置窗口重画（HUD/策略变化后）。
 func (a *root) updateSettingsWindow() {
 	if w := a.settings.Win; w != nil {
-		a.safeUpdateFunc(w.Update, func() {})
+		a.safeUpdateOnlyFunc(w.Update, func() {})
 	}
 }
 

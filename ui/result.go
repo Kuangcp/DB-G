@@ -40,12 +40,17 @@ const (
 // resultRestoreButton 是结果区隐藏后停在右下角的悬浮入口；图标与工具栏里的
 // 「隐藏结果区」一致，点击把结果区恢复为普通分屏。
 func (a *root) resultRestoreButton() {
-	ui.Row().Style(style.Position(style.Absolute), style.Right(resultRestoreRight), style.Bottom(resultFooterHeight+resultRestoreBottom)).Children(func() {
+	row := ui.Row().Style(style.Position(style.Absolute), style.Right(resultRestoreRight), style.Bottom(resultFooterHeight+resultRestoreBottom))
+	row.Hidden(func() bool {
+		a.resultsDockVersion.Get()
+		return !a.resultsHidden
+	})
+	row.Children(func() {
 		iconButtonPlain(iconPanelClose, locales.ResultShow(), style.Transparent).OnClick(func() {
 			a.resultsHidden = false
 			a.resultsMaximized = false
 			a.resultsIntroHidden = false
-			a.bumpLayout()
+			a.bumpResultsDock()
 			a.resultChanged()
 		})
 	})
@@ -60,14 +65,14 @@ func (a *root) resultDockButtons() {
 	}
 	iconButtonPlain(icon, label, style.Transparent).OnClick(func() {
 		a.resultsMaximized = !a.resultsMaximized
-		a.bumpLayout()
+		a.bumpResultsDock()
 		a.resultChanged()
 	})
 	iconButtonPlain(iconPanelClose, locales.ResultHide(), style.Transparent).OnClick(func() {
 		a.resultsHidden = true
 		a.resultsMaximized = false
 		a.resultsIntroHidden = false
-		a.bumpLayout()
+		a.bumpResultsDock()
 		a.resultChanged()
 	})
 }

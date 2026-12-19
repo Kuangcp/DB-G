@@ -60,7 +60,6 @@ func (a *root) drawOverlays() {
 		a.themeVersion.Get()
 		a.tabs.Version.Get()
 		a.overlayVersion.Get()
-		a.resultVersion.Get()
 		a.modals.draw()
 		a.replModal()
 	})
@@ -106,7 +105,7 @@ func (a *root) mainPane() {
 
 // consoleShell 画标题栏、标签行/标签面板与编辑器结果区。
 func (a *root) consoleShell() {
-	ui.DynamicOn(func() int { return a.layoutVersion.Get() }, func(int) {
+	ui.DynamicOn(func() int { return a.tabChromeVersion.Get() }, func(int) {
 		a.consoleShellNow()
 	})
 }
@@ -207,9 +206,7 @@ func (a *root) consoleContent() {
 			a.consoleWorkArea()
 			// 状态栏贴在主窗口底部：结果区隐藏、执行计划或结果很高时都不会被挤掉。
 			a.resultFooter()
-			if a.resultsHidden {
-				a.resultRestoreButton()
-			}
+			a.resultRestoreButton()
 		})
 	})
 }
@@ -226,7 +223,14 @@ func (a *root) consoleWorkArea() {
 }
 
 // editorResultsArea 画编辑器与结果区的上下分屏（或隐藏/最大化）。
+// 只订阅结果区停靠状态：隐藏/最大化不再重建标题栏、标签、侧栏与状态栏。
 func (a *root) editorResultsArea() {
+	ui.DynamicOn(func() int { return a.resultsDockVersion.Get() }, func(int) {
+		a.editorResultsAreaNow()
+	})
+}
+
+func (a *root) editorResultsAreaNow() {
 	editor := func() {
 		a.externalBanner()
 		ui.Box().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {

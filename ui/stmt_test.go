@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	myeditor "github.com/egoist/mygo/ui/editor"
 )
 
 // waitStmts 等到「已开始的语句都跑完，且至少 started 条已开始」。
@@ -103,6 +104,29 @@ func TestMultiStatementStopsOnError(t *testing.T) {
 }
 
 // 成功语句只在行号后的 gutter 画绿点，正文不再整行着色。
+func TestStmtMarksOnlyBumpWhenChanged(t *testing.T) {
+	a := newConsoleRoot(t)
+	dots := a.code.dotsVersion.Peek()
+	a.setStmtMarks(nil)
+	if a.code.dotsVersion.Peek() != dots {
+		t.Fatal("empty marks must not bump dots version")
+	}
+	mark := myeditor.GutterMark{Line: 1, Color: a.stmtOKColor}
+	a.setStmtMarks([]myeditor.GutterMark{mark})
+	if a.code.dotsVersion.Peek() != dots+1 {
+		t.Fatalf("new mark must bump dots version: %d -> %d", dots, a.code.dotsVersion.Peek())
+	}
+	dots = a.code.dotsVersion.Peek()
+	a.setStmtMarks([]myeditor.GutterMark{mark})
+	if a.code.dotsVersion.Peek() != dots {
+		t.Fatal("identical marks must not bump dots version")
+	}
+	a.setStmtMarks(nil)
+	if a.code.dotsVersion.Peek() != dots+1 {
+		t.Fatal("clearing marks must bump dots version")
+	}
+}
+
 func TestStmtSuccessMarksGutterOnly(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT 1;")

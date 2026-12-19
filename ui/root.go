@@ -21,15 +21,16 @@ import (
 
 type root struct {
 	// shell/view 级信号：跨领域的外壳事件总线；领域内信号放在各自 state 里。
-	overlayVersion *ui.Signal[int]       // 弹窗内容变化时 bump（统计/守卫/导入导出等）
-	layoutVersion  *ui.Signal[int]       // 标签位置/折叠变化时 bump，驱动外壳重排
-	themeVersion   *ui.Signal[int]       // 主题/配色变化时 bump，驱动整棵视图重建
-	windowVersion  *ui.Signal[int]       // 原生窗口句柄接通/断开时 bump，标题栏窗口按钮据此显示
-	resultVersion  *ui.Signal[int]       // 结果/网格变化时 bump，驱动工具条与网格重建
-	resultInfo     *ui.Store[resultInfo] // 结果信息栏模型（形态/进度/错误/影响行数）
-	editorVersion  *ui.Signal[int]       // 编辑器标记/语法变化时 bump
-	settingsScroll *ui.ScrollState       // 设置窗口右侧滚动位置，重建时保留
-	treeScroll     *ui.ScrollState       // 数据源树的滚动位置
+	overlayVersion     *ui.Signal[int]       // 弹窗内容变化时 bump（统计/守卫/导入导出等）
+	layoutVersion      *ui.Signal[int]       // 外壳级布局变化（侧栏显隐等）时 bump
+	resultsDockVersion *ui.Signal[int]       // 结果区隐藏/最大化/首次展开时 bump
+	tabChromeVersion   *ui.Signal[int]       // 标签位置/面板折叠变化时 bump
+	themeVersion       *ui.Signal[int]       // 主题/配色变化时 bump，驱动整棵视图重建
+	windowVersion      *ui.Signal[int]       // 原生窗口句柄接通/断开时 bump，标题栏窗口按钮据此显示
+	resultVersion      *ui.Signal[int]       // 结果/网格变化时 bump，驱动工具条与网格重建
+	resultInfo         *ui.Store[resultInfo] // 结果信息栏模型（形态/进度/错误/影响行数）
+	settingsScroll     *ui.ScrollState       // 设置窗口右侧滚动位置，重建时保留
+	treeScroll         *ui.ScrollState       // 数据源树的滚动位置
 
 	code                  *codeEditor
 	stmtOKColor           style.Color // 执行成功圆点（主题 Success）
@@ -125,30 +126,31 @@ func newRoot(text string) *root {
 			PaletteOpen:  ui.NewSignal(false),
 			PaletteQuery: ui.NewSignal(""),
 		},
-		ai:             newAIState(),
-		install:        installState{Open: ui.NewSignal(false), Ver: ui.NewSignal(0)},
-		connForm:       newConnFormState(),
-		mcp:            mcpState{Prefs: app.DefaultMCPPrefs()},
-		cellView:       newCellViewState(),
-		settings:       newSettingsState(),
-		session:        newSessionState(),
-		overlayVersion: ui.NewSignal(0),
-		layoutVersion:  ui.NewSignal(0),
-		themeVersion:   ui.NewSignal(0),
-		windowVersion:  ui.NewSignal(0),
-		resultVersion:  ui.NewSignal(0),
-		resultInfo:     ui.NewStore(resultInfo{}),
-		settingsScroll: ui.NewScrollState(),
-		editorVersion:  ui.NewSignal(0),
-		treeScroll:     ui.NewScrollState(),
-		tabs:           newTabsModel(),
-		external:       externalState{Files: map[string]*extFile{}},
-		exportState:    newExportState(),
-		edit:           editState{Busy: ui.NewSignal(false), InlineText: ui.NewSignal(""), PickOpen: ui.NewSignal(false), PickTime: ui.NewSignal(time.Time{})},
-		gitSync:        syncState{KeyInput: ui.NewSignal("")},
-		sqlDump:        newSQLDumpState(),
-		sqlImport:      newSQLImportState(),
-		resourceExport: newResourceExportState(),
+		ai:                 newAIState(),
+		install:            installState{Open: ui.NewSignal(false), Ver: ui.NewSignal(0)},
+		connForm:           newConnFormState(),
+		mcp:                mcpState{Prefs: app.DefaultMCPPrefs()},
+		cellView:           newCellViewState(),
+		settings:           newSettingsState(),
+		session:            newSessionState(),
+		overlayVersion:     ui.NewSignal(0),
+		layoutVersion:      ui.NewSignal(0),
+		resultsDockVersion: ui.NewSignal(0),
+		tabChromeVersion:   ui.NewSignal(0),
+		themeVersion:       ui.NewSignal(0),
+		windowVersion:      ui.NewSignal(0),
+		resultVersion:      ui.NewSignal(0),
+		resultInfo:         ui.NewStore(resultInfo{}),
+		settingsScroll:     ui.NewScrollState(),
+		treeScroll:         ui.NewScrollState(),
+		tabs:               newTabsModel(),
+		external:           externalState{Files: map[string]*extFile{}},
+		exportState:        newExportState(),
+		edit:               editState{Busy: ui.NewSignal(false), InlineText: ui.NewSignal(""), PickOpen: ui.NewSignal(false), PickTime: ui.NewSignal(time.Time{})},
+		gitSync:            syncState{KeyInput: ui.NewSignal("")},
+		sqlDump:            newSQLDumpState(),
+		sqlImport:          newSQLImportState(),
+		resourceExport:     newResourceExportState(),
 	}
 	a.con.SetOnDone(a.execDoneLogger(""))
 	a.con.SetPageSize(a.settings.ResultPrefs.PageSize)
@@ -324,9 +326,9 @@ func (a *root) Attach(win *mygo.Window) {
 	// 主窗口是应用根：关掉它就把设置等子窗口一起关掉并退出进程。
 	// 放在 OnClosed（关闭已成立，不会被上面的阻止条件取消）里做。
 	win.OnClosed(func() { mygo.App.Quit() })
-	a.con.SetPublisher(func(f func()) { a.safeUpdate(win, f) })
+	a.wireConsolePublisher(win, a.con)
 	for _, c := range a.tabs.Consoles {
-		c.SetPublisher(func(f func()) { a.safeUpdate(win, f) })
+		a.wireConsolePublisher(win, c)
 	}
 	// 语言切换后设置窗口的原生标题也要跟着变（标题栏文字每帧重建，不用管）。
 	mygo.App.OnLocaleChanged(func(string) {
@@ -373,4 +375,47 @@ func (a *root) safeUpdateFunc(update func(func()), fn func()) {
 		defer a.bumpEditor()
 		fn()
 	})
+}
+
+// safeUpdateOnly 把后台回调接回 UI 线程但不做结果区/编辑器失效。
+// 适用于与结果无关的高频回调（AI 流式事件、文件选择器回填、设置窗口重画等），
+// 调用方需显式更新自己关心的信号；窗口仍会因 Update 被唤醒重绘。
+func (a *root) safeUpdateOnly(win *mygo.Window, fn func()) {
+	if win == nil {
+		return
+	}
+	a.safeUpdateOnlyFunc(win.Update, fn)
+}
+
+// safeUpdateOnlyFunc 是 safeUpdateOnly 对任意 Update(func()) 接口的版本。
+func (a *root) safeUpdateOnlyFunc(update func(func()), fn func()) {
+	if update == nil {
+		return
+	}
+	update(func() {
+		defer a.recoverPanic("async update")
+		fn()
+	})
+}
+
+// safeProgressUpdate 只刷新结果信息（运行中已读行数/字节/停止中），
+// 不触发 resultVersion：进度上报不再重建工具栏、底栏与弹窗层。
+func (a *root) safeProgressUpdate(win *mygo.Window, fn func()) {
+	if win == nil {
+		return
+	}
+	win.Update(func() {
+		defer a.recoverPanic("async update")
+		fn()
+		a.syncResultInfo()
+	})
+}
+
+// wireConsolePublisher 把运行态的普通通知与进度通知分别接回 UI 线程。
+func (a *root) wireConsolePublisher(win *mygo.Window, c *app.Console) {
+	if c == nil {
+		return
+	}
+	c.SetPublisher(func(f func()) { a.safeUpdate(win, f) })
+	c.SetProgressPublisher(func(f func()) { a.safeProgressUpdate(win, f) })
 }

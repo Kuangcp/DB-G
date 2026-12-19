@@ -13,20 +13,25 @@ import (
 
 // gridState 是一块结果网格的界面状态。控制台与每个表视图标签各自持有一份，
 // 切换标签只换 root.grid 指针，不再逐字段 stash/load。
-// gridRow 是持久表格的一行：Pos 是显示顺序（行键），Gen 随数据变化递增，
-// 让 Table 在数据更新时重建该行的单元格，而表格节点本身（及其横向滚动）不动。
+// gridRow 是持久表格的一行：Pos 是显示顺序（行键），其余字段描述该行当前
+// 显示内容所依赖的状态。mygo Table 按结构相等判断行是否重挂，所以只有这些
+// 字段变化的行会重建单元格，其余行的节点与测量结果保持不变。
 type gridRow struct {
-	Pos int
-	Gen uint64
+	Pos       int
+	Row       int    // 结果行下标（新增行 = -1 - 插入行下标）
+	Epoch     uint64 // 结果内容/整表改动纪元（翻页、换结果、清空改动）
+	EditRev   uint64 // 结果行改动修订号；新增行用插入集合修订号
+	InlineCol int    // 0 = 不在行内编辑；否则为列下标 + 1
 }
 
 // gridTableData 是持久表格最近一次同步的数据快照，单元格闭包读取它。
 type gridTableData struct {
-	result  *engine.QueryResult
-	rows    []int
-	inserts int
-	cols    []my.TableColumn
-	locked  bool
+	result     *engine.QueryResult
+	rows       []int
+	inserts    int
+	cols       []my.TableColumn
+	timeShapes []app.TimeShape
+	locked     bool
 }
 
 // tableState 是结果/表视图表格的持久配置：菜单、单元格范围与滚动入口。
@@ -57,7 +62,11 @@ type gridState struct {
 	items       *my.Signal[[]gridRow]
 	tableSig    *my.Signal[string]
 	hidden      *my.Signal[bool]
-	tableGen    uint64
+	rowEpoch    uint64
+	rowsResult  *engine.QueryResult
+	rowsEditSet *app.EditSet
+	rowsFont    gridFontKey
+	rowsBuf     []gridRow
 	data        gridTableData
 	view        *resultView
 	last        *engine.QueryResult
@@ -99,7 +108,8 @@ func (g *gridState) ensure() {
 		g.hscroll = my.NewScrollState()
 	}
 	if g.items == nil {
-		g.items = my.NewSignalFunc([]gridRow(nil), slices.Equal)
+		// 行缓冲原地复用；是否通知由调用方比较后决定，不能用切片相等短路。
+		g.items = my.NewSignalFunc([]gridRow(nil), func(a, b []gridRow) bool { return false })
 	}
 	if g.tableSig == nil {
 		g.tableSig = my.NewSignal("")
@@ -150,6 +160,11 @@ func (g *gridState) cellSelected(row, col int, id string) bool {
 	return col >= lo && col <= hi
 }
 
+type gridFontKey struct {
+	family string
+	size   float32
+}
+
 // syncGridTable 把当前控制台/表视图的结果同步到持久表格：行数据放进 items
 // 信号（表格节点不动，横向滚动保持），只有列签名变化才让表格重建。
 func (a *root) syncGridTable() {
@@ -185,19 +200,72 @@ func (a *root) syncGridTable() {
 	for i, name := range r.Columns {
 		cols = append(cols, my.TableColumn{Title: name, ID: name, Width: widths[i], MinWidth: minColumnWidth, Sortable: true})
 	}
-	g.data = gridTableData{result: r, rows: g.view.apply(r), inserts: len(a.editSet().Inserts), cols: cols, locked: refreshing}
+	es := a.editSet()
+	displayRows := g.view.apply(r)
+	g.data = gridTableData{result: r, rows: displayRows, inserts: len(es.Inserts), cols: cols, timeShapes: resultTimeShapes(r), locked: refreshing}
 	sig := a.gridRuntimeID() + "\x00" + strings.Join(r.Columns, "\x00")
 	if sig != g.tableSig.Peek() {
 		g.tableSig.Set(sig)
 	}
-	g.tableGen++
-	gen := g.tableGen
-	total := len(g.data.rows) + g.data.inserts
-	items := make([]gridRow, total)
-	for i := range items {
-		items[i] = gridRow{Pos: i, Gen: gen}
+	a.syncGridRows(g, r, displayRows, es)
+}
+
+// syncGridRows 更新持久表格的行模型：按 (结果行号, 结果纪元, 行改动修订号,
+// 行内编辑列) 精确标出变化的行，mygo Table 只重挂这些行，其余行的单元格节点
+// 保持不动。行缓冲复用，避免每次 resultChanged 都分配 O(行数) 的切片。
+func (a *root) syncGridRows(g *gridState, r *engine.QueryResult, displayRows []int, es *app.EditSet) {
+	font := gridFontKey{
+		family: strings.TrimSpace(a.settings.FontPrefs.Result.Family),
+		size:   float32(a.settings.FontPrefs.Result.Size),
 	}
-	g.items.Set(items)
+	if g.rowsResult != r || g.rowsEditSet != es || g.rowsFont != font {
+		g.rowEpoch++
+		g.rowsResult, g.rowsEditSet, g.rowsFont = r, es, font
+	}
+	epoch := g.rowEpoch + es.Epoch()
+	inlineOn := a.edit.InlineOn
+	inlineRow, inlineCol := a.edit.InlineRow, a.edit.InlineCol
+	total := len(displayRows) + len(es.Inserts)
+	prev := g.rowsBuf
+	prevLen := len(prev)
+	changed := total != prevLen
+	var items []gridRow
+	if cap(prev) >= total {
+		items = prev[:total]
+	} else {
+		items = make([]gridRow, total)
+		changed = true
+	}
+	for pos := range total {
+		var nr gridRow
+		nr.Pos = pos
+		if pos < len(displayRows) {
+			ri := displayRows[pos]
+			nr.Row = ri
+			nr.Epoch = epoch
+			nr.EditRev = es.RowRevision(ri)
+			if inlineOn && inlineRow == ri && inlineCol >= 0 {
+				nr.InlineCol = inlineCol + 1
+			}
+		} else {
+			insIdx := pos - len(displayRows)
+			rowKey := -1 - insIdx
+			nr.Row = rowKey
+			nr.Epoch = epoch
+			nr.EditRev = es.InsertRevision()
+			if inlineOn && inlineRow == rowKey && inlineCol >= 0 {
+				nr.InlineCol = inlineCol + 1
+			}
+		}
+		if pos >= prevLen || items[pos] != nr {
+			changed = true
+		}
+		items[pos] = nr
+	}
+	g.rowsBuf = items
+	if changed {
+		g.items.Set(items)
+	}
 }
 
 // viewerActive 报告当前展示的是否是表视图标签。
