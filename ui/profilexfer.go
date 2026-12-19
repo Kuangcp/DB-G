@@ -128,7 +128,7 @@ func (a *root) startBundleImport() {
 			Parent: win, Title: locales.BundleImportTitle(), Filters: bundleFilter,
 		})
 		if err != nil || len(paths) == 0 {
-			a.safeUpdate(win, func() { a.refocusSettings() })
+			a.safeUpdateOnly(win, func() { a.refocusSettings() })
 			return
 		}
 		a.safeUpdate(win, func() {
@@ -160,7 +160,7 @@ func (a *root) confirmBundleExport(passphrase string) {
 			Filters:     bundleFilter,
 		})
 		if err != nil || path == "" {
-			a.safeUpdate(win, func() { a.refocusSettings() })
+			a.safeUpdateOnly(win, func() { a.refocusSettings() })
 			return
 		}
 		n, err := exportProfilesTo(path, list, folders, passphrase)
@@ -280,7 +280,7 @@ func (a *root) pickImportDataGrip() {
 			Directory: true,
 		})
 		if err != nil || len(paths) == 0 {
-			a.safeUpdate(win, func() { a.refocusSettings() })
+			a.safeUpdateOnly(win, func() { a.refocusSettings() })
 			return
 		}
 		dir := paths[0]
@@ -337,7 +337,7 @@ func (a *root) pickImportDBeaver() {
 			Directory: true,
 		})
 		if err != nil || len(paths) == 0 {
-			a.safeUpdate(win, func() { a.refocusSettings() })
+			a.safeUpdateOnly(win, func() { a.refocusSettings() })
 			return
 		}
 		dir := paths[0]
