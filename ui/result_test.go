@@ -1392,6 +1392,20 @@ func TestResultWidthsMatchReference(t *testing.T) {
 		resultWith([]string{""}, []any{""}, []any{""}),
 		resultWith([]string{"emoji"}, []any{strings.Repeat("😀", 130)}),
 		resultWith([]string{"multi"}, []any{"短", ""}, []any{"一个比较长的名字", strings.Repeat("z", 140)}),
+		resultWith([]string{"numbers", "u", "f"},
+			[]any{int64(-9223372036854775808), uint64(18446744073709551615), 1.5},
+			[]any{int64(7), uint64(0), float64(1e20)},
+			[]any{int(-12), uint8(255), float32(0.125)}),
+		resultWith([]string{"bool", "nil", "ctrl"},
+			[]any{true, nil, "a\tb\x00c"},
+			[]any{false, nil, "a\x7fb"},
+			[]any{true, nil, "a\x01b"}),
+		resultWith([]string{"t", "tmillis", "told"},
+			[]any{
+				time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+				time.Date(2026, 1, 2, 3, 4, 5, 123_000_000, time.UTC),
+				time.Date(12345, 1, 2, 3, 4, 5, 0, time.UTC),
+			}),
 	}
 	for ci, r := range cases {
 		got, want := resultWidths(r), ref(r)

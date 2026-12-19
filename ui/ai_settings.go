@@ -383,7 +383,7 @@ func (a *root) fetchAIModels() {
 		models []string
 		err    error
 	)
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		models, err = run()
 	}, func() {
 		apply(models, err)

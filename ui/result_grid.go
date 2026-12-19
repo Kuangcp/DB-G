@@ -36,9 +36,22 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 			ui.Divider()
 			ui.TextInput(a.grid.quickFilterText).Placeholder(locales.ResultQuickFilter()).
 				Style(style.Width(170), style.FontSize(12)).OnChange(func() {
-				a.grid.view.setQuickFilter(a.grid.quickFilterText.Peek())
-				a.syncGridTable()
+				a.handleQuickFilterChange(r)
 			})
+			if busy := a.grid.filterBusy; busy != nil {
+				// 固定宽度占位，筛选中状态出现/消失时右侧按钮不跳动。
+				ui.Box().Style(style.Width(84), style.Height(18)).Children(func() {
+					ui.DynamicOn(func() bool { return busy.Get() }, func(on bool) {
+						if !on {
+							return
+						}
+						ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+							ui.Spinner()
+							ui.Text(locales.ResultFiltering()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+						})
+					})
+				})
+			}
 			a.pinButton()
 			iconButtonPlain(iconDownload, locales.ExportMenu(), style.Transparent).Disabled(a.exportState.Busy).OnClick(func() {
 				a.openExportDialog()
@@ -221,8 +234,9 @@ func (a *root) resetGridSelection(r *engine.QueryResult) {
 		return
 	}
 	a.grid.last = r
-	a.grid.view.clear()
 	a.grid.ensure()
+	a.cancelAsyncFilter(a.grid)
+	a.grid.view.clear()
 	a.grid.sortOrders.Set(nil)
 	a.grid.quickFilterText.Set("")
 	a.grid.chosen.Clear()

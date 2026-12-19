@@ -3,6 +3,7 @@ package ui
 import (
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/style"
 	my "github.com/egoist/mygo/ui"
@@ -84,6 +85,13 @@ type gridState struct {
 
 	sortOrders      *my.Signal[[]my.SortOrder]
 	quickFilterText *my.Signal[string]
+
+	// 大结果快速过滤后台计算：同一网格同时只跑一个 worker，期间新请求
+	// 合并为 filterNext；filterSeq 原子递增用于让旧 worker 尽快退出。
+	filterBusy    *my.Signal[bool]
+	filterSeq     atomic.Uint64
+	filterRunning bool
+	filterNext    *asyncFilterJob
 }
 
 // newGridState 返回一块空网格的状态。
@@ -125,6 +133,9 @@ func (g *gridState) ensure() {
 	}
 	if g.quickFilterText == nil {
 		g.quickFilterText = my.NewSignal("")
+	}
+	if g.filterBusy == nil {
+		g.filterBusy = my.NewSignal(false)
 	}
 }
 
@@ -194,6 +205,15 @@ func (a *root) syncGridTable() {
 	}
 	a.ensureEditState(r)
 	a.resetGridSelection(r)
+	// 若输入框已有新词但后台过滤还没落地（或有其他视图变化让后台结果失效），
+	// 这里同步补上，保证表头排序/翻页/刷新不会吞掉用户刚输入的条件。
+	if g.quickFilterText != nil {
+		text := g.quickFilterText.Peek()
+		if want := normalizeQuickFilter(text); want != g.view.quick {
+			a.cancelAsyncFilter(g)
+			g.view.setQuickFilter(text)
+		}
+	}
 	widths := a.columnWidths(r)
 	cols := make([]my.TableColumn, 0, len(r.Columns)+1)
 	cols = append(cols, my.TableColumn{Title: "#", ID: "#", Width: rowHeaderWidth, Fixed: true, Align: style.End})

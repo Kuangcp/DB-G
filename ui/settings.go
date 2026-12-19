@@ -1023,7 +1023,7 @@ func (a *root) pickExportTheme() {
 			Parent: win, Title: locales.SettingsExportThemeTitle(), DefaultPath: "db-g-theme.json",
 		})
 		if err != nil || path == "" {
-			a.safeUpdate(win, func() { a.refocusSettings() })
+			a.safeUpdateOnly(win, func() { a.refocusSettings() })
 			return
 		}
 		err = exportThemeFile(path, prefs)
@@ -1048,7 +1048,7 @@ func (a *root) pickImportTheme() {
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: locales.SettingsImportThemeTitle()})
 		if err != nil || len(paths) == 0 {
-			a.safeUpdate(win, func() { a.refocusSettings() })
+			a.safeUpdateOnly(win, func() { a.refocusSettings() })
 			return
 		}
 		prefs, warn, err := importThemeFile(paths[0])

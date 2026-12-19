@@ -7150,6 +7150,18 @@ func (msgs Messages) FilterPlaceholder() string {
 	return Catalog.Format(msgs.locale, "filterPlaceholder", nil)
 }
 
+// ResultFiltering says "Filtering…"
+// in the language the app shows.
+func ResultFiltering() string {
+	return Catalog.Say("resultFiltering", nil)
+}
+
+// ResultFiltering says "Filtering…"
+// in the language of msgs.
+func (msgs Messages) ResultFiltering() string {
+	return Catalog.Format(msgs.locale, "resultFiltering", nil)
+}
+
 // ResultQuickFilter says "Filter result rows…"
 // in the language the app shows.
 func ResultQuickFilter() string {

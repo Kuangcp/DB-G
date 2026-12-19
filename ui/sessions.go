@@ -364,6 +364,16 @@ func (a *root) connOpeningNow(connID string) bool {
 // runBackground 把 work 放到后台执行，完成后把 done 投回 UI 线程。
 // headless（无窗口）同步执行，测试才能在调用后立刻断言。
 func (a *root) runBackground(work, done func()) {
+	a.runBackgroundWith(work, done, false)
+}
+
+// runBackgroundLight 与 runBackground 相同，但完成回调只唤回 UI 线程，
+// 不做 blanket 结果区/编辑器失效；适用于完成回调自己已更新树/设置/AI/资源信号的后台任务。
+func (a *root) runBackgroundLight(work, done func()) {
+	a.runBackgroundWith(work, done, true)
+}
+
+func (a *root) runBackgroundWith(work, done func(), light bool) {
 	run := func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -384,7 +394,11 @@ func (a *root) runBackground(work, done func()) {
 	win := a.win
 	go func() {
 		run()
-		a.safeUpdate(win, done)
+		if light {
+			a.safeUpdateOnly(win, done)
+		} else {
+			a.safeUpdate(win, done)
+		}
 	}()
 }
 

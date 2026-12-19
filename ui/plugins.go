@@ -379,7 +379,7 @@ func (a *root) installPluginOffer(offer app.PluginOffer) {
 		if total > 0 {
 			text += " / " + humanBytes(total)
 		}
-		a.safeUpdate(win, func() {
+		a.safeUpdateOnly(win, func() {
 			if !a.settings.PluginBusy {
 				return
 			}
@@ -478,10 +478,10 @@ func (a *root) pickPluginPackage() {
 			Filters: []mygo.FileFilter{{Name: "DB-G plugin", Extensions: []string{"dbgp"}}},
 		})
 		if err != nil || len(paths) == 0 {
-			a.safeUpdate(win, func() { a.refocusSettings() })
+			a.safeUpdateOnly(win, func() { a.refocusSettings() })
 			return
 		}
-		a.safeUpdate(win, func() {
+		a.safeUpdateOnly(win, func() {
 			a.installPluginPath(paths[0])
 			a.refocusSettings()
 		})

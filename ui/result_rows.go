@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -97,33 +98,54 @@ func (a *root) columnWidths(r *engine.QueryResult) []float32 {
 }
 
 // resultWidths 按表头与每一行渲染后的文本量出各列宽度。
-// 达到上限的列立即停止扫描：再宽也不会改变截断后的列宽。
+// 行优先扫描（同一行的值在内存里相邻），达到上限的列立即跳过不再计数；
+// 一列是否封顶与原列优先扫描结果完全一致。
 func resultWidths(r *engine.QueryResult) []float32 {
-	out := make([]float32, len(r.Columns))
-	for i := range r.Columns {
-		units := displayWidth(r.Columns[i])
-		if columnWidthFor(units) >= maxColumnWidth {
+	n := len(r.Columns)
+	out := make([]float32, n)
+	units := make([]int, n)
+	capped := make([]bool, n)
+	open := 0
+	for i, name := range r.Columns {
+		u := displayWidth(name)
+		units[i] = u
+		if columnWidthFor(u) >= maxColumnWidth {
+			capped[i] = true
 			out[i] = maxColumnWidth
-			continue
+		} else {
+			open++
 		}
-		capped := false
-		for _, row := range r.Rows {
-			if i >= len(row) {
+	}
+	if open == 0 {
+		return out
+	}
+	for _, row := range r.Rows {
+		limit := len(row)
+		if limit > n {
+			limit = n
+		}
+		for i := range limit {
+			if capped[i] {
 				continue
 			}
-			if u := cellDisplayUnits(row[i], 128); u > units {
-				units = u
-				if columnWidthFor(units) >= maxColumnWidth {
-					capped = true
-					break
+			if u := cellDisplayUnits(row[i], 128); u > units[i] {
+				units[i] = u
+				if columnWidthFor(u) >= maxColumnWidth {
+					capped[i] = true
+					open--
 				}
 			}
 		}
-		if capped {
-			out[i] = maxColumnWidth
-			continue
+		if open == 0 {
+			break
 		}
-		out[i] = columnWidthFor(units)
+	}
+	for i := range n {
+		if capped[i] {
+			out[i] = maxColumnWidth
+		} else {
+			out[i] = columnWidthFor(units[i])
+		}
 	}
 	return out
 }
@@ -134,19 +156,89 @@ func columnWidthFor(units int) float32 {
 }
 
 // cellDisplayUnits 等价于 displayWidth(cutRunes(cellTextDisplay(v), maxRunes))，
-// 但不为截断分配中间字符串；字符串列直接扫原串。
+// 但不为截断分配中间字符串；字符串列直接扫原串，数字/布尔/时间等常见类型
+// 直接算 ASCII 宽度，避免 resultWidths 首屏测量逐格走 fmt.Sprint/time.Format。
 func cellDisplayUnits(v any, maxRunes int) int {
-	if s, ok := v.(string); ok {
-		return cappedWidth(s, maxRunes)
+	switch t := v.(type) {
+	case string:
+		return cappedWidth(t, maxRunes)
+	case nil:
+		return asciiCappedLen(4, maxRunes) // "NULL"
+	case bool:
+		if t {
+			return asciiCappedLen(4, maxRunes) // true
+		}
+		return asciiCappedLen(5, maxRunes) // false
+	case int:
+		return intUnits(int64(t), maxRunes)
+	case int8:
+		return intUnits(int64(t), maxRunes)
+	case int16:
+		return intUnits(int64(t), maxRunes)
+	case int32:
+		return intUnits(int64(t), maxRunes)
+	case int64:
+		return intUnits(t, maxRunes)
+	case uint:
+		return uintUnits(uint64(t), maxRunes)
+	case uint8:
+		return uintUnits(uint64(t), maxRunes)
+	case uint16:
+		return uintUnits(uint64(t), maxRunes)
+	case uint32:
+		return uintUnits(uint64(t), maxRunes)
+	case uint64:
+		return uintUnits(t, maxRunes)
+	case float32:
+		return floatUnits(float64(t), 32, maxRunes)
+	case float64:
+		return floatUnits(t, 64, maxRunes)
+	case time.Time:
+		// 表格里 time.Time 默认按日期时间渲染："2006-01-02 15:04:05"，
+		// 有毫秒补 4 个字符；常规年份宽度固定，异常年份回退格式化。
+		if y := t.Year(); y >= 0 && y <= 9999 {
+			if t.Nanosecond()/int(time.Millisecond) != 0 {
+				return asciiCappedLen(23, maxRunes)
+			}
+			return asciiCappedLen(19, maxRunes)
+		}
+		return cappedWidth(cellTextDisplay(t), maxRunes)
+	default:
+		return cappedWidth(cellTextDisplay(v), maxRunes)
 	}
-	return cappedWidth(cellTextDisplay(v), maxRunes)
+}
+
+func intUnits(v int64, maxRunes int) int {
+	var buf [24]byte
+	return asciiCappedLen(len(strconv.AppendInt(buf[:0], v, 10)), maxRunes)
+}
+
+func uintUnits(v uint64, maxRunes int) int {
+	var buf [24]byte
+	return asciiCappedLen(len(strconv.AppendUint(buf[:0], v, 10)), maxRunes)
+}
+
+func floatUnits(v float64, bitsize, maxRunes int) int {
+	var buf [32]byte
+	return asciiCappedLen(len(strconv.AppendFloat(buf[:0], v, 'g', -1, bitsize)), maxRunes)
+}
+
+// asciiCappedLen 把纯可打印 ASCII 文本的字符数换算成截断后的显示宽度。
+func asciiCappedLen(n, maxRunes int) int {
+	if n > maxRunes {
+		return maxRunes + runeWidth('…')
+	}
+	return n
 }
 
 func cappedWidth(s string, maxRunes int) int {
 	units, i := 0, 0
 	for n := 0; n < maxRunes && i < len(s); n++ {
-		if s[i] < utf8.RuneSelf {
-			units += runeWidth(rune(s[i]))
+		if b := s[i]; b < utf8.RuneSelf {
+			// ASCII 快速路径：可打印字符宽度 1，控制字符宽度 0（跳过 runeWidth 调用）。
+			if b >= 0x20 && b != 0x7f {
+				units++
+			}
 			i++
 			continue
 		}
