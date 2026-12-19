@@ -104,7 +104,7 @@ func (a *root) loadObjectDDL(p app.ConnProfile, o engine.DBObject) {
 		supported bool
 		err       error
 	)
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		ddl, supported, err = fetchObjectDDL(ctx, sess, o)

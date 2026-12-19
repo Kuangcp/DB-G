@@ -101,7 +101,7 @@ func (a *root) testConnForm() {
 		msg    string
 		failed bool
 	)
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		msg, failed = probe()
 	}, func() {
 		done(msg, failed)

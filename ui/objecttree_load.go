@@ -213,7 +213,7 @@ func (a *root) loadAllObjects(p app.ConnProfile, schema string, base string) {
 		data map[engine.ObjectKind][]engine.DBObject
 		err  error
 	)
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		data, err = a.loadAllObjectKinds(p, sess, schema)
 	}, func() {
 		done(data, err)
@@ -284,7 +284,7 @@ func (a *root) ensureObjectCounts(p app.ConnProfile, schema string) {
 		counts map[engine.ObjectKind]int
 		err    error
 	)
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		counts, err = load()
 	}, func() {
 		done(counts, err)
@@ -453,7 +453,7 @@ func (a *root) loadObjectPage(p app.ConnProfile, schema string, kind engine.Obje
 		objs []engine.DBObject
 		err  error
 	)
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		objs, err = load()
 	}, func() {
 		done(objs, err)
@@ -690,7 +690,7 @@ func (a *root) ensureIndexMeta(p app.ConnProfile, schema string, o engine.DBObje
 		idx engine.Index
 		ok  bool
 	)
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), metaQueryTimeout)
 		defer cancel()
 		list, err := engine.IndexesOf(ctx, sess, metadataSchema(schema, o), o.Owner)
@@ -854,7 +854,7 @@ func (a *root) fetchTableDetail(p app.ConnProfile, schema string, o engine.DBObj
 		trigs []engine.DBObject
 		errs  = map[tableDetailGroup]string{}
 	)
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), metaQueryTimeout)
 		defer cancel()
 		if caps.Has(engine.CapColumns) {

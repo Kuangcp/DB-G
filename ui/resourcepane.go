@@ -299,7 +299,7 @@ func (a *root) maybeLoadResourceRoots(t *resourceTab) {
 	a.tempChanged()
 	var roots []engine.Resource
 	var loadErr string
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		got, err := browser.ResourceRoots(ctx)
@@ -344,7 +344,7 @@ func (a *root) loadResourceHealth(t *resourceTab) {
 	}
 	var got engine.Health
 	var healthOK bool
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		h, err := health.Health(ctx)
@@ -403,7 +403,7 @@ func (a *root) loadResourceChildren(t *resourceTab, id engine.ResourceID, cursor
 	a.tempChanged()
 	var page *engine.ResourcePage
 	var childErr string
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		got, err := browser.ResourceChildren(ctx, id, cursor, filter, resourceChildPageSize)
@@ -492,7 +492,7 @@ func (a *root) runResourceAction(t *resourceTab, r engine.Resource, act engine.R
 	a.tempChanged()
 	var result *engine.ResourceActionResult
 	var actionErr string
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		res, err := actor.RunResourceAction(ctx, r.ID, act.ID)
@@ -547,7 +547,7 @@ func (a *root) loadResourceViewDetail(t *resourceTab, v *resourceView) {
 	v.detailEr = ""
 	var detail *engine.ResourceDetail
 	var detailErr string
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		d, err := browser.ResourceDetail(ctx, v.id)
@@ -578,7 +578,7 @@ func (a *root) loadResourceRecords(t *resourceTab, v *resourceView, cursor strin
 	a.tempChanged()
 	var page *engine.RecordPage
 	var pageErr string
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		got, err := reader.RecordPage(ctx, v.id, cursor, 200)
@@ -620,7 +620,7 @@ func (a *root) loadResourceRecord(t *resourceTab, v *resourceView, recordID stri
 	a.tempChanged()
 	var detail *engine.RecordDetail
 	var detailErr string
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		d, err := reader.RecordDetail(ctx, viewID, recordID)

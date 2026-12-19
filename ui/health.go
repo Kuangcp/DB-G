@@ -97,7 +97,7 @@ func (a *root) probeOne(p app.ConnProfile, done func()) {
 		a.health.Probes = map[string]app.ProbeResult{}
 	}
 	var res app.ProbeResult
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		res = app.ProbeConn(ctx, p)

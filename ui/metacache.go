@@ -45,7 +45,7 @@ func (a *root) loadMetaCache(p app.ConnProfile) {
 		hit     bool
 		stale   bool
 	)
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		payload, hit, stale = load()
 	}, func() {
 		apply(payload, hit, stale)
@@ -163,7 +163,7 @@ func (a *root) saveMetaCache(p app.ConnProfile) {
 			app.LogWarn("catalog", "meta cache save failed", "conn", p.ID, "err", err.Error())
 		}
 	}
-	a.runBackground(save, func() {})
+	a.runBackgroundLight(save, func() {})
 }
 
 // metaPayload 深拷贝当前连接在内存里的 schema/计数/已加载对象。
@@ -326,7 +326,7 @@ func (a *root) refreshStaleMeta(p app.ConnProfile) {
 		schemas []string
 		counts  map[string]map[engine.ObjectKind]int
 	)
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		schemas, counts = load()
 	}, func() {
 		done(schemas, counts)

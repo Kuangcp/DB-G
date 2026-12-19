@@ -527,7 +527,7 @@ func (a *root) prepareAIContext(question string, snap ai.ContextSnapshot, allowD
 		done(snap)
 	}
 	var got prepared
-	a.runBackground(func() {
+	a.runBackgroundLight(func() {
 		got = load()
 	}, func() {
 		apply(got)
