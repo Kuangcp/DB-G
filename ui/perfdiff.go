@@ -311,6 +311,7 @@ func (a *root) perfDiffWindowView() {
 			})
 		})
 	})
+	a.windowRim()
 }
 
 // perfDiffTableRow 是表格的一行：组间插入空行，组内只有首行显示用例名。

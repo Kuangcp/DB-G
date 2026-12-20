@@ -41,6 +41,7 @@ func (a *root) view() {
 	a.drawShell()
 	// 最后画：浮窗提示盖在内容与弹窗之上。
 	a.toastViewport()
+	a.windowRim()
 }
 
 // asyncHost 在窗口句柄接通后（windowVersion 变化）建立对象树 Async 管道。

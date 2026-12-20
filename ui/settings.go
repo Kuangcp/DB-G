@@ -78,6 +78,7 @@ func (a *root) settingsView() {
 		a.snippetEditorModal()
 		a.aiContextPreviewModal()
 	})
+	a.windowRim()
 }
 
 func (a *root) settingsViewBody() {
