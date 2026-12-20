@@ -18,7 +18,6 @@ func (a *root) fontPicker(value *string, label, placeholder string, monoFirst bo
 	cr := controlRadius()
 	t := themeOf(ui.Current())
 	sig := ui.NewSignal(*value)
-	cb := ui.ComboboxBase(sig)
 	// Typing saves quietly so the settings view keeps the combobox open
 	// while it filters; choosing a family applies it in full.
 	save := func(quiet bool) {
@@ -29,7 +28,11 @@ func (a *root) fontPicker(value *string, label, placeholder string, monoFirst bo
 			a.applyFontPrefs()
 		}
 	}
+	var cb *ui.ComboboxParts
 	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
+		// The combobox's input joins the row as it is made: creating it
+		// before the row would add it to the column above it.
+		cb = ui.ComboboxBase(sig)
 		cb.Input.Placeholder(placeholder)
 		cb.Input.Style(
 			style.Padding(6, 10), style.MinHeight(28), style.MinWidth(80), style.Grow(1),

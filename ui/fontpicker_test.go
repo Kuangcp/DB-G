@@ -87,3 +87,28 @@ func TestFontPickerFiltersAndChooses(t *testing.T) {
 		t.Fatalf("saved family = %q", prefs.Editor.Family)
 	}
 }
+
+// TestFontPickerKeepsArrowInLine checks that the system-font button sits to
+// the right of the field, not on a row of its own.
+func TestFontPickerKeepsArrowInLine(t *testing.T) {
+	a := newConsoleRoot(t)
+	value := ""
+	tt := newTester(t, func() {
+		a.fontPicker(&value, "Test font", "pick a font", false)
+	}, 420, 120)
+	tt.Frame()
+	input, ok := tt.Find("Test font")
+	if !ok {
+		t.Fatalf("font field missing: %q", tt.Texts())
+	}
+	arrow, ok := tt.Find(locales.SettingsFontChooseSystem())
+	if !ok {
+		t.Fatalf("font button missing: %q", tt.Texts())
+	}
+	if arrow.Y >= input.Y+input.H || input.Y >= arrow.Y+arrow.H {
+		t.Fatalf("font button on another row: field=%v button=%v", input, arrow)
+	}
+	if arrow.X < input.X+input.W {
+		t.Fatalf("font button not right of the field: field=%v button=%v", input, arrow)
+	}
+}
