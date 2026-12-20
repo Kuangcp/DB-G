@@ -8002,6 +8002,42 @@ func (msgs Messages) SettingsFontHint() string {
 	return Catalog.Format(msgs.locale, "settingsFontHint", nil)
 }
 
+// SettingsFontChooseSystem says "Choose a system font"
+// in the language the app shows.
+func SettingsFontChooseSystem() string {
+	return Catalog.Say("settingsFontChooseSystem", nil)
+}
+
+// SettingsFontChooseSystem says "Choose a system font"
+// in the language of msgs.
+func (msgs Messages) SettingsFontChooseSystem() string {
+	return Catalog.Format(msgs.locale, "settingsFontChooseSystem", nil)
+}
+
+// SettingsFontMonospaced says "Monospaced"
+// in the language the app shows.
+func SettingsFontMonospaced() string {
+	return Catalog.Say("settingsFontMonospaced", nil)
+}
+
+// SettingsFontMonospaced says "Monospaced"
+// in the language of msgs.
+func (msgs Messages) SettingsFontMonospaced() string {
+	return Catalog.Format(msgs.locale, "settingsFontMonospaced", nil)
+}
+
+// SettingsFontNoMatches says "No fonts match"
+// in the language the app shows.
+func SettingsFontNoMatches() string {
+	return Catalog.Say("settingsFontNoMatches", nil)
+}
+
+// SettingsFontNoMatches says "No fonts match"
+// in the language of msgs.
+func (msgs Messages) SettingsFontNoMatches() string {
+	return Catalog.Format(msgs.locale, "settingsFontNoMatches", nil)
+}
+
 // SettingsEditor says "Editor"
 // in the language the app shows.
 func SettingsEditor() string {

@@ -164,12 +164,8 @@ func (a *root) fontSection() {
 			TextMuted))
 	})
 	ui.Text(locales.SettingsFontFamilyEditor()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	editorFamily := ui.NewSignal(a.settings.FontPrefs.Editor.Family)
-	ui.TextInput(editorFamily).
-		Placeholder(locales.SettingsFontEditorPlaceholder()).Style(s.Radius(cr)).OnChange(func() {
-		a.settings.FontPrefs.Editor.Family = editorFamily.Peek()
-		a.applyFontPrefs()
-	})
+	a.fontPicker(&a.settings.FontPrefs.Editor.Family, locales.SettingsFontFamilyEditor(),
+		locales.SettingsFontEditorPlaceholder(), true)
 	ui.Divider()
 
 	ui.Text(locales.SettingsResultsArea()).Style(s.FontWeight(s.Bold))
@@ -186,12 +182,8 @@ func (a *root) fontSection() {
 		ui.Text(locales.SettingsFollowUiFontSize()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 	ui.Text(locales.SettingsFontFamilyResult()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	resultFamily := ui.NewSignal(a.settings.FontPrefs.Result.Family)
-	ui.TextInput(resultFamily).
-		Placeholder(locales.SettingsFontResultPlaceholder()).Style(s.Radius(cr)).OnChange(func() {
-		a.settings.FontPrefs.Result.Family = resultFamily.Peek()
-		a.applyFontPrefs()
-	})
+	a.fontPicker(&a.settings.FontPrefs.Result.Family, locales.SettingsFontFamilyResult(),
+		locales.SettingsFontResultPlaceholder(), true)
 	ui.Divider()
 
 	ui.Text(locales.SettingsConsoleTabs()).Style(s.FontWeight(s.Bold))
@@ -227,12 +219,8 @@ func (a *root) fontSection() {
 		ui.Text(locales.SettingsFollowTheme()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
 	ui.Text(locales.SettingsFontFamilyUI()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	uiFamily := ui.NewSignal(a.settings.FontPrefs.UI)
-	ui.TextInput(uiFamily).
-		Placeholder(locales.SettingsFontUiPlaceholder()).Style(s.Radius(cr)).OnChange(func() {
-		a.settings.FontPrefs.UI = uiFamily.Peek()
-		a.applyFontPrefs()
-	})
+	a.fontPicker(&a.settings.FontPrefs.UI, locales.SettingsFontFamilyUI(),
+		locales.SettingsFontUiPlaceholder(), false)
 	a.settingsNoticeLine("font")
 }
 
@@ -527,7 +515,19 @@ func (a *root) devSection() {
 // applyFontPrefs 把编辑区字体应用到编辑器，并把全部字体设置落盘。
 // 结果区/功能界面的字体由各自的渲染路径读取，不需要缓存副本。
 func (a *root) applyFontPrefs() {
-	defer a.settingsChanged()
+	a.applyFontPrefsNow(true)
+}
+
+// applyFontFamilyPrefs 应用字体族但不重建设置视图：字体下拉列表在用户输入
+// 过滤时保持打开，重建会把正在输入的组合框换掉。
+func (a *root) applyFontFamilyPrefs() {
+	a.applyFontPrefsNow(false)
+}
+
+func (a *root) applyFontPrefsNow(rebuildSettings bool) {
+	if rebuildSettings {
+		defer a.settingsChanged()
+	}
 	a.code.state.Font = myeditor.Font{
 		Family: strings.TrimSpace(a.settings.FontPrefs.Editor.Family),
 		Size:   float32(a.settings.FontPrefs.Editor.Size),
@@ -540,7 +540,9 @@ func (a *root) applyFontPrefs() {
 	} else {
 		a.setSettingsNotice("font", "", false)
 	}
-	a.updateSettingsWindow()
+	if rebuildSettings {
+		a.updateSettingsWindow()
+	}
 }
 
 // withResultFont 给结果区的元素套上结果区字体；字号 0 时保留继承的字号。
