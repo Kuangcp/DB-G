@@ -147,6 +147,42 @@ jobs:
           awk -v sum="$sum" 'BEGIN{OFS="  "} $2=="install.sh" {$1=sum} {print}' \
             dist/SHA256SUMS > dist/SHA256SUMS.tmp
           mv dist/SHA256SUMS.tmp dist/SHA256SUMS
+      - name: Build the Arch Linux package
+        if: matrix.target == 'linux/amd64'
+        shell: bash
+        # mygo 在 dist/linux-amd64 里写好 PKGBUILD；在官方 Arch 容器里用 makepkg
+        # 打出 db-g-<版本>-<pkgrel>-x86_64.pkg.tar.zst，双击即可交给包管理器安装。
+        # 包内文件来自已构建的归档，makepkg 只做打包，因此 --nodeps 跳过构建期依赖；
+        # 随后 pacman -U 会按 .PKGINFO 的依赖（gtk4）真实安装一次，证明包可安装。
+        run: |
+          set -eu
+          dir="dist/linux-amd64"
+          docker run --rm -v "$PWD/$dir:/src" archlinux:base-devel bash -euo pipefail -c '
+            useradd -m build
+            install -d -o build -g build /build
+            cp -a /src/. /build/
+            chown -R build:build /build
+            cd /build
+            su -s /bin/bash build -c "makepkg --noconfirm --nodeps"
+            source PKGBUILD
+            want="${pkgname}-${pkgver}-${pkgrel}-${arch[0]}.pkg.tar.zst"
+            test -f "$want"
+            info=$(bsdtar -xOf "$want" .PKGINFO)
+            printf "%s\n" "$info" | grep -qx "pkgname = ${pkgname}"
+            printf "%s\n" "$info" | grep -qx "pkgver = ${pkgver}-${pkgrel}"
+            printf "%s\n" "$info" | grep -qx "arch = ${arch[0]}"
+            pacman -Qip "$want"
+            pacman -U --noconfirm --assume-installed "gtk4=1:4.14" "$want"
+            test -x /opt/db-g/db-g
+            test -f /usr/share/applications/db-g.desktop
+            test -f /usr/share/icons/hicolor/256x256/apps/db-g.png
+            cp "$want" /src/
+            chmod 644 "/src/$want"
+          '
+          pkg=$(find "$dir" -maxdepth 1 -name '*.pkg.tar.zst' -print -quit)
+          test -n "$pkg" || { echo "ERROR: makepkg produced no package"; exit 1; }
+          echo "arch package: $pkg"
+          (cd "$dir" && sha256sum "$(basename "$pkg")") >> dist/SHA256SUMS
       - name: Name the macOS install script apart from Linux's
         if: matrix.target == 'darwin/universal'
         shell: bash
@@ -181,6 +217,15 @@ jobs:
           if [ "${{ matrix.target }}" = "linux/amd64" ]; then
             # mygo writes a prerelease as 1.1.0-beta -> db-g_1.1.0~beta_amd64.deb.
             test -n "$(find "$dir" -maxdepth 1 -name 'db-g_*_amd64.deb' -print -quit)"
+            archpkg=$(find "$dir" -maxdepth 1 -name 'db-g-*-x86_64.pkg.tar.zst' -print -quit)
+            test -n "$archpkg" || { echo "ERROR: missing the Arch Linux package"; exit 1; }
+            test "$(find "$dir" -maxdepth 1 -name 'db-g-*-x86_64.pkg.tar.zst' | wc -l)" -eq 1 || {
+              echo "ERROR: more than one Arch Linux package"; exit 1
+            }
+            sum=$(sha256sum "$archpkg" | awk '{print $1}')
+            grep -qx "$sum  $(basename "$archpkg")" dist/SHA256SUMS || {
+              echo "ERROR: SHA256SUMS has no entry for $(basename "$archpkg")"; exit 1
+            }
             test -f "$dir/install.sh"
             got=$("$dir/db-g" -version)
             echo "$got"
@@ -405,7 +450,7 @@ jobs:
           while IFS= read -r -d '' f; do
             case "$(basename "$f")" in
               db-g|db-g.exe|DB-G) ;;
-              *.tar.gz|*.deb|*.dmg|db-g-setup-*.exe|install.sh|install-macos.sh|install.ps1|update-*.json|PKGBUILD)
+              *.tar.gz|*.deb|*.pkg.tar.zst|*.dmg|db-g-setup-*.exe|install.sh|install-macos.sh|install.ps1|update-*.json|PKGBUILD)
                 files+=("$f") ;;
             esac
           done < <(find artifacts/db-g-* -type f -print0)
@@ -437,6 +482,11 @@ jobs:
           deb=$(find artifacts -type f -name 'db-g_*_amd64.deb' -printf '%f\n' -quit)
           test -n "$deb"
           expected+=("$(printf '%s' "$deb" | tr '~' '.')")
+          # Arch 包名来自 PKGBUILD 的 pkgname/pkgver/pkgrel/arch；预发布版本的
+          # pkgver 会被 mygo 改写成不含连字符的形式（1.1.0-beta -> 1.1.0beta）。
+          archpkg=$(find artifacts -type f -name 'db-g-*-x86_64.pkg.tar.zst' -printf '%f\n' -quit)
+          test -n "$archpkg" || { echo "ERROR: the Arch Linux package is missing"; exit 1; }
+          expected+=("$archpkg")
           if [ "${{ needs.draft-release.outputs.macos }}" = "true" ]; then
             expected+=(
               "db-g-${version}-darwin-universal.tar.gz"

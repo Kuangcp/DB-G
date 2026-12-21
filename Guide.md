@@ -821,7 +821,8 @@ CSV / JSON / JSONL / SQL INSERT、选区导出与全量流式导出见 4.2、4.6
   写入 `version`（`build=10000` 数值 + 展示版本），并生成
   `~/.local/share/applications/db-g.desktop` 与 `~/.local/share/icons/db-g.png`
   （desktop 的 Icon 用绝对路径，不依赖图标缓存）。路径遵循 `XDG_CONFIG_HOME` / `XDG_DATA_HOME`。
-- Windows 安装包支持每用户安装与签名自动更新；Linux 提供 tar.gz（含 `install.sh`）与 `.deb`。
+- Windows 安装包支持每用户安装与签名自动更新；Linux 提供 tar.gz（含 `install.sh`）、`.deb` 与
+  Arch 包 `.pkg.tar.zst`（双击或 `pacman -U` 安装；包管理器安装的版本不参与自更新）。
 - macOS 提供 `db-g-<版本>.dmg`（Apple silicon + Intel 通用 `DB-G.app`），拖入「应用程序」即可；
   也可 `curl -fsSL https://github.com/Kuangcp/DB-G/releases/latest/download/install-macos.sh | sh`
   安装最新版（脚本校验签名，不写 quarantine，ad-hoc 签名也能直接打开）。

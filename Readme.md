@@ -74,7 +74,7 @@ Release 页面提供安装包（GitHub / Gitee 均可）：
 | 平台 | 文件 | 运行要求 |
 |---|---|---|
 | Windows x64 | `db-g-setup-<版本>-amd64.exe` | Windows 10 / 11；每用户安装，支持签名自动更新 |
-| Linux x64 | `db-g-<版本>-linux-amd64.tar.gz`（含 `install.sh`）或 `db-g_<版本>_amd64.deb` | GTK 4.14 或更新（Arch `gtk4`、Debian/Ubuntu `libgtk-4-1`、Fedora `gtk4`）；归档解压后运行 `sh install.sh` 安装到用户目录 |
+| Linux x64 | `db-g-<版本>-linux-amd64.tar.gz`（含 `install.sh`）、`db-g_<版本>_amd64.deb` 或 Arch 包 `db-g-<版本>-1-x86_64.pkg.tar.zst` | GTK 4.14 或更新（Arch `gtk4`、Debian/Ubuntu `libgtk-4-1`、Fedora `gtk4`）；归档解压后运行 `sh install.sh` 安装到用户目录，Arch 包双击或 `pacman -U` 安装 |
 | macOS（通用） | `db-g-<版本>.dmg` | macOS 12 或更新，Apple silicon 与 Intel 同一个包；拖入「应用程序」即可，支持签名自动更新 |
 
 配置、日志与控制台文件默认落在 `~/.config/db-g/`（Windows 为 `%AppData%\db-g\`，macOS 为

@@ -119,7 +119,9 @@ MYGO_UPDATER_PRIVATE_KEY="$(cat ~/.config/db-g/update-keys/mygo-update.key)" \
      （四段含 macOS），创建草稿 Release；带 `-` 后缀的标签同时标记为 prerelease 且不设为 latest。
    - **build**：`linux/amd64`、`windows/amd64` 在 `ubuntu-latest` 上、`darwin/universal` 在
      `macos-26-intel` 上并行；均写入版本/构建标记，`go tool mygo build` 构建并用 secret 签名更新。
-     macOS 的 `.app` 签名、DMG 生成需要 `codesign` / `hdiutil`，只能在该平台上跑。
+     macOS 的 `.app` 签名、DMG 生成需要 `codesign` / `hdiutil`，只能在该平台上跑。Linux 腿还会在
+     官方 `archlinux:base-devel` 容器里用 mygo 生成的 `PKGBUILD` 运行 `makepkg`，产出
+     `db-g-<版本>-1-x86_64.pkg.tar.zst`，并在容器内用 `pacman -U` 真实安装一次做校验。
    - **plugins / plugin-catalog**：四个平台交叉构建 `plugins/*` 下的全部插件，汇总并签名目录。
    - **publish**：核对安装包、更新归档、清单与安装脚本齐全后发布 Release；稳定版设为 latest，
      预发布保持 prerelease 且不设为 latest。
@@ -132,6 +134,7 @@ MYGO_UPDATER_PRIVATE_KEY="$(cat ~/.config/db-g/update-keys/mygo-update.key)" \
 |---|---|
 | `db-g-<version>-linux-amd64.tar.gz` | Linux 安装归档（含 `install.sh`），也是更新归档 |
 | `db-g_<version>_amd64.deb` | Debian/Ubuntu 包；系统包管理器安装的版本不参与自更新 |
+| `db-g-<version>-1-x86_64.pkg.tar.zst` | Arch Linux 包；`pacman -U` 或双击（包管理器接管）即可安装，系统包管理器安装的版本不参与自更新 |
 | `db-g-setup-<version>-amd64.exe` | Windows 每用户安装包 |
 | `db-g-<version>-windows-amd64.tar.gz` | Windows 更新归档 |
 | `db-g-<version>.dmg` | macOS 通用安装镜像（Apple silicon + Intel，`DB-G.app` 拖入「应用程序」） |
@@ -141,6 +144,10 @@ MYGO_UPDATER_PRIVATE_KEY="$(cat ~/.config/db-g/update-keys/mygo-update.key)" \
 
 预发布的 Debian 包用 `~` 表示预发布顺序，例如 `db-g_1.1.0~beta_amd64.deb`；GitHub Release
 会把资产名里的 `~` 改写成 `.`（`db-g_1.1.0.beta_amd64.deb`），workflow 在核对时做同样归一化。
+
+Arch 包的 `pkgver` 不能含连字符，mygo 会把预发布后缀并进版本号（`1.1.0-beta` →
+`db-g-1.1.0beta-1-x86_64.pkg.tar.zst`），并把构建期依赖交给 `makepkg --nodeps` 跳过；
+包内只有已构建的文件，`depends` 仍来自 `PKGBUILD`（GTK 4.14 或更新）。
 
 macOS 资产（`.dmg`、`darwin-universal` 归档、`update-darwin-universal.json`、`install-macos.sh`）
 只在四段标签的发布里存在；三段标签的发布没有它们，`publish` 的资产核对也会按矩阵跳过。

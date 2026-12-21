@@ -675,7 +675,8 @@ The command palette searches actions, consoles and SQL inside consoles.
   `~/.local/share/icons/db-g.png` (the desktop entry uses the icon's absolute path, so no icon-cache
   refresh is needed). Paths honor `XDG_CONFIG_HOME` / `XDG_DATA_HOME`.
 - The Windows installer supports per-user install and signed auto-updates; Linux ships tar.gz (with
-  `install.sh`) and `.deb`.
+  `install.sh`), `.deb`, and an Arch package (`.pkg.tar.zst`) that installs by double-click or
+  `pacman -U`; package-manager installs do not self-update.
 - macOS ships `db-g-<version>.dmg` with a universal `DB-G.app` (Apple silicon and Intel); drag it into
   Applications, or install the latest version with
   `curl -fsSL https://github.com/Kuangcp/DB-G/releases/latest/download/install-macos.sh | sh`
