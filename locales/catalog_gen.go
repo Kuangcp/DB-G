@@ -3094,16 +3094,16 @@ func (msgs Messages) HistoryEmpty() string {
 	return Catalog.Format(msgs.locale, "historyEmpty", nil)
 }
 
-// HistoryInsertAtCursor says "Insert at Cursor"
+// HistoryInsertBelowStatement says "Insert Below Statement"
 // in the language the app shows.
-func HistoryInsertAtCursor() string {
-	return Catalog.Say("historyInsertAtCursor", nil)
+func HistoryInsertBelowStatement() string {
+	return Catalog.Say("historyInsertBelowStatement", nil)
 }
 
-// HistoryInsertAtCursor says "Insert at Cursor"
+// HistoryInsertBelowStatement says "Insert Below Statement"
 // in the language of msgs.
-func (msgs Messages) HistoryInsertAtCursor() string {
-	return Catalog.Format(msgs.locale, "historyInsertAtCursor", nil)
+func (msgs Messages) HistoryInsertBelowStatement() string {
+	return Catalog.Format(msgs.locale, "historyInsertBelowStatement", nil)
 }
 
 // HistoryCopySQL says "Copy SQL"

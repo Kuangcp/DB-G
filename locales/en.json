@@ -283,7 +283,7 @@
   "historyFileTooltip": "The complete history (up to 5000 entries) is in this file",
   "historyPanelHint": "The panel shows the latest 100; open the file above for everything",
   "historyEmpty": "No statements have run on this datasource yet",
-  "historyInsertAtCursor": "Insert at Cursor",
+  "historyInsertBelowStatement": "Insert Below Statement",
   "historyCopySQL": "Copy SQL",
   "guardTitle": "High-Risk SQL Warning",
   "guardBlockedTitle": "High-Risk SQL Blocked",

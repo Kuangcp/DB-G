@@ -18,6 +18,12 @@ func (a *root) openHistoryPanel() {
 	}
 }
 
+// 历史弹窗像新建连接弹窗一样定尺寸：内容随记录条数变化，窗口不能跟着一弹一弹。
+const (
+	historyPanelWidth  float32 = 840
+	historyPanelHeight float32 = 640
+)
+
 // historyPanel 渲染 SQL 历史面板：当前数据源最近 100 条，可插入光标或复制。
 // 完整记录在面板标题显示的 <connectionID>.jsonl 里。
 func (a *root) historyPanel() {
@@ -25,7 +31,13 @@ func (a *root) historyPanel() {
 	if open == nil {
 		return
 	}
+	c := ui.Current()
 	ui.Dialog(open, func(panel ui.Element) {
+		t := themeOf(c)
+		sz := ui.Untrack(func() ui.Size { return c.Size().Get() })
+		w := min(historyPanelWidth, sz.Width-t.Space(10))
+		h := min(historyPanelHeight, sz.Height-t.Space(10))
+		panel.Style(style.Width(w), style.MaxWidth(w), style.Height(h), style.MaxHeight(h))
 		connID := a.activeConnID()
 		commands := a.commandConsole()
 		entries := []app.HistoryEntry(nil)
@@ -45,7 +57,8 @@ func (a *root) historyPanel() {
 				title = locales.HistoryTitleConn(a.activeConnName(), len(entries))
 			}
 		}
-		ui.Text(title).Style(style.FontWeight(style.Bold), style.SingleLine(true))
+		// 右上角留出关闭点的位置，长数据源名不会钻到圆点下面。
+		ui.Text(title).Style(style.FontWeight(style.Bold), style.SingleLine(true), style.Width(style.Fill), style.PaddingEnd(t.Space(4)))
 		if connID == "" {
 			ui.Text(locales.HistoryNoDatasource()).Style(style.TextColor(style.Palette.TextMuted))
 		} else {
@@ -60,25 +73,32 @@ func (a *root) historyPanel() {
 			}
 			ui.Text(empty).Style(style.TextColor(style.Palette.TextMuted))
 		}
-		ui.ScrollView().Style(style.Height(360)).Children(func() {
+		ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
 			for _, e := range entries {
 				a.historyRow(e)
 			}
 		})
-		ui.Row().Style(style.Gap(8), style.Justify(style.End)).Children(func() {
-			ui.PrimaryButton(locales.CommonClose()).OnClick(func() {
-				open.Set(false)
-			})
-		})
+		// 关闭点脱离内容列的 flex 流，绝对定位在面板右上角；和主窗口标题栏的
+		// 红色关闭点同一外观与交互，不再在底部放一个「关闭」按钮。
+		dialogCloseDot("history", locales.CommonClose(), func() {
+			open.Set(false)
+		}).Style(style.Position(style.Absolute), style.Top(t.Space(2)), style.Right(t.Space(2)))
 	})
+}
+
+// historyStatusDot 是历史行的执行状态：和编辑器 gutter 的语句圆点同一套颜色
+// （成功绿、失败红），不再用 ✓/✗ 文字。
+func (a *root) historyStatusDot(ok bool) ui.Element {
+	dot := ui.Text("●").Style(style.FontSize(10))
+	if ok {
+		return dot.Style(style.TextColor(a.stmtOKColor)).Label(locales.ResultStateSuccess())
+	}
+	return dot.Style(style.TextColor(a.stmtErrColor)).Label(locales.ResultStateFailed())
 }
 
 func (a *root) historyRow(e app.HistoryEntry) {
 	c := ui.Current()
-	status := "✓"
-	if !e.OK {
-		status = "✗"
-	}
+	commands := a.commandConsole()
 	when := time.UnixMilli(e.Time).Format("01-02 15:04:05")
 	summary := firstLine(e.SQL)
 	if summary == "" && e.Source == "mcp" {
@@ -88,7 +108,7 @@ func (a *root) historyRow(e app.HistoryEntry) {
 		summary = string(r[:80]) + "…"
 	}
 	ui.Row().Style(style.Gap(8), style.PaddingEnd(8)).Children(func() {
-		ui.Text(status).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+		a.historyStatusDot(e.OK)
 		ui.Text(when).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		switch e.Source {
 		case "mcp":
@@ -101,14 +121,21 @@ func (a *root) historyRow(e app.HistoryEntry) {
 		}
 		ui.Textf("%dms", e.DurMS).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 		ui.Text(summary).Style(style.FontSize(12), style.SingleLine(true), style.Grow(1))
-		iconButtonPlain(iconInsert, locales.HistoryInsertAtCursor(), style.Transparent).OnClick(func() {
-			a.code.Insert(e.SQL)
+		iconButtonPlain(iconInsert, locales.HistoryInsertBelowStatement(), style.Transparent).OnClick(func() {
+			// 和对象树「插入预览 SQL」同一条路径：落在光标语句结束后的下一行，
+			// 不从光标处切断已有语句；光标停在新语句末尾。SQL 末尾补分号，
+			// 命令控制台（Redis）的分号是普通参数，原样插入。
+			sql := e.SQL
+			if !commands {
+				sql = terminateSQL(sql)
+			}
+			a.insertSQLAtCaret(sql)
 			if a.modal.HistoryOpen != nil {
 				a.modal.HistoryOpen.Set(false)
 			}
 		})
 		copyLabel := locales.HistoryCopySQL()
-		if a.commandConsole() {
+		if commands {
 			copyLabel = locales.HistoryCopyCommand()
 		}
 		iconButtonPlain(iconCopy, copyLabel, style.Transparent).OnClick(func() {

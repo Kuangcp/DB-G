@@ -57,6 +57,16 @@ func (a *root) insertSQLAtCaret(sql string) {
 	a.code.SetSelectionBytes(end, end)
 }
 
+// terminateSQL 给插入的语句补上结尾分号：已有分号（允许尾随空白）不重复追加，
+// 空白语句原样返回。
+func terminateSQL(sql string) string {
+	sql = strings.TrimRight(sql, " \t\r\n")
+	if sql != "" && !strings.HasSuffix(sql, ";") {
+		sql += ";"
+	}
+	return sql
+}
+
 // insertSQLOffset 返回插入新语句的字节偏移：默认是光标所在行的下一行行首；
 // 光标位于跨行语句内部（识别分号）时，改取该语句结束后的下一行行首。
 func insertSQLOffset(text string, caret int) int {

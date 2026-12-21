@@ -270,7 +270,7 @@
   "historyFileTooltip": "完整历史（最多保留 5000 条）在这个文件里",
   "historyPanelHint": "面板只展示最近 100 条；全部记录直接打开上面的文件查看",
   "historyEmpty": "这个数据源还没有执行记录",
-  "historyInsertAtCursor": "插入到光标",
+  "historyInsertBelowStatement": "插入到语句下方",
   "historyCopySQL": "复制 SQL",
   "guardTitle": "高危 SQL 提醒",
   "guardBlockedTitle": "已阻断高危 SQL",

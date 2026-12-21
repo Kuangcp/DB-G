@@ -42,6 +42,23 @@ func TestInsertSQLGoesBelowMultiLineStatement(t *testing.T) {
 	}
 }
 
+func TestTerminateSQL(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"missing", "SELECT 1", "SELECT 1;"},
+		{"already terminated", "SELECT 1;", "SELECT 1;"},
+		{"trailing whitespace", "SELECT 1;  \n", "SELECT 1;"},
+		{"multi-line", "SELECT *\nFROM users", "SELECT *\nFROM users;"},
+		{"blank", " \n\t", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := terminateSQL(tc.in); got != tc.want {
+				t.Fatalf("terminateSQL(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestInsertSQLOffset(t *testing.T) {
 	tests := []struct {
 		name  string

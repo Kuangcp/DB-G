@@ -81,17 +81,13 @@ func (a *root) commandHistoryPanelNow() {
 
 func (a *root) commandHistoryRow(e app.HistoryEntry) {
 	c := ui.Current()
-	status := "✓"
-	if !e.OK {
-		status = "✗"
-	}
 	when := time.UnixMilli(e.Time).Format("01-02 15:04:05")
 	summary := firstLine(e.SQL)
 	if r := []rune(summary); len(r) > 80 {
 		summary = string(r[:80]) + "…"
 	}
 	ui.Row().Style(s.Gap(6), s.PaddingEnd(4)).Children(func() {
-		ui.Text(status).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+		a.historyStatusDot(e.OK)
 		ui.Text(when).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted))
 		text := ui.Text(summary).Style(s.Font("monospace"), s.FontSize(11), s.SingleLine(true), s.Grow(1))
 		if e.SQL != "" {
@@ -103,8 +99,8 @@ func (a *root) commandHistoryRow(e app.HistoryEntry) {
 		iconButtonPlain(iconPlay, locales.CmdHistoryRun(), s.Transparent).OnClick(func() {
 			a.runHistoryCommand(e.SQL)
 		})
-		iconButtonPlain(iconInsert, locales.HistoryInsertAtCursor(), s.Transparent).OnClick(func() {
-			a.code.Insert(e.SQL)
+		iconButtonPlain(iconInsert, locales.HistoryInsertBelowStatement(), s.Transparent).OnClick(func() {
+			a.insertSQLAtCaret(e.SQL)
 		})
 		iconButtonPlain(iconCopy, locales.HistoryCopyCommand(), s.Transparent).OnClick(func() {
 			c.WriteClipboard(e.SQL)
