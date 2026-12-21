@@ -63,7 +63,7 @@ func TestHistoryPanelCloseDotAndSize(t *testing.T) {
 	// 而不是旧 Dialog 的 560 宽、约 460 高。背景色从面板内部取，避免
 	// 主题色和 theme.Background 之间的差异。
 	bg := img.RGBAAt(600, 300)
-	if w := colorWidth(img, ui.Rect{X: 0, Y: 600, W: 1200, H: 1}, style.Color{R: bg.R, G: bg.G, B: bg.B}); w < 700 {
+	if w := colorWidth(img, ui.Rect{X: 0, Y: 600, W: 1200, H: 1}, style.Color{R: bg.R, G: bg.G, B: bg.B}); w < 1100 {
 		t.Fatalf("history panel width = %d, want the enlarged %v", w, historyPanelWidth)
 	}
 	firstY, lastY := -1, -1
@@ -86,6 +86,25 @@ func TestHistoryPanelCloseDotAndSize(t *testing.T) {
 	tt.Frame()
 	if a.modal.HistoryOpen.Get() {
 		t.Fatal("red dot must close the history panel")
+	}
+}
+
+// 摘要不按固定 80 字截断：长语句完整进入文本节点，由实际宽度决定省略。
+func TestHistoryPanelSummaryUsesWidth(t *testing.T) {
+	a, tt := focusEditor(t, "")
+	a.history = app.OpenHistory(t.TempDir())
+	long := "SELECT " + strings.Repeat("x", 160) + " AS value"
+	if err := a.history.Add(app.HistoryEntry{ConnID: a.activeConnID(), SQL: long, OK: true}); err != nil {
+		t.Fatal(err)
+	}
+	a.modal.HistoryOpen.Set(true)
+	tt.Frame()
+	if !tt.HasExactText(long) {
+		t.Fatalf("history summary truncated early: %v", tt.Texts())
+	}
+	// 摘要占满行内剩余宽度，而不是被固定字符数截短。
+	if r, ok := tt.Find(long); !ok || r.W < 400 {
+		t.Fatalf("history summary should use the row width: %v ok=%v", r, ok)
 	}
 }
 

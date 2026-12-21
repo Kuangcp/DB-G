@@ -20,7 +20,7 @@ func (a *root) openHistoryPanel() {
 
 // 历史弹窗像新建连接弹窗一样定尺寸：内容随记录条数变化，窗口不能跟着一弹一弹。
 const (
-	historyPanelWidth  float32 = 840
+	historyPanelWidth  float32 = 1260 // 原 840 的 1.5 倍；小窗口按窗口宽度收缩
 	historyPanelHeight float32 = 640
 )
 
@@ -104,9 +104,8 @@ func (a *root) historyRow(e app.HistoryEntry) {
 	if summary == "" && e.Source == "mcp" {
 		summary = e.Tool
 	}
-	if r := []rune(summary); len(r) > 80 {
-		summary = string(r[:80]) + "…"
-	}
+	// 摘要不再按固定 80 字截断：交给 SingleLine 按行内实际宽度省略，
+	// 弹窗变宽后能看到更多内容。
 	ui.Row().Style(style.Gap(8), style.PaddingEnd(8)).Children(func() {
 		a.historyStatusDot(e.OK)
 		ui.Text(when).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
