@@ -12,7 +12,7 @@ require (
 	github.com/go-sql-driver/mysql v1.10.1
 	github.com/google/jsonschema-go v0.4.3
 	github.com/jackc/pgx/v5 v5.12.0
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/redis/go-redis/v9 v9.7.3
 	// rqlite-go-http 没有版本 tag，按 commit 固定；升级前先跑 driver/rqlite 的集成测试。
 	github.com/rqlite/rqlite-go-http v0.0.0-20261015135318-559f1a735b56
