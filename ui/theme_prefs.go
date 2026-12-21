@@ -16,7 +16,9 @@ import (
 // applyTheme 在帧首应用外观设置；跟随系统且无覆盖时不调 SetTheme。
 // 功能界面字体单独于 theme.json，设置后强制 SetTheme（只改字体，不动桌面主题）。
 func (a *root) applyTheme() {
-	a.refreshThemeMarks(a.setWindowTheme())
+	t := a.setWindowTheme()
+	a.themeFontSize = t.FontSize
+	a.refreshThemeMarks(t)
 }
 
 // setWindowTheme 只把当前窗口锁到设置解析出的主题；Dynamic 重建前调用，

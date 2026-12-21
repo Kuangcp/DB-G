@@ -207,7 +207,7 @@ func TestResultWidthsFollowValues(t *testing.T) {
 		[]any{int64(1), "短", strings.Repeat("长", 200)},
 		[]any{int64(2), "一个比较长的名字", ""},
 	)
-	w := resultWidths(r)
+	w := resultWidths(r, charWidth)
 	if len(w) != 3 {
 		t.Fatalf("widths len = %d", len(w))
 	}
@@ -227,7 +227,7 @@ func TestResultWidthsFollowValues(t *testing.T) {
 
 func TestResultWidthsCountHeader(t *testing.T) {
 	r := resultWith([]string{"一个很长的列标题名字"}, []any{"1"})
-	w := resultWidths(r)
+	w := resultWidths(r, charWidth)
 	if w[0] <= minColumnWidth {
 		t.Fatalf("header must widen the column: %v", w[0])
 	}
@@ -236,7 +236,7 @@ func TestResultWidthsCountHeader(t *testing.T) {
 func TestResultWidthsSeeRenderedTextNotByteCounts(t *testing.T) {
 	// MySQL 的 TEXT 以 []byte 返回：宽度必须按渲染后的字符算，不是 "[N bytes]"。
 	r := resultWith([]string{"t"}, []any{[]byte("abcdef")}, []any{[]byte("x")})
-	w := resultWidths(r)
+	w := resultWidths(r, charWidth)
 	if want := float32(6*charWidth + cellPad); w[0] < want || w[0] > want+1 {
 		t.Fatalf("text []byte width = %v, want ~%v", w[0], want)
 	}
@@ -253,6 +253,35 @@ func TestResultWidthsCachedPerResult(t *testing.T) {
 	other := resultWith([]string{"c"}, []any{"a much longer value here"})
 	if w := a.columnWidths(other); w[0] <= first[0] {
 		t.Fatalf("new result must be measured again: %v vs %v", w[0], first[0])
+	}
+}
+
+// 结果区字号变大后，LONG/bigint 的 19 位数字和日期时间必须整列放得下。
+func TestResultWidthsFollowResultFont(t *testing.T) {
+	a := newTestRoot()
+	a.settings.FontPrefs.Result.Size = 15
+	r := resultWith([]string{"created_at", "big"},
+		[]any{time.Date(2026, 12, 15, 17, 45, 8, 0, time.UTC), int64(9_223_372_036_854_775_807)},
+	)
+	w := a.columnWidths(r)
+	// 19 个半角字符在 15px 等宽字体下约 19×9 DIP；旧的固定 8 DIP/字符
+	// 只留 152 DIP 文本宽，日期时间和 bigint 都会被省略成 …。
+	need := float32(19*9 + cellPad)
+	if w[0] < need || w[1] < need {
+		t.Fatalf("datetime/bigint widths = %v, want >= %v", w[:2], need)
+	}
+}
+
+// 改结果区字号要让缓存的列宽失效，否则表格仍按旧字号截断。
+func TestResultWidthsInvalidateOnFontChange(t *testing.T) {
+	a := newTestRoot()
+	r := resultWith([]string{"v"}, []any{"2026-12-15 17:45:08"})
+	a.settings.FontPrefs.Result.Size = 12
+	small := a.columnWidths(r)[0]
+	a.settings.FontPrefs.Result.Size = 18
+	big := a.columnWidths(r)[0]
+	if big <= small {
+		t.Fatalf("widening the result font must widen columns: %v -> %v", small, big)
 	}
 }
 
@@ -1408,7 +1437,7 @@ func TestResultWidthsMatchReference(t *testing.T) {
 			}),
 	}
 	for ci, r := range cases {
-		got, want := resultWidths(r), ref(r)
+		got, want := resultWidths(r, charWidth), ref(r)
 		if !slices.Equal(got, want) {
 			t.Fatalf("case %d widths = %v, want %v", ci, got, want)
 		}

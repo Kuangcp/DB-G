@@ -77,6 +77,7 @@ type gridState struct {
 	last        *engine.QueryResult
 	widthsFor   *engine.QueryResult
 	widths      []float32
+	widthsSize  float32  // widths 测量时使用的结果字号；字号变化后缓存失效
 	widthsCols  []string // widths 对应的列名，刷新时据此判断能否沿用
 	keepWidths  bool     // 本次刷新沿用刷新前的列宽，避免列横向跳动
 	editKey     string

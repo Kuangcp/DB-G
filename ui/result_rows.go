@@ -82,6 +82,12 @@ func cutRunes(s string, n int) string {
 // columnWidths 返回结果各列的宽度（按值自适应，带缓存：同一结果只量一次）。
 // 刷新时沿用刷新前的宽度（列名一致才复用），避免刷新后列横向跳动。
 func (a *root) columnWidths(r *engine.QueryResult) []float32 {
+	size := a.resultFontSize()
+	if a.grid.widthsSize != size {
+		a.grid.widthsSize = size
+		a.grid.widthsFor = nil
+		a.grid.keepWidths = false
+	}
 	if a.grid.widthsFor == r && len(a.grid.widths) == len(r.Columns) {
 		return a.grid.widths
 	}
@@ -93,14 +99,34 @@ func (a *root) columnWidths(r *engine.QueryResult) []float32 {
 	a.grid.keepWidths = false
 	a.grid.widthsFor = r
 	a.grid.widthsCols = append(a.grid.widthsCols[:0], r.Columns...)
-	a.grid.widths = resultWidths(r)
+	a.grid.widths = resultWidths(r, resultCharWidth(size))
 	return a.grid.widths
+}
+
+// resultFontSize 返回结果区的实际字号：单独设置优先，否则跟随界面字号。
+func (a *root) resultFontSize() float32 {
+	if size := float32(a.settings.FontPrefs.Result.Size); size > 0 {
+		return size
+	}
+	if a.themeFontSize > 0 {
+		return a.themeFontSize
+	}
+	return resultFontFallback
+}
+
+// resultCharWidth 估算结果区半角字符的宽度：等宽字体通常约 0.6em，
+// 取 0.7em 留出字体/缩放差异的余量，避免 LONG、日期时间这类定宽文本被省略。
+func resultCharWidth(fontSize float32) float32 {
+	if fontSize <= 0 {
+		fontSize = resultFontFallback
+	}
+	return max(charWidth, fontSize*cellCharEm)
 }
 
 // resultWidths 按表头与每一行渲染后的文本量出各列宽度。
 // 行优先扫描（同一行的值在内存里相邻），达到上限的列立即跳过不再计数；
 // 一列是否封顶与原列优先扫描结果完全一致。
-func resultWidths(r *engine.QueryResult) []float32 {
+func resultWidths(r *engine.QueryResult, charW float32) []float32 {
 	n := len(r.Columns)
 	out := make([]float32, n)
 	units := make([]int, n)
@@ -109,7 +135,7 @@ func resultWidths(r *engine.QueryResult) []float32 {
 	for i, name := range r.Columns {
 		u := displayWidth(name)
 		units[i] = u
-		if columnWidthFor(u) >= maxColumnWidth {
+		if columnWidthFor(u, charW) >= maxColumnWidth {
 			capped[i] = true
 			out[i] = maxColumnWidth
 		} else {
@@ -130,7 +156,7 @@ func resultWidths(r *engine.QueryResult) []float32 {
 			}
 			if u := cellDisplayUnits(row[i], 128); u > units[i] {
 				units[i] = u
-				if columnWidthFor(u) >= maxColumnWidth {
+				if columnWidthFor(u, charW) >= maxColumnWidth {
 					capped[i] = true
 					open--
 				}
@@ -144,14 +170,17 @@ func resultWidths(r *engine.QueryResult) []float32 {
 		if capped[i] {
 			out[i] = maxColumnWidth
 		} else {
-			out[i] = columnWidthFor(units[i])
+			out[i] = columnWidthFor(units[i], charW)
 		}
 	}
 	return out
 }
 
-func columnWidthFor(units int) float32 {
-	w := float32(units*charWidth + cellPad)
+func columnWidthFor(units int, charW float32) float32 {
+	if charW <= 0 {
+		charW = charWidth
+	}
+	w := float32(units)*charW + cellPad
 	return min(max(w, minColumnWidth), maxColumnWidth)
 }
 

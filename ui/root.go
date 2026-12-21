@@ -36,6 +36,7 @@ type root struct {
 	stmtOKColor           style.Color // 执行成功圆点（主题 Success）
 	stmtErrColor          style.Color // 执行失败圆点（主题 Danger）
 	stmtRunColor          style.Color // 执行中圆点（主题 Accent）
+	themeFontSize         float32     // 界面字号；结果区未单独设字号时按它估列宽
 	ai                    aiState
 	con                   *app.Console
 	win                   *mygo.Window

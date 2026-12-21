@@ -79,11 +79,13 @@ func (a *root) resultDockButtons() {
 
 // 结果网格的列宽：按值自适应，带下限与硬上限。
 const (
-	rowHeaderWidth = 56  // 行号列固定宽
-	minColumnWidth = 56  // 每列下限，避免空列挤成缝
-	maxColumnWidth = 320 // 自动测量的初始宽度上限；手动拖拽不受此限制
-	charWidth      = 8   // 一个半角字符的估算宽度（DIP）
-	cellPad        = 24  // 单元格左右内边距
+	rowHeaderWidth     = 56  // 行号列固定宽
+	minColumnWidth     = 56  // 每列下限，避免空列挤成缝
+	maxColumnWidth     = 320 // 自动测量的初始宽度上限；手动拖拽不受此限制
+	charWidth          = 8   // 半角字符宽度的下限（默认 13px 等宽字体）
+	cellCharEm         = 0.7 // 半角字符约占字号的 0.7em；等宽字体通常 0.6em，留出余量
+	cellPad            = 24  // 单元格左右内边距
+	resultFontFallback = 13  // 结果区未设字号且主题未给出时的估算字号
 )
 
 // stmtTabs 是结果区的 Tab 条（结果 N · 状态）：pinned 固定在最左，新执行追加到右侧。
