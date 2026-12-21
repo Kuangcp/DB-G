@@ -2,6 +2,7 @@ package ui
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 
@@ -64,6 +65,9 @@ type gridState struct {
 	tableSig    *my.Signal[string]
 	hidden      *my.Signal[bool]
 	rowEpoch    uint64
+	// runGen 在每次新的语句执行时递增；结果表签名带上它，列相同的新结果
+	// 也会换一张表，避免沿用上一结果的可见行与绘制缓存。
+	runGen      uint64
 	rowsResult  *engine.QueryResult
 	rowsEditSet *app.EditSet
 	rowsFont    gridFontKey
@@ -223,7 +227,7 @@ func (a *root) syncGridTable() {
 	es := a.editSet()
 	displayRows := g.view.apply(r)
 	g.data = gridTableData{result: r, rows: displayRows, inserts: len(es.Inserts), cols: cols, timeShapes: resultTimeShapes(r), locked: refreshing}
-	sig := a.gridRuntimeID() + "\x00" + strings.Join(r.Columns, "\x00")
+	sig := a.gridRuntimeID() + "\x00" + strconv.FormatUint(g.runGen, 10) + "\x00" + strings.Join(r.Columns, "\x00")
 	if sig != g.tableSig.Peek() {
 		g.tableSig.Set(sig)
 	}

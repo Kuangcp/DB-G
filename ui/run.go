@@ -667,6 +667,7 @@ func (a *root) resetStmtRunsWithSQL(ranges []app.SQLStatement, sqls []string) {
 	}
 	a.tabs.StmtRuns = runs
 	a.tabs.ActiveStmt = len(pinned)
+	a.grid.runGen++
 	a.refreshStmtMarks()
 }
 
@@ -675,6 +676,8 @@ func (a *root) startStmt(i int) {
 	if i < 0 || i >= len(a.tabs.StmtRuns) {
 		return
 	}
+	// 开始时就让结果区切到这一条（运行中/旧结果隐藏），不能等执行完才刷新。
+	defer a.resultChanged()
 	a.tabs.StmtRuns[i].started = true
 	a.tabs.ActiveStmt = i
 	run := a.tabs.StmtRuns[i]

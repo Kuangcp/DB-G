@@ -102,6 +102,57 @@ func TestResultTabsClickSwitchesResult(t *testing.T) {
 	}
 }
 
+// 新的单语句执行在开始时就要刷新结果区，不能等执行完才换。
+func TestSingleStatementStartRefreshesResult(t *testing.T) {
+	a := openForSelection(t)
+	a.setActiveText("SELECT 1 AS a")
+	a.setSelection(0, len([]rune("SELECT 1 AS a")))
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	a.runSQL()
+	waitStmts(t, a, tt, 1)
+	tt.Frame()
+	before := a.resultVersion.Peek()
+
+	a.setActiveText("SELECT 2 AS a")
+	a.setSelection(0, len([]rune("SELECT 2 AS a")))
+	a.runSQL()
+	if a.resultVersion.Peek() == before {
+		t.Fatal("starting a statement must refresh the result pane")
+	}
+	waitStmts(t, a, tt, 1)
+	tt.Frame()
+	if got := a.grid.data.result; got == nil || got.Rows[0][0] != int64(2) {
+		t.Fatalf("grid must show the new result: %+v", got)
+	}
+}
+
+// 列相同的两次单语句执行也要换一张结果表，不能沿用上一结果的可见行。
+func TestSingleStatementRebuildsSameShapeTable(t *testing.T) {
+	a := openForSelection(t)
+	run := func(sql string) {
+		a.setActiveText(sql)
+		a.setSelection(0, len([]rune(sql)))
+		a.runSQL()
+	}
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	run("SELECT 1 AS a")
+	waitStmts(t, a, tt, 1)
+	tt.Frame()
+	first := a.grid.tableSig.Peek()
+
+	run("SELECT 2 AS a")
+	waitStmts(t, a, tt, 1)
+	tt.Frame()
+	if got := a.grid.data.result; got == nil || got.Rows[0][0] != int64(2) {
+		t.Fatalf("grid must show the new result: %+v", got)
+	}
+	if sig := a.grid.tableSig.Peek(); sig == first {
+		t.Fatalf("same-shape result must still rebuild the table: %q", sig)
+	}
+}
+
 func TestMultiStatementStopsOnError(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT * FROM nope; SELECT 2 AS b; SELECT 3 AS c")
