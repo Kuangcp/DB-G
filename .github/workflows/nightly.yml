@@ -73,7 +73,9 @@ jobs:
           - 9000:9000
           - 8123:8123
       rqlite:
-        image: rqlite/rqlite:8
+        # Docker Hub 只发布完整版本号与 latest，没有 8/10 这类主版本 tag；
+        # 固定完整版本，避免 latest 漂移让夜间集成突然换到新版本。
+        image: rqlite/rqlite:10.10.2
         ports:
           - 4001:4001
     steps:
@@ -93,7 +95,8 @@ jobs:
       - name: Wait for clickhouse and rqlite
         run: |
           timeout 120 bash -c 'until curl -fsS http://127.0.0.1:8123/ping >/dev/null; do sleep 1; done'
-          timeout 120 bash -c 'until curl -fsS http://127.0.0.1:4001/status >/dev/null; do sleep 1; done'
+          # /status 在选出 leader 前就会返回 200；/readyz 才表示能执行语句。
+          timeout 120 bash -c 'until curl -fsS http://127.0.0.1:4001/readyz >/dev/null; do sleep 1; done'
       - name: Integration tests
         run: make integration GO=go
 
