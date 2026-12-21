@@ -69,49 +69,64 @@ func windowButtons(win titleWindow) {
 	}
 	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 		for i, act := range actions {
-			dot, ink, glyph := act.dot, act.ink, act.glyph
-			key := windowDotKey{win: win, slot: i}
-			hs := windowDotHoverFor(key)
-			b := windowDotButton(act.label, act.run)
-			b.OnHover(func(in bool) { hs.Set(in) })
-			b.Children(func() {
-				// 圆点随悬停放大；只读悬停信号，1.0 的视图只构建一次也能跟随。
-				ui.Box().Style(
-					s.Justify(s.Center), s.Align(s.Center),
-					s.Width(func() float32 {
-						if hs.Get() {
-							return windowDotSize * (1 + windowHoverGrow)
-						}
-						return windowDotSize
-					}),
-					s.Height(func() float32 {
-						if hs.Get() {
-							return windowDotSize * (1 + windowHoverGrow)
-						}
-						return windowDotSize
-					}),
-					s.Radius(func() float32 {
-						if hs.Get() {
-							return windowDotSize * (1 + windowHoverGrow) / 2
-						}
-						return windowDotSize / 2
-					}),
-					s.Background(dot),
-				).Children(func() {
-					// 悬停才浮出符号；用 Draw 画细线，透明度由悬停信号驱动。
-					g := ui.Box().Style(s.Width(6), s.Height(6), s.Opacity(func() float32 {
-						if hs.Get() {
-							return 1
-						}
-						return 0
-					}))
-					g.Draw(func(p *ui.Painter, r ui.Rect) {
-						paintWindowGlyph(p, glyph, r.X+r.W/2, r.Y+r.H/2, ink)
-					})
-				})
-			})
+			hs := windowDotHoverFor(windowDotKey{win: win, slot: i})
+			windowDotControl(hs, act.dot, act.ink, act.glyph, act.label, act.run)
 		}
 	})
+}
+
+// windowDotControl 画一颗带悬停动画的圆点按钮：圆点颜色、悬停符号与动作由
+// 调用方给，主窗口标题栏与弹窗关闭按钮共用这一套外观。
+func windowDotControl(hs *ui.Signal[bool], dot, ink s.Color, glyph windowGlyph, label string, run func()) ui.Element {
+	b := windowDotButton(label, run)
+	b.OnHover(func(in bool) { hs.Set(in) })
+	b.Children(func() {
+		// 圆点随悬停放大；只读悬停信号，1.0 的视图只构建一次也能跟随。
+		ui.Box().Style(
+			s.Justify(s.Center), s.Align(s.Center),
+			s.Width(func() float32 {
+				if hs.Get() {
+					return windowDotSize * (1 + windowHoverGrow)
+				}
+				return windowDotSize
+			}),
+			s.Height(func() float32 {
+				if hs.Get() {
+					return windowDotSize * (1 + windowHoverGrow)
+				}
+				return windowDotSize
+			}),
+			s.Radius(func() float32 {
+				if hs.Get() {
+					return windowDotSize * (1 + windowHoverGrow) / 2
+				}
+				return windowDotSize / 2
+			}),
+			s.Background(dot),
+		).Children(func() {
+			// 悬停才浮出符号；用 Draw 画细线，透明度由悬停信号驱动。
+			g := ui.Box().Style(s.Width(6), s.Height(6), s.Opacity(func() float32 {
+				if hs.Get() {
+					return 1
+				}
+				return 0
+			}))
+			g.Draw(func(p *ui.Painter, r ui.Rect) {
+				paintWindowGlyph(p, glyph, r.X+r.W/2, r.Y+r.H/2, ink)
+			})
+		})
+	})
+	return b
+}
+
+// dialogCloseDotKey 把弹窗关闭圆点的悬停状态绑到弹窗名上，重建时动画不重置。
+type dialogCloseDotKey string
+
+// dialogCloseDot 是弹窗右上角的关闭圆点：和主窗口标题栏的红色关闭点同一外观，
+// 悬停放大并浮出 ×。
+func dialogCloseDot(name, label string, run func()) ui.Element {
+	return windowDotControl(windowDotHoverFor(dialogCloseDotKey(name)),
+		windowDotClose, windowInkClose, windowGlyphClose, label, run)
 }
 
 // windowHoverGrow 是悬停时圆点放大的比例。
@@ -124,9 +139,9 @@ type windowDotKey struct {
 	slot int
 }
 
-var windowDotHovers sync.Map // map[windowDotKey]*ui.Signal[bool]
+var windowDotHovers sync.Map // map[any]*ui.Signal[bool]
 
-func windowDotHoverFor(key windowDotKey) *ui.Signal[bool] {
+func windowDotHoverFor(key any) *ui.Signal[bool] {
 	if v, ok := windowDotHovers.Load(key); ok {
 		return v.(*ui.Signal[bool])
 	}

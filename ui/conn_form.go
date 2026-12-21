@@ -260,12 +260,12 @@ func (a *root) connModal() {
 					})
 				})
 			})
-			// 关闭 × 脱离表单列的 flex 流，绝对定位在面板右上角（画在内容之后，盖在标题行留白上）。
-			iconButtonPlain(iconClose, locales.CommonClose(), s.Palette.TextMuted).
-				Style(s.Position(s.Absolute), s.Top(t.Space(2)), s.Right(t.Space(2))).OnClick(func() {
+			// 关闭点脱离表单列的 flex 流，绝对定位在面板右上角（画在内容之后，盖在标题行留白上）；
+			// 外观与主窗口标题栏的红色关闭点一致。
+			dialogCloseDot("connForm", locales.CommonClose(), func() {
 				a.connForm.Open = false
 				a.connForm.OpenSig.Set(false)
-			})
+			}).Style(s.Position(s.Absolute), s.Top(t.Space(2)), s.Right(t.Space(2)))
 		})
 	})
 }

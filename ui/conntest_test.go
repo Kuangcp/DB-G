@@ -115,6 +115,10 @@ func TestConnFormIgnoresBackdropAndEscape(t *testing.T) {
 	if !a.connForm.Open {
 		t.Fatal("Escape 关掉了连接弹窗")
 	}
+	dot, ok := tt.Find("关闭")
+	if !ok || !rectHasColor(tt.Image(), dot, windowDotClose) {
+		t.Fatal("连接弹窗的关闭按钮应是主窗口同款红色圆点")
+	}
 	if err := tt.Click("关闭"); err != nil {
 		t.Fatal(err)
 	}
