@@ -73,6 +73,35 @@ func TestMultiStatementTabsAndSequentialRun(t *testing.T) {
 	}
 }
 
+// 点击结果 tab 必须切到该语句的结果：不仅改 ActiveStmt，网格也要跟着重建。
+func TestResultTabsClickSwitchesResult(t *testing.T) {
+	a := openForSelection(t)
+	a.setActiveText("SELECT 1 AS a; SELECT 2 AS b")
+	a.setSelection(0, len([]rune("SELECT 1 AS a; SELECT 2 AS b")))
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	a.runSQL()
+	waitStmts(t, a, tt, 2)
+	tt.Frame()
+	tt.Frame()
+	if a.tabs.ActiveStmt != 1 {
+		t.Fatalf("latest statement must be active: %d", a.tabs.ActiveStmt)
+	}
+	if got := a.grid.data.result; got == nil || got.Columns[0] != "b" {
+		t.Fatalf("grid should show the second result: %+v", got)
+	}
+	if err := tt.Click("结果 1 · 成功"); err != nil {
+		t.Fatalf("click first result tab: %v", err)
+	}
+	tt.Frame()
+	if a.tabs.ActiveStmt != 0 {
+		t.Fatalf("click must switch active statement: %d", a.tabs.ActiveStmt)
+	}
+	if got := a.grid.data.result; got == nil || got.Columns[0] != "a" {
+		t.Fatalf("grid should switch to the first result: %+v", got)
+	}
+}
+
 func TestMultiStatementStopsOnError(t *testing.T) {
 	a := openForSelection(t)
 	a.setActiveText("SELECT * FROM nope; SELECT 2 AS b; SELECT 3 AS c")

@@ -144,6 +144,9 @@ func (a *root) stmtTabs() {
 				btn.OnClick(func() {
 					a.tabs.ActiveStmt = i
 					a.refreshStmtMarks()
+					// tab 条、网格、工具条、底栏都挂在 resultVersion 上；只改字段
+					// 不会重建它们，点了看起来毫无反应。
+					a.resultChanged()
 				})
 			}
 		})
