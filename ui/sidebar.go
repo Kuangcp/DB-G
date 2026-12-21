@@ -30,13 +30,16 @@ func (a *root) sidebar() {
 					icon := ui.Image(appIconBitmap).Fit(ui.Contain).Style(s.Width(20), s.Height(20), s.NoShrink(true))
 					icon.Label(app.DisplayName).Tooltip(app.DisplayName)
 				}
-				iconButton(iconPlug, locales.SidebarNewConn(), s.Transparent).OnClick(func() {
+				// 侧栏顶部这排图标按钮左右收窄（工具条默认左右各 10），
+				// 让图标本身更贴近按钮边缘。
+				padX := themeOf(c).Space(1)
+				iconButton(iconPlug, locales.SidebarNewConn(), s.Transparent).Style(s.PaddingX(padX)).OnClick(func() {
 					a.openNewConnForm("")
 				})
-				iconButton(iconFolderPlus, locales.SidebarNewFolder(), s.Transparent).OnClick(func() {
+				iconButton(iconFolderPlus, locales.SidebarNewFolder(), s.Transparent).Style(s.PaddingX(padX)).OnClick(func() {
 					a.openFolderModal("new", "", "")
 				})
-				iconButton(iconRefresh, locales.SidebarReloadTree(), s.Transparent).OnClick(func() {
+				iconButton(iconRefresh, locales.SidebarReloadTree(), s.Transparent).Style(s.PaddingX(padX)).OnClick(func() {
 					a.reloadTree()
 				})
 				ui.Spacer()
