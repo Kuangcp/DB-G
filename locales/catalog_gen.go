@@ -11638,6 +11638,18 @@ func (msgs Messages) KeyReload() string {
 	return Catalog.Format(msgs.locale, "keyReload", nil)
 }
 
+// KeyTabClose says "Close tab {name}"
+// in the language the app shows.
+func KeyTabClose(name string) string {
+	return Catalog.Say("keyTabClose", map[string]any{"name": name})
+}
+
+// KeyTabClose says "Close tab {name}"
+// in the language of msgs.
+func (msgs Messages) KeyTabClose(name string) string {
+	return Catalog.Format(msgs.locale, "keyTabClose", map[string]any{"name": name})
+}
+
 // KeyspaceLoadMore says "Load more keys"
 // in the language the app shows.
 func KeyspaceLoadMore() string {
@@ -12032,6 +12044,18 @@ func ReplTabHint() string {
 // in the language of msgs.
 func (msgs Messages) ReplTabHint() string {
 	return Catalog.Format(msgs.locale, "replTabHint", nil)
+}
+
+// ReplTab says "REPL"
+// in the language the app shows.
+func ReplTab() string {
+	return Catalog.Say("replTab", nil)
+}
+
+// ReplTab says "REPL"
+// in the language of msgs.
+func (msgs Messages) ReplTab() string {
+	return Catalog.Format(msgs.locale, "replTab", nil)
 }
 
 // ReplOpen says "Redis command console"

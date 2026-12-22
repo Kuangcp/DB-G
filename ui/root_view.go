@@ -62,7 +62,6 @@ func (a *root) drawOverlays() {
 		a.tabs.Version.Get()
 		a.overlayVersion.Get()
 		a.modals.draw()
-		a.replModal()
 	})
 	// DDL 弹窗常驻：内容里的只读编辑器跨重建复用同一个 State，
 	// 放进上面的 Dynamic 会在重画时反复卸载/重挂，丢掉编辑器上下文。

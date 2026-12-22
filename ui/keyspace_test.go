@@ -1020,11 +1020,11 @@ func TestRedisRepl(t *testing.T) {
 	a, p := redisTestRoot(t, sess)
 	a.openDBTab(p, "db0")
 	tb := a.activeDBTab()
-	tb.replOpen = true
+	tb.replOpen, tb.replActive = true, true
 	tt := newRootTester(t, a, 900, 650)
 	tt.Frame()
-	if !tt.HasText("Redis 控制台") {
-		t.Fatalf("repl modal missing: %v", tt.Texts())
+	if !tt.HasText("Redis 控制台") || !tt.HasText(locales.ReplTab()) {
+		t.Fatalf("repl pane missing: %v", tt.Texts())
 	}
 
 	tb.replInput = "PING"
@@ -1057,12 +1057,72 @@ func TestRedisRepl(t *testing.T) {
 	}
 }
 
+// REPL 是 DB 页签里的页内标签，不是弹窗：终端按钮打开标签，键标签与 REPL 标签可来回切。
+func TestReplTabSwitch(t *testing.T) {
+	sess := &fakeKeySession{values: []engine.KeyValue{
+		{Type: "string", Columns: []string{"value"}, Rows: [][]any{{"v"}}, Done: true},
+	}}
+	a, p := redisTestRoot(t, sess)
+	a.tree.Schemas[p.ID] = []string{"db0"}
+	a.openDBTab(p, "db0")
+	a.openKeyTab(p, "db0", "k")
+	tb := a.activeDBTab()
+	if tb == nil || tb.activeKey != "k" || tb.replOpen {
+		t.Fatalf("key tab state = %+v", tb)
+	}
+	tt := newRootTester(t, a, 900, 650)
+	tt.Frame()
+	if tt.HasText(locales.ReplTitle()) {
+		t.Fatalf("REPL must stay closed until requested: %v", tt.Texts())
+	}
+
+	// DB 头的终端按钮打开 REPL 页内标签并切过去。
+	if err := tt.Click(locales.ReplOpen()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tb.replOpen || !tb.replActive {
+		t.Fatalf("repl tab did not open: open=%v active=%v", tb.replOpen, tb.replActive)
+	}
+	if !tt.HasText(locales.ReplTitle()) || !tt.HasText(locales.ReplTab()) {
+		t.Fatalf("repl pane missing: %v", tt.Texts())
+	}
+
+	// 点键标签切回键详情，再点 REPL 标签切回来。
+	if err := tt.Click("k"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tb.replActive || tb.activeKey != "k" || !tt.HasText("编辑") {
+		t.Fatalf("key tab not activated: replActive=%v activeKey=%q", tb.replActive, tb.activeKey)
+	}
+	if err := tt.Click(locales.ReplTab()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tb.replActive {
+		t.Fatal("REPL tab click did not activate the repl view")
+	}
+
+	// 关掉 REPL 标签，右侧回落到键详情。
+	if err := tt.Click(locales.KeyTabClose(locales.ReplTab())); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tb.replOpen || tb.replActive {
+		t.Fatalf("repl tab did not close: open=%v active=%v", tb.replOpen, tb.replActive)
+	}
+	if !tt.HasText("编辑") {
+		t.Fatalf("key detail must return after closing the repl tab: %v", tt.Texts())
+	}
+}
+
 func TestRedisReplHistory(t *testing.T) {
 	sess := &fakeKeySession{}
 	a, p := redisTestRoot(t, sess)
 	a.openDBTab(p, "db0")
 	tb := a.activeDBTab()
-	tb.replOpen = true
+	tb.replOpen, tb.replActive = true, true
 	tt := newRootTester(t, a, 900, 650)
 	for _, cmd := range []string{"PING", "GET k", "SET k v"} {
 		tb.replInput = cmd
@@ -1115,7 +1175,7 @@ func TestRedisReplCompletion(t *testing.T) {
 	a, p := redisTestRoot(t, sess)
 	a.openDBTab(p, "db0")
 	tb := a.activeDBTab()
-	tb.replOpen = true
+	tb.replOpen, tb.replActive = true, true
 	tt := newRootTester(t, a, 900, 650)
 	tt.Frame()
 
@@ -1175,7 +1235,7 @@ func TestRedisReplKeyCompletion(t *testing.T) {
 	a, p := redisTestRoot(t, sess)
 	a.openDBTab(p, "db0")
 	tb := a.activeDBTab()
-	tb.replOpen = true
+	tb.replOpen, tb.replActive = true, true
 	st := a.keyspaceFor(p.ID, "db0")
 	for _, key := range []string{"user:1", "user:2", "session:x", "bad key"} {
 		st.add(engine.KeyInfo{Key: key, Type: "string"}, ":")
@@ -1219,7 +1279,7 @@ func TestRedisReplHistoryPersist(t *testing.T) {
 	a.replHistory = app.OpenReplHistory(filepath.Join(t.TempDir(), "repl.json"))
 	a.openDBTab(p, "db0")
 	tb := a.activeDBTab()
-	tb.replOpen = true
+	tb.replOpen, tb.replActive = true, true
 	for _, cmd := range []string{"PING", "GET k"} {
 		tb.replInput = cmd
 		a.replRun(tb, p)
@@ -1234,7 +1294,7 @@ func TestRedisReplHistoryPersist(t *testing.T) {
 	if len(tb.replHistory) != 2 || tb.replHistPos != 2 {
 		t.Fatalf("reloaded history = %v pos=%d", tb.replHistory, tb.replHistPos)
 	}
-	tb.replOpen = true
+	tb.replOpen, tb.replActive = true, true
 	tt := newRootTester(t, a, 900, 650)
 	tt.Frame()
 	tt.KeyDown(ui.KeyUp)

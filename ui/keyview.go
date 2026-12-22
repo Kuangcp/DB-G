@@ -137,6 +137,7 @@ func (a *root) activateKeyView(t *dbTab, k *keyTab) {
 	}
 	defer a.tempChanged()
 	t.activeKey = k.key
+	t.replActive = false
 	if a.tabs.ActiveTemp != t.id {
 		a.activateDBTab(t.id)
 		return
@@ -731,62 +732,93 @@ func keyColumnWidth(name string) float32 {
 	return 320
 }
 
-// keyViewTabs 渲染 DB 页签内部的键子标签条：可横向滚动，Ctrl+拖拽排序。
+// keyViewTabs 是 DB 页签内的页内标签（与资源浏览的页内标签一致）：
+// REPL 与每个打开的键各占一个标签，标签带名称与关闭按钮；键标签仍支持 Ctrl 拖拽重排。
 func (a *root) keyViewTabs(t *dbTab) {
 	size := a.tabFontSize()
-	height := a.tabContentHeight()
-	reveal := t.activeKey != "" && t.shownKey != t.activeKey
-	sc := ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0)).TrackScroll(t.tabScroll).
+	reveal := !t.replActive && t.activeKey != "" && t.shownKey != t.activeKey
+	// 标签条只占自身高度：Grow(1) 在 Column 里会让它纵向撑满并和下方 Split 重叠，
+	// 页内标签就被盖住看不见了（与资源浏览的页内标签一致，用 Width(Fill)）。
+	sc := ui.ScrollView().Style(s.Direction(s.Horizontal), s.Overflow(s.ScrollX), s.Width(s.Fill), s.MinWidth(0)).TrackScroll(t.tabScroll).
 		ScrollbarAxes(true, false).
 		ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6})
 	// 竖向滚轮转成横向滚动；横向滚轮/触控板交给容器。
 	sc.Children(func() {
-		for i, key := range t.order {
-			k := t.keys[key]
-			if k == nil {
-				continue
+		a.keyViewTabStrip(func() {
+			if t.replOpen {
+				name := locales.ReplTab()
+				a.keyViewTab(t.replActive, name, locales.ReplTitle(), iconTerminal, size,
+					func() { a.activateReplView(t) },
+					func() { a.closeReplView(t) }, nil)
 			}
-			active := t.activeKey == key
-			btn := ui.ButtonBase().Label(escapeControlChars(key)).Style(s.Gap(5), s.Height(height), s.Padding(2, 9))
-			if i > 0 {
-				btn.Style(s.BorderWidth(0, 0, 0, 1)).Style(s.BorderColor(s.Palette.Border))
-			}
-			if active {
-				btn.Draw(func(p *ui.Painter, r ui.Rect) {
-					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, s.Palette.Accent, 0)
-				})
-			} else {
-				btn.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))
-			}
-			btn.Children(func() {
-				ui.Icon(iconHash).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
-				txt := ui.Text(escapeControlChars(key)).Style(s.FontSize(size), s.SingleLine(true))
-				if active {
-					txt.Style(s.FontWeight(s.Bold))
+			for _, key := range t.order {
+				k := t.keys[key]
+				if k == nil {
+					continue
 				}
-			})
-			btn.Tooltip(key)
-			btn.OnClick(func() {
-				a.activateKeyView(t, k)
-			})
-			attachKeyTabDrag(btn, t, key)
-			a.attachKeyTabDrop(btn, t, key)
-			btn.ContextMenu(func(m *ui.Menu) {
-				m.Item(locales.KeyReload()).OnClick(func() {
-					a.keyReload(k)
-				})
-				m.Item(locales.CommonClose()).OnClick(func() {
-					a.closeKeyTab(k)
-				})
-			})
-			if reveal && active {
-				btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				active := !t.replActive && t.activeKey == key
+				display := escapeControlChars(key)
+				a.keyViewTab(active, display, key, iconHash, size,
+					func() { a.activateKeyView(t, k) },
+					func() { a.closeKeyTab(k) },
+					func(btn ui.Element) {
+						attachKeyTabDrag(btn, t, key)
+						a.attachKeyTabDrop(btn, t, key)
+						btn.ContextMenu(func(m *ui.Menu) {
+							m.Item(locales.KeyReload()).OnClick(func() {
+								a.keyReload(k)
+							})
+							m.Item(locales.CommonClose()).OnClick(func() {
+								a.closeKeyTab(k)
+							})
+						})
+						if reveal && active {
+							btn.ScrollIntoView(ui.ScrollIntoViewOptions{})
+						}
+					})
 			}
-		}
+		})
 	})
 	if reveal {
 		t.shownKey = t.activeKey
 	}
+}
+
+// keyViewTabStrip 画页内标签条底边；标签行随内容横向滚动。
+func (a *root) keyViewTabStrip(children func()) {
+	th := themeOf(ui.Current())
+	ui.Row().Style(s.Align(s.Center), s.Gap(2), s.Padding(0, 0, 3, 0),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(th.Border)).Children(children)
+}
+
+// keyViewTab 渲染一个页内标签：图标 + 名称 + 关闭按钮，激活标签由名称按钮承担。
+// decorate 用来挂拖拽/右键菜单/滚动定位等键标签专属行为。
+func (a *root) keyViewTab(active bool, label, tooltip string, icon *ui.SVG, size float32,
+	activate, close func(), decorate func(btn ui.Element)) {
+	th := themeOf(ui.Current())
+	tab := ui.Row().Style(s.Align(s.Center), s.Gap(1), s.Padding(2, 5), s.Radius(controlRadius()))
+	if active {
+		tab.Style(s.Background(th.Accent.Alpha(0.12)))
+	} else {
+		tab.Style(s.Hover(s.Background(th.SurfaceHover)))
+	}
+	tab.Children(func() {
+		btn := ui.ButtonBase().Label(label).OnClick(activate)
+		btn.Style(s.Justify(s.Start), s.Padding(2, 2), s.Gap(4))
+		btn.Tooltip(tooltip)
+		btn.Children(func() {
+			ui.Icon(icon).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
+			txt := ui.Text(label).Style(s.FontSize(size), s.SingleLine(true), s.TextColor(th.Text))
+			if active {
+				txt.Style(s.FontWeight(s.Bold))
+			}
+		})
+		if decorate != nil {
+			decorate(btn)
+		}
+		closeBtn := iconButtonPlain(iconClose, locales.KeyTabClose(label), s.Palette.TextMuted)
+		closeBtn.OnClick(close)
+	})
 }
 
 // keyTabDrag 是键子标签拖拽的值；只允许在同一 DB 内重排。

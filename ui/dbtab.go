@@ -42,8 +42,9 @@ type dbTab struct {
 	newErr    string
 	newSaving bool
 
-	// 命令 REPL（弹窗）。
-	replOpen        bool
+	// 命令 REPL（DB 页签内的页内标签）。
+	replOpen        bool // REPL 页内标签已打开
+	replActive      bool // 右侧当前显示 REPL（否则显示键详情/空态）
 	replInput       string
 	replSig         *ui.Signal[string]
 	replLines       []replLine
@@ -272,8 +273,7 @@ func (a *root) dbTabPane(t *dbTab) {
 			ui.Text(p.Name).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			ui.Spacer()
 			iconButtonPlain(iconTerminal, locales.ReplOpen(), s.Palette.TextMuted).OnClick(func() {
-				a.setDialogFlag(&t.replOpen, true)
-				a.bumpOverlay()
+				a.openReplView(t)
 			})
 			iconButtonPlain(iconPlus, locales.KeyCreate(), s.Palette.TextMuted).OnClick(func() {
 				a.keyCreateBegin(t)
@@ -283,7 +283,7 @@ func (a *root) dbTabPane(t *dbTab) {
 			})
 		})
 		a.keyCreatePane(t, p)
-		if len(t.order) > 0 {
+		if t.replOpen || len(t.order) > 0 {
 			a.keyViewTabs(t)
 		}
 		split := ui.Split(t.treeWidth, func() {
@@ -295,6 +295,10 @@ func (a *root) dbTabPane(t *dbTab) {
 			})
 		}, func() {
 			ui.Column().Style(s.Height(s.Fill), s.Grow(1)).Children(func() {
+				if t.replActive {
+					a.replPane(t, p)
+					return
+				}
 				if k := t.keys[t.activeKey]; k != nil {
 					a.keyPane(k)
 					return
@@ -548,7 +552,7 @@ func (a *root) replRun(t *dbTab, p app.ConnProfile) {
 		}
 	}
 	t.replAppend(replLine{text: "> " + escapeControlChars(cmd), kind: replInput})
-	a.bumpOverlay()
+	a.tempChanged()
 	sess := a.sessionFor(t.connID)
 	if sess == nil {
 		t.replAppend(replLine{text: locales.ReplNotConnected(), kind: replError})
@@ -575,91 +579,106 @@ func (a *root) replRun(t *dbTab, p app.ConnProfile) {
 		}
 		if err != nil {
 			t.replAppend(replLine{text: "(error) " + app.ErrorText(err), kind: replError})
-			a.bumpOverlay()
+			a.tempChanged()
 			return
 		}
 		t.replAppend(replFormatResult(res)...)
-		a.bumpOverlay()
+		a.tempChanged()
 	})
 }
 
-// replModal 渲染当前 DB 页签的 Redis 命令 REPL 弹窗。
-func (a *root) replModal() {
-	t := a.activeDBTab()
+// openReplView 打开（或激活）DB 页签里的 REPL 页内标签。
+func (a *root) openReplView(t *dbTab) {
+	if t == nil {
+		return
+	}
+	t.replOpen, t.replActive = true, true
+	a.tempChanged()
+}
+
+// activateReplView 切到 REPL 标签。
+func (a *root) activateReplView(t *dbTab) {
 	if t == nil || !t.replOpen {
 		return
 	}
-	p, ok := a.store.Get(t.connID)
-	if !ok {
-		a.setDialogFlag(&t.replOpen, false)
+	t.replActive = true
+	a.tempChanged()
+}
+
+// closeReplView 关掉 REPL 标签；输出保留在 DB 页签里，重新打开还能看到。
+func (a *root) closeReplView(t *dbTab) {
+	if t == nil {
 		return
 	}
+	t.replOpen, t.replActive = false, false
+	a.tempChanged()
+}
 
+// replPane 渲染 DB 页签内的 REPL 视图：输出区 + 命令输入，不再是弹窗。
+func (a *root) replPane(t *dbTab, p app.ConnProfile) {
 	if t.replScrollToEnd {
 		t.replScroll.ScrollTo(0, math.MaxFloat32)
 		t.replScrollToEnd = false
 	}
-	ui.Dialog(a.dialogFlag(&t.replOpen), func(panel ui.Element) {
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
-			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.Icon(iconTerminal).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
-				ui.Text(locales.ReplTitle()).Style(s.FontWeight(s.Bold))
-				ui.Text(p.Name+" · "+t.db).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-				ui.Spacer()
-				iconButtonPlain(iconTrash, locales.ReplClear(), s.Palette.TextMuted).OnClick(func() {
-					t.replLines = nil
-					t.replScrollToEnd = true
-					a.bumpOverlay()
-				})
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.Icon(iconTerminal).Style(s.FontSize(16), s.TextColor(s.Palette.TextMuted))
+			ui.Text(locales.ReplTitle()).Style(s.FontWeight(s.Bold))
+			ui.Text(p.Name+" · "+t.db).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+			ui.Spacer()
+			iconButtonPlain(iconTrash, locales.ReplClear(), s.Palette.TextMuted).OnClick(func() {
+				t.replLines = nil
+				t.replScrollToEnd = true
+				a.tempChanged()
 			})
-			ui.ScrollView().Style(s.Grow(1)).TrackScroll(t.replScroll).Children(func() {
-				for _, ln := range t.replLines {
-					col := s.Palette.Text
-					switch ln.kind {
-					case replInput:
-						col = s.Palette.Accent
-					case replError:
-						col = s.Palette.Danger
-					}
-					ui.Text(ln.text).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(col))
+		})
+		ui.ScrollView().Style(s.Grow(1)).TrackScroll(t.replScroll).Children(func() {
+			for _, ln := range t.replLines {
+				col := s.Palette.Text
+				switch ln.kind {
+				case replInput:
+					col = s.Palette.Accent
+				case replError:
+					col = s.Palette.Danger
 				}
-				if t.replBusy {
-					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-						ui.Spinner()
-						ui.Text(locales.ReplRunning()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
-					})
-				}
-			})
-			if t.replSig == nil {
-				t.replSig = ui.NewSignal(t.replInput)
+				ui.Text(ln.text).Style(s.Font("monospace"), s.FontSize(12), s.TextColor(col))
 			}
-			in := ui.TextInput(t.replSig)
-			in.Placeholder(locales.ReplPlaceholder()).Style(s.Font("monospace")).AutoFocus()
-			in.Style(s.Width(s.Fill), s.Height(s.Fill))
-			ui.Dynamic(func() {
-				t.replSig.Get()
-				if hints := a.replCompletionHints(t); hints != "" {
-					ui.Text(hints).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-				}
-			})
-			in.OnKey(func(ev ui.KeyEvent) bool {
-				switch ev.Key {
-				case ui.KeyUp:
-					a.replHistoryPrev(t)
-					return true
-				case ui.KeyDown:
-					a.replHistoryNext(t)
-					return true
-				case ui.KeyTab:
-					a.replComplete(t)
-					return true
-				}
-				return false
-			})
-			in.OnSubmit(func() {
-				a.setReplInput(t, t.replSig.Peek())
-				a.replRun(t, p)
-			})
+			if t.replBusy {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Spinner()
+					ui.Text(locales.ReplRunning()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+				})
+			}
+		})
+		if t.replSig == nil {
+			t.replSig = ui.NewSignal(t.replInput)
+		}
+		in := ui.TextInput(t.replSig)
+		in.Placeholder(locales.ReplPlaceholder()).Style(s.Font("monospace")).AutoFocus()
+		in.Style(s.Width(s.Fill))
+		ui.Dynamic(func() {
+			t.replSig.Get()
+			if hints := a.replCompletionHints(t); hints != "" {
+				ui.Text(hints).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+			}
+		})
+		in.OnKey(func(ev ui.KeyEvent) bool {
+			switch ev.Key {
+			case ui.KeyUp:
+				a.replHistoryPrev(t)
+				return true
+			case ui.KeyDown:
+				a.replHistoryNext(t)
+				return true
+			case ui.KeyTab:
+				a.replComplete(t)
+				return true
+			}
+			return false
+		})
+		in.OnSubmit(func() {
+			a.setReplInput(t, t.replSig.Peek())
+			a.replRun(t, p)
 		})
 	})
 }
