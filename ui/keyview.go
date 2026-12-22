@@ -397,7 +397,8 @@ func (a *root) keyPane(t *keyTab) {
 			ui.Spacer()
 			if t.value != nil {
 				if t.value.TTL > 0 {
-					ui.Text("TTL "+formatDuration(t.value.TTL)).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
+					ui.Text("TTL "+formatTTL(t.value.TTL)).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted)).
+						Tooltip(exactTTL(t.value.TTL))
 				} else if t.value.Type != "none" {
 					ui.Text(locales.KeyPersistent()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				}

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -403,7 +404,8 @@ func (a *root) keyRow(p app.ConnProfile, schema string, k engine.KeyInfo, depth 
 		ui.Spacer()
 		ui.Text(keyTypeLabel(k.Type)).Style(style.FontSize(10.5), style.TextColor(style.Palette.TextMuted))
 		if k.TTL > 0 {
-			ui.Text(formatDuration(k.TTL)).Style(style.FontSize(10.5), style.TextColor(style.Palette.Warning))
+			ui.Text(formatTTL(k.TTL)).Style(style.FontSize(10.5), style.TextColor(style.Palette.Warning)).
+				Tooltip(exactTTL(k.TTL))
 		}
 	})
 	row.OnClick(func() {
@@ -414,6 +416,32 @@ func (a *root) keyRow(p app.ConnProfile, schema string, k engine.KeyInfo, depth 
 			c.WriteClipboard(k.Key)
 		})
 	})
+}
+
+// formatTTL 把键的剩余时间显示成人类可读的紧凑单位：45s、2m、3h、3d。
+// Redis 的 TTL 精度是秒；不足 1 秒的活键按 1s 显示，避免显示成 0s。
+func formatTTL(d time.Duration) string {
+	if d <= 0 {
+		return "0s"
+	}
+	if d < time.Second {
+		return "1s"
+	}
+	switch {
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d/time.Second))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d/time.Minute))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d/time.Hour))
+	default:
+		return fmt.Sprintf("%dd", int(d/(24*time.Hour)))
+	}
+}
+
+// exactTTL 是 formatTTL 的悬浮提示：保留精确秒数，避免取整后看不到真实剩余时间。
+func exactTTL(d time.Duration) string {
+	return fmt.Sprintf("%ds", int64(d/time.Second))
 }
 
 // escapeControlChars 把不可直接显示的字节转义成 \n/\r/\t/\xNN。

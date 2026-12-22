@@ -406,6 +406,57 @@ func TestKeyViewsNestInDBTab(t *testing.T) {
 	}
 }
 
+func TestFormatTTL(t *testing.T) {
+	cases := []struct {
+		in   time.Duration
+		want string
+	}{
+		{0, "0s"},
+		{-time.Second, "0s"},
+		{500 * time.Millisecond, "1s"},
+		{45 * time.Second, "45s"},
+		{59 * time.Second, "59s"},
+		{90 * time.Second, "1m"},
+		{59*time.Minute + 59*time.Second, "59m"},
+		{2 * time.Hour, "2h"},
+		{23*time.Hour + 59*time.Minute, "23h"},
+		{24 * time.Hour, "1d"},
+		{3*24*time.Hour + 5*time.Hour, "3d"},
+	}
+	for _, c := range cases {
+		if got := formatTTL(c.in); got != c.want {
+			t.Fatalf("formatTTL(%v) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// 键树与键详情都用人类可读的 TTL（3d / 2h），悬浮提示保留精确秒数。
+func TestKeyTTLHumanReadable(t *testing.T) {
+	sess := &fakeKeySession{
+		count: 1,
+		pages: []engine.KeyScan{{
+			Keys: []engine.KeyInfo{{Key: "k", Type: "string", TTL: 3*24*time.Hour + 5*time.Hour}},
+			Done: true,
+		}},
+		values: []engine.KeyValue{
+			{Type: "string", Columns: []string{"value"}, Rows: [][]any{{"v"}}, Done: true, TTL: 2 * time.Hour},
+		},
+	}
+	a, p := redisTestRoot(t, sess)
+	a.tree.Schemas[p.ID] = []string{"db0"}
+	a.openDBTab(p, "db0")
+	a.openKeyTab(p, "db0", "k")
+	tt := newRootTester(t, a, 1000, 650)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("TTL 2h") {
+		t.Fatalf("key detail TTL not human readable: %v", tt.Texts())
+	}
+	if !tt.HasText("3d") {
+		t.Fatalf("tree TTL not human readable: %v", tt.Texts())
+	}
+}
+
 // 键详情头部的刷新只重读当前键（TTL/内容），不动键树；
 // 和键树/DB 头的「刷新键列表」必须是不同按钮，标签也不能一样。
 func TestKeyPaneRefreshReloadsKeyData(t *testing.T) {
