@@ -11638,6 +11638,78 @@ func (msgs Messages) KeyReload() string {
 	return Catalog.Format(msgs.locale, "keyReload", nil)
 }
 
+// KeyViewFormat says "Format"
+// in the language the app shows.
+func KeyViewFormat() string {
+	return Catalog.Say("keyViewFormat", nil)
+}
+
+// KeyViewFormat says "Format"
+// in the language of msgs.
+func (msgs Messages) KeyViewFormat() string {
+	return Catalog.Format(msgs.locale, "keyViewFormat", nil)
+}
+
+// KeyFormatText says "Text"
+// in the language the app shows.
+func KeyFormatText() string {
+	return Catalog.Say("keyFormatText", nil)
+}
+
+// KeyFormatText says "Text"
+// in the language of msgs.
+func (msgs Messages) KeyFormatText() string {
+	return Catalog.Format(msgs.locale, "keyFormatText", nil)
+}
+
+// KeyFormatBinary says "Binary"
+// in the language the app shows.
+func KeyFormatBinary() string {
+	return Catalog.Say("keyFormatBinary", nil)
+}
+
+// KeyFormatBinary says "Binary"
+// in the language of msgs.
+func (msgs Messages) KeyFormatBinary() string {
+	return Catalog.Format(msgs.locale, "keyFormatBinary", nil)
+}
+
+// KeyFormatJSONInvalid says "Invalid JSON; showing text"
+// in the language the app shows.
+func KeyFormatJSONInvalid() string {
+	return Catalog.Say("keyFormatJSONInvalid", nil)
+}
+
+// KeyFormatJSONInvalid says "Invalid JSON; showing text"
+// in the language of msgs.
+func (msgs Messages) KeyFormatJSONInvalid() string {
+	return Catalog.Format(msgs.locale, "keyFormatJSONInvalid", nil)
+}
+
+// KeyFormatXMLInvalid says "Invalid XML; showing text"
+// in the language the app shows.
+func KeyFormatXMLInvalid() string {
+	return Catalog.Say("keyFormatXMLInvalid", nil)
+}
+
+// KeyFormatXMLInvalid says "Invalid XML; showing text"
+// in the language of msgs.
+func (msgs Messages) KeyFormatXMLInvalid() string {
+	return Catalog.Format(msgs.locale, "keyFormatXMLInvalid", nil)
+}
+
+// KeyBinaryDumpTruncated says "Only the first 64 KiB is shown"
+// in the language the app shows.
+func KeyBinaryDumpTruncated() string {
+	return Catalog.Say("keyBinaryDumpTruncated", nil)
+}
+
+// KeyBinaryDumpTruncated says "Only the first 64 KiB is shown"
+// in the language of msgs.
+func (msgs Messages) KeyBinaryDumpTruncated() string {
+	return Catalog.Format(msgs.locale, "keyBinaryDumpTruncated", nil)
+}
+
 // KeyTabClose says "Close tab {name}"
 // in the language the app shows.
 func KeyTabClose(name string) string {

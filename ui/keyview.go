@@ -29,6 +29,9 @@ type keyTab struct {
 	typ          string
 	value        *engine.KeyValue
 	stringView   *myeditor.State
+	stringRaw    string             // string 原始值（切换渲染格式时重建展示）
+	viewMode     *ui.Signal[string] // 内容区格式：text/binary/json/xml
+	formatErr    string             // 当前格式解析失败的提示
 	loading      bool
 	err          string
 	seq          uint64
@@ -121,6 +124,7 @@ func (a *root) openKeyTab(p app.ConnProfile, db, key string) {
 			listInsertIndex: ui.NewSignal(""),
 			listInsertValue: ui.NewSignal(""),
 			listInsertMode:  ui.NewSignal(0),
+			viewMode:        ui.NewSignal(keyFormatText),
 		}
 		parent.keys[key] = k
 		parent.order = append(parent.order, key)
@@ -307,25 +311,11 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 		t.binary = false
 		t.binaryFields = false
 		if kv.Type == "string" {
-			text := ""
+			t.stringRaw = ""
 			if len(kv.Rows) > 0 && len(kv.Rows[0]) > 0 {
-				text = fmt.Sprint(kv.Rows[0][0])
+				t.stringRaw = fmt.Sprint(kv.Rows[0][0])
 			}
-			if !isTextBytes([]byte(text)) {
-				t.binary = true
-				text = escapeControlChars(text)
-			}
-			if t.stringView == nil {
-				t.stringView = &myeditor.State{
-					Buffer:       myeditor.NewBuffer(text),
-					ReadOnly:     true,
-					LineNumbers:  myeditor.LineNumbersOff,
-					NoActiveLine: true,
-					NoFolding:    true,
-				}
-			} else {
-				t.stringView.Buffer.Reset(text)
-			}
+			a.applyKeyViewMode(t)
 		}
 		t.binaryFields = keyValueHasBinary(kv)
 	})
@@ -562,6 +552,23 @@ func (a *root) keyPane(t *keyTab) {
 					})
 				})
 			}
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+				if t.formatErr != "" {
+					ui.Text(t.formatErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).
+						Tooltip(t.formatErr)
+				}
+				ui.Spacer()
+				if t.viewMode == nil {
+					t.viewMode = ui.NewSignal(keyFormatText)
+				}
+				ui.SelectNamed(t.viewMode, keyFormatOptions(), keyFormatLabel).
+					Label(locales.KeyViewFormat()).
+					Style(s.Width(132)).
+					OnChange(func() {
+						a.applyKeyViewMode(t)
+						a.tempChanged()
+					})
+			})
 			if t.stringView != nil {
 				myeditor.View(t.stringView).Style(s.Grow(1), s.Width(s.Fill))
 			}
