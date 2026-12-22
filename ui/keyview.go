@@ -415,7 +415,7 @@ func (a *root) keyPane(t *keyTab) {
 						Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 				}
 			}
-			iconButtonPlain(iconRefresh, locales.KeyspaceRefresh(), s.Palette.TextMuted).OnClick(func() {
+			iconButtonPlain(iconRefresh, locales.KeyReload(), s.Palette.TextMuted).OnClick(func() {
 				a.keyReload(t)
 			})
 			iconButtonPlain(iconClose, locales.CommonClose(), s.Palette.TextMuted).OnClick(func() {
@@ -772,7 +772,7 @@ func (a *root) keyViewTabs(t *dbTab) {
 			attachKeyTabDrag(btn, t, key)
 			a.attachKeyTabDrop(btn, t, key)
 			btn.ContextMenu(func(m *ui.Menu) {
-				m.Item(locales.KeyspaceRefresh()).OnClick(func() {
+				m.Item(locales.KeyReload()).OnClick(func() {
 					a.keyReload(k)
 				})
 				m.Item(locales.CommonClose()).OnClick(func() {

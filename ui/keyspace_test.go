@@ -406,6 +406,51 @@ func TestKeyViewsNestInDBTab(t *testing.T) {
 	}
 }
 
+// 键详情头部的刷新只重读当前键（TTL/内容），不动键树；
+// 和键树/DB 头的「刷新键列表」必须是不同按钮，标签也不能一样。
+func TestKeyPaneRefreshReloadsKeyData(t *testing.T) {
+	sess := &fakeKeySession{
+		count: 2,
+		pages: []engine.KeyScan{{
+			Keys: []engine.KeyInfo{
+				{Key: "k", Type: "string", TTL: time.Minute},
+				{Key: "k2", Type: "string"},
+			},
+			Done: true,
+		}},
+		values: []engine.KeyValue{
+			{Type: "string", Columns: []string{"value"}, Rows: [][]any{{"a"}}, Done: true, TTL: time.Minute},
+			{Type: "string", Columns: []string{"value"}, Rows: [][]any{{"a"}}, Done: true, TTL: 2 * time.Minute},
+		},
+	}
+	a, p := redisTestRoot(t, sess)
+	a.tree.Schemas[p.ID] = []string{"db0"}
+	a.openDBTab(p, "db0")
+	dt := a.activeDBTab()
+	a.openKeyTab(p, "db0", "k")
+	tt := newTester(t, func() { a.dbTabPane(dt) }, 1000, 400)
+	tt.Frame()
+	tt.Frame()
+	tb := a.activeKeyTab()
+	if tb == nil || tb.value == nil || tb.value.TTL != time.Minute {
+		t.Fatalf("initial key state = %+v", tb.value)
+	}
+	if locales.KeyReload() == locales.KeyspaceRefresh() {
+		t.Fatalf("key reload and key list refresh must not share a label: %q", locales.KeyReload())
+	}
+	seq := a.keyspaceFor(p.ID, "db0").seq
+	if err := tt.Click(locales.KeyReload()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tb.value.TTL != 2*time.Minute {
+		t.Fatalf("key refresh did not reload the value: ttl=%v", tb.value.TTL)
+	}
+	if got := a.keyspaceFor(p.ID, "db0").seq; got != seq {
+		t.Fatalf("key refresh must not reload the key tree: seq %d -> %d", seq, got)
+	}
+}
+
 func TestKeyTabReorder(t *testing.T) {
 	a, p := redisTestRoot(t, &fakeKeySession{})
 	a.openKeyTab(p, "db0", "a")

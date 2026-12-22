@@ -765,7 +765,7 @@ func (a *root) keyStreamGroupsSection(t *keyTab) {
 		if t.groupsLoaded {
 			ui.Text(strconv.Itoa(len(t.groups))).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		}
-		iconButtonPlain(iconRefresh, locales.KeyspaceRefresh(), style.Palette.TextMuted).OnClick(func() {
+		iconButtonPlain(iconRefresh, locales.KeyStreamGroupsRefresh(), style.Palette.TextMuted).OnClick(func() {
 			a.keyStreamReloadGroups(t)
 		})
 	})

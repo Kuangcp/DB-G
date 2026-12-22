@@ -11614,16 +11614,28 @@ func (msgs Messages) KeyspacePattern() string {
 	return Catalog.Format(msgs.locale, "keyspacePattern", nil)
 }
 
-// KeyspaceRefresh says "Refresh keys"
+// KeyspaceRefresh says "Refresh key list"
 // in the language the app shows.
 func KeyspaceRefresh() string {
 	return Catalog.Say("keyspaceRefresh", nil)
 }
 
-// KeyspaceRefresh says "Refresh keys"
+// KeyspaceRefresh says "Refresh key list"
 // in the language of msgs.
 func (msgs Messages) KeyspaceRefresh() string {
 	return Catalog.Format(msgs.locale, "keyspaceRefresh", nil)
+}
+
+// KeyReload says "Reload key data"
+// in the language the app shows.
+func KeyReload() string {
+	return Catalog.Say("keyReload", nil)
+}
+
+// KeyReload says "Reload key data"
+// in the language of msgs.
+func (msgs Messages) KeyReload() string {
+	return Catalog.Format(msgs.locale, "keyReload", nil)
 }
 
 // KeyspaceLoadMore says "Load more keys"
@@ -12524,6 +12536,18 @@ func KeyStreamMaxDeletedID() string {
 // in the language of msgs.
 func (msgs Messages) KeyStreamMaxDeletedID() string {
 	return Catalog.Format(msgs.locale, "keyStreamMaxDeletedID", nil)
+}
+
+// KeyStreamGroupsRefresh says "Reload consumer groups"
+// in the language the app shows.
+func KeyStreamGroupsRefresh() string {
+	return Catalog.Say("keyStreamGroupsRefresh", nil)
+}
+
+// KeyStreamGroupsRefresh says "Reload consumer groups"
+// in the language of msgs.
+func (msgs Messages) KeyStreamGroupsRefresh() string {
+	return Catalog.Format(msgs.locale, "keyStreamGroupsRefresh", nil)
 }
 
 // KeyStreamGroupsTitle says "Consumer groups"
