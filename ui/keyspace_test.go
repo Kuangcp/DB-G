@@ -1217,8 +1217,8 @@ func TestRedisReplHistory(t *testing.T) {
 		tb.replInput = cmd
 		a.replRun(tb, p)
 	}
-	if len(tb.replHistory) != 3 || tb.replHistPos != 3 {
-		t.Fatalf("history = %+v pos=%d", tb.replHistory, tb.replHistPos)
+	if len(tb.replHistory) != 3 {
+		t.Fatalf("history = %+v", tb.replHistory)
 	}
 
 	tt.Frame()
@@ -1242,14 +1242,11 @@ func TestRedisReplHistory(t *testing.T) {
 		t.Fatalf("down to draft = %q", tb.replInput)
 	}
 
+	// 草稿没有历史前缀匹配：↑ 不跳（shell 的 history-search 语义）。
 	tb.replInput = "draft"
 	a.replHistoryPrev(tb)
-	if tb.replInput != "SET k v" {
-		t.Fatalf("draft up = %q", tb.replInput)
-	}
-	a.replHistoryNext(tb)
 	if tb.replInput != "draft" {
-		t.Fatalf("draft restore = %q", tb.replInput)
+		t.Fatalf("no-match up = %q", tb.replInput)
 	}
 
 	tb.replInput = "SET k v"
@@ -1380,8 +1377,8 @@ func TestRedisReplHistoryPersist(t *testing.T) {
 	a.closeDBTab(dbTabID(p.ID, "db0"))
 	a.openDBTab(p, "db0")
 	tb = a.activeDBTab()
-	if len(tb.replHistory) != 2 || tb.replHistPos != 2 {
-		t.Fatalf("reloaded history = %v pos=%d", tb.replHistory, tb.replHistPos)
+	if len(tb.replHistory) != 2 {
+		t.Fatalf("reloaded history = %v", tb.replHistory)
 	}
 	tb.replOpen, tb.replActive = true, true
 	tt := newRootTester(t, a, 900, 650)
@@ -1389,6 +1386,73 @@ func TestRedisReplHistoryPersist(t *testing.T) {
 	tt.KeyDown(ui.KeyUp)
 	if tb.replInput != "GET k" {
 		t.Fatalf("history after reload = %q", tb.replInput)
+	}
+}
+
+// REPL 历史像 shell 的 history-search：↑ 只翻以当前输入为前缀的命令，
+// 没有匹配就留在原输入，↓ 回到浏览前的草稿；下方显示位置提示。
+func TestRedisReplHistoryPrefix(t *testing.T) {
+	sess := &fakeKeySession{}
+	a, p := redisTestRoot(t, sess)
+	a.openDBTab(p, "db0")
+	tb := a.activeDBTab()
+	tb.replOpen, tb.replActive = true, true
+	tt := newRootTester(t, a, 900, 650)
+	for _, cmd := range []string{"PING", "GET a", "SET b 1", "get c"} {
+		tb.replInput = cmd
+		a.replRun(tb, p)
+	}
+	tt.Frame()
+
+	// 前缀不区分大小写：GE 命中 GET a / get c。
+	tb.replInput = "GE"
+	tt.KeyDown(ui.KeyUp)
+	if tb.replInput != "get c" {
+		t.Fatalf("prefix up 1 = %q", tb.replInput)
+	}
+	tt.KeyDown(ui.KeyUp)
+	if tb.replInput != "GET a" {
+		t.Fatalf("prefix up 2 = %q", tb.replInput)
+	}
+	tt.KeyDown(ui.KeyUp)
+	if tb.replInput != "GET a" {
+		t.Fatalf("prefix up clamp = %q", tb.replInput)
+	}
+	tt.Frame()
+	if !tt.HasText(locales.ReplHistoryHint(1, 2, "GE")) {
+		t.Fatalf("history hint missing: %v", tt.Texts())
+	}
+
+	// ↓ 回到浏览前的草稿，提示消失。
+	tt.KeyDown(ui.KeyDown)
+	if tb.replInput != "get c" {
+		t.Fatalf("prefix down 1 = %q", tb.replInput)
+	}
+	tt.KeyDown(ui.KeyDown)
+	if tb.replInput != "GE" {
+		t.Fatalf("prefix down to draft = %q", tb.replInput)
+	}
+	tt.Frame()
+	if tt.HasText(locales.ReplHistoryHintAll(1, 2)) {
+		t.Fatalf("history hint must clear after leaving browsing")
+	}
+
+	// 空前缀 = 全量历史，保留原来的线性行为。
+	tb.replInput = ""
+	tt.KeyDown(ui.KeyUp)
+	if tb.replInput != "get c" {
+		t.Fatalf("all history up = %q", tb.replInput)
+	}
+
+	// 真实打字（信号变化）也要参与前缀过滤：OnChange 把输入同步到 t.replInput。
+	a.setReplInput(tb, "")
+	tt.Type("GE")
+	if tb.replInput != "GE" {
+		t.Fatalf("typed input not synced: %q", tb.replInput)
+	}
+	tt.KeyDown(ui.KeyUp)
+	if tb.replInput != "get c" {
+		t.Fatalf("typed prefix up = %q", tb.replInput)
 	}
 }
 

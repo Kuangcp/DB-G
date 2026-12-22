@@ -7522,13 +7522,13 @@ func (msgs Messages) KeyCancelSelection() string {
 	return Catalog.Format(msgs.locale, "keyCancelSelection", nil)
 }
 
-// KeyCompletion says "SQL Completion"
+// KeyCompletion says "Completion"
 // in the language the app shows.
 func KeyCompletion() string {
 	return Catalog.Say("keyCompletion", nil)
 }
 
-// KeyCompletion says "SQL Completion"
+// KeyCompletion says "Completion"
 // in the language of msgs.
 func (msgs Messages) KeyCompletion() string {
 	return Catalog.Format(msgs.locale, "keyCompletion", nil)
@@ -12116,6 +12116,30 @@ func ReplTabKeys() string {
 // in the language of msgs.
 func (msgs Messages) ReplTabKeys() string {
 	return Catalog.Format(msgs.locale, "replTabKeys", nil)
+}
+
+// ReplHistoryHint says "History {pos, number}/{total, number} · prefix {prefix}"
+// in the language the app shows.
+func ReplHistoryHint(pos int, total int, prefix string) string {
+	return Catalog.Say("replHistoryHint", map[string]any{"pos": pos, "total": total, "prefix": prefix})
+}
+
+// ReplHistoryHint says "History {pos, number}/{total, number} · prefix {prefix}"
+// in the language of msgs.
+func (msgs Messages) ReplHistoryHint(pos int, total int, prefix string) string {
+	return Catalog.Format(msgs.locale, "replHistoryHint", map[string]any{"pos": pos, "total": total, "prefix": prefix})
+}
+
+// ReplHistoryHintAll says "History {pos, number}/{total, number}"
+// in the language the app shows.
+func ReplHistoryHintAll(pos int, total int) string {
+	return Catalog.Say("replHistoryHintAll", map[string]any{"pos": pos, "total": total})
+}
+
+// ReplHistoryHintAll says "History {pos, number}/{total, number}"
+// in the language of msgs.
+func (msgs Messages) ReplHistoryHintAll(pos int, total int) string {
+	return Catalog.Format(msgs.locale, "replHistoryHintAll", map[string]any{"pos": pos, "total": total})
 }
 
 // ReplTabHint says "Tab:"

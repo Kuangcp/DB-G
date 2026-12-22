@@ -73,11 +73,11 @@ func TestRedisCommandConsoleUI(t *testing.T) {
 	if len(ranges) != 2 {
 		t.Fatalf("ranges = %+v", ranges)
 	}
-	if a.keyActionEnabled("format") || a.keyActionEnabled("completion") {
+	if a.keyActionEnabled("format") || a.keyActionEnabled("aiRewrite") {
 		t.Fatal("SQL actions must be disabled in command console")
 	}
-	if !a.keyActionEnabled("exec") {
-		t.Fatal("exec must stay enabled")
+	if !a.keyActionEnabled("exec") || !a.keyActionEnabled("completion") {
+		t.Fatal("exec and completion must stay enabled in command console")
 	}
 
 	a.code.SetText("GET")
@@ -89,6 +89,33 @@ func TestRedisCommandConsoleUI(t *testing.T) {
 	items = a.commandCompletionItems(myeditor.CompletionRequest{Offset: len("CONFIG ")})
 	if len(items) != 1 || items[0].Label != "GET" {
 		t.Fatalf("subcommand completions = %+v", items)
+	}
+
+	// 无子命令的命令：第一个参数补已加载的键名（和 REPL 一致）。
+	st := a.keyspaceFor(added.ID, "db0")
+	st.keys["user:1"] = engine.KeyInfo{Key: "user:1", Type: "string"}
+	st.keys["user:2"] = engine.KeyInfo{Key: "user:2", Type: "string"}
+	st.keys["other key"] = engine.KeyInfo{Key: "other key", Type: "string"}
+	a.code.SetText("GET user")
+	r := a.commandCompletionRequestAt(len("GET user"))
+	if r.Prefix != "user" {
+		t.Fatalf("explicit completion prefix = %q", r.Prefix)
+	}
+	items = a.commandCompletionItems(r)
+	if len(items) != 2 || items[0].Label != "user:1" || items[1].Label != "user:2" {
+		t.Fatalf("key completions = %+v", items)
+	}
+	// 带空格的键会改变命令切词，不进入候选。
+	a.code.SetText("GET other")
+	items = a.commandCompletionItems(myeditor.CompletionRequest{Offset: len("GET other"), Prefix: "other"})
+	if len(items) != 0 {
+		t.Fatalf("unsafe key must be skipped: %+v", items)
+	}
+	// 新参数刚起头（行尾空格）不补上一个词的前缀，避免插入错位。
+	a.code.SetText("GET user ")
+	items = a.commandCompletionItems(myeditor.CompletionRequest{Offset: len("GET user "), Prefix: ""})
+	if len(items) != 0 {
+		t.Fatalf("trailing space must not complete: %+v", items)
 	}
 
 	a.code.SetText("FLUSHALL")

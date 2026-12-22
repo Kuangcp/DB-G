@@ -61,13 +61,14 @@ func actionByIDOrNil(id string) *keyAction {
 }
 
 // keyActionEnabled 按控制台方言过滤动作。命令式控制台没有 SQL 格式化、
-// SQL 补全、DDL 与结果编辑，键位也不注册，避免按了没反应或误触发 SQL。
+// SQL 候选、DDL 与结果编辑，键位也不注册，避免按了没反应或误触发 SQL；
+// 补全本身保留，但换成命令/子命令/键名候选。
 func (a *root) keyActionEnabled(id string) bool {
 	if !a.commandConsole() {
 		return true
 	}
 	switch id {
-	case "format", "completion", "aiRewrite", "viewDDL", "setNull":
+	case "format", "aiRewrite", "viewDDL", "setNull":
 		return false
 	}
 	return true
@@ -228,7 +229,12 @@ func (a *root) runKeyAction(id string) {
 		a.exitSelectionMode()
 	case "completion":
 		if a.code != nil {
-			a.code.state.ShowCompletions(-1, a.completionItemsAt(a.code.state.Cursor()))
+			if a.commandConsole() {
+				// 命令控制台补命令/子命令/已加载的键名；SQL 候选在这里没有意义。
+				a.showCommandCompletions(a.commandCompletionRequestAt(a.code.state.Cursor()))
+			} else {
+				a.code.state.ShowCompletions(-1, a.completionItemsAt(a.code.state.Cursor()))
+			}
 		}
 	}
 }

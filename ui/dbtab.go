@@ -52,7 +52,9 @@ type dbTab struct {
 	replScroll      *ui.ScrollState
 	replScrollToEnd bool
 	replHistory     []string
-	replHistPos     int
+	replHistFilter  string   // 浏览历史时锁定的前缀（shell 式 history-search）
+	replHistView    []string // 按前缀过滤后的历史，旧 → 新
+	replHistViewIx  int      // 当前在 replHistView 的位置；-1 = 正在编辑草稿
 	replDraft       string
 
 	replCompItems   []string
@@ -93,38 +95,75 @@ func (t *dbTab) replRemember(cmd string) {
 			t.replHistory = append([]string(nil), t.replHistory[len(t.replHistory)-replMaxHistory:]...)
 		}
 	}
-	t.replHistPos = len(t.replHistory)
-	t.replDraft = ""
+	t.replResetHistoryNav()
 	t.replCompItems, t.replCompApplied = nil, ""
 }
 
-// replHistoryPrev 向上翻历史；第一次翻时保存当前输入为草稿。
+// replResetHistoryNav 结束历史浏览：下次按 ↑ 会重新用当前输入做前缀过滤。
+func (t *dbTab) replResetHistoryNav() {
+	t.replHistFilter, t.replHistView, t.replHistViewIx = "", nil, -1
+	t.replDraft = ""
+}
+
+// replHistoryMatches 返回历史里以 prefix 开头的命令（大小写不敏感，旧 → 新）。
+func (t *dbTab) replHistoryMatches(prefix string) []string {
+	lp := strings.ToLower(prefix)
+	out := make([]string, 0, min(len(t.replHistory), 64))
+	for _, cmd := range t.replHistory {
+		if lp == "" || strings.HasPrefix(strings.ToLower(cmd), lp) {
+			out = append(out, cmd)
+		}
+	}
+	return out
+}
+
+// replHistoryPrev 像 shell 的 history-search-backward：开始浏览时以当前输入为前缀
+// 过滤历史，之后 ↑ 在过滤结果里向前；没有匹配就留在原输入。
 func (a *root) replHistoryPrev(t *dbTab) {
 	if len(t.replHistory) == 0 {
 		return
 	}
-	if t.replHistPos >= len(t.replHistory) {
+	if t.replHistViewIx < 0 {
+		view := t.replHistoryMatches(t.replInput)
+		if len(view) == 0 {
+			return
+		}
 		t.replDraft = t.replInput
-		t.replHistPos = len(t.replHistory)
+		t.replHistFilter = t.replInput
+		t.replHistView = view
+		t.replHistViewIx = len(view) - 1
+	} else if t.replHistViewIx > 0 {
+		t.replHistViewIx--
+	} else {
+		return
 	}
-	if t.replHistPos > 0 {
-		t.replHistPos--
-	}
-	a.setReplInput(t, t.replHistory[t.replHistPos])
+	a.setReplInput(t, t.replHistView[t.replHistViewIx])
 }
 
-// replHistoryNext 向下翻历史；越过最后一条回到草稿。
+// replHistoryNext 向下翻历史；越过最新一条回到浏览前的草稿。
 func (a *root) replHistoryNext(t *dbTab) {
-	if len(t.replHistory) == 0 || t.replHistPos >= len(t.replHistory) {
+	if t.replHistViewIx < 0 {
 		return
 	}
-	t.replHistPos++
-	if t.replHistPos >= len(t.replHistory) {
-		t.replHistPos = len(t.replHistory)
-		a.setReplInput(t, t.replDraft)
+	if t.replHistViewIx+1 >= len(t.replHistView) {
+		draft := t.replDraft
+		t.replResetHistoryNav()
+		a.setReplInput(t, draft)
 		return
 	}
-	a.setReplInput(t, t.replHistory[t.replHistPos])
+	t.replHistViewIx++
+	a.setReplInput(t, t.replHistView[t.replHistViewIx])
+}
+
+// replHistoryHint 是浏览历史时显示在输入框下方的位置提示。
+func (a *root) replHistoryHint(t *dbTab) string {
+	if t.replHistViewIx < 0 || len(t.replHistView) == 0 {
+		return ""
+	}
+	if t.replHistFilter == "" {
+		return locales.ReplHistoryHintAll(t.replHistViewIx+1, len(t.replHistView))
+	}
+	return locales.ReplHistoryHint(t.replHistViewIx+1, len(t.replHistView), t.replHistFilter)
 }
 
 // setReplInput 同步 REPL 输入框信号与字段（历史/补全/执行都经过这里）。
@@ -187,7 +226,7 @@ func (a *root) openDBTab(p app.ConnProfile, db string) {
 			if len(t.replHistory) > replMaxHistory {
 				t.replHistory = t.replHistory[len(t.replHistory)-replMaxHistory:]
 			}
-			t.replHistPos = len(t.replHistory)
+			t.replResetHistoryNav()
 		}
 		a.tabs.TempTabs[id] = t
 		a.tabs.TempOrder = append(a.tabs.TempOrder, id)
@@ -690,8 +729,23 @@ func (a *root) replPane(t *dbTab, p app.ConnProfile) {
 		in := ui.TextInput(t.replSig)
 		in.Placeholder(locales.ReplPlaceholder()).Style(s.Font("monospace")).AutoFocus()
 		in.Style(s.Width(s.Fill))
+		// 打字/粘贴是编辑中的文本来源：历史前缀过滤与 Tab 补全都读 t.replInput。
+		// 用户改过输入就结束历史浏览，下次 ↑ 重新按当前前缀过滤；程序化的
+		// setReplInput 会先写字段，这里看到值相同直接返回，不会打断浏览。
+		in.OnChange(func() {
+			v := t.replSig.Peek()
+			if v == t.replInput {
+				return
+			}
+			t.replInput = v
+			t.replResetHistoryNav()
+		})
 		ui.Dynamic(func() {
 			t.replSig.Get()
+			if hint := a.replHistoryHint(t); hint != "" {
+				ui.Text(hint).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+				return
+			}
 			if hints := a.replCompletionHints(t); hints != "" {
 				ui.Text(hints).Style(s.Font("monospace"), s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 			}
