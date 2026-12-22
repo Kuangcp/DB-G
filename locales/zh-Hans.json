@@ -996,6 +996,7 @@
   "keyspaceRefresh": "刷新键列表",
   "keyReload": "刷新键数据",
   "keyViewFormat": "格式",
+  "cellFormat": "单元格格式",
   "keyFormatText": "文本",
   "keyFormatBinary": "二进制",
   "keyFormatJSONInvalid": "JSON 解析失败，按文本显示",

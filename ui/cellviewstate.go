@@ -5,7 +5,12 @@ import "github.com/egoist/mygo/ui"
 // cellViewState 是单元格查看/编辑弹窗与 JSON 树的状态。
 type cellViewState struct {
 	Open          bool
-	Title         string
+	Title         string // 标题栏文本（BaseTitle + 格式后缀）
+	BaseTitle     string // 不含格式后缀的标题
+	Raw           string // 原始值：切换格式时重建
+	Format        string // 当前格式：text/binary/json/xml
+	FormatSig     *ui.Signal[string]
+	Notice        string // 格式解析失败的提示
 	Text          string
 	JSONOK        bool          // 当前内容按 JSON 树渲染
 	JSONRoot      *jsonTreeNode // 解析后的 JSON 树
@@ -30,6 +35,7 @@ func newCellViewState() cellViewState {
 		ModalH:    cellModalDefaultH,
 		Wrap:      true,
 		FindQuery: ui.NewSignal(""),
+		FormatSig: ui.NewSignal(keyFormatText),
 		Version:   ui.NewSignal(0),
 	}
 }

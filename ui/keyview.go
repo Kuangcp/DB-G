@@ -31,6 +31,7 @@ type keyTab struct {
 	stringView   *myeditor.State
 	stringRaw    string             // string 原始值（切换渲染格式时重建展示）
 	viewMode     *ui.Signal[string] // 内容区格式：text/binary/json/xml
+	viewCache    map[[2]int]string  // 当前格式下单元格预览缓存（行/列 → 文本）
 	formatErr    string             // 当前格式解析失败的提示
 	loading      bool
 	err          string
@@ -305,6 +306,7 @@ func (a *root) loadKeyTab(t *keyTab, offset int, cursor, after, before string) {
 			return
 		}
 		t.value = kv
+		t.viewCache = nil
 		t.typ = kv.Type
 		t.offset = offset
 		a.resetKeyGrid(t, kv)
@@ -552,27 +554,12 @@ func (a *root) keyPane(t *keyTab) {
 					})
 				})
 			}
-			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-				if t.formatErr != "" {
-					ui.Text(t.formatErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).
-						Tooltip(t.formatErr)
-				}
-				ui.Spacer()
-				if t.viewMode == nil {
-					t.viewMode = ui.NewSignal(keyFormatText)
-				}
-				ui.SelectNamed(t.viewMode, keyFormatOptions(), keyFormatLabel).
-					Label(locales.KeyViewFormat()).
-					Style(s.Width(132)).
-					OnChange(func() {
-						a.applyKeyViewMode(t)
-						a.tempChanged()
-					})
-			})
+			a.keyFormatRow(t)
 			if t.stringView != nil {
 				myeditor.View(t.stringView).Style(s.Grow(1), s.Width(s.Fill))
 			}
 		default:
+			a.keyFormatRow(t)
 			a.keyValueTable(t)
 			if t.value.Type == "stream" {
 				a.keyStreamTools(t)
@@ -582,6 +569,52 @@ func (a *root) keyPane(t *keyTab) {
 			}
 		}
 	})
+}
+
+// keyFormatRow 是值内容区上方的格式条：左侧提示解析失败，右侧是文本/二进制/JSON/XML 下拉。
+// string 与集合类键共用；编辑态不显示（编辑只看原文）。
+func (a *root) keyFormatRow(t *keyTab) {
+	if t == nil || t.value == nil {
+		return
+	}
+	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+		if t.formatErr != "" {
+			ui.Text(t.formatErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).
+				Tooltip(t.formatErr)
+		}
+		ui.Spacer()
+		if t.viewMode == nil {
+			t.viewMode = ui.NewSignal(keyFormatText)
+		}
+		ui.SelectNamed(t.viewMode, keyFormatOptions(), keyFormatLabel).
+			Label(locales.KeyViewFormat()).
+			Style(s.Width(132)).
+			OnChange(func() {
+				a.applyKeyViewMode(t)
+				a.tempChanged()
+			})
+	})
+}
+
+// keyCellDisplay 返回键值表单元格的展示文本，按当前格式缓存，避免逐帧重复解析。
+func (a *root) keyCellDisplay(t *keyTab, row, col int, v any) string {
+	format := keyFormatText
+	if t != nil && t.viewMode != nil {
+		format = normalizeKeyFormat(t.viewMode.Peek())
+	}
+	if format == keyFormatText {
+		return keyCellTextDisplay(v)
+	}
+	key := [2]int{row, col}
+	if t.viewCache == nil {
+		t.viewCache = map[[2]int]string{}
+	}
+	if text, ok := t.viewCache[key]; ok {
+		return text
+	}
+	text := cellFormatDisplay(v, format)
+	t.viewCache[key] = text
+	return text
 }
 
 func keyValueLen(kv *engine.KeyValue) int {
@@ -662,7 +695,7 @@ func (a *root) keyValueTable(t *keyTab) {
 		if dataCol < 0 || dataCol >= len(kv.Columns) || dataCol >= len(kv.Rows[row]) {
 			return
 		}
-		ui.Text(keyCellTextDisplay(kv.Rows[row][dataCol])).Style(s.SingleLine(true))
+		ui.Text(a.keyCellDisplay(t, row, dataCol, kv.Rows[row][dataCol])).Style(s.SingleLine(true))
 	})
 	tbl.HeaderCell(func(cell ui.Element, col int) {
 		grid.headerCells[col] = cell

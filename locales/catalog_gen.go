@@ -11650,6 +11650,18 @@ func (msgs Messages) KeyViewFormat() string {
 	return Catalog.Format(msgs.locale, "keyViewFormat", nil)
 }
 
+// CellFormat says "Cell format"
+// in the language the app shows.
+func CellFormat() string {
+	return Catalog.Say("cellFormat", nil)
+}
+
+// CellFormat says "Cell format"
+// in the language of msgs.
+func (msgs Messages) CellFormat() string {
+	return Catalog.Format(msgs.locale, "cellFormat", nil)
+}
+
 // KeyFormatText says "Text"
 // in the language the app shows.
 func KeyFormatText() string {

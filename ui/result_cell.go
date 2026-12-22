@@ -194,35 +194,92 @@ func (a *root) openCellViewer(r *engine.QueryResult, row, col int) {
 	if hint, ok := app.TimeZoneHint(a.gridKind(), resultColumnType(r, col), v); ok {
 		tz = locales.CellViewerTimeZone(hint)
 	}
-	a.showCellViewer(r.Columns[col], cellStringFor(a.gridKind(), r, col, v), tz)
+	a.showCellViewerFormat(r.Columns[col], cellStringFor(a.gridKind(), r, col, v), tz, keyFormatText)
 }
 
-// showCellViewer 弹出完整内容查看器；结果网格与 Redis 键值表共用。
+// showCellViewer 弹出完整内容查看器，格式沿用文本（自动识别 JSON 对象/数组）；
+// 结果网格与资源记录弹窗用它。
 func (a *root) showCellViewer(title, raw, timeZone string) {
-	text, isJSON := formatCellText(raw)
-	a.cellView.Title = title
-	if isJSON {
-		a.cellView.Title += "（JSON）"
+	a.showCellViewerFormat(title, raw, timeZone, keyFormatText)
+}
+
+// showCellViewerFormat 按指定格式打开查看器：文本（自动识别 JSON）、JSON、XML 或二进制。
+func (a *root) showCellViewerFormat(title, raw, timeZone, format string) {
+	cv := &a.cellView
+	cv.BaseTitle = title
+	cv.Raw = raw
+	cv.TimeZone = timeZone
+	cv.Format = normalizeKeyFormat(format)
+	if cv.FormatSig == nil {
+		cv.FormatSig = ui.NewSignal(cv.Format)
+	} else {
+		cv.FormatSig.Set(cv.Format)
 	}
-	a.cellView.Text = text
-	a.fitCellModal(text, isJSON)
-	a.cellView.TimeZone = timeZone
-	a.cellView.JSONOK = false
-	a.cellView.JSONRoot, a.cellView.JSONRows = nil, nil
-	a.cellView.JSONExpanded, a.cellView.JSONTruncated = nil, false
-	a.cellView.FindOpen = false
-	a.cellView.FindQuery.Set("")
-	a.cellView.FindLast = ""
-	a.cellView.FindHits, a.cellView.FindCur = nil, 0
+	a.resetCellView(true)
+	a.setDialogFlag(&cv.Open, true)
+}
+
+// resetCellView 按当前格式重建查看器内容；拟合尺寸只在打开时做，
+// 切换格式时保留用户拖出来的窗口大小。
+func (a *root) resetCellView(fit bool) {
+	cv := &a.cellView
+	text := cv.Raw
+	wantJSON := false
+	cv.Notice = ""
+	switch cv.Format {
+	case keyFormatBinary:
+		text = keyHexDump([]byte(cv.Raw))
+	case keyFormatJSON:
+		if pretty, ok := keyPrettyJSON(cv.Raw); ok {
+			text, wantJSON = pretty, true
+		} else {
+			cv.Notice = locales.KeyFormatJSONInvalid()
+		}
+	case keyFormatXML:
+		if pretty, ok := keyPrettyXML(cv.Raw); ok {
+			text = pretty
+		} else {
+			cv.Notice = locales.KeyFormatXMLInvalid()
+		}
+	default:
+		// 文本格式保持原有体验：合法 JSON 对象/数组直接按树展示。
+		var auto bool
+		text, auto = formatCellText(cv.Raw)
+		wantJSON = auto
+	}
+	cv.Text = text
+	cv.Title = cv.BaseTitle
+	if cv.Format == keyFormatJSON || (cv.Format == keyFormatText && wantJSON) {
+		cv.Title += "（JSON）"
+	}
+	cv.JSONOK = false
+	cv.JSONRoot, cv.JSONRows = nil, nil
+	cv.JSONExpanded, cv.JSONTruncated = nil, false
+	cv.FindOpen = false
+	cv.FindQuery.Set("")
+	cv.FindLast = ""
+	cv.FindHits, cv.FindCur = nil, 0
 	// 避免对超大文本做树解析（解析与节点量都随大小爆炸），超出就退回纯文本。
-	if isJSON && len(a.cellView.Text) <= 1<<20 {
-		if root, truncated, err := buildJSONTree([]byte(a.cellView.Text)); err == nil &&
+	if wantJSON && len(text) <= 1<<20 {
+		if root, truncated, err := buildJSONTree([]byte(text)); err == nil &&
 			(root.kind == "object" || root.kind == "array") {
 			a.applyCellJSON(root, truncated)
-			a.cellView.JSONOK = true
+			cv.JSONOK = true
 		}
 	}
-	a.setDialogFlag(&a.cellView.Open, true)
+	if fit {
+		a.fitCellModal(text, cv.JSONOK)
+	}
+	a.bumpCellView()
+}
+
+// normalizeKeyFormat 把未知格式收敛到文本，避免持久化/外部调用传进怪值。
+func normalizeKeyFormat(format string) string {
+	switch format {
+	case keyFormatBinary, keyFormatJSON, keyFormatXML:
+		return format
+	}
+	return keyFormatText
 }
 
 // cellModalSize 返回查看/编辑弹窗当前尺寸；首次使用时补默认值。
@@ -350,7 +407,22 @@ func (a *root) viewerToolbar() {
 			ui.Text(locales.JsonTooManyNodes(maxJSONTreeRows)).
 				Style(style.FontSize(11), style.TextColor(style.Palette.Warning), style.SingleLine(true))
 		}
+		if a.cellView.Notice != "" {
+			ui.Text(a.cellView.Notice).
+				Style(style.FontSize(11), style.TextColor(style.Palette.Danger), style.SingleLine(true)).
+				Tooltip(a.cellView.Notice)
+		}
 		ui.Spacer()
+		if a.cellView.FormatSig == nil {
+			a.cellView.FormatSig = ui.NewSignal(normalizeKeyFormat(a.cellView.Format))
+		}
+		ui.SelectNamed(a.cellView.FormatSig, keyFormatOptions(), keyFormatLabel).
+			Label(locales.CellFormat()).
+			Style(style.Width(96)).
+			OnChange(func() {
+				a.cellView.Format = normalizeKeyFormat(a.cellView.FormatSig.Peek())
+				a.resetCellView(false)
+			})
 		if a.cellView.JSONOK {
 			iconButtonPlain(iconSearch, locales.CellViewerFind(), style.Transparent).OnClick(func() {
 				a.cellView.FindOpen = !a.cellView.FindOpen

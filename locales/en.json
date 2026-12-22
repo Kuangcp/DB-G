@@ -1110,6 +1110,7 @@
   "keyspaceRefresh": "Refresh key list",
   "keyReload": "Reload key data",
   "keyViewFormat": "Format",
+  "cellFormat": "Cell format",
   "keyFormatText": "Text",
   "keyFormatBinary": "Binary",
   "keyFormatJSONInvalid": "Invalid JSON; showing text",

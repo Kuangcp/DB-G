@@ -221,7 +221,11 @@ func (a *root) openKeyCellViewer(t *keyTab, row, col int) {
 	if kv == nil || row < 0 || row >= len(kv.Rows) || col < 0 || col >= len(kv.Columns) {
 		return
 	}
-	a.showCellViewer(kv.Columns[col], keyCellClipValue(kv.Rows[row][col]), "")
+	format := keyFormatText
+	if t.viewMode != nil {
+		format = normalizeKeyFormat(t.viewMode.Peek())
+	}
+	a.showCellViewerFormat(kv.Columns[col], keyCellClipValue(kv.Rows[row][col]), "", format)
 }
 
 // keyCellMenu 是键值表的右键菜单：复制、粘贴、查看完整内容，与结果网格一致。

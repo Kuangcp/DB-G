@@ -62,6 +62,34 @@ func TestKeyPrettyXML(t *testing.T) {
 	}
 }
 
+func TestCellFormatDisplay(t *testing.T) {
+	cases := []struct {
+		v      any
+		format string
+		want   string
+	}{
+		// 文本模式与结果表格一致：控制字符转义。
+		{"a\nb", keyFormatText, `a\nb`},
+		// 转义 JSON 在单元格里压成紧凑单行，键顺序不变。
+		{`{\"b\":1,\"a\":2}`, keyFormatJSON, `{"b":1,"a":2}`},
+		{`{"id":18446744073709551615}`, keyFormatJSON, `{"id":18446744073709551615}`},
+		// XML 压成一行。
+		{`<a><b>1</b></a>`, keyFormatXML, `<a><b>1</b></a>`},
+		// 二进制：前 16 字节 hex。
+		{[]byte("A\x00bc"), keyFormatBinary, "41 00 62 63"},
+		{[]byte(strings.Repeat("x", 20)), keyFormatBinary, "78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 …"},
+		// 解析失败回退文本。
+		{"hello", keyFormatJSON, "hello"},
+		{"hello", keyFormatXML, "hello"},
+		{int64(42), keyFormatJSON, "42"},
+	}
+	for _, c := range cases {
+		if got := cellFormatDisplay(c.v, c.format); got != c.want {
+			t.Fatalf("cellFormatDisplay(%v, %s) = %q, want %q", c.v, c.format, got, c.want)
+		}
+	}
+}
+
 func TestKeyHexDump(t *testing.T) {
 	got := keyHexDump([]byte("A\x00bc"))
 	want := "00000000  41 00 62 63                                      |A.bc|\n"
@@ -71,6 +99,84 @@ func TestKeyHexDump(t *testing.T) {
 }
 
 // 内容区右上角的格式下拉：默认文本，可切 JSON（含转义 JSON）、二进制、XML；
+// 集合类键沿用同一个格式下拉：单元格预览按格式渲染，双击单元格的查看器
+// 继承当前格式（可直接按 JSON 树看转义 JSON），查看器里还能再切。
+func TestKeyHashFormatAndCellViewer(t *testing.T) {
+	sess := &fakeKeySession{values: []engine.KeyValue{{
+		Type: "hash", Columns: []string{"field", "value"}, Done: true, TTL: time.Minute,
+		Rows: [][]any{{"cfg", `{\"name\":\"a\",\"n\":1}`}, {"plain", "hello"}},
+	}}}
+	a, p := redisTestRoot(t, sess)
+	a.tree.Schemas[p.ID] = []string{"db0"}
+	a.openDBTab(p, "db0")
+	a.openKeyTab(p, "db0", "h")
+	tt := newRootTester(t, a, 1000, 650)
+	tt.Frame()
+	tt.Frame()
+
+	// 默认文本：转义 JSON 原样显示。
+	if !tt.HasText(`{\"name\":\"a\",\"n\":1}`) {
+		t.Fatalf("default text cell missing: %v", tt.Texts())
+	}
+
+	// 键详情头的下拉切到 JSON：单元格变紧凑单行。
+	if err := tt.Click(locales.KeyViewFormat()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("JSON"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(`{"name":"a","n":1}`) {
+		t.Fatalf("json cell missing: %v", tt.Texts())
+	}
+
+	// 双击单元格：查看器继承 JSON 格式并按树展示。
+	rect, ok := tt.Find(`{"name":"a","n":1}`)
+	if !ok {
+		t.Fatalf("json cell rect missing: %v", tt.Texts())
+	}
+	tt.ClickAt(rect.X+2, rect.Y+2)
+	tt.ClickAt(rect.X+2, rect.Y+2)
+	tt.Frame()
+	tt.Frame()
+	if !a.cellView.Open || a.cellView.Format != keyFormatJSON || !a.cellView.JSONOK {
+		t.Fatalf("cell viewer = open=%v format=%q json=%v", a.cellView.Open, a.cellView.Format, a.cellView.JSONOK)
+	}
+
+	// 查看器里切到二进制：正文变 hex dump，并保留窗口尺寸。
+	w, h := a.cellView.ModalW, a.cellView.ModalH
+	if err := tt.Click(locales.CellFormat()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(locales.KeyFormatBinary()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.cellView.Format != keyFormatBinary || a.cellView.JSONOK {
+		t.Fatalf("viewer format = %q json=%v", a.cellView.Format, a.cellView.JSONOK)
+	}
+	if !strings.HasPrefix(a.cellView.Text, "00000000  7b 5c 22") {
+		t.Fatalf("binary dump = %q", a.cellView.Text)
+	}
+	if a.cellView.ModalW != w || a.cellView.ModalH != h {
+		t.Fatalf("format switch resized the viewer: %vx%v -> %vx%v", w, h, a.cellView.ModalW, a.cellView.ModalH)
+	}
+
+	// 关掉查看器，键详情切回文本：缓存要失效，单元格恢复原文。
+	a.setDialogFlag(&a.cellView.Open, false)
+	if err := tt.Click(locales.KeyViewFormat()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(locales.KeyFormatText()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(`{\"name\":\"a\",\"n\":1}`) {
+		t.Fatalf("text cell not restored after format switch: %v", tt.Texts())
+	}
+}
+
 // 解析失败回退文本并提示，只影响展示。
 func TestKeyStringFormatSwitch(t *testing.T) {
 	raw := `{\"name\":\"a\"}`

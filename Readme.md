@@ -92,7 +92,7 @@ Release 页面提供安装包（GitHub / Gitee 均可）：
 | 诊断 | 启动健康检查、连接可达性探测（不建会话）、错误归类与可复制诊断行、最近错误面板 |
 | 对象树与表视图 | 懒加载对象树（类型彩色图标、悬浮查看注释、表/视图展开字段/索引/外键/触发器）、DDL 与表统计、临时表视图（数据/结构/DDL）、索引/触发器/例程/序列/物化视图/事件/字典查看；Redis 双击 DB 打开键浏览器标签：左树（`SCAN` 分页 + `MATCH` 过滤 + 前缀虚拟文件夹）+ 右栏详情 + DB 内页内标签（一个键一个标签，另有 REPL 标签） |
 | 数据源监控 | 数据源右键打开临时监控标签：连接/会话、QPS/TPS/流量、缓存命中、CPU/内存、趋势图、原始状态；进程搜索/排序、完整 SQL 与 Kill；Redis 额外提供服务信息、按 DB 键空间统计、慢日志与可搜索 INFO 表 |
-| 数据编辑 | 单表 + 主键结果直接增删改，参数化预览、单事务提交、失败回滚；Redis 新建键（六种类型）、DB 内 REPL 页内标签、string 值格式切换（文本/二进制/JSON/XML）、string/hash/list/set/zset 类型化编辑（list 支持按索引删除/插入，编辑模式也支持批量提交）、二进制字段/值转义只读、stream 条目前后翻页与追加/删除、消费组与 pending 摘要、TTL/重命名/删除与指纹冲突检查 |
+| 数据编辑 | 单表 + 主键结果直接增删改，参数化预览、单事务提交、失败回滚；Redis 新建键（六种类型）、DB 内 REPL 页内标签、string 与集合类键值格式切换（文本/二进制/JSON/XML，含转义的 JSON）、string/hash/list/set/zset 类型化编辑（list 支持按索引删除/插入，编辑模式也支持批量提交）、二进制字段/值转义只读、stream 条目前后翻页与追加/删除、消费组与 pending 摘要、TTL/重命名/删除与指纹冲突检查 |
 | 补全与执行计划 | 方言关键字/表列补全、自定义 SQL 片段补全、AI 内联补全；统一执行计划树、ANALYZE（PostgreSQL 族 / MySQL 族）；Redis 命令名/子命令补全、命令历史面板 |
 | AI 助手 | Chat-to-SQL、只读工具调查（可选 Agent loop，多数据源、MCP 同源工具面、分页、工具卡片与预算）、Skills / AGENTS.md 上下文层、上下文预算与脱敏、SQL 改写/错误修复、本地自检、会话管理 |
 | MCP | 只读 MCP server：本机 HTTP + Bearer + stdio bridge，仅 GUI 运行期间可用；结构/DDL/查询/计划工具、resources、prompts 与 completions，写操作与 DDL 拒绝 |
