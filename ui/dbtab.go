@@ -484,6 +484,40 @@ func replScalar(v any) string {
 	}
 }
 
+// replScalarLines 把一个单列回复转成 REPL 行：多行 bulk string（INFO、CLIENT LIST…）
+// 按真实换行铺开，和 redis-cli 一样不再显示成一行 `\r\n` 转义；其余值仍按单行引号风格。
+func replScalarLines(v any) []replLine {
+	var s string
+	switch x := v.(type) {
+	case string:
+		s = x
+	case []byte:
+		s = string(x)
+	default:
+		return []replLine{{text: replScalar(v), kind: replOutput}}
+	}
+	if !strings.ContainsAny(s, "\r\n") {
+		return []replLine{{text: replScalar(v), kind: replOutput}}
+	}
+	lines := strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
+	for len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) <= 1 {
+		// 只有换行结尾的普通字符串仍按引号风格展示。
+		return []replLine{{text: replScalar(v), kind: replOutput}}
+	}
+	if len(lines) > replMaxRows {
+		rest := len(lines) - replMaxRows
+		lines = append(lines[:replMaxRows:replMaxRows], fmt.Sprintf("… (%d more)", rest))
+	}
+	out := make([]replLine, 0, len(lines))
+	for _, ln := range lines {
+		out = append(out, replLine{text: escapeControlChars(ln), kind: replOutput})
+	}
+	return out
+}
+
 // replFormatResult 把查询结果转成 REPL 里的文本行。
 func replFormatResult(res *engine.QueryResult) []replLine {
 	if res == nil {
@@ -509,7 +543,7 @@ func replFormatResult(res *engine.QueryResult) []replLine {
 			if len(row) > 0 {
 				v = row[0]
 			}
-			out = append(out, replLine{text: replScalar(v), kind: replOutput})
+			out = append(out, replScalarLines(v)...)
 		}
 		return out
 	}

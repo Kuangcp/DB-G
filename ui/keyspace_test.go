@@ -1057,6 +1057,44 @@ func TestRedisRepl(t *testing.T) {
 	}
 }
 
+// 多行 bulk string（INFO memory、CLIENT LIST 等）按真实换行渲染，不再显示成一行 \r\n 转义。
+func TestRedisReplMultilineOutput(t *testing.T) {
+	sess := &fakeKeySession{runResult: &engine.QueryResult{
+		IsQuery: true, Columns: []string{"value"},
+		Rows: [][]any{{"# Memory\r\nused_memory:1024\r\nused_memory_human:1.00K\r\nmaxmemory:0\r\n"}},
+	}}
+	a, p := redisTestRoot(t, sess)
+	a.openDBTab(p, "db0")
+	tb := a.activeDBTab()
+	tb.replOpen, tb.replActive = true, true
+	tb.replInput = "INFO memory"
+	a.replRun(tb, p)
+
+	want := []string{"> INFO memory", "# Memory", "used_memory:1024", "used_memory_human:1.00K", "maxmemory:0"}
+	var got []string
+	for _, ln := range tb.replLines {
+		got = append(got, ln.text)
+	}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("multiline output = %q, want %q", got, want)
+	}
+	tt := newRootTester(t, a, 900, 650)
+	tt.Frame()
+	for _, line := range want[1:] {
+		if !tt.HasText(line) {
+			t.Fatalf("line %q not rendered: %v", line, tt.Texts())
+		}
+	}
+
+	// 单行字符串仍是 redis-cli 的引号风格。
+	sess.runResult = nil
+	tb.replInput = "PING"
+	a.replRun(tb, p)
+	if last := tb.replLines[len(tb.replLines)-1].text; last != `"OK"` {
+		t.Fatalf("single-line reply = %q, want quoted OK", last)
+	}
+}
+
 // REPL 是 DB 页签里的页内标签，不是弹窗：终端按钮打开标签，键标签与 REPL 标签可来回切。
 func TestReplTabSwitch(t *testing.T) {
 	sess := &fakeKeySession{values: []engine.KeyValue{
