@@ -1202,12 +1202,15 @@ func TestKeyspaceMatchPattern(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"", ""},
 		{"   ", ""},
-		{"aaa", "aaa*"},
-		{"aaa:", "aaa:*"},
+		{"aaa", "*aaa*"},
+		{"aaa:", "*aaa:*"},
+		{"mcp", "*mcp*"},
 		{"aaa:*", "aaa:*"},
-		{" aaa: ", "aaa:*"},
+		{"mcp*", "mcp*"},
+		{"*mcp", "*mcp"},
+		{" aaa: ", "*aaa:*"},
 		{"*", "*"},
-		{"a?", "a?*"},
+		{"a?", "*a?*"},
 	}
 	for _, c := range cases {
 		if got := keyspaceMatchPattern(c.in); got != c.want {
@@ -1216,24 +1219,50 @@ func TestKeyspaceMatchPattern(t *testing.T) {
 	}
 }
 
-// 搜索输入末尾没有 * 时，实际扫描用的 MATCH 会自动补 *；已写 * 的不变。
-func TestReloadKeyspaceAppendsWildcard(t *testing.T) {
+// 搜索输入不含 * 时，实际扫描用的 MATCH 前后都会补 *（包含匹配）；已写 * 的不变。
+func TestReloadKeyspaceWrapsWildcard(t *testing.T) {
 	sess := &fakeKeySession{}
 	a, p := redisTestRoot(t, sess)
 	st := a.keyspaceFor(p.ID, "0")
-	st.match.Set("aaa:")
+	st.match.Set("mcp")
 	a.reloadKeyspace(p, "0")
-	if st.applied != "aaa:*" {
-		t.Fatalf("applied=%q, want aaa:*", st.applied)
+	if st.applied != "*mcp*" {
+		t.Fatalf("applied=%q, want *mcp*", st.applied)
 	}
-	if sess.lastMatch != "aaa:*" {
-		t.Fatalf("scan match=%q, want aaa:*", sess.lastMatch)
+	if sess.lastMatch != "*mcp*" {
+		t.Fatalf("scan match=%q, want *mcp*", sess.lastMatch)
 	}
 
 	st.match.Set("bbb:*")
 	a.reloadKeyspace(p, "0")
 	if st.applied != "bbb:*" || sess.lastMatch != "bbb:*" {
-		t.Fatalf("显式 * 不应再追加: applied=%q scan=%q", st.applied, sess.lastMatch)
+		t.Fatalf("显式 * 不应再补: applied=%q scan=%q", st.applied, sess.lastMatch)
+	}
+}
+
+// 包含匹配搜中间的片段也要能看到深层键：输入 mcp 命中 drug-mcp:quota:qa:used，
+// 虚拟文件夹按命中数整棵展开，键直接可见。
+func TestKeyspaceContainsMatchRevealsNestedKey(t *testing.T) {
+	sess := &fakeKeySession{
+		count: 1,
+		pages: []engine.KeyScan{{
+			Keys: []engine.KeyInfo{{Key: "drug-mcp:quota:qa:used", Type: "string"}},
+			Done: true,
+		}},
+	}
+	a, p := redisTestRoot(t, sess)
+	a.tree.Schemas[p.ID] = []string{"db3"}
+	st := a.keyspaceFor(p.ID, "db3")
+	st.match.Set("mcp")
+	a.reloadKeyspace(p, "db3")
+	if sess.lastMatch != "*mcp*" {
+		t.Fatalf("scan match=%q, want *mcp*", sess.lastMatch)
+	}
+	tt := newTester(t, func() { a.keyspaceBody(p, "db3", 1) }, 500, 600)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("drug-mcp:quota:qa:used") {
+		t.Fatalf("contains match must reveal the nested key: %v", tt.Texts())
 	}
 }
 

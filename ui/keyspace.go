@@ -475,14 +475,15 @@ func keyTypeLabel(typ string) string {
 	return typ
 }
 
-// keyspaceMatchPattern 把输入补成 Redis MATCH 模式：非空且末尾不是 * 时追加 *，
-// 让 aaa: 按前缀 aaa:* 搜索；用户已显式写 * 的保持原样。
+// keyspaceMatchPattern 把输入补成 Redis MATCH 模式，语义与 ARDM 一致：
+// 输入不含 * 时前后都补（包含匹配，mcp 也能命中 drug-mcp:quota:qa:used）；
+// 已显式写 * 的保持原样（mcp* 是前缀、*mcp 是后缀，按用户的写法走）。
 func keyspaceMatchPattern(match string) string {
 	match = strings.TrimSpace(match)
-	if match == "" || strings.HasSuffix(match, "*") {
+	if match == "" || strings.Contains(match, "*") {
 		return match
 	}
-	return match + "*"
+	return "*" + match + "*"
 }
 
 func (a *root) reloadKeyspace(p app.ConnProfile, schema string) {
