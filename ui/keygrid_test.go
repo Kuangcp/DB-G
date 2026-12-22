@@ -10,13 +10,11 @@ import (
 	"db-g/locales"
 )
 
-func TestKeyspaceLoadMoreScansMultipleRounds(t *testing.T) {
+func TestKeyspaceLoadMoreContinuesScan(t *testing.T) {
 	sess := &fakeKeySession{
 		count: 2,
 		pages: []engine.KeyScan{
 			{Keys: []engine.KeyInfo{{Key: "a", Type: "string"}}, Cursor: "c1"},
-			{Cursor: "c2"},
-			{Cursor: "c3"},
 			{Keys: []engine.KeyInfo{{Key: "b", Type: "string"}}, Done: true},
 		},
 	}
@@ -32,20 +30,19 @@ func TestKeyspaceLoadMoreScansMultipleRounds(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if sess.scanCall != 4 {
-		t.Fatalf("one click should scan 3 more rounds, scanCall=%d", sess.scanCall)
+	if sess.scanCall != 2 {
+		t.Fatalf("one click should resume the scan once, scanCall=%d", sess.scanCall)
 	}
 	if !tt.HasText("b") {
-		t.Fatalf("key found after scanning multiple rounds missing: %v", tt.Texts())
+		t.Fatalf("key from the resumed scan is missing: %v", tt.Texts())
 	}
 }
 
-func TestKeyspaceRoundStopsAfterTenScans(t *testing.T) {
-	pages := []engine.KeyScan{{Keys: []engine.KeyInfo{{Key: "a", Type: "string"}}, Cursor: "c0"}}
-	for i := range 12 {
-		pages = append(pages, engine.KeyScan{Cursor: "c" + string(rune('1'+i))})
-	}
-	sess := &fakeKeySession{count: 1, pages: pages}
+func TestKeyspaceRoundEmptyShowsResumeHint(t *testing.T) {
+	sess := &fakeKeySession{count: 1, pages: []engine.KeyScan{
+		{Keys: []engine.KeyInfo{{Key: "a", Type: "string"}}, Cursor: "c0"},
+		{Cursor: "c1"},
+	}}
 	a, p := redisTestRoot(t, sess)
 	a.tree.Schemas[p.ID] = []string{"db0"}
 	tt := newTester(t, func() { a.keyspaceBody(p, "db0", 1) }, 600, 600)
@@ -55,10 +52,10 @@ func TestKeyspaceRoundStopsAfterTenScans(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if sess.scanCall != 1+keyspaceScanMaxRounds {
-		t.Fatalf("one click must stop after %d scans, got %d", keyspaceScanMaxRounds, sess.scanCall)
+	if sess.scanCall != 2 {
+		t.Fatalf("one click should resume the scan once, got %d", sess.scanCall)
 	}
-	if !tt.HasText(locales.KeyspaceRoundEmpty(keyspaceScanMaxRounds)) {
+	if !tt.HasText(locales.KeyspaceRoundEmpty()) {
 		t.Fatalf("round-empty hint missing: %v", tt.Texts())
 	}
 	if !tt.HasText("加载更多键") {

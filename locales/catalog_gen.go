@@ -11698,16 +11698,16 @@ func (msgs Messages) KeyspaceRestarted() string {
 	return Catalog.Format(msgs.locale, "keyspaceRestarted", nil)
 }
 
-// KeyspaceRoundEmpty says "No matching keys after {n} SCAN rounds; click “Load More Keys” to continue"
+// KeyspaceRoundEmpty says "No matching keys within the scan budget; click “Load More Keys” to continue scanning"
 // in the language the app shows.
-func KeyspaceRoundEmpty(n int) string {
-	return Catalog.Say("keyspaceRoundEmpty", map[string]any{"n": n})
+func KeyspaceRoundEmpty() string {
+	return Catalog.Say("keyspaceRoundEmpty", nil)
 }
 
-// KeyspaceRoundEmpty says "No matching keys after {n} SCAN rounds; click “Load More Keys” to continue"
+// KeyspaceRoundEmpty says "No matching keys within the scan budget; click “Load More Keys” to continue scanning"
 // in the language of msgs.
-func (msgs Messages) KeyspaceRoundEmpty(n int) string {
-	return Catalog.Format(msgs.locale, "keyspaceRoundEmpty", map[string]any{"n": n})
+func (msgs Messages) KeyspaceRoundEmpty() string {
+	return Catalog.Format(msgs.locale, "keyspaceRoundEmpty", nil)
 }
 
 // KeyspaceTooMany says "Too many keys loaded; narrow the MATCH pattern"

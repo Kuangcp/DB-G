@@ -19,9 +19,12 @@ import (
 const (
 	keyspacePageSize = 200
 	keyspaceMaxKeys  = 5000
-	// keyspaceScanMaxRounds 是一次加载/点击「加载更多键」最多连续 SCAN 的轮数：
-	// MATCH 过滤可能在服务端返回空页但游标未结束，连续扫几轮才能拿到匹配键。
-	keyspaceScanMaxRounds = 10
+	// keyspaceFullExpandMax：匹配键不超过这个数时虚拟文件夹整棵默认展开，
+	// 搜索完直接看到键，不必逐级点击。
+	keyspaceFullExpandMax = 10
+	// keyspaceExpandLevels：匹配键更多时默认只展开前几级文件夹，
+	// 既不只剩 root 层级，也不把上千个键一次铺开。
+	keyspaceExpandLevels = 2
 )
 
 type keyNode struct {
@@ -66,7 +69,7 @@ type keyspaceState struct {
 	done       bool
 	loaded     bool
 	loading    bool
-	roundEmpty bool // 本轮连续扫描达到上限仍未找到匹配键
+	roundEmpty bool // 时间预算用完仍未找到匹配键（游标可继续）
 	err        string
 	seq        uint64
 
@@ -251,9 +254,9 @@ func (a *root) keyspaceTree(p app.ConnProfile, schema string, depth int) {
 		a.treeInfoRow(locales.KeyspaceEmpty(), depth, style.Palette.TextMuted)
 	}
 	if st.roundEmpty {
-		a.treeInfoRow(locales.KeyspaceRoundEmpty(keyspaceScanMaxRounds), depth, style.Palette.TextMuted)
+		a.treeInfoRow(locales.KeyspaceRoundEmpty(), depth, style.Palette.TextMuted)
 	}
-	a.keyNodeRows(p, schema, st.root, depth, st.applied)
+	a.keyNodeRows(p, schema, st.root, depth, st.applied, keyspaceAutoExpandLevels(len(st.keys)))
 	if len(st.keys) > keyspaceMaxKeys {
 		a.treeInfoRow(locales.KeyspaceTooMany(), depth, style.Palette.Warning)
 		return
@@ -271,7 +274,18 @@ func (a *root) keyspaceTree(p app.ConnProfile, schema string, depth int) {
 	}
 }
 
-func (a *root) keyNodeRows(p app.ConnProfile, schema string, n *keyNode, depth int, match string) {
+// keyspaceAutoExpandLevels 返回虚拟文件夹默认展开的层数；0 表示整棵展开。
+// 匹配键很少时用户就是要直接看到它们；命中很多时只展开前两级，
+// 避免一次渲染上千行，同时不至于只看到 root 层级、要点很多次才见到键。
+func keyspaceAutoExpandLevels(matched int) int {
+	if matched <= keyspaceFullExpandMax {
+		return 0
+	}
+	return keyspaceExpandLevels
+}
+
+func (a *root) keyNodeRows(p app.ConnProfile, schema string, n *keyNode, depth int, match string, expand int) {
+	sep := keyspaceSep(p.KeySep)
 	names := make([]string, 0, len(n.folders))
 	for name := range n.folders {
 		names = append(names, name)
@@ -286,17 +300,18 @@ func (a *root) keyNodeRows(p app.ConnProfile, schema string, n *keyNode, depth i
 			continue
 		}
 		openKey := "ks|" + p.ID + "|" + schema + "|" + child.path
-		open := a.groupOpen(openKey, false)
+		defOpen := expand == 0 || strings.Count(child.path, sep)+1 <= expand
+		open := a.groupOpen(openKey, defOpen)
 		icon := iconFolder
 		if open {
 			icon = iconFolderOpen
 		}
-		row := a.treeGroupRow(openKey, name+"/", false, depth, icon, style.Palette.TextMuted, func() {
+		row := a.treeGroupRow(openKey, name+"/", defOpen, depth, icon, style.Palette.TextMuted, func() {
 			ui.Text(strconv.Itoa(child.count)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		}, func(bool) { a.tempChanged() })
 		_ = row
 		if open {
-			a.keyNodeRows(p, schema, child, depth+1, match)
+			a.keyNodeRows(p, schema, child, depth+1, match, expand)
 		}
 	}
 	keys := append([]engine.KeyInfo(nil), n.keys...)
@@ -512,19 +527,16 @@ func (a *root) loadKeyspace(p app.ConnProfile, schema string, reset bool) {
 	a.runBackground(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		for range keyspaceScanMaxRounds {
-			var page engine.KeyScan
-			page, err = scanner.ScanKeys(ctx, schema, cursor, match, keyspacePageSize)
-			if err != nil {
-				return
-			}
-			restarted = restarted || page.Restarted
-			cursor, done = page.Cursor, page.Done
-			keys = append(keys, page.Keys...)
-			if len(page.Keys) > 0 || page.Done {
-				break
-			}
+		// 稀疏 MATCH（大 keyspace 里只有个别匹配键）由驱动在预算内连续 SCAN，
+		// 一次调用返回匹配键、游标结束或预算用完，这里不再自己数轮数。
+		var page engine.KeyScan
+		page, err = scanner.ScanKeys(ctx, schema, cursor, match, keyspacePageSize)
+		if err != nil {
+			return
 		}
+		restarted = page.Restarted
+		cursor, done = page.Cursor, page.Done
+		keys = page.Keys
 	}, func() {
 		if st.seq != seq {
 			return

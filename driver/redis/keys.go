@@ -46,13 +46,22 @@ func (s *session) ScanKeys(ctx context.Context, database, cursor, match string, 
 	}
 	idx, cur, restarted := decodeScanToken(cursor, fp, len(nodes))
 	var keys []engine.KeyInfo
-	for i := 0; i < len(nodes)*2 && idx < len(nodes); i++ {
+	for idx < len(nodes) {
+		if ctx.Err() != nil {
+			break
+		}
 		page, next, err := nodes[idx].Scan(ctx, cur, match, int64(count)).Result()
 		if err != nil {
+			if ctx.Err() != nil {
+				break
+			}
 			return engine.KeyScan{}, err
 		}
 		info, err := enrichKeys(ctx, nodes[idx], page)
 		if err != nil {
+			if ctx.Err() != nil {
+				break
+			}
 			return engine.KeyScan{}, err
 		}
 		keys = append(keys, info...)
@@ -79,25 +88,38 @@ func scanOneClient(ctx context.Context, client redis.UniversalClient, cursor, ma
 	if err != nil {
 		return engine.KeyScan{}, err
 	}
+	// MATCH 由服务端过滤：稀疏模式（例如大 keyspace 里只有几个 aaa:* 键）会连续
+	// 多页都不返回键。这里一直扫到拿到匹配键、游标回到 0，或调用方的时间预算用完，
+	// 只扫固定几页就返回会让这类前缀「搜不到」。
 	var keys []engine.KeyInfo
-	for i := 0; i < 8; i++ {
+	done := false
+	for {
+		if ctx.Err() != nil {
+			break
+		}
 		page, next, err := client.Scan(ctx, cur, match, int64(count)).Result()
 		if err != nil {
+			if ctx.Err() != nil {
+				break
+			}
 			return engine.KeyScan{}, err
 		}
 		info, err := enrichKeys(ctx, client, page)
 		if err != nil {
+			if ctx.Err() != nil {
+				break
+			}
 			return engine.KeyScan{}, err
 		}
 		keys = append(keys, info...)
 		cur = next
-		if next == 0 || len(keys) > 0 {
+		done = cur == 0
+		if done || len(keys) > 0 {
 			break
 		}
 	}
-	done := cur == 0
 	out := engine.KeyScan{Keys: keys, Done: done}
-	if !done {
+	if !done && cur != 0 {
 		out.Cursor = strconv.FormatUint(cur, 10)
 	}
 	return out, nil

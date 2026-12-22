@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/redis/go-redis/v9"
+
 	"db-g/engine"
 )
 
@@ -38,6 +40,82 @@ func TestScanKeysPagingAndMatch(t *testing.T) {
 	}
 	if !names["user:1"] || !names["user:2"] || names["other"] {
 		t.Fatalf("matched keys = %v", names)
+	}
+}
+
+// sparseScanClient 只替换 SCAN：其余命令走真实（miniredis）客户端，
+// 用来模拟服务端 MATCH 过滤导致连续空页的稀疏键空间。
+type sparseScanClient struct {
+	redis.UniversalClient
+	calls int
+	next  func(cursor uint64) ([]string, uint64)
+}
+
+func (f *sparseScanClient) Scan(_ context.Context, cursor uint64, _ string, _ int64) *redis.ScanCmd {
+	f.calls++
+	keys, next := f.next(cursor)
+	return redis.NewScanCmdResult(keys, next, nil)
+}
+
+func TestScanKeysKeepsScanningThroughEmptyPages(t *testing.T) {
+	s := testSession(t)
+	run(t, s, "SET drug-mcp:quota:qa:used v")
+	client := &sparseScanClient{
+		UniversalClient: s.client(),
+		next: func(cursor uint64) ([]string, uint64) {
+			// 真实 Redis 的 SCAN 每页按桶取样，MATCH 稀疏时会先返回大量空页。
+			if cursor < 50 {
+				return nil, cursor + 1
+			}
+			return []string{"drug-mcp:quota:qa:used"}, 0
+		},
+	}
+	page, err := scanOneClient(context.Background(), client, "", "drug-mcp:*", 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Keys) != 1 || page.Keys[0].Key != "drug-mcp:quota:qa:used" || page.Keys[0].Type != "string" {
+		t.Fatalf("keys = %+v", page.Keys)
+	}
+	if client.calls != 51 {
+		t.Fatalf("scanned %d pages, want 51", client.calls)
+	}
+}
+
+func TestScanKeysStopsAtKeyspaceEnd(t *testing.T) {
+	s := testSession(t)
+	client := &sparseScanClient{
+		UniversalClient: s.client(),
+		next: func(cursor uint64) ([]string, uint64) {
+			if cursor < 3 {
+				return nil, cursor + 1
+			}
+			return nil, 0
+		},
+	}
+	page, err := scanOneClient(context.Background(), client, "2", "drug-mcp:*", 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !page.Done || len(page.Keys) != 0 {
+		t.Fatalf("page = %+v", page)
+	}
+}
+
+func TestScanKeysResumesWhenBudgetRunsOut(t *testing.T) {
+	s := testSession(t)
+	client := &sparseScanClient{
+		UniversalClient: s.client(),
+		next:            func(cursor uint64) ([]string, uint64) { return nil, cursor + 1 },
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	page, err := scanOneClient(ctx, client, "7", "*", 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Done || len(page.Keys) != 0 || page.Cursor != "7" || client.calls != 0 {
+		t.Fatalf("page = %+v calls=%d", page, client.calls)
 	}
 }
 

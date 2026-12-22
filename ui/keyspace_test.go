@@ -273,15 +273,62 @@ func TestKeyspaceVirtualFoldersAndPaging(t *testing.T) {
 	if !tt.HasText("约 3 个键") {
 		t.Fatalf("key count missing: %v", tt.Texts())
 	}
-	if err := tt.Click("user/"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	// 只有 3 个键：整棵树默认展开，键直接可见，不用点文件夹。
 	if !tt.HasText("1") || !tt.HasText("2") {
-		t.Fatalf("expanded folder keys missing: %v", tt.Texts())
+		t.Fatalf("small result set must be fully expanded: %v", tt.Texts())
 	}
 	if len(a.tree.Keyspace[p.ID+"|db0"].keys) != 3 {
 		t.Fatalf("keys = %+v", a.tree.Keyspace[p.ID+"|db0"].keys)
+	}
+}
+
+// 稀疏前缀命中一个键时默认整棵展开：drug-mcp:quota:qa:used 直接出现在树里。
+func TestKeyspaceSingleMatchFullyExpanded(t *testing.T) {
+	sess := &fakeKeySession{
+		count: 1,
+		pages: []engine.KeyScan{{
+			Keys: []engine.KeyInfo{{Key: "drug-mcp:quota:qa:used", Type: "string"}},
+			Done: true,
+		}},
+	}
+	a, p := redisTestRoot(t, sess)
+	a.tree.Schemas[p.ID] = []string{"db3"}
+	tt := newTester(t, func() { a.keyspaceBody(p, "db3", 1) }, 500, 600)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("drug-mcp:quota:qa:used") {
+		t.Fatalf("single match must be expanded down to the key: %v", tt.Texts())
+	}
+}
+
+// 命中超过 10 个：默认只展开前两级文件夹，键仍然要再点一次，
+// 但不至于只剩 root 层级。
+func TestKeyspaceManyMatchesExpandsTwoLevels(t *testing.T) {
+	keys := make([]engine.KeyInfo, 0, 12)
+	for i := range 12 {
+		keys = append(keys, engine.KeyInfo{Key: fmt.Sprintf("drug-mcp:quota:qa:%d", i), Type: "string"})
+	}
+	sess := &fakeKeySession{
+		count: int64(len(keys)),
+		pages: []engine.KeyScan{{Keys: keys, Done: true}},
+	}
+	a, p := redisTestRoot(t, sess)
+	a.tree.Schemas[p.ID] = []string{"db3"}
+	tt := newTester(t, func() { a.keyspaceBody(p, "db3", 1) }, 500, 600)
+	tt.Frame()
+	tt.Frame()
+	if !tt.HasText("qa/") {
+		t.Fatalf("third-level folder must be visible: %v", tt.Texts())
+	}
+	if tt.HasText("drug-mcp:quota:qa:0") {
+		t.Fatalf("keys must stay collapsed beyond two levels: %v", tt.Texts())
+	}
+	if err := tt.Click("qa/"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("0") {
+		t.Fatalf("expanding the third level must reveal keys: %v", tt.Texts())
 	}
 }
 
