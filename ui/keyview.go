@@ -427,7 +427,7 @@ func (a *root) keyPane(t *keyTab) {
 						a.keyCancelEdit(t)
 					})
 				} else if mutable && keyEditableType(t.value.Type) && !t.binary {
-					ui.Button(locales.KeyEdit()).OnClick(func() {
+					iconButton(iconSquarePen, locales.KeyEdit(), s.Palette.Text).OnClick(func() {
 						a.keyBeginEdit(t)
 					})
 				}
@@ -439,16 +439,16 @@ func (a *root) keyPane(t *keyTab) {
 				}
 				if mutable {
 					if t.value.Type == "stream" {
-						ui.Button(locales.KeyStreamAppend()).OnClick(func() {
+						iconButton(iconPlus, locales.KeyStreamAppend(), s.Palette.Text).OnClick(func() {
 							a.keyStreamBeginAdd(t)
 						})
 					}
 					if t.value.Type == "list" && t.edit == nil {
-						ui.Button(locales.KeyListInsert()).OnClick(func() {
+						iconButton(iconInsert, locales.KeyListInsert(), s.Palette.Text).OnClick(func() {
 							a.keyListBeginInsert(t)
 						})
 					}
-					ui.Button(locales.KeyTTL()).OnClick(func() {
+					iconButton(iconClock, locales.KeyTTL(), s.Palette.Text).OnClick(func() {
 						t.ttlOpen, t.ttlErr = !t.ttlOpen, ""
 						if t.ttlOpen && t.value.TTL > 0 {
 							t.ttlText.Set(strconv.Itoa(int(t.value.TTL / time.Second)))
@@ -457,15 +457,33 @@ func (a *root) keyPane(t *keyTab) {
 						}
 						a.tempChanged()
 					})
-					ui.Button(locales.KeyRename()).OnClick(func() {
+					iconButton(iconTag, locales.KeyRename(), s.Palette.Text).OnClick(func() {
 						t.renameOpen = !t.renameOpen
 						t.renameText.Set(t.key)
 						a.tempChanged()
 					})
-					ui.Button(locales.KeyDelete()).Style(s.TextColor(s.Palette.Danger)).OnClick(func() {
+					iconButton(iconTrash, locales.KeyDelete(), s.Palette.Danger).OnClick(func() {
 						t.deleteOpen = true
 						a.tempChanged()
 					})
+				}
+				// 格式只影响展示：右对齐放在同一行，编辑态（看的是原文）隐藏。
+				if t.edit == nil {
+					ui.Spacer()
+					if t.formatErr != "" {
+						ui.Text(t.formatErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).
+							Tooltip(t.formatErr)
+					}
+					if t.viewMode == nil {
+						t.viewMode = ui.NewSignal(keyFormatText)
+					}
+					ui.SelectNamed(t.viewMode, keyFormatOptions(), keyFormatLabel).
+						Label(locales.KeyViewFormat()).
+						Style(s.Width(132)).
+						OnChange(func() {
+							a.applyKeyViewMode(t)
+							a.tempChanged()
+						})
 				}
 			})
 		}
@@ -554,12 +572,10 @@ func (a *root) keyPane(t *keyTab) {
 					})
 				})
 			}
-			a.keyFormatRow(t)
 			if t.stringView != nil {
 				myeditor.View(t.stringView).Style(s.Grow(1), s.Width(s.Fill))
 			}
 		default:
-			a.keyFormatRow(t)
 			a.keyValueTable(t)
 			if t.value.Type == "stream" {
 				a.keyStreamTools(t)
@@ -568,31 +584,6 @@ func (a *root) keyPane(t *keyTab) {
 				a.keyListTools(t)
 			}
 		}
-	})
-}
-
-// keyFormatRow 是值内容区上方的格式条：左侧提示解析失败，右侧是文本/二进制/JSON/XML 下拉。
-// string 与集合类键共用；编辑态不显示（编辑只看原文）。
-func (a *root) keyFormatRow(t *keyTab) {
-	if t == nil || t.value == nil {
-		return
-	}
-	ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
-		if t.formatErr != "" {
-			ui.Text(t.formatErr).Style(s.FontSize(11), s.TextColor(s.Palette.Danger), s.SingleLine(true)).
-				Tooltip(t.formatErr)
-		}
-		ui.Spacer()
-		if t.viewMode == nil {
-			t.viewMode = ui.NewSignal(keyFormatText)
-		}
-		ui.SelectNamed(t.viewMode, keyFormatOptions(), keyFormatLabel).
-			Label(locales.KeyViewFormat()).
-			Style(s.Width(132)).
-			OnChange(func() {
-				a.applyKeyViewMode(t)
-				a.tempChanged()
-			})
 	})
 }
 

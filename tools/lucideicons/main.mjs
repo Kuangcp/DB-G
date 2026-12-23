@@ -42,6 +42,8 @@ const icons = {
   iconUpgrade: "circle-arrow-up",
   iconInsert: "text-cursor-input",
   iconSquarePen: "square-pen",
+  iconClock: "clock",
+  iconTag: "tag",
   iconPlus: "plus",
   iconMinus: "minus",
   iconUndo: "undo-2",
