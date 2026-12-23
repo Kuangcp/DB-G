@@ -20,8 +20,9 @@ func TestConvert(t *testing.T) {
 		{"sort", "b\na\nc", options{sort: true}, "a\nb\nc"},
 		{"single quote", "a\nb", options{quote: "single"}, "'a'\n'b'"},
 		{"double quote", "a\nb", options{quote: "double"}, `"a"` + "\n" + `"b"`},
-		{"join", "a\nb", options{join: true}, "a,b"},
-		{"all", "b\na\nb\n\n", options{dedupe: true, sort: true, quote: "single", join: true}, "'a','b'"},
+		{"join", "a\nb", options{join: true}, "in (a,b)"},
+		{"join blank", "\n\n", options{join: true}, ""},
+		{"all", "b\na\nb\n\n", options{dedupe: true, sort: true, quote: "single", join: true}, "in ('a','b')"},
 		{"crlf", "a\r\nb\r\n", options{}, "a\nb"},
 	}
 	for _, tc := range cases {
@@ -47,7 +48,7 @@ func TestRunTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Values["output"] != "'a','b'" {
+	if out.Values["output"] != "in ('a','b')" {
 		t.Fatalf("output = %#v", out.Values["output"])
 	}
 	if _, err := runTool(context.Background(), protocol.ToolRunParams{ActionID: "nope"}); err == nil {

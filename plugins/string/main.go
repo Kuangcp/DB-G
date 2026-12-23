@@ -59,7 +59,8 @@ func runTool(ctx context.Context, p protocol.ToolRunParams) (*protocol.ToolRunRe
 	return &protocol.ToolRunResult{Values: map[string]any{"output": out}}, nil
 }
 
-// convert 把输入按行拆分：丢弃空行、可选去重/排序/加引号，再按换行或逗号连接。
+// convert 把输入按行拆分：丢弃空行、可选去重/排序/加引号，再按换行连接；
+// join 打开时输出 SQL 的 IN 列表（`in ('a','b')`）。
 func convert(text string, o options) string {
 	if text == "" {
 		return ""
@@ -80,6 +81,9 @@ func convert(text string, o options) string {
 		}
 		out = append(out, line)
 	}
+	if len(out) == 0 {
+		return ""
+	}
 	if o.sort {
 		sort.Strings(out)
 	}
@@ -92,9 +96,8 @@ func convert(text string, o options) string {
 			out[i] = q + line + q
 		}
 	}
-	sep := "\n"
 	if o.join {
-		sep = ","
+		return "in (" + strings.Join(out, ",") + ")"
 	}
-	return strings.Join(out, sep)
+	return strings.Join(out, "\n")
 }

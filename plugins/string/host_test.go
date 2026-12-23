@@ -61,7 +61,7 @@ func TestHostRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Values["output"] != "'a','b'" {
+	if out.Values["output"] != "in ('a','b')" {
 		t.Fatalf("output = %#v", out.Values)
 	}
 }
