@@ -35,14 +35,15 @@ type toolTab struct {
 	segs    map[string]*ui.Signal[int]
 	choices map[string][]toolui.Choice
 
-	busy        bool
-	err         string
-	lastAction  string
-	seq         uint64
-	autoSeq     uint64
-	autoPending bool
-	applying    bool
-	closed      bool
+	busy          bool
+	err           string
+	lastAction    string
+	seq           uint64
+	autoSeq       uint64
+	autoPending   bool
+	pendingAction string
+	applying      bool
+	closed        bool
 }
 
 func toolTabID(pluginID, toolID string) string { return "tool:" + pluginID + "/" + toolID }
@@ -383,7 +384,7 @@ func (a *root) runToolAction(t *toolTab, action string) {
 		return
 	}
 	if t.busy {
-		t.autoPending = true
+		t.pendingAction = action
 		return
 	}
 	t.busy = true
@@ -413,11 +414,18 @@ func (a *root) finishToolRun(t *toolTab, seq uint64, out map[string]any, err err
 	if err != nil {
 		t.err = app.ErrorText(err)
 		t.autoPending = false
+		t.pendingAction = ""
 		a.tempChanged()
 		return
 	}
 	t.applyValues(out)
 	a.tempChanged()
+	if t.pendingAction != "" {
+		action := t.pendingAction
+		t.pendingAction = ""
+		a.runToolAction(t, action)
+		return
+	}
 	if t.autoPending {
 		t.autoPending = false
 		a.scheduleToolAutoRun(t)
@@ -483,6 +491,10 @@ func (a *root) resetTool(t *toolTab) {
 		}
 	})
 	t.autoSeq++
+	t.seq++
+	t.busy = false
+	t.autoPending = false
+	t.pendingAction = ""
 	a.tempChanged()
 }
 
