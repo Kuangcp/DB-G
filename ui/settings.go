@@ -721,7 +721,7 @@ func themeDensity(idx int) string {
 }
 
 // paletteEditor 是自定义配色的分组颜色输入；留空沿用默认或由基础色派生。
-func (a *root) paletteEditor(cr float32, prefs app.ThemePrefs) {
+func (a *root) paletteEditor(cr float32) {
 	ui.Text(locales.SettingsCustomPalette()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	type field struct {
 		label       func() string
@@ -746,7 +746,6 @@ func (a *root) paletteEditor(cr float32, prefs app.ThemePrefs) {
 			{locales.PaletteSuccess, &a.settings.PaletteLight.Success, &a.settings.PaletteDark.Success},
 		}},
 	}
-	changed := false
 	for _, g := range groups {
 		ui.Text(g.title()).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text))
 		for _, f := range g.fields {
@@ -754,23 +753,22 @@ func (a *root) paletteEditor(cr float32, prefs app.ThemePrefs) {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				name := f.label()
 				ui.Text(name).Style(s.Width(68), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+				// 输入回调发生在构建之后，必须在回调里直接应用；
+				// 早先在构建期看本地 changed 标志，导致改动既不生效也不落盘。
 				light := ui.NewSignal(*f.light)
 				ui.TextInput(light).Placeholder(locales.PaletteLightField(name)).Label(locales.PaletteLightField(name)).
 					Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
 					*f.light = light.Peek()
-					changed = true
+					a.applyPaletteDrafts()
 				})
 				dark := ui.NewSignal(*f.dark)
 				ui.TextInput(dark).Placeholder(locales.PaletteDarkField(name)).Label(locales.PaletteDarkField(name)).
 					Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
 					*f.dark = dark.Peek()
-					changed = true
+					a.applyPaletteDrafts()
 				})
 			})
 		}
-	}
-	if changed {
-		a.applyPaletteDrafts(prefs)
 	}
 	if a.settings.PaletteErr != "" {
 		ui.Text(a.settings.PaletteErr).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.SingleLine(true))
@@ -778,7 +776,7 @@ func (a *root) paletteEditor(cr float32, prefs app.ThemePrefs) {
 	ui.Button(locales.SettingsResetPalette()).Style(s.Radius(cr)).OnClick(func() {
 		a.settings.PaletteLight, a.settings.PaletteDark = defaultCustomPalettes()
 		a.settings.PaletteErr = ""
-		a.applyPaletteDrafts(prefs)
+		a.applyPaletteDrafts()
 	})
 }
 
@@ -882,7 +880,7 @@ func (a *root) appearanceSection() {
 		if !a.settings.PaletteLoaded {
 			a.loadPaletteDrafts(prefs)
 		}
-		a.paletteEditor(cr, prefs)
+		a.paletteEditor(cr)
 	}
 
 	// 强调色

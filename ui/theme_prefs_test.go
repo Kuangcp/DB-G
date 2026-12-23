@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"db-g/app"
+	"db-g/locales"
 	lobe "db-g/ui/lobe"
 )
 
@@ -420,6 +421,65 @@ func TestAppearanceSchemeSwitch(t *testing.T) {
 	}
 	if !tt.HasText("自定义配色（颜色留空则沿用默认）") {
 		t.Fatalf("palette editor missing: %q", tt.Texts())
+	}
+}
+
+// 自定义配色里改颜色必须立即应用并落盘（旧实现只在构建期看本地 changed 标志，
+// 输入回调永远赶不上，改完既不生效也不保存）。
+func TestAppearanceCustomPaletteEditPersists(t *testing.T) {
+	a := newConsoleRoot(t)
+	path := filepath.Join(t.TempDir(), "theme.json")
+	a.settings.ThemePath = path
+	tt := openSettingsSection(t, a, "外观")
+	tt.SetSize(720, 1200)
+	tt.Frame()
+	if err := tt.Click("自定义"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
+	label := locales.PaletteLightField(locales.PaletteBackground())
+	if err := tt.Focus(label); err != nil {
+		t.Fatalf("focus %q: %v", label, err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	// 逐字符输入（真实按键一帧一个），确认每帧重建输入框不会丢焦点或吞字。
+	for _, ch := range "#102030" {
+		tt.Type(string(ch))
+	}
+	tt.Frame()
+
+	if got := a.settings.PaletteLight.Background; got != "#102030" {
+		t.Fatalf("draft = %q, want #102030", got)
+	}
+	if got := a.settings.ThemePrefs.CustomLight.Background; got != "#102030" {
+		t.Fatalf("applied = %q, want #102030", got)
+	}
+	if a.settings.PaletteErr != "" {
+		t.Fatalf("unexpected error: %s", a.settings.PaletteErr)
+	}
+
+	// 落盘后重启仍要读回来。
+	saved, warn := app.LoadThemePrefs(path)
+	if warn != "" {
+		t.Fatalf("load warn: %s", warn)
+	}
+	if saved.Scheme != app.ThemeSchemeCustom || saved.CustomLight.Background != "#102030" {
+		t.Fatalf("persisted = %+v", saved)
+	}
+
+	// 非法颜色只提示，不覆盖已保存的值。
+	if err := tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("#zzz")
+	tt.Frame()
+	if a.settings.PaletteErr == "" {
+		t.Fatal("invalid color must be reported")
+	}
+	if got := a.settings.ThemePrefs.CustomLight.Background; got != "#102030" {
+		t.Fatalf("invalid color leaked into prefs: %q", got)
 	}
 }
 

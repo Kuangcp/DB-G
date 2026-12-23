@@ -280,9 +280,15 @@ func (a *root) loadPaletteDrafts(prefs app.ThemePrefs) {
 }
 
 // applyPaletteDrafts 校验草稿并应用；非法颜色只提示，不落盘。
-func (a *root) applyPaletteDrafts(prefs app.ThemePrefs) {
+// 从当前的 ThemePrefs 出发（不信任调用处的快照），否则并发改过的
+// 模式/密度会被旧副本覆盖回去。
+func (a *root) applyPaletteDrafts() {
+	prefs := a.settings.ThemePrefs
 	for _, p := range []app.ThemePalette{a.settings.PaletteLight, a.settings.PaletteDark} {
-		for _, color := range []string{p.Background, p.Surface, p.Border, p.Text, p.TextMuted} {
+		for _, color := range []string{
+			p.Background, p.Surface, p.Border, p.Text, p.TextMuted,
+			p.Danger, p.Warning, p.Success,
+		} {
 			if !app.ValidThemePaletteColor(color) {
 				a.settings.PaletteErr = locales.PaletteHexInvalid()
 				return
