@@ -326,6 +326,59 @@ func TestToolTrayOpensTool(t *testing.T) {
 	}
 }
 
+// 打开工具标签后，标签条里的控制台标签仍要能点回去：leaveTemp 漏掉工具页时
+// ActiveTemp 一直指向工具页，点击控制台没有任何反应。
+func TestToolTabLetsConsoleTabSwitchBack(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	m := a.consoleMgr()
+	first, err := m.Create(p.ID, "查询一")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := m.Create(p.ID, "查询二")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(first.ID) {
+		t.Fatal("activate first console failed")
+	}
+	pt := testStringPlugin()
+	a.toolSvc = &fakeToolSvc{tools: []app.PluginTool{pt}}
+	a.openToolTab(pt)
+	toolID := toolTabID(pt.PluginID, pt.Tool.ID)
+	if a.tabs.ActiveTemp != toolID {
+		t.Fatalf("tool tab not active: %q", a.tabs.ActiveTemp)
+	}
+
+	// 点回当前控制台。
+	if !a.activateConsole(first.ID) {
+		t.Fatal("switch back to the same console failed")
+	}
+	if a.tabs.ActiveTemp != "" || a.activeToolTab() != nil {
+		t.Fatalf("tool tab still active after console switch: %q", a.tabs.ActiveTemp)
+	}
+
+	// 再从激活的工具页点另一个控制台标签。
+	a.activateToolTab(toolID)
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	if err := tt.Click("查询二"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	if a.tabs.ActiveTemp != "" || a.activeToolTab() != nil {
+		t.Fatalf("clicking console tab left the tool tab active: %q", a.tabs.ActiveTemp)
+	}
+	if a.tabs.ActiveConsole != second.ID {
+		t.Fatalf("console tab click selected %q, want %q", a.tabs.ActiveConsole, second.ID)
+	}
+	if tt.HasText("转换") {
+		t.Fatalf("tool pane still rendered: %q", tt.Texts())
+	}
+}
+
 func TestStringManifestLayout(t *testing.T) {
 	raw, err := os.ReadFile("../plugins/string/manifest.json")
 	if err != nil {

@@ -250,7 +250,9 @@ func (a *root) leaveTemp() {
 		a.leaveViewer()
 		return
 	}
-	if a.activeDBTab() != nil || a.activeMonitorTab() != nil || a.activeResourceTab() != nil {
+	// 任何临时页（DB/监控/资源/工具）都要在这里让位；漏掉类型时
+	// ActiveTemp 会一直指向旧临时页，控制台标签点了也没反应。
+	if a.tabs.ActiveTemp != "" {
 		a.closeActiveTemp()
 	}
 }
