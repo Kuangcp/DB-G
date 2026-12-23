@@ -72,15 +72,15 @@ func groupToolPlugins(tools []app.PluginTool) []toolTrayGroup {
 func (a *root) toolTray(panel ui.Element, tools []app.PluginTool) {
 	th := themeOf(ui.Current())
 	groups := groupToolPlugins(tools)
-	width := float32(len(groups))*90 + 20
-	if width < 110 {
-		width = 110
+	width := float32(len(groups))*76 + 16
+	if width < 92 {
+		width = 92
 	}
-	if width > 360 {
-		width = 360
+	if width > 340 {
+		width = 340
 	}
-	panel.Style(style.Width(width), style.Padding(8), style.Radius(th.Space(1.5)))
-	ui.Row().Style(style.Gap(6), style.Wrap(true), style.Align(style.Start)).Children(func() {
+	panel.Style(style.Width(width), style.Padding(6), style.Radius(th.Space(1.5)))
+	ui.Row().Style(style.Gap(4), style.Wrap(true), style.Align(style.Start)).Children(func() {
 		for _, g := range groups {
 			g := g
 			label := g.PluginName
@@ -95,14 +95,14 @@ func (a *root) toolTray(panel ui.Element, tools []app.PluginTool) {
 				tip += " · " + pt.Tool.LabelFor(uiLocale())
 			}
 			tile := ui.ButtonBase().Label(label).Tooltip(tip)
-			tile.Style(style.Width(84), style.Height(84), style.Padding(6), style.Radius(th.Space(1)),
+			tile.Style(style.Width(72), style.Height(62), style.Padding(4), style.Radius(th.Space(1)),
 				style.Direction(style.Vertical), style.Justify(style.Center), style.Align(style.Center),
-				style.Gap(6), style.Hover(style.Background(style.Palette.SurfaceHover)))
+				style.Gap(4), style.Hover(style.Background(style.Palette.SurfaceHover)))
 			tile.Children(func() {
 				if svg := toolSVG(g.Tools[0].Tool.Icon); svg != nil {
-					ui.Icon(svg).Style(style.FontSize(24), style.TextColor(th.TextMuted))
+					ui.Icon(svg).Style(style.FontSize(18), style.TextColor(th.TextMuted))
 				} else {
-					ui.Icon(iconFunction).Style(style.FontSize(24), style.TextColor(th.TextMuted))
+					ui.Icon(iconFunction).Style(style.FontSize(18), style.TextColor(th.TextMuted))
 				}
 				ui.Text(label).Style(style.FontSize(11), style.SingleLine(true))
 			})

@@ -346,10 +346,22 @@ func TestStringManifestLayout(t *testing.T) {
 	a.openToolTab(pt)
 	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
-	for _, id := range []string{"输入", "结果"} {
-		r, ok := tt.Find(id)
-		if !ok || r.W < 80 || r.H < 200 {
-			t.Fatalf("%s editor rect = %+v found=%v", id, r, ok)
-		}
+	in, ok := tt.Find("输入")
+	if !ok || in.W < 80 || in.H < 200 {
+		t.Fatalf("input editor rect = %+v found=%v", in, ok)
+	}
+	out, ok := tt.Find("结果")
+	if !ok || out.W < 80 || out.H < 200 {
+		t.Fatalf("output editor rect = %+v found=%v", out, ok)
+	}
+	if in.X >= out.X || in.Y != out.Y {
+		t.Fatalf("editors are not side by side: input=%+v output=%+v", in, out)
+	}
+	conv, ok := tt.Find("转换")
+	if !ok {
+		t.Fatal("convert button missing")
+	}
+	if conv.Y+conv.H > in.Y {
+		t.Fatalf("actions are not on top: convert=%+v input=%+v", conv, in)
 	}
 }

@@ -21,19 +21,65 @@
       "autoRun": "convert",
       "ui": {
         "type": "column",
-        "gap": 6,
+        "gap": 8,
         "children": [
           {
             "type": "row",
-            "gap": 6,
+            "gap": 10,
+            "align": "center",
             "children": [
               {
-                "type": "text",
-                "text": "Paste or type text, then convert.",
+                "type": "toggle",
+                "id": "dedupe",
+                "label": "Dedupe",
                 "labels": {
-                  "zh-Hans": "输入或粘贴文本后转换"
+                  "zh-Hans": "去重"
+                }
+              },
+              {
+                "type": "toggle",
+                "id": "sort",
+                "label": "Sort",
+                "labels": {
+                  "zh-Hans": "排序"
+                }
+              },
+              {
+                "type": "segmented",
+                "id": "quote",
+                "label": "Quotes",
+                "labels": {
+                  "zh-Hans": "引号"
                 },
-                "muted": true
+                "default": "none",
+                "choices": [
+                  {
+                    "value": "none",
+                    "label": "None",
+                    "labels": {
+                      "zh-Hans": "无"
+                    }
+                  },
+                  {
+                    "value": "single",
+                    "label": "Single",
+                    "labels": {
+                      "zh-Hans": "单引号"
+                    }
+                  },
+                  {
+                    "value": "double",
+                    "label": "Double",
+                    "labels": {
+                      "zh-Hans": "双引号"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "toggle",
+                "id": "join",
+                "label": "JOIN"
               },
               {
                 "type": "spacer"
@@ -54,6 +100,15 @@
                 "labels": {
                   "zh-Hans": "重置"
                 }
+              },
+              {
+                "type": "button",
+                "action": "convert",
+                "label": "Convert",
+                "labels": {
+                  "zh-Hans": "转换"
+                },
+                "primary": true
               }
             ]
           },
@@ -72,78 +127,6 @@
                 "labels": {
                   "zh-Hans": "输入"
                 }
-              },
-              {
-                "type": "column",
-                "width": 160,
-                "gap": 6,
-                "children": [
-                  {
-                    "type": "toggle",
-                    "id": "dedupe",
-                    "label": "Dedupe",
-                    "labels": {
-                      "zh-Hans": "去重"
-                    }
-                  },
-                  {
-                    "type": "toggle",
-                    "id": "sort",
-                    "label": "Sort",
-                    "labels": {
-                      "zh-Hans": "排序"
-                    }
-                  },
-                  {
-                    "type": "segmented",
-                    "id": "quote",
-                    "label": "Quotes",
-                    "labels": {
-                      "zh-Hans": "引号"
-                    },
-                    "default": "none",
-                    "choices": [
-                      {
-                        "value": "none",
-                        "label": "None",
-                        "labels": {
-                          "zh-Hans": "无"
-                        }
-                      },
-                      {
-                        "value": "single",
-                        "label": "Single",
-                        "labels": {
-                          "zh-Hans": "单引号"
-                        }
-                      },
-                      {
-                        "value": "double",
-                        "label": "Double",
-                        "labels": {
-                          "zh-Hans": "双引号"
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "type": "toggle",
-                    "id": "join",
-                    "label": "JOIN"
-                  },
-                  {
-                    "type": "spacer"
-                  },
-                  {
-                    "type": "button",
-                    "action": "convert",
-                    "label": "Convert",
-                    "labels": {
-                      "zh-Hans": "转换"
-                    },
-                    "primary": true
-                  }
-                ]
               },
               {
                 "type": "editor",
