@@ -14,7 +14,8 @@ import (
 
 // TitleBarHeight 是主窗口右列顶栏的高度（DIP）：右侧编辑区顶部留出的一条，
 // 整条作为拖拽区，右侧放窗口控制按钮。左侧数据源列表从窗口顶端开始，不占这条。
-const TitleBarHeight = 38
+// 与标签行同为紧凑高度，入口/图标按钮留 2–3 DIP 上下余量。
+const TitleBarHeight = 32
 
 // titleWindow 是自绘标题栏需要的窗口控制能力（主窗口与设置窗口共用）。
 type titleWindow interface {
@@ -256,7 +257,7 @@ func (a *root) topBar() {
 func (a *root) paletteEntry() {
 	c := ui.Current()
 	t := themeOf(c)
-	b := ui.ButtonBase().Label(locales.PaletteOpen()).Style(s.Height(t.Space(8)), s.Width(t.Space(80)), s.Padding(0, t.Space(3)), s.Radius(t.Space(2)), s.BorderWidth(1), s.BorderColor(s.Palette.
+	b := ui.ButtonBase().Label(locales.PaletteOpen()).Style(s.Height(t.Space(7)), s.Width(t.Space(80)), s.Padding(0, t.Space(3)), s.Radius(t.Space(2)), s.BorderWidth(1), s.BorderColor(s.Palette.
 		Border), s.Background(s.Palette.
 		Background))
 	b.Style(s.Hover(s.Background(s.Palette.SurfaceHover)))

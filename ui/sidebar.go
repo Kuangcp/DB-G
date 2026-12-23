@@ -19,7 +19,7 @@ func (a *root) sidebar() {
 	if a.tree.Selecting {
 		a.pruneSelection()
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(6)).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(4)).Children(func() {
 		ui.DynamicOn(func() int { return a.session.ConnVersion.Get() }, func(int) {
 			ui.Toolbar(func() {
 				if a.tree.Selecting {
@@ -60,8 +60,8 @@ func (a *root) sidebar() {
 			a.folderModal()
 			return
 		}
-		// 侧栏整体不再留内边距；搜索行单独保留 4px 顶距，和控制台标签行垂直居中。
-		ui.Row().Style(s.Height(a.tabRowHeight()), s.Gap(4), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
+		// 侧栏整体不再留内边距；搜索行紧接顶部工具栏，与压缩后的控制台标签行对齐。
+		ui.Row().Style(s.Height(a.tabRowHeight()), s.Gap(4), s.Align(s.Center)).Children(func() {
 			search := ui.TextInput(a.tree.ObjSearch).Placeholder(locales.SidebarSearchPlaceholder()).Label(locales.SidebarSearchObjects()).Style(s.Padding(themeOf(c).Space(1), themeOf(c).Space(2.5)), s.Width(s.Fill), s.Height(s.Fill))
 			search.OnChange(func() {
 				a.connChanged()
