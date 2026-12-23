@@ -40,7 +40,7 @@
 | `tool.run` 无状态 RPC + 值回写 | 工具会话、跨标签共享状态、后台任务 |
 | 基础原生控件：布局/文本/编辑器/开关/分段选择/按钮 | 任意样式（颜色/字体/动画）、自定义绘制 |
 | 工具临时标签 + 插件自带 UI | 输入输出落盘、历史、缓存 |
-| 插件中心与顶部“工具”菜单打开 | 工具市场分类、工具权限体系 |
+| 插件中心与顶部“工具”托盘打开 | 工具市场分类、工具权限体系 |
 | string 插件（去重/排序/引号/JOIN） | MCP/AI 调用工具（后续阶段） |
 
 ## 3. 架构
@@ -369,7 +369,7 @@ func BoolValue(values map[string]any, id string) bool
 
 - 唯一键 `(pluginID, toolID)`；重复打开只激活已有标签。
 - 打开入口：
-  - 顶部“工具”菜单：列出所有已安装工具，点击打开；
+  - 顶部“工具”托盘：列出所有已安装工具，点击打开；
   - 设置 → 插件中心：已安装插件下列出工具，带“打开”按钮。
 - 关闭标签即丢弃输入/输出（内存态随标签消失）。
 - 卸载/切换版本/升级插件时 `closeToolsOf(pluginID)`，与 `closeViewersOf` 同思路。
@@ -494,7 +494,7 @@ string-plugin-install: string-plugin
 - `plugin/sdk/sdk_test.go`：`ToolRunner` 分发；未实现时 `unsupported`；cancel 能中断。
 - `app/pluginservice_test.go`：`Tools()` 透出 manifest 工具；`RunTool` 透传。
 - `ui` headless：
-  - 从顶部“工具”菜单/插件中心打开 string 工具 → 出现 `tabTool`，标题正确；
+  - 从顶部“工具”托盘/插件中心打开 string 工具 → 出现 `tabTool`，标题正确；
   - UI 树渲染出输入/输出编辑器、开关、分段、按钮；
   - 输入 + 勾选去重/排序/引号/JOIN → 转换 → 输出断言；
   - 自动运行：连续输入只发一次（fake RunTool 计数），旧结果不会覆盖新结果；
@@ -511,7 +511,7 @@ string-plugin-install: string-plugin
 
 - 插件自带原生 UI（声明式 UI 树），不搬 H5；宿主只提供容器与基础控件。
 - 通用 `tools[] + tool.run`，不做 string 专用协议。
-- 入口：插件中心 + 顶部“工具”菜单。
+- 入口：插件中心 + 顶部“工具”托盘。
 - 不落盘，关闭标签即丢。
 - 下一步：按本草案实现。
 
@@ -521,7 +521,7 @@ string-plugin-install: string-plugin
 2. `plugin/protocol`：`tool.run` DTO；`plugin/sdk`：`ToolRunner` + 取值助手。
 3. `plugin/manifest`：v3、tools 校验、tools 索引；`Manager.Tools/RunTool`。
 4. `app.PluginService`：`Tools/RunTool`、`PluginInfo.Tools`。
-5. `ui`：`toolTab`、UI 树渲染、顶部“工具”菜单、插件中心打开、快捷键、headless 测试。
+5. `ui`：`toolTab`、UI 树渲染、顶部“工具”托盘、插件中心打开、快捷键、headless 测试。
 6. `plugins/string`：manifest + `tool.run` 实现 + 单测 + Makefile/打包。
 7. 文档：`Readme.md` 功能概览、`Guide.md` 插件章节、`AGENTS.md` 分层表（`toolui/`）与插件约定、`TODO.md` 划项。
 8. 验证：`make test`；涉及 UI 的 headless 用例；最后 `make ci`（发布前再加 `make race-check`）。

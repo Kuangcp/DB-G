@@ -50,8 +50,8 @@ func testStringPlugin() app.PluginTool {
 			ID: "string", Label: "String", Labels: map[string]string{"zh-Hans": "字符串"},
 			AutoRun: "convert",
 			UI: toolui.Widget{Type: toolui.TypeColumn, Gap: 6, Children: []toolui.Widget{
-				{Type: toolui.TypeRow, Children: []toolui.Widget{
-					{Type: toolui.TypeEditor, ID: "input", Grow: 1},
+				{Type: toolui.TypeRow, Grow: 1, Children: []toolui.Widget{
+					{Type: toolui.TypeEditor, ID: "input", Grow: 1, Label: "Input", Labels: map[string]string{"zh-Hans": "输入"}},
 					{Type: toolui.TypeColumn, Width: 160, Gap: 6, Children: []toolui.Widget{
 						{Type: toolui.TypeToggle, ID: "dedupe", Label: "Dedupe", Labels: map[string]string{"zh-Hans": "去重"}},
 						{
@@ -64,7 +64,7 @@ func testStringPlugin() app.PluginTool {
 						},
 						{Type: toolui.TypeButton, Action: "convert", Label: "Convert", Labels: map[string]string{"zh-Hans": "转换"}, Primary: true},
 					}},
-					{Type: toolui.TypeEditor, ID: "output", Grow: 1, ReadOnly: true},
+					{Type: toolui.TypeEditor, ID: "output", Grow: 1, ReadOnly: true, Label: "Output", Labels: map[string]string{"zh-Hans": "结果"}},
 				}},
 				{Type: toolui.TypeRow, Children: []toolui.Widget{
 					{Type: toolui.TypeButton, Host: toolui.HostCopy, Source: "output", Label: "Copy", Labels: map[string]string{"zh-Hans": "复制"}},
@@ -93,6 +93,12 @@ func TestToolTabRendersRunsCopiesResets(t *testing.T) {
 	for _, want := range []string{"字符串", "去重", "引号", "无", "单引号", "转换", "复制", "重置"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q in %q", want, tt.Texts())
+		}
+	}
+	for _, id := range []string{"输入", "结果"} {
+		r, ok := tt.Find(id)
+		if !ok || r.W < 80 || r.H < 200 {
+			t.Fatalf("%s editor rect = %+v found=%v", id, r, ok)
 		}
 	}
 
@@ -293,4 +299,57 @@ func infoIDs(list []app.PluginInfo) []string {
 		out[i] = info.ID
 	}
 	return out
+}
+
+func TestToolTrayOpensTool(t *testing.T) {
+	a := newTestRoot()
+	f := &fakeToolSvc{tools: []app.PluginTool{testStringPlugin()}}
+	a.toolSvc = f
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	if err := tt.Click(locales.ToolsMenu()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("字符串") {
+		t.Fatalf("tray missing tool label: %q", tt.Texts())
+	}
+	if err := tt.Click("字符串"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.activeToolTab() == nil {
+		t.Fatal("tray click did not open the tool")
+	}
+	if a.toolsTrayOpen.Peek() {
+		t.Fatal("tray stayed open after opening the tool")
+	}
+}
+
+func TestStringManifestLayout(t *testing.T) {
+	raw, err := os.ReadFile("../plugins/string/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		Tools []toolui.Tool `json:"tools"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Tools) != 1 {
+		t.Fatalf("tools = %d", len(m.Tools))
+	}
+	pt := app.PluginTool{PluginID: "io.db-g.string", PluginName: "String", Version: "0.1.0", Tool: m.Tools[0]}
+	a := newTestRoot()
+	a.toolSvc = &fakeToolSvc{tools: []app.PluginTool{pt}}
+	a.openToolTab(pt)
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	for _, id := range []string{"输入", "结果"} {
+		r, ok := tt.Find(id)
+		if !ok || r.W < 80 || r.H < 200 {
+			t.Fatalf("%s editor rect = %+v found=%v", id, r, ok)
+		}
+	}
 }

@@ -101,7 +101,7 @@ Shared capabilities:
 - A tool tab is a peer of console tabs: one temporary tab per `(pluginID, toolID)`, input/output survive
   tab switches, and closing the tab or restarting discards them; uninstalling or switching the plugin
   version closes its tool tabs.
-- Entries: the top “Tools” menu and Settings → Plugins → Open under an installed plugin.
+- Entries: the top “Tools” tray and Settings → Plugins → Open under an installed plugin.
 - The official `string` plugin (`make string-plugin-install`) dedupes, sorts, quotes, and JOINs lines;
   it converts as you type (250 ms debounce), `Ctrl+Enter` reruns, `Ctrl+Shift+C` copies the output,
   and reset restores defaults.

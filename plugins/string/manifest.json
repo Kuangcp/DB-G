@@ -67,7 +67,11 @@
                 "id": "input",
                 "grow": 1,
                 "softWrap": true,
-                "placeholder": "One value per line"
+                "placeholder": "One value per line",
+                "label": "Input",
+                "labels": {
+                  "zh-Hans": "输入"
+                }
               },
               {
                 "type": "column",
@@ -147,7 +151,11 @@
                 "grow": 1,
                 "readOnly": true,
                 "softWrap": true,
-                "placeholder": "Result"
+                "placeholder": "Result",
+                "label": "Output",
+                "labels": {
+                  "zh-Hans": "结果"
+                }
               }
             ]
           }

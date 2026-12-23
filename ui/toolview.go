@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
+	"db-g/app"
 	"db-g/locales"
 	"db-g/toolui"
 )
@@ -17,7 +18,8 @@ func (a *root) toolPane() {
 	}
 	c := ui.Current()
 	th := themeOf(c)
-	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6)).Children(func() {
+	pane := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Gap(6))
+	pane.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Gap(6), style.Align(style.Center)).Children(func() {
 			if svg := toolSVG(t.tool.Icon); svg != nil {
 				ui.Icon(svg).Style(style.FontSize(14), style.TextColor(th.TextMuted))
@@ -41,6 +43,77 @@ func (a *root) toolPane() {
 	})
 }
 
+// toolTrayGroup 是托盘里一个插件分组：一个插件一个图标。
+type toolTrayGroup struct {
+	PluginID   string
+	PluginName string
+	Version    string
+	Tools      []app.PluginTool
+}
+
+func groupToolPlugins(tools []app.PluginTool) []toolTrayGroup {
+	index := make(map[string]int, len(tools))
+	out := make([]toolTrayGroup, 0, len(tools))
+	for _, pt := range tools {
+		if i, ok := index[pt.PluginID]; ok {
+			out[i].Tools = append(out[i].Tools, pt)
+			continue
+		}
+		index[pt.PluginID] = len(out)
+		out = append(out, toolTrayGroup{
+			PluginID: pt.PluginID, PluginName: pt.PluginName, Version: pt.Version,
+			Tools: []app.PluginTool{pt},
+		})
+	}
+	return out
+}
+
+// toolTray 是顶栏“工具”浮层：一个插件一个图标，图标下是工具名。
+func (a *root) toolTray(panel ui.Element, tools []app.PluginTool) {
+	th := themeOf(ui.Current())
+	groups := groupToolPlugins(tools)
+	width := float32(len(groups))*90 + 20
+	if width < 110 {
+		width = 110
+	}
+	if width > 360 {
+		width = 360
+	}
+	panel.Style(style.Width(width), style.Padding(8), style.Radius(th.Space(1.5)))
+	ui.Row().Style(style.Gap(6), style.Wrap(true), style.Align(style.Start)).Children(func() {
+		for _, g := range groups {
+			g := g
+			label := g.PluginName
+			if len(g.Tools) == 1 {
+				label = g.Tools[0].Tool.LabelFor(uiLocale())
+			}
+			if label == "" {
+				label = g.PluginID
+			}
+			tip := locales.ToolPluginInfo(g.PluginName, g.Version)
+			for _, pt := range g.Tools {
+				tip += " · " + pt.Tool.LabelFor(uiLocale())
+			}
+			tile := ui.ButtonBase().Label(label).Tooltip(tip)
+			tile.Style(style.Width(84), style.Height(84), style.Padding(6), style.Radius(th.Space(1)),
+				style.Direction(style.Vertical), style.Justify(style.Center), style.Align(style.Center),
+				style.Gap(6), style.Hover(style.Background(style.Palette.SurfaceHover)))
+			tile.Children(func() {
+				if svg := toolSVG(g.Tools[0].Tool.Icon); svg != nil {
+					ui.Icon(svg).Style(style.FontSize(24), style.TextColor(th.TextMuted))
+				} else {
+					ui.Icon(iconFunction).Style(style.FontSize(24), style.TextColor(th.TextMuted))
+				}
+				ui.Text(label).Style(style.FontSize(11), style.SingleLine(true))
+			})
+			tile.OnClick(func() {
+				a.toolsTrayOpen.Set(false)
+				a.openToolTab(g.Tools[0])
+			})
+		}
+	})
+}
+
 // toolWidget 把声明式控件树映射到 mygo 原生控件。
 func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 	c := ui.Current()
@@ -51,6 +124,11 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 		var el ui.Element
 		if w.Type == toolui.TypeRow {
 			el = ui.Row()
+			// mygo 的 Row 默认 Align(Center)；工具布局里行内子项（编辑器）
+			// 通常要撑满行高，插件没显式指定时用 Stretch。
+			if w.Align == "" {
+				el.Style(style.Align(style.Stretch))
+			}
 		} else {
 			el = ui.Column()
 		}

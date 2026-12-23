@@ -143,7 +143,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 - **插件工具（tools）**：v3 manifest 的 `tools[].ui` 是声明式原生 UI 树（`toolui` 包），
   宿主用 mygo 渲染，插件只实现无状态 `tool.run`（`ToolRunner` / `sdk.ToolPlugin`）。
   工具没有连接/会话/落盘；`(pluginID, toolID)` 一个临时标签（`tabTool`），
-  入口在顶部“工具”菜单与插件中心。`plugins/string/` 是第一个官方工具插件
+  入口在顶部“工具”托盘与插件中心。`plugins/string/` 是第一个官方工具插件
   （`make string-plugin` / `string-plugin-package` / `string-plugin-install`），
   manifest 与 UI 树是插件自己的，宿主只提供容器与基础控件。
 - Windows：插件进程用 `CREATE_NO_WINDOW` 隐藏控制台；manifest 的 target/entrypoint
@@ -292,7 +292,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 - 测试：`ui` 包的 `TestMain` 固定 `MYGO_LOCALE=zh-Hans`，现有中文断言不动；英文用例单独
   `MYGO_LOCALE=en go test ./ui -run TestI18nEnglish`。目录一致性测试在 `locales/catalog_test.go`。
 - 插件工具的原生 UI 树文案由插件 manifest 的 `label` + `labels`（`en`/`zh-Hans`）提供，不走 catalog；
-  宿主自己的工具页 chrome（工具菜单、打开、运行中、复制/重置提示）仍走 `locales`。
+  宿主自己的工具页 chrome（工具托盘、打开、运行中、复制/重置提示）仍走 `locales`。
 - **不翻译**：日志、驱动/数据库服务端错误（原样展示，不二次包装）、SQL/标识符/数据、持久化枚举 ID。
   更新弹窗由 mygo 自己按 `App.Locale()` 取文案，不要另写一套。
 - `app/` 的用户可见错误/警告可以用 `db-g/locales`（生成叶子包）；哨兵错误用 `app.localeError`

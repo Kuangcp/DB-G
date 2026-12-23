@@ -183,29 +183,33 @@ func (a *root) consoleContent() {
 			a.resourceActive() || a.activeToolTab() != nil
 	}
 	ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Padding(8), style.Gap(6)).Children(func() {
-		ui.DynamicOn(func() [2]int {
-			return [2]int{a.tabs.Version.Get(), a.tabs.TempVersion.Get()}
-		}, func([2]int) {
-			if a.activeMonitorTab() != nil {
-				a.monitorPane()
-				return
-			}
-			if t := a.activeDBTab(); t != nil {
-				a.dbTabPane(t)
-				return
-			}
-			if a.resourceActive() {
-				a.resourcePane()
-				return
-			}
-			if a.activeToolTab() != nil {
-				a.toolPane()
-				return
-			}
-			if a.viewerActive() {
-				a.viewerPane()
-				a.resultFooter()
-			}
+		temp := ui.Column().Style(style.Grow(1), style.Width(style.Fill))
+		temp.Hidden(func() bool { return !tempMode() })
+		temp.Children(func() {
+			ui.DynamicOn(func() [2]int {
+				return [2]int{a.tabs.Version.Get(), a.tabs.TempVersion.Get()}
+			}, func([2]int) {
+				if a.activeMonitorTab() != nil {
+					a.monitorPane()
+					return
+				}
+				if t := a.activeDBTab(); t != nil {
+					a.dbTabPane(t)
+					return
+				}
+				if a.resourceActive() {
+					a.resourcePane()
+					return
+				}
+				if a.activeToolTab() != nil {
+					a.toolPane()
+					return
+				}
+				if a.viewerActive() {
+					a.viewerPane()
+					a.resultFooter()
+				}
+			})
 		})
 		ui.Column().Style(style.Grow(1), style.Width(style.Fill)).Hidden(tempMode).Children(func() {
 			a.consoleWorkArea()

@@ -68,6 +68,7 @@ type root struct {
 	store                 *app.ConnStore
 	plugins               *app.PluginService
 	toolSvc               toolService
+	toolsTrayOpen         *ui.Signal[bool]
 	mcp                   mcpState
 	toasts                toastState
 	connForm              connFormState    // 新建/编辑连接弹窗
@@ -117,6 +118,7 @@ func newRoot(text string) *root {
 		con:             app.NewConsole(),
 		editorPercent:   ui.NewSignal(float32(65)),
 		sidebarWidth:    ui.NewSignal(float32(280)),
+		toolsTrayOpen:   ui.NewSignal(false),
 		cmdHistoryStale: true,
 		tree:            newTreeModel(),
 		modal: modalState{

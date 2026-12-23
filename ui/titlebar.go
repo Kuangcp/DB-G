@@ -224,11 +224,9 @@ func (a *root) topBar() {
 				tools := a.toolSvc.Tools()
 				if len(tools) > 0 {
 					b := iconButtonPlain(iconFunction, locales.ToolsMenu(), s.Palette.TextMuted)
-					b.Menu(func(m *ui.Menu) {
-						for _, pt := range tools {
-							pt := pt
-							m.Item(pt.Tool.LabelFor(uiLocale())).OnClick(func() { a.openToolTab(pt) })
-						}
+					b.OnClick(func() { a.toolsTrayOpen.Set(!a.toolsTrayOpen.Peek()) })
+					ui.Popover(b, a.toolsTrayOpen, func(panel ui.Element) {
+						a.toolTray(panel, tools)
 					})
 				}
 			}
