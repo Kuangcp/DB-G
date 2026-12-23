@@ -220,6 +220,18 @@ func (a *root) topBar() {
 			iconButtonPlain(iconHistory, locales.TopHistory(), s.Palette.TextMuted).OnClick(func() {
 				a.openHistoryPanel()
 			})
+			if a.toolSvc != nil {
+				tools := a.toolSvc.Tools()
+				if len(tools) > 0 {
+					b := iconButtonPlain(iconFunction, locales.ToolsMenu(), s.Palette.TextMuted)
+					b.Menu(func(m *ui.Menu) {
+						for _, pt := range tools {
+							pt := pt
+							m.Item(pt.Tool.LabelFor(uiLocale())).OnClick(func() { a.openToolTab(pt) })
+						}
+					})
+				}
+			}
 			aiColor := s.Palette.TextMuted
 			if a.ai.Chat.open {
 				aiColor = s.Palette.Accent

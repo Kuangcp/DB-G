@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"db-g/engine"
+	"db-g/toolui"
 )
 
 func validManifest(id, version string) Manifest {
@@ -377,6 +378,77 @@ func TestSQLServerPluginManifest(t *testing.T) {
 	}
 }
 
+func validToolManifest(id string) Manifest {
+	return Manifest{
+		ManifestVersion: ManifestVersion,
+		ID:              id,
+		Name:            "Tool " + id,
+		Version:         "1.0.0",
+		Protocol:        2,
+		Entrypoint:      "bin/plugin",
+		Tools: []toolui.Tool{{
+			ID:      "string",
+			Label:   "String",
+			AutoRun: "convert",
+			UI: toolui.Widget{
+				Type: toolui.TypeColumn,
+				Children: []toolui.Widget{
+					{Type: toolui.TypeEditor, ID: "input"},
+					{Type: toolui.TypeButton, Action: "convert", Label: "Convert"},
+				},
+			},
+		}},
+	}
+}
+
+func TestManifestV3ToolsOnly(t *testing.T) {
+	m := validToolManifest("tools-only")
+	if err := m.Validate(""); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Kinds) != 0 || len(m.Tools) != 1 || m.Tools[0].ID != "string" {
+		t.Fatalf("manifest = %+v", m)
+	}
+}
+
+func TestManifestV2StillValid(t *testing.T) {
+	m := validManifest("v2kind", "1.0.0")
+	m.ManifestVersion = 2
+	if err := m.Validate(""); err != nil {
+		t.Fatal(err)
+	}
+	m.Tools = validToolManifest("x").Tools
+	if err := m.Validate(""); err == nil || !strings.Contains(err.Error(), "manifestVersion 3") {
+		t.Fatalf("v2 with tools err = %v", err)
+	}
+}
+
+func TestManifestToolValidation(t *testing.T) {
+	m := validToolManifest("tools")
+	m.Tools = append(m.Tools, m.Tools[0])
+	if err := m.Validate(""); err == nil || !strings.Contains(err.Error(), "duplicate tool") {
+		t.Fatalf("duplicate tool err = %v", err)
+	}
+
+	m = validToolManifest("tools")
+	m.Tools[0].UI.Children = nil
+	if err := m.Validate(""); err == nil || !strings.Contains(err.Error(), "no children") {
+		t.Fatalf("bad ui err = %v", err)
+	}
+
+	m = validToolManifest("tools")
+	m.Kinds, m.Tools = nil, nil
+	if err := m.Validate(""); err == nil || !strings.Contains(err.Error(), "no kinds or tools") {
+		t.Fatalf("empty manifest err = %v", err)
+	}
+
+	m = validToolManifest("tools")
+	m.ManifestVersion = 4
+	if err := m.Validate(""); err == nil || !strings.Contains(err.Error(), "manifestVersion") {
+		t.Fatalf("version err = %v", err)
+	}
+}
+
 func TestOraclePluginManifest(t *testing.T) {
 	raw, err := os.ReadFile("../plugins/oracle/manifest.json")
 	if err != nil {
@@ -411,5 +483,25 @@ func TestOraclePluginManifest(t *testing.T) {
 	}
 	if !hasMatView {
 		t.Fatalf("objectTypes = %+v", meta.ObjectTypes)
+	}
+}
+
+func TestStringPluginManifest(t *testing.T) {
+	raw, err := os.ReadFile("../plugins/string/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m Manifest
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Validate(""); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Kinds) != 0 || len(m.Tools) != 1 || m.Tools[0].ID != "string" {
+		t.Fatalf("manifest = %+v", m)
+	}
+	if !m.Tools[0].HasAction("convert") || m.Tools[0].AutoRun != "convert" {
+		t.Fatalf("tool = %+v actions=%v", m.Tools[0], m.Tools[0].Actions())
 	}
 }

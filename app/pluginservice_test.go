@@ -15,11 +15,12 @@ import (
 
 	"db-g/engine"
 	"db-g/plugin"
+	"db-g/toolui"
 )
 
 func servicePackage(t *testing.T, dir, id, kind, version string) string {
 	t.Helper()
-	m := plugin.Manifest{
+	return writeServicePackage(t, dir, plugin.Manifest{
 		ManifestVersion: 2, ID: id, Name: "Service Test", Version: version,
 		Protocol: 2, Entrypoint: "bin/plugin",
 		Target: plugin.Target{OS: runtime.GOOS, Arch: runtime.GOARCH},
@@ -27,7 +28,27 @@ func servicePackage(t *testing.T, dir, id, kind, version string) string {
 			Kind: kind, Label: "Service Test", LocalFile: true,
 			ObjectTypes: []string{"table"},
 		}},
-	}
+	})
+}
+
+func serviceToolPackage(t *testing.T, dir, id, version string) string {
+	t.Helper()
+	return writeServicePackage(t, dir, plugin.Manifest{
+		ManifestVersion: 3, ID: id, Name: "Tool Service Test", Version: version,
+		Protocol: 2, Entrypoint: "bin/plugin",
+		Target: plugin.Target{OS: runtime.GOOS, Arch: runtime.GOARCH},
+		Tools: []toolui.Tool{{
+			ID: "string", Label: "String", AutoRun: "convert",
+			UI: toolui.Widget{Type: toolui.TypeColumn, Children: []toolui.Widget{
+				{Type: toolui.TypeEditor, ID: "input"},
+				{Type: toolui.TypeButton, Action: "convert", Label: "Convert"},
+			}},
+		}},
+	})
+}
+
+func writeServicePackage(t *testing.T, dir string, m plugin.Manifest) string {
+	t.Helper()
 	mf, _ := json.Marshal(m)
 	files := map[string][]byte{
 		"manifest.json": mf,
@@ -40,7 +61,7 @@ func servicePackage(t *testing.T, dir, id, kind, version string) string {
 	}
 	cs, _ := json.Marshal(sums)
 	files["checksums.json"] = cs
-	path := filepath.Join(dir, id+"-"+version+".dbgp")
+	path := filepath.Join(dir, m.ID+"-"+m.Version+".dbgp")
 	f, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
@@ -179,6 +200,39 @@ func TestPluginServiceCatalogInstall(t *testing.T) {
 	offers, err = svc.Refresh(context.Background())
 	if err != nil || len(offers) != 1 || !offers[0].Installed || offers[0].Update {
 		t.Fatalf("after re-update offers = %+v, %v", offers, err)
+	}
+}
+
+func TestPluginServiceTools(t *testing.T) {
+	dir := t.TempDir()
+	svc := NewPluginService(dir, "1.0.0")
+	if err := svc.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	pkg := serviceToolPackage(t, t.TempDir(), "io.test.tools", "1.0.0")
+	info, err := svc.InstallFile(pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(info.Tools) != 1 || info.Tools[0] != "string" {
+		t.Fatalf("info tools = %+v", info)
+	}
+	tools := svc.Tools()
+	if len(tools) != 1 || tools[0].PluginID != "io.test.tools" || tools[0].Tool.ID != "string" {
+		t.Fatalf("tools = %+v", tools)
+	}
+	if !tools[0].Tool.HasAction("convert") {
+		t.Fatalf("actions = %v", tools[0].Tool.Actions())
+	}
+	if _, err := svc.RunTool(context.Background(), "io.test.tools", "missing", "convert", nil); err == nil {
+		t.Fatal("unknown tool must fail")
+	}
+	if err := svc.Uninstall("io.test.tools"); err != nil {
+		t.Fatal(err)
+	}
+	if len(svc.Tools()) != 0 {
+		t.Fatalf("tools after uninstall = %+v", svc.Tools())
 	}
 }
 

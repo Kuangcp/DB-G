@@ -67,6 +67,7 @@ type root struct {
 	cmdHistoryStale       bool
 	store                 *app.ConnStore
 	plugins               *app.PluginService
+	toolSvc               toolService
 	mcp                   mcpState
 	toasts                toastState
 	connForm              connFormState    // 新建/编辑连接弹窗

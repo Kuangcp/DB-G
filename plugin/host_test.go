@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"db-g/engine"
+	"db-g/plugin/protocol"
+	"db-g/toolui"
 )
 
 var (
@@ -98,6 +100,39 @@ func installFakePlugin(t *testing.T, root string, version string) Manifest {
 			"server-info", "stream",
 		},
 	}}
+	dir := writePlugin(t, root, m.ID, m.Version, m)
+	data, err := os.ReadFile(fakeExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, m.Entrypoint), data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func installToolPlugin(t *testing.T, root, version string) Manifest {
+	t.Helper()
+	m := Manifest{
+		ManifestVersion: ManifestVersion,
+		ID:              "io.db-g.fake",
+		Name:            "Tool Fake",
+		Version:         version,
+		Protocol:        2,
+		Entrypoint:      "bin/plugin",
+		Target:          Target{OS: runtime.GOOS, Arch: runtime.GOARCH},
+		Tools: []toolui.Tool{{
+			ID: "greet", Label: "Greet", AutoRun: "hello",
+			UI: toolui.Widget{Type: toolui.TypeColumn, Children: []toolui.Widget{
+				{Type: toolui.TypeEditor, ID: "input"},
+				{Type: toolui.TypeButton, Action: "hello", Label: "Hello"},
+				{Type: toolui.TypeButton, Action: "sleep", Label: "Sleep"},
+			}},
+		}},
+	}
+	if runtime.GOOS == "windows" {
+		m.Entrypoint = "bin/plugin.exe"
+	}
 	dir := writePlugin(t, root, m.ID, m.Version, m)
 	data, err := os.ReadFile(fakeExe)
 	if err != nil {
@@ -238,6 +273,56 @@ func TestManagerOpenRunClose(t *testing.T) {
 
 	if err := sess.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestManagerToolsAndRunTool(t *testing.T) {
+	root := t.TempDir()
+	installToolPlugin(t, root, "1.0.0")
+	m := newTestManager(t, time.Minute)
+	if err := m.Load(root); err != nil {
+		t.Fatal(err)
+	}
+	tools := m.Tools()
+	if len(tools) != 1 || tools[0].PluginID != "io.db-g.fake" ||
+		tools[0].PluginName != "Tool Fake" || tools[0].Tool.ID != "greet" {
+		t.Fatalf("tools = %+v", tools)
+	}
+	if got := tools[0].Tool.Actions(); len(got) != 2 || got[0] != "hello" || got[1] != "sleep" {
+		t.Fatalf("actions = %v", got)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := m.RunTool(ctx, "io.db-g.fake", "greet", protocol.ToolRunParams{
+		ActionID: "hello",
+		Values:   map[string]any{"input": "world"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Values["output"] != "hello:world" || out.Values["echo"] != "world" {
+		t.Fatalf("output = %#v", out.Values)
+	}
+
+	if _, err := m.RunTool(ctx, "io.db-g.fake", "greet", protocol.ToolRunParams{ActionID: "nope"}); err == nil {
+		t.Fatal("unknown action must fail")
+	} else if ue, ok := engine.AsUserError(err); !ok || ue.Code != engine.ErrUnsupportedCapability {
+		t.Fatalf("unknown action err = %v", err)
+	}
+	if _, err := m.RunTool(ctx, "io.db-g.fake", "missing", protocol.ToolRunParams{ActionID: "hello"}); err == nil {
+		t.Fatal("unknown tool must fail")
+	} else if ue, ok := engine.AsUserError(err); !ok || ue.Code != engine.ErrPluginNotInstalled {
+		t.Fatalf("unknown tool err = %v", err)
+	}
+
+	// 进程已在 hello 时启动；这里的短超时只覆盖 sleep 动作本身。
+	short, cancelShort := context.WithTimeout(ctx, 30*time.Millisecond)
+	defer cancelShort()
+	if _, err := m.RunTool(short, "io.db-g.fake", "greet", protocol.ToolRunParams{ActionID: "sleep"}); err == nil {
+		t.Fatal("sleep should time out")
+	} else if ue, ok := engine.AsUserError(err); !ok || ue.Code != engine.ErrToolTimeout {
+		t.Fatalf("timeout err = %v", err)
 	}
 }
 

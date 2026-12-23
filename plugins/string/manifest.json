@@ -1,0 +1,158 @@
+{
+  "manifestVersion": 3,
+  "id": "io.db-g.string",
+  "name": "String",
+  "description": "Text line utilities: dedupe, sort, quote and join",
+  "version": "0.1.0",
+  "protocol": 2,
+  "engines": {
+    "db-g": ">=1.0.0"
+  },
+  "source": "https://github.com/Kuangcp/DB-G",
+  "license": "MIT",
+  "entrypoint": "bin/db-g-plugin-string",
+  "tools": [
+    {
+      "id": "string",
+      "label": "String",
+      "labels": {
+        "zh-Hans": "字符串"
+      },
+      "autoRun": "convert",
+      "ui": {
+        "type": "column",
+        "gap": 6,
+        "children": [
+          {
+            "type": "row",
+            "gap": 6,
+            "children": [
+              {
+                "type": "text",
+                "text": "Paste or type text, then convert.",
+                "labels": {
+                  "zh-Hans": "输入或粘贴文本后转换"
+                },
+                "muted": true
+              },
+              {
+                "type": "spacer"
+              },
+              {
+                "type": "button",
+                "host": "copy",
+                "source": "output",
+                "label": "Copy",
+                "labels": {
+                  "zh-Hans": "复制"
+                }
+              },
+              {
+                "type": "button",
+                "host": "reset",
+                "label": "Reset",
+                "labels": {
+                  "zh-Hans": "重置"
+                }
+              }
+            ]
+          },
+          {
+            "type": "row",
+            "gap": 8,
+            "grow": 1,
+            "children": [
+              {
+                "type": "editor",
+                "id": "input",
+                "grow": 1,
+                "softWrap": true,
+                "placeholder": "One value per line"
+              },
+              {
+                "type": "column",
+                "width": 160,
+                "gap": 6,
+                "children": [
+                  {
+                    "type": "toggle",
+                    "id": "dedupe",
+                    "label": "Dedupe",
+                    "labels": {
+                      "zh-Hans": "去重"
+                    }
+                  },
+                  {
+                    "type": "toggle",
+                    "id": "sort",
+                    "label": "Sort",
+                    "labels": {
+                      "zh-Hans": "排序"
+                    }
+                  },
+                  {
+                    "type": "segmented",
+                    "id": "quote",
+                    "label": "Quotes",
+                    "labels": {
+                      "zh-Hans": "引号"
+                    },
+                    "default": "none",
+                    "choices": [
+                      {
+                        "value": "none",
+                        "label": "None",
+                        "labels": {
+                          "zh-Hans": "无"
+                        }
+                      },
+                      {
+                        "value": "single",
+                        "label": "Single",
+                        "labels": {
+                          "zh-Hans": "单引号"
+                        }
+                      },
+                      {
+                        "value": "double",
+                        "label": "Double",
+                        "labels": {
+                          "zh-Hans": "双引号"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "toggle",
+                    "id": "join",
+                    "label": "JOIN"
+                  },
+                  {
+                    "type": "spacer"
+                  },
+                  {
+                    "type": "button",
+                    "action": "convert",
+                    "label": "Convert",
+                    "labels": {
+                      "zh-Hans": "转换"
+                    },
+                    "primary": true
+                  }
+                ]
+              },
+              {
+                "type": "editor",
+                "id": "output",
+                "grow": 1,
+                "readOnly": true,
+                "softWrap": true,
+                "placeholder": "Result"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

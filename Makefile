@@ -1,4 +1,4 @@
-.PHONY: run build release localRelease install test test-short test-en cross-check staticcheck mod-check fuzz integration integration-duckdb integration-elasticsearch integration-etcd race-check vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui duckdb-plugin duckdb-plugin-package duckdb-plugin-windows duckdb-plugin-install elasticsearch-plugin elasticsearch-plugin-package elasticsearch-plugin-install etcd-plugin etcd-plugin-package etcd-plugin-install sqlserver-plugin sqlserver-plugin-package sqlserver-plugin-install oracle-plugin oracle-plugin-package oracle-plugin-install
+.PHONY: run build release localRelease install test test-short test-en cross-check staticcheck mod-check fuzz integration integration-duckdb integration-elasticsearch integration-etcd race-check vet gofmt-check gen-check icons i18n-status i18n-check ci perf perf-diff perf-ui duckdb-plugin duckdb-plugin-package duckdb-plugin-windows duckdb-plugin-install elasticsearch-plugin elasticsearch-plugin-package elasticsearch-plugin-install etcd-plugin etcd-plugin-package etcd-plugin-install sqlserver-plugin sqlserver-plugin-package sqlserver-plugin-install oracle-plugin oracle-plugin-package oracle-plugin-install string-plugin string-plugin-package string-plugin-install
 
 # 本机工具链默认 go1.27；CI 用 setup-go 的 go
 GO ?= go
@@ -45,7 +45,7 @@ CONFIG_DIR ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g
 # 共享库可用 DUCKDB_LIB=/path/to/libduckdb.so 一起复制；否则运行插件的机器需设置
 # DUCKDB_LIBRARY_PATH 或使用系统安装的 libduckdb。
 DUCKDB_PLUGIN_DIR := plugins/duckdb
-PLUGIN_DIRS := plugins/duckdb plugins/elasticsearch plugins/etcd plugins/sqlserver plugins/oracle
+PLUGIN_DIRS := plugins/duckdb plugins/elasticsearch plugins/etcd plugins/sqlserver plugins/oracle plugins/string
 ELASTICSEARCH_PLUGIN_DIR := plugins/elasticsearch
 ELASTICSEARCH_PLUGIN_VERSION ?= 1.2.0
 ELASTICSEARCH_PLUGIN_OUT ?= dist/plugins/elasticsearch/$(ELASTICSEARCH_PLUGIN_VERSION)
@@ -61,6 +61,32 @@ PLUGIN_EXE := db-g-plugin-duckdb
 ifeq ($(PLUGIN_GOOS),windows)
 PLUGIN_EXE := db-g-plugin-duckdb.exe
 endif
+STRING_PLUGIN_DIR := plugins/string
+STRING_PLUGIN_VERSION ?= 0.1.0
+STRING_PLUGIN_OUT ?= dist/plugins/string/$(STRING_PLUGIN_VERSION)
+STRING_PLUGIN_CONFIG ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g.dev/plugins/io.db-g.string/$(STRING_PLUGIN_VERSION)
+PLUGIN_EXE_STRING := db-g-plugin-string
+ifeq ($(PLUGIN_GOOS),windows)
+PLUGIN_EXE_STRING := db-g-plugin-string.exe
+endif
+string-plugin:
+	@mkdir -p "$(STRING_PLUGIN_OUT)/bin"
+	cd $(STRING_PLUGIN_DIR) && CGO_ENABLED=0 GOOS=$(PLUGIN_GOOS) GOARCH=$(PLUGIN_GOARCH) $(GO) build -trimpath -o "$(CURDIR)/$(STRING_PLUGIN_OUT)/bin/$(PLUGIN_EXE_STRING)" .
+	cp -f $(STRING_PLUGIN_DIR)/manifest.json "$(STRING_PLUGIN_OUT)/manifest.json"
+	@echo "plugin built: $(STRING_PLUGIN_OUT)"
+string-plugin-package: string-plugin
+	CGO_ENABLED=0 $(GO) run ./tools/pluginpack \
+		-in "$(STRING_PLUGIN_OUT)" \
+		-out "dist/plugins/string-$(STRING_PLUGIN_VERSION)-$(PLUGIN_GOOS)-$(PLUGIN_GOARCH).dbgp" \
+		-target "$(PLUGIN_GOOS)/$(PLUGIN_GOARCH)"
+	@echo "plugin package: dist/plugins/string-$(STRING_PLUGIN_VERSION)-$(PLUGIN_GOOS)-$(PLUGIN_GOARCH).dbgp"
+string-plugin-install: string-plugin
+	@mkdir -p "$(STRING_PLUGIN_CONFIG)"
+	cp -Rf "$(STRING_PLUGIN_OUT)/." "$(STRING_PLUGIN_CONFIG)/"
+	@printf '{"version":"%s"}' "$(STRING_PLUGIN_VERSION)" > "$(dir $(STRING_PLUGIN_CONFIG))active.json.tmp"
+	@chmod 600 "$(dir $(STRING_PLUGIN_CONFIG))active.json.tmp"
+	@mv "$(dir $(STRING_PLUGIN_CONFIG))active.json.tmp" "$(dir $(STRING_PLUGIN_CONFIG))active.json"
+	@echo "plugin installed & activated: $(STRING_PLUGIN_CONFIG)"
 duckdb-plugin:
 	@mkdir -p "$(DUCKDB_PLUGIN_OUT)/bin"
 	cd $(DUCKDB_PLUGIN_DIR) && CGO_ENABLED=0 GOOS=$(PLUGIN_GOOS) GOARCH=$(PLUGIN_GOARCH) $(GO) build -trimpath -o "$(CURDIR)/$(DUCKDB_PLUGIN_OUT)/bin/$(PLUGIN_EXE)" .

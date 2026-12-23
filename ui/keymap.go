@@ -62,6 +62,8 @@ var keyActions = []keyAction{
 		Def: []chord{{ui.Ctrl | ui.Shift, ui.KeyF}}},
 	{ID: "copyCell", Label: locales.KeyCopyCell, Scope: scopeNoEditor,
 		Def: []chord{{ui.Ctrl, ui.KeyC}}},
+	{ID: "copyOutput", Label: locales.KeyCopyOutput, Scope: scopeAlways,
+		Def: []chord{{ui.Ctrl | ui.Shift, ui.KeyC}}},
 	{ID: "pasteCells", Label: locales.KeyPasteCells, Scope: scopeNoEditor,
 		Def: []chord{{ui.Ctrl, ui.KeyV}}},
 	{ID: "setNull", Label: locales.KeySetNull, Scope: scopeNoEditor,

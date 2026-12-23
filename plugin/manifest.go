@@ -1,5 +1,5 @@
-// Package plugin 是数据源 sidecar 插件的宿主：清单、安装目录扫描、进程生命周期、
-// JSONL RPC 与 engine.Session 适配。它只依赖 engine 与标准库，不 import app/ui/mygo。
+// Package plugin 是 sidecar 插件的宿主：清单、安装目录扫描、进程生命周期、
+// JSONL RPC 与 engine.Session 适配。它只依赖 engine、toolui 与标准库，不 import app/ui/mygo。
 package plugin
 
 import (
@@ -14,30 +14,36 @@ import (
 	"strings"
 
 	"db-g/engine"
+	"db-g/toolui"
 
 	"db-g/plugin/protocol"
 )
 
-// ManifestVersion 是当前插件清单版本。
-const ManifestVersion = 2
+// ManifestVersion 是当前插件清单版本。v2 只声明 kinds；v3 增加 tools[]，
+// 允许“只有工具、没有数据源”的插件。宿主同时接受 v2 与 v3。
+const (
+	MinManifestVersion = 2
+	ManifestVersion    = 3
+)
 
 // Manifest 是插件包内的 manifest.json。一个包只服务一个平台。
 type Manifest struct {
-	ManifestVersion int        `json:"manifestVersion"`
-	ID              string     `json:"id"`
-	Name            string     `json:"name"`
-	Description     string     `json:"description,omitempty"`
-	Version         string     `json:"version"`
-	Protocol        int        `json:"protocol"`
-	Engines         Engines    `json:"engines"`
-	Source          string     `json:"source,omitempty"`
-	Homepage        string     `json:"homepage,omitempty"`
-	License         string     `json:"license,omitempty"`
-	Icon            string     `json:"icon,omitempty"`
-	Entrypoint      string     `json:"entrypoint"`
-	Kinds           []KindSpec `json:"kinds"`
-	Permissions     []string   `json:"permissions,omitempty"`
-	Target          Target     `json:"target,omitempty"`
+	ManifestVersion int           `json:"manifestVersion"`
+	ID              string        `json:"id"`
+	Name            string        `json:"name"`
+	Description     string        `json:"description,omitempty"`
+	Version         string        `json:"version"`
+	Protocol        int           `json:"protocol"`
+	Engines         Engines       `json:"engines"`
+	Source          string        `json:"source,omitempty"`
+	Homepage        string        `json:"homepage,omitempty"`
+	License         string        `json:"license,omitempty"`
+	Icon            string        `json:"icon,omitempty"`
+	Entrypoint      string        `json:"entrypoint"`
+	Kinds           []KindSpec    `json:"kinds,omitempty"`
+	Tools           []toolui.Tool `json:"tools,omitempty"`
+	Permissions     []string      `json:"permissions,omitempty"`
+	Target          Target        `json:"target,omitempty"`
 
 	// Dir 是清单所在版本目录，不来自 JSON。
 	Dir string `json:"-"`
@@ -89,8 +95,8 @@ type KindSpec struct {
 
 // Validate 检查清单的基本合法性；dir 非空时同时检查 entrypoint 是目录内的普通文件。
 func (m *Manifest) Validate(dir string) error {
-	if m.ManifestVersion != ManifestVersion {
-		return fmt.Errorf("manifestVersion = %d, want %d", m.ManifestVersion, ManifestVersion)
+	if m.ManifestVersion < MinManifestVersion || m.ManifestVersion > ManifestVersion {
+		return fmt.Errorf("manifestVersion = %d, want %d..%d", m.ManifestVersion, MinManifestVersion, ManifestVersion)
 	}
 	if strings.TrimSpace(m.ID) == "" {
 		return errors.New("manifest id is empty")
@@ -116,8 +122,11 @@ func (m *Manifest) Validate(dir string) error {
 	if !filepath.IsLocal(m.Entrypoint) {
 		return fmt.Errorf("entrypoint %q escapes plugin directory", m.Entrypoint)
 	}
-	if len(m.Kinds) == 0 {
-		return errors.New("manifest declares no kinds")
+	if m.ManifestVersion == MinManifestVersion && len(m.Tools) > 0 {
+		return errors.New("tools require manifestVersion 3")
+	}
+	if len(m.Kinds) == 0 && len(m.Tools) == 0 {
+		return errors.New("manifest declares no kinds or tools")
 	}
 	seen := map[string]bool{}
 	for i := range m.Kinds {
@@ -128,6 +137,19 @@ func (m *Manifest) Validate(dir string) error {
 			return fmt.Errorf("duplicate kind %q", m.Kinds[i].Kind)
 		}
 		seen[m.Kinds[i].Kind] = true
+	}
+	seenTool := make(map[string]bool, len(m.Tools))
+	for i := range m.Tools {
+		if err := m.Tools[i].Validate(); err != nil {
+			return err
+		}
+		if err := validateIcon(m.Tools[i].Icon, ""); err != nil {
+			return fmt.Errorf("tool %q: %w", m.Tools[i].ID, err)
+		}
+		if seenTool[m.Tools[i].ID] {
+			return fmt.Errorf("duplicate tool %q", m.Tools[i].ID)
+		}
+		seenTool[m.Tools[i].ID] = true
 	}
 	if dir != "" {
 		if err := checkEntrypoint(dir, m.Entrypoint); err != nil {

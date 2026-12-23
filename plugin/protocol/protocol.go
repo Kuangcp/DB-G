@@ -60,6 +60,9 @@ const (
 	MethodTxExec     = "tx.exec"
 	MethodTxCommit   = "tx.commit"
 	MethodTxRollback = "tx.rollback"
+
+	// MethodToolRun 执行一次无状态的插件工具动作；工具没有会话。
+	MethodToolRun = "tool.run"
 )
 
 // Request 是宿主发往插件的 JSON-RPC 请求。
@@ -648,6 +651,19 @@ type RecordDetail struct {
 	Row       []Value  `json:"row,omitempty"`
 	Body      []byte   `json:"body,omitempty"`
 	Truncated bool     `json:"truncated,omitempty"`
+}
+
+// ToolRunParams 是一次工具动作的输入：UI 值控件快照 + 动作 id。
+type ToolRunParams struct {
+	ToolID    string         `json:"toolId"`
+	ActionID  string         `json:"actionId"`
+	Values    map[string]any `json:"values,omitempty"`
+	TimeoutMS int64          `json:"timeoutMs,omitempty"`
+}
+
+// ToolRunResult 是工具动作要回写到 UI 的值控件。
+type ToolRunResult struct {
+	Values map[string]any `json:"values,omitempty"`
 }
 
 // Health 是连接健康检查结果。

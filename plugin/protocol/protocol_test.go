@@ -113,6 +113,51 @@ func TestRequestRoundTrip(t *testing.T) {
 	}
 }
 
+func TestToolRunRoundTrip(t *testing.T) {
+	req, err := NewRequest(9, MethodToolRun, ToolRunParams{
+		ToolID: "string", ActionID: "convert",
+		Values:    map[string]any{"input": "a\nb", "dedupe": true, "quote": "single"},
+		TimeoutMS: 5000,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var msg Message
+	if err := json.Unmarshal(raw, &msg); err != nil {
+		t.Fatal(err)
+	}
+	if msg.Method != MethodToolRun {
+		t.Fatalf("method = %q", msg.Method)
+	}
+	var params ToolRunParams
+	if err := json.Unmarshal(msg.Params, &params); err != nil {
+		t.Fatal(err)
+	}
+	if params.ToolID != "string" || params.ActionID != "convert" || params.TimeoutMS != 5000 {
+		t.Fatalf("params = %+v", params)
+	}
+	if params.Values["input"] != "a\nb" || params.Values["dedupe"] != true || params.Values["quote"] != "single" {
+		t.Fatalf("values = %#v", params.Values)
+	}
+
+	res := ToolRunResult{Values: map[string]any{"output": "'a'\n'b'"}}
+	body, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back ToolRunResult
+	if err := json.Unmarshal(body, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.Values["output"] != "'a'\n'b'" {
+		t.Fatalf("output = %#v", back.Values)
+	}
+}
+
 func TestNotificationWithoutParams(t *testing.T) {
 	note, err := NewNotification(MethodShutdown, nil)
 	if err != nil {

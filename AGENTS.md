@@ -45,13 +45,16 @@ main.go ──> ui ──> app ──> engine
         │         ├──> sync
         │         └──> sql
         ├──> plugin ──> engine
+        │            └──> toolui ──> engine
+        ├──> toolui ──> engine
         └──> _ driver/<kind> ──> engine
 ```
 
 | 包 | 职责 | 允许依赖 |
 |---|---|---|
 | `engine/` | **协议无关契约**：`Session` / `Capabilities` / `Profile` / `QueryResult` / `Params` | 只用标准库 |
-| `plugin/` | **sidecar 插件宿主**：manifest/安装目录扫描、进程生命周期、JSONL RPC、远端 `engine.Session` 适配；不含具体数据源实现 | 只用标准库 + `engine` + `plugin/protocol` |
+| `toolui/` | **纯叶层**：插件工具的声明式原生 UI 树 DTO 与校验（布局/编辑器/开关/分段/按钮、动作/值枚举） | 只用标准库 + `engine` |
+| `plugin/` | **sidecar 插件宿主**：manifest/安装目录扫描、进程生命周期、JSONL RPC、远端 `engine.Session` 适配、工具 `tool.run`；不含具体数据源/工具实现 | 只用标准库 + `engine` + `plugin/protocol` + `toolui` |
 | `plugin/protocol/` | 插件 wire 协议（JSON-RPC、值编码、请求/响应 DTO），宿主与插件共用 | 只用标准库 |
 | `sql/` | **纯叶层**：SQL 词法/作用域/关系解析/标识符规则/示例 SQL | 只用标准库，**禁止 import mygo/ui/app/engine** |
 | `mcp/` | **只读 MCP server**：loopback HTTP、Bearer、工具注册、只读会话池、60s 元数据缓存、审计；`mcp-bridge` 做 stdio ↔ HTTP 的完整 JSON-RPC 转发（含通知/主动请求），不连库；server 只在 GUI 进程内运行 | `app` + `engine` + MCP Go SDK，**禁止 import ui/mygo** |
@@ -122,7 +125,8 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
   `engines.db-g` 在 `plugin.Store` 校验，损坏插件只跳过并记 warning。
 - 安装后的 kind 通过 `engine.RegisterExternal` 注册；卸载用 `engine.RemoveExternal`。
   插件不能覆盖内置 kind。`engine.Open` 对未知 kind 返回 `ErrPluginNotInstalled`。
-- 插件协议与 manifest 只支持 **v2**：没有 `profile` 枚举，能力完全由 `caps` 决定。
+- 插件 manifest 支持 **v2 与 v3**：v2 只声明 `kinds`；v3 增加 `tools[]`，允许“只有工具、没有数据源”的插件。
+  协议仍是 **v2**：新增可选方法 `tool.run` 不打断现有插件。连接类能力完全由 `caps` 决定。
   关系型 caps 走 `relationalSession` / `explainSession` / `streamSession` / `txSession`；
   `resources` / `records` / `health` 走通用资源包装器。关系型与资源能力暂不能混用。
   `keys` / `key-edit` 仍未进入插件协议。DuckDB 插件已迁到 v2 relational caps。
@@ -136,6 +140,12 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
   逐文件校验、`active.json` 原子切换；`app.PluginService` 负责目录 URL、SHA-256/Ed25519
   校验、下载临时文件、停止旧进程并重新 `Manager.Load/RegisterAll`。插件中心在设置窗口
   「插件」分区；本地 `.dbgp` 允许无校验和安装（显式按钮），目录下载必须带校验和。
+- **插件工具（tools）**：v3 manifest 的 `tools[].ui` 是声明式原生 UI 树（`toolui` 包），
+  宿主用 mygo 渲染，插件只实现无状态 `tool.run`（`ToolRunner` / `sdk.ToolPlugin`）。
+  工具没有连接/会话/落盘；`(pluginID, toolID)` 一个临时标签（`tabTool`），
+  入口在顶部“工具”菜单与插件中心。`plugins/string/` 是第一个官方工具插件
+  （`make string-plugin` / `string-plugin-package` / `string-plugin-install`），
+  manifest 与 UI 树是插件自己的，宿主只提供容器与基础控件。
 - Windows：插件进程用 `CREATE_NO_WINDOW` 隐藏控制台；manifest 的 target/entrypoint
   必须匹配 `windows/amd64`，包内可执行文件用 `.exe`。DuckDB 插件用
   `plugins/duckdb/build-windows.ps1` 生成 `.dbgp`，共享库放插件包 `lib/duckdb.dll`。
@@ -230,7 +240,7 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 | 结果导出设置 | `export.json` | `app.ExportPrefs`；上次导出格式、CSV 分隔符/引用符/列名、行数上限（0 = 不限）；导出时保存，下次弹窗沿用 |
 | Git 同步配置 | `sync.json` | `app.SyncPrefs`；仓库地址、分支、SSH 私钥、KCV、已确认的敏感扫描指纹、上次同步时间 |
 | Git 同步密钥 | `sync.key` | 32 字节 AES-256，0600；只在本机，绝不进仓库；丢失后仓库连接无法解密 |
-| 纯瞬态 | 内存 | 结果集、分页状态、UI 开关、补全缓存（TTL 5 分钟） |
+| 纯瞬态 | 内存 | 结果集、分页状态、UI 开关、补全缓存（TTL 5 分钟）、插件工具标签正文/值 |
 
 判断口诀：**删掉实体要不要一起消失、要不要按它查询？** 要 → `connections.json` 的结构化字段；
 不要 → 独立文件或内存。加字段只要 JSON 可序列化即可（无迁移框架，旧文件缺字段按零值处理）。
@@ -281,6 +291,8 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
   调 `App.SetLocale` 即时生效；不要在 headless 路径读 `App.Locale/ChosenLocale`（会等主线程卡死）。
 - 测试：`ui` 包的 `TestMain` 固定 `MYGO_LOCALE=zh-Hans`，现有中文断言不动；英文用例单独
   `MYGO_LOCALE=en go test ./ui -run TestI18nEnglish`。目录一致性测试在 `locales/catalog_test.go`。
+- 插件工具的原生 UI 树文案由插件 manifest 的 `label` + `labels`（`en`/`zh-Hans`）提供，不走 catalog；
+  宿主自己的工具页 chrome（工具菜单、打开、运行中、复制/重置提示）仍走 `locales`。
 - **不翻译**：日志、驱动/数据库服务端错误（原样展示，不二次包装）、SQL/标识符/数据、持久化枚举 ID。
   更新弹窗由 mygo 自己按 `App.Locale()` 取文案，不要另写一套。
 - `app/` 的用户可见错误/警告可以用 `db-g/locales`（生成叶子包）；哨兵错误用 `app.localeError`
@@ -330,6 +342,13 @@ UI 靠 `Capabilities` 位降级功能，不靠类型断言猜：
 - 每种数据源必须有非 nil 图标 + 互不重复的品牌色，亮暗主题都要能看清；
   `TestConnKindIcons` 检查这两点，`rectHasColor` 像素测试确认图标真的画出来。
 - 商标只用于标注连接类型（nominative use），不改官方字标。
+
+### 插件工具原生 UI
+
+- 渲染器在 `ui/toolview.go`，控件类型与校验在 `toolui`；插件不能传颜色、字体或任意绘制，
+  主题/字号/间距由宿主统一。
+- 工具标签是 `tabTool` 临时标签：无连接、无落盘，关闭/卸载即丢；`(pluginID, toolID)` 只有一个。
+- 新控件先扩 `toolui` DTO + 校验 + `ui/toolview.go` 渲染 + headless 测试，不要为单个插件写宿主分支。
 
 ### 按钮
 

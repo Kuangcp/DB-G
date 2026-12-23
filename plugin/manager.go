@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sync"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"db-g/engine"
+	"db-g/plugin/protocol"
+	"db-g/toolui"
 )
 
 // Options 是插件宿主的配置。
@@ -37,6 +40,24 @@ type kindEntry struct {
 	stream     bool
 }
 
+type toolKey struct {
+	pluginID string
+	toolID   string
+}
+
+type toolEntry struct {
+	manifest Manifest
+	tool     toolui.Tool
+}
+
+// ToolRef 是一个已安装工具及其插件信息。
+type ToolRef struct {
+	PluginID   string
+	PluginName string
+	Version    string
+	Tool       toolui.Tool
+}
+
 // Manager 管理已安装插件、进程与 engine 注册。
 type Manager struct {
 	opts Options
@@ -44,6 +65,8 @@ type Manager struct {
 	mu         sync.Mutex
 	manifests  []Manifest
 	byKind     map[string]kindEntry
+	byPlugin   map[string]Manifest
+	byTool     map[toolKey]toolEntry
 	procs      map[string]*process
 	idleTimers map[string]*time.Timer
 	sessions   map[string]int
@@ -58,6 +81,8 @@ func NewManager(opts Options) *Manager {
 	return &Manager{
 		opts:       opts.withDefaults(),
 		byKind:     map[string]kindEntry{},
+		byPlugin:   map[string]Manifest{},
+		byTool:     map[toolKey]toolEntry{},
 		procs:      map[string]*process{},
 		idleTimers: map[string]*time.Timer{},
 		sessions:   map[string]int{},
@@ -82,13 +107,30 @@ func (m *Manager) Load(root string) error {
 	return nil
 }
 
-// SetManifests 替换当前插件清单并重建 kind 索引；重复 kind 以先加载的清单为准。
+// SetManifests 替换当前插件清单并重建 kind/tool 索引；重复项以先加载的清单为准。
 func (m *Manager) SetManifests(list []Manifest) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.manifests = append([]Manifest(nil), list...)
 	m.byKind = map[string]kindEntry{}
+	m.byPlugin = map[string]Manifest{}
+	m.byTool = map[toolKey]toolEntry{}
 	for _, mf := range list {
+		if old, ok := m.byPlugin[mf.ID]; ok {
+			m.log("warn", "duplicate plugin id", "id", mf.ID,
+				"kept", old.Version, "skipped", mf.Version)
+		} else {
+			m.byPlugin[mf.ID] = mf
+		}
+		for _, tool := range mf.Tools {
+			key := toolKey{pluginID: mf.ID, toolID: tool.ID}
+			if old, ok := m.byTool[key]; ok {
+				m.log("warn", "duplicate plugin tool", "plugin", mf.ID, "tool", tool.ID,
+					"kept", old.manifest.Version, "skipped", mf.Version)
+				continue
+			}
+			m.byTool[key] = toolEntry{manifest: mf, tool: tool}
+		}
 		for _, spec := range mf.Kinds {
 			if old, ok := m.byKind[spec.Kind]; ok {
 				m.log("warn", "duplicate plugin kind", "kind", spec.Kind,
@@ -110,6 +152,87 @@ func (m *Manager) Manifests() []Manifest {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]Manifest(nil), m.manifests...)
+}
+
+// Tools 返回当前已安装插件声明的工具，按清单顺序。
+func (m *Manager) Tools() []ToolRef {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []ToolRef
+	for _, mf := range m.manifests {
+		kept, ok := m.byPlugin[mf.ID]
+		if !ok || kept.Version != mf.Version {
+			continue
+		}
+		for _, tool := range mf.Tools {
+			entry, ok := m.byTool[toolKey{pluginID: mf.ID, toolID: tool.ID}]
+			if !ok || entry.manifest.Version != mf.Version {
+				continue
+			}
+			out = append(out, ToolRef{
+				PluginID: mf.ID, PluginName: mf.Name, Version: mf.Version, Tool: tool,
+			})
+		}
+	}
+	return out
+}
+
+// RunTool 执行一次插件工具动作。工具没有会话；进程按插件复用，调用结束后
+// 按空闲超时释放。输入/输出值上限 8 MiB，超时取 Tool.TimeoutMS。
+func (m *Manager) RunTool(ctx context.Context, pluginID, toolID string, p protocol.ToolRunParams) (*protocol.ToolRunResult, error) {
+	m.mu.Lock()
+	entry, ok := m.byTool[toolKey{pluginID: pluginID, toolID: toolID}]
+	m.mu.Unlock()
+	if !ok {
+		return nil, engine.NewUserError(engine.ErrPluginNotInstalled, pluginID+"/"+toolID)
+	}
+	if !entry.tool.HasAction(p.ActionID) {
+		return nil, engine.NewUserError(engine.ErrUnsupportedCapability, p.ActionID)
+	}
+	p.ToolID = toolID
+	raw, err := json.Marshal(p.Values)
+	if err != nil {
+		return nil, engine.NewUserError(engine.ErrToolFailed, err.Error())
+	}
+	if len(raw) > toolui.MaxValuesBytes {
+		return nil, engine.NewUserError(engine.ErrToolFailed, "input exceeds 8 MiB")
+	}
+	timeout := entry.tool.Timeout()
+	p.TimeoutMS = timeout.Milliseconds()
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	proc, err := m.acquire(ctx, entry.manifest)
+	if err != nil {
+		return nil, err
+	}
+	defer m.release(entry.manifest)
+
+	var out protocol.ToolRunResult
+	if err := proc.call(ctx, protocol.MethodToolRun, p, &out); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, engine.NewUserError(engine.ErrToolTimeout, "")
+		}
+		var rpc *protocol.RPCError
+		if errors.As(err, &rpc) {
+			switch rpc.Code {
+			case protocol.CodeUnsupported:
+				return nil, engine.NewUserError(engine.ErrUnsupportedCapability, rpc.Message)
+			case string(engine.ErrPluginCrashed):
+				return nil, engine.NewUserError(engine.ErrPluginCrashed, rpc.Message)
+			}
+			return nil, engine.NewUserError(engine.ErrToolFailed, rpc.Message)
+		}
+		return nil, err
+	}
+	raw, err = json.Marshal(out.Values)
+	if err != nil {
+		return nil, engine.NewUserError(engine.ErrToolFailed, err.Error())
+	}
+	if len(raw) > toolui.MaxValuesBytes {
+		return nil, engine.NewUserError(engine.ErrToolFailed, "output exceeds 8 MiB")
+	}
+	return &out, nil
 }
 
 // KindMeta 返回某插件 kind 的元数据。

@@ -1,0 +1,548 @@
+package ui
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	myeditor "github.com/egoist/mygo/ui/editor"
+
+	"db-g/app"
+	"db-g/engine"
+	"db-g/locales"
+	"db-g/toolui"
+)
+
+// toolAutoRunDelay 是自动运行的防抖时间；测试会把它调小。
+var toolAutoRunDelay = 250 * time.Millisecond
+
+// toolTab 是一个插件工具标签：插件声明 UI 树，宿主用 mygo 原生控件渲染。
+// 状态只在内存里，关闭标签即丢。
+type toolTab struct {
+	id         string
+	pluginID   string
+	toolID     string
+	pluginName string
+	version    string
+	tool       toolui.Tool
+
+	values  map[string]any
+	editors map[string]*myeditor.State
+	toggles map[string]*ui.Signal[bool]
+	segs    map[string]*ui.Signal[int]
+	choices map[string][]toolui.Choice
+
+	busy        bool
+	err         string
+	lastAction  string
+	seq         uint64
+	autoSeq     uint64
+	autoPending bool
+	applying    bool
+	closed      bool
+}
+
+func toolTabID(pluginID, toolID string) string { return "tool:" + pluginID + "/" + toolID }
+
+func (t *toolTab) tempID() string     { return t.id }
+func (t *toolTab) tempConnID() string { return "" }
+
+func newToolTab(a *root, pt app.PluginTool) *toolTab {
+	t := &toolTab{
+		id:         toolTabID(pt.PluginID, pt.Tool.ID),
+		pluginID:   pt.PluginID,
+		toolID:     pt.Tool.ID,
+		pluginName: pt.PluginName,
+		version:    pt.Version,
+		tool:       pt.Tool,
+		values:     map[string]any{},
+		editors:    map[string]*myeditor.State{},
+		toggles:    map[string]*ui.Signal[bool]{},
+		segs:       map[string]*ui.Signal[int]{},
+		choices:    map[string][]toolui.Choice{},
+		lastAction: pt.Tool.AutoRun,
+	}
+	t.initWidgets(a)
+	if t.lastAction == "" {
+		t.lastAction = t.primaryAction()
+	}
+	return t
+}
+
+func (t *toolTab) initWidgets(a *root) {
+	t.tool.UI.Walk(func(w toolui.Widget) {
+		switch w.Type {
+		case toolui.TypeEditor:
+			def, _ := w.Default.(string)
+			st := &myeditor.State{
+				Buffer:      myeditor.NewBuffer(def),
+				ReadOnly:    w.ReadOnly,
+				SoftWrap:    w.SoftWrap,
+				Placeholder: w.Placeholder,
+			}
+			if w.NoLineNumbers {
+				st.LineNumbers = myeditor.LineNumbersOff
+			}
+			st.Buffer.OnEdit(func(myeditor.Snapshot, myeditor.Snapshot, []myeditor.Change) {
+				if t.applying || t.closed {
+					return
+				}
+				a.scheduleToolAutoRun(t)
+			})
+			t.editors[w.ID] = st
+			t.values[w.ID] = def
+		case toolui.TypeToggle:
+			def, _ := w.Default.(bool)
+			t.toggles[w.ID] = ui.NewSignal(def)
+			t.values[w.ID] = def
+		case toolui.TypeSegmented:
+			t.choices[w.ID] = w.Choices
+			def, _ := w.Default.(string)
+			idx := 0
+			for i, ch := range w.Choices {
+				if ch.Value == def {
+					idx = i
+					break
+				}
+			}
+			if def == "" && len(w.Choices) > 0 {
+				def = w.Choices[0].Value
+			}
+			t.segs[w.ID] = ui.NewSignal(idx)
+			t.values[w.ID] = def
+		}
+	})
+}
+
+// primaryAction 返回主按钮的动作；没有主按钮时回退 autoRun，再回退第一个动作。
+func (t *toolTab) primaryAction() string {
+	primary, first := "", ""
+	t.tool.UI.Walk(func(w toolui.Widget) {
+		if w.Type != toolui.TypeButton || w.Action == "" {
+			return
+		}
+		if first == "" {
+			first = w.Action
+		}
+		if w.Primary && primary == "" {
+			primary = w.Action
+		}
+	})
+	if primary != "" {
+		return primary
+	}
+	if t.tool.AutoRun != "" {
+		return t.tool.AutoRun
+	}
+	return first
+}
+
+func (t *toolTab) editorText(id string) string {
+	if st := t.editors[id]; st != nil {
+		return st.Buffer.String()
+	}
+	if s, ok := t.values[id].(string); ok {
+		return s
+	}
+	return ""
+}
+
+func (t *toolTab) segValue(id string, idx int) string {
+	choices := t.choices[id]
+	if idx < 0 || idx >= len(choices) {
+		return ""
+	}
+	return choices[idx].Value
+}
+
+func (t *toolTab) segIndex(id, value string) int {
+	for i, ch := range t.choices[id] {
+		if ch.Value == value {
+			return i
+		}
+	}
+	return -1
+}
+
+// collectValues 汇总本次动作的输入：编辑器取实时正文，开关/分段取当前信号。
+func (t *toolTab) collectValues() map[string]any {
+	out := make(map[string]any, len(t.values))
+	for k, v := range t.values {
+		out[k] = v
+	}
+	for id, st := range t.editors {
+		out[id] = st.Buffer.String()
+	}
+	for id, sig := range t.toggles {
+		out[id] = sig.Peek()
+	}
+	for id, sig := range t.segs {
+		out[id] = t.segValue(id, sig.Peek())
+	}
+	return out
+}
+
+// applyValues 把插件回写值应用到控件；类型不匹配/未知 id 只记调试日志。
+func (t *toolTab) applyValues(values map[string]any) {
+	t.applying = true
+	defer func() { t.applying = false }()
+	for id, value := range values {
+		if st := t.editors[id]; st != nil {
+			s, ok := value.(string)
+			if !ok {
+				app.LogDebug("plugin", "tool value ignored", "plugin", t.pluginID, "tool", t.toolID, "id", id, "reason", "editor wants string")
+				continue
+			}
+			if st.Buffer.String() != s {
+				st.Buffer.Reset(s)
+			}
+			t.values[id] = s
+			continue
+		}
+		if sig := t.toggles[id]; sig != nil {
+			b, ok := value.(bool)
+			if !ok {
+				app.LogDebug("plugin", "tool value ignored", "plugin", t.pluginID, "tool", t.toolID, "id", id, "reason", "toggle wants bool")
+				continue
+			}
+			sig.Set(b)
+			t.values[id] = b
+			continue
+		}
+		if sig := t.segs[id]; sig != nil {
+			s, ok := value.(string)
+			if !ok {
+				app.LogDebug("plugin", "tool value ignored", "plugin", t.pluginID, "tool", t.toolID, "id", id, "reason", "segmented wants string")
+				continue
+			}
+			idx := t.segIndex(id, s)
+			if idx < 0 {
+				app.LogDebug("plugin", "tool value ignored", "plugin", t.pluginID, "tool", t.toolID, "id", id, "reason", "not a choice")
+				continue
+			}
+			sig.Set(idx)
+			t.values[id] = s
+			continue
+		}
+		app.LogDebug("plugin", "tool value ignored", "plugin", t.pluginID, "tool", t.toolID, "id", id, "reason", "unknown widget")
+	}
+}
+
+func (t *toolTab) outputText() string {
+	var out string
+	found := false
+	t.tool.UI.Walk(func(w toolui.Widget) {
+		if found || w.Type != toolui.TypeEditor {
+			return
+		}
+		if w.ReadOnly {
+			out, found = t.editorText(w.ID), true
+		}
+	})
+	if found {
+		return out
+	}
+	t.tool.UI.Walk(func(w toolui.Widget) {
+		if !found && w.Type == toolui.TypeEditor && w.ID == "output" {
+			out, found = t.editorText(w.ID), true
+		}
+	})
+	return out
+}
+
+func (a *root) toolByID(id string) *toolTab {
+	t, _ := a.tabs.TempTabs[id].(*toolTab)
+	return t
+}
+
+func (a *root) activeToolTab() *toolTab {
+	if a.tabs.ActiveTemp == "" {
+		return nil
+	}
+	return a.toolByID(a.tabs.ActiveTemp)
+}
+
+func toolMRUKey(id string) string { return "tool:" + id }
+
+func (a *root) openToolTab(pt app.PluginTool) {
+	if pt.Tool.ID == "" {
+		return
+	}
+	id := toolTabID(pt.PluginID, pt.Tool.ID)
+	if a.toolByID(id) != nil {
+		a.activateToolTab(id)
+		return
+	}
+	a.tabs.TempTabs[id] = newToolTab(a, pt)
+	a.tabs.TempOrder = append(a.tabs.TempOrder, id)
+	a.activateToolTab(id)
+	app.LogInfo("plugin", "tool open", "plugin", pt.PluginID, "tool", pt.Tool.ID)
+}
+
+func (a *root) deferActivateTool(id string) {
+	a.deferUI(func() { a.activateToolTab(id) })
+}
+
+func (a *root) activateToolTab(id string) {
+	defer a.tabsChanged()
+	t := a.toolByID(id)
+	if t == nil {
+		return
+	}
+	if a.tabs.ActiveTemp == id {
+		a.tempChanged()
+		return
+	}
+	if !a.tempActive() {
+		if err := a.flushActive(); err != nil {
+			a.externalFlushFailed(err)
+			return
+		}
+		a.tabs.ConsoleGrid = a.grid
+	}
+	a.tabs.ActiveTemp = id
+	a.stopInlineEdit()
+	a.edit.CellOpen, a.edit.PreviewOpen = false, false
+	a.setDialogFlag(&a.grid.filterOpen, false)
+	a.touchConsoleMRU(toolMRUKey(id))
+	a.tempChanged()
+}
+
+func (a *root) closeToolTab(id string) {
+	defer a.tabsChanged()
+	t := a.toolByID(id)
+	if t == nil {
+		return
+	}
+	t.closed = true
+	t.autoSeq++
+	delete(a.tabs.TempTabs, id)
+	for i, v := range a.tabs.TempOrder {
+		if v == id {
+			a.tabs.TempOrder = append(a.tabs.TempOrder[:i], a.tabs.TempOrder[i+1:]...)
+			break
+		}
+	}
+	if a.tabs.ActiveTemp == id {
+		a.tabs.ActiveTemp = ""
+		if a.tabs.ConsoleGrid == nil {
+			a.tabs.ConsoleGrid = newGridState()
+		}
+		a.grid = a.tabs.ConsoleGrid
+	}
+	app.LogInfo("plugin", "tool close", "plugin", t.pluginID, "tool", t.toolID)
+}
+
+func (a *root) closeToolsOf(pluginID string) {
+	for _, id := range append([]string(nil), a.tabs.TempOrder...) {
+		if t := a.toolByID(id); t != nil && t.pluginID == pluginID {
+			a.closeToolTab(id)
+		}
+	}
+}
+
+func (a *root) pluginToolsOf(pluginID string) []app.PluginTool {
+	if a.toolSvc == nil {
+		return nil
+	}
+	var out []app.PluginTool
+	for _, pt := range a.toolSvc.Tools() {
+		if pt.PluginID == pluginID {
+			out = append(out, pt)
+		}
+	}
+	return out
+}
+
+func (a *root) scheduleToolAutoRun(t *toolTab) {
+	if t == nil || t.closed || t.tool.AutoRun == "" {
+		return
+	}
+	t.autoSeq++
+	seq := t.autoSeq
+	time.AfterFunc(toolAutoRunDelay, func() {
+		a.postUI(func() {
+			if t.closed || a.toolByID(t.id) != t || seq != t.autoSeq {
+				return
+			}
+			a.runToolAction(t, t.tool.AutoRun)
+		})
+	})
+}
+
+func (a *root) runToolAction(t *toolTab, action string) {
+	if t == nil || t.closed || action == "" {
+		return
+	}
+	if a.toolSvc == nil {
+		t.err = locales.PluginsUnavailable()
+		a.tempChanged()
+		return
+	}
+	if t.busy {
+		t.autoPending = true
+		return
+	}
+	t.busy = true
+	t.err = ""
+	t.lastAction = action
+	t.seq++
+	seq := t.seq
+	values := t.collectValues()
+	a.tempChanged()
+
+	var out map[string]any
+	var err error
+	a.runBackground(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), t.tool.Timeout()+time.Second)
+		defer cancel()
+		out, err = a.toolSvc.RunTool(ctx, t.pluginID, t.toolID, action, values)
+	}, func() {
+		a.finishToolRun(t, seq, out, err)
+	})
+}
+
+func (a *root) finishToolRun(t *toolTab, seq uint64, out map[string]any, err error) {
+	if t == nil || t.closed || a.toolByID(t.id) != t || seq != t.seq {
+		return
+	}
+	t.busy = false
+	if err != nil {
+		t.err = app.ErrorText(err)
+		t.autoPending = false
+		a.tempChanged()
+		return
+	}
+	t.applyValues(out)
+	a.tempChanged()
+	if t.autoPending {
+		t.autoPending = false
+		a.scheduleToolAutoRun(t)
+	}
+}
+
+// runToolPrimary 执行工具的主动作（Ctrl+Enter）。
+func (a *root) runToolPrimary(t *toolTab) {
+	action := t.primaryAction()
+	if action == "" {
+		action = t.lastAction
+	}
+	a.runToolAction(t, action)
+}
+
+// copyToolOutput 复制工具页里只读编辑器的内容（输出）。
+func (a *root) copyToolOutput(t *toolTab) {
+	text := t.outputText()
+	if text == "" {
+		return
+	}
+	ui.Current().WriteClipboard(text)
+	a.toastInfo(locales.ToolCopied())
+}
+
+// resetTool 把工具页恢复到默认值。
+func (a *root) resetTool(t *toolTab) {
+	t.applying = true
+	defer func() { t.applying = false }()
+	t.err = ""
+	t.tool.UI.Walk(func(w toolui.Widget) {
+		switch w.Type {
+		case toolui.TypeEditor:
+			def, _ := w.Default.(string)
+			if st := t.editors[w.ID]; st != nil {
+				if st.Buffer.String() != def {
+					st.Buffer.Reset(def)
+				}
+				t.values[w.ID] = def
+			}
+		case toolui.TypeToggle:
+			def, _ := w.Default.(bool)
+			if sig := t.toggles[w.ID]; sig != nil {
+				sig.Set(def)
+				t.values[w.ID] = def
+			}
+		case toolui.TypeSegmented:
+			def, _ := w.Default.(string)
+			idx := 0
+			for i, ch := range w.Choices {
+				if ch.Value == def {
+					idx = i
+					break
+				}
+			}
+			if def == "" && len(w.Choices) > 0 {
+				def = w.Choices[0].Value
+			}
+			if sig := t.segs[w.ID]; sig != nil {
+				sig.Set(idx)
+				t.values[w.ID] = def
+			}
+		}
+	})
+	t.autoSeq++
+	a.tempChanged()
+}
+
+func (a *root) copyToolSource(t *toolTab, source string) {
+	text := t.editorText(source)
+	if text == "" {
+		return
+	}
+	ui.Current().WriteClipboard(text)
+	a.toastInfo(locales.ToolCopied())
+}
+
+// toolSVG 把插件声明的图标变成 mygo 的单色 SVG；缺省返回 nil。
+// 标签条/面板每帧渲染，按 spec 缓存解析结果。
+func toolSVG(spec *engine.IconSpec) *ui.SVG {
+	if spec == nil || strings.TrimSpace(spec.Path) == "" {
+		return nil
+	}
+	if svg, ok := toolIconCache[*spec]; ok {
+		return svg
+	}
+	viewBox := spec.ViewBox
+	if strings.TrimSpace(viewBox) == "" {
+		viewBox = "0 0 24 24"
+	}
+	stroke := ""
+	if spec.Stroke > 0 {
+		stroke = strconv.FormatFloat(float64(spec.Stroke), 'f', -1, 32)
+	}
+	svg := brandSVG(viewBox, spec.Path, stroke)
+	toolIconCache[*spec] = svg
+	return svg
+}
+
+var toolIconCache = map[engine.IconSpec]*ui.SVG{}
+
+// toolStyle 把 UI 树里的布局字段套到元素上。
+func toolStyle(el ui.Element, w toolui.Widget) ui.Element {
+	if w.Grow > 0 {
+		el = el.Style(style.Grow(w.Grow))
+	}
+	if w.Width > 0 {
+		el = el.Style(style.Width(w.Width))
+	}
+	if w.Height > 0 {
+		el = el.Style(style.Height(w.Height))
+	}
+	if w.Gap > 0 {
+		el = el.Style(style.Gap(w.Gap))
+	}
+	if w.Padding > 0 {
+		el = el.Style(style.Padding(w.Padding))
+	}
+	switch w.Align {
+	case "center":
+		el = el.Style(style.Align(style.Center))
+	case "end":
+		el = el.Style(style.Align(style.End))
+	case "start":
+		el = el.Style(style.Align(style.Start))
+	}
+	return el
+}

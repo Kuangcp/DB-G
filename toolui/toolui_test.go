@@ -1,0 +1,156 @@
+package toolui
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func validTool() Tool {
+	return Tool{
+		ID:      "string",
+		Label:   "String",
+		AutoRun: "convert",
+		UI: Widget{
+			Type: TypeColumn,
+			Gap:  6,
+			Children: []Widget{
+				{
+					Type: TypeRow,
+					Children: []Widget{
+						{Type: TypeText, Text: "Input"},
+						{Type: TypeSpacer},
+						{Type: TypeButton, Host: HostCopy, Source: "output", Label: "Copy"},
+						{Type: TypeButton, Host: HostReset, Label: "Reset"},
+					},
+				},
+				{
+					Type: TypeRow,
+					Grow: 1,
+					Children: []Widget{
+						{Type: TypeEditor, ID: "input", Grow: 1},
+						{
+							Type:  TypeColumn,
+							Width: 160,
+							Children: []Widget{
+								{Type: TypeToggle, ID: "dedupe", Label: "Dedupe"},
+								{
+									Type: TypeSegmented, ID: "quote", Label: "Quotes", Default: "none",
+									Choices: []Choice{
+										{Value: "none", Label: "None"},
+										{Value: "single", Label: "Single"},
+									},
+								},
+								{Type: TypeButton, Action: "convert", Label: "Convert", Primary: true},
+							},
+						},
+						{Type: TypeEditor, ID: "output", Grow: 1, ReadOnly: true},
+					},
+				},
+			},
+		},
+	}
+}
+
+func TestValidTool(t *testing.T) {
+	tl := validTool()
+	if err := tl.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := tl.Actions(); len(got) != 1 || got[0] != "convert" {
+		t.Fatalf("actions = %v", got)
+	}
+	if !tl.HasAction("convert") || tl.HasAction("nope") {
+		t.Fatal("HasAction mismatch")
+	}
+	values := tl.ValueWidgets()
+	if len(values) != 4 || values["input"] != TypeEditor || values["quote"] != TypeSegmented {
+		t.Fatalf("values = %v", values)
+	}
+	if tl.LabelFor("zh-Hans") != "String" {
+		t.Fatalf("label fallback = %q", tl.LabelFor("zh-Hans"))
+	}
+	tl.Labels = map[string]string{"zh-Hans": "字符串"}
+	if tl.LabelFor("zh-Hans") != "字符串" {
+		t.Fatalf("label = %q", tl.LabelFor("zh-Hans"))
+	}
+}
+
+func TestToolTimeout(t *testing.T) {
+	tl := validTool()
+	if got := tl.Timeout(); got != DefaultTimeout {
+		t.Fatalf("default timeout = %v", got)
+	}
+	tl.TimeoutMS = 12000
+	if got := tl.Timeout(); got != 12*time.Second {
+		t.Fatalf("timeout = %v", got)
+	}
+	tl.TimeoutMS = 999999
+	if got := tl.Timeout(); got != MaxTimeout {
+		t.Fatalf("clamped timeout = %v", got)
+	}
+}
+
+func TestToolRejects(t *testing.T) {
+	cases := []struct {
+		name string
+		edit func(*Tool)
+		want string
+	}{
+		{"bad id", func(tl *Tool) { tl.ID = "String Tool" }, "tool id"},
+		{"empty label", func(tl *Tool) { tl.Label = "" }, "empty label"},
+		{"bad timeout", func(tl *Tool) { tl.TimeoutMS = 31000 }, "timeoutMs"},
+		{"bad root", func(tl *Tool) { tl.UI.Type = TypeEditor; tl.UI.ID = "x" }, "ui root"},
+		{"unknown widget", func(tl *Tool) { tl.UI.Children = append(tl.UI.Children, Widget{Type: "chart"}) }, "unknown widget"},
+		{"empty container", func(tl *Tool) { tl.UI.Children = append(tl.UI.Children, Widget{Type: TypeColumn}) }, "no children"},
+		{"duplicate id", func(tl *Tool) { tl.UI.Children[1].Children[2].ID = "input" }, "duplicate widget id"},
+		{"toggle default type", func(tl *Tool) { tl.UI.Children[1].Children[1].Children[0].Default = "yes" }, "toggle default"},
+		{"segmented no choices", func(tl *Tool) { tl.UI.Children[1].Children[1].Children[1].Choices = nil }, "needs choices"},
+		{"segmented bad default", func(tl *Tool) { tl.UI.Children[1].Children[1].Children[1].Default = "both" }, "not a choice"},
+		{"button both", func(tl *Tool) { tl.UI.Children[0].Children[2].Action = "copy" }, "both action and host"},
+		{"copy no source", func(tl *Tool) { tl.UI.Children[0].Children[2].Source = "" }, "copy button needs source"},
+		{"copy bad source", func(tl *Tool) { tl.UI.Children[0].Children[2].Source = "missing" }, "not an editor"},
+		{"reset with source", func(tl *Tool) { tl.UI.Children[0].Children[3].Source = "input" }, "takes no source"},
+		{"button no action", func(tl *Tool) { tl.UI.Children[0].Children[3].Host = "" }, "needs action or host"},
+		{"autoRun mismatch", func(tl *Tool) { tl.AutoRun = "nope" }, "does not match"},
+		{"negative grow", func(tl *Tool) { tl.UI.Grow = -1 }, "negative"},
+		{"bad align", func(tl *Tool) { tl.UI.Align = "middle" }, "unknown align"},
+		{"value field on container", func(tl *Tool) { tl.UI.ID = "x" }, "takes no value fields"},
+		{"text field on divider", func(tl *Tool) { tl.UI.Children = append(tl.UI.Children, Widget{Type: TypeDivider, Text: "x"}) }, "takes no content"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tl := validTool()
+			tc.edit(&tl)
+			err := tl.Validate()
+			if err == nil {
+				t.Fatalf("wanted error containing %q", tc.want)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestToolLimits(t *testing.T) {
+	tl := validTool()
+	deep := Widget{Type: TypeColumn, Children: []Widget{{Type: TypeText, Text: "x"}}}
+	for range MaxDepth + 1 {
+		deep = Widget{Type: TypeColumn, Children: []Widget{deep}}
+	}
+	tl.UI = deep
+	if err := tl.Validate(); err == nil || !strings.Contains(err.Error(), "deeper") {
+		t.Fatalf("depth err = %v", err)
+	}
+
+	tl = validTool()
+	var kids []Widget
+	for range MaxWidgets + 1 {
+		kids = append(kids, Widget{Type: TypeSpacer})
+	}
+	tl.UI = Widget{Type: TypeColumn, Children: kids}
+	if err := tl.Validate(); err == nil || !strings.Contains(err.Error(), "more than") {
+		t.Fatalf("count err = %v", err)
+	}
+}

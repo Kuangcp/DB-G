@@ -221,6 +221,13 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 				ui.Text("/").Style(s.FontSize(small), s.TextColor(s.Palette.TextMuted))
 				ui.Text(sub).Style(s.FontSize(small), s.SingleLine(true), s.TextColor(subCol))
 			}
+		case tabTool:
+			if svg := toolSVG(item.Icon); svg != nil {
+				ui.Icon(svg).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
+			} else {
+				ui.Icon(iconFunction).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
+			}
+			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
 		}
 	})
 
@@ -254,6 +261,13 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 		btn.ContextMenu(func(m *ui.Menu) {
 			m.Item(locales.TabMenuClose()).OnClick(func() { a.closeMonitorTab(connID) })
 		})
+	case tabTool:
+		if t := a.toolByID(id); t != nil {
+			btn.Tooltip(locales.ToolPluginInfo(t.pluginName, t.version))
+			btn.ContextMenu(func(m *ui.Menu) {
+				m.Item(locales.TabMenuClose()).OnClick(func() { a.closeToolTab(id) })
+			})
+		}
 	}
 
 	btn.OnClick(func() {
@@ -268,6 +282,8 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 			a.activateResourceTab(id)
 		case tabMonitor:
 			a.deferActivateMonitor(connID)
+		case tabTool:
+			a.deferActivateTool(id)
 		}
 	})
 	ui.Watch(active.Get, func(v, _ bool) {
@@ -325,6 +341,8 @@ func (a *root) activeTabReveal() (string, bool) {
 		key = "v:" + activeTemp
 	case a.activeDBTab() != nil:
 		key = "d:" + activeTemp
+	case a.activeToolTab() != nil:
+		key = "t:" + activeTemp
 	case activeConsole != "":
 		key = "c:" + activeConsole
 	}
@@ -691,6 +709,8 @@ func (a *root) tabPanelItemLabel(it tabStripItem, showConsole bool) string {
 		return it.Title + " · " + it.Sub
 	case tabResource:
 		return it.Title
+	case tabTool:
+		return it.Title
 	}
 	label := it.Title
 	if showConsole && it.ShowSub && it.Sub != "" {
@@ -729,6 +749,10 @@ func (a *root) tabPanelItemRow(it tabStripItem, showConsole, collapsed bool) (ui
 	case tabResource:
 		if t := a.resourceByID(it.ID); t != nil {
 			return a.tabPanelResourceRow(t, collapsed), true
+		}
+	case tabTool:
+		if t := a.toolByID(it.ID); t != nil {
+			return a.tabPanelToolRow(t, collapsed), true
 		}
 	}
 	return ui.Element{}, false
@@ -905,6 +929,37 @@ func (a *root) tabPanelMonitorRow(t *monitorTab, collapsed bool) ui.Element {
 	row.ContextMenu(func(menu *ui.Menu) {
 		menu.Item(locales.TabMenuClose()).OnClick(func() {
 			a.closeMonitorTab(t.connID)
+		})
+	})
+	return row
+}
+
+// tabPanelToolRow 渲染面板里的工具标签行。
+func (a *root) tabPanelToolRow(t *toolTab, collapsed bool) ui.Element {
+	active := a.tabs.ActiveTemp == t.id
+	label := t.tool.LabelFor(uiLocale())
+	row := a.tabPanelRowFrame(label, collapsed, active)
+	row.Tooltip(locales.ToolPluginInfo(t.pluginName, t.version))
+	row.Children(func() {
+		if svg := toolSVG(t.tool.Icon); svg != nil {
+			ui.Icon(svg).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+		} else {
+			ui.Icon(iconFunction).Style(s.FontSize(15), s.TextColor(s.Palette.TextMuted))
+		}
+		if collapsed {
+			return
+		}
+		txt := ui.Text(label).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
+		if active {
+			txt.Style(s.FontWeight(s.Bold))
+		}
+	})
+	row.OnClick(func() {
+		a.deferActivateTool(t.id)
+	})
+	row.ContextMenu(func(menu *ui.Menu) {
+		menu.Item(locales.TabMenuClose()).OnClick(func() {
+			a.closeToolTab(t.id)
 		})
 	})
 	return row
@@ -1150,6 +1205,13 @@ func (a *root) switchToRecentConsole() {
 			}
 			continue
 		}
+		if id, ok := strings.CutPrefix(key, "tool:"); ok {
+			if a.toolByID(id) != nil {
+				a.deferActivateTool(id)
+				return
+			}
+			continue
+		}
 		if open[key] {
 			a.deferActivateConsole(key, "")
 			return
@@ -1164,6 +1226,9 @@ func (a *root) activeTabKey() string {
 	}
 	if a.viewerActive() {
 		return viewerRuntimeID(a.tabs.ActiveTemp)
+	}
+	if t := a.activeToolTab(); t != nil {
+		return toolMRUKey(t.id)
 	}
 	if t := a.activeDBTab(); t != nil {
 		return "db:" + t.id

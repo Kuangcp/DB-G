@@ -11,7 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"db-g/engine"
 	"db-g/plugin"
+	"db-g/plugin/protocol"
+	"db-g/toolui"
 )
 
 // PluginVersion 是一个已安装的插件版本。
@@ -28,7 +31,16 @@ type PluginInfo struct {
 	Version  string
 	Dir      string
 	Kinds    []string
+	Tools    []string
 	Versions []PluginVersion
+}
+
+// PluginTool 是一个已安装工具，供 UI 打开标签与调用。
+type PluginTool struct {
+	PluginID   string
+	PluginName string
+	Version    string
+	Tool       toolui.Tool
 }
 
 // PluginOffer 是目录中当前平台可安装的一个版本。
@@ -129,6 +141,9 @@ func (s *PluginService) Installed() []PluginInfo {
 		for _, k := range m.Kinds {
 			info.Kinds = append(info.Kinds, k.Kind)
 		}
+		for _, t := range m.Tools {
+			info.Tools = append(info.Tools, t.ID)
+		}
 		versions, active := store.Versions(m.ID)
 		for _, v := range versions {
 			info.Versions = append(info.Versions, PluginVersion{
@@ -138,6 +153,36 @@ func (s *PluginService) Installed() []PluginInfo {
 		out = append(out, info)
 	}
 	return out
+}
+
+// Tools 返回已安装插件声明的全部工具。
+func (s *PluginService) Tools() []PluginTool {
+	if s.Manager == nil {
+		return nil
+	}
+	refs := s.Manager.Tools()
+	out := make([]PluginTool, 0, len(refs))
+	for _, ref := range refs {
+		out = append(out, PluginTool{
+			PluginID: ref.PluginID, PluginName: ref.PluginName,
+			Version: ref.Version, Tool: ref.Tool,
+		})
+	}
+	return out
+}
+
+// RunTool 执行一次工具动作，返回要回写 UI 的值。
+func (s *PluginService) RunTool(ctx context.Context, pluginID, toolID, actionID string, values map[string]any) (map[string]any, error) {
+	if s.Manager == nil {
+		return nil, engine.NewUserError(engine.ErrPluginNotInstalled, pluginID)
+	}
+	out, err := s.Manager.RunTool(ctx, pluginID, toolID, protocol.ToolRunParams{
+		ActionID: actionID, Values: values,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out.Values, nil
 }
 
 // SetCatalogURL 保存目录 URL。

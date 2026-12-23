@@ -15,6 +15,12 @@ func (testHandler) Plugin() Info { return Info{ID: "test", Version: "1.0.0", Kin
 func (testHandler) Open(context.Context, protocol.Profile) (Session, error) {
 	return &testSession{}, nil
 }
+func (testHandler) RunTool(_ context.Context, p protocol.ToolRunParams) (*protocol.ToolRunResult, error) {
+	return &protocol.ToolRunResult{Values: map[string]any{
+		"output": StringValue(p.Values, "input") + ":" + p.ActionID,
+		"on":     BoolValue(p.Values, "on"),
+	}}, nil
+}
 
 type testSession struct{}
 
@@ -116,6 +122,20 @@ func TestServeDispatch(t *testing.T) {
 	}
 	if _, rpcErr := call(6, protocol.MethodHealthGet, protocol.HealthParams{SessionID: "s1"}); rpcErr != nil {
 		t.Fatalf("health: %+v", rpcErr)
+	}
+	raw, rpcErr = call(12, protocol.MethodToolRun, protocol.ToolRunParams{
+		ToolID: "string", ActionID: "convert",
+		Values: map[string]any{"input": "hi", "on": true},
+	})
+	if rpcErr != nil {
+		t.Fatalf("tool run: %+v", rpcErr)
+	}
+	var tool protocol.ToolRunResult
+	if err := json.Unmarshal(raw, &tool); err != nil {
+		t.Fatalf("tool run result: %v", err)
+	}
+	if tool.Values["output"] != "hi:convert" || tool.Values["on"] != true {
+		t.Fatalf("tool values = %#v", tool.Values)
 	}
 	raw, rpcErr = call(8, protocol.MethodTxBegin, protocol.SessionParams{SessionID: "s1"})
 	if rpcErr != nil {

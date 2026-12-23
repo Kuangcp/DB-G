@@ -13,9 +13,21 @@ import (
 	"db-g/locales"
 )
 
+// toolService 是 UI 对工具宿主的最小依赖面；生产实现是 app.PluginService，
+// headless 测试可以注入假实现。
+type toolService interface {
+	Tools() []app.PluginTool
+	RunTool(ctx context.Context, pluginID, toolID, actionID string, values map[string]any) (map[string]any, error)
+}
+
 // SetPluginService 把 main 创建的插件服务接到 UI；nil 表示无插件宿主。
 func (a *root) SetPluginService(svc *app.PluginService) {
 	a.plugins = svc
+	if svc != nil {
+		a.toolSvc = svc
+	} else {
+		a.toolSvc = nil
+	}
 	if svc != nil && a.settings.PluginURL != nil {
 		a.settings.PluginURL.Set(svc.CatalogURL)
 	}
@@ -100,6 +112,9 @@ func (a *root) pluginCenterSection() {
 				if len(info.Kinds) > 0 {
 					ui.Text(strings.Join(info.Kinds, ", ")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 				}
+				if len(info.Tools) > 0 {
+					ui.Text(strings.Join(info.Tools, ", ")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+				}
 				if info.Dir != "" {
 					ui.Text(info.Dir).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(220)).Tooltip(info.Dir)
 					ui.Button(locales.PluginsOpenFolder()).Style(s.Radius(cr)).OnClick(func() {
@@ -131,6 +146,17 @@ func (a *root) pluginCenterSection() {
 					})
 				}
 			})
+			if tools := a.pluginToolsOf(info.ID); len(tools) > 0 {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true), s.Padding(0, 0, 2, 0)).Children(func() {
+					for _, pt := range tools {
+						pt := pt
+						ui.Text(pt.Tool.LabelFor(uiLocale())).
+							Style(s.FontSize(12), s.SingleLine(true)).Tooltip(pt.Tool.ID)
+						ui.Button(locales.ToolsOpen()).Style(s.Radius(cr), s.Height(24)).
+							OnClick(func() { a.openToolTab(pt) })
+					}
+				})
+			}
 			if len(info.Versions) > 1 {
 				ui.Row().Style(s.Gap(6), s.Align(s.Center), s.Wrap(true), s.Padding(0, 0, 4, 0)).Children(func() {
 					ui.Text(locales.PluginsVersions()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
@@ -300,6 +326,7 @@ func (a *root) activatePluginVersion(id, version string) {
 		if err != nil {
 			a.settings.PluginStatus, a.settings.PluginStatusErr = locales.PluginsActivateFailed(app.ErrorText(err)), true
 		} else {
+			a.closeToolsOf(info.ID)
 			a.syncPluginOffer(info)
 			a.settings.PluginUpdateCount = pluginUpdateCount(a.settings.PluginOffers)
 			a.settings.PluginStatus, a.settings.PluginStatusErr = locales.PluginsActivatedOk(info.Name, info.Version), false
@@ -400,6 +427,7 @@ func (a *root) installPluginOffer(offer app.PluginOffer) {
 			a.settingsChanged()
 			return
 		}
+		a.closeToolsOf(info.ID)
 		a.syncPluginOffer(info)
 		a.settings.PluginUpdateCount = pluginUpdateCount(a.settings.PluginOffers)
 		a.settings.PluginStatus, a.settings.PluginStatusErr = locales.PluginsInstalledOk(info.Name), false
@@ -422,6 +450,7 @@ func (a *root) installPluginPath(path string) {
 		if err != nil {
 			a.settings.PluginStatus, a.settings.PluginStatusErr = locales.PluginsInstallFailed(app.ErrorText(err)), true
 		} else {
+			a.closeToolsOf(info.ID)
 			a.syncPluginOffer(info)
 			a.settings.PluginUpdateCount = pluginUpdateCount(a.settings.PluginOffers)
 			a.settings.PluginStatus, a.settings.PluginStatusErr = locales.PluginsInstalledOk(info.Name), false
@@ -448,6 +477,7 @@ func (a *root) uninstallPlugin(id string) {
 		if err != nil {
 			a.settings.PluginStatus, a.settings.PluginStatusErr = locales.PluginsUninstallFailed(app.ErrorText(err)), true
 		} else {
+			a.closeToolsOf(id)
 			for i := range a.settings.PluginOffers {
 				if a.settings.PluginOffers[i].ID == id {
 					a.settings.PluginOffers[i].Installed = false

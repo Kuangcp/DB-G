@@ -646,6 +646,114 @@ func (msgs Messages) PluginsActivateFailed(err string) string {
 	return Catalog.Format(msgs.locale, "pluginsActivateFailed", map[string]any{"err": err})
 }
 
+// ToolsMenu says "Tools"
+// in the language the app shows.
+func ToolsMenu() string {
+	return Catalog.Say("toolsMenu", nil)
+}
+
+// ToolsMenu says "Tools"
+// in the language of msgs.
+func (msgs Messages) ToolsMenu() string {
+	return Catalog.Format(msgs.locale, "toolsMenu", nil)
+}
+
+// ToolsGroup says "Tools"
+// in the language the app shows.
+func ToolsGroup() string {
+	return Catalog.Say("toolsGroup", nil)
+}
+
+// ToolsGroup says "Tools"
+// in the language of msgs.
+func (msgs Messages) ToolsGroup() string {
+	return Catalog.Format(msgs.locale, "toolsGroup", nil)
+}
+
+// ToolsOpen says "Open"
+// in the language the app shows.
+func ToolsOpen() string {
+	return Catalog.Say("toolsOpen", nil)
+}
+
+// ToolsOpen says "Open"
+// in the language of msgs.
+func (msgs Messages) ToolsOpen() string {
+	return Catalog.Format(msgs.locale, "toolsOpen", nil)
+}
+
+// ToolsNone says "No tools installed."
+// in the language the app shows.
+func ToolsNone() string {
+	return Catalog.Say("toolsNone", nil)
+}
+
+// ToolsNone says "No tools installed."
+// in the language of msgs.
+func (msgs Messages) ToolsNone() string {
+	return Catalog.Format(msgs.locale, "toolsNone", nil)
+}
+
+// ToolRunning says "Running…"
+// in the language the app shows.
+func ToolRunning() string {
+	return Catalog.Say("toolRunning", nil)
+}
+
+// ToolRunning says "Running…"
+// in the language of msgs.
+func (msgs Messages) ToolRunning() string {
+	return Catalog.Format(msgs.locale, "toolRunning", nil)
+}
+
+// ToolCopied says "Copied"
+// in the language the app shows.
+func ToolCopied() string {
+	return Catalog.Say("toolCopied", nil)
+}
+
+// ToolCopied says "Copied"
+// in the language of msgs.
+func (msgs Messages) ToolCopied() string {
+	return Catalog.Format(msgs.locale, "toolCopied", nil)
+}
+
+// ToolResetDone says "Reset"
+// in the language the app shows.
+func ToolResetDone() string {
+	return Catalog.Say("toolResetDone", nil)
+}
+
+// ToolResetDone says "Reset"
+// in the language of msgs.
+func (msgs Messages) ToolResetDone() string {
+	return Catalog.Format(msgs.locale, "toolResetDone", nil)
+}
+
+// ToolPluginInfo says "{name} v{version}"
+// in the language the app shows.
+func ToolPluginInfo(name string, version string) string {
+	return Catalog.Say("toolPluginInfo", map[string]any{"name": name, "version": version})
+}
+
+// ToolPluginInfo says "{name} v{version}"
+// in the language of msgs.
+func (msgs Messages) ToolPluginInfo(name string, version string) string {
+	return Catalog.Format(msgs.locale, "toolPluginInfo", map[string]any{"name": name, "version": version})
+}
+
+// KeyCopyOutput says "Copy tool output"
+// in the language the app shows.
+func KeyCopyOutput() string {
+	return Catalog.Say("keyCopyOutput", nil)
+}
+
+// KeyCopyOutput says "Copy tool output"
+// in the language of msgs.
+func (msgs Messages) KeyCopyOutput() string {
+	return Catalog.Format(msgs.locale, "keyCopyOutput", nil)
+}
+
 // LanguageTitle says "Language"
 // in the language the app shows.
 func LanguageTitle() string {
@@ -18920,6 +19028,30 @@ func AppErrUnsupportedCapability(op string) string {
 // in the language of msgs.
 func (msgs Messages) AppErrUnsupportedCapability(op string) string {
 	return Catalog.Format(msgs.locale, "appErrUnsupportedCapability", map[string]any{"op": op})
+}
+
+// AppErrToolFailed says "Tool failed: {detail}"
+// in the language the app shows.
+func AppErrToolFailed(detail string) string {
+	return Catalog.Say("appErrToolFailed", map[string]any{"detail": detail})
+}
+
+// AppErrToolFailed says "Tool failed: {detail}"
+// in the language of msgs.
+func (msgs Messages) AppErrToolFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "appErrToolFailed", map[string]any{"detail": detail})
+}
+
+// AppErrToolTimeout says "The tool timed out"
+// in the language the app shows.
+func AppErrToolTimeout() string {
+	return Catalog.Say("appErrToolTimeout", nil)
+}
+
+// AppErrToolTimeout says "The tool timed out"
+// in the language of msgs.
+func (msgs Messages) AppErrToolTimeout() string {
+	return Catalog.Format(msgs.locale, "appErrToolTimeout", nil)
 }
 
 // AppErrParamsFormat says "Connection parameters must be key=value: {param}"

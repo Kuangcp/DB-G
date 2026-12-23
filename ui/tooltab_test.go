@@ -1,0 +1,296 @@
+package ui
+
+import (
+	"archive/zip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"db-g/app"
+	"db-g/locales"
+	"db-g/plugin"
+	"db-g/toolui"
+)
+
+type fakeToolCall struct {
+	pluginID string
+	toolID   string
+	action   string
+	values   map[string]any
+}
+
+type fakeToolSvc struct {
+	tools []app.PluginTool
+	calls []fakeToolCall
+	fn    func(action string, values map[string]any) (map[string]any, error)
+}
+
+func (f *fakeToolSvc) Tools() []app.PluginTool { return f.tools }
+
+func (f *fakeToolSvc) RunTool(_ context.Context, pluginID, toolID, action string, values map[string]any) (map[string]any, error) {
+	f.calls = append(f.calls, fakeToolCall{pluginID: pluginID, toolID: toolID, action: action, values: values})
+	if f.fn != nil {
+		return f.fn(action, values)
+	}
+	input, _ := values["input"].(string)
+	return map[string]any{"output": "out:" + input}, nil
+}
+
+func testStringPlugin() app.PluginTool {
+	return app.PluginTool{
+		PluginID: "io.test.string", PluginName: "String", Version: "0.1.0",
+		Tool: toolui.Tool{
+			ID: "string", Label: "String", Labels: map[string]string{"zh-Hans": "字符串"},
+			AutoRun: "convert",
+			UI: toolui.Widget{Type: toolui.TypeColumn, Gap: 6, Children: []toolui.Widget{
+				{Type: toolui.TypeRow, Children: []toolui.Widget{
+					{Type: toolui.TypeEditor, ID: "input", Grow: 1},
+					{Type: toolui.TypeColumn, Width: 160, Gap: 6, Children: []toolui.Widget{
+						{Type: toolui.TypeToggle, ID: "dedupe", Label: "Dedupe", Labels: map[string]string{"zh-Hans": "去重"}},
+						{
+							Type: toolui.TypeSegmented, ID: "quote", Label: "Quotes", Labels: map[string]string{"zh-Hans": "引号"},
+							Default: "none",
+							Choices: []toolui.Choice{
+								{Value: "none", Label: "None", Labels: map[string]string{"zh-Hans": "无"}},
+								{Value: "single", Label: "Single", Labels: map[string]string{"zh-Hans": "单引号"}},
+							},
+						},
+						{Type: toolui.TypeButton, Action: "convert", Label: "Convert", Labels: map[string]string{"zh-Hans": "转换"}, Primary: true},
+					}},
+					{Type: toolui.TypeEditor, ID: "output", Grow: 1, ReadOnly: true},
+				}},
+				{Type: toolui.TypeRow, Children: []toolui.Widget{
+					{Type: toolui.TypeButton, Host: toolui.HostCopy, Source: "output", Label: "Copy", Labels: map[string]string{"zh-Hans": "复制"}},
+					{Type: toolui.TypeButton, Host: toolui.HostReset, Label: "Reset", Labels: map[string]string{"zh-Hans": "重置"}},
+				}},
+			}},
+		},
+	}
+}
+
+func TestToolTabRendersRunsCopiesResets(t *testing.T) {
+	oldDelay := toolAutoRunDelay
+	toolAutoRunDelay = time.Hour
+	defer func() { toolAutoRunDelay = oldDelay }()
+
+	a := newTestRoot()
+	f := &fakeToolSvc{tools: []app.PluginTool{testStringPlugin()}}
+	a.toolSvc = f
+	a.openToolTab(testStringPlugin())
+	tr := a.activeToolTab()
+	if tr == nil {
+		t.Fatal("tool tab not active")
+	}
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	for _, want := range []string{"字符串", "去重", "引号", "无", "单引号", "转换", "复制", "重置"} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing %q in %q", want, tt.Texts())
+		}
+	}
+
+	tr.editors["input"].Buffer.Reset("b\na")
+	tt.Click("去重")
+	tt.Click("单引号")
+	tt.Click("转换")
+	tt.Frame()
+	if got := tr.editors["output"].Buffer.String(); got != "out:b\na" {
+		t.Fatalf("output = %q", got)
+	}
+	if tr.toggles["dedupe"].Peek() != true {
+		t.Fatal("dedupe toggle not set")
+	}
+	if tr.values["quote"] != "single" {
+		t.Fatalf("quote = %v", tr.values["quote"])
+	}
+	if len(f.calls) != 1 || f.calls[0].action != "convert" {
+		t.Fatalf("calls = %+v", f.calls)
+	}
+	if f.calls[0].values["input"] != "b\na" || f.calls[0].values["dedupe"] != true || f.calls[0].values["quote"] != "single" {
+		t.Fatalf("values = %#v", f.calls[0].values)
+	}
+
+	tt.Click("复制")
+	tt.Frame()
+	if got := tt.Clipboard(); got != "out:b\na" {
+		t.Fatalf("clipboard = %q", got)
+	}
+
+	tt.Click("重置")
+	tt.Frame()
+	if got := tr.editors["input"].Buffer.String(); got != "" {
+		t.Fatalf("input after reset = %q", got)
+	}
+	if got := tr.editors["output"].Buffer.String(); got != "" {
+		t.Fatalf("output after reset = %q", got)
+	}
+	if tr.toggles["dedupe"].Peek() || tr.values["quote"] != "none" {
+		t.Fatalf("values after reset = %#v", tr.values)
+	}
+}
+
+func TestToolTabAutoRun(t *testing.T) {
+	oldDelay := toolAutoRunDelay
+	toolAutoRunDelay = time.Millisecond
+	defer func() { toolAutoRunDelay = oldDelay }()
+
+	a := newTestRoot()
+	f := &fakeToolSvc{tools: []app.PluginTool{testStringPlugin()}}
+	a.toolSvc = f
+	a.openToolTab(testStringPlugin())
+	tr := a.activeToolTab()
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+
+	tr.editors["input"].Buffer.Reset("hello")
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		time.Sleep(2 * time.Millisecond)
+		tt.Frame()
+		if len(f.calls) > 0 && tr.editors["output"].Buffer.String() == "out:hello" {
+			break
+		}
+	}
+	if len(f.calls) == 0 || f.calls[0].action != "convert" {
+		t.Fatalf("auto run calls = %+v", f.calls)
+	}
+	if got := tr.editors["output"].Buffer.String(); got != "out:hello" {
+		t.Fatalf("output = %q", got)
+	}
+}
+
+func TestToolTabCloseAndGrouping(t *testing.T) {
+	a := newTestRoot()
+	f := &fakeToolSvc{tools: []app.PluginTool{testStringPlugin()}}
+	a.toolSvc = f
+	a.settings.ConsolePrefs.TabGroup = app.TabGroupConnection
+	a.openToolTab(testStringPlugin())
+	tr := a.activeToolTab()
+	if tr == nil {
+		t.Fatal("tool tab not active")
+	}
+	groups := a.groupTabItems(a.collectTabItems())
+	found := false
+	for _, g := range groups {
+		if g.Label == locales.ToolsGroup() {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("tool group missing: %+v", groups)
+	}
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	if !tt.HasText(locales.ToolsMenu()) {
+		t.Fatalf("top tools menu missing: %q", tt.Texts())
+	}
+
+	a.closeToolTab(tr.id)
+	tt.Frame()
+	if a.activeToolTab() != nil || len(a.tabs.TempTabs) != 0 || len(a.tabs.TempOrder) != 0 {
+		t.Fatalf("tool tab not closed: active=%v tabs=%d order=%d", a.activeToolTab() != nil, len(a.tabs.TempTabs), len(a.tabs.TempOrder))
+	}
+}
+
+func uiToolPackage(t *testing.T, dir, id string) string {
+	t.Helper()
+	m := plugin.Manifest{
+		ManifestVersion: plugin.ManifestVersion,
+		ID:              id,
+		Name:            "UI tool",
+		Version:         "1.0.0",
+		Protocol:        2,
+		Entrypoint:      "bin/plugin",
+		Target:          plugin.Target{OS: runtime.GOOS, Arch: runtime.GOARCH},
+		Tools: []toolui.Tool{{
+			ID: "string", Label: "String", Labels: map[string]string{"zh-Hans": "字符串"},
+			UI: toolui.Widget{Type: toolui.TypeColumn, Children: []toolui.Widget{
+				{Type: toolui.TypeEditor, ID: "input"},
+				{Type: toolui.TypeButton, Action: "convert", Label: "Convert", Labels: map[string]string{"zh-Hans": "转换"}},
+			}},
+		}},
+	}
+	mf, _ := json.Marshal(m)
+	files := map[string][]byte{"manifest.json": mf, "bin/plugin": []byte("#!/bin/sh\n")}
+	sums := map[string]string{}
+	for name, data := range files {
+		h := sha256.Sum256(data)
+		sums[name] = hex.EncodeToString(h[:])
+	}
+	cs, _ := json.Marshal(sums)
+	files["checksums.json"] = cs
+	path := filepath.Join(dir, id+".dbgp")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(f)
+	for name, data := range files {
+		h := &zip.FileHeader{Name: name, Method: zip.Deflate}
+		h.SetMode(0o644)
+		w, err := zw.CreateHeader(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = w.Write(data)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestToolPluginCenterOpenAndUninstallClosesTab(t *testing.T) {
+	const id = "io.test.ui.tool"
+	svc := app.NewPluginService(t.TempDir(), "1.0.0")
+	svc.CatalogURL = ""
+	if err := svc.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close()
+	if _, err := svc.InstallFile(uiToolPackage(t, t.TempDir(), id)); err != nil {
+		t.Fatal(err)
+	}
+
+	a := newTestRoot()
+	a.SetPluginService(svc)
+	tt := newTester(t, a.pluginCenterSection, 760, 600)
+	tt.Frame()
+	if !tt.HasText(locales.ToolsOpen()) {
+		t.Fatalf("open button missing: %q", tt.Texts())
+	}
+	if err := tt.Click(locales.ToolsOpen()); err != nil {
+		t.Fatal(err)
+	}
+	tr := a.activeToolTab()
+	if tr == nil || tr.pluginID != id {
+		t.Fatalf("tool tab not opened: %+v", tr)
+	}
+
+	a.uninstallPlugin(id)
+	tt.Frame()
+	if a.activeToolTab() != nil || len(a.tabs.TempTabs) != 0 {
+		t.Fatalf("uninstall left tool tab: active=%v tabs=%d", a.activeToolTab() != nil, len(a.tabs.TempTabs))
+	}
+	if strings.Contains(strings.Join(infoIDs(svc.Installed()), ","), id) {
+		t.Fatalf("plugin still installed: %+v", svc.Installed())
+	}
+}
+
+func infoIDs(list []app.PluginInfo) []string {
+	out := make([]string, len(list))
+	for i, info := range list {
+		out[i] = info.ID
+	}
+	return out
+}

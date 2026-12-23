@@ -34,6 +34,8 @@ const (
 	ErrStaleCursor           ErrorCode = "stale_cursor"
 	ErrRecordTooLarge        ErrorCode = "record_too_large"
 	ErrUnsupportedCapability ErrorCode = "unsupported"
+	ErrToolFailed            ErrorCode = "tool_failed"
+	ErrToolTimeout           ErrorCode = "tool_timeout"
 )
 
 // UserError 是一个可本地化的用户可见错误；Arg 供文案占位符使用。

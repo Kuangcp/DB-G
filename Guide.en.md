@@ -93,7 +93,23 @@ Shared capabilities:
   and delete, with `DUMP` fingerprint conflict checks before saving and `\xNN` escaping for binary data.
   Each database tab can create a key of any supported type and open an inline command REPL.
 
-### 1.2 Connection management
+### 1.2 Plugin tools
+
+- Manifest v3 `tools[]` lets a plugin provide a **non-datasource feature**: the plugin declares its UI
+  as a declarative native tree (`toolui`) and action bindings, and the host renders it with mygo
+  widgets. There is no database connection, session, or persistence.
+- A tool tab is a peer of console tabs: one temporary tab per `(pluginID, toolID)`, input/output survive
+  tab switches, and closing the tab or restarting discards them; uninstalling or switching the plugin
+  version closes its tool tabs.
+- Entries: the top “Tools” menu and Settings → Plugins → Open under an installed plugin.
+- The official `string` plugin (`make string-plugin-install`) dedupes, sorts, quotes, and JOINs lines;
+  it converts as you type (250 ms debounce), `Ctrl+Enter` reruns, `Ctrl+Shift+C` copies the output,
+  and reset restores defaults.
+- Plugins only implement the stateless `tool.run` (`ToolRunner` / `ToolPlugin` in `plugin/sdk`); the UI
+  and options live in `manifest.json` under `tools[].ui`. See `plugins/string/manifest.json` and
+  `docs/superpowers/specs/2026-12-23-plugin-tools-string-design.md`.
+
+### 1.3 Connection management
 
 - Connection profiles persist in `connections.json`; create, edit, delete, status dots and parent folders
   all live in the sidebar.
@@ -123,7 +139,7 @@ Shared capabilities:
   `<config>/db-g/secret.key`, 0600). Existing plaintext is encrypted and written back on load; if a
   changed key cannot decrypt, the app warns and asks you to re-enter.
 
-### 1.3 Large catalogs and caching
+### 1.4 Large catalogs and caching
 
 - Object-group counts are loaded first; groups load pages on expand: 1000 per page, at most 5000 per group,
   all on background threads.

@@ -33,6 +33,12 @@ type Handler interface {
 	Open(ctx context.Context, profile protocol.Profile) (Session, error)
 }
 
+// ToolRunner 让只贡献工具、不提供数据库会话的插件复用同一个 Serve。
+// 工具没有会话：每次 tool.run 自带全部 Values，插件不得依赖上一次调用。
+type ToolRunner interface {
+	RunTool(ctx context.Context, p protocol.ToolRunParams) (*protocol.ToolRunResult, error)
+}
+
 // Session 是插件会话的必选部分。
 type Session interface {
 	Close() error
@@ -156,6 +162,40 @@ type HealthProvider interface {
 	Health(ctx context.Context) (*protocol.Health, error)
 }
 
+// ToolPlugin 是只贡献工具的插件便利入口：不需要实现任何会话。
+type ToolPlugin struct {
+	Info
+	Run func(ctx context.Context, p protocol.ToolRunParams) (*protocol.ToolRunResult, error)
+}
+
+// Plugin 返回握手信息。
+func (t *ToolPlugin) Plugin() Info { return t.Info }
+
+// Open 永远失败：工具插件没有数据库会话。
+func (t *ToolPlugin) Open(context.Context, protocol.Profile) (Session, error) {
+	return nil, errors.New("plugin provides no sessions")
+}
+
+// RunTool 调用 Run。
+func (t *ToolPlugin) RunTool(ctx context.Context, p protocol.ToolRunParams) (*protocol.ToolRunResult, error) {
+	if t.Run == nil {
+		return nil, &protocol.RPCError{Code: protocol.CodeUnsupported, Message: protocol.MethodToolRun}
+	}
+	return t.Run(ctx, p)
+}
+
+// StringValue 读取工具 Values 里的字符串控件；缺失或类型不符返回空串。
+func StringValue(values map[string]any, id string) string {
+	v, _ := values[id].(string)
+	return v
+}
+
+// BoolValue 读取工具 Values 里的开关控件；缺失或类型不符返回 false。
+func BoolValue(values map[string]any, id string) bool {
+	v, _ := values[id].(bool)
+	return v
+}
+
 // Serve 在 stdin/stdout 上运行插件，直到 stdin 关闭或收到 shutdown。
 func Serve(h Handler) error {
 	return serve(os.Stdin, os.Stdout, h)
@@ -265,6 +305,20 @@ func (s *server) dispatch(ctx context.Context, msg protocol.Message) (any, *prot
 		}, nil
 	case protocol.MethodPing:
 		return struct{}{}, nil
+	case protocol.MethodToolRun:
+		var p protocol.ToolRunParams
+		if err := decode(msg.Params, &p); err != nil {
+			return nil, err
+		}
+		runner, ok := s.h.(ToolRunner)
+		if !ok {
+			return nil, unsupported(msg.Method)
+		}
+		out, err := runner.RunTool(ctx, p)
+		if err != nil {
+			return nil, rpcError(err)
+		}
+		return out, nil
 	case protocol.MethodSessionOpen:
 		var p protocol.OpenParams
 		if err := decode(msg.Params, &p); err != nil {

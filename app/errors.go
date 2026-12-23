@@ -70,6 +70,10 @@ func ErrorText(err error) string {
 		return locales.AppErrRecordTooLarge(ue.Arg)
 	case engine.ErrUnsupportedCapability:
 		return locales.AppErrUnsupportedCapability(ue.Arg)
+	case engine.ErrToolFailed:
+		return locales.AppErrToolFailed(ue.Arg)
+	case engine.ErrToolTimeout:
+		return locales.AppErrToolTimeout()
 	}
 	return err.Error()
 }

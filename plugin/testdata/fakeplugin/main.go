@@ -132,6 +132,24 @@ func handle(msg protocol.Message) (any, *protocol.RPCError) {
 		}
 		res, rpcErr := run(p)
 		return res, rpcErr
+	case protocol.MethodToolRun:
+		var p protocol.ToolRunParams
+		if err := json.Unmarshal(msg.Params, &p); err != nil {
+			return nil, &protocol.RPCError{Code: "plugin_protocol", Message: err.Error()}
+		}
+		switch p.ActionID {
+		case "hello":
+			input, _ := p.Values["input"].(string)
+			return protocol.ToolRunResult{Values: map[string]any{
+				"output": "hello:" + input,
+				"echo":   input,
+			}}, nil
+		case "sleep":
+			time.Sleep(200 * time.Millisecond)
+			return protocol.ToolRunResult{Values: map[string]any{"output": "done"}}, nil
+		default:
+			return nil, &protocol.RPCError{Code: "plugin_error", Message: "unknown action " + p.ActionID}
+		}
 	default:
 		return nil, &protocol.RPCError{Code: "unknown_method", Message: msg.Method}
 	}

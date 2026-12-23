@@ -19,6 +19,7 @@ const (
 	tabDB
 	tabMonitor
 	tabResource
+	tabTool
 	tabGroupHeader
 )
 
@@ -33,6 +34,7 @@ type tabStripItem struct {
 	GroupStart bool              // 所在分组的第一个真实标签
 	IconKind   string            // 控制台标签/分组头的数据源类型
 	ObjectKind engine.ObjectKind // 表视图标签的对象类型
+	Icon       *engine.IconSpec  // 工具标签的插件图标；nil = 内置图标
 	Title      string
 	Sub        string
 	ShowSub    bool
@@ -177,7 +179,7 @@ func (a *root) groupTabItems(items []tabStripItem) []tabGroup {
 	groups := make([]tabGroup, 0, 4)
 	index := make(map[string]int, 4)
 	for _, it := range items {
-		key, label, kind := a.tabItemGroup(mode, it.ConnID)
+		key, label, kind := a.tabItemGroup(mode, it.ConnID, it.Kind == tabTool)
 		if i, ok := index[key]; ok {
 			groups[i].Items = append(groups[i].Items, it)
 			continue
@@ -195,7 +197,10 @@ func (a *root) groupTabItems(items []tabStripItem) []tabGroup {
 }
 
 // tabItemGroup 返回某个数据源在指定分组方式下的键、标题与类型。
-func (a *root) tabItemGroup(mode, connID string) (key, label, kind string) {
+func (a *root) tabItemGroup(mode, connID string, tool bool) (key, label, kind string) {
+	if tool {
+		return "tool", locales.ToolsGroup(), ""
+	}
 	kind = a.connKindOf(connID)
 	switch mode {
 	case app.TabGroupConnection:
@@ -215,7 +220,7 @@ func (a *root) tabItemGroup(mode, connID string) (key, label, kind string) {
 
 // tabGroupKey 返回某个数据源当前的分组键；不分组时为空。
 func (a *root) tabGroupKey(connID string) string {
-	key, _, _ := a.tabItemGroup(a.tabGroupMode(), connID)
+	key, _, _ := a.tabItemGroup(a.tabGroupMode(), connID, false)
 	return key
 }
 
@@ -291,6 +296,16 @@ func (a *root) collectTabItems() []tabStripItem {
 				ShowSub: true,
 				Active:  a.tabs.ActiveTemp == t.tempID(),
 				First:   len(items) == 0,
+			})
+		case *toolTab:
+			items = append(items, tabStripItem{
+				Key:    "t:" + t.id,
+				Kind:   tabTool,
+				ID:     t.id,
+				Title:  t.tool.LabelFor(uiLocale()),
+				Icon:   t.tool.Icon,
+				Active: a.tabs.ActiveTemp == t.id,
+				First:  len(items) == 0,
 			})
 		}
 	}

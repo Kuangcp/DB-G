@@ -97,6 +97,20 @@ func (a *root) runKeyAction(id string) {
 		a.resolveAgentApproval(true)
 		return
 	}
+	if t := a.activeToolTab(); t != nil {
+		switch id {
+		case "exec":
+			a.runToolPrimary(t)
+			return
+		case "copyOutput":
+			a.copyToolOutput(t)
+			return
+		case "commandPalette", "nextConsole", "cancelSelection":
+			// 通用动作继续往下走。
+		default:
+			return // 控制台/结果区动作在工具页不生效
+		}
+	}
 	if t := a.activeDBTab(); t != nil {
 		switch id {
 		case "exec":
