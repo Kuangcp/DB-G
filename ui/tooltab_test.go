@@ -379,6 +379,43 @@ func TestToolTabLetsConsoleTabSwitchBack(t *testing.T) {
 	}
 }
 
+// 工具标签跨工作区、没有所属数据源：打开它时不能显示「数据源 <名>」那一行，
+// 否则只会显示当前控制台的数据源，点一下就替无关的工具页建连/断连。
+func TestToolTabHidesConnBar(t *testing.T) {
+	a := newConsoleRoot(t)
+	p := seedConsoleConn(t, a, "本地")
+	m := a.consoleMgr()
+	rec, err := m.Create(p.ID, "查询一")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("activate console failed")
+	}
+	tt := newRootTester(t, a, 1400, 800)
+	tt.Frame()
+	label := locales.SessionDatasource(p.Name)
+	if !tt.HasText(label) {
+		t.Fatalf("console is missing the datasource row %q: %q", label, tt.Texts())
+	}
+
+	pt := testStringPlugin()
+	a.toolSvc = &fakeToolSvc{tools: []app.PluginTool{pt}}
+	a.openToolTab(pt)
+	tt.Frame()
+	if tt.HasText(label) {
+		t.Fatalf("tool tab still shows the datasource row: %q", tt.Texts())
+	}
+
+	if !a.activateConsole(rec.ID) {
+		t.Fatal("switch back to console failed")
+	}
+	tt.Frame()
+	if !tt.HasText(label) {
+		t.Fatalf("datasource row missing after switching back: %q", tt.Texts())
+	}
+}
+
 func TestStringManifestLayout(t *testing.T) {
 	raw, err := os.ReadFile("../plugins/string/manifest.json")
 	if err != nil {

@@ -296,6 +296,11 @@ func (a *root) connBar() {
 	// 必须整体重建，否则连接按钮和库下拉会停在上一帧的控制台。
 	ui.Dynamic(func() {
 		a.tabs.Version.Get()
+		// 工具标签跨工作区，没有所属数据源：这一行会显示当前控制台的数据源，
+		// 点它还会真的建连/断连，与工具页无关，整行不出现。
+		if a.activeToolTab() != nil {
+			return
+		}
 		if a.session.ConnVersion != nil {
 			a.session.ConnVersion.Get()
 		}
