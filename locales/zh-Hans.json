@@ -66,6 +66,7 @@
   "toolCopied": "已复制",
   "toolResetDone": "已重置",
   "toolDiffIdle": "点「比较」查看差异",
+  "toolDiffNone": "没有差异",
   "toolDiffCollapsed": "…{n} 个相同字符…",
   "@toolDiffCollapsed": { "placeholders": { "n": { "type": "int" } } },
   "toolPluginInfo": "{name} v{version}",

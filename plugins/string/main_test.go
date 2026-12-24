@@ -37,6 +37,11 @@ func TestConvert(t *testing.T) {
 }
 
 func TestDiffText(t *testing.T) {
+	for _, tc := range [][2]string{{"", "abc"}, {"abc", ""}, {"", ""}, {"  \n", "abc"}} {
+		if segs := diffText(tc[0], tc[1], true); len(segs) != 0 {
+			t.Fatalf("one-sided diff %q vs %q = %#v", tc[0], tc[1], segs)
+		}
+	}
 	segs := diffText("abc", "abc", true)
 	if len(segs) != 1 || segs[0].Op != toolui.DiffEqual || segs[0].Text != "abc" {
 		t.Fatalf("identical = %#v", segs)
@@ -87,6 +92,16 @@ func TestRunToolDiff(t *testing.T) {
 	segs, ok := out.Values["diff_out"].([]toolui.DiffSegment)
 	if !ok || len(segs) == 0 {
 		t.Fatalf("diff_out = %#v", out.Values["diff_out"])
+	}
+	empty, err := runTool(context.Background(), protocol.ToolRunParams{
+		ToolID: "string", ActionID: "diff",
+		Values: map[string]any{"before": "", "after": "only one side"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if segs, ok := empty.Values["diff_out"].([]toolui.DiffSegment); !ok || len(segs) != 0 {
+		t.Fatalf("one-sided diff_out = %#v", empty.Values["diff_out"])
 	}
 	var deleted, inserted bool
 	for _, s := range segs {

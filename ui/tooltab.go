@@ -41,6 +41,7 @@ type toolTab struct {
 	autoRun   map[string]string // 值控件 id → 所属页的自动重跑动作
 	state     *ui.Signal[int]   // 运行中/错误等非输入状态；只驱动页头，不重建编辑器
 	editorEls map[string]ui.Element
+	diffRans  map[string]*ui.Signal[bool] // diff 控件是否已经跑过一次
 
 	busy          bool
 	err           string
@@ -76,6 +77,7 @@ func newToolTab(a *root, pt app.PluginTool) *toolTab {
 		autoRun:    map[string]string{},
 		state:      ui.NewSignal(0),
 		editorEls:  map[string]ui.Element{},
+		diffRans:   map[string]*ui.Signal[bool]{},
 		lastAction: pt.Tool.AutoRun,
 	}
 	t.initWidgets(a)
@@ -151,6 +153,7 @@ func (t *toolTab) initWidget(a *root, w toolui.Widget, autoRun string) {
 		t.splits[w.ID] = ui.NewSignal(ratio)
 	case toolui.TypeDiff:
 		t.diffs[w.ID] = newDiffSignal()
+		t.diffRans[w.ID] = ui.NewSignal(false)
 	}
 	for _, child := range w.Children {
 		t.initWidget(a, child, autoRun)
@@ -260,6 +263,7 @@ func (t *toolTab) applyValues(values map[string]any) {
 				continue
 			}
 			t.diffs[id].Set(segs)
+			t.diffRans[id].Set(true)
 			continue
 		}
 		if st := t.editors[id]; st != nil {
@@ -629,6 +633,9 @@ func (a *root) resetTool(t *toolTab) {
 		case toolui.TypeDiff:
 			if sig := t.diffs[w.ID]; sig != nil {
 				sig.Set(nil)
+			}
+			if ran := t.diffRans[w.ID]; ran != nil {
+				ran.Set(false)
 			}
 		}
 	})

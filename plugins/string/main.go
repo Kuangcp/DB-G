@@ -19,7 +19,7 @@ import (
 
 const (
 	pluginID      = "io.db-g.string"
-	pluginVersion = "0.2.1"
+	pluginVersion = "0.2.2"
 
 	// maxDiffBytes 限制参与字符级 diff 的文本总量：diff-match-patch 的
 	// 时间复杂度随文本差量增长，超大文本会把 250ms 防抖后的自动运行拖死。
@@ -85,6 +85,10 @@ func runTool(ctx context.Context, p protocol.ToolRunParams) (*protocol.ToolRunRe
 // diffText 做字符级 diff；collapse 打开时把超过 200 字符的相同片段折成
 // 首尾各 100 字符加一个跳过标记，和原网页版一致。
 func diffText(before, after string, collapse bool) []toolui.DiffSegment {
+	// 只有一侧有内容时没有可比对象：不输出全量新增/删除，直接留空。
+	if strings.TrimSpace(before) == "" || strings.TrimSpace(after) == "" {
+		return nil
+	}
 	diffs := diffmatchpatch.New().DiffMain(before, after, false)
 	out := make([]toolui.DiffSegment, 0, len(diffs))
 	for _, d := range diffs {

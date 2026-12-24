@@ -742,6 +742,18 @@ func (msgs Messages) ToolDiffIdle() string {
 	return Catalog.Format(msgs.locale, "toolDiffIdle", nil)
 }
 
+// ToolDiffNone says "No differences"
+// in the language the app shows.
+func ToolDiffNone() string {
+	return Catalog.Say("toolDiffNone", nil)
+}
+
+// ToolDiffNone says "No differences"
+// in the language of msgs.
+func (msgs Messages) ToolDiffNone() string {
+	return Catalog.Format(msgs.locale, "toolDiffNone", nil)
+}
+
 // ToolDiffCollapsed says "…{n} unchanged character(s)…"
 // in the language the app shows.
 func ToolDiffCollapsed(n int) string {

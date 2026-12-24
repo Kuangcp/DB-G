@@ -70,6 +70,7 @@
   "toolCopied": "Copied",
   "toolResetDone": "Reset",
   "toolDiffIdle": "Click Compare to see the differences",
+  "toolDiffNone": "No differences",
   "toolDiffCollapsed": "…{n} unchanged character(s)…",
   "@toolDiffCollapsed": { "placeholders": { "n": { "type": "int" } } },
   "toolPluginInfo": "{name} v{version}",

@@ -840,3 +840,39 @@ func TestFocusedToolEditor(t *testing.T) {
 		t.Fatalf("reinstate stole focus: %q", got)
 	}
 }
+
+// 文本对比只有一侧有内容时没有可比对象：不输出全量新增/删除，
+// 显示「没有差异」；重置后回到点比较的提示。
+func TestToolDiffOneSideEmpty(t *testing.T) {
+	a := newTestRoot()
+	pt := testTabbedPlugin()
+	f := &fakeToolSvc{tools: []app.PluginTool{pt}}
+	f.fn = func(string, map[string]any) (map[string]any, error) {
+		return map[string]any{"diff_out": []toolui.DiffSegment{}}, nil
+	}
+	a.toolSvc = f
+	a.openToolTab(pt)
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("二页"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(locales.ToolDiffIdle()) {
+		t.Fatalf("idle hint missing: %q", tt.Texts())
+	}
+	if err := tt.Click("比较"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(locales.ToolDiffNone()) {
+		t.Fatalf("empty diff hint missing: %q", tt.Texts())
+	}
+	if err := tt.Click("重置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(locales.ToolDiffIdle()) {
+		t.Fatalf("reset did not restore idle hint: %q", tt.Texts())
+	}
+}

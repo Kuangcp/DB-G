@@ -175,7 +175,7 @@ value 直接嵌入，文本/二进制分别标记 `text` / `base64`，写文件�
 - 官方 `string` 插件（`make string-plugin-install`）有两页：
   - **字符串**：多行文本去重、排序、加单/双引号、用逗号 JOIN 成 SQL `in (...)` 列表；
   - **文本对比**：变更前/变更后做字符级 diff，新增/删除按主题色高亮，长相同片段可折叠；
-    复制按钮取比较后的新文本。
+    只有一侧有内容时不输出全量增删，复制按钮取比较后的新文本。
   输入后按所在页自动重跑（250ms 防抖），`Ctrl+Enter` 手动重跑，`Ctrl+Shift+C` 复制输出，支持一键重置。
 - 插件实现只写无状态 `tool.run`（`plugin/sdk` 的 `ToolRunner` / `ToolPlugin`），UI 与选项全部在
   `manifest.json` 的 `tools[].ui`；示例见 `plugins/string/manifest.json` 与设计稿

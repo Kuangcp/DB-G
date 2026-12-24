@@ -16,7 +16,7 @@
 ## 构建
 
 ```bash
-make string-plugin          # dist/plugins/string/0.2.1
+make string-plugin          # dist/plugins/string/0.2.2
 make string-plugin-package  # .dbgp
 make string-plugin-install  # 装到 db-g.dev 配置目录并激活
 ```
@@ -40,4 +40,5 @@ make string-plugin-install  # 装到 db-g.dev 配置目录并激活
 2. `collapse` 打开时，超过 200 字符的相同片段折成首尾各 100 字符加
    `skip` 标记（标记里是折叠掉的字符数，由宿主按界面语言渲染）；
 3. 输入总量超过 256 KiB 直接报错，避免自动运行把进程拖死；
-4. 复制按钮写回“比较后的新文本”（相同 + 新增），折叠片段不进入剪贴板。
+4. 只有一侧有内容（或只有空白）时不输出全量新增/删除，差异区显示「没有差异」；
+5. 复制按钮写回“比较后的新文本”（相同 + 新增），折叠片段不进入剪贴板。

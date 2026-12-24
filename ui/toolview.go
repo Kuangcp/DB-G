@@ -227,8 +227,12 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 			ui.Spans(func() []ui.Span {
 				segs := sig.Get()
 				if len(segs) == 0 {
+					text := locales.ToolDiffIdle()
+					if ran := t.diffRans[w.ID]; ran != nil && ran.Get() {
+						text = locales.ToolDiffNone()
+					}
 					return []ui.Span{{
-						Text:  locales.ToolDiffIdle(),
+						Text:  text,
 						Style: style.Of(style.FontSize(12), style.TextColor(th.TextMuted)),
 					}}
 				}

@@ -3,7 +3,7 @@
   "id": "io.db-g.string",
   "name": "String",
   "description": "Text line utilities and a character-level diff",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "protocol": 2,
   "engines": {
     "db-g": ">=1.0.0"
