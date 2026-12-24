@@ -163,3 +163,49 @@ func colorWidth(img *image.RGBA, r ui.Rect, want s.Color) int {
 	}
 	return maxX - minX + 1
 }
+
+// 最大化/还原只能画同一个矩形：以前还原的“两个窗口”图形会叠出重影。
+func TestMaximizeGlyphStaysOneRectangle(t *testing.T) {
+	a := newTestRoot()
+	var shots []map[[2]int]bool
+	for _, max := range []bool{false, true} {
+		w := &fakeTitleWindow{maximized: max}
+		tt := newTester(t, func() {
+			a.applyTheme()
+			windowButtons(w)
+		}, 300, 80)
+		tt.Frame()
+		label := "最大化"
+		if max {
+			label = "还原"
+		}
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("%q button missing", label)
+		}
+		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.Advance(300 * time.Millisecond)
+		img := tt.Image()
+		ink := map[[2]int]bool{}
+		for y := int(r.Y); y < int(r.Y+r.H); y++ {
+			for x := int(r.X); x < int(r.X+r.W); x++ {
+				c := img.RGBAAt(x, y)
+				if c.R == windowInkMaximize.R && c.G == windowInkMaximize.G && c.B == windowInkMaximize.B {
+					ink[[2]int{x - int(r.X), y - int(r.Y)}] = true
+				}
+			}
+		}
+		if len(ink) == 0 {
+			t.Fatalf("maximized=%v: glyph pixels missing", max)
+		}
+		shots = append(shots, ink)
+	}
+	if len(shots[0]) != len(shots[1]) {
+		t.Fatalf("glyph changed when maximized: %d vs %d pixels", len(shots[0]), len(shots[1]))
+	}
+	for p := range shots[0] {
+		if !shots[1][p] {
+			t.Fatalf("glyph differs when maximized at %v", p)
+		}
+	}
+}

@@ -45,7 +45,6 @@ type windowGlyph int
 const (
 	windowGlyphMinimize windowGlyph = iota
 	windowGlyphMaximize
-	windowGlyphRestore
 	windowGlyphClose
 )
 
@@ -66,7 +65,8 @@ func windowButtons(win titleWindow) {
 		{windowDotClose, windowInkClose, windowGlyphClose, locales.WindowClose(), win.Close},
 	}
 	if maximized {
-		actions[1].glyph, actions[1].label = windowGlyphRestore, locales.WindowRestore()
+		// 最大化/还原都用同一个矩形，避免两种图形叠在一起。
+		actions[1].label = locales.WindowRestore()
 	}
 	ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 		for i, act := range actions {
@@ -168,11 +168,6 @@ func paintWindowGlyph(p *ui.Painter, glyph windowGlyph, cx, cy float32, ink s.Co
 		p.Line(cx-size/2, cy, cx+size/2, cy, stroke, ink)
 	case windowGlyphMaximize:
 		p.Border(ui.Rect{X: cx - size/2, Y: cy - size/2, W: size, H: size}, ink, stroke, 1)
-	case windowGlyphRestore:
-		// 前方窗口 + 后方窗口露出的上边与右边。
-		p.Border(ui.Rect{X: cx - size/2, Y: cy - size/2 + 1.5, W: size - 1.5, H: size - 1.5}, ink, stroke, 0.5)
-		p.Line(cx-size/2+1.5, cy-size/2, cx+size/2, cy-size/2, stroke, ink)
-		p.Line(cx+size/2, cy-size/2, cx+size/2, cy+size/2-1.5, stroke, ink)
 	case windowGlyphClose:
 		var cross ui.Path
 		cross.MoveTo(cx-size/2, cy-size/2).LineTo(cx+size/2, cy+size/2).
