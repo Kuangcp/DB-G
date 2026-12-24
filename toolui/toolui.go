@@ -26,6 +26,8 @@ const (
 const (
 	TypeColumn    = "column"
 	TypeRow       = "row"
+	TypeTabs      = "tabs"
+	TypePage      = "page"
 	TypeText      = "text"
 	TypeSpacer    = "spacer"
 	TypeDivider   = "divider"
@@ -33,6 +35,15 @@ const (
 	TypeToggle    = "toggle"
 	TypeSegmented = "segmented"
 	TypeButton    = "button"
+	TypeDiff      = "diff"
+)
+
+// diff 值里单个片段的操作。
+const (
+	DiffEqual  = "equal"
+	DiffInsert = "insert"
+	DiffDelete = "delete"
+	DiffSkip   = "skip" // 折叠掉的相同片段，Text 是字符数
 )
 
 // 宿主动作；插件只声明按钮，不实现剪贴板/重置。
@@ -83,6 +94,55 @@ type Widget struct {
 	Host    string `json:"host,omitempty"`
 	Source  string `json:"source,omitempty"`
 	Primary bool   `json:"primary,omitempty"`
+
+	AutoRun string `json:"autoRun,omitempty"` // page：这一页值变化后重跑的动作
+}
+
+// DiffSegment 是 diff 控件值的一个片段：Op 是 DiffEqual/DiffInsert/DiffDelete/DiffSkip。
+type DiffSegment struct {
+	Op   string `json:"op"`
+	Text string `json:"text"`
+}
+
+// DecodeDiff 把插件回写的值解析成 diff 片段。真实链路是 JSON 解出的 []any，
+// 直接调用时可以给 []DiffSegment。
+func DecodeDiff(v any) ([]DiffSegment, error) {
+	switch x := v.(type) {
+	case nil:
+		return nil, nil
+	case []DiffSegment:
+		return validSegments(x)
+	case []any:
+		out := make([]DiffSegment, 0, len(x))
+		for i, item := range x {
+			m, ok := item.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("diff[%d]: want object", i)
+			}
+			op, _ := m["op"].(string)
+			text, _ := m["text"].(string)
+			out = append(out, DiffSegment{Op: op, Text: text})
+		}
+		return validSegments(out)
+	default:
+		return nil, fmt.Errorf("diff: want array, got %T", v)
+	}
+}
+
+func validSegments(in []DiffSegment) ([]DiffSegment, error) {
+	out := make([]DiffSegment, 0, len(in))
+	for i, seg := range in {
+		switch seg.Op {
+		case DiffEqual, DiffInsert, DiffDelete, DiffSkip:
+		default:
+			return nil, fmt.Errorf("diff[%d]: unknown op %q", i, seg.Op)
+		}
+		if seg.Text == "" {
+			continue
+		}
+		out = append(out, seg)
+	}
+	return out, nil
 }
 
 // Choice 是 segmented 的一个选项。
@@ -191,17 +251,22 @@ func (t *Tool) Validate() error {
 	if !isContainer(t.UI.Type) {
 		return fmt.Errorf("tool %q ui root must be %q or %q", t.ID, TypeColumn, TypeRow)
 	}
-	st := &walkState{ids: map[string]string{}, editors: map[string]bool{}, actions: map[string]bool{}}
+	st := &walkState{ids: map[string]string{}, editors: map[string]bool{}, diffs: map[string]bool{}, actions: map[string]bool{}}
 	if err := t.UI.validate("ui", 0, st); err != nil {
 		return fmt.Errorf("tool %q: %w", t.ID, err)
 	}
 	for _, source := range st.copySources {
-		if !st.editors[source] {
-			return fmt.Errorf("tool %q: copy source %q is not an editor", t.ID, source)
+		if !st.editors[source] && !st.diffs[source] {
+			return fmt.Errorf("tool %q: copy source %q is not an editor or diff", t.ID, source)
 		}
 	}
 	if t.AutoRun != "" && !st.actions[t.AutoRun] {
 		return fmt.Errorf("tool %q: autoRun %q does not match any button action", t.ID, t.AutoRun)
+	}
+	for _, action := range st.autoRuns {
+		if !st.actions[action] {
+			return fmt.Errorf("tool %q: page autoRun %q does not match any button action", t.ID, action)
+		}
 	}
 	return nil
 }
@@ -210,8 +275,10 @@ type walkState struct {
 	count       int
 	ids         map[string]string
 	editors     map[string]bool
+	diffs       map[string]bool
 	actions     map[string]bool
 	copySources []string
+	autoRuns    []string
 }
 
 func (w *Widget) validate(path string, depth int, st *walkState) error {
@@ -235,6 +302,9 @@ func (w *Widget) validate(path string, depth int, st *walkState) error {
 		if len(w.Children) == 0 {
 			return fmt.Errorf("%s: %s has no children", path, w.Type)
 		}
+		if w.AutoRun != "" {
+			return fmt.Errorf("%s: autoRun is only allowed on pages", path)
+		}
 		if err := w.rejectValueFields(path); err != nil {
 			return err
 		}
@@ -249,6 +319,75 @@ func (w *Widget) validate(path string, depth int, st *walkState) error {
 			if err := w.Children[i].validate(child, depth+1, st); err != nil {
 				return err
 			}
+		}
+		return nil
+	case TypeTabs:
+		if err := w.requireID(path, st); err != nil {
+			return err
+		}
+		if len(w.Children) < 2 {
+			return fmt.Errorf("%s: tabs needs at least two pages", path)
+		}
+		if w.AutoRun != "" {
+			return fmt.Errorf("%s: autoRun is only allowed on pages", path)
+		}
+		if w.Default != nil || len(w.Choices) > 0 || w.Placeholder != "" ||
+			w.ReadOnly || w.NoLineNumbers || w.SoftWrap {
+			return fmt.Errorf("%s: tabs takes no value fields", path)
+		}
+		if err := w.rejectButtonFields(path); err != nil {
+			return err
+		}
+		if err := w.rejectTextFields(path); err != nil {
+			return err
+		}
+		for i := range w.Children {
+			child := fmt.Sprintf("%s.children[%d]", path, i)
+			if w.Children[i].Type != TypePage {
+				return fmt.Errorf("%s: tabs takes only pages, got %q", child, w.Children[i].Type)
+			}
+			if err := w.Children[i].validate(child, depth+1, st); err != nil {
+				return err
+			}
+		}
+		return nil
+	case TypePage:
+		if !hasText(w.Text, w.Label, w.Labels) {
+			return fmt.Errorf("%s: page needs label", path)
+		}
+		if len(w.Children) == 0 {
+			return fmt.Errorf("%s: page has no children", path)
+		}
+		if err := w.rejectValueFields(path); err != nil {
+			return err
+		}
+		if err := w.rejectButtonFields(path); err != nil {
+			return err
+		}
+		if w.AutoRun != "" {
+			st.autoRuns = append(st.autoRuns, w.AutoRun)
+		}
+		for i := range w.Children {
+			child := fmt.Sprintf("%s.children[%d]", path, i)
+			if w.Children[i].Type == TypePage {
+				return fmt.Errorf("%s: page cannot nest another page", child)
+			}
+			if err := w.Children[i].validate(child, depth+1, st); err != nil {
+				return err
+			}
+		}
+		return nil
+	case TypeDiff:
+		if err := w.requireID(path, st); err != nil {
+			return err
+		}
+		st.diffs[w.ID] = true
+		if len(w.Children) > 0 || w.Default != nil || len(w.Choices) > 0 ||
+			w.ReadOnly || w.NoLineNumbers || w.SoftWrap {
+			return fmt.Errorf("%s: diff takes no children/choices/editor fields", path)
+		}
+		if err := w.rejectButtonFields(path); err != nil {
+			return err
 		}
 		return nil
 	case TypeText:

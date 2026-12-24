@@ -169,8 +169,13 @@ value 直接嵌入，文本/二进制分别标记 `text` / `base64`，写文件�
 - 工具标签与控制台平级：一个 `(pluginID, toolID)` 一个临时标签，切换保留输入/输出，
   关闭标签或重启即丢；卸载/切换插件版本会关闭对应标签。
 - 入口：顶部“工具”托盘与设置 → 插件 → 已安装插件下的“打开”。
-- 官方 `string` 插件（`make string-plugin-install`）把多行文本去重、排序、加单/双引号、用逗号 JOIN 成 SQL `in (...)` 列表；
-  输入后自动转换（250ms 防抖），`Ctrl+Enter` 手动重跑，`Ctrl+Shift+C` 复制输出，支持一键重置。
+- 工具页可以再用 `tabs` + `page` 声明页内标签（页级 `autoRun` 指定这一页编辑后重跑的动作），
+  宿主只渲染当前页；`Ctrl+Enter`、复制输出与「重置」都只作用于当前页。
+- 官方 `string` 插件（`make string-plugin-install`）有两页：
+  - **字符串**：多行文本去重、排序、加单/双引号、用逗号 JOIN 成 SQL `in (...)` 列表；
+  - **文本对比**：变更前/变更后做字符级 diff，新增/删除按主题色高亮，长相同片段可折叠；
+    复制按钮取比较后的新文本。
+  输入后按所在页自动重跑（250ms 防抖），`Ctrl+Enter` 手动重跑，`Ctrl+Shift+C` 复制输出，支持一键重置。
 - 插件实现只写无状态 `tool.run`（`plugin/sdk` 的 `ToolRunner` / `ToolPlugin`），UI 与选项全部在
   `manifest.json` 的 `tools[].ui`；示例见 `plugins/string/manifest.json` 与设计稿
   `docs/superpowers/specs/2026-12-23-plugin-tools-string-design.md`。

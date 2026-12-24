@@ -730,6 +730,30 @@ func (msgs Messages) ToolResetDone() string {
 	return Catalog.Format(msgs.locale, "toolResetDone", nil)
 }
 
+// ToolDiffIdle says "Click Compare to see the differences"
+// in the language the app shows.
+func ToolDiffIdle() string {
+	return Catalog.Say("toolDiffIdle", nil)
+}
+
+// ToolDiffIdle says "Click Compare to see the differences"
+// in the language of msgs.
+func (msgs Messages) ToolDiffIdle() string {
+	return Catalog.Format(msgs.locale, "toolDiffIdle", nil)
+}
+
+// ToolDiffCollapsed says "…{n} unchanged character(s)…"
+// in the language the app shows.
+func ToolDiffCollapsed(n int) string {
+	return Catalog.Say("toolDiffCollapsed", map[string]any{"n": n})
+}
+
+// ToolDiffCollapsed says "…{n} unchanged character(s)…"
+// in the language of msgs.
+func (msgs Messages) ToolDiffCollapsed(n int) string {
+	return Catalog.Format(msgs.locale, "toolDiffCollapsed", map[string]any{"n": n})
+}
+
 // ToolPluginInfo says "{name} v{version}"
 // in the language the app shows.
 func ToolPluginInfo(name string, version string) string {

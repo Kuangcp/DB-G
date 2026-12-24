@@ -2,8 +2,8 @@
   "manifestVersion": 3,
   "id": "io.db-g.string",
   "name": "String",
-  "description": "Text line utilities: dedupe, sort, quote and join",
-  "version": "0.1.0",
+  "description": "Text line utilities and a character-level diff",
+  "version": "0.2.0",
   "protocol": 2,
   "engines": {
     "db-g": ">=1.0.0"
@@ -18,127 +18,241 @@
       "labels": {
         "zh-Hans": "字符串"
       },
-      "autoRun": "convert",
+      "timeoutMs": 10000,
       "ui": {
         "type": "column",
-        "gap": 8,
+        "gap": 0,
         "children": [
           {
-            "type": "row",
-            "gap": 10,
-            "align": "center",
+            "type": "tabs",
+            "id": "pages",
+            "grow": 1,
             "children": [
               {
-                "type": "toggle",
-                "id": "dedupe",
-                "label": "Dedupe",
+                "type": "page",
+                "label": "String",
                 "labels": {
-                  "zh-Hans": "去重"
-                }
-              },
-              {
-                "type": "toggle",
-                "id": "sort",
-                "label": "Sort",
-                "labels": {
-                  "zh-Hans": "排序"
-                }
-              },
-              {
-                "type": "segmented",
-                "id": "quote",
-                "label": "Quotes",
-                "labels": {
-                  "zh-Hans": "引号"
+                  "zh-Hans": "字符串"
                 },
-                "default": "none",
-                "choices": [
+                "autoRun": "convert",
+                "grow": 1,
+                "gap": 8,
+                "children": [
                   {
-                    "value": "none",
-                    "label": "None",
-                    "labels": {
-                      "zh-Hans": "无"
-                    }
+                    "type": "row",
+                    "gap": 10,
+                    "align": "center",
+                    "children": [
+                      {
+                        "type": "toggle",
+                        "id": "dedupe",
+                        "label": "Dedupe",
+                        "labels": {
+                          "zh-Hans": "去重"
+                        }
+                      },
+                      {
+                        "type": "toggle",
+                        "id": "sort",
+                        "label": "Sort",
+                        "labels": {
+                          "zh-Hans": "排序"
+                        }
+                      },
+                      {
+                        "type": "segmented",
+                        "id": "quote",
+                        "label": "Quotes",
+                        "labels": {
+                          "zh-Hans": "引号"
+                        },
+                        "default": "none",
+                        "choices": [
+                          {
+                            "value": "none",
+                            "label": "None",
+                            "labels": {
+                              "zh-Hans": "无"
+                            }
+                          },
+                          {
+                            "value": "single",
+                            "label": "Single",
+                            "labels": {
+                              "zh-Hans": "单引号"
+                            }
+                          },
+                          {
+                            "value": "double",
+                            "label": "Double",
+                            "labels": {
+                              "zh-Hans": "双引号"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "toggle",
+                        "id": "join",
+                        "label": "JOIN"
+                      },
+                      {
+                        "type": "spacer"
+                      },
+                      {
+                        "type": "button",
+                        "host": "copy",
+                        "source": "output",
+                        "label": "Copy",
+                        "labels": {
+                          "zh-Hans": "复制"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "host": "reset",
+                        "label": "Reset",
+                        "labels": {
+                          "zh-Hans": "重置"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "action": "convert",
+                        "label": "Convert",
+                        "labels": {
+                          "zh-Hans": "转换"
+                        },
+                        "primary": true
+                      }
+                    ]
                   },
                   {
-                    "value": "single",
-                    "label": "Single",
-                    "labels": {
-                      "zh-Hans": "单引号"
-                    }
-                  },
-                  {
-                    "value": "double",
-                    "label": "Double",
-                    "labels": {
-                      "zh-Hans": "双引号"
-                    }
+                    "type": "row",
+                    "gap": 8,
+                    "grow": 1,
+                    "children": [
+                      {
+                        "type": "editor",
+                        "id": "input",
+                        "grow": 1,
+                        "softWrap": true,
+                        "placeholder": "One value per line",
+                        "label": "Input",
+                        "labels": {
+                          "zh-Hans": "输入"
+                        }
+                      },
+                      {
+                        "type": "editor",
+                        "id": "output",
+                        "grow": 1,
+                        "readOnly": true,
+                        "softWrap": true,
+                        "placeholder": "Result",
+                        "label": "Output",
+                        "labels": {
+                          "zh-Hans": "结果"
+                        }
+                      }
+                    ]
                   }
                 ]
               },
               {
-                "type": "toggle",
-                "id": "join",
-                "label": "JOIN"
-              },
-              {
-                "type": "spacer"
-              },
-              {
-                "type": "button",
-                "host": "copy",
-                "source": "output",
-                "label": "Copy",
+                "type": "page",
+                "label": "Diff",
                 "labels": {
-                  "zh-Hans": "复制"
-                }
-              },
-              {
-                "type": "button",
-                "host": "reset",
-                "label": "Reset",
-                "labels": {
-                  "zh-Hans": "重置"
-                }
-              },
-              {
-                "type": "button",
-                "action": "convert",
-                "label": "Convert",
-                "labels": {
-                  "zh-Hans": "转换"
+                  "zh-Hans": "文本对比"
                 },
-                "primary": true
-              }
-            ]
-          },
-          {
-            "type": "row",
-            "gap": 8,
-            "grow": 1,
-            "children": [
-              {
-                "type": "editor",
-                "id": "input",
+                "autoRun": "diff",
                 "grow": 1,
-                "softWrap": true,
-                "placeholder": "One value per line",
-                "label": "Input",
-                "labels": {
-                  "zh-Hans": "输入"
-                }
-              },
-              {
-                "type": "editor",
-                "id": "output",
-                "grow": 1,
-                "readOnly": true,
-                "softWrap": true,
-                "placeholder": "Result",
-                "label": "Output",
-                "labels": {
-                  "zh-Hans": "结果"
-                }
+                "gap": 8,
+                "children": [
+                  {
+                    "type": "row",
+                    "gap": 10,
+                    "align": "center",
+                    "children": [
+                      {
+                        "type": "toggle",
+                        "id": "collapse",
+                        "label": "Collapse unchanged",
+                        "labels": {
+                          "zh-Hans": "折叠相同片段"
+                        },
+                        "default": true
+                      },
+                      {
+                        "type": "spacer"
+                      },
+                      {
+                        "type": "button",
+                        "host": "copy",
+                        "source": "diff_out",
+                        "label": "Copy changes",
+                        "labels": {
+                          "zh-Hans": "复制结果"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "host": "reset",
+                        "label": "Reset",
+                        "labels": {
+                          "zh-Hans": "重置"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "action": "diff",
+                        "label": "Compare",
+                        "labels": {
+                          "zh-Hans": "比较"
+                        },
+                        "primary": true
+                      }
+                    ]
+                  },
+                  {
+                    "type": "row",
+                    "gap": 8,
+                    "grow": 1,
+                    "children": [
+                      {
+                        "type": "editor",
+                        "id": "before",
+                        "grow": 1,
+                        "softWrap": true,
+                        "placeholder": "Original text",
+                        "label": "Before",
+                        "labels": {
+                          "zh-Hans": "变更前"
+                        }
+                      },
+                      {
+                        "type": "editor",
+                        "id": "after",
+                        "grow": 1,
+                        "softWrap": true,
+                        "placeholder": "Changed text",
+                        "label": "After",
+                        "labels": {
+                          "zh-Hans": "变更后"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "diff",
+                    "id": "diff_out",
+                    "grow": 1,
+                    "label": "Changes",
+                    "labels": {
+                      "zh-Hans": "差异"
+                    }
+                  }
+                ]
               }
             ]
           }

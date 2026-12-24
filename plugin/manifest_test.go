@@ -501,7 +501,15 @@ func TestStringPluginManifest(t *testing.T) {
 	if len(m.Kinds) != 0 || len(m.Tools) != 1 || m.Tools[0].ID != "string" {
 		t.Fatalf("manifest = %+v", m)
 	}
-	if !m.Tools[0].HasAction("convert") || m.Tools[0].AutoRun != "convert" {
-		t.Fatalf("tool = %+v actions=%v", m.Tools[0], m.Tools[0].Actions())
+	tl := m.Tools[0]
+	if !tl.HasAction("convert") || !tl.HasAction("diff") {
+		t.Fatalf("actions = %v", tl.Actions())
+	}
+	tabs := tl.UI.Children[0]
+	if tabs.Type != toolui.TypeTabs || len(tabs.Children) != 2 {
+		t.Fatalf("tabs = %+v", tabs)
+	}
+	if tabs.Children[0].AutoRun != "convert" || tabs.Children[1].AutoRun != "diff" {
+		t.Fatalf("page autoRun = %q, %q", tabs.Children[0].AutoRun, tabs.Children[1].AutoRun)
 	}
 }

@@ -256,8 +256,8 @@ func planHasOutput(ps *planState) bool {
 	return strings.TrimSpace(ps.raw) != "" || len(ps.nodes) > 0
 }
 
-// planFont 返回计划树正文的字体：沿用结果区字体设置，未设置时跟随主题。
-func (a *root) planFont() (string, float32) {
+// resultTextFont 返回结果区风格正文的字体：沿用结果区字体设置，未设置时跟随主题。
+func (a *root) resultTextFont() (string, float32) {
 	c := ui.Current()
 	family := strings.TrimSpace(a.settings.FontPrefs.Result.Family)
 	size := float32(a.settings.FontPrefs.Result.Size)
@@ -280,7 +280,7 @@ func (a *root) planNode(n plan.PlanNode, depth int, maxCost float64) {
 	if maxCost > 0 && n.Cost >= maxCost*0.5 {
 		col = s.Palette.Danger
 	}
-	family, size := a.planFont()
+	family, size := a.resultTextFont()
 	bullet := size - 4
 	if bullet < 8 {
 		bullet = 8

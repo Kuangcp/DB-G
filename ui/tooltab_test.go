@@ -430,9 +430,16 @@ func TestStringManifestLayout(t *testing.T) {
 	if len(m.Tools) != 1 {
 		t.Fatalf("tools = %d", len(m.Tools))
 	}
-	pt := app.PluginTool{PluginID: "io.db-g.string", PluginName: "String", Version: "0.1.0", Tool: m.Tools[0]}
+	pt := app.PluginTool{PluginID: "io.db-g.string", PluginName: "String", Version: "0.2.0", Tool: m.Tools[0]}
 	a := newTestRoot()
-	a.toolSvc = &fakeToolSvc{tools: []app.PluginTool{pt}}
+	f := &fakeToolSvc{tools: []app.PluginTool{pt}}
+	f.fn = func(action string, _ map[string]any) (map[string]any, error) {
+		if action == "diff" {
+			return map[string]any{"diff_out": []toolui.DiffSegment{{Op: toolui.DiffInsert, Text: "added"}}}, nil
+		}
+		return map[string]any{"output": ""}, nil
+	}
+	a.toolSvc = f
 	a.openToolTab(pt)
 	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
@@ -453,5 +460,200 @@ func TestStringManifestLayout(t *testing.T) {
 	}
 	if conv.Y+conv.H > in.Y {
 		t.Fatalf("actions are not on top: convert=%+v input=%+v", conv, in)
+	}
+
+	if err := tt.Click("文本对比"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	before, ok := tt.Find("变更前")
+	if !ok || before.W < 80 || before.H < 150 {
+		t.Fatalf("before editor rect = %+v found=%v", before, ok)
+	}
+	after, ok := tt.Find("变更后")
+	if !ok || after.X <= before.X || after.Y != before.Y {
+		t.Fatalf("diff editors not side by side: before=%+v after=%+v", before, after)
+	}
+	cmp, ok := tt.Find("比较")
+	if !ok || cmp.Y+cmp.H > before.Y {
+		t.Fatalf("compare button not on top: cmp=%+v before=%+v", cmp, before)
+	}
+	if err := tt.Click("比较"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("added") {
+		t.Fatalf("diff output missing: %q", tt.Texts())
+	}
+}
+
+// testTabbedPlugin 是一个两页工具：第一页转换，第二页字符 diff。
+func testTabbedPlugin() app.PluginTool {
+	return app.PluginTool{
+		PluginID: "io.test.tabs", PluginName: "Pages", Version: "0.2.0",
+		Tool: toolui.Tool{
+			ID: "pages", Label: "Pages", Labels: map[string]string{"zh-Hans": "多页工具"},
+			UI: toolui.Widget{Type: toolui.TypeColumn, Children: []toolui.Widget{{
+				Type: toolui.TypeTabs, ID: "pages", Grow: 1,
+				Children: []toolui.Widget{
+					{
+						Type: toolui.TypePage, Label: "One", Labels: map[string]string{"zh-Hans": "一页"},
+						AutoRun: "convert", Grow: 1, Gap: 6,
+						Children: []toolui.Widget{
+							{Type: toolui.TypeEditor, ID: "input", Grow: 1, Label: "Input", Labels: map[string]string{"zh-Hans": "输入"}},
+							{Type: toolui.TypeEditor, ID: "output", Grow: 1, ReadOnly: true, Label: "Output", Labels: map[string]string{"zh-Hans": "结果"}},
+							{Type: toolui.TypeButton, Action: "convert", Label: "Convert", Labels: map[string]string{"zh-Hans": "转换"}, Primary: true},
+						},
+					},
+					{
+						Type: toolui.TypePage, Label: "Diff", Labels: map[string]string{"zh-Hans": "二页"},
+						AutoRun: "diff", Grow: 1, Gap: 6,
+						Children: []toolui.Widget{
+							{Type: toolui.TypeRow, Gap: 6, Grow: 1, Children: []toolui.Widget{
+								{Type: toolui.TypeEditor, ID: "before", Grow: 1, Label: "Before", Labels: map[string]string{"zh-Hans": "变更前"}},
+								{Type: toolui.TypeEditor, ID: "after", Grow: 1, Label: "After", Labels: map[string]string{"zh-Hans": "变更后"}},
+							}},
+							{Type: toolui.TypeDiff, ID: "diff_out", Grow: 1},
+							{Type: toolui.TypeRow, Children: []toolui.Widget{
+								{Type: toolui.TypeButton, Host: toolui.HostCopy, Source: "diff_out", Label: "Copy", Labels: map[string]string{"zh-Hans": "复制结果"}},
+								{Type: toolui.TypeButton, Host: toolui.HostReset, Label: "Reset", Labels: map[string]string{"zh-Hans": "重置"}},
+								{Type: toolui.TypeButton, Action: "diff", Label: "Compare", Labels: map[string]string{"zh-Hans": "比较"}, Primary: true},
+							}},
+						},
+					},
+				},
+			}}},
+		},
+	}
+}
+
+func TestToolTabsAndDiffPage(t *testing.T) {
+	oldDelay := toolAutoRunDelay
+	toolAutoRunDelay = time.Hour
+	defer func() { toolAutoRunDelay = oldDelay }()
+
+	a := newTestRoot()
+	pt := testTabbedPlugin()
+	f := &fakeToolSvc{tools: []app.PluginTool{pt}}
+	f.fn = func(action string, values map[string]any) (map[string]any, error) {
+		if action == "diff" {
+			return map[string]any{"diff_out": []toolui.DiffSegment{
+				{Op: toolui.DiffEqual, Text: "same"},
+				{Op: toolui.DiffDelete, Text: "old"},
+				{Op: toolui.DiffInsert, Text: "new"},
+			}}, nil
+		}
+		input, _ := values["input"].(string)
+		return map[string]any{"output": "out:" + input}, nil
+	}
+	a.toolSvc = f
+	a.openToolTab(pt)
+	tr := a.activeToolTab()
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	for _, want := range []string{"一页", "二页", "输入", "结果", "转换"} {
+		if !tt.HasText(want) {
+			t.Fatalf("missing %q in %q", want, tt.Texts())
+		}
+	}
+	if tt.HasText("变更前") {
+		t.Fatalf("hidden page rendered: %q", tt.Texts())
+	}
+
+	tr.editors["input"].Buffer.Reset("keep")
+	if err := tt.Click("二页"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tr.tabs["pages"].Peek(); got != 1 {
+		t.Fatalf("tab index = %d", got)
+	}
+	if !tt.HasText("变更前") || tt.HasText("输入") {
+		t.Fatalf("page switch did not swap content: %q", tt.Texts())
+	}
+	if got := tr.primaryAction(); got != "diff" {
+		t.Fatalf("active primary = %q", got)
+	}
+
+	if err := tt.Click("比较"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(f.calls) == 0 || f.calls[len(f.calls)-1].action != "diff" {
+		t.Fatalf("calls = %+v", f.calls)
+	}
+	if got := tr.diffs["diff_out"]; len(got) != 3 {
+		t.Fatalf("diff segs = %#v", got)
+	}
+	for _, want := range []string{"same", "old", "new"} {
+		if !tt.HasText(want) {
+			t.Fatalf("diff output missing %q in %q", want, tt.Texts())
+		}
+	}
+	if err := tt.Click("复制结果"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); got != "samenew" {
+		t.Fatalf("clipboard = %q", got)
+	}
+
+	tr.editors["before"].Buffer.Reset("x")
+	if err := tt.Click("重置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tr.editors["before"].Buffer.String(); got != "" {
+		t.Fatalf("before after reset = %q", got)
+	}
+	if got := tr.diffs["diff_out"]; len(got) != 0 {
+		t.Fatalf("diff after reset = %#v", got)
+	}
+	if got := tr.editors["input"].Buffer.String(); got != "keep" {
+		t.Fatalf("other page reset too: %q", got)
+	}
+}
+
+// 值变化触发所在页的 autoRun：diff 页编辑输入只能跑 diff，不能跑第一页的 convert。
+func TestToolPageAutoRunAction(t *testing.T) {
+	oldDelay := toolAutoRunDelay
+	toolAutoRunDelay = time.Millisecond
+	defer func() { toolAutoRunDelay = oldDelay }()
+
+	a := newTestRoot()
+	pt := testTabbedPlugin()
+	f := &fakeToolSvc{tools: []app.PluginTool{pt}}
+	f.fn = func(action string, values map[string]any) (map[string]any, error) {
+		if action == "diff" {
+			return map[string]any{"diff_out": []toolui.DiffSegment{{Op: toolui.DiffInsert, Text: "new"}}}, nil
+		}
+		return map[string]any{"output": "converted"}, nil
+	}
+	a.toolSvc = f
+	a.openToolTab(pt)
+	tr := a.activeToolTab()
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("二页"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+
+	tr.editors["before"].Buffer.Reset("x")
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		time.Sleep(2 * time.Millisecond)
+		tt.Frame()
+		if len(tr.diffs["diff_out"]) > 0 {
+			break
+		}
+	}
+	if len(tr.diffs["diff_out"]) == 0 {
+		t.Fatalf("auto run did not fill diff: calls = %+v", f.calls)
+	}
+	for _, call := range f.calls {
+		if call.action != "diff" {
+			t.Fatalf("page auto run used wrong action: %+v", f.calls)
+		}
 	}
 }

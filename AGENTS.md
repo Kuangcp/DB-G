@@ -53,7 +53,7 @@ main.go ──> ui ──> app ──> engine
 | 包 | 职责 | 允许依赖 |
 |---|---|---|
 | `engine/` | **协议无关契约**：`Session` / `Capabilities` / `Profile` / `QueryResult` / `Params` | 只用标准库 |
-| `toolui/` | **纯叶层**：插件工具的声明式原生 UI 树 DTO 与校验（布局/编辑器/开关/分段/按钮、动作/值枚举） | 只用标准库 + `engine` |
+|`toolui/`|**纯叶层**：插件工具的声明式原生 UI 树 DTO 与校验（布局/页内页签/编辑器/开关/分段/按钮/差异视图、动作/值枚举）|只用标准库 + `engine`|
 | `plugin/` | **sidecar 插件宿主**：manifest/安装目录扫描、进程生命周期、JSONL RPC、远端 `engine.Session` 适配、工具 `tool.run`；不含具体数据源/工具实现 | 只用标准库 + `engine` + `plugin/protocol` + `toolui` |
 | `plugin/protocol/` | 插件 wire 协议（JSON-RPC、值编码、请求/响应 DTO），宿主与插件共用 | 只用标准库 |
 | `sql/` | **纯叶层**：SQL 词法/作用域/关系解析/标识符规则/示例 SQL | 只用标准库，**禁止 import mygo/ui/app/engine** |

@@ -154,3 +154,104 @@ func TestToolLimits(t *testing.T) {
 		t.Fatalf("count err = %v", err)
 	}
 }
+
+// 多工具页：tabs 的子项只能是带标题的 page，页的 autoRun 必须对应页内按钮。
+func TestTabsTool(t *testing.T) {
+	tl := Tool{
+		ID: "pages", Label: "Pages",
+		UI: Widget{Type: TypeColumn, Children: []Widget{{
+			Type: TypeTabs, ID: "pages",
+			Children: []Widget{
+				{
+					Type: TypePage, Label: "One", AutoRun: "one",
+					Children: []Widget{
+						{Type: TypeEditor, ID: "in", Grow: 1},
+						{Type: TypeButton, Action: "one", Label: "Run", Primary: true},
+					},
+				},
+				{
+					Type: TypePage, Label: "Two", AutoRun: "two",
+					Children: []Widget{
+						{Type: TypeEditor, ID: "out", Grow: 1, ReadOnly: true},
+						{Type: TypeDiff, ID: "diff", Grow: 1},
+						{Type: TypeButton, Action: "two", Label: "Compare"},
+					},
+				},
+			},
+		}}},
+	}
+	if err := tl.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		edit func(*Tool)
+		want string
+	}{
+		{"one page", func(tl *Tool) {
+			tabs := &tl.UI.Children[0]
+			tabs.Children = tabs.Children[:1]
+		}, "at least two pages"},
+		{"non-page child", func(tl *Tool) {
+			tl.UI.Children[0].Children[0].Type = TypeRow
+		}, "takes only pages"},
+		{"page without label", func(tl *Tool) {
+			tl.UI.Children[0].Children[0].Label = ""
+		}, "page needs label"},
+		{"page autorun mismatch", func(tl *Tool) {
+			tl.UI.Children[0].Children[0].AutoRun = "nope"
+		}, "page autoRun"},
+		{"nested page", func(tl *Tool) {
+			tl.UI.Children[0].Children[0].Children = append(tl.UI.Children[0].Children[0].Children, Widget{Type: TypePage, Label: "Inner", Children: []Widget{{Type: TypeText, Text: "x"}}})
+		}, "cannot nest"},
+		{"autorun outside page", func(tl *Tool) {
+			tl.UI.Children[0].AutoRun = "one"
+		}, "only allowed on pages"},
+		{"diff with children", func(tl *Tool) {
+			tl.UI.Children[0].Children[1].Children[1].Children = []Widget{{Type: TypeText, Text: "x"}}
+		}, "diff takes no"},
+		{"diff without id", func(tl *Tool) {
+			tl.UI.Children[0].Children[1].Children[1].ID = ""
+		}, "needs id"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bad := tl
+			bad.UI.Children = append([]Widget(nil), tl.UI.Children...)
+			bad.UI.Children[0].Children = append([]Widget(nil), tl.UI.Children[0].Children...)
+			for i := range bad.UI.Children[0].Children {
+				page := &bad.UI.Children[0].Children[i]
+				page.Children = append([]Widget(nil), page.Children...)
+			}
+			tc.edit(&bad)
+			err := bad.Validate()
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestDecodeDiff(t *testing.T) {
+	segs, err := DecodeDiff([]any{
+		map[string]any{"op": "equal", "text": "a"},
+		map[string]any{"op": "insert", "text": "b"},
+		map[string]any{"op": "skip", "text": "12"},
+		map[string]any{"op": "equal", "text": ""},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(segs) != 3 || segs[1].Op != DiffInsert || segs[2].Text != "12" {
+		t.Fatalf("segments = %#v", segs)
+	}
+	if _, err := DecodeDiff([]any{map[string]any{"op": "move", "text": "x"}}); err == nil {
+		t.Fatal("unknown op must fail")
+	}
+	if got, err := DecodeDiff(nil); err != nil || got != nil {
+		t.Fatalf("nil = %#v, %v", got, err)
+	}
+	if _, err := DecodeDiff("x"); err == nil {
+		t.Fatal("string value must fail")
+	}
+}

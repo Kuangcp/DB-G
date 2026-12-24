@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"db-g/plugin/protocol"
+	"db-g/toolui"
 )
 
 func TestConvert(t *testing.T) {
@@ -31,6 +33,75 @@ func TestConvert(t *testing.T) {
 				t.Fatalf("convert(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestDiffText(t *testing.T) {
+	segs := diffText("abc", "abc", true)
+	if len(segs) != 1 || segs[0].Op != toolui.DiffEqual || segs[0].Text != "abc" {
+		t.Fatalf("identical = %#v", segs)
+	}
+	segs = diffText("abc", "ac", false)
+	if len(segs) < 2 {
+		t.Fatalf("delete segments = %#v", segs)
+	}
+	var seen toolui.DiffSegment
+	for _, s := range segs {
+		if s.Op == toolui.DiffDelete {
+			seen = s
+		}
+	}
+	if seen.Text != "b" {
+		t.Fatalf("deleted text = %q, all = %#v", seen.Text, segs)
+	}
+
+	long := strings.Repeat("a", collapseAfter+collapseKeep)
+	segs = diffText(long, long+"!", true)
+	if len(segs) != 4 {
+		t.Fatalf("collapsed = %#v", segs)
+	}
+	if segs[1].Op != toolui.DiffSkip || segs[1].Text != "100" {
+		t.Fatalf("skip marker = %#v", segs[1])
+	}
+	if segs[2].Op != toolui.DiffEqual || len([]rune(segs[2].Text)) != collapseKeep {
+		t.Fatalf("tail = %#v", segs[2])
+	}
+	if segs[3].Op != toolui.DiffInsert || segs[3].Text != "!" {
+		t.Fatalf("insert = %#v", segs[3])
+	}
+
+	segs = diffText(long, long+"!", false)
+	if segs[0].Op != toolui.DiffEqual || len([]rune(segs[0].Text)) != len(long) {
+		t.Fatalf("uncollapsed = %#v", segs[0])
+	}
+}
+
+func TestRunToolDiff(t *testing.T) {
+	out, err := runTool(context.Background(), protocol.ToolRunParams{
+		ToolID: "string", ActionID: "diff",
+		Values: map[string]any{"before": "a\nb", "after": "a\nc", "collapse": true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	segs, ok := out.Values["diff_out"].([]toolui.DiffSegment)
+	if !ok || len(segs) == 0 {
+		t.Fatalf("diff_out = %#v", out.Values["diff_out"])
+	}
+	var deleted, inserted bool
+	for _, s := range segs {
+		deleted = deleted || (s.Op == toolui.DiffDelete && s.Text == "b")
+		inserted = inserted || (s.Op == toolui.DiffInsert && s.Text == "c")
+	}
+	if !deleted || !inserted {
+		t.Fatalf("segments = %#v", segs)
+	}
+	big := strings.Repeat("a", maxDiffBytes+1)
+	if _, err := runTool(context.Background(), protocol.ToolRunParams{
+		ToolID: "string", ActionID: "diff",
+		Values: map[string]any{"before": big},
+	}); err == nil {
+		t.Fatal("oversized diff input must fail")
 	}
 }
 

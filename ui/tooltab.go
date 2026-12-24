@@ -34,13 +34,15 @@ type toolTab struct {
 	toggles map[string]*ui.Signal[bool]
 	segs    map[string]*ui.Signal[int]
 	choices map[string][]toolui.Choice
+	tabs    map[string]*ui.Signal[int]
+	diffs   map[string][]toolui.DiffSegment
+	autoRun map[string]string // 值控件 id → 所属页的自动重跑动作
 
 	busy          bool
 	err           string
 	lastAction    string
 	seq           uint64
 	autoSeq       uint64
-	autoPending   bool
 	pendingAction string
 	applying      bool
 	closed        bool
@@ -64,6 +66,9 @@ func newToolTab(a *root, pt app.PluginTool) *toolTab {
 		toggles:    map[string]*ui.Signal[bool]{},
 		segs:       map[string]*ui.Signal[int]{},
 		choices:    map[string][]toolui.Choice{},
+		tabs:       map[string]*ui.Signal[int]{},
+		diffs:      map[string][]toolui.DiffSegment{},
+		autoRun:    map[string]string{},
 		lastAction: pt.Tool.AutoRun,
 	}
 	t.initWidgets(a)
@@ -74,54 +79,101 @@ func newToolTab(a *root, pt app.PluginTool) *toolTab {
 }
 
 func (t *toolTab) initWidgets(a *root) {
-	t.tool.UI.Walk(func(w toolui.Widget) {
-		switch w.Type {
-		case toolui.TypeEditor:
-			def, _ := w.Default.(string)
-			st := &myeditor.State{
-				Buffer:      myeditor.NewBuffer(def),
-				ReadOnly:    w.ReadOnly,
-				SoftWrap:    w.SoftWrap,
-				Placeholder: w.Placeholder,
-			}
-			if w.NoLineNumbers {
-				st.LineNumbers = myeditor.LineNumbersOff
-			}
-			st.Buffer.OnEdit(func(myeditor.Snapshot, myeditor.Snapshot, []myeditor.Change) {
-				if t.applying || t.closed {
-					return
-				}
-				a.scheduleToolAutoRun(t)
-			})
-			t.editors[w.ID] = st
-			t.values[w.ID] = def
-		case toolui.TypeToggle:
-			def, _ := w.Default.(bool)
-			t.toggles[w.ID] = ui.NewSignal(def)
-			t.values[w.ID] = def
-		case toolui.TypeSegmented:
-			t.choices[w.ID] = w.Choices
-			def, _ := w.Default.(string)
-			idx := 0
-			for i, ch := range w.Choices {
-				if ch.Value == def {
-					idx = i
-					break
-				}
-			}
-			if def == "" && len(w.Choices) > 0 {
-				def = w.Choices[0].Value
-			}
-			t.segs[w.ID] = ui.NewSignal(idx)
-			t.values[w.ID] = def
+	t.initWidget(a, t.tool.UI, t.tool.AutoRun)
+}
+
+// initWidget 递归建控件状态；值控件的自动重跑动作取所在页的 autoRun，
+// 页外的控件取工具级 autoRun。页的 autoRun 为空表示这一页不自动重跑。
+func (t *toolTab) initWidget(a *root, w toolui.Widget, autoRun string) {
+	switch w.Type {
+	case toolui.TypeTabs:
+		t.tabs[w.ID] = ui.NewSignal(0)
+		for _, page := range w.Children {
+			t.initWidget(a, page, page.AutoRun)
 		}
-	})
+		return
+	case toolui.TypeEditor:
+		def, _ := w.Default.(string)
+		st := &myeditor.State{
+			Buffer:      myeditor.NewBuffer(def),
+			ReadOnly:    w.ReadOnly,
+			SoftWrap:    w.SoftWrap,
+			Placeholder: w.Placeholder,
+		}
+		if w.NoLineNumbers {
+			st.LineNumbers = myeditor.LineNumbersOff
+		}
+		if autoRun != "" {
+			t.autoRun[w.ID] = autoRun
+		}
+		st.Buffer.OnEdit(func(myeditor.Snapshot, myeditor.Snapshot, []myeditor.Change) {
+			if t.applying || t.closed {
+				return
+			}
+			a.scheduleToolAutoRun(t, autoRun)
+		})
+		t.editors[w.ID] = st
+		t.values[w.ID] = def
+	case toolui.TypeToggle:
+		def, _ := w.Default.(bool)
+		t.toggles[w.ID] = ui.NewSignal(def)
+		if autoRun != "" {
+			t.autoRun[w.ID] = autoRun
+		}
+		t.values[w.ID] = def
+	case toolui.TypeSegmented:
+		t.choices[w.ID] = w.Choices
+		def, _ := w.Default.(string)
+		idx := 0
+		for i, ch := range w.Choices {
+			if ch.Value == def {
+				idx = i
+				break
+			}
+		}
+		if def == "" && len(w.Choices) > 0 {
+			def = w.Choices[0].Value
+		}
+		t.segs[w.ID] = ui.NewSignal(idx)
+		if autoRun != "" {
+			t.autoRun[w.ID] = autoRun
+		}
+		t.values[w.ID] = def
+	case toolui.TypeDiff:
+		t.diffs[w.ID] = nil
+	}
+	for _, child := range w.Children {
+		t.initWidget(a, child, autoRun)
+	}
+}
+
+// walkActive 按当前页展开 tabs 后遍历：隐藏页的控件不参与主动作/输出/重置。
+func (t *toolTab) walkActive(fn func(toolui.Widget)) {
+	var walk func(w toolui.Widget)
+	walk = func(w toolui.Widget) {
+		fn(w)
+		if w.Type == toolui.TypeTabs {
+			i := 0
+			if sig := t.tabs[w.ID]; sig != nil {
+				i = sig.Peek()
+			}
+			if i < 0 || i >= len(w.Children) {
+				return
+			}
+			walk(w.Children[i])
+			return
+		}
+		for _, child := range w.Children {
+			walk(child)
+		}
+	}
+	walk(t.tool.UI)
 }
 
 // primaryAction 返回主按钮的动作；没有主按钮时回退 autoRun，再回退第一个动作。
 func (t *toolTab) primaryAction() string {
 	primary, first := "", ""
-	t.tool.UI.Walk(func(w toolui.Widget) {
+	t.walkActive(func(w toolui.Widget) {
 		if w.Type != toolui.TypeButton || w.Action == "" {
 			return
 		}
@@ -191,6 +243,15 @@ func (t *toolTab) applyValues(values map[string]any) {
 	t.applying = true
 	defer func() { t.applying = false }()
 	for id, value := range values {
+		if _, ok := t.diffs[id]; ok {
+			segs, err := toolui.DecodeDiff(value)
+			if err != nil {
+				app.LogDebug("plugin", "tool value ignored", "plugin", t.pluginID, "tool", t.toolID, "id", id, "reason", err)
+				continue
+			}
+			t.diffs[id] = segs
+			continue
+		}
 		if st := t.editors[id]; st != nil {
 			s, ok := value.(string)
 			if !ok {
@@ -235,7 +296,7 @@ func (t *toolTab) applyValues(values map[string]any) {
 func (t *toolTab) outputText() string {
 	var out string
 	found := false
-	t.tool.UI.Walk(func(w toolui.Widget) {
+	t.walkActive(func(w toolui.Widget) {
 		if found || w.Type != toolui.TypeEditor {
 			return
 		}
@@ -246,12 +307,27 @@ func (t *toolTab) outputText() string {
 	if found {
 		return out
 	}
-	t.tool.UI.Walk(func(w toolui.Widget) {
-		if !found && w.Type == toolui.TypeEditor && w.ID == "output" {
+	t.walkActive(func(w toolui.Widget) {
+		switch {
+		case found:
+		case w.Type == toolui.TypeEditor && w.ID == "output":
 			out, found = t.editorText(w.ID), true
+		case w.Type == toolui.TypeDiff:
+			out, found = diffText(t.diffs[w.ID]), true
 		}
 	})
 	return out
+}
+
+// diffText 是 diff 片段的纯文本：保留相同与新增部分，即比较后的新文本。
+func diffText(segs []toolui.DiffSegment) string {
+	var b strings.Builder
+	for _, seg := range segs {
+		if seg.Op == toolui.DiffEqual || seg.Op == toolui.DiffInsert {
+			b.WriteString(seg.Text)
+		}
+	}
+	return b.String()
 }
 
 func (a *root) toolByID(id string) *toolTab {
@@ -358,8 +434,8 @@ func (a *root) pluginToolsOf(pluginID string) []app.PluginTool {
 	return out
 }
 
-func (a *root) scheduleToolAutoRun(t *toolTab) {
-	if t == nil || t.closed || t.tool.AutoRun == "" {
+func (a *root) scheduleToolAutoRun(t *toolTab, action string) {
+	if t == nil || t.closed || action == "" {
 		return
 	}
 	t.autoSeq++
@@ -369,7 +445,7 @@ func (a *root) scheduleToolAutoRun(t *toolTab) {
 			if t.closed || a.toolByID(t.id) != t || seq != t.autoSeq {
 				return
 			}
-			a.runToolAction(t, t.tool.AutoRun)
+			a.runToolAction(t, action)
 		})
 	})
 }
@@ -413,7 +489,6 @@ func (a *root) finishToolRun(t *toolTab, seq uint64, out map[string]any, err err
 	t.busy = false
 	if err != nil {
 		t.err = app.ErrorText(err)
-		t.autoPending = false
 		t.pendingAction = ""
 		a.tempChanged()
 		return
@@ -424,11 +499,6 @@ func (a *root) finishToolRun(t *toolTab, seq uint64, out map[string]any, err err
 		action := t.pendingAction
 		t.pendingAction = ""
 		a.runToolAction(t, action)
-		return
-	}
-	if t.autoPending {
-		t.autoPending = false
-		a.scheduleToolAutoRun(t)
 	}
 }
 
@@ -456,7 +526,8 @@ func (a *root) resetTool(t *toolTab) {
 	t.applying = true
 	defer func() { t.applying = false }()
 	t.err = ""
-	t.tool.UI.Walk(func(w toolui.Widget) {
+	// 只重置当前页：多工具页共用一个标签，互不影响。
+	t.walkActive(func(w toolui.Widget) {
 		switch w.Type {
 		case toolui.TypeEditor:
 			def, _ := w.Default.(string)
@@ -488,18 +559,22 @@ func (a *root) resetTool(t *toolTab) {
 				sig.Set(idx)
 				t.values[w.ID] = def
 			}
+		case toolui.TypeDiff:
+			t.diffs[w.ID] = nil
 		}
 	})
 	t.autoSeq++
 	t.seq++
 	t.busy = false
-	t.autoPending = false
 	t.pendingAction = ""
 	a.tempChanged()
 }
 
 func (a *root) copyToolSource(t *toolTab, source string) {
 	text := t.editorText(source)
+	if text == "" {
+		text = diffText(t.diffs[source])
+	}
 	if text == "" {
 		return
 	}

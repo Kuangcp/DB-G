@@ -10,13 +10,23 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sergi/go-diff/diffmatchpatch"
+
 	"db-g/plugin/protocol"
 	"db-g/plugin/sdk"
+	"db-g/toolui"
 )
 
 const (
 	pluginID      = "io.db-g.string"
-	pluginVersion = "0.1.0"
+	pluginVersion = "0.2.0"
+
+	// maxDiffBytes 限制参与字符级 diff 的文本总量：diff-match-patch 的
+	// 时间复杂度随文本差量增长，超大文本会把 250ms 防抖后的自动运行拖死。
+	maxDiffBytes = 256 << 10
+	// collapseAfter 是折叠不变片段的阈值；保留首尾 collapseKeep 个字符。
+	collapseAfter = 200
+	collapseKeep  = 100
 )
 
 type handler struct{ sdk.ToolPlugin }
@@ -44,19 +54,73 @@ type options struct {
 }
 
 func runTool(ctx context.Context, p protocol.ToolRunParams) (*protocol.ToolRunResult, error) {
-	if p.ActionID != "convert" {
-		return nil, &protocol.RPCError{Code: protocol.CodeUnsupported, Message: p.ActionID}
-	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	out := convert(sdk.StringValue(p.Values, "input"), options{
-		dedupe: sdk.BoolValue(p.Values, "dedupe"),
-		sort:   sdk.BoolValue(p.Values, "sort"),
-		join:   sdk.BoolValue(p.Values, "join"),
-		quote:  sdk.StringValue(p.Values, "quote"),
-	})
-	return &protocol.ToolRunResult{Values: map[string]any{"output": out}}, nil
+	switch p.ActionID {
+	case "convert":
+		out := convert(sdk.StringValue(p.Values, "input"), options{
+			dedupe: sdk.BoolValue(p.Values, "dedupe"),
+			sort:   sdk.BoolValue(p.Values, "sort"),
+			join:   sdk.BoolValue(p.Values, "join"),
+			quote:  sdk.StringValue(p.Values, "quote"),
+		})
+		return &protocol.ToolRunResult{Values: map[string]any{"output": out}}, nil
+	case "diff":
+		before := sdk.StringValue(p.Values, "before")
+		after := sdk.StringValue(p.Values, "after")
+		if len(before)+len(after) > maxDiffBytes {
+			return nil, &protocol.RPCError{
+				Code:    protocol.CodeRecordTooLarge,
+				Message: "diff input exceeds 256 KiB; shorten the texts",
+			}
+		}
+		segs := diffText(before, after, sdk.BoolValue(p.Values, "collapse"))
+		return &protocol.ToolRunResult{Values: map[string]any{"diff_out": segs}}, nil
+	default:
+		return nil, &protocol.RPCError{Code: protocol.CodeUnsupported, Message: p.ActionID}
+	}
+}
+
+// diffText 做字符级 diff；collapse 打开时把超过 200 字符的相同片段折成
+// 首尾各 100 字符加一个跳过标记，和原网页版一致。
+func diffText(before, after string, collapse bool) []toolui.DiffSegment {
+	diffs := diffmatchpatch.New().DiffMain(before, after, false)
+	out := make([]toolui.DiffSegment, 0, len(diffs))
+	for _, d := range diffs {
+		op := ""
+		switch d.Type {
+		case diffmatchpatch.DiffEqual:
+			op = toolui.DiffEqual
+		case diffmatchpatch.DiffInsert:
+			op = toolui.DiffInsert
+		case diffmatchpatch.DiffDelete:
+			op = toolui.DiffDelete
+		default:
+			continue
+		}
+		if op == toolui.DiffEqual && collapse {
+			out = append(out, collapseEqual(d.Text)...)
+			continue
+		}
+		if d.Text != "" {
+			out = append(out, toolui.DiffSegment{Op: op, Text: d.Text})
+		}
+	}
+	return out
+}
+
+// collapseEqual 把长的相同片段拆成首、跳过标记、尾；短片段原样返回。
+func collapseEqual(text string) []toolui.DiffSegment {
+	runes := []rune(text)
+	if len(runes) <= collapseAfter {
+		return []toolui.DiffSegment{{Op: toolui.DiffEqual, Text: text}}
+	}
+	return []toolui.DiffSegment{
+		{Op: toolui.DiffEqual, Text: string(runes[:collapseKeep])},
+		{Op: toolui.DiffSkip, Text: fmt.Sprintf("%d", len(runes)-2*collapseKeep)},
+		{Op: toolui.DiffEqual, Text: string(runes[len(runes)-collapseKeep:])},
+	}
 }
 
 // convert 把输入按行拆分：丢弃空行、可选去重/排序/加引号，再按换行连接；

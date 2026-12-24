@@ -12,6 +12,7 @@ import (
 
 	"db-g/plugin"
 	"db-g/plugin/protocol"
+	"db-g/toolui"
 )
 
 // TestHostRun 把当前插件真的编成 sidecar，再通过宿主 Manager 跑一次 tool.run。
@@ -63,5 +64,26 @@ func TestHostRun(t *testing.T) {
 	}
 	if out.Values["output"] != "in ('a','b')" {
 		t.Fatalf("output = %#v", out.Values)
+	}
+
+	out, err = m.RunTool(ctx, "io.db-g.string", "string", protocol.ToolRunParams{
+		ActionID: "diff",
+		Values:   map[string]any{"before": "a\nb", "after": "a\nc", "collapse": true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	segs, err := toolui.DecodeDiff(out.Values["diff_out"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inserted string
+	for _, s := range segs {
+		if s.Op == toolui.DiffInsert {
+			inserted = s.Text
+		}
+	}
+	if inserted != "c" {
+		t.Fatalf("diff segments = %#v", segs)
 	}
 }

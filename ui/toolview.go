@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
@@ -120,6 +122,34 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 	th := themeOf(c)
 	locale := uiLocale()
 	switch w.Type {
+	case toolui.TypeTabs:
+		sig := t.tabs[w.ID]
+		if sig == nil {
+			sig = ui.NewSignal(0)
+			t.tabs[w.ID] = sig
+		}
+		labels := make([]string, len(w.Children))
+		for i := range w.Children {
+			labels[i] = w.Children[i].LabelFor(locale)
+		}
+		panels := make([]func(), len(w.Children))
+		for i := range w.Children {
+			page := w.Children[i]
+			panels[i] = func() {
+				col := toolStyle(ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Gap(6)), page)
+				col.Children(func() {
+					for _, child := range page.Children {
+						a.toolWidget(t, child)
+					}
+				})
+			}
+		}
+		el := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Gap(6))
+		el.Children(func() {
+			ui.Tabs(sig, labels...)
+			ui.TabPanels(sig, panels...)
+		})
+		return toolStyle(el, w)
 	case toolui.TypeColumn, toolui.TypeRow:
 		var el ui.Element
 		if w.Type == toolui.TypeRow {
@@ -149,6 +179,39 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 		return toolStyle(ui.Spacer(), w)
 	case toolui.TypeDivider:
 		return toolStyle(ui.Divider(), w)
+	case toolui.TypeDiff:
+		segs := t.diffs[w.ID]
+		scroll := toolStyle(ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.Padding(6)), w)
+		if len(segs) == 0 {
+			scroll.Children(func() {
+				ui.Text(locales.ToolDiffIdle()).Style(style.FontSize(12), style.TextColor(th.TextMuted))
+			})
+			return scroll
+		}
+		family, size := a.resultTextFont()
+		spans := make([]ui.Span, 0, len(segs))
+		for _, seg := range segs {
+			text := seg.Text
+			attrs := []style.Attr{style.FontSize(size)}
+			if family != "" {
+				attrs = append(attrs, style.Font(family))
+			}
+			switch seg.Op {
+			case toolui.DiffInsert:
+				attrs = append(attrs, style.Background(th.Success.Alpha(0.18)))
+			case toolui.DiffDelete:
+				attrs = append(attrs, style.Background(th.Danger.Alpha(0.18)))
+			case toolui.DiffSkip:
+				n, _ := strconv.Atoi(seg.Text)
+				text = locales.ToolDiffCollapsed(n)
+				attrs = append(attrs, style.TextColor(th.TextMuted), style.Italic(true))
+			}
+			spans = append(spans, ui.Span{Text: text, Style: style.Of(attrs...)})
+		}
+		scroll.Children(func() {
+			ui.Spans(spans).Selectable()
+		})
+		return scroll
 	case toolui.TypeEditor:
 		st := t.editors[w.ID]
 		if st == nil {
@@ -169,7 +232,7 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 		el := ui.Switch(sig, w.LabelFor(locale))
 		el.OnChange(func() {
 			t.values[w.ID] = sig.Peek()
-			a.scheduleToolAutoRun(t)
+			a.scheduleToolAutoRun(t, t.autoRun[w.ID])
 		})
 		return toolStyle(el, w)
 	case toolui.TypeSegmented:
@@ -185,7 +248,7 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 		el := ui.Segmented(sig, labels...).Label(w.LabelFor(locale))
 		el.OnChange(func() {
 			t.values[w.ID] = t.segValue(w.ID, sig.Peek())
-			a.scheduleToolAutoRun(t)
+			a.scheduleToolAutoRun(t, t.autoRun[w.ID])
 		})
 		return toolStyle(el, w)
 	case toolui.TypeButton:
