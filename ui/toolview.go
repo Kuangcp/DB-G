@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -215,7 +216,7 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 			t.diffs[w.ID] = sig
 		}
 		scroll := toolStyle(ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.Padding(6)), w)
-		family, size := a.resultTextFont()
+		baseFamily, baseSize := a.resultTextFont()
 		// 深色主题下 0.18 的填充几乎看不出来：提高透明度，并用主题的
 		// Success/Danger 给文字上色，亮暗主题都能分辨新增与删除。
 		tint := float32(0.18)
@@ -225,6 +226,14 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 		scroll.Children(func() {
 			// 输出走信号：自动运行只更新片段，不重建页面。
 			ui.Spans(func() []ui.Span {
+				a.fontVersion.Get()
+				family, size := baseFamily, baseSize
+				if fam := strings.TrimSpace(a.settings.FontPrefs.Tool.Family); fam != "" {
+					family = fam
+				}
+				if sz := float32(a.settings.FontPrefs.Tool.Size); sz > 0 {
+					size = sz
+				}
 				segs := sig.Get()
 				if len(segs) == 0 {
 					text := locales.ToolDiffIdle()
@@ -262,7 +271,7 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 	case toolui.TypeEditor:
 		st := t.editors[w.ID]
 		if st == nil {
-			st = &myeditor.State{Buffer: myeditor.NewBuffer(""), ReadOnly: w.ReadOnly}
+			st = &myeditor.State{Buffer: myeditor.NewBuffer(""), Font: a.toolEditorFont(), ReadOnly: w.ReadOnly}
 			t.editors[w.ID] = st
 		}
 		el := myeditor.View(st).Style(style.Grow(1), style.Width(style.Fill))

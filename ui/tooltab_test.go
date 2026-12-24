@@ -876,3 +876,48 @@ func TestToolDiffOneSideEmpty(t *testing.T) {
 		t.Fatalf("reset did not restore idle hint: %q", tt.Texts())
 	}
 }
+
+// 工具页字体设置：编辑器直接换字体，差异输出靠 fontVersion 重排。
+func TestToolFontPrefs(t *testing.T) {
+	a := newTestRoot()
+	a.settings.FontPrefs.Tool = app.FontSpec{Family: "Sarasa Mono SC", Size: 18}
+	a.applyFontPrefs()
+	pt := testTabbedPlugin()
+	a.toolSvc = &fakeToolSvc{tools: []app.PluginTool{pt}}
+	a.openToolTab(pt)
+	tr := a.activeToolTab()
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	st := tr.editors["input"]
+	if st == nil || st.Font.Family != "Sarasa Mono SC" || st.Font.Size != 18 {
+		t.Fatalf("tool editor font = %+v", st)
+	}
+
+	r, ok := tt.Find("输入")
+	if !ok {
+		t.Fatal("input editor missing")
+	}
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	caret, ok := tt.TextCaret()
+	if !ok {
+		t.Fatal("editor did not take text input")
+	}
+	a.settings.FontPrefs.Tool = app.FontSpec{Family: "JetBrains Mono", Size: 15}
+	a.applyFontPrefs()
+	tt.Frame()
+	if st.Font.Family != "JetBrains Mono" || st.Font.Size != 15 {
+		t.Fatalf("font change not applied: %+v", st)
+	}
+	// 重建后重新聚焦，量新的行高。
+	r, _ = tt.Find("输入")
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	caret2, _ := tt.TextCaret()
+	if caret2.H >= caret.H {
+		t.Fatalf("editor line height did not follow the smaller font: %v -> %v", caret.H, caret2.H)
+	}
+	if before := a.fontVersion.Peek(); before == 0 {
+		t.Fatal("fontVersion not bumped")
+	}
+}

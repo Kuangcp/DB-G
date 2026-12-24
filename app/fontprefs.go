@@ -21,6 +21,7 @@ type FontSpec struct {
 type FontPrefs struct {
 	Editor  FontSpec `json:"editor"`
 	Result  FontSpec `json:"result"`
+	Tool    FontSpec `json:"tool,omitempty"`    // 插件工具页的编辑器与差异输出
 	TabSize float64  `json:"tabSize,omitempty"` // 控制台标签字号
 	UI      string   `json:"ui,omitempty"`      // 字体族，空 = 系统 UI 字体
 }
@@ -50,12 +51,16 @@ func DefaultFontPrefsPath() string {
 func NormalizeFontPrefs(p FontPrefs) FontPrefs {
 	p.Editor.Family = strings.TrimSpace(p.Editor.Family)
 	p.Result.Family = strings.TrimSpace(p.Result.Family)
+	p.Tool.Family = strings.TrimSpace(p.Tool.Family)
 	p.UI = strings.TrimSpace(p.UI)
 	if p.Editor.Size < MinFontSize || p.Editor.Size > MaxFontSize {
 		p.Editor.Size = DefaultFontPrefs().Editor.Size
 	}
 	if p.Result.Size != 0 && (p.Result.Size < MinFontSize || p.Result.Size > MaxFontSize) {
 		p.Result.Size = 0
+	}
+	if p.Tool.Size != 0 && (p.Tool.Size < MinFontSize || p.Tool.Size > MaxFontSize) {
+		p.Tool.Size = 0
 	}
 	if p.TabSize < MinTabFontSize || p.TabSize > MaxTabFontSize {
 		p.TabSize = DefaultTabFontSize

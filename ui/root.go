@@ -26,6 +26,7 @@ type root struct {
 	resultsDockVersion *ui.Signal[int]       // 结果区隐藏/最大化/首次展开时 bump
 	tabChromeVersion   *ui.Signal[int]       // 标签位置/面板折叠变化时 bump
 	themeVersion       *ui.Signal[int]       // 主题/配色变化时 bump，驱动整棵视图重建
+	fontVersion        *ui.Signal[int]       // 工具页字体变化时 bump，驱动差异输出重排
 	windowVersion      *ui.Signal[int]       // 原生窗口句柄接通/断开时 bump，标题栏窗口按钮据此显示
 	resultVersion      *ui.Signal[int]       // 结果/网格变化时 bump，驱动工具条与网格重建
 	resultInfo         *ui.Store[resultInfo] // 结果信息栏模型（形态/进度/错误/影响行数）
@@ -143,6 +144,7 @@ func newRoot(text string) *root {
 		resultsDockVersion: ui.NewSignal(0),
 		tabChromeVersion:   ui.NewSignal(0),
 		themeVersion:       ui.NewSignal(0),
+		fontVersion:        ui.NewSignal(0),
 		windowVersion:      ui.NewSignal(0),
 		resultVersion:      ui.NewSignal(0),
 		resultInfo:         ui.NewStore(resultInfo{}),

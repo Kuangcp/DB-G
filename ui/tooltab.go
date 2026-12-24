@@ -105,6 +105,7 @@ func (t *toolTab) initWidget(a *root, w toolui.Widget, autoRun string) {
 		def, _ := w.Default.(string)
 		st := &myeditor.State{
 			Buffer:      myeditor.NewBuffer(def),
+			Font:        a.toolEditorFont(),
 			ReadOnly:    w.ReadOnly,
 			SoftWrap:    w.SoftWrap,
 			Placeholder: w.Placeholder,
@@ -331,6 +332,14 @@ func (t *toolTab) outputText() string {
 		}
 	})
 	return out
+}
+
+// toolEditorFont 把「工具插件」字体设置变成编辑器字体；字号 0 用编辑器默认。
+func (a *root) toolEditorFont() myeditor.Font {
+	return myeditor.Font{
+		Family: strings.TrimSpace(a.settings.FontPrefs.Tool.Family),
+		Size:   float32(a.settings.FontPrefs.Tool.Size),
+	}
 }
 
 // splitRatio 返回 split 第一块的默认百分比。

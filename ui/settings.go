@@ -186,6 +186,26 @@ func (a *root) fontSection() {
 		locales.SettingsFontResultPlaceholder(), true)
 	ui.Divider()
 
+	ui.Text(locales.SettingsToolFonts()).Style(s.FontWeight(s.Bold))
+	ui.Text(locales.SettingsToolFontsHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
+		TextMuted))
+	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		toolSize := ui.NewSignal(a.settings.FontPrefs.Tool.Size)
+		bindChange(toolSize, func(v float64) {
+			a.settings.FontPrefs.Tool.Size = v
+			a.applyFontPrefs()
+		})
+		ui.NumberInput(toolSize, 0, app.MaxFontSize, 1).
+			Label(locales.SettingsToolFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
+		ui.Textf("%.0f pt", a.settings.FontPrefs.Tool.Size).Style(s.FontSize(12), s.TextColor(s.Palette.
+			TextMuted))
+		ui.Text(locales.SettingsToolFontZero()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	})
+	ui.Text(locales.SettingsFontFamilyTool()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+	a.fontPicker(&a.settings.FontPrefs.Tool.Family, locales.SettingsFontFamilyTool(),
+		locales.SettingsFontToolPlaceholder(), true)
+	ui.Divider()
+
 	ui.Text(locales.SettingsConsoleTabs()).Style(s.FontWeight(s.Bold))
 	ui.Text(locales.SettingsConsoleTabsHint()).Style(s.FontSize(12), s.TextColor(s.Palette.
 		TextMuted))
@@ -531,6 +551,22 @@ func (a *root) applyFontPrefsNow(rebuildSettings bool) {
 	a.code.state.Font = myeditor.Font{
 		Family: strings.TrimSpace(a.settings.FontPrefs.Editor.Family),
 		Size:   float32(a.settings.FontPrefs.Editor.Size),
+	}
+	// 工具页的编辑器直接复用 State：改字体即时生效；差异输出靠 fontVersion 重排。
+	toolFont := a.toolEditorFont()
+	for _, tt := range a.tabs.TempTabs {
+		if t, ok := tt.(*toolTab); ok {
+			for _, st := range t.editors {
+				st.Font = toolFont
+			}
+		}
+	}
+	if a.fontVersion != nil {
+		a.fontVersion.Update(func(n int) int { return n + 1 })
+	}
+	// 编辑器字号/字体在挂载时定下：工具页正开着就重建它（文本在 State 里不丢）。
+	if a.activeToolTab() != nil {
+		a.tempChanged()
 	}
 	if a.settings.FontPrefsPath == "" {
 		return

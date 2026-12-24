@@ -8230,6 +8230,78 @@ func (msgs Messages) SettingsFontEditorPlaceholder() string {
 	return Catalog.Format(msgs.locale, "settingsFontEditorPlaceholder", nil)
 }
 
+// SettingsToolFonts says "Tool plugins"
+// in the language the app shows.
+func SettingsToolFonts() string {
+	return Catalog.Say("settingsToolFonts", nil)
+}
+
+// SettingsToolFonts says "Tool plugins"
+// in the language of msgs.
+func (msgs Messages) SettingsToolFonts() string {
+	return Catalog.Format(msgs.locale, "settingsToolFonts", nil)
+}
+
+// SettingsToolFontsHint says "Text editors and diff output in plugin tool tabs, such as String."
+// in the language the app shows.
+func SettingsToolFontsHint() string {
+	return Catalog.Say("settingsToolFontsHint", nil)
+}
+
+// SettingsToolFontsHint says "Text editors and diff output in plugin tool tabs, such as String."
+// in the language of msgs.
+func (msgs Messages) SettingsToolFontsHint() string {
+	return Catalog.Format(msgs.locale, "settingsToolFontsHint", nil)
+}
+
+// SettingsToolFontSize says "Tool text size"
+// in the language the app shows.
+func SettingsToolFontSize() string {
+	return Catalog.Say("settingsToolFontSize", nil)
+}
+
+// SettingsToolFontSize says "Tool text size"
+// in the language of msgs.
+func (msgs Messages) SettingsToolFontSize() string {
+	return Catalog.Format(msgs.locale, "settingsToolFontSize", nil)
+}
+
+// SettingsToolFontZero says "0 = default (editors 13 pt, diff follows Results)"
+// in the language the app shows.
+func SettingsToolFontZero() string {
+	return Catalog.Say("settingsToolFontZero", nil)
+}
+
+// SettingsToolFontZero says "0 = default (editors 13 pt, diff follows Results)"
+// in the language of msgs.
+func (msgs Messages) SettingsToolFontZero() string {
+	return Catalog.Format(msgs.locale, "settingsToolFontZero", nil)
+}
+
+// SettingsFontFamilyTool says "Font family (empty = default)"
+// in the language the app shows.
+func SettingsFontFamilyTool() string {
+	return Catalog.Say("settingsFontFamilyTool", nil)
+}
+
+// SettingsFontFamilyTool says "Font family (empty = default)"
+// in the language of msgs.
+func (msgs Messages) SettingsFontFamilyTool() string {
+	return Catalog.Format(msgs.locale, "settingsFontFamilyTool", nil)
+}
+
+// SettingsFontToolPlaceholder says "e.g. JetBrains Mono / monospace"
+// in the language the app shows.
+func SettingsFontToolPlaceholder() string {
+	return Catalog.Say("settingsFontToolPlaceholder", nil)
+}
+
+// SettingsFontToolPlaceholder says "e.g. JetBrains Mono / monospace"
+// in the language of msgs.
+func (msgs Messages) SettingsFontToolPlaceholder() string {
+	return Catalog.Format(msgs.locale, "settingsFontToolPlaceholder", nil)
+}
+
 // SettingsResultsArea says "Results"
 // in the language the app shows.
 func SettingsResultsArea() string {

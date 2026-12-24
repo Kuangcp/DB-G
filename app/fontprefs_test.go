@@ -14,6 +14,7 @@ func TestFontPrefsRoundTrip(t *testing.T) {
 	want := FontPrefs{
 		Editor:  FontSpec{Family: "JetBrains Mono", Size: 16},
 		Result:  FontSpec{Family: "monospace", Size: 12},
+		Tool:    FontSpec{Family: "Sarasa Mono SC", Size: 15},
 		TabSize: 14.5,
 		UI:      "Noto Sans CJK SC",
 	}
@@ -28,7 +29,7 @@ func TestFontPrefsRoundTrip(t *testing.T) {
 
 func TestFontPrefsClampsAndRecovers(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "fonts.json")
-	if err := os.WriteFile(path, []byte(`{"editor":{"size":99},"result":{"size":4},"ui":"  IBM Plex Sans  "}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(`{"editor":{"size":99},"result":{"size":4},"tool":{"size":30,"family":"  Mono  "},"ui":"  IBM Plex Sans  "}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	got, warn := LoadFontPrefs(path)
@@ -40,6 +41,9 @@ func TestFontPrefsClampsAndRecovers(t *testing.T) {
 	}
 	if got.Result.Size != 0 {
 		t.Fatalf("结果区非法字号应回到跟随主题: %+v", got)
+	}
+	if got.Tool.Size != 0 || got.Tool.Family != "Mono" {
+		t.Fatalf("工具页非法字号应回到跟随默认、字体族去空白: %+v", got.Tool)
 	}
 	if got.UI != "IBM Plex Sans" {
 		t.Fatalf("字体族应去空白: %q", got.UI)
