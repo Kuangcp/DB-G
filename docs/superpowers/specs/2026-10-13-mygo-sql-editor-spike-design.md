@@ -5,7 +5,7 @@
 
 ## 背景
 
-db-k（Compose Desktop 数据库客户端，`/home/zk/Work/ai/db-k`）的 SQL 编辑器在多行/大 SQL 编辑时卡顿，结构根因已有实测文档（`EDITOR_HIGHLIGHT.md`）：
+db-k（Compose Desktop 数据库客户端，`/path/to/db-k`）的 SQL 编辑器在多行/大 SQL 编辑时卡顿，结构根因已有实测文档（`EDITOR_HIGHLIGHT.md`）：
 - `BasicTextField` 每次按键对整篇文档重排版，无段落虚拟化；
 - 高亮排版 O(段数 × span 数)；
 - 应用层又整篇重扫高亮 + 整篇重测 textLayout + O(n) 补全扫描。
@@ -31,7 +31,7 @@ mygo（Go 原生桌面框架，自绘 GPU 渲染）提供了分块索引文本�
 
 ### 位置与模块
 
-项目根：`/home/zk/Code/go/db-k`（Go module `db-k`，go 1.27.1，依赖 `github.com/egoist/mygo`）。
+项目根：`/path/to/db-k`（Go module `db-k`，go 1.27.1，依赖 `github.com/egoist/mygo`）。
 
 ```
 main.go            窗口 + 布局 + HUD（组装各模块）
@@ -77,7 +77,7 @@ bench_test.go      ui.Tester headless 采样（CI 可复现数字）
 
 | 风险 | 对策 |
 |---|---|
-| 本机 go 1.26.5，mygo 要求 1.27.1 | 已定位 `/home/zk/Code/go/bin/go1.27.1`，全程用它构建（已验证 `go mod init` + 依赖下载成功，go.mod = go 1.27.1） |
+| 本机 go 1.26.5，mygo 要求 1.27.1 | 已定位 `go1.27.1`，全程用它构建（已验证 `go mod init` + 依赖下载成功，go.mod = go 1.27.1） |
 | Linux 原生 UI 依赖 GTK+OpenGL，运行环境缺库 | 回退 CPU raster 后端；headless `ui.Tester` 数字仍有效 |
 | IME 组合期计时波动 | 采样时剔除组合期按键 |
 | mygo v0.4.x 个人维护框架风险 | 本次仅 spike 验证性能，不构成长期技术选型承诺 |

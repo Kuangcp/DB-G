@@ -6,17 +6,17 @@
 
 **Architecture:** 窗口持有 `*ui.TextBuffer`；`highlight` 包做行级 SQL 词法（rune 偏移 token）；`editor.go` 每帧对比 buffer 版本与滚动窗口，按配置作用域重扫并注入 `ui.TextRanges`；`bench_test.go` 用 `ui.NewTester` 无窗口测量配置矩阵并输出数据。
 
-**Tech Stack:** Go 1.27.1（`/home/zk/Code/go/bin/go1.27.1`）、`github.com/egoist/mygo v0.4.8`、标准库 `testing`（不引入第三方）。
+**Tech Stack:** Go 1.27.1、`github.com/egoist/mygo v0.4.8`、标准库 `testing`（不引入第三方）。
 
 ## Global Constraints
 
-- 一律用 `/home/zk/Code/go/bin/go1.27.1` 执行 go 命令（本机默认 `go` 是 1.26.5）。
+- 一律用 `go1.27.1` 执行 go 命令（本机默认 `go` 是 1.26.5）。
 - SQL 词法只支持**行内**结构：`'...'` 字符串（含 `''` 转义）、`--` 行注释、数字、关键字；**不支持**跨行块注释/多行字符串。fixtures 用行导向 SQL，行级 tokenizer 才正确。该简化写入报告。
 - `ui.TextRange` 偏移是 **rune 偏移**；一切 token/range 计算以 rune 计。
 - 高亮色用 `ui.RGB(...)` 常量，不依赖主题。
 - 已核实的 v0.4.8 API：`ui.NewTextBuffer`、`ui.TextAreaBuffer(c,b)`（Element，支持 `.Changed/.Label/.Fill/.Font/.TrackLines/.TrackScroll/.TextRanges/.SetTextSelection`）、`ui.ScrollState{X,Y,MaxY}`、`ui.TextLines.At(int64?)/Top/Count/Height`（`.At` 接收 `float64`，已核签）、`ui.Painter.Text/Clip/Fill`、`ui.NewTester(view,w,h)`、`Tester.Frame/Type/Click/Scroll/SetSize`。
 - **框架每帧清空 `ed.ranges`，`TextRanges` 每次调用都对传入数组排序** → 想连续显示颜色就必须每帧再传入；视口策略 R 小，此框架侧成本才可控。这是「视口注入」论证的关键。
-- 目标目录 `/home/zk/Code/go/db-k` 现有 `go.mod`(module db-k, go 1.27.1)、`docs/superpowers/specs/2026-10-13-mygo-sql-editor-spike-design.md`，已 git 提交。后续全部在其上迭代。
+- 目标目录 `/path/to/db-k` 现有 `go.mod`(module db-k, go 1.27.1)、`docs/superpowers/specs/2026-10-13-mygo-sql-editor-spike-design.md`，已 git 提交。后续全部在其上迭代。
 
 ---
 
@@ -97,7 +97,7 @@ func TestFixtures(t *testing.T) {
 Run:
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 test ./... -run TestFixtures -v
+go1.27.1 test ./... -run TestFixtures -v
 ```
 
 Expected: PASS。
@@ -205,7 +205,7 @@ func TestKeywordNotStringInside(t *testing.T) {
 - [ ] **Step 2: 确认失败**
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 test ./highlight/ -v
+go1.27.1 test ./highlight/ -v
 ```
 
 Expected: FAIL（`undefined: TokenizeLine`）。
@@ -364,7 +364,7 @@ func TokenizeLine(s string) []Run {
 - [ ] **Step 4: 跑测试通过**
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 test ./highlight/ -v
+go1.27.1 test ./highlight/ -v
 ```
 
 Expected: PASS（3 个用例）。
@@ -466,7 +466,7 @@ func TestRangesMergesAdjacent(t *testing.T) {
 - [ ] **Step 2: 确认失败**
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 test ./highlight/ -v
+go1.27.1 test ./highlight/ -v
 ```
 
 Expected: FAIL（`undefined: LineStarts/Tokenize/Ranges`）。
@@ -564,7 +564,7 @@ func Ranges(runsPerLine [][]Run, runeStarts []int, lo, hi int) []ui.TextRange {
 - [ ] **Step 4: 跑测试**
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 test ./highlight/ -v
+go1.27.1 test ./highlight/ -v
 ```
 
 Expected: PASS。若 `TestTokenizeRange`/`TestRangesMergesAdjacent` 的偏移断言与实现不符，先核对预期再修（断言以 rune 偏移为准）。
@@ -672,7 +672,7 @@ func TestEditorTypingKeepsColors(t *testing.T) {
 - [ ] **Step 2: 确认失败**
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 test ./... -run 'TestEditor' -v
+go1.27.1 test ./... -run 'TestEditor' -v
 ```
 
 Expected: FAIL（`undefined: NewEditor/rootView` 等）。
@@ -860,7 +860,7 @@ func rootView(a *app) func(c *ui.Context) {
 - [ ] **Step 5: 编译 + 测试**
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 test ./... -run 'TestEditor' -v
+go1.27.1 test ./... -run 'TestEditor' -v
 ```
 
 Expected: PASS（三个注入策略都注入非零 ranges；FF 的 Injected 很大、视口注入很小）。如有断言不符，以实际行为校准断言（例如 FF 在 3000 行 fixture 的实际 range 数）。
@@ -920,7 +920,7 @@ func TestFindAll(t *testing.T) {
 - [ ] **Step 2: 确认失败**
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 test ./... -run TestFindAll -v
+go1.27.1 test ./... -run TestFindAll -v
 ```
 
 Expected: FAIL。
@@ -965,7 +965,7 @@ func FindAll(s, q string) []ui.TextRange {
 - [ ] **Step 4: 测试通过**
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 test ./... -run TestFindAll -v
+go1.27.1 test ./... -run TestFindAll -v
 ```
 
 Expected: PASS。
@@ -1050,7 +1050,7 @@ func TestPercentileHelper(t *testing.T) {
 - [ ] **Step 2: 确认失败**
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 test ./... -run TestSampler -v
+go1.27.1 test ./... -run TestSampler -v
 ```
 
 Expected: FAIL。
@@ -1124,7 +1124,7 @@ func (s *Sampler) P99() time.Duration    { return percentile(s.Sorted(), 0.99) }
 - [ ] **Step 4: 运行 metrics 测试通过**
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 test ./... -run 'TestSampler|TestPercentile' -v
+go1.27.1 test ./... -run 'TestSampler|TestPercentile' -v
 ```
 
 Expected: PASS。
@@ -1260,7 +1260,7 @@ func main() {
 - [ ] **Step 6: 编译 + 全量测试**
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 build ./... && /home/zk/Code/go/bin/go1.27.1 vet ./... && /home/zk/Code/go/bin/go1.27.1 test ./... -v
+go1.27.1 build ./... && go1.27.1 vet ./... && go1.27.1 test ./... -v
 ```
 
 Expected: 全部 PASS（fixtures / highlight / ranges / editor / find / sampler）。
@@ -1395,7 +1395,7 @@ func TestSpikeMatrix(t *testing.T) {
 - [ ] **Step 2: 跑矩阵**
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 test ./... -run TestSpikeMatrix -v 2>&1 | tee /tmp/opencode/matrix.txt
+go1.27.1 test ./... -run TestSpikeMatrix -v 2>&1 | tee /tmp/opencode/matrix.txt
 ```
 
 Expected: 输出 9 行（3 规模 × 3 配置）的延迟矩阵。**不设通过/失败断言**——这是数据采集，失败条件由人工按门槛判定（见 Task 8）。若 `tt.Click("编辑器")` 找不到（label 匹配问题），改用 `tt.ClickAt` 或检查 `tt.Texts()` 后调整。
@@ -1442,7 +1442,7 @@ git add bench_test.go && git commit -q -m "task7: headless spike matrix benchmar
 - [ ] **Step 1: 复跑矩阵，收集全部输出**
 
 ```bash
-/home/zk/Code/go/bin/go1.27.1 test ./... -run TestSpikeMatrix -v -count=2 2>&1 | tee /tmp/opencode/matrix-final.txt
+go1.27.1 test ./... -run TestSpikeMatrix -v -count=2 2>&1 | tee /tmp/opencode/matrix-final.txt
 ```
 
 - [ ] **Step 2: 按门槛判定**

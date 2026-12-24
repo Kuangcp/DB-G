@@ -6,11 +6,11 @@
 
 **Architecture:** 三层分离——`engine`（协议无关契约 + 注册表，叶子包）、`driver/sqlite`（database/sql + modernc 实现：串行执行 + 行数/字符预算 + ctx 取消）、`app`（Console 状态机：互斥锁保护 + generation 防迟到 + 30s 超时 + publish 回投）；原 package main 迁入 `ui` 包，视图经 `ui.SplitVertical` 分为编辑器/结果两半，后台协程经 `win.Update` 回投重绘。spec：`docs/superpowers/specs/2026-10-14-db-g-roadmap-design.md`。
 
-**Tech Stack:** Go 1.27.1（`/home/zk/Code/go/bin/go1.27.1`）、mygo v0.4.8（自绘 GUI：`ui.Table`/`ui.SplitVertical`/`ui.Tester`）、modernc.org/sqlite v1.33.1（纯 Go 无 cgo 的 database/sql 驱动，已验证支持 ctx 中断）。
+**Tech Stack:** Go 1.27.1、mygo v0.4.8（自绘 GUI：`ui.Table`/`ui.SplitVertical`/`ui.Tester`）、modernc.org/sqlite v1.33.1（纯 Go 无 cgo 的 database/sql 驱动，已验证支持 ctx 中断）。
 
 ## Global Constraints
 
-- Go 工具链必须用 `/home/zk/Code/go/bin/go1.27.1`（本机默认 go 为 1.26.5，不满足 go.mod）。先在 shell 执行 `export GO=/home/zk/Code/go/bin/go1.27.1`，下文以 `$GO` 引用。
+- Go 工具链必须用 `go1.27.1`（本机默认 go 为 1.26.5，不满足 go.mod）。先在 shell 执行 `export GO=go1.27.1`，下文以 `$GO` 引用。
 - 模块名 `db-g`；本计划唯一新依赖 `modernc.org/sqlite v1.33.1`。
 - **执行语义（spec 偏离声明）**：mygo v0.4.8 的 `TextAreaBuffer` 选区/光标为包内私有（`ed.selection()` 未导出），M1 执行**整个编辑器缓冲区**；选区/当前语句定位归入 M3。
 - 结果预算：行上限 **500**（读到第 501 行 → `Truncated=true`）、单元格 **1MB** 字节（rune 安全截断）、单结果 **16MB** 字节（超限停止追加行）。
@@ -246,7 +246,7 @@ git commit -m "task1: engine 契约包（Session/能力位/注册表）"
 - [ ] **Step 1: 添加依赖**
 
 ```bash
-export GO=/home/zk/Code/go/bin/go1.27.1
+export GO=go1.27.1
 $GO get modernc.org/sqlite@v1.33.1
 ```
 
@@ -1882,7 +1882,7 @@ Expected: 9 行矩阵日志（100k VV 单键 p99 基线 40.1ms，迁移后视口
 ## 构建与测试
 
 ```bash
-export GO=/home/zk/Code/go/bin/go1.27.1
+export GO=go1.27.1
 $GO run .            # 交互窗口
 $GO test ./...       # 全量（含 spike 与结果网格基准，数分钟）
 $GO tool mygo vet .  # UI 生命周期检查

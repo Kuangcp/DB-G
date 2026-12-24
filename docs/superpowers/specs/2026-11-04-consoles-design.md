@@ -9,7 +9,7 @@ db-g 目前只有一条「执行运行态」：`app.Console`（会话、running�
 `ui.NewRoot` 里写死的 3k 行演示 SQL（`buildSQL(3_000)`）。连接只持久化了档案
 （`~/.config/db-g/connections.json`）。没有任何「我的 SQL 存在哪、重启后还在不在、开着的标签有哪些」的概念。
 
-对标 db-k（`/home/zk/Work/ai/db-k`，M4 + 工作区）：
+对标 db-k（`/path/to/db-k`，M4 + 工作区）：
 
 - 控制台归属数据源，正文是一份真实 `.sql` 文件，元数据落库，编辑器缓冲区防抖回写，启动恢复正文与光标。
 - **工作区是控制台的虚拟分组**：成员关系（`workspaceId → [consoleId]`）决定标签条上显示哪些控制台；

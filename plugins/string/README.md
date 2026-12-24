@@ -3,10 +3,10 @@
 一个标签里两页，用页内标签切换：
 
 - **字符串**：多行文本按行处理——去重、排序、加单/双引号、用逗号 JOIN 成 SQL `IN` 列表。
-  能力对齐 `/home/zk/Documents/site/fetch/string/index.html`。
+  能力对齐常见的在线字符串处理工具。
 - **文本对比**：两个编辑器分别放变更前/变更后，字符级 diff（`sergi/go-diff`，即
   diff-match-patch 的 Go 实现），相同片段默认折叠，新增/删除按主题色高亮。
-  能力对齐 `/home/zk/Documents/site/fetch/diff/index.html`。
+  能力对齐常见的在线文本 diff 工具。
 
 - 无数据库连接、无会话、无落盘；关闭标签即丢。
 - 只实现 `tool.run` 的 `convert` / `diff` 动作；界面在 `manifest.json` 的 `tools[].ui`，

@@ -174,8 +174,8 @@ func TestHarnessRecordsCase(t *testing.T) {
 }
 
 func TestReportFileNameSanitizes(t *testing.T) {
-	got := perfFileName("kcp-manjaro", "9f3c2ab")
-	if !strings.HasSuffix(got, "_9f3c2ab_kcp-manjaro.json") {
+	got := perfFileName("test-host", "9f3c2ab")
+	if !strings.HasSuffix(got, "_9f3c2ab_test-host.json") {
 		t.Fatalf("name = %q", got)
 	}
 	got = perfFileName("a b/c", "")

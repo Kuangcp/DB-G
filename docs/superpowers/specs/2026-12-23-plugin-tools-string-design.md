@@ -5,8 +5,8 @@
 - 关联：
   - `docs/superpowers/specs/2026-12-11-plugin-architecture-design.md`
   - `docs/superpowers/specs/2026-12-15-plugin-architecture-v2-design.md`
-  - 能力参考：`/home/zk/Documents/site/fetch/string/index.html`
-  - 生态参考：`/home/zk/Code/Rust/dbx` 的 `workbench` 贡献点（只借鉴“非数据源插件”的定位）
+  - 能力参考：常见的在线字符串处理/文本 diff 工具页
+  - 生态参考：同类工具 dbx 的 `workbench` 贡献点（只借鉴“非数据源插件”的定位）
 
 ## 1. 背景与结论
 

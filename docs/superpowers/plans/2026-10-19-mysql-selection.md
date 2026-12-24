@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- `$GO` = `/home/zk/Code/go/bin/go1.27.1`（系统 go 是 1.26.5，禁用）。
+- `$GO` = `go1.27.1`（系统 go 是 1.26.5，禁用）。
 - mygo 必须保持 v0.4.8；`go get` 若升级立即钉回。
 - 选区语义：有选区→执行选区原文（应用层不切分多语句）；无选区→不执行；禁止 `ed.Buf.String()` 全量执行。
 - `Element` 跨 pass 使用会 panic——选区只在构建 `in` 的同一帧内读取。

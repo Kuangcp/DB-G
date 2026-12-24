@@ -1,7 +1,7 @@
 # ui 大文件拆分与响应式架构评估
 
 - 日期：2026-12-08
-- 基线：`mygo-v1` @ `ac95264`，mygo `v1.0.0-beta.6`（本地 `/home/kcp/Code/Go/mygo` 为 `beta.7+2`）
+- 基线：`mygo-v1` @ `ac95264`，mygo `v1.0.0-beta.6`（本地 mygo 源码目录为 `beta.7+2`）
 - 关联：`docs/superpowers/specs/2026-12-07-mygo-1.0-migration-design.md`、
   `docs/design/2026-12-07-mygo-1.0-signal-inventory.md`、
   `docs/design/2026-12-08-mygo-1.0-migration-summary.md`

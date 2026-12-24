@@ -7,7 +7,7 @@
 
 db-g（Go + mygo 自绘 GUI）已完成编辑器性能 spike：100k 行 × VV 策略单键中值 31.4ms，验证了长文本渲染编辑无性能问题（见 `docs/spike-results.md`）。但数据层完全空白——无驱动、无执行、无结果网格、无连接管理。
 
-对标项目 db-k（Kotlin Compose Desktop JDBC 客户端，`/home/zk/Work/ai/db-k`，约 33k LOC，11 种数据源）提供完整的数据库客户端体验。本路线图规划在 db-g 中实现 db-k 的功能，要求：
+对标项目 db-k（Kotlin Compose Desktop JDBC 客户端，`/path/to/db-k`，约 33k LOC，11 种数据源）提供完整的数据库客户端体验。本路线图规划在 db-g 中实现 db-k 的功能，要求：
 
 1. **里程碑拆分带阶段性成果**，每个里程碑可演示、可测试、有性能守门（首个里程碑：操作 SQLite 执行 SQL 查看结果）；
 2. **抽象设计**，便于后续扩展更多样的数据源（本期 SQLite → MySQL/PG，未来预留 Redis/ES 等）。

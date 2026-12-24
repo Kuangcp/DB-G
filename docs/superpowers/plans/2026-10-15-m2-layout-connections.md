@@ -6,11 +6,11 @@
 
 **Architecture:** 沿用 M1 四层：`engine` 增可选 `ObjectLister` 接口与 `CapObjects` 能力位（不改 `Session` 方法集）；`driver/sqlite` 经 `sqlite_master` 枚举；`app` 新增 `ConnStore`（JSON 原子落盘）；`ui` 重构 rootView 为 `ui.Split` 骨架并新增侧栏/树/连接表单。
 
-**Tech Stack:** Go 1.27.1（`/home/zk/Code/go/bin/go1.27.1`）、mygo v0.4.8（`ui.Split/Tree/TreeItem/Modal/Scroll`）、modernc.org/sqlite v1.33.1。
+**Tech Stack:** Go 1.27.1、mygo v0.4.8（`ui.Split/Tree/TreeItem/Modal/Scroll`）、modernc.org/sqlite v1.33.1。
 
 ## Global Constraints
 
-- Go 工具链固定 `export GO=/home/zk/Code/go/bin/go1.27.1`；模块名 `db-g`；mygo 钉 v0.4.8（若 `go get` 意外升级必须钉回）。
+- Go 工具链固定 `export GO=go1.27.1`；模块名 `db-g`；mygo 钉 v0.4.8（若 `go get` 意外升级必须钉回）。
 - 本模块包 `ui` 与 `github.com/egoist/mygo/ui` 同名共存是既有约定：`ui/` 目录文件内 `ui.` 一律指 mygo 的 ui；根 `main.go` 中 mygo ui 别名 `mygoUI`。
 - 用户可见文案全中文；不写行内注释；导出 API 写 doc comment；代码过 `$GO fmt`。
 - commit 格式 `taskN: <内容>`（N 为本计划任务号）。

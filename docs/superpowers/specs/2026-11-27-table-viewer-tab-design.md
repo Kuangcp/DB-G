@@ -2,7 +2,7 @@
 
 日期：2026-11-27
 状态：已实现（v1，见 §12 落地说明）
-参考实现：`/home/kcp/Code/Go/dgopher` 的 `internal/ui/dataview`（TableTab / Viewer）
+参考实现：`/path/to/dgopher` 的 `internal/ui/dataview`（TableTab / Viewer）
 
 ## 1. 背景与目标
 

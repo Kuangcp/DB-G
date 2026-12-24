@@ -67,7 +67,7 @@ make perf-diff A=a.json B=b.json # 并排对比两份报告
   "startedAt": "2026-11-28T10:30:00Z",
   "durationMs": 94211,
   "env": {
-    "host": "kcp-manjaro",
+    "host": "test-host",
     "os": "linux",
     "arch": "amd64",
     "numCPU": 12,

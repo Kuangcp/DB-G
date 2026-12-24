@@ -5,7 +5,7 @@
 > 现行基准见文末「A1：ui/editor 基准」一节。保留旧数据仅为记录当时的取舍依据。
 
 日期：2026-10-13
-分支：`main` @ `db-k`（`/home/zk/Code/go/db-k`）
+分支：`main` @ `db-k` 仓库
 结论：**B — 需视口（viewport）策略才可行（正结果）**
 
 ## 环境
@@ -82,16 +82,16 @@
 - 可运行窗口基准应用（HUD/toolbar/查找栏）：`main.go`、`editor.go`、`highlight/`、`metrics.go`、`findmatch.go`。
 - 可复现 headless 矩阵：`bench_test.go`（`TestSpikeMatrix`）。
 - 原始样本：`/tmp/opencode/matrix-{3000,12000,100000}-{FF,FV,VV}.csv`。
-- 复跑命令：`/home/zk/Code/go/bin/go1.27.1 test ./... -run TestSpikeMatrix -v -count=2`。
+- 复跑命令：`go1.27.1 test ./... -run TestSpikeMatrix -v -count=2`。
 
 ## 复现 / 运行
 
 ```bash
 # headless 基准
-/home/zk/Code/go/bin/go1.27.1 test ./... -run TestSpikeMatrix -v
+go1.27.1 test ./... -run TestSpikeMatrix -v
 
 # 交互窗口（需本机 GTK+OpenGL；SCOPE=FF|FV|VV，默认 VV）
-/home/zk/Code/go/bin/go1.27.1 run .
+go1.27.1 run .
 ```
 ---
 
