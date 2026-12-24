@@ -172,11 +172,14 @@ value 直接嵌入，文本/二进制分别标记 `text` / `base64`，写文件�
 - 工具页可以再用 `tabs` + `page` 声明页内标签（页级 `autoRun` 指定这一页编辑后重跑的动作），
   宿主只渲染当前页；`Ctrl+Enter`、复制输出与「重置」都只作用于当前页。
 - 内容块之间用 `split`（`direction: row/column`，`ratio` 是首块百分比）分隔：宿主渲染成带可拖动分隔线的两栏，双击分隔线恢复默认比例。
-- 官方 `string` 插件（`make string-plugin-install`）有两页：
+- 官方 `string` 插件（`make string-plugin-install`）有三页：
   - **字符串**：多行文本去重、排序、加单/双引号、用逗号 JOIN 成 SQL `in (...)` 列表；
   - **文本对比**：变更前/变更后做字符级 diff，新增/删除按主题色高亮，长相同片段可折叠；
-    只有一侧有内容时不输出全量增删，复制按钮取比较后的新文本。
-  输入后按所在页自动重跑（250ms 防抖），`Ctrl+Enter` 手动重跑，`Ctrl+Shift+C` 复制输出，支持一键重置。
+    只有一侧有内容时不输出全量增删，复制按钮取比较后的新文本；
+  - **转义**：上输入、中间两排按钮（上排转义、下排还原，同列放同类转换）、下输出；
+    `a\nb\nc` ↔ 三行，JSON 字符串字面量 `"{\"name\":12}"` ↔ `{"name":12}`，结果只读并可复制。
+  字符串/对比页输入后自动重跑（250ms 防抖），转义页点按钮执行；`Ctrl+Enter` 手动重跑，
+  `Ctrl+Shift+C` 复制输出，支持一键重置。
 - 插件实现只写无状态 `tool.run`（`plugin/sdk` 的 `ToolRunner` / `ToolPlugin`），UI 与选项全部在
   `manifest.json` 的 `tools[].ui`；示例见 `plugins/string/manifest.json` 与设计稿
   `docs/superpowers/specs/2026-12-23-plugin-tools-string-design.md`。

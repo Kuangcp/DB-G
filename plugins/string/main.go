@@ -1,10 +1,11 @@
-// Command db-g-plugin-string 是 string 工具插件：把文本行做去重/排序/引号/JOIN。
+// Command db-g-plugin-string 是 string 工具插件：文本行转换、字符级 diff 与转义。
 //
 // 它不连数据库、不建会话，只实现 tool.run；界面完全由 manifest 的 tools[].ui 声明。
 package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
@@ -19,7 +20,7 @@ import (
 
 const (
 	pluginID      = "io.db-g.string"
-	pluginVersion = "0.2.2"
+	pluginVersion = "0.3.0"
 
 	// maxDiffBytes 限制参与字符级 diff 的文本总量：diff-match-patch 的
 	// 时间复杂度随文本差量增长，超大文本会把 250ms 防抖后的自动运行拖死。
@@ -66,6 +67,22 @@ func runTool(ctx context.Context, p protocol.ToolRunParams) (*protocol.ToolRunRe
 			quote:  sdk.StringValue(p.Values, "quote"),
 		})
 		return &protocol.ToolRunResult{Values: map[string]any{"output": out}}, nil
+	case "unescape_lines":
+		return outputValue(escapeOutput, unescapeNewlines(sdk.StringValue(p.Values, escapeInput))), nil
+	case "escape_lines":
+		return outputValue(escapeOutput, escapeNewlines(sdk.StringValue(p.Values, escapeInput))), nil
+	case "unquote_json":
+		out, err := unquoteJSON(sdk.StringValue(p.Values, escapeInput))
+		if err != nil {
+			return nil, &protocol.RPCError{Code: "invalid_input", Message: err.Error()}
+		}
+		return outputValue(escapeOutput, out), nil
+	case "quote_json":
+		out, err := quoteJSON(sdk.StringValue(p.Values, escapeInput))
+		if err != nil {
+			return nil, &protocol.RPCError{Code: "invalid_input", Message: err.Error()}
+		}
+		return outputValue(escapeOutput, out), nil
 	case "diff":
 		before := sdk.StringValue(p.Values, "before")
 		after := sdk.StringValue(p.Values, "after")
@@ -80,6 +97,45 @@ func runTool(ctx context.Context, p protocol.ToolRunParams) (*protocol.ToolRunRe
 	default:
 		return nil, &protocol.RPCError{Code: protocol.CodeUnsupported, Message: p.ActionID}
 	}
+}
+
+// 转义页的控件 id：输入编辑器与只读输出编辑器。
+const (
+	escapeInput  = "esc_input"
+	escapeOutput = "esc_output"
+)
+
+func outputValue(id, text string) *protocol.ToolRunResult {
+	return &protocol.ToolRunResult{Values: map[string]any{id: text}}
+}
+
+// unescapeNewlines 把字面量 `\n`（反斜杠 + n）还原成真实换行。
+func unescapeNewlines(s string) string { return strings.ReplaceAll(s, `\n`, "\n") }
+
+// escapeNewlines 把真实换行写成字面量 `\n`，便于塞进单行配置或 SQL 字符串。
+func escapeNewlines(s string) string { return strings.ReplaceAll(s, "\n", `\n`) }
+
+// unquoteJSON 把 JSON 字符串字面量还原成正文：`"{\"name\":12}"` → `{"name":12}`。
+func unquoteJSON(s string) (string, error) {
+	if strings.TrimSpace(s) == "" {
+		return "", nil
+	}
+	var out string
+	if err := json.Unmarshal([]byte(s), &out); err != nil {
+		return "", fmt.Errorf("not a JSON string literal: %w", err)
+	}
+	return out, nil
+}
+
+// quoteJSON 把正文编码成 JSON 字符串字面量；保留 <、>、& 原字符，不做 HTML 转义。
+func quoteJSON(s string) (string, error) {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(s); err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(b.String(), "\n"), nil
 }
 
 // diffText 做字符级 diff；collapse 打开时把超过 200 字符的相同片段折成

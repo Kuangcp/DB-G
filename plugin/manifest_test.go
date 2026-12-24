@@ -502,14 +502,16 @@ func TestStringPluginManifest(t *testing.T) {
 		t.Fatalf("manifest = %+v", m)
 	}
 	tl := m.Tools[0]
-	if !tl.HasAction("convert") || !tl.HasAction("diff") {
-		t.Fatalf("actions = %v", tl.Actions())
+	for _, action := range []string{"convert", "diff", "unescape_lines", "escape_lines", "unquote_json", "quote_json"} {
+		if !tl.HasAction(action) {
+			t.Fatalf("missing action %q in %v", action, tl.Actions())
+		}
 	}
 	tabs := tl.UI.Children[0]
-	if tabs.Type != toolui.TypeTabs || len(tabs.Children) != 2 {
+	if tabs.Type != toolui.TypeTabs || len(tabs.Children) != 3 {
 		t.Fatalf("tabs = %+v", tabs)
 	}
-	if tabs.Children[0].AutoRun != "convert" || tabs.Children[1].AutoRun != "diff" {
-		t.Fatalf("page autoRun = %q, %q", tabs.Children[0].AutoRun, tabs.Children[1].AutoRun)
+	if tabs.Children[0].AutoRun != "convert" || tabs.Children[1].AutoRun != "diff" || tabs.Children[2].AutoRun != "" {
+		t.Fatalf("page autoRun = %q, %q, %q", tabs.Children[0].AutoRun, tabs.Children[1].AutoRun, tabs.Children[2].AutoRun)
 	}
 }

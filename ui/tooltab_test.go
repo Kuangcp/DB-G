@@ -451,17 +451,21 @@ func TestStringManifestLayout(t *testing.T) {
 	if len(m.Tools) != 1 {
 		t.Fatalf("tools = %d", len(m.Tools))
 	}
-	pt := app.PluginTool{PluginID: "io.db-g.string", PluginName: "String", Version: "0.2.0", Tool: m.Tools[0]}
+	pt := app.PluginTool{PluginID: "io.db-g.string", PluginName: "String", Version: "0.3.0", Tool: m.Tools[0]}
 	a := newTestRoot()
 	f := &fakeToolSvc{tools: []app.PluginTool{pt}}
 	f.fn = func(action string, _ map[string]any) (map[string]any, error) {
-		if action == "diff" {
+		switch action {
+		case "diff":
 			return map[string]any{"diff_out": []toolui.DiffSegment{{Op: toolui.DiffInsert, Text: "added"}}}, nil
+		case "unescape_lines":
+			return map[string]any{"esc_output": "converted"}, nil
 		}
 		return map[string]any{"output": ""}, nil
 	}
 	a.toolSvc = f
 	a.openToolTab(pt)
+	tr := a.activeToolTab()
 	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
 	in, ok := tt.Find("输入")
@@ -522,6 +526,61 @@ func TestStringManifestLayout(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("added") {
 		t.Fatalf("diff output missing: %q", tt.Texts())
+	}
+
+	// 转义页：输入在上、按钮在中间、输出在下，一次转换后可复制结果。
+	if err := tt.Click("转义"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	escIn, ok := tt.Find("输入")
+	if !ok || escIn.W < 80 || escIn.H < 120 {
+		t.Fatalf("escape input rect = %+v found=%v", escIn, ok)
+	}
+	escOut, ok := tt.Find("结果")
+	if !ok || escOut.W < 80 || escOut.H < 120 {
+		t.Fatalf("escape output rect = %+v found=%v", escOut, ok)
+	}
+	if escIn.Y >= escOut.Y {
+		t.Fatalf("escape editors are not stacked: input=%+v output=%+v", escIn, escOut)
+	}
+	buttons := make(map[string]ui.Rect, 4)
+	for _, label := range []string{"换行转义", "换行还原", "引号转义", "引号还原"} {
+		btn, ok := tt.Find(label)
+		if !ok || btn.Y < escIn.Y+escIn.H || btn.Y+btn.H > escOut.Y {
+			t.Fatalf("%s button not between editors: btn=%+v in=%+v out=%+v", label, btn, escIn, escOut)
+		}
+		buttons[label] = btn
+	}
+	lineEsc, lineUn := buttons["换行转义"], buttons["换行还原"]
+	jsonEsc, jsonUn := buttons["引号转义"], buttons["引号还原"]
+	if lineEsc.Y != jsonEsc.Y || lineUn.Y != jsonUn.Y {
+		t.Fatalf("escape/restore rows not aligned: lineEsc=%+v jsonEsc=%+v lineUn=%+v jsonUn=%+v", lineEsc, jsonEsc, lineUn, jsonUn)
+	}
+	if lineEsc.Y >= lineUn.Y {
+		t.Fatalf("escape row must be above restore row: esc=%+v un=%+v", lineEsc, lineUn)
+	}
+	if lineEsc.X != lineUn.X || jsonEsc.X != jsonUn.X {
+		t.Fatalf("same kind not in one column: lineEsc=%+v lineUn=%+v jsonEsc=%+v jsonUn=%+v", lineEsc, lineUn, jsonEsc, jsonUn)
+	}
+	tr.editors["esc_input"].Buffer.Reset(`a\nb\nc`)
+	if err := tt.Click("换行还原"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tr.editors["esc_output"].Buffer.String(); got != "converted" {
+		t.Fatalf("escape output = %q", got)
+	}
+	last := f.calls[len(f.calls)-1]
+	if last.action != "unescape_lines" || last.values["esc_input"] != `a\nb\nc` {
+		t.Fatalf("escape call = %+v", last)
+	}
+	if err := tt.Click("复制"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); got != "converted" {
+		t.Fatalf("escape clipboard = %q", got)
 	}
 }
 

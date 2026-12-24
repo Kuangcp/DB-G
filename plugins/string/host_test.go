@@ -86,4 +86,26 @@ func TestHostRun(t *testing.T) {
 	if inserted != "c" {
 		t.Fatalf("diff segments = %#v", segs)
 	}
+
+	out, err = m.RunTool(ctx, "io.db-g.string", "string", protocol.ToolRunParams{
+		ActionID: "quote_json",
+		Values:   map[string]any{"esc_input": `{"name":12}`},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Values["esc_output"] != `"{\"name\":12}"` {
+		t.Fatalf("escaped = %#v", out.Values)
+	}
+
+	out, err = m.RunTool(ctx, "io.db-g.string", "string", protocol.ToolRunParams{
+		ActionID: "unquote_json",
+		Values:   map[string]any{"esc_input": `"{\"name\":12}"`},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Values["esc_output"] != `{"name":12}` {
+		t.Fatalf("unquoted = %#v", out.Values)
+	}
 }

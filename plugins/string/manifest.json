@@ -2,8 +2,8 @@
   "manifestVersion": 3,
   "id": "io.db-g.string",
   "name": "String",
-  "description": "Text line utilities and a character-level diff",
-  "version": "0.2.2",
+  "description": "Text line utilities, escaping and a character-level diff",
+  "version": "0.3.0",
   "protocol": 2,
   "engines": {
     "db-g": ">=1.0.0"
@@ -260,6 +260,119 @@
                         }
                       }
                     ]
+                  }
+                ]
+              },
+              {
+                "type": "page",
+                "label": "Escape",
+                "labels": {
+                  "zh-Hans": "转义"
+                },
+                "grow": 1,
+                "gap": 8,
+                "children": [
+                  {
+                    "type": "editor",
+                    "id": "esc_input",
+                    "grow": 1,
+                    "softWrap": true,
+                    "placeholder": "a\\nb\\nc or a quoted JSON string",
+                    "label": "Input",
+                    "labels": {
+                      "zh-Hans": "输入"
+                    }
+                  },
+                  {
+                    "type": "column",
+                    "gap": 8,
+                    "children": [
+                      {
+                        "type": "row",
+                        "gap": 10,
+                        "align": "center",
+                        "children": [
+                          {
+                            "type": "button",
+                            "action": "escape_lines",
+                            "label": "Lines to \\n",
+                            "labels": {
+                              "zh-Hans": "换行转义"
+                            },
+                            "width": 120
+                          },
+                          {
+                            "type": "button",
+                            "action": "quote_json",
+                            "label": "Quote JSON",
+                            "labels": {
+                              "zh-Hans": "引号转义"
+                            },
+                            "width": 120
+                          },
+                          {
+                            "type": "spacer"
+                          },
+                          {
+                            "type": "button",
+                            "host": "copy",
+                            "source": "esc_output",
+                            "label": "Copy",
+                            "labels": {
+                              "zh-Hans": "复制"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "type": "row",
+                        "gap": 10,
+                        "align": "center",
+                        "children": [
+                          {
+                            "type": "button",
+                            "action": "unescape_lines",
+                            "label": "\\n to lines",
+                            "labels": {
+                              "zh-Hans": "换行还原"
+                            },
+                            "width": 120
+                          },
+                          {
+                            "type": "button",
+                            "action": "unquote_json",
+                            "label": "Unquote JSON",
+                            "labels": {
+                              "zh-Hans": "引号还原"
+                            },
+                            "width": 120
+                          },
+                          {
+                            "type": "spacer"
+                          },
+                          {
+                            "type": "button",
+                            "host": "reset",
+                            "label": "Reset",
+                            "labels": {
+                              "zh-Hans": "重置"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "type": "editor",
+                    "id": "esc_output",
+                    "grow": 1,
+                    "readOnly": true,
+                    "softWrap": true,
+                    "placeholder": "Result",
+                    "label": "Output",
+                    "labels": {
+                      "zh-Hans": "结果"
+                    }
                   }
                 ]
               }

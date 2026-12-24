@@ -120,6 +120,89 @@ func TestRunToolDiff(t *testing.T) {
 	}
 }
 
+func TestEscapeNewlines(t *testing.T) {
+	if got := unescapeNewlines(`a\nb\nc`); got != "a\nb\nc" {
+		t.Fatalf("unescape = %q", got)
+	}
+	if got := escapeNewlines("a\nb\nc"); got != `a\nb\nc` {
+		t.Fatalf("escape = %q", got)
+	}
+	if got := escapeNewlines("a\n"); got != `a\n` {
+		t.Fatalf("trailing newline = %q", got)
+	}
+	if got := unescapeNewlines("plain"); got != "plain" {
+		t.Fatalf("plain = %q", got)
+	}
+}
+
+func TestJSONQuote(t *testing.T) {
+	unquote := []struct{ in, want string }{
+		{`"{\"name\":12}"`, `{"name":12}`},
+		{`"a\nb"`, "a\nb"},
+		{`"\u4f60\u597d"`, "你好"},
+		{"", ""},
+		{"  ", ""},
+	}
+	for _, tc := range unquote {
+		got, err := unquoteJSON(tc.in)
+		if err != nil {
+			t.Fatalf("unquote(%q): %v", tc.in, err)
+		}
+		if got != tc.want {
+			t.Fatalf("unquote(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	quote := []struct{ in, want string }{
+		{`{"name":12}`, `"{\"name\":12}"`},
+		{"a\nb", `"a\nb"`},
+		{"<b>&", `"<b>&"`},
+		{"", `""`},
+	}
+	for _, tc := range quote {
+		got, err := quoteJSON(tc.in)
+		if err != nil {
+			t.Fatalf("quote(%q): %v", tc.in, err)
+		}
+		if got != tc.want {
+			t.Fatalf("quote(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	for _, bad := range []string{`{"name":12}`, `not json`, `"unterminated`} {
+		if _, err := unquoteJSON(bad); err == nil {
+			t.Fatalf("unquote(%q) must fail", bad)
+		}
+	}
+}
+
+func TestRunToolEscape(t *testing.T) {
+	cases := []struct {
+		action, in, want string
+	}{
+		{"unescape_lines", `a\nb`, "a\nb"},
+		{"escape_lines", "a\nb", `a\nb`},
+		{"unquote_json", `"{\"name\":12}"`, `{"name":12}`},
+		{"quote_json", `{"name":12}`, `"{\"name\":12}"`},
+	}
+	for _, tc := range cases {
+		out, err := runTool(context.Background(), protocol.ToolRunParams{
+			ToolID: "string", ActionID: tc.action,
+			Values: map[string]any{"esc_input": tc.in},
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", tc.action, err)
+		}
+		if got, _ := out.Values["esc_output"].(string); got != tc.want {
+			t.Fatalf("%s(%q) = %q, want %q", tc.action, tc.in, got, tc.want)
+		}
+	}
+	if _, err := runTool(context.Background(), protocol.ToolRunParams{
+		ToolID: "string", ActionID: "unquote_json",
+		Values: map[string]any{"esc_input": `{"name":12}`},
+	}); err == nil {
+		t.Fatal("unquote_json must reject a non-string literal")
+	}
+}
+
 func TestRunTool(t *testing.T) {
 	out, err := runTool(context.Background(), protocol.ToolRunParams{
 		ToolID: "string", ActionID: "convert",

@@ -62,7 +62,7 @@ ifeq ($(PLUGIN_GOOS),windows)
 PLUGIN_EXE := db-g-plugin-duckdb.exe
 endif
 STRING_PLUGIN_DIR := plugins/string
-STRING_PLUGIN_VERSION ?= 0.2.2
+STRING_PLUGIN_VERSION ?= 0.3.0
 STRING_PLUGIN_OUT ?= dist/plugins/string/$(STRING_PLUGIN_VERSION)
 STRING_PLUGIN_CONFIG ?= $(if $(XDG_CONFIG_HOME),$(XDG_CONFIG_HOME),$(HOME)/.config)/db-g.dev/plugins/io.db-g.string/$(STRING_PLUGIN_VERSION)
 PLUGIN_EXE_STRING := db-g-plugin-string
