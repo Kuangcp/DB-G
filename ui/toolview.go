@@ -189,6 +189,12 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 			return scroll
 		}
 		family, size := a.resultTextFont()
+		// 深色主题下 0.18 的填充几乎看不出来：提高透明度，并用主题的
+		// Success/Danger 给文字上色，亮暗主题都能分辨新增与删除。
+		tint := float32(0.18)
+		if th.Dark {
+			tint = 0.34
+		}
 		spans := make([]ui.Span, 0, len(segs))
 		for _, seg := range segs {
 			text := seg.Text
@@ -198,9 +204,9 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 			}
 			switch seg.Op {
 			case toolui.DiffInsert:
-				attrs = append(attrs, style.Background(th.Success.Alpha(0.18)))
+				attrs = append(attrs, style.Background(th.Success.Alpha(tint)), style.TextColor(th.Success))
 			case toolui.DiffDelete:
-				attrs = append(attrs, style.Background(th.Danger.Alpha(0.18)))
+				attrs = append(attrs, style.Background(th.Danger.Alpha(tint)), style.TextColor(th.Danger))
 			case toolui.DiffSkip:
 				n, _ := strconv.Atoi(seg.Text)
 				text = locales.ToolDiffCollapsed(n)

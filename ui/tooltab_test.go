@@ -657,3 +657,51 @@ func TestToolPageAutoRunAction(t *testing.T) {
 		}
 	}
 }
+
+// 深色主题下 diff 的绿/红必须真的看得出来：渲染后的新增、删除片段里
+// 要能找到明显偏绿与偏红的像素，而不是和背景糊成一片。
+func TestToolDiffDarkThemeTints(t *testing.T) {
+	a := newTestRoot()
+	a.settings.ThemePrefs.Mode = app.ThemeModeDark
+	a.bumpTheme()
+	pt := testTabbedPlugin()
+	f := &fakeToolSvc{tools: []app.PluginTool{pt}}
+	f.fn = func(action string, _ map[string]any) (map[string]any, error) {
+		return map[string]any{"diff_out": []toolui.DiffSegment{
+			{Op: toolui.DiffEqual, Text: "same"},
+			{Op: toolui.DiffDelete, Text: "old"},
+			{Op: toolui.DiffInsert, Text: "new"},
+		}}, nil
+	}
+	a.toolSvc = f
+	a.openToolTab(pt)
+	tr := a.activeToolTab()
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("二页"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	a.runToolPrimary(tr)
+	tt.Frame()
+	r, ok := tt.Find("sameoldnew")
+	if !ok {
+		t.Fatalf("diff output missing: %q", tt.Texts())
+	}
+	img := tt.Image()
+	green, red := false, false
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			c := img.RGBAAt(x, y)
+			if int(c.G)-int(c.R) >= 30 && int(c.G)-int(c.B) >= 30 {
+				green = true
+			}
+			if int(c.R)-int(c.G) >= 50 && int(c.R)-int(c.B) >= 50 {
+				red = true
+			}
+		}
+	}
+	if !green || !red {
+		t.Fatalf("diff tints not visible in dark theme: green=%v red=%v", green, red)
+	}
+}
