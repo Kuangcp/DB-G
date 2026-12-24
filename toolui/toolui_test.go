@@ -255,3 +255,48 @@ func TestDecodeDiff(t *testing.T) {
 		t.Fatal("string value must fail")
 	}
 }
+
+func TestSplitTool(t *testing.T) {
+	tl := Tool{
+		ID: "split", Label: "Split",
+		UI: Widget{Type: TypeColumn, Children: []Widget{{
+			Type: TypeSplit, ID: "main", Direction: "column", Ratio: 60,
+			Children: []Widget{
+				{Type: TypeEditor, ID: "top", Grow: 1},
+				{Type: TypeDiff, ID: "bottom", Grow: 1},
+			},
+		}}},
+	}
+	if err := tl.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		edit func(*Widget)
+		want string
+	}{
+		{"one child", func(w *Widget) { w.Children = w.Children[:1] }, "exactly two"},
+		{"three children", func(w *Widget) {
+			w.Children = append(w.Children, Widget{Type: TypeText, Text: "x"})
+		}, "exactly two"},
+		{"bad direction", func(w *Widget) { w.Direction = "diagonal" }, "unknown split direction"},
+		{"ratio", func(w *Widget) { w.Ratio = 100 }, "ratio"},
+		{"page child", func(w *Widget) {
+			w.Children[1] = Widget{Type: TypePage, Label: "P", Children: []Widget{{Type: TypeText, Text: "x"}}}
+		}, "page cannot be inside a split"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			bad := tl
+			bad.UI.Children = append([]Widget(nil), tl.UI.Children...)
+			split := bad.UI.Children[0]
+			split.Children = append([]Widget(nil), tl.UI.Children[0].Children...)
+			bad.UI.Children[0] = split
+			tc.edit(&bad.UI.Children[0])
+			err := bad.Validate()
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}

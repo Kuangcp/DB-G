@@ -10,12 +10,13 @@
 
 - 无数据库连接、无会话、无落盘；关闭标签即丢。
 - 只实现 `tool.run` 的 `convert` / `diff` 动作；界面在 `manifest.json` 的 `tools[].ui`，
-  两页用 `tabs` + `page` 声明，页级 `autoRun` 决定编辑后重跑哪个动作。
+  两页用 `tabs` + `page` 声明，页级 `autoRun` 决定编辑后重跑哪个动作；
+  内容块之间用 `split` 分隔，分隔线可拖动（双击恢复默认比例）。
 
 ## 构建
 
 ```bash
-make string-plugin          # dist/plugins/string/0.2.0
+make string-plugin          # dist/plugins/string/0.2.1
 make string-plugin-package  # .dbgp
 make string-plugin-install  # 装到 db-g.dev 配置目录并激活
 ```

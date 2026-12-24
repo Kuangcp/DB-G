@@ -19,7 +19,7 @@ import (
 
 const (
 	pluginID      = "io.db-g.string"
-	pluginVersion = "0.2.0"
+	pluginVersion = "0.2.1"
 
 	// maxDiffBytes 限制参与字符级 diff 的文本总量：diff-match-patch 的
 	// 时间复杂度随文本差量增长，超大文本会把 250ms 防抖后的自动运行拖死。

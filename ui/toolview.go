@@ -157,6 +157,28 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 			ui.TabPanels(sig, panels...)
 		})
 		return toolStyle(el, w)
+	case toolui.TypeSplit:
+		sig := t.splits[w.ID]
+		if sig == nil {
+			sig = ui.NewSignal(splitRatio(w))
+			t.splits[w.ID] = sig
+		}
+		pane := func(child toolui.Widget) func() {
+			return func() {
+				col := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill),
+					style.MinWidth(0), style.MinHeight(0))
+				col.Children(func() { a.toolWidget(t, child) })
+			}
+		}
+		var el *ui.SplitElement
+		if w.Direction == "column" {
+			el = ui.SplitVerticalPercent(sig, pane(w.Children[0]), pane(w.Children[1]))
+		} else {
+			el = ui.SplitPercent(sig, pane(w.Children[0]), pane(w.Children[1]))
+		}
+		el.Reset(splitRatio(w))
+		el.Style(style.Grow(1), style.Width(style.Fill), style.Height(style.Fill))
+		return toolStyle(el.Element, w)
 	case toolui.TypeColumn, toolui.TypeRow:
 		var el ui.Element
 		if w.Type == toolui.TypeRow {

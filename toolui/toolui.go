@@ -28,6 +28,7 @@ const (
 	TypeRow       = "row"
 	TypeTabs      = "tabs"
 	TypePage      = "page"
+	TypeSplit     = "split"
 	TypeText      = "text"
 	TypeSpacer    = "spacer"
 	TypeDivider   = "divider"
@@ -82,6 +83,9 @@ type Widget struct {
 	Padding float32 `json:"padding,omitempty"`
 	Align   string  `json:"align,omitempty"` // start/center/end
 	Muted   bool    `json:"muted,omitempty"` // text
+
+	Direction string  `json:"direction,omitempty"` // split：row（左右，默认）/ column（上下）
+	Ratio     float32 `json:"ratio,omitempty"`     // split 第一块占的百分比，0 = 50
 
 	Default       any      `json:"default,omitempty"`
 	Placeholder   string   `json:"placeholder,omitempty"`
@@ -316,6 +320,44 @@ func (w *Widget) validate(path string, depth int, st *walkState) error {
 		}
 		for i := range w.Children {
 			child := fmt.Sprintf("%s.children[%d]", path, i)
+			if err := w.Children[i].validate(child, depth+1, st); err != nil {
+				return err
+			}
+		}
+		return nil
+	case TypeSplit:
+		if err := w.requireID(path, st); err != nil {
+			return err
+		}
+		if len(w.Children) != 2 {
+			return fmt.Errorf("%s: split takes exactly two children", path)
+		}
+		switch w.Direction {
+		case "", "row", "column":
+		default:
+			return fmt.Errorf("%s: unknown split direction %q", path, w.Direction)
+		}
+		if w.Ratio < 0 || w.Ratio >= 100 {
+			return fmt.Errorf("%s: split ratio must be in [0, 100)", path)
+		}
+		if w.AutoRun != "" {
+			return fmt.Errorf("%s: autoRun is only allowed on pages", path)
+		}
+		if w.Default != nil || len(w.Choices) > 0 || w.Placeholder != "" ||
+			w.ReadOnly || w.NoLineNumbers || w.SoftWrap {
+			return fmt.Errorf("%s: split takes no value fields", path)
+		}
+		if err := w.rejectButtonFields(path); err != nil {
+			return err
+		}
+		if err := w.rejectTextFields(path); err != nil {
+			return err
+		}
+		for i := range w.Children {
+			child := fmt.Sprintf("%s.children[%d]", path, i)
+			if w.Children[i].Type == TypePage {
+				return fmt.Errorf("%s: page cannot be inside a split", child)
+			}
 			if err := w.Children[i].validate(child, depth+1, st); err != nil {
 				return err
 			}

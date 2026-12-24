@@ -36,6 +36,7 @@ type toolTab struct {
 	segs      map[string]*ui.Signal[int]
 	choices   map[string][]toolui.Choice
 	tabs      map[string]*ui.Signal[int]
+	splits    map[string]*ui.Signal[float32]
 	diffs     map[string]*ui.Signal[[]toolui.DiffSegment]
 	autoRun   map[string]string // 值控件 id → 所属页的自动重跑动作
 	state     *ui.Signal[int]   // 运行中/错误等非输入状态；只驱动页头，不重建编辑器
@@ -70,6 +71,7 @@ func newToolTab(a *root, pt app.PluginTool) *toolTab {
 		segs:       map[string]*ui.Signal[int]{},
 		choices:    map[string][]toolui.Choice{},
 		tabs:       map[string]*ui.Signal[int]{},
+		splits:     map[string]*ui.Signal[float32]{},
 		diffs:      map[string]*ui.Signal[[]toolui.DiffSegment]{},
 		autoRun:    map[string]string{},
 		state:      ui.NewSignal(0),
@@ -144,6 +146,9 @@ func (t *toolTab) initWidget(a *root, w toolui.Widget, autoRun string) {
 			t.autoRun[w.ID] = autoRun
 		}
 		t.values[w.ID] = def
+	case toolui.TypeSplit:
+		ratio := splitRatio(w)
+		t.splits[w.ID] = ui.NewSignal(ratio)
 	case toolui.TypeDiff:
 		t.diffs[w.ID] = newDiffSignal()
 	}
@@ -322,6 +327,14 @@ func (t *toolTab) outputText() string {
 		}
 	})
 	return out
+}
+
+// splitRatio 返回 split 第一块的默认百分比。
+func splitRatio(w toolui.Widget) float32 {
+	if w.Ratio > 0 && w.Ratio < 100 {
+		return w.Ratio
+	}
+	return 50
 }
 
 // newDiffSignal 是 diff 片段信号；切片不能直接用 NewSignal。

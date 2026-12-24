@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+
 	"db-g/app"
 	"db-g/locales"
 	"db-g/plugin"
@@ -473,6 +475,15 @@ func TestStringManifestLayout(t *testing.T) {
 	if in.X >= out.X || in.Y != out.Y {
 		t.Fatalf("editors are not side by side: input=%+v output=%+v", in, out)
 	}
+	// 输入/输出之间的分隔线可拖动：把中间的把手往右拖，输入变宽、输出变窄。
+	midX, midY := (in.X+in.W+out.X)/2, in.Y+in.H/2
+	tt.Drag(ui.Point{X: midX, Y: midY}, ui.Point{X: midX + 80, Y: midY})
+	tt.Frame()
+	in2, _ := tt.Find("输入")
+	out2, _ := tt.Find("结果")
+	if in2.W <= in.W+40 || out2.W >= out.W-40 {
+		t.Fatalf("split did not resize: input %v->%v output %v->%v", in.W, in2.W, out.W, out2.W)
+	}
 	conv, ok := tt.Find("转换")
 	if !ok {
 		t.Fatal("convert button missing")
@@ -496,6 +507,14 @@ func TestStringManifestLayout(t *testing.T) {
 	cmp, ok := tt.Find("比较")
 	if !ok || cmp.Y+cmp.H > before.Y {
 		t.Fatalf("compare button not on top: cmp=%+v before=%+v", cmp, before)
+	}
+	// 上下分栏的分隔线也能拖：往下拖让输入区变高。
+	divY := before.Y + before.H + 1
+	tt.Drag(ui.Point{X: before.X + before.W/2, Y: divY}, ui.Point{X: before.X + before.W/2, Y: divY + 60})
+	tt.Frame()
+	before2, _ := tt.Find("变更前")
+	if before2.H <= before.H+30 {
+		t.Fatalf("vertical split did not resize: %v -> %v", before.H, before2.H)
 	}
 	if err := tt.Click("比较"); err != nil {
 		t.Fatal(err)

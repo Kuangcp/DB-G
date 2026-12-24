@@ -3,7 +3,7 @@
   "id": "io.db-g.string",
   "name": "String",
   "description": "Text line utilities and a character-level diff",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "protocol": 2,
   "engines": {
     "db-g": ">=1.0.0"
@@ -128,8 +128,8 @@
                     ]
                   },
                   {
-                    "type": "row",
-                    "gap": 8,
+                    "type": "split",
+                    "id": "string_split",
                     "grow": 1,
                     "children": [
                       {
@@ -215,42 +215,51 @@
                     ]
                   },
                   {
-                    "type": "row",
-                    "gap": 8,
+                    "type": "split",
+                    "id": "diff_main",
+                    "direction": "column",
+                    "ratio": 55,
                     "grow": 1,
                     "children": [
                       {
-                        "type": "editor",
-                        "id": "before",
+                        "type": "split",
+                        "id": "diff_inputs",
                         "grow": 1,
-                        "softWrap": true,
-                        "placeholder": "Original text",
-                        "label": "Before",
-                        "labels": {
-                          "zh-Hans": "变更前"
-                        }
+                        "children": [
+                          {
+                            "type": "editor",
+                            "id": "before",
+                            "grow": 1,
+                            "softWrap": true,
+                            "placeholder": "Original text",
+                            "label": "Before",
+                            "labels": {
+                              "zh-Hans": "变更前"
+                            }
+                          },
+                          {
+                            "type": "editor",
+                            "id": "after",
+                            "grow": 1,
+                            "softWrap": true,
+                            "placeholder": "Changed text",
+                            "label": "After",
+                            "labels": {
+                              "zh-Hans": "变更后"
+                            }
+                          }
+                        ]
                       },
                       {
-                        "type": "editor",
-                        "id": "after",
+                        "type": "diff",
+                        "id": "diff_out",
                         "grow": 1,
-                        "softWrap": true,
-                        "placeholder": "Changed text",
-                        "label": "After",
+                        "label": "Changes",
                         "labels": {
-                          "zh-Hans": "变更后"
+                          "zh-Hans": "差异"
                         }
                       }
                     ]
-                  },
-                  {
-                    "type": "diff",
-                    "id": "diff_out",
-                    "grow": 1,
-                    "label": "Changes",
-                    "labels": {
-                      "zh-Hans": "差异"
-                    }
                   }
                 ]
               }
