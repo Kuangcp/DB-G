@@ -3,9 +3,11 @@ package ui
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -36,6 +38,132 @@ type jsonTreeNode struct {
 type jsonTreeRow struct {
 	node *jsonTreeNode
 	open bool
+}
+
+// jsonParseError 记录一次解析失败的位置与上下文行，工具页据此提示错在哪。
+type jsonParseError struct {
+	line, col int
+	detail    string
+	lineText  string
+	caret     string
+}
+
+// jsonTreeState 是 JSON 树的模型与展开状态，单元格查看器和插件工具页共用。
+type jsonTreeState struct {
+	root      *jsonTreeNode
+	rows      []jsonTreeRow
+	expanded  map[string]bool
+	truncated bool
+	raw       string
+	parseErr  *jsonParseError
+}
+
+// load 解析 JSON 并装载新树；失败时保留原文并记录位置，树被清空。
+func (s *jsonTreeState) load(data []byte) error {
+	s.raw = string(data)
+	root, truncated, err := buildJSONTree(data)
+	if err != nil {
+		s.root, s.rows, s.expanded, s.truncated = nil, nil, nil, false
+		s.parseErr = newJSONParseError(data, err)
+		return err
+	}
+	s.parseErr = nil
+	s.set(root, truncated)
+	return nil
+}
+
+// set 装载已解析的树：默认只展开根，列表里显示顶层节点。
+func (s *jsonTreeState) set(root *jsonTreeNode, truncated bool) {
+	s.root = root
+	s.truncated = truncated
+	s.expanded = map[string]bool{"": true}
+	s.rebuild()
+}
+
+// reset 清空树与解析错误。
+func (s *jsonTreeState) reset() {
+	s.root, s.rows, s.expanded, s.truncated = nil, nil, nil, false
+	s.raw, s.parseErr = "", nil
+}
+
+// rebuild 按当前展开状态生成可见行；折叠的子树整段跳过。
+func (s *jsonTreeState) rebuild() {
+	s.rows = s.rows[:0]
+	if s.root == nil {
+		return
+	}
+	var walk func(n *jsonTreeNode)
+	walk = func(n *jsonTreeNode) {
+		if len(s.rows) >= maxJSONTreeRows {
+			s.truncated = true
+			return
+		}
+		open := len(n.children) > 0 && s.expanded[n.path]
+		s.rows = append(s.rows, jsonTreeRow{node: n, open: open})
+		if open {
+			for _, child := range n.children {
+				walk(child)
+			}
+		}
+	}
+	walk(s.root)
+}
+
+// toggle 展开/折叠一个节点，只重建可见行列表。
+func (s *jsonTreeState) toggle(n *jsonTreeNode) {
+	s.expanded[n.path] = !s.expanded[n.path]
+	s.rebuild()
+}
+
+// expandAll 展开全部可折叠节点；false 时收回到只剩根。
+func (s *jsonTreeState) expandAll(open bool) {
+	if s.root == nil {
+		return
+	}
+	if !open {
+		s.expanded = map[string]bool{"": true}
+		s.rebuild()
+		return
+	}
+	var walk func(n *jsonTreeNode)
+	walk = func(n *jsonTreeNode) {
+		if len(n.children) > 0 {
+			s.expanded[n.path] = true
+			for _, child := range n.children {
+				walk(child)
+			}
+		}
+	}
+	walk(s.root)
+	s.rebuild()
+}
+
+// newJSONParseError 把解析错误换算成 1-based 行/列，并留一行上下文与插入符。
+func newJSONParseError(data []byte, err error) *jsonParseError {
+	pe := &jsonParseError{detail: err.Error()}
+	var se *json.SyntaxError
+	if !errors.As(err, &se) || se.Offset <= 0 {
+		return pe
+	}
+	off := int(se.Offset) - 1
+	if off > len(data) {
+		off = len(data)
+	}
+	pe.line = bytes.Count(data[:off], []byte{'\n'}) + 1
+	lineStart := bytes.LastIndexByte(data[:off], '\n') + 1
+	pe.col = utf8.RuneCount(data[lineStart:off]) + 1
+	lines := bytes.Split(data, []byte{'\n'})
+	if pe.line <= 0 || pe.line > len(lines) {
+		return pe
+	}
+	text := strings.TrimSuffix(string(lines[pe.line-1]), "\r")
+	pe.lineText = cutRunes(text, 240)
+	caret := pe.col - 1
+	if n := len([]rune(pe.lineText)); caret > n {
+		caret = n
+	}
+	pe.caret = strings.Repeat(" ", caret) + "^"
+	return pe
 }
 
 // buildJSONTree 解析 JSON 并展平成树；超过 maxJSONTreeRows 时截断。
@@ -114,57 +242,15 @@ func jsonQuote(s string) string {
 
 // applyCellJSON 装载新树：默认只展开根，列表里显示顶层节点。
 func (a *root) applyCellJSON(root *jsonTreeNode, truncated bool) {
-	a.cellView.JSONRoot = root
-	a.cellView.JSONTruncated = truncated
-	a.cellView.JSONExpanded = map[string]bool{"": true}
-	a.rebuildCellJSONRows()
+	a.cellView.JSON.set(root, truncated)
 }
 
 // rebuildCellJSONRows 按当前展开状态生成可见行；折叠的子树整段跳过。
-func (a *root) rebuildCellJSONRows() {
-	a.cellView.JSONRows = a.cellView.JSONRows[:0]
-	if a.cellView.JSONRoot == nil {
-		return
-	}
-	var walk func(n *jsonTreeNode)
-	walk = func(n *jsonTreeNode) {
-		if len(a.cellView.JSONRows) >= maxJSONTreeRows {
-			a.cellView.JSONTruncated = true
-			return
-		}
-		open := len(n.children) > 0 && a.cellView.JSONExpanded[n.path]
-		a.cellView.JSONRows = append(a.cellView.JSONRows, jsonTreeRow{node: n, open: open})
-		if open {
-			for _, child := range n.children {
-				walk(child)
-			}
-		}
-	}
-	walk(a.cellView.JSONRoot)
-}
+func (a *root) rebuildCellJSONRows() { a.cellView.JSON.rebuild() }
 
 // expandAllJSON 展开全部可折叠节点；false 时收回到只剩根。
 func (a *root) expandAllJSON(open bool) {
-	if a.cellView.JSONRoot == nil {
-		return
-	}
-	if !open {
-		a.cellView.JSONExpanded = map[string]bool{"": true}
-		a.rebuildCellJSONRows()
-		a.bumpCellView()
-		return
-	}
-	var walk func(n *jsonTreeNode)
-	walk = func(n *jsonTreeNode) {
-		if len(n.children) > 0 {
-			a.cellView.JSONExpanded[n.path] = true
-			for _, child := range n.children {
-				walk(child)
-			}
-		}
-	}
-	walk(a.cellView.JSONRoot)
-	a.rebuildCellJSONRows()
+	a.cellView.JSON.expandAll(open)
 	a.bumpCellView()
 }
 
@@ -229,7 +315,7 @@ func (a *root) refreshCellFind() {
 	a.cellView.FindLast = q
 	a.cellView.FindHits = a.cellView.FindHits[:0]
 	a.cellView.FindCur = 0
-	if q == "" || a.cellView.JSONRoot == nil {
+	if q == "" || a.cellView.JSON.root == nil {
 		a.rebuildCellJSONRows()
 		return
 	}
@@ -243,10 +329,10 @@ func (a *root) refreshCellFind() {
 			walk(child)
 		}
 	}
-	walk(a.cellView.JSONRoot)
+	walk(a.cellView.JSON.root)
 	for _, hit := range a.cellView.FindHits {
 		for p := hit.parent; p != nil; p = p.parent {
-			a.cellView.JSONExpanded[p.path] = true
+			a.cellView.JSON.expanded[p.path] = true
 		}
 	}
 	a.rebuildCellJSONRows()
@@ -269,18 +355,31 @@ func (a *root) scrollToCellFind() {
 		return
 	}
 	hit := a.cellView.FindHits[a.cellView.FindCur]
-	for _, row := range a.cellView.JSONRows {
+	for _, row := range a.cellView.JSON.rows {
 		if row.node == hit {
 			return
 		}
 	}
 }
 
-// jsonRowsView 是 JSON 查看器的虚拟列表：每个节点一行，只建视口内的行。
+// jsonRowsView 是单元格查看器的 JSON 列表：套结果区字体并高亮搜索命中。
 func (a *root) jsonRowsView() {
+	var highlight *jsonTreeNode
+	if a.cellView.FindOpen && a.cellView.FindCur < len(a.cellView.FindHits) {
+		highlight = a.cellView.FindHits[a.cellView.FindCur]
+	}
+	jsonTreeList(&a.cellView.JSON, a.withResultFont, highlight, a.toggleJSONRow)
+}
+
+// jsonTreeList 渲染 JSON 树的虚拟列表，单元格查看器和工具页共用。
+// font 给行文本套字体，highlight 是搜索命中节点（工具页传 nil），onToggle 处理展开/折叠。
+func jsonTreeList(st *jsonTreeState, font func(ui.Element) ui.Element, highlight *jsonTreeNode, onToggle func(*jsonTreeNode)) {
 	c := ui.Current()
 	t := themeOf(c)
-	ui.List(a.cellView.JSONRows, func(row jsonTreeRow) string {
+	if font == nil {
+		font = func(el ui.Element) ui.Element { return el }
+	}
+	ui.List(st.rows, func(row jsonTreeRow) string {
 		return fmt.Sprintf("%s\x00%t", row.node.path, row.open)
 	}, func(row jsonTreeRow, lr ui.ListRow) {
 		node := row.node
@@ -308,17 +407,17 @@ func (a *root) jsonRowsView() {
 				ui.Box().Style(style.Width(14))
 			}
 			if rootNode {
-				a.withResultFont(ui.Text("root").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
+				font(ui.Text("root").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
 					TextMuted), style.NoShrink(true)))
 			} else {
 				// 键名不参与收缩，只让值占剩余宽度并在不够时省略。
-				a.withResultFont(ui.Text(cutRunes(node.key, 120)).Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
+				font(ui.Text(cutRunes(node.key, 120)).Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
 					Accent), style.SingleLine(true), style.NoShrink(true), style.MaxWidth(240))).Tooltip(node.key)
-				a.withResultFont(ui.Text(": ").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
+				font(ui.Text(": ").Style(style.Font("monospace"), style.FontSize(11.5), style.TextColor(style.Palette.
 					TextMuted), style.NoShrink(true)))
 			}
-			// 值占满剩余宽度并按弹窗宽度折行；BreakAll 让没有空格的 JSON/URL 也能断开。
-			a.withResultFont(ui.Text(cutRunes(node.summary, maxJSONTreeValueRunes)).Style(
+			// 值占满剩余宽度并按面板宽度折行；BreakAll 让没有空格的 JSON/URL 也能断开。
+			font(ui.Text(cutRunes(node.summary, maxJSONTreeValueRunes)).Style(
 				style.Font("monospace"), style.FontSize(11.5),
 				style.TextColor(jsonTreeValueColor(t, node.kind)),
 				style.SingleLine(false), style.BreakAll(true), style.Grow(1), style.MinWidth(0)))
@@ -328,20 +427,18 @@ func (a *root) jsonRowsView() {
 			if len(node.children) == 0 {
 				return
 			}
-			a.toggleJSONRow(node)
+			onToggle(node)
 		})
 		lr.Element().Style(style.Hover(style.Background(style.Palette.SurfaceHover)))
-		if a.cellView.FindOpen && a.cellView.FindCur < len(a.cellView.FindHits) &&
-			a.cellView.FindHits[a.cellView.FindCur] == node {
+		if highlight == node {
 			lr.Element().Style(style.Background(style.Palette.Accent.Alpha(0.16)))
 		}
 	}).EstimatedRowHeight(22).RowStyle(style.Of(style.Direction(style.Horizontal))).Style(style.Grow(1))
 }
 
-// toggleJSONRow 展开/折叠一个 JSON 节点，只重建可见行列表。
+// toggleJSONRow 展开/折叠单元格查看器的 JSON 节点，只重建可见行列表。
 func (a *root) toggleJSONRow(node *jsonTreeNode) {
-	a.cellView.JSONExpanded[node.path] = !a.cellView.JSONExpanded[node.path]
-	a.rebuildCellJSONRows()
+	a.cellView.JSON.toggle(node)
 	a.bumpCellView()
 }
 

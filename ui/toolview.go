@@ -281,6 +281,25 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 		el = toolStyle(el, w)
 		t.editorEls[w.ID] = el
 		return el
+	case toolui.TypeJSON:
+		st := t.jsons[w.ID]
+		if st == nil {
+			st = &jsonTreeState{}
+			t.jsons[w.ID] = st
+			t.jsonSig[w.ID] = ui.NewSignal(0)
+		}
+		sig := t.jsonSig[w.ID]
+		el := ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0), style.MinHeight(0))
+		el.Children(func() {
+			ui.Dynamic(func() {
+				sig.Get()
+				a.toolJSONBody(t, w.ID, st)
+			})
+		})
+		if label := w.LabelFor(locale); label != "" {
+			el = el.Label(label)
+		}
+		return toolStyle(el, w)
 	case toolui.TypeToggle:
 		sig := t.toggles[w.ID]
 		if sig == nil {
@@ -333,4 +352,40 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 		return toolStyle(el, w)
 	}
 	return ui.Spacer()
+}
+
+// toolJSONBody 画工具页的 JSON 面板：合法 JSON 交给共享树组件，非法 JSON
+// 显示行/列、解析器原文和出错行；空输入显示提示。解析失败不写状态行。
+func (a *root) toolJSONBody(t *toolTab, id string, st *jsonTreeState) {
+	th := themeOf(ui.Current())
+	if pe := st.parseErr; pe != nil {
+		ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Gap(4), style.Padding(8)).Children(func() {
+			ui.Text(locales.ToolJSONInvalid(pe.line, pe.col)).
+				Style(style.FontSize(12), style.TextColor(th.Danger), style.SingleLine(true)).
+				Tooltip(pe.detail)
+			ui.Text(pe.detail).Style(style.Font("monospace"), style.FontSize(11.5),
+				style.TextColor(th.Danger), style.SingleLine(false), style.BreakAll(true))
+			if pe.lineText != "" {
+				ui.Text(pe.lineText).Style(style.Font("monospace"), style.FontSize(11.5),
+					style.TextColor(th.TextMuted), style.SingleLine(true))
+				ui.Text(pe.caret).Style(style.Font("monospace"), style.FontSize(11.5),
+					style.TextColor(th.Danger), style.SingleLine(true))
+			}
+		})
+		return
+	}
+	if st.root == nil {
+		ui.Column().Style(style.Grow(1), style.Width(style.Fill), style.Padding(8)).Children(func() {
+			ui.Text(locales.ToolJSONEmpty()).Style(style.FontSize(12), style.TextColor(th.TextMuted))
+		})
+		return
+	}
+	if st.truncated {
+		ui.Text(locales.JsonTooManyNodes(maxJSONTreeRows)).
+			Style(style.FontSize(11), style.TextColor(th.Warning), style.SingleLine(true))
+	}
+	jsonTreeList(st, a.withToolFont, nil, func(node *jsonTreeNode) {
+		st.toggle(node)
+		t.bumpJSON(id)
+	})
 }

@@ -502,16 +502,18 @@ func TestStringPluginManifest(t *testing.T) {
 		t.Fatalf("manifest = %+v", m)
 	}
 	tl := m.Tools[0]
-	for _, action := range []string{"convert", "diff", "unescape_lines", "escape_lines", "unquote_json", "quote_json"} {
+	for _, action := range []string{"convert", "diff", "unescape_lines", "escape_lines", "unquote_json", "quote_json", "json"} {
 		if !tl.HasAction(action) {
 			t.Fatalf("missing action %q in %v", action, tl.Actions())
 		}
 	}
 	tabs := tl.UI.Children[0]
-	if tabs.Type != toolui.TypeTabs || len(tabs.Children) != 3 {
+	if tabs.Type != toolui.TypeTabs || len(tabs.Children) != 4 {
 		t.Fatalf("tabs = %+v", tabs)
 	}
-	if tabs.Children[0].AutoRun != "convert" || tabs.Children[1].AutoRun != "diff" || tabs.Children[2].AutoRun != "" {
-		t.Fatalf("page autoRun = %q, %q, %q", tabs.Children[0].AutoRun, tabs.Children[1].AutoRun, tabs.Children[2].AutoRun)
+	if tabs.Children[0].AutoRun != "convert" || tabs.Children[1].AutoRun != "diff" ||
+		tabs.Children[2].AutoRun != "" || tabs.Children[3].AutoRun != "json" {
+		t.Fatalf("page autoRun = %q, %q, %q, %q", tabs.Children[0].AutoRun, tabs.Children[1].AutoRun,
+			tabs.Children[2].AutoRun, tabs.Children[3].AutoRun)
 	}
 }

@@ -2,8 +2,8 @@
   "manifestVersion": 3,
   "id": "io.db-g.string",
   "name": "String",
-  "description": "Text line utilities, escaping and a character-level diff",
-  "version": "0.3.0",
+  "description": "Text line utilities, escaping, JSON tree and a character-level diff",
+  "version": "0.4.0",
   "protocol": 2,
   "engines": {
     "db-g": ">=1.0.0"
@@ -373,6 +373,81 @@
                     "labels": {
                       "zh-Hans": "结果"
                     }
+                  }
+                ]
+              },
+              {
+                "type": "page",
+                "label": "JSON",
+                "labels": {
+                  "zh-Hans": "JSON"
+                },
+                "autoRun": "json",
+                "grow": 1,
+                "gap": 8,
+                "children": [
+                  {
+                    "type": "row",
+                    "gap": 10,
+                    "align": "center",
+                    "children": [
+                      {
+                        "type": "button",
+                        "action": "json",
+                        "label": "Render",
+                        "labels": {
+                          "zh-Hans": "渲染"
+                        },
+                        "primary": true
+                      },
+                      {
+                        "type": "spacer"
+                      },
+                      {
+                        "type": "button",
+                        "host": "copy",
+                        "source": "json_tree",
+                        "label": "Copy",
+                        "labels": {
+                          "zh-Hans": "复制"
+                        }
+                      },
+                      {
+                        "type": "button",
+                        "host": "reset",
+                        "label": "Reset",
+                        "labels": {
+                          "zh-Hans": "重置"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "type": "split",
+                    "id": "json_split",
+                    "grow": 1,
+                    "children": [
+                      {
+                        "type": "editor",
+                        "id": "json_input",
+                        "grow": 1,
+                        "softWrap": true,
+                        "placeholder": "{\"name\": 12}",
+                        "label": "Input",
+                        "labels": {
+                          "zh-Hans": "输入"
+                        }
+                      },
+                      {
+                        "type": "json",
+                        "id": "json_tree",
+                        "grow": 1,
+                        "label": "Tree",
+                        "labels": {
+                          "zh-Hans": "树"
+                        }
+                      }
+                    ]
                   }
                 ]
               }

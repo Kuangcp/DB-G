@@ -38,8 +38,10 @@ type toolTab struct {
 	tabs      map[string]*ui.Signal[int]
 	splits    map[string]*ui.Signal[float32]
 	diffs     map[string]*ui.Signal[[]toolui.DiffSegment]
-	autoRun   map[string]string // 值控件 id → 所属页的自动重跑动作
-	state     *ui.Signal[int]   // 运行中/错误等非输入状态；只驱动页头，不重建编辑器
+	jsons     map[string]*jsonTreeState
+	jsonSig   map[string]*ui.Signal[int] // JSON 树展开/折叠或内容变化时重建列表
+	autoRun   map[string]string          // 值控件 id → 所属页的自动重跑动作
+	state     *ui.Signal[int]            // 运行中/错误等非输入状态；只驱动页头，不重建编辑器
 	editorEls map[string]ui.Element
 	diffRans  map[string]*ui.Signal[bool] // diff 控件是否已经跑过一次
 
@@ -74,6 +76,8 @@ func newToolTab(a *root, pt app.PluginTool) *toolTab {
 		tabs:       map[string]*ui.Signal[int]{},
 		splits:     map[string]*ui.Signal[float32]{},
 		diffs:      map[string]*ui.Signal[[]toolui.DiffSegment]{},
+		jsons:      map[string]*jsonTreeState{},
+		jsonSig:    map[string]*ui.Signal[int]{},
 		autoRun:    map[string]string{},
 		state:      ui.NewSignal(0),
 		editorEls:  map[string]ui.Element{},
@@ -155,6 +159,15 @@ func (t *toolTab) initWidget(a *root, w toolui.Widget, autoRun string) {
 	case toolui.TypeDiff:
 		t.diffs[w.ID] = newDiffSignal()
 		t.diffRans[w.ID] = ui.NewSignal(false)
+	case toolui.TypeJSON:
+		st := &jsonTreeState{}
+		if def, _ := w.Default.(string); def != "" {
+			if err := st.load([]byte(def)); err != nil {
+				app.LogDebug("plugin", "tool json default invalid", "plugin", t.pluginID, "tool", t.toolID, "id", w.ID)
+			}
+		}
+		t.jsons[w.ID] = st
+		t.jsonSig[w.ID] = ui.NewSignal(0)
 	}
 	for _, child := range w.Children {
 		t.initWidget(a, child, autoRun)
@@ -304,6 +317,21 @@ func (t *toolTab) applyValues(values map[string]any) {
 			t.values[id] = s
 			continue
 		}
+		if st := t.jsons[id]; st != nil {
+			s, ok := value.(string)
+			if !ok {
+				app.LogDebug("plugin", "tool value ignored", "plugin", t.pluginID, "tool", t.toolID, "id", id, "reason", "json wants string")
+				continue
+			}
+			if strings.TrimSpace(s) == "" {
+				st.reset()
+			} else {
+				// 解析失败不报错：错误位置直接画在 JSON 面板里。
+				_ = st.load([]byte(s))
+			}
+			t.bumpJSON(id)
+			continue
+		}
 		app.LogDebug("plugin", "tool value ignored", "plugin", t.pluginID, "tool", t.toolID, "id", id, "reason", "unknown widget")
 	}
 }
@@ -329,6 +357,8 @@ func (t *toolTab) outputText() string {
 			out, found = t.editorText(w.ID), true
 		case w.Type == toolui.TypeDiff:
 			out, found = diffText(t.diffOf(w.ID)), true
+		case w.Type == toolui.TypeJSON:
+			out, found = t.jsonText(w.ID), true
 		}
 	})
 	return out
@@ -361,6 +391,33 @@ func (t *toolTab) diffOf(id string) []toolui.DiffSegment {
 		return sig.Peek()
 	}
 	return nil
+}
+
+// jsonText 返回某个 JSON 控件最近一次收到的原文（解析失败时也有）。
+func (t *toolTab) jsonText(id string) string {
+	if st := t.jsons[id]; st != nil {
+		return st.raw
+	}
+	return ""
+}
+
+// bumpJSON 让 JSON 控件重建列表；展开/折叠与内容变化都走这里。
+func (t *toolTab) bumpJSON(id string) {
+	if sig := t.jsonSig[id]; sig != nil {
+		sig.Set(sig.Peek() + 1)
+	}
+}
+
+// withToolFont 给工具页的只读内容套上「工具插件」字体；字号 0 时保留继承值。
+func (a *root) withToolFont(el ui.Element) ui.Element {
+	f := a.settings.FontPrefs.Tool
+	if fam := strings.TrimSpace(f.Family); fam != "" {
+		el = el.Style(style.Font(fam))
+	}
+	if f.Size > 0 {
+		el = el.Style(style.FontSize(float32(f.Size)))
+	}
+	return el
 }
 
 // diffText 是 diff 片段的纯文本：保留相同与新增部分，即比较后的新文本。
@@ -646,6 +703,11 @@ func (a *root) resetTool(t *toolTab) {
 			if ran := t.diffRans[w.ID]; ran != nil {
 				ran.Set(false)
 			}
+		case toolui.TypeJSON:
+			if st := t.jsons[w.ID]; st != nil {
+				st.reset()
+				t.bumpJSON(w.ID)
+			}
 		}
 	})
 	t.autoSeq++
@@ -657,6 +719,9 @@ func (a *root) resetTool(t *toolTab) {
 
 func (a *root) copyToolSource(t *toolTab, source string) {
 	text := t.editorText(source)
+	if text == "" {
+		text = t.jsonText(source)
+	}
 	if text == "" {
 		text = diffText(t.diffOf(source))
 	}

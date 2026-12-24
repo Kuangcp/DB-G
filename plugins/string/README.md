@@ -1,6 +1,6 @@
 # String 工具插件
 
-一个标签里三页，用页内标签切换：
+一个标签里四页，用页内标签切换：
 
 - **字符串**：多行文本按行处理——去重、排序、加单/双引号、用逗号 JOIN 成 SQL `IN` 列表。
   能力对齐常见的在线字符串处理工具。
@@ -9,16 +9,18 @@
   能力对齐常见的在线文本 diff 工具。
 - **转义**：上输入、中间两排按钮（上排转义、下排还原）、下输出。`a\nb\nc` ↔ 三行；
   JSON 字符串字面量 `"{\"name\":12}"` ↔ `{"name":12}`；转换结果可复制。
+- **JSON**：左侧输入 JSON 文本，右侧渲染与查询结果预览相同的可折叠、带高亮的 JSON 树；
+  非法 JSON 在右侧显示第几行第几列、解析器原文和出错行。
 
 - 无数据库连接、无会话、无落盘；关闭标签即丢。
-- 只实现 `tool.run` 的 `convert` / `diff` / 转义动作；界面在 `manifest.json` 的 `tools[].ui`，
-  三页用 `tabs` + `page` 声明，页级 `autoRun` 决定编辑后重跑哪个动作；
+- 只实现 `tool.run` 的 `convert` / `diff` / 转义 / `json` 动作；界面在 `manifest.json` 的 `tools[].ui`，
+  四页用 `tabs` + `page` 声明，页级 `autoRun` 决定编辑后重跑哪个动作；
   内容块之间用 `split` 分隔，分隔线可拖动（双击恢复默认比例）。
 
 ## 构建
 
 ```bash
-make string-plugin          # dist/plugins/string/0.3.0
+make string-plugin          # dist/plugins/string/0.4.0
 make string-plugin-package  # .dbgp
 make string-plugin-install  # 装到 db-g.dev 配置目录并激活
 ```
@@ -54,3 +56,11 @@ make string-plugin-install  # 装到 db-g.dev 配置目录并激活
 3. 四个动作都只用 `esc_input` / `esc_output`；非法 JSON 字符串字面量返回 `invalid_input`，
    由工具页状态行显示错误。
 4. 转义页没有 `autoRun`：编辑输入后不会自动转换，点按钮才执行并回写只读输出。
+
+### JSON
+
+1. `json` 动作只回写输入原文到 `json_tree`；解析、树构建与错误定位都由宿主完成，
+   右侧直接复用查询结果预览的 JSON 树组件（同款配色、缩进与展开/折叠）。
+2. 树默认展开根节点；点节点展开/折叠，复制按钮写回输入的原始 JSON 文本。
+3. 非法 JSON 时右侧不画树：显示 1-based 行/列、`encoding/json` 的原始错误和出错行 + 插入符。
+4. JSON 页 `autoRun` 为 `json`：输入后 250ms 防抖重跑，也可点「渲染」或 `Ctrl+Enter`。

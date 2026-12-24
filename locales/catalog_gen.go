@@ -5674,6 +5674,30 @@ func (msgs Messages) JsonArraySummary(n int) string {
 	return Catalog.Format(msgs.locale, "jsonArraySummary", map[string]any{"n": n})
 }
 
+// ToolJSONEmpty says "Enter JSON on the left to render the tree"
+// in the language the app shows.
+func ToolJSONEmpty() string {
+	return Catalog.Say("toolJSONEmpty", nil)
+}
+
+// ToolJSONEmpty says "Enter JSON on the left to render the tree"
+// in the language of msgs.
+func (msgs Messages) ToolJSONEmpty() string {
+	return Catalog.Format(msgs.locale, "toolJSONEmpty", nil)
+}
+
+// ToolJSONInvalid says "Invalid JSON at line {line}, column {col}"
+// in the language the app shows.
+func ToolJSONInvalid(line int, col int) string {
+	return Catalog.Say("toolJSONInvalid", map[string]any{"line": line, "col": col})
+}
+
+// ToolJSONInvalid says "Invalid JSON at line {line}, column {col}"
+// in the language of msgs.
+func (msgs Messages) ToolJSONInvalid(line int, col int) string {
+	return Catalog.Format(msgs.locale, "toolJSONInvalid", map[string]any{"line": line, "col": col})
+}
+
 // ResultRerun says "Rerun This Query"
 // in the language the app shows.
 func ResultRerun() string {

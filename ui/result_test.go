@@ -572,11 +572,11 @@ func TestCellViewerJSONLongValueWraps(t *testing.T) {
 	if !a.cellView.JSONOK {
 		t.Fatal("JSON expected as tree")
 	}
-	if len(a.cellView.JSONRows) < 2 {
-		t.Fatalf("JSON rows = %d, want root + indications", len(a.cellView.JSONRows))
+	if len(a.cellView.JSON.rows) < 2 {
+		t.Fatalf("JSON rows = %d, want root + indications", len(a.cellView.JSON.rows))
 	}
 	var valueH float32
-	for _, row := range a.cellView.JSONRows {
+	for _, row := range a.cellView.JSON.rows {
 		if row.node.key == "indications" {
 			if !strings.Contains(row.node.summary, long) {
 				t.Fatalf("long value was cut: %q", row.node.summary)

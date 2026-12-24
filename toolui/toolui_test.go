@@ -76,6 +76,35 @@ func TestValidTool(t *testing.T) {
 	}
 }
 
+func TestJSONWidget(t *testing.T) {
+	tl := Tool{ID: "json", Label: "JSON", UI: Widget{Type: TypeColumn, Children: []Widget{
+		{Type: TypeJSON, ID: "tree"},
+		{Type: TypeButton, Host: HostCopy, Source: "tree", Label: "Copy"},
+	}}}
+	if err := tl.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tl.ValueWidgets()["tree"]; ok {
+		t.Fatal("json is an output widget, not an input value")
+	}
+	bad := []struct {
+		name string
+		w    Widget
+		want string
+	}{
+		{"no id", Widget{Type: TypeJSON}, "needs id"},
+		{"children", Widget{Type: TypeJSON, ID: "tree", Children: []Widget{{Type: TypeText, Text: "x"}}}, "takes no children"},
+	}
+	for _, tc := range bad {
+		cp := tl
+		cp.UI.Children = append([]Widget(nil), tl.UI.Children...)
+		cp.UI.Children[0] = tc.w
+		if err := cp.Validate(); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%s: err = %v, want %q", tc.name, err, tc.want)
+		}
+	}
+}
+
 func TestToolTimeout(t *testing.T) {
 	tl := validTool()
 	if got := tl.Timeout(); got != DefaultTimeout {

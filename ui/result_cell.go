@@ -253,8 +253,7 @@ func (a *root) resetCellView(fit bool) {
 		cv.Title += "（JSON）"
 	}
 	cv.JSONOK = false
-	cv.JSONRoot, cv.JSONRows = nil, nil
-	cv.JSONExpanded, cv.JSONTruncated = nil, false
+	cv.JSON.reset()
 	cv.FindOpen = false
 	cv.FindQuery.Set("")
 	cv.FindLast = ""
@@ -403,7 +402,7 @@ func (a *root) viewerToolbar() {
 		if a.cellView.TimeZone != "" {
 			ui.Text(a.cellView.TimeZone).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 		}
-		if a.cellView.JSONOK && a.cellView.JSONTruncated {
+		if a.cellView.JSONOK && a.cellView.JSON.truncated {
 			ui.Text(locales.JsonTooManyNodes(maxJSONTreeRows)).
 				Style(style.FontSize(11), style.TextColor(style.Palette.Warning), style.SingleLine(true))
 		}

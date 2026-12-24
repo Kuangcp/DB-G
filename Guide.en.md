@@ -102,11 +102,13 @@ Shared capabilities:
   tab switches, and closing the tab or restarting discards them; uninstalling or switching the plugin
   version closes its tool tabs.
 - Entries: the top “Tools” tray and Settings → Plugins → Open under an installed plugin.
-- The official `string` plugin (`make string-plugin-install`) has three pages: line conversion
-  (dedupe, sort, quote, JOIN), a character-level diff, and escaping (literal `\n` ↔ real newlines,
+- The official `string` plugin (`make string-plugin-install`) has four pages: line conversion
+  (dedupe, sort, quote, JOIN), a character-level diff, escaping (literal `\n` ↔ real newlines,
   a JSON string literal ↔ its raw text; input on top, two action rows in the middle — escape above,
-  restore below, same kind in one column — and copyable output below).
-  The first two pages convert as you type (250 ms debounce); the escape page runs on button click.
+  restore below, same kind in one column — and copyable output below), and JSON (input on the left,
+  the same collapsible highlighted tree as the result preview on the right; invalid JSON shows the
+  line/column, parser message and offending line instead of a tree).
+  Line/diff/JSON pages convert as you type (250 ms debounce); the escape page runs on button click.
   `Ctrl+Enter` reruns, `Ctrl+Shift+C` copies the output, and reset restores defaults.
 - Plugins only implement the stateless `tool.run` (`ToolRunner` / `ToolPlugin` in `plugin/sdk`); the UI
   and options live in `manifest.json` under `tools[].ui`. See `plugins/string/manifest.json` and

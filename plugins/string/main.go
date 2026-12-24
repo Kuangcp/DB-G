@@ -20,7 +20,7 @@ import (
 
 const (
 	pluginID      = "io.db-g.string"
-	pluginVersion = "0.3.0"
+	pluginVersion = "0.4.0"
 
 	// maxDiffBytes 限制参与字符级 diff 的文本总量：diff-match-patch 的
 	// 时间复杂度随文本差量增长，超大文本会把 250ms 防抖后的自动运行拖死。
@@ -83,6 +83,9 @@ func runTool(ctx context.Context, p protocol.ToolRunParams) (*protocol.ToolRunRe
 			return nil, &protocol.RPCError{Code: "invalid_input", Message: err.Error()}
 		}
 		return outputValue(escapeOutput, out), nil
+	case "json":
+		// 解析与错误定位都在宿主做：工具页右侧直接复用结果区的 JSON 树组件。
+		return outputValue(jsonOutput, sdk.StringValue(p.Values, jsonInput)), nil
 	case "diff":
 		before := sdk.StringValue(p.Values, "before")
 		after := sdk.StringValue(p.Values, "after")
@@ -103,6 +106,12 @@ func runTool(ctx context.Context, p protocol.ToolRunParams) (*protocol.ToolRunRe
 const (
 	escapeInput  = "esc_input"
 	escapeOutput = "esc_output"
+)
+
+// JSON 页的控件 id：左侧输入编辑器与右侧 JSON 树。
+const (
+	jsonInput  = "json_input"
+	jsonOutput = "json_tree"
 )
 
 func outputValue(id, text string) *protocol.ToolRunResult {

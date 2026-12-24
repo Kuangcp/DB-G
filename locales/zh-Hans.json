@@ -487,6 +487,8 @@
   "jsonCollapseKey": "收起：{key}",
   "jsonObjectSummary": "对象（{n} 项）",
   "jsonArraySummary": "数组（{n} 项）",
+  "toolJSONEmpty": "在左侧输入 JSON 后在这里显示树。",
+  "toolJSONInvalid": "JSON 格式错误：第 {line} 行第 {col} 列",
   "resultRerun": "重新执行此查询",
   "resultActions": "结果操作",
   "resultMaximize": "最大化结果区",

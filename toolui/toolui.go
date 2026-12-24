@@ -37,6 +37,7 @@ const (
 	TypeSegmented = "segmented"
 	TypeButton    = "button"
 	TypeDiff      = "diff"
+	TypeJSON      = "json"
 )
 
 // diff 值里单个片段的操作。
@@ -255,13 +256,13 @@ func (t *Tool) Validate() error {
 	if !isContainer(t.UI.Type) {
 		return fmt.Errorf("tool %q ui root must be %q or %q", t.ID, TypeColumn, TypeRow)
 	}
-	st := &walkState{ids: map[string]string{}, editors: map[string]bool{}, diffs: map[string]bool{}, actions: map[string]bool{}}
+	st := &walkState{ids: map[string]string{}, editors: map[string]bool{}, diffs: map[string]bool{}, jsons: map[string]bool{}, actions: map[string]bool{}}
 	if err := t.UI.validate("ui", 0, st); err != nil {
 		return fmt.Errorf("tool %q: %w", t.ID, err)
 	}
 	for _, source := range st.copySources {
-		if !st.editors[source] && !st.diffs[source] {
-			return fmt.Errorf("tool %q: copy source %q is not an editor or diff", t.ID, source)
+		if !st.editors[source] && !st.diffs[source] && !st.jsons[source] {
+			return fmt.Errorf("tool %q: copy source %q is not an editor, diff or json", t.ID, source)
 		}
 	}
 	if t.AutoRun != "" && !st.actions[t.AutoRun] {
@@ -280,6 +281,7 @@ type walkState struct {
 	ids         map[string]string
 	editors     map[string]bool
 	diffs       map[string]bool
+	jsons       map[string]bool
 	actions     map[string]bool
 	copySources []string
 	autoRuns    []string
@@ -427,6 +429,24 @@ func (w *Widget) validate(path string, depth int, st *walkState) error {
 		if len(w.Children) > 0 || w.Default != nil || len(w.Choices) > 0 ||
 			w.ReadOnly || w.NoLineNumbers || w.SoftWrap {
 			return fmt.Errorf("%s: diff takes no children/choices/editor fields", path)
+		}
+		if err := w.rejectButtonFields(path); err != nil {
+			return err
+		}
+		return nil
+	case TypeJSON:
+		if err := w.requireID(path, st); err != nil {
+			return err
+		}
+		st.jsons[w.ID] = true
+		if w.Default != nil {
+			if _, ok := w.Default.(string); !ok {
+				return fmt.Errorf("%s: json default must be a string", path)
+			}
+		}
+		if len(w.Children) > 0 || len(w.Choices) > 0 ||
+			w.ReadOnly || w.NoLineNumbers || w.SoftWrap {
+			return fmt.Errorf("%s: json takes no children/choices/editor fields", path)
 		}
 		if err := w.rejectButtonFields(path); err != nil {
 			return err

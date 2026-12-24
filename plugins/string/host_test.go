@@ -108,4 +108,15 @@ func TestHostRun(t *testing.T) {
 	if out.Values["esc_output"] != `{"name":12}` {
 		t.Fatalf("unquoted = %#v", out.Values)
 	}
+
+	out, err = m.RunTool(ctx, "io.db-g.string", "string", protocol.ToolRunParams{
+		ActionID: "json",
+		Values:   map[string]any{"json_input": `{"name":12}`},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Values["json_tree"] != `{"name":12}` {
+		t.Fatalf("json tree input = %#v", out.Values)
+	}
 }

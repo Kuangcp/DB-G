@@ -451,15 +451,18 @@ func TestStringManifestLayout(t *testing.T) {
 	if len(m.Tools) != 1 {
 		t.Fatalf("tools = %d", len(m.Tools))
 	}
-	pt := app.PluginTool{PluginID: "io.db-g.string", PluginName: "String", Version: "0.3.0", Tool: m.Tools[0]}
+	pt := app.PluginTool{PluginID: "io.db-g.string", PluginName: "String", Version: "0.4.0", Tool: m.Tools[0]}
 	a := newTestRoot()
 	f := &fakeToolSvc{tools: []app.PluginTool{pt}}
-	f.fn = func(action string, _ map[string]any) (map[string]any, error) {
+	f.fn = func(action string, values map[string]any) (map[string]any, error) {
 		switch action {
 		case "diff":
 			return map[string]any{"diff_out": []toolui.DiffSegment{{Op: toolui.DiffInsert, Text: "added"}}}, nil
 		case "unescape_lines":
 			return map[string]any{"esc_output": "converted"}, nil
+		case "json":
+			in, _ := values["json_input"].(string)
+			return map[string]any{"json_tree": in}, nil
 		}
 		return map[string]any{"output": ""}, nil
 	}
@@ -581,6 +584,68 @@ func TestStringManifestLayout(t *testing.T) {
 	tt.Frame()
 	if got := tt.Clipboard(); got != "converted" {
 		t.Fatalf("escape clipboard = %q", got)
+	}
+
+	// JSON 页：左侧输入、右侧树；点节点折叠/展开；非法 JSON 显示行列与出错行。
+	if err := tt.Click("JSON"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	jsonIn, ok := tt.Find("输入")
+	if !ok || jsonIn.W < 80 {
+		t.Fatalf("json input rect = %+v found=%v", jsonIn, ok)
+	}
+	tree, ok := tt.Find("树")
+	if !ok || tree.W < 80 || jsonIn.X >= tree.X || jsonIn.Y != tree.Y {
+		t.Fatalf("json panes are not side by side: input=%+v tree=%+v found=%v", jsonIn, tree, ok)
+	}
+	if !tt.HasText(locales.ToolJSONEmpty()) {
+		t.Fatalf("empty JSON hint missing: %q", tt.Texts())
+	}
+	tr.editors["json_input"].Buffer.Reset(`{"name":{"a":1}}`)
+	if err := tt.Click("渲染"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	st := tr.jsons["json_tree"]
+	if st == nil || st.root == nil || len(st.rows) != 2 {
+		t.Fatalf("json tree = %+v", st)
+	}
+	if err := tt.Click(locales.JsonExpandKey("name")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(st.rows) != 3 {
+		t.Fatalf("expand did not show children: %d rows", len(st.rows))
+	}
+	if err := tt.Click(locales.JsonCollapseKey("name")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(st.rows) != 2 {
+		t.Fatalf("collapse did not hide children: %d rows", len(st.rows))
+	}
+	if err := tt.Click("复制"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tt.Clipboard(); got != `{"name":{"a":1}}` {
+		t.Fatalf("json clipboard = %q", got)
+	}
+
+	tr.editors["json_input"].Buffer.Reset(`{"name":}`)
+	if err := tt.Click("渲染"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if st.parseErr == nil || st.root != nil {
+		t.Fatalf("invalid JSON should clear the tree: %+v", st)
+	}
+	if st.parseErr.line != 1 || st.parseErr.col != 9 {
+		t.Fatalf("parse error position = %d:%d", st.parseErr.line, st.parseErr.col)
+	}
+	if !tt.HasText(locales.ToolJSONInvalid(st.parseErr.line, st.parseErr.col)) {
+		t.Fatalf("JSON error text missing: %q", tt.Texts())
 	}
 }
 

@@ -203,6 +203,19 @@ func TestRunToolEscape(t *testing.T) {
 	}
 }
 
+func TestRunToolJSON(t *testing.T) {
+	out, err := runTool(context.Background(), protocol.ToolRunParams{
+		ToolID: "string", ActionID: "json",
+		Values: map[string]any{"json_input": `{"name":12}`},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := out.Values["json_tree"].(string); got != `{"name":12}` {
+		t.Fatalf("json_tree = %q", got)
+	}
+}
+
 func TestRunTool(t *testing.T) {
 	out, err := runTool(context.Background(), protocol.ToolRunParams{
 		ToolID: "string", ActionID: "convert",
