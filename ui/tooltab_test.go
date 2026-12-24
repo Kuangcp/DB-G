@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -154,6 +155,11 @@ func TestToolTabAutoRun(t *testing.T) {
 	tr := a.activeToolTab()
 	tt := newRootTester(t, a, 1200, 800)
 	tt.Frame()
+	outR, ok := tt.Find("结果")
+	if !ok {
+		t.Fatal("output editor missing")
+	}
+	before := tt.Image()
 
 	tr.editors["input"].Buffer.Reset("hello")
 	deadline := time.Now().Add(2 * time.Second)
@@ -169,6 +175,19 @@ func TestToolTabAutoRun(t *testing.T) {
 	}
 	if got := tr.editors["output"].Buffer.String(); got != "out:hello" {
 		t.Fatalf("output = %q", got)
+	}
+	// 自动运行不重建页面：输出必须靠编辑器状态自己重画出来。
+	after := tt.Image()
+	changed := 0
+	for y := int(outR.Y); y < int(outR.Y+outR.H); y++ {
+		for x := int(outR.X); x < int(outR.X+outR.W); x++ {
+			if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+				changed++
+			}
+		}
+	}
+	if changed == 0 {
+		t.Fatal("output editor did not repaint after auto run")
 	}
 }
 
@@ -582,7 +601,7 @@ func TestToolTabsAndDiffPage(t *testing.T) {
 	if len(f.calls) == 0 || f.calls[len(f.calls)-1].action != "diff" {
 		t.Fatalf("calls = %+v", f.calls)
 	}
-	if got := tr.diffs["diff_out"]; len(got) != 3 {
+	if got := tr.diffOf("diff_out"); len(got) != 3 {
 		t.Fatalf("diff segs = %#v", got)
 	}
 	for _, want := range []string{"same", "old", "new"} {
@@ -606,7 +625,7 @@ func TestToolTabsAndDiffPage(t *testing.T) {
 	if got := tr.editors["before"].Buffer.String(); got != "" {
 		t.Fatalf("before after reset = %q", got)
 	}
-	if got := tr.diffs["diff_out"]; len(got) != 0 {
+	if got := tr.diffOf("diff_out"); len(got) != 0 {
 		t.Fatalf("diff after reset = %#v", got)
 	}
 	if got := tr.editors["input"].Buffer.String(); got != "keep" {
@@ -639,17 +658,23 @@ func TestToolPageAutoRunAction(t *testing.T) {
 	}
 	tt.Frame()
 
+	// 自动运行不能 bump TempVersion：那会重建整页、卸载编辑器视图，
+	// 正在输入法组合中的中文会被打断。
+	tempBefore := a.tabs.TempVersion.Peek()
 	tr.editors["before"].Buffer.Reset("x")
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		time.Sleep(2 * time.Millisecond)
 		tt.Frame()
-		if len(tr.diffs["diff_out"]) > 0 {
+		if len(tr.diffOf("diff_out")) > 0 {
 			break
 		}
 	}
-	if len(tr.diffs["diff_out"]) == 0 {
+	if len(tr.diffOf("diff_out")) == 0 {
 		t.Fatalf("auto run did not fill diff: calls = %+v", f.calls)
+	}
+	if got := a.tabs.TempVersion.Peek(); got != tempBefore {
+		t.Fatalf("auto run rebuilt the tool page: TempVersion %d -> %d", tempBefore, got)
 	}
 	for _, call := range f.calls {
 		if call.action != "diff" {
@@ -703,5 +728,38 @@ func TestToolDiffDarkThemeTints(t *testing.T) {
 	}
 	if !green || !red {
 		t.Fatalf("diff tints not visible in dark theme: green=%v red=%v", green, red)
+	}
+}
+
+// 运行错误与运行中状态只刷新页头，不重建页面：错误要显示出来，
+// 但 TempVersion 不能变（输入法组合不能被打断）。
+func TestToolErrorShowsWithoutRebuild(t *testing.T) {
+	a := newTestRoot()
+	pt := testStringPlugin()
+	f := &fakeToolSvc{tools: []app.PluginTool{pt}}
+	f.fn = func(string, map[string]any) (map[string]any, error) {
+		return nil, errors.New("boom")
+	}
+	a.toolSvc = f
+	a.openToolTab(pt)
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	tempBefore := a.tabs.TempVersion.Peek()
+	if err := tt.Click("转换"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("boom") {
+		t.Fatalf("tool error missing: %q", tt.Texts())
+	}
+	if got := a.tabs.TempVersion.Peek(); got != tempBefore {
+		t.Fatalf("error rebuilt the tool page: TempVersion %d -> %d", tempBefore, got)
+	}
+	if err := tt.Click("重置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText("boom") {
+		t.Fatalf("reset left the error: %q", tt.Texts())
 	}
 }

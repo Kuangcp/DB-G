@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,8 +36,9 @@ type toolTab struct {
 	segs    map[string]*ui.Signal[int]
 	choices map[string][]toolui.Choice
 	tabs    map[string]*ui.Signal[int]
-	diffs   map[string][]toolui.DiffSegment
+	diffs   map[string]*ui.Signal[[]toolui.DiffSegment]
 	autoRun map[string]string // 值控件 id → 所属页的自动重跑动作
+	state   *ui.Signal[int]   // 运行中/错误等非输入状态；只驱动页头，不重建编辑器
 
 	busy          bool
 	err           string
@@ -67,8 +69,9 @@ func newToolTab(a *root, pt app.PluginTool) *toolTab {
 		segs:       map[string]*ui.Signal[int]{},
 		choices:    map[string][]toolui.Choice{},
 		tabs:       map[string]*ui.Signal[int]{},
-		diffs:      map[string][]toolui.DiffSegment{},
+		diffs:      map[string]*ui.Signal[[]toolui.DiffSegment]{},
 		autoRun:    map[string]string{},
+		state:      ui.NewSignal(0),
 		lastAction: pt.Tool.AutoRun,
 	}
 	t.initWidgets(a)
@@ -140,7 +143,7 @@ func (t *toolTab) initWidget(a *root, w toolui.Widget, autoRun string) {
 		}
 		t.values[w.ID] = def
 	case toolui.TypeDiff:
-		t.diffs[w.ID] = nil
+		t.diffs[w.ID] = newDiffSignal()
 	}
 	for _, child := range w.Children {
 		t.initWidget(a, child, autoRun)
@@ -249,7 +252,7 @@ func (t *toolTab) applyValues(values map[string]any) {
 				app.LogDebug("plugin", "tool value ignored", "plugin", t.pluginID, "tool", t.toolID, "id", id, "reason", err)
 				continue
 			}
-			t.diffs[id] = segs
+			t.diffs[id].Set(segs)
 			continue
 		}
 		if st := t.editors[id]; st != nil {
@@ -313,10 +316,23 @@ func (t *toolTab) outputText() string {
 		case w.Type == toolui.TypeEditor && w.ID == "output":
 			out, found = t.editorText(w.ID), true
 		case w.Type == toolui.TypeDiff:
-			out, found = diffText(t.diffs[w.ID]), true
+			out, found = diffText(t.diffOf(w.ID)), true
 		}
 	})
 	return out
+}
+
+// newDiffSignal 是 diff 片段信号；切片不能直接用 NewSignal。
+func newDiffSignal() *ui.Signal[[]toolui.DiffSegment] {
+	return ui.NewSignalFunc[[]toolui.DiffSegment](nil, slices.Equal)
+}
+
+// diffOf 返回某个 diff 控件最近一次的输出。
+func (t *toolTab) diffOf(id string) []toolui.DiffSegment {
+	if sig := t.diffs[id]; sig != nil {
+		return sig.Peek()
+	}
+	return nil
 }
 
 // diffText 是 diff 片段的纯文本：保留相同与新增部分，即比较后的新文本。
@@ -434,6 +450,14 @@ func (a *root) pluginToolsOf(pluginID string) []app.PluginTool {
 	return out
 }
 
+// toolStateChanged 只刷新工具页的运行状态，不 bump TempVersion：
+// 重建整页会卸载编辑器视图，正在输入法组合中的中文会被打断。
+func (a *root) toolStateChanged(t *toolTab) {
+	if t != nil && t.state != nil {
+		t.state.Update(func(n int) int { return n + 1 })
+	}
+}
+
 func (a *root) scheduleToolAutoRun(t *toolTab, action string) {
 	if t == nil || t.closed || action == "" {
 		return
@@ -456,7 +480,7 @@ func (a *root) runToolAction(t *toolTab, action string) {
 	}
 	if a.toolSvc == nil {
 		t.err = locales.PluginsUnavailable()
-		a.tempChanged()
+		a.toolStateChanged(t)
 		return
 	}
 	if t.busy {
@@ -469,7 +493,7 @@ func (a *root) runToolAction(t *toolTab, action string) {
 	t.seq++
 	seq := t.seq
 	values := t.collectValues()
-	a.tempChanged()
+	a.toolStateChanged(t)
 
 	var out map[string]any
 	var err error
@@ -490,11 +514,11 @@ func (a *root) finishToolRun(t *toolTab, seq uint64, out map[string]any, err err
 	if err != nil {
 		t.err = app.ErrorText(err)
 		t.pendingAction = ""
-		a.tempChanged()
+		a.toolStateChanged(t)
 		return
 	}
 	t.applyValues(out)
-	a.tempChanged()
+	a.toolStateChanged(t)
 	if t.pendingAction != "" {
 		action := t.pendingAction
 		t.pendingAction = ""
@@ -560,20 +584,22 @@ func (a *root) resetTool(t *toolTab) {
 				t.values[w.ID] = def
 			}
 		case toolui.TypeDiff:
-			t.diffs[w.ID] = nil
+			if sig := t.diffs[w.ID]; sig != nil {
+				sig.Set(nil)
+			}
 		}
 	})
 	t.autoSeq++
 	t.seq++
 	t.busy = false
 	t.pendingAction = ""
-	a.tempChanged()
+	a.toolStateChanged(t)
 }
 
 func (a *root) copyToolSource(t *toolTab, source string) {
 	text := t.editorText(source)
 	if text == "" {
-		text = diffText(t.diffs[source])
+		text = diffText(t.diffOf(source))
 	}
 	if text == "" {
 		return

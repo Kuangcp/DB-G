@@ -32,16 +32,23 @@ func (a *root) toolPane() {
 			ui.Text(locales.ToolPluginInfo(t.pluginName, t.version)).
 				Style(style.FontSize(11), style.TextColor(th.TextMuted), style.SingleLine(true))
 			ui.Spacer()
-			if t.busy {
-				ui.Spinner()
-				ui.Text(locales.ToolRunning()).Style(style.FontSize(11), style.TextColor(th.TextMuted))
-			}
+			// 运行状态用信号单独刷新：重建整页会打断编辑器里的输入法组合。
+			ui.Dynamic(func() {
+				t.state.Get()
+				if t.busy {
+					ui.Spinner()
+					ui.Text(locales.ToolRunning()).Style(style.FontSize(11), style.TextColor(th.TextMuted))
+				}
+			})
 		})
 		body := a.toolWidget(t, t.tool.UI)
 		body.Style(style.Grow(1), style.Width(style.Fill))
-		if t.err != "" {
-			ui.Text(t.err).Style(style.FontSize(11), style.TextColor(th.Danger), style.SingleLine(true)).Tooltip(t.err)
-		}
+		ui.Dynamic(func() {
+			t.state.Get()
+			if t.err != "" {
+				ui.Text(t.err).Style(style.FontSize(11), style.TextColor(th.Danger), style.SingleLine(true)).Tooltip(t.err)
+			}
+		})
 	})
 }
 
@@ -180,14 +187,12 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 	case toolui.TypeDivider:
 		return toolStyle(ui.Divider(), w)
 	case toolui.TypeDiff:
-		segs := t.diffs[w.ID]
-		scroll := toolStyle(ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.Padding(6)), w)
-		if len(segs) == 0 {
-			scroll.Children(func() {
-				ui.Text(locales.ToolDiffIdle()).Style(style.FontSize(12), style.TextColor(th.TextMuted))
-			})
-			return scroll
+		sig := t.diffs[w.ID]
+		if sig == nil {
+			sig = newDiffSignal()
+			t.diffs[w.ID] = sig
 		}
+		scroll := toolStyle(ui.ScrollView().Style(style.Grow(1), style.Width(style.Fill), style.Padding(6)), w)
 		family, size := a.resultTextFont()
 		// 深色主题下 0.18 的填充几乎看不出来：提高透明度，并用主题的
 		// Success/Danger 给文字上色，亮暗主题都能分辨新增与删除。
@@ -195,27 +200,37 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 		if th.Dark {
 			tint = 0.34
 		}
-		spans := make([]ui.Span, 0, len(segs))
-		for _, seg := range segs {
-			text := seg.Text
-			attrs := []style.Attr{style.FontSize(size)}
-			if family != "" {
-				attrs = append(attrs, style.Font(family))
-			}
-			switch seg.Op {
-			case toolui.DiffInsert:
-				attrs = append(attrs, style.Background(th.Success.Alpha(tint)), style.TextColor(th.Success))
-			case toolui.DiffDelete:
-				attrs = append(attrs, style.Background(th.Danger.Alpha(tint)), style.TextColor(th.Danger))
-			case toolui.DiffSkip:
-				n, _ := strconv.Atoi(seg.Text)
-				text = locales.ToolDiffCollapsed(n)
-				attrs = append(attrs, style.TextColor(th.TextMuted), style.Italic(true))
-			}
-			spans = append(spans, ui.Span{Text: text, Style: style.Of(attrs...)})
-		}
 		scroll.Children(func() {
-			ui.Spans(spans).Selectable()
+			// 输出走信号：自动运行只更新片段，不重建页面。
+			ui.Spans(func() []ui.Span {
+				segs := sig.Get()
+				if len(segs) == 0 {
+					return []ui.Span{{
+						Text:  locales.ToolDiffIdle(),
+						Style: style.Of(style.FontSize(12), style.TextColor(th.TextMuted)),
+					}}
+				}
+				spans := make([]ui.Span, 0, len(segs))
+				for _, seg := range segs {
+					text := seg.Text
+					attrs := []style.Attr{style.FontSize(size)}
+					if family != "" {
+						attrs = append(attrs, style.Font(family))
+					}
+					switch seg.Op {
+					case toolui.DiffInsert:
+						attrs = append(attrs, style.Background(th.Success.Alpha(tint)), style.TextColor(th.Success))
+					case toolui.DiffDelete:
+						attrs = append(attrs, style.Background(th.Danger.Alpha(tint)), style.TextColor(th.Danger))
+					case toolui.DiffSkip:
+						n, _ := strconv.Atoi(seg.Text)
+						text = locales.ToolDiffCollapsed(n)
+						attrs = append(attrs, style.TextColor(th.TextMuted), style.Italic(true))
+					}
+					spans = append(spans, ui.Span{Text: text, Style: style.Of(attrs...)})
+				}
+				return spans
+			}).Selectable()
 		})
 		return scroll
 	case toolui.TypeEditor:
@@ -266,9 +281,10 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 			el = ui.Button(label)
 		}
 		el = el.Style(style.Radius(controlRadius()), style.Height(30), style.NoShrink(true))
-		if t.busy {
-			el = el.Disabled(true)
-		}
+		el = el.Disabled(func() bool {
+			t.state.Get()
+			return t.busy
+		})
 		switch {
 		case w.Host == toolui.HostCopy:
 			el.OnClick(func() { a.copyToolSource(t, w.Source) })
