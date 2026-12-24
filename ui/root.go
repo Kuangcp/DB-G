@@ -40,6 +40,7 @@ type root struct {
 	ai                    aiState
 	con                   *app.Console
 	win                   *mygo.Window
+	uiCtx                 *ui.Context // 最近一帧的窗口上下文；窗口回调不在构建期时用它
 	postMu                stdsync.Mutex
 	postQueue             []func() // headless：后台完成回调排队，由测试 Frame 在 UI 线程排空
 	uiPending             atomic.Int32

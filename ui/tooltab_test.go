@@ -792,12 +792,32 @@ func TestFocusedToolEditor(t *testing.T) {
 		t.Fatal("focused editor not found")
 	}
 
-	// 聚焦按钮后不能把编辑器当成焦点所在。
+	// 重挂输入法：焦点不丢，文本输入仍然有效。
+	a.reinstateToolIME()
+	tt.Frame()
+	if active, _ := tt.TextInputActive(); !active {
+		t.Fatal("text input lost after reinstating IME")
+	}
+	tt.Type("x")
+	tt.Frame()
+	if got := tr.editors["before"].Buffer.String(); got != "x" {
+		t.Fatalf("editor lost focus: %q", got)
+	}
+
+	// 聚焦按钮后不能把编辑器当成焦点所在，也不能抢焦点。
 	if err := tt.Click("比较"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if _, ok := tr.focusedEditor(); ok {
 		t.Fatal("button focus reported as editor focus")
+	}
+	before := tr.editors["before"].Buffer.String()
+	a.reinstateToolIME()
+	tt.Frame()
+	tt.Type("y")
+	tt.Frame()
+	if got := tr.editors["before"].Buffer.String(); got != before {
+		t.Fatalf("reinstate stole focus: %q", got)
 	}
 }

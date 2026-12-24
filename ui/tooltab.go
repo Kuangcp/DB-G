@@ -462,11 +462,11 @@ func (a *root) reinstateToolIME() {
 		return
 	}
 	focused, ok := t.focusedEditor()
-	if !ok {
+	if !ok || a.uiCtx == nil {
 		return
 	}
-	c := ui.Current()
-	c.Blur()
+	// 窗口 OnFocus 不在视图构建期，ui.Current 不可用：用最近一帧的上下文。
+	a.uiCtx.Blur()
 	focused.Focus(ui.FocusOptions{PreventScroll: true})
 }
 

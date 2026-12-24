@@ -36,6 +36,8 @@ func (a *root) frameStart() {
 // view 是一帧的真正构建（由 guardView 包裹）。
 func (a *root) view() {
 	defer func() { a.pointerDouble = false }()
+	// 窗口回调（如 OnFocus）可能不在构建期，当前上下文只能在这里留下。
+	a.uiCtx = ui.Current()
 	a.frameStart()
 	a.drawOverlays()
 	a.drawShell()
