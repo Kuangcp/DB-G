@@ -284,8 +284,12 @@ func (a *root) Attach(win *mygo.Window) {
 	win.OnFileDrop(func(e *mygo.FileDropEvent) { a.handleDroppedFiles(e.Paths) })
 	win.OnFocus(func() {
 		// 窗口重新获得焦点时先让当前事件处理完，再做外部文件轮询，
-		// 避免切换窗口后的第一次点击/右键等待磁盘扫描。
-		a.deferUI(func() { a.pollExternalFiles(true) })
+		// 避免切换窗口后的第一次点击/右键等待磁盘扫描；工具页还要
+		// 重挂输入法上下文，否则切出去再回来中文输入失效。
+		a.deferUI(func() {
+			a.pollExternalFiles(true)
+			a.reinstateToolIME()
+		})
 	})
 	win.OnClose(func(e *mygo.CloseEvent) {
 		// 整库导出/导入尚未完成时先确认，避免用户顺手关窗把文件/事务中断。

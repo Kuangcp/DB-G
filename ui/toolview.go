@@ -243,7 +243,9 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 		if label := w.LabelFor(locale); label != "" {
 			el = el.Label(label)
 		}
-		return toolStyle(el, w)
+		el = toolStyle(el, w)
+		t.editorEls[w.ID] = el
+		return el
 	case toolui.TypeToggle:
 		sig := t.toggles[w.ID]
 		if sig == nil {

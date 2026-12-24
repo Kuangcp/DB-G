@@ -30,15 +30,16 @@ type toolTab struct {
 	version    string
 	tool       toolui.Tool
 
-	values  map[string]any
-	editors map[string]*myeditor.State
-	toggles map[string]*ui.Signal[bool]
-	segs    map[string]*ui.Signal[int]
-	choices map[string][]toolui.Choice
-	tabs    map[string]*ui.Signal[int]
-	diffs   map[string]*ui.Signal[[]toolui.DiffSegment]
-	autoRun map[string]string // 值控件 id → 所属页的自动重跑动作
-	state   *ui.Signal[int]   // 运行中/错误等非输入状态；只驱动页头，不重建编辑器
+	values    map[string]any
+	editors   map[string]*myeditor.State
+	toggles   map[string]*ui.Signal[bool]
+	segs      map[string]*ui.Signal[int]
+	choices   map[string][]toolui.Choice
+	tabs      map[string]*ui.Signal[int]
+	diffs     map[string]*ui.Signal[[]toolui.DiffSegment]
+	autoRun   map[string]string // 值控件 id → 所属页的自动重跑动作
+	state     *ui.Signal[int]   // 运行中/错误等非输入状态；只驱动页头，不重建编辑器
+	editorEls map[string]ui.Element
 
 	busy          bool
 	err           string
@@ -72,6 +73,7 @@ func newToolTab(a *root, pt app.PluginTool) *toolTab {
 		diffs:      map[string]*ui.Signal[[]toolui.DiffSegment]{},
 		autoRun:    map[string]string{},
 		state:      ui.NewSignal(0),
+		editorEls:  map[string]ui.Element{},
 		lastAction: pt.Tool.AutoRun,
 	}
 	t.initWidgets(a)
@@ -448,6 +450,34 @@ func (a *root) pluginToolsOf(pluginID string) []app.PluginTool {
 		}
 	}
 	return out
+}
+
+// reinstateToolIME 在窗口重新获得焦点后刷新输入法上下文：GTK 的
+// gtkIMContextFocusIn 只在文本控件已经有窗口焦点时才生效，窗口切走
+// 回来时引擎先发文本状态、后拿到 GTK 焦点，输入法就不会再挂上。
+// 先 Blur 再 Focus 同一个编辑器，让文本状态走一遍 inactive → active。
+func (a *root) reinstateToolIME() {
+	t := a.activeToolTab()
+	if t == nil {
+		return
+	}
+	focused, ok := t.focusedEditor()
+	if !ok {
+		return
+	}
+	c := ui.Current()
+	c.Blur()
+	focused.Focus(ui.FocusOptions{PreventScroll: true})
+}
+
+// focusedEditor 返回当前拿到焦点的工具编辑器；没聚焦在编辑器上时 false。
+func (t *toolTab) focusedEditor() (ui.Element, bool) {
+	for _, el := range t.editorEls {
+		if ui.Untrack(func() bool { return el.Focused() }) {
+			return el, true
+		}
+	}
+	return ui.Element{}, false
 }
 
 // toolStateChanged 只刷新工具页的运行状态，不 bump TempVersion：

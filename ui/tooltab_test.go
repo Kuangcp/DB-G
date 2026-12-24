@@ -763,3 +763,41 @@ func TestToolErrorShowsWithoutRebuild(t *testing.T) {
 		t.Fatalf("reset left the error: %q", tt.Texts())
 	}
 }
+
+// 窗口切走再回来时输入法上下文会失效：reinst 通过 Blur+Focus 让文本状态
+// 走一遍 inactive → active。这里验证只在编辑器真的聚焦时才动手，避免抢焦点。
+func TestFocusedToolEditor(t *testing.T) {
+	a := newTestRoot()
+	pt := testTabbedPlugin()
+	a.toolSvc = &fakeToolSvc{tools: []app.PluginTool{pt}}
+	a.openToolTab(pt)
+	tr := a.activeToolTab()
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("二页"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	r, ok := tt.Find("变更前")
+	if !ok {
+		t.Fatal("before editor missing")
+	}
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	if active, _ := tt.TextInputActive(); !active {
+		t.Fatal("editor did not take text input")
+	}
+
+	if _, ok := tr.focusedEditor(); !ok {
+		t.Fatal("focused editor not found")
+	}
+
+	// 聚焦按钮后不能把编辑器当成焦点所在。
+	if err := tt.Click("比较"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tr.focusedEditor(); ok {
+		t.Fatal("button focus reported as editor focus")
+	}
+}
