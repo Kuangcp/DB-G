@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo"
 
 	"db-g/app"
 	"db-g/engine"
@@ -76,6 +79,52 @@ func TestHeadlessHelper(t *testing.T) {
 	}
 	if a.hasWindow() {
 		t.Fatal("hasWindow must agree with headless")
+	}
+}
+
+// 打开/关闭设置窗口会 bumpWindow。对象树 Async 管道不能因此重建，
+// 否则保留下来的上一次 DDL 请求会被新 Watch 立即重放，关掉的 DDL 弹窗又弹出来。
+func TestBumpWindowDoesNotReplayDDLRequest(t *testing.T) {
+	a := newSidebarRoot(t)
+	p := app.ConnProfile{Name: "lib", Kind: "sqlite", Path: seedConnFile(t)}
+	if err := a.store.Add(p); err != nil {
+		t.Fatal(err)
+	}
+	stored := a.store.List()[0]
+	fake := &ddlClickSession{}
+	a.testSetSession(stored.ID, fake)
+	// 模拟主窗口已挂上：asyncBridge 只在有窗口时建管道；视图只挂 asyncHost/ddlPanel，
+	// 不碰窗口方法，所以零值 Window 仅用于 hasWindow() 判定。
+	a.win = &mygo.Window{}
+	tt := newTester(t, func() {
+		a.asyncHost()
+		a.ddlPanel()
+	}, 800, 600)
+	tt.Frame()
+
+	obj := engine.DBObject{Kind: engine.ObjectIndex, Name: "idx_users_name", Owner: "users"}
+	a.loadObjectDDL(stored, obj)
+	wait := func(d time.Duration, cond func() bool) bool {
+		deadline := time.Now().Add(d)
+		for time.Now().Before(deadline) {
+			tt.Frame()
+			if cond() {
+				return true
+			}
+			time.Sleep(time.Millisecond)
+		}
+		return cond()
+	}
+	if !wait(2*time.Second, func() bool { return a.modal.DDLOpen.Get() && fake.calls == 1 }) {
+		t.Fatalf("DDL did not open: calls=%d open=%v", fake.calls, a.modal.DDLOpen.Get())
+	}
+	a.modal.DDLOpen.Set(false)
+	tt.Frame()
+
+	a.bumpWindow() // 设置窗口打开/关闭都会走到这里
+	if wait(100*time.Millisecond, func() bool { return fake.calls > 1 || a.modal.DDLOpen.Get() }) {
+		t.Fatalf("bumpWindow replayed the old DDL request: calls=%d open=%v",
+			fake.calls, a.modal.DDLOpen.Get())
 	}
 }
 

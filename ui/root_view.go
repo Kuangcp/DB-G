@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -46,11 +47,15 @@ func (a *root) view() {
 	a.windowRim()
 }
 
-// asyncHost 在窗口句柄接通后（windowVersion 变化）建立对象树 Async 管道。
-// 单独一个只依赖 windowVersion 的 Dynamic，主题/标签/弹窗变化不会重建它，
-// 正在进行的 schema/表详情/DDL 请求不会被无谓取消。
+// asyncHost 在窗口句柄接通后建立对象树 Async 管道。
+// 只在真正换窗口时重建：windowVersion 在设置窗口打开/关闭时也会 bump，
+// 若按版本号重建，保留的请求信号会被新 Watch 立即重放（上次关掉的 DDL 弹窗
+// 会再次弹出），正在进行的 schema/表详情/DDL 请求也会被取消。
 func (a *root) asyncHost() {
-	ui.DynamicOn(func() int { return a.windowVersion.Get() }, func(int) {
+	ui.DynamicOn(func() *mygo.Window {
+		a.windowVersion.Get()
+		return a.win
+	}, func(*mygo.Window) {
 		a.asyncBridge()
 	})
 }
