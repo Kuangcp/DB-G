@@ -167,7 +167,7 @@ func TestInlineEditorPicksTime(t *testing.T) {
 	if a.edit.InlineText.Get() != "10:15:30" {
 		t.Fatalf("picked hour must update the text: %q", a.edit.InlineText.Get())
 	}
-	if err := tt.Click("Increase"); err != nil {
+	if err := tt.Click("增加"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
