@@ -538,6 +538,7 @@ func (a *root) keyPane(t *keyTab) {
 				})
 				ui.Button(locales.KeyCancel()).OnClick(func() {
 					t.deleteOpen = false
+					a.tempChanged()
 				})
 			})
 		}

@@ -645,6 +645,33 @@ func TestKeyEditHashAndDelete(t *testing.T) {
 	}
 }
 
+func TestKeyDeleteConfirmCancelClears(t *testing.T) {
+	sess := &fakeKeySession{values: []engine.KeyValue{
+		{Type: "string", Columns: []string{"value"}, Rows: [][]any{{"v"}}, Total: 1, Done: true, Fingerprint: "fp"},
+	}}
+	a, p := redisTestRoot(t, sess)
+	a.openKeyTab(p, "db0", "k")
+	tt := newRootTester(t, a, 900, 600)
+	tt.Frame()
+	if err := tt.Click(locales.KeyDelete()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(locales.KeyDeleteConfirm()) {
+		t.Fatalf("delete confirm missing: %v", tt.Texts())
+	}
+	if err := tt.Click(locales.KeyCancel()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if tt.HasText(locales.KeyDeleteConfirm()) {
+		t.Fatalf("delete confirm stayed after cancel: %v", tt.Texts())
+	}
+	if len(sess.deleted) != 0 {
+		t.Fatalf("cancel must not delete: %+v", sess.deleted)
+	}
+}
+
 func TestKeyTTLAndRenameUI(t *testing.T) {
 	sess := &fakeKeySession{values: []engine.KeyValue{
 		{Type: "string", Columns: []string{"value"}, Rows: [][]any{{"v"}}, Total: 1, Done: true, Fingerprint: "fp"},
