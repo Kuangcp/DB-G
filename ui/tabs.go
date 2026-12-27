@@ -154,18 +154,12 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 		return s.Of(s.BorderWidth(0, 0, 0, 1), s.BorderColor(t.Border))
 	}))
 	btn.Style(s.Hover(s.Background(t.SurfaceHover)))
-	// 上边线画出来而不是边框，切换时尺寸与文字位置不动；激活变化会由
+	// 上边线与激活颜色都不改尺寸和字重，切换时尺寸与文字位置不动；激活变化会由
 	// 标题/颜色绑定带回一次重绘。
 	btn.Draw(func(p *ui.Painter, r ui.Rect) {
 		if active.Peek() {
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 2}, t.Accent, 0)
 		}
-	})
-	bold := ui.NewMemo(func() s.Weight {
-		if active.Get() {
-			return s.Bold
-		}
-		return s.Regular
 	})
 	titleCol := ui.NewMemo(func() s.Color {
 		if active.Get() {
@@ -192,7 +186,7 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 			if icon := connKindIcon(item.IconKind); icon != nil {
 				ui.Icon(icon).Style(s.FontSize(size), s.TextColor(connKindColor(item.IconKind)))
 			}
-			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
+			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.TextColor(titleCol))
 			ui.Show(showSub, func() {
 				small := max(float32(10), size-2)
 				ui.Text("/").Style(s.FontSize(small), s.TextColor(s.Palette.TextMuted))
@@ -202,20 +196,20 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 			if icon := objectKindIcon(item.ObjectKind); icon != nil {
 				ui.Icon(icon).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
 			}
-			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
+			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.TextColor(titleCol))
 		case tabDB:
 			ui.Icon(iconDatabase).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
-			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
+			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.TextColor(titleCol))
 		case tabResource:
 			if kind := a.connKindOf(connID); true {
 				if icon := connKindIcon(kind); icon != nil {
 					ui.Icon(icon).Style(s.FontSize(size), s.TextColor(connKindColor(kind)))
 				}
 			}
-			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
+			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.TextColor(titleCol))
 		case tabMonitor:
 			ui.Icon(iconActivity).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
-			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
+			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.TextColor(titleCol))
 			if item.ShowSub {
 				small := max(float32(10), size-2)
 				ui.Text("/").Style(s.FontSize(small), s.TextColor(s.Palette.TextMuted))
@@ -227,7 +221,7 @@ func (a *root) tabStripRow(st *ui.Store[tabStripItem]) {
 			} else {
 				ui.Icon(iconFunction).Style(s.FontSize(size), s.TextColor(s.Palette.TextMuted))
 			}
-			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.FontWeight(bold), s.TextColor(titleCol))
+			ui.Text(title).Style(s.FontSize(size), s.SingleLine(true), s.TextColor(titleCol))
 		}
 	})
 
@@ -857,10 +851,7 @@ func (a *root) tabPanelConsoleRow(rec app.ConsoleRecord, showConsole, collapsed 
 		if collapsed {
 			return
 		}
-		srcText := ui.Text(src).Style(s.FontSize(size), s.SingleLine(true))
-		if active {
-			srcText.Style(s.FontWeight(s.Bold))
-		}
+		ui.Text(src).Style(s.FontSize(size), s.SingleLine(true))
 		if showConsole {
 			sub := max(float32(10), size-2)
 			ui.Text("/").Style(s.FontSize(sub), s.TextColor(s.Palette.TextMuted))
@@ -892,10 +883,7 @@ func (a *root) tabPanelViewerRow(t *viewerTab, collapsed bool) ui.Element {
 		if collapsed {
 			return
 		}
-		txt := ui.Text(t.obj.Name).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
-		if active {
-			txt.Style(s.FontWeight(s.Bold))
-		}
+		ui.Text(t.obj.Name).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
 	})
 	row.OnClick(func() {
 		a.deferActivateViewer(t.id)
@@ -915,10 +903,7 @@ func (a *root) tabPanelMonitorRow(t *monitorTab, collapsed bool) ui.Element {
 		if collapsed {
 			return
 		}
-		title := ui.Text(locales.MonitorTabTitle()).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
-		if active {
-			title.Style(s.FontWeight(s.Bold))
-		}
+		ui.Text(locales.MonitorTabTitle()).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
 		sub := max(float32(10), a.tabFontSize()-2)
 		ui.Text("/").Style(s.FontSize(sub), s.TextColor(s.Palette.TextMuted))
 		ui.Text(t.name).Style(s.FontSize(sub), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
@@ -949,10 +934,7 @@ func (a *root) tabPanelToolRow(t *toolTab, collapsed bool) ui.Element {
 		if collapsed {
 			return
 		}
-		txt := ui.Text(label).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
-		if active {
-			txt.Style(s.FontWeight(s.Bold))
-		}
+		ui.Text(label).Style(s.FontSize(a.tabFontSize()), s.SingleLine(true))
 	})
 	row.OnClick(func() {
 		a.deferActivateTool(t.id)
