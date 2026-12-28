@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"testing"
 
 	"db-g/app"
@@ -68,6 +69,46 @@ func TestAllConnKindsLinked(t *testing.T) {
 		if !engine.Registered(kind) {
 			t.Fatalf("%s 未注册：main.go 缺 _ \"db-g/driver/%s\"", kind, kind)
 		}
+	}
+}
+
+func TestFilterOpenFiles(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "ok.sql")
+	if err := os.WriteFile(good, []byte("SELECT 1;\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(dir, "missing.sql")
+	notSQL := filepath.Join(dir, "note.txt")
+	if err := os.WriteFile(notSQL, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var errOut bytes.Buffer
+	got := filterOpenFiles([]string{good, missing, notSQL}, &errOut)
+	want, err := app.NormalizeExternalPath(good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{want}) {
+		t.Fatalf("valid = %v, want [%s]", got, want)
+	}
+	msg := errOut.String()
+	if !strings.Contains(msg, "missing.sql") || !strings.Contains(msg, "note.txt") {
+		t.Fatalf("errors = %q", msg)
+	}
+	if got := filterOpenFiles([]string{missing}, &errOut); len(got) != 0 {
+		t.Fatalf("missing must be filtered: %v", got)
+	}
+}
+
+func TestOpenLaunchArgs(t *testing.T) {
+	got := openLaunchArgs("/tmp/cfg", []string{"/a.sql", "/b.sql"})
+	want := []string{"--config-path", "/tmp/cfg", "-o", "/a.sql", "-o", "/b.sql"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("args = %v, want %v", got, want)
+	}
+	if got := openLaunchArgs("", nil); len(got) != 0 {
+		t.Fatalf("no config/files must produce no args: %v", got)
 	}
 }
 

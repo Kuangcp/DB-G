@@ -20,7 +20,7 @@
 DB-G 是本地优先的桌面数据库客户端：不装运行时、不连云端、不收集数据。下载后双击就是一个完整的 SQL 工作台，连接、查询、改数据、导出全部在本机完成。
 
 - **开箱即用**：Windows / Linux / macOS 各一个独立可执行文件，无 Java、无 Electron、无 WebView 运行时；界面原生绘制，冷启动即用。
-- **命令行打开 SQL**：`db-g -o /path/to/aa.sql`（可重复 `-o`），等价于把 `.sql` 文件拖入窗口；已有实例运行时会通过本机 IPC 转交给它并聚焦已有窗口，不再开新窗口；`db-g -version` 查看版本。`db-g --config-path /tmp/db-g-fresh` 可把连接、控制台、历史、日志等全部数据放到指定目录，方便调试全新数据的导入导出。
+- **命令行打开 SQL**：`db-g -o /path/to/aa.sql`（可重复 `-o`），等价于把 `.sql` 文件拖入窗口；文件不存在时只在终端报错，不唤起已有窗口；已有实例运行时会通过本机 IPC 转交给它并聚焦已有窗口，不再开新窗口；没有实例时会脱离当前终端在后台启动窗口，关掉终端也不会退出；`db-g -version` 查看版本。`db-g --config-path /tmp/db-g-fresh` 可把连接、控制台、历史、日志等全部数据放到指定目录，方便调试全新数据的导入导出。
 - **一个窗口十一种库**：SQLite、rqlite（HTTP 上的 SQLite）、MySQL、MariaDB、TiDB（MySQL 协议）、PostgreSQL、TimescaleDB、Neon、Supabase（PostgreSQL 协议）、ClickHouse 与 Redis（命令控制台）共用连接管理、标签、结果表格与导出流程，不必在几个客户端之间切换。
 - **插件 v2 能力**：插件可在 manifest 声明连接字段（秘密字段加密）、单色图标与控制台语法；`resources`/`records` 类插件提供资源树、记录页与健康状态，无需内置驱动即可接入搜索、KV/配置中心等数据源。
 - **插件工具（tools）与 String**：manifest v3 增加 `tools[]`，插件用声明式原生 UI 树（`toolui`）定义界面与动作绑定，宿主用 mygo 渲染；工具标签与控制台平级、无连接/无落盘。官方 `string` 插件提供去重、排序、单/双引号与 JOIN、字符级 diff、`\n` ↔ 多行与 JSON 字符串 ↔ 正文的双向转义，以及复用结果预览的可折叠 JSON 树（非法 JSON 标出行列）（`make string-plugin-install`）。

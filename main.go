@@ -49,6 +49,33 @@ type secondLaunch struct {
 	dir  string
 }
 
+// filterOpenFiles 检查 -o 指定的 SQL 文件；不可用的文件把原因打印到 errOut。
+// 返回可打开的规范化绝对路径。
+func filterOpenFiles(files []string, errOut io.Writer) []string {
+	valid := make([]string, 0, len(files))
+	for _, raw := range files {
+		norm, err := app.CheckExternalSQL(raw)
+		if err != nil {
+			fmt.Fprintf(errOut, "db-g: %s: %v\n", raw, err)
+			continue
+		}
+		valid = append(valid, norm)
+	}
+	return valid
+}
+
+// openLaunchArgs 生成后台子进程与第二实例转发的参数：只保留数据目录与有效的 -o。
+func openLaunchArgs(configPath string, files []string) []string {
+	args := make([]string, 0, 2+len(files)*2)
+	if configPath != "" {
+		args = append(args, "--config-path", configPath)
+	}
+	for _, p := range files {
+		args = append(args, "-o", p)
+	}
+	return args
+}
+
 // openPathsFromArgs 解析第二实例转发来的参数，并把相对路径改到它启动时的工作目录。
 func openPathsFromArgs(args []string, workingDir string) []string {
 	fs := flag.NewFlagSet("db-g", flag.ContinueOnError)
@@ -303,6 +330,24 @@ func main() {
 		h := fnv.New32a()
 		_, _ = h.Write([]byte(app.AppConfigDir()))
 		mygo.App.SetName(fmt.Sprintf("%s.debug-%08x", mygo.App.Name(), h.Sum32()))
+	}
+	// -o 先检查文件：不在就只在终端报错，不唤起已有窗口，也不创建新窗口。
+	if len(openFiles) > 0 {
+		valid := filterOpenFiles(openFiles, os.Stderr)
+		if len(valid) == 0 {
+			os.Exit(1)
+		}
+		openFiles = stringList(valid)
+		os.Args = append([]string{os.Args[0]}, openLaunchArgs(*configPath, valid)...)
+		// 没有主窗口在运行时会新建窗口：脱离当前终端会话放到后台，
+		// 关掉终端不会把 GUI 一起带走。
+		if os.Getenv(detachedEnv) == "" {
+			if err := detachLaunch(os.Args[1:]); err != nil {
+				fmt.Fprintln(os.Stderr, "db-g: 后台启动失败，改为前台运行：", err)
+			} else {
+				return
+			}
+		}
 	}
 	// 已有实例时把本次命令行交给它，由它打开 SQL；本进程直接退出。
 	if !mygo.App.RequestSingleInstanceLock() {

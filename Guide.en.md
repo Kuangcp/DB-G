@@ -188,9 +188,11 @@ Shared capabilities:
 - Writes verify the on-disk content and never overwrite an external edit; a missing file is not silently
   recreated (offer recreate/save-as) and is removed from the workspace at startup. Deleting the console
   only unbinds it and keeps the user's file.
-- Command line `db-g -o /path/to/aa.sql` (repeatable `-o`) is equivalent to dropping the file. If an
-  instance is already running, the file is handed over through local IPC and the existing window is
-  focused. `db-g -version` prints the version.
+- Command line `db-g -o /path/to/aa.sql` (repeatable `-o`) is equivalent to dropping the file. A
+  missing file reports an error in the terminal without focusing an existing window. If an instance
+  is already running, the file is handed over through local IPC and the existing window is focused;
+  otherwise the window starts in the background detached from the current terminal, so closing the
+  terminal does not quit it. `db-g -version` prints the version.
 
 ## 3. Editor
 
