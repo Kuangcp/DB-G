@@ -152,7 +152,7 @@ func (a *root) aiContextSection() {
 		} else {
 			ui.Text(path).Style(s.FontSize(10.5), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).Tooltip(path)
 		}
-		ui.TextArea(sig).Lines(4, 8).Style(s.Width(s.Fill))
+		textArea(sig).Lines(4, 8).Style(s.Width(s.Fill))
 	}
 	edit(locales.AiGlobalAgents(), st.globalPath, st.global, true)
 	edit(locales.AiWorkspaceAgents(), st.workspacePath, st.workspace, false)
@@ -285,7 +285,7 @@ func (a *root) aiContextPreviewModal() {
 	ui.Dialog(a.dialogFlag(&st.previewOpen), func(panel ui.Element) {
 		panel.Style(s.Width(680), s.MaxWidth(680), s.Height(460))
 		ui.Text(st.previewTitle).Style(s.FontWeight(s.Bold))
-		ui.TextArea(st.previewBody).Lines(18, 26).ReadOnly(true).Style(s.Grow(1), s.Width(s.Fill))
+		textArea(st.previewBody).Lines(18, 26).ReadOnly(true).Style(s.Grow(1), s.Width(s.Fill))
 		ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 			ui.Button(locales.CommonCopy()).OnClick(func() {
 				c.WriteClipboard(st.previewBody.Peek())

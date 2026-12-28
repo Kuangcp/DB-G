@@ -321,7 +321,7 @@ func (a *root) aiDebugModal() {
 			})
 			ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(s.Palette.Border))
 			ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Gap(6)).Children(func() {
-				ui.TextArea(st.body).Lines(20, 30).ReadOnly(true).Style(s.Grow(1), s.Width(s.Fill))
+				textArea(st.body).Lines(20, 30).ReadOnly(true).Style(s.Grow(1), s.Width(s.Fill))
 				ui.Row().Style(s.Gap(8), s.Justify(s.End)).Children(func() {
 					ui.Button(locales.AiDebugCopyAll()).OnClick(func() {
 						c.WriteClipboard(st.body.Peek())

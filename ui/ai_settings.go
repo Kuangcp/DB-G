@@ -30,7 +30,7 @@ func (a *root) aiSection() {
 	})
 
 	ui.Text(locales.AiBaseURL()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	ui.TextInput(form.BaseURL).
+	textInput(form.BaseURL).
 		Placeholder(app.DefaultAIBaseURL).
 		Label(locales.AiBaseURLLabel()).
 		Style(s.Radius(cr)).OnChange(func() {
@@ -73,14 +73,14 @@ func (a *root) aiSection() {
 	})
 	options := a.aiModelOptions()
 	if len(options) > 0 {
-		ui.Combobox(form.Model, options).
+		combobox(form.Model, options).
 			Placeholder(locales.AiSelectModel()).
 			Label(locales.AiModelLabel()).
 			Style(s.Radius(cr), s.Width(s.Fill)).OnChange(func() {
 			a.aiFormChanged()
 		})
 	} else {
-		ui.TextInput(form.Model).
+		textInput(form.Model).
 			Placeholder(locales.AiModelPlaceholder()).
 			Label(locales.AiModelLabel()).
 			Style(s.Radius(cr)).OnChange(func() {
@@ -92,7 +92,7 @@ func (a *root) aiSection() {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Text(locales.AiCompletionModel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(130))
 		ui.Spacer()
-		ui.TextInput(form.CompletionModel).
+		textInput(form.CompletionModel).
 			Placeholder(locales.AiModelInherit()).Label(locales.AiCompletionModel()).
 			Style(s.Radius(cr), s.Width(s.Fill)).OnChange(func() {
 			a.aiFormChanged()
@@ -101,7 +101,7 @@ func (a *root) aiSection() {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Text(locales.AiFixModel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(130))
 		ui.Spacer()
-		ui.TextInput(form.FixModel).
+		textInput(form.FixModel).
 			Placeholder(locales.AiModelInherit()).Label(locales.AiFixModel()).
 			Style(s.Radius(cr), s.Width(s.Fill)).OnChange(func() {
 			a.aiFormChanged()
@@ -115,7 +115,7 @@ func (a *root) aiSection() {
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Text(label).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(160))
 			ui.Spacer()
-			ui.NumberInput(sig, float64(lo), float64(hi), float64(step)).
+			numberInput(sig, float64(lo), float64(hi), float64(step)).
 				Label(label).Style(s.Width(110), s.Radius(cr)).OnChange(func() {
 				a.aiFormChanged()
 			})
@@ -124,7 +124,7 @@ func (a *root) aiSection() {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Text(locales.AiChatTemperature()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(160))
 		ui.Spacer()
-		ui.NumberInput(form.ChatTemp, 0.1, 2, 0.1).
+		numberInput(form.ChatTemp, 0.1, 2, 0.1).
 			Label(locales.AiChatTemperature()).Style(s.Width(110), s.Radius(cr)).OnChange(func() {
 			a.aiFormChanged()
 		})
@@ -141,7 +141,7 @@ func (a *root) aiSection() {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Text(locales.AiReasoningEffort()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(160))
 		ui.Spacer()
-		ui.Combobox(reasonSel, effortLabels).
+		combobox(reasonSel, effortLabels).
 			Label(locales.AiReasoningEffort()).
 			Style(s.Width(160), s.Radius(cr)).OnChange(func() {
 			a.ai.ReasoningLabel = reasonSel.Peek()
@@ -154,7 +154,7 @@ func (a *root) aiSection() {
 	// 上下文窗口只影响提示词裁剪，不会改模型本身；0 表示用默认 8192。
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Text(locales.AiContextWindow()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Width(160))
-		ui.NumberInput(form.ContextWindow, 2048, 131072, 1024).
+		numberInput(form.ContextWindow, 2048, 131072, 1024).
 			Label(locales.AiContextWindowLabel()).Style(s.Width(110), s.Radius(cr)).OnChange(func() {
 			a.aiFormChanged()
 		})
@@ -184,7 +184,7 @@ func (a *root) aiSection() {
 	ui.Divider()
 	ui.Text(locales.AiMCPClientsTitle()).Style(s.FontWeight(s.Bold))
 	ui.Text(locales.AiMCPClientsHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
-	ui.TextArea(form.MCPClients).Lines(4, 10).Style(s.Width(s.Fill))
+	textArea(form.MCPClients).Lines(4, 10).Style(s.Width(s.Fill))
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Spacer()
 		ui.Button(locales.AiMCPClientsApply()).Style(s.FontSize(11)).OnClick(func() {
@@ -206,7 +206,7 @@ func (a *root) aiSection() {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Text(locales.AiProjectRoot()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(130))
 		ui.Spacer()
-		ui.TextInput(form.ProjectRoot).
+		textInput(form.ProjectRoot).
 			Placeholder(locales.AiProjectRootPlaceholder()).Label(locales.AiProjectRoot()).
 			Style(s.Radius(cr), s.Width(s.Fill)).OnChange(func() { a.aiFormChanged() })
 	})

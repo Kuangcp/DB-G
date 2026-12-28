@@ -216,7 +216,7 @@ func (a *root) healthGroup() {
 			a.saveHealthPrefs()
 		})
 		count := ui.NewSignal(float64(a.health.Prefs.ProbeCount))
-		ui.NumberInput(count, app.MinHealthProbeCount, app.MaxHealthProbeCount, 1).
+		numberInput(count, app.MinHealthProbeCount, app.MaxHealthProbeCount, 1).
 			Label(locales.SettingsHealthProbeCount()).Style(s.Width(settingsNumberWidth), s.Radius(cr)).OnChange(func() {
 			a.health.Prefs.ProbeCount = int(count.Peek())
 			a.saveHealthPrefs()

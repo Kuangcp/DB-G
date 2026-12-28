@@ -263,7 +263,7 @@ func (a *root) cellViewFindBar() {
 		ui.Watch(func() string { return q.Get() }, func(_, _ string) {
 			a.refreshCellFind()
 		})
-		input := ui.TextInput(q).
+		input := textInput(q).
 			Placeholder(locales.CellViewerFindPlaceholder()).
 			OnTextKey(func(k ui.TextKey) bool {
 				switch {

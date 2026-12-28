@@ -103,7 +103,7 @@ func (a *root) aiPanel() {
 				})
 			}
 		})
-		ui.TextArea(st.input).
+		textArea(st.input).
 			Lines(1, 6).
 			Placeholder(locales.AiInputPlaceholder()).
 			OnTextKey(func(k ui.TextKey) bool {
@@ -406,7 +406,7 @@ func (a *root) aiHistoryList() {
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(3)).Children(func() {
 		ui.Text(locales.AiHistory()).Style(s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(s.Palette.TextMuted))
-		ui.TextInput(st.historyQuery).Placeholder(locales.AiSearchConversations()).Style(s.FontSize(11.5), s.Radius(t.Space(1))).OnChange(func() {
+		textInput(st.historyQuery).Placeholder(locales.AiSearchConversations()).Style(s.FontSize(11.5), s.Radius(t.Space(1))).OnChange(func() {
 			st.historyLimit = 20
 			st.historyScroll.ScrollTo(0, 0)
 		})

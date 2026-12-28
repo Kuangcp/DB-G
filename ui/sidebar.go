@@ -62,7 +62,7 @@ func (a *root) sidebar() {
 		}
 		// 侧栏整体不再留内边距；搜索行紧接顶部工具栏，与压缩后的控制台标签行对齐。
 		ui.Row().Style(s.Height(a.tabRowHeight()), s.Gap(4), s.Align(s.Center)).Children(func() {
-			search := ui.TextInput(a.tree.ObjSearch).Placeholder(locales.SidebarSearchPlaceholder()).Label(locales.SidebarSearchObjects()).Style(s.Padding(themeOf(c).Space(1), themeOf(c).Space(2.5)), s.Width(s.Fill), s.Height(s.Fill))
+			search := textInput(a.tree.ObjSearch).Placeholder(locales.SidebarSearchPlaceholder()).Label(locales.SidebarSearchObjects()).Style(s.Padding(themeOf(c).Space(1), themeOf(c).Space(2.5)), s.Width(s.Fill), s.Height(s.Fill))
 			search.OnChange(func() {
 				a.connChanged()
 				a.ensureSearchObjects()

@@ -17,7 +17,7 @@ func passwordSignalField(value *ui.Signal[string], show *bool, radius float32, p
 	padX := t.Space(2.5)
 	var in *ui.TextInputElement
 	ui.Box().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
-		in = ui.TextInput(value)
+		in = textInput(value)
 		in.Placeholder(placeholder)
 		in.Label(label)
 		in.Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill), s.Padding(t.Space(1.5), padX+26, t.Space(1.5), padX))

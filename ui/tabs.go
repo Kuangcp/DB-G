@@ -587,7 +587,7 @@ func (a *root) tabsPanelNow(left bool) {
 		} else {
 			a.tabPanelHeader(left)
 			if a.tabs.PanelSearch {
-				ui.TextInput(a.tabs.PanelFilter).Label(locales.TabPanelSearchPlaceholder()).
+				textInput(a.tabs.PanelFilter).Label(locales.TabPanelSearchPlaceholder()).
 					Style(s.FontSize(12), s.Width(s.Fill), s.Radius(t.Space(1)), s.Padding(t.Space(0.5), t.Space(1))).
 					AutoFocus()
 			}
@@ -1368,7 +1368,7 @@ func (a *root) tabModal() {
 		switch a.modal.Kind {
 		case "rename":
 			ui.Text(locales.ModalRenameConsole()).Style(s.FontWeight(s.Bold))
-			ui.TextInput(a.modal.Text).Placeholder(locales.ModalName()).AutoFocus()
+			textInput(a.modal.Text).Placeholder(locales.ModalName()).AutoFocus()
 			a.modalButtons(func() {
 				if strings.TrimSpace(a.modal.Text.Peek()) == "" {
 					a.modal.Err = locales.ModalNameEmpty()
@@ -1408,7 +1408,7 @@ func (a *root) tabModal() {
 			})
 		case "ws-new":
 			ui.Text(locales.ModalNewWorkspace()).Style(s.FontWeight(s.Bold))
-			ui.TextInput(a.modal.Text).Placeholder(locales.ModalWorkspaceNamePlaceholder()).AutoFocus()
+			textInput(a.modal.Text).Placeholder(locales.ModalWorkspaceNamePlaceholder()).AutoFocus()
 			a.modalButtons(func() {
 				ws, err := m.CreateWorkspace(a.modal.Text.Peek())
 				a.tabsChanged()
@@ -1422,7 +1422,7 @@ func (a *root) tabModal() {
 			})
 		case "ws-rename":
 			ui.Text(locales.ModalRenameWorkspace()).Style(s.FontWeight(s.Bold))
-			ui.TextInput(a.modal.Text).Placeholder(locales.ModalName()).AutoFocus()
+			textInput(a.modal.Text).Placeholder(locales.ModalName()).AutoFocus()
 			a.modalButtons(func() {
 				if err := m.RenameWorkspace(a.modal.Target, a.modal.Text.Peek()); err != nil {
 					a.modal.Err = locales.ModalRenameFailed(err.Error())

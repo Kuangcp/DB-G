@@ -504,7 +504,7 @@ func (a *root) keyPane(t *keyTab) {
 		if t.ttlOpen {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.KeyTTL()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-				ui.TextInput(t.ttlText).Placeholder(locales.KeyTTLPlaceholder()).Style(s.Width(220))
+				textInput(t.ttlText).Placeholder(locales.KeyTTLPlaceholder()).Style(s.Width(220))
 				ui.Button(locales.KeyApply()).OnClick(func() {
 					a.keyTTLApply(t, false)
 				})
@@ -520,7 +520,7 @@ func (a *root) keyPane(t *keyTab) {
 		if t.renameOpen {
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.KeyRename()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-				ui.TextInput(t.renameText).Placeholder(locales.KeyRenamePlaceholder()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				textInput(t.renameText).Placeholder(locales.KeyRenamePlaceholder()).Style(s.Width(s.Fill), s.Height(s.Fill))
 				ui.Button(locales.KeyApply()).OnClick(func() {
 					a.keyRenameApply(t, false)
 				})
@@ -576,7 +576,7 @@ func (a *root) keyPane(t *keyTab) {
 				})
 			}
 			if t.stringView != nil {
-				myeditor.View(t.stringView).Style(s.Grow(1), s.Width(s.Fill))
+				editorView(t.stringView).Style(s.Grow(1), s.Width(s.Fill))
 			}
 		default:
 			a.keyValueTable(t)

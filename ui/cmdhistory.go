@@ -62,7 +62,7 @@ func (a *root) commandHistoryPanelNow() {
 				a.saveCommandHistoryPrefs()
 			})
 		})
-		ui.TextInput(a.cmdHistoryFilterSig).Placeholder(locales.CmdHistoryFilter()).Style(s.Width(s.Fill))
+		textInput(a.cmdHistoryFilterSig).Placeholder(locales.CmdHistoryFilter()).Style(s.Width(s.Fill))
 		if connID == "" {
 			ui.Text(locales.HistoryNoDatasource()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted))
 			return

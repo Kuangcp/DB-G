@@ -44,7 +44,7 @@ func (a *root) palette() {
 	}
 	ui.Dialog(open, func(panel ui.Element) {
 		panel.Style(s.Width(paletteWidth), s.Height(paletteHeight))
-		in := ui.TextInput(query).
+		in := textInput(query).
 			Placeholder(locales.PaletteSearchPlaceholder())
 		in.Label(locales.PaletteOpen()).AutoFocus()
 		ui.ScrollView().Style(s.Grow(1)).Children(func() {

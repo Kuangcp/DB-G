@@ -716,7 +716,7 @@ func (a *root) resourcePane() {
 						a.tempChanged()
 					})
 				})
-				ui.TextInput(tb.filter).Placeholder(locales.ResourceSearch()).Label(locales.ResourceSearch()).
+				textInput(tb.filter).Placeholder(locales.ResourceSearch()).Label(locales.ResourceSearch()).
 					Style(s.Radius(controlRadius())).OnChange(func() {
 					value := strings.TrimSpace(tb.filter.Peek())
 					if value == tb.filterSeen {

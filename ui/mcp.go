@@ -155,7 +155,7 @@ func (a *root) mcpSection() {
 		ui.Text(locales.McpPort()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.Width(90))
 		port := ui.NewSignal(float64(a.mcp.Prefs.Port))
 		bindChange(port, func(v float64) { a.setMCPPort(int(v)) })
-		ui.NumberInput(port, 1024, 65535, 1).
+		numberInput(port, 1024, 65535, 1).
 			Label(locales.McpPortLabel()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
 		ui.Text(locales.McpPortHint(a.mcp.Prefs.Port)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})

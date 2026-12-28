@@ -62,6 +62,7 @@ func (a *root) setLocalePref(tag string) {
 const settingsNavWidth float32 = 120
 
 func (a *root) settingsView() {
+	a.settings.uiCtx = ui.Current()
 	a.applyTheme()
 	a.applyMenuPresentation()
 	ui.DynamicOn(func() int { return a.settings.Version.Get() }, func(int) {
@@ -158,7 +159,7 @@ func (a *root) fontSection() {
 			a.settings.FontPrefs.Editor.Size = v
 			a.applyFontPrefs()
 		})
-		ui.NumberInput(editorSize, app.MinFontSize, app.MaxFontSize, 1).
+		numberInput(editorSize, app.MinFontSize, app.MaxFontSize, 1).
 			Label(locales.SettingsEditorFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
 		ui.Textf("%.0f pt", a.settings.FontPrefs.Editor.Size).Style(s.FontSize(12), s.TextColor(s.Palette.
 			TextMuted))
@@ -175,7 +176,7 @@ func (a *root) fontSection() {
 			a.settings.FontPrefs.Result.Size = v
 			a.applyFontPrefs()
 		})
-		ui.NumberInput(resultSize, 0, app.MaxFontSize, 1).
+		numberInput(resultSize, 0, app.MaxFontSize, 1).
 			Label(locales.SettingsResultFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
 		ui.Textf("%.0f pt", a.settings.FontPrefs.Result.Size).Style(s.FontSize(12), s.TextColor(s.Palette.
 			TextMuted))
@@ -195,7 +196,7 @@ func (a *root) fontSection() {
 			a.settings.FontPrefs.Tool.Size = v
 			a.applyFontPrefs()
 		})
-		ui.NumberInput(toolSize, 0, app.MaxFontSize, 1).
+		numberInput(toolSize, 0, app.MaxFontSize, 1).
 			Label(locales.SettingsToolFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
 		ui.Textf("%.0f pt", a.settings.FontPrefs.Tool.Size).Style(s.FontSize(12), s.TextColor(s.Palette.
 			TextMuted))
@@ -215,7 +216,7 @@ func (a *root) fontSection() {
 			a.settings.FontPrefs.TabSize = v
 			a.applyFontPrefs()
 		})
-		ui.NumberInput(tabSize, app.MinTabFontSize, app.MaxTabFontSize, 0.5).
+		numberInput(tabSize, app.MinTabFontSize, app.MaxTabFontSize, 0.5).
 			Label(locales.SettingsTabFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
 		ui.Textf("%.1f pt", a.settings.FontPrefs.TabSize).Style(s.FontSize(12), s.TextColor(s.Palette.
 			TextMuted))
@@ -234,7 +235,7 @@ func (a *root) fontSection() {
 			p.FontSize = int(v)
 			a.setThemePrefs(p)
 		})
-		ui.NumberInput(uiSize, app.DefaultThemeFontSize, app.MaxThemeFontSize, 1).
+		numberInput(uiSize, app.DefaultThemeFontSize, app.MaxThemeFontSize, 1).
 			Label(locales.SettingsUiFontSize()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
 		ui.Text(locales.SettingsFollowTheme()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
@@ -306,7 +307,7 @@ func (a *root) consolePrefsSection() {
 			p.SaveDelaySeconds = int(v)
 			a.setConsolePrefs(p)
 		})
-		ui.NumberInput(secsSig, float64(app.MinConsoleSaveDelaySeconds), float64(app.MaxConsoleSaveDelaySeconds), 1).
+		numberInput(secsSig, float64(app.MinConsoleSaveDelaySeconds), float64(app.MaxConsoleSaveDelaySeconds), 1).
 			Label(locales.SettingsSaveDelay()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
 		ui.Text(locales.SettingsSeconds(a.settings.ConsolePrefs.SaveDelaySeconds)).Style(s.FontSize(12), s.TextColor(s.Palette.
 			TextMuted))
@@ -358,7 +359,7 @@ func (a *root) resultSection() {
 			p.BudgetMB = int(v)
 			a.setResultPrefs(p)
 		})
-		ui.NumberInput(mbSig, float64(app.MinResultBudgetMB), float64(app.MaxResultBudgetMB), 1).
+		numberInput(mbSig, float64(app.MinResultBudgetMB), float64(app.MaxResultBudgetMB), 1).
 			Label(locales.SettingsBudget()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
 		ui.Text(locales.SettingsBudgetValue(a.settings.ResultPrefs.BudgetMB)).Style(s.FontSize(12), s.TextColor(s.Palette.
 			TextMuted))
@@ -373,7 +374,7 @@ func (a *root) resultSection() {
 			p.PageSize = int(v)
 			a.setResultPrefs(p)
 		})
-		ui.NumberInput(sizeSig, float64(app.MinResultPageSize), float64(app.MaxResultPageSize), 50).
+		numberInput(sizeSig, float64(app.MinResultPageSize), float64(app.MaxResultPageSize), 50).
 			Label(locales.SettingsRowsPerPage()).Style(s.Width(settingsNumberWidth), s.Radius(cr))
 		ui.Text(locales.SettingsRowsPerPageValue(
 			a.settings.ResultPrefs.PageSize, app.MinResultPageSize, app.MaxResultPageSize)).
@@ -677,7 +678,12 @@ func (a *root) maybeOpenSettings() {
 // newSettingsWindow 是生产实现的窗口工厂：建窗并在关闭后清空单例指针。
 func (a *root) newSettingsWindow(opts mygo.WindowOptions) settingsWin {
 	win := mygo.NewWindow(opts)
+	win.OnFocus(func() {
+		a.deferUI(func() { a.reinstateIME(a.settings.uiCtx) })
+	})
 	win.OnClose(func(*mygo.CloseEvent) {
+		forgetIME(a.settings.uiCtx)
+		a.settings.uiCtx = nil
 		a.safeUpdateOnly(win, func() {
 			a.settings.Win = nil
 			a.bumpWindow()
@@ -792,13 +798,13 @@ func (a *root) paletteEditor(cr float32) {
 				// 输入回调发生在构建之后，必须在回调里直接应用；
 				// 早先在构建期看本地 changed 标志，导致改动既不生效也不落盘。
 				light := ui.NewSignal(*f.light)
-				ui.TextInput(light).Placeholder(locales.PaletteLightField(name)).Label(locales.PaletteLightField(name)).
+				textInput(light).Placeholder(locales.PaletteLightField(name)).Label(locales.PaletteLightField(name)).
 					Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
 					*f.light = light.Peek()
 					a.applyPaletteDrafts()
 				})
 				dark := ui.NewSignal(*f.dark)
-				ui.TextInput(dark).Placeholder(locales.PaletteDarkField(name)).Label(locales.PaletteDarkField(name)).
+				textInput(dark).Placeholder(locales.PaletteDarkField(name)).Label(locales.PaletteDarkField(name)).
 					Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill)).OnChange(func() {
 					*f.dark = dark.Peek()
 					a.applyPaletteDrafts()
@@ -958,7 +964,7 @@ func (a *root) appearanceSection() {
 				a.setThemePrefs(p)
 			}
 		})
-		ui.TextInput(hexSig).Placeholder("#rrggbb").Label(locales.SettingsCustomAccent()).
+		textInput(hexSig).Placeholder("#rrggbb").Label(locales.SettingsCustomAccent()).
 			Style(s.Width(110), s.Radius(cr))
 		ui.Text(locales.SettingsApplies()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 	})
@@ -984,7 +990,7 @@ func (a *root) appearanceSection() {
 			prefs.Radius = int(v)
 			a.setThemePrefs(prefs)
 		})
-		ui.NumberInput(radiusSig, app.MinThemeRadius, app.MaxThemeRadius, 1).Label(locales.SettingsRadius()).
+		numberInput(radiusSig, app.MinThemeRadius, app.MaxThemeRadius, 1).Label(locales.SettingsRadius()).
 			Style(s.Width(90), s.Radius(cr))
 	})
 

@@ -274,13 +274,11 @@ func (a *root) toolWidget(t *toolTab, w toolui.Widget) ui.Element {
 			st = &myeditor.State{Buffer: myeditor.NewBuffer(""), Font: a.toolEditorFont(), ReadOnly: w.ReadOnly}
 			t.editors[w.ID] = st
 		}
-		el := myeditor.View(st).Style(style.Grow(1), style.Width(style.Fill))
+		el := editorView(st).Style(style.Grow(1), style.Width(style.Fill))
 		if label := w.LabelFor(locale); label != "" {
 			el = el.Label(label)
 		}
-		el = toolStyle(el, w)
-		t.editorEls[w.ID] = el
-		return el
+		return toolStyle(el, w)
 	case toolui.TypeJSON:
 		st := t.jsons[w.ID]
 		if st == nil {

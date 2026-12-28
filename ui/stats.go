@@ -170,7 +170,7 @@ func (a *root) statsPanel() {
 				a.bumpOverlay()
 			})
 			if a.modal.StatsSQLOpen {
-				myeditor.View(a.statsSQLView()).Style(s.Width(s.Fill), s.Height(150))
+				editorView(a.statsSQLView()).Style(s.Width(s.Fill), s.Height(150))
 			}
 		}
 		ui.Spacer()

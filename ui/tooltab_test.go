@@ -907,8 +907,8 @@ func TestToolErrorShowsWithoutRebuild(t *testing.T) {
 	}
 }
 
-// 窗口切走再回来时输入法上下文会失效：reinst 通过 Blur+Focus 让文本状态
-// 走一遍 inactive → active。这里验证只在编辑器真的聚焦时才动手，避免抢焦点。
+// 窗口切走再回来时输入法上下文会失效：reinstateIME 通过 Blur+Focus 让文本状态
+// 走一遍 inactive → active。这里验证工具编辑器被跟踪，且只在真的聚焦时才动手。
 func TestFocusedToolEditor(t *testing.T) {
 	a := newTestRoot()
 	pt := testTabbedPlugin()
@@ -931,12 +931,12 @@ func TestFocusedToolEditor(t *testing.T) {
 		t.Fatal("editor did not take text input")
 	}
 
-	if _, ok := tr.focusedEditor(); !ok {
+	if _, ok := focusedIME(a.uiCtx); !ok {
 		t.Fatal("focused editor not found")
 	}
 
 	// 重挂输入法：焦点不丢，文本输入仍然有效。
-	a.reinstateToolIME()
+	a.reinstateIME(a.uiCtx)
 	tt.Frame()
 	if active, _ := tt.TextInputActive(); !active {
 		t.Fatal("text input lost after reinstating IME")
@@ -952,11 +952,11 @@ func TestFocusedToolEditor(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if _, ok := tr.focusedEditor(); ok {
+	if _, ok := focusedIME(a.uiCtx); ok {
 		t.Fatal("button focus reported as editor focus")
 	}
 	before := tr.editors["before"].Buffer.String()
-	a.reinstateToolIME()
+	a.reinstateIME(a.uiCtx)
 	tt.Frame()
 	tt.Type("y")
 	tt.Frame()

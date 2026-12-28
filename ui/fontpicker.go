@@ -32,7 +32,7 @@ func (a *root) fontPicker(value *string, label, placeholder string, monoFirst bo
 	ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 		// The combobox's input joins the row as it is made: creating it
 		// before the row would add it to the column above it.
-		cb = ui.ComboboxBase(sig)
+		cb = comboboxBase(sig)
 		cb.Input.Placeholder(placeholder)
 		cb.Input.Style(
 			style.Padding(6, 10), style.MinHeight(28), style.MinWidth(80), style.Grow(1),

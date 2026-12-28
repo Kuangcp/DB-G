@@ -58,7 +58,7 @@ func (a *root) connModal() {
 					})
 					ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.Gap(8)).Children(func() {
 						nameInput := func() ui.Element {
-							return ui.TextInput(a.connForm.Name).Placeholder(locales.ConnFormName()).
+							return textInput(a.connForm.Name).Placeholder(locales.ConnFormName()).
 								Label(locales.ConnFormName()).Style(s.Radius(radius)).AutoFocus()
 						}
 						if a.store != nil && len(a.store.Folders()) > 0 {
@@ -85,14 +85,14 @@ func (a *root) connModal() {
 									if meta.DatabaseIndex {
 										ph = locales.ConnFormDatabaseIndex()
 									}
-									ui.TextInput(a.connForm.DB).Placeholder(ph).Style(s.Radius(radius))
+									textInput(a.connForm.DB).Placeholder(ph).Style(s.Radius(radius))
 								}
 								ui.Row().Style(s.Gap(6)).Children(func() {
-									ui.TextInput(a.connForm.Host).Placeholder(locales.ConnFormHost()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
-									ui.TextInput(a.connForm.Port).Placeholder(locales.ConnFormPort()).Style(s.Radius(radius))
+									textInput(a.connForm.Host).Placeholder(locales.ConnFormHost()).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
+									textInput(a.connForm.Port).Placeholder(locales.ConnFormPort()).Style(s.Radius(radius))
 								})
 								ui.Row().Style(s.Gap(6)).Children(func() {
-									ui.TextInput(a.connForm.User).Placeholder(locales.ConnFormUser()).Style(s.Radius(radius), s.Grow(1), s.Height(s.Fill))
+									textInput(a.connForm.User).Placeholder(locales.ConnFormUser()).Style(s.Radius(radius), s.Grow(1), s.Height(s.Fill))
 									a.connPasswordInput(radius)
 								})
 								if len(meta.Protocols) > 0 {
@@ -111,7 +111,7 @@ func (a *root) connModal() {
 									})
 								}
 								if a.connForm.Kind == "redis" {
-									ui.TextInput(a.connForm.KeySep).Placeholder(locales.ConnFormKeySep()).
+									textInput(a.connForm.KeySep).Placeholder(locales.ConnFormKeySep()).
 										Tooltip(locales.ConnFormKeySepTip()).Style(s.Radius(radius))
 								}
 							}
@@ -122,7 +122,7 @@ func (a *root) connModal() {
 							// 协议本身就隐含 TLS，所以只保留 CA / 跳过校验。
 							a.connTLSSection(radius, a.connForm.Kind != "clickhouse")
 							if len(meta.Fields) == 0 {
-								ui.TextInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
+								textInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
 							}
 						} else {
 							placeholder := locales.ConnFormFilePath()
@@ -130,7 +130,7 @@ func (a *root) connModal() {
 								placeholder = locales.ConnFormSqlitePath()
 							}
 							ui.Row().Style(s.Gap(6)).Children(func() {
-								ui.TextInput(a.connForm.Path).Placeholder(placeholder).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
+								textInput(a.connForm.Path).Placeholder(placeholder).Style(s.Radius(radius), s.Width(s.Fill), s.Height(s.Fill))
 								ui.Button(locales.ConnFormBrowse()).Style(s.Radius(radius)).OnClick(func() {
 									a.browsePath()
 								})
@@ -139,10 +139,10 @@ func (a *root) connModal() {
 								})
 							})
 							if meta.DSNOptions {
-								ui.TextInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
+								textInput(a.connForm.Params).Placeholder(paramsPlaceholder(a.connForm.Kind)).Style(s.Radius(radius))
 							}
 						}
-						ui.TextInput(a.connForm.Timeout).
+						textInput(a.connForm.Timeout).
 							Placeholder(locales.ConnFormTimeout()).Style(s.Radius(radius))
 						ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
 							full := len(a.connForm.Tags) >= app.MaxConnTags
@@ -158,7 +158,7 @@ func (a *root) connModal() {
 							if full {
 								placeholder = locales.ConnFormTagsFullPlaceholder()
 							}
-							cb := ui.ComboboxBase(a.connForm.TagSig)
+							cb := comboboxBase(a.connForm.TagSig)
 							cb.Input.Placeholder(placeholder).Style(s.Radius(radius)).Style(s.Width(s.Fill), s.Height(s.Fill)).
 								Label(locales.ConnFormAddTag()).Tooltip(locales.ConnFormTagsMax()).Disabled(full)
 							cb.Popup(func(panel ui.Element) {
@@ -205,7 +205,7 @@ func (a *root) connModal() {
 						ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 							ui.Text(locales.ConnFormAIMaskColumns()).Style(s.FontSize(11.5), s.TextColor(s.Palette.TextMuted), s.Width(150))
 							ui.Spacer()
-							ui.TextInput(a.connForm.MaskColumns).
+							textInput(a.connForm.MaskColumns).
 								Placeholder(locales.ConnFormAIMaskColumnsPlaceholder()).
 								Label(locales.ConnFormAIMaskColumns()).
 								Style(s.Radius(radius), s.Width(s.Fill))
@@ -308,7 +308,7 @@ func (a *root) connTLSSection(radius float32, showTLS bool) {
 				Tooltip(locales.ConnFormSSLInsecureTip())
 			ui.Spacer()
 		})
-		ui.TextInput(a.connForm.TLSCA).
+		textInput(a.connForm.TLSCA).
 			Placeholder(locales.ConnFormSSLCAPlaceholder()).Style(s.Radius(radius))
 	})
 }

@@ -219,7 +219,7 @@ func (c *codeEditor) View() ui.Element {
 			c.mounted = false
 		}
 	})
-	el := myeditor.View(st).Label(locales.TopEditor()).Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, 0, pad, 0))
+	el := editorView(st).Label(locales.TopEditor()).Style(style.Grow(1), style.Width(style.Fill), style.Padding(0, 0, pad, 0))
 	if app.DebugEnabled() {
 		// 诊断：Ctrl+V 落到 SQL 编辑器说明结果网格没拿到焦点，粘贴会被编辑器吃掉。
 		el.OnKey(func(k ui.KeyEvent) bool {

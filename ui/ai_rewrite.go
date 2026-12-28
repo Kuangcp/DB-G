@@ -278,7 +278,7 @@ func (a *root) aiRewriteModal() {
 			ui.Text(locales.AiRewriteHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
 		ui.Text(locales.AiRewriteSendHint()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		ui.TextArea(st.instruction).
+		textArea(st.instruction).
 			Lines(2, 4).
 			Placeholder(locales.AiRewritePlaceholder()).
 			OnTextKey(func(k ui.TextKey) bool {
@@ -291,7 +291,7 @@ func (a *root) aiRewriteModal() {
 			AutoFocus()
 
 		ui.Text(locales.AiOriginal()).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-		ui.TextArea(st.target).Lines(4, 8).ReadOnly(true).Style(style.Width(style.Fill))
+		textArea(st.target).Lines(4, 8).ReadOnly(true).Style(style.Width(style.Fill))
 		// 请求状态（生成中/错误/diff/应用按钮）不是信号，必须由 bumpOverlay 驱动
 		// 这一块重画；否则发送后弹窗永远停在打开时的样子，只有「取消」可用。
 		ui.Dynamic(func() {

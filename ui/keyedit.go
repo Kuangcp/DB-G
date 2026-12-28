@@ -635,13 +635,13 @@ func (a *root) keyStreamTools(t *keyTab) {
 		ui.Column().Style(style.Gap(4)).Children(func() {
 			ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 				ui.Text(locales.KeyStreamID()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-				ui.TextInput(t.streamID).Placeholder(locales.KeyStreamIDPlaceholder()).Style(style.Width(220))
+				textInput(t.streamID).Placeholder(locales.KeyStreamIDPlaceholder()).Style(style.Width(220))
 			})
 			for i := range t.streamRows {
 				r := &t.streamRows[i]
 				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-					ui.TextInput(ptrSignal(&r.field)).Placeholder(locales.KeyStreamField()).Style(style.Width(style.Fill), style.Height(style.Fill))
-					ui.TextInput(ptrSignal(&r.value)).Placeholder(locales.KeyStreamValue()).Style(style.Width(style.Fill), style.Height(style.Fill))
+					textInput(ptrSignal(&r.field)).Placeholder(locales.KeyStreamField()).Style(style.Width(style.Fill), style.Height(style.Fill))
+					textInput(ptrSignal(&r.value)).Placeholder(locales.KeyStreamValue()).Style(style.Width(style.Fill), style.Height(style.Fill))
 					iconButtonPlain(iconTrash, locales.KeyStreamDeleteEntry(), style.Palette.Danger).OnClick(func() {
 						a.keyStreamRemoveRow(t, i)
 					})
@@ -929,10 +929,10 @@ func (a *root) keyListTools(t *keyTab) {
 	if t.listInsertOpen {
 		ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 			ui.Text(locales.KeyListIndex()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-			ui.TextInput(t.listInsertIndex).Placeholder(locales.KeyListIndexPlaceholder()).Style(style.Width(120))
+			textInput(t.listInsertIndex).Placeholder(locales.KeyListIndexPlaceholder()).Style(style.Width(120))
 			ui.Segmented(t.listInsertMode, locales.KeyListBefore(), locales.KeyListAfter())
 			ui.Text(locales.KeyListValue()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-			ui.TextInput(t.listInsertValue).Placeholder(locales.KeyListValuePlaceholder()).Style(style.Width(style.Fill), style.Height(style.Fill))
+			textInput(t.listInsertValue).Placeholder(locales.KeyListValuePlaceholder()).Style(style.Width(style.Fill), style.Height(style.Fill))
 			ui.Button(locales.KeyApply()).OnClick(func() {
 				if t.edit != nil {
 					a.keyListAddPendingInsert(t)
@@ -1073,26 +1073,26 @@ func (a *root) keyEditTable(t *keyTab) {
 				if r.fieldBinary {
 					ui.Text(escapeControlChars(r.field)).Style(style.SingleLine(true))
 				} else {
-					ui.TextInput(ptrSignal(&r.field)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
+					textInput(ptrSignal(&r.field)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 				}
 			} else if r.valueBinary {
 				ui.Text(escapeControlChars(r.value)).Style(style.SingleLine(true))
 			} else {
-				ui.TextInput(ptrSignal(&r.value)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
+				textInput(ptrSignal(&r.value)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			}
 		case "set":
 			if r.fieldBinary {
 				ui.Text(escapeControlChars(r.field)).Style(style.SingleLine(true))
 			} else {
-				ui.TextInput(ptrSignal(&r.field)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
+				textInput(ptrSignal(&r.field)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			}
 		case "zset":
 			if col == 0 {
-				ui.TextInput(ptrSignal(&r.score)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
+				textInput(ptrSignal(&r.score)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			} else if r.fieldBinary {
 				ui.Text(escapeControlChars(r.field)).Style(style.SingleLine(true))
 			} else {
-				ui.TextInput(ptrSignal(&r.field)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
+				textInput(ptrSignal(&r.field)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			}
 		case "list":
 			if col == 0 {
@@ -1100,7 +1100,7 @@ func (a *root) keyEditTable(t *keyTab) {
 			} else if r.valueBinary {
 				ui.Text(escapeControlChars(r.value)).Style(style.SingleLine(true))
 			} else {
-				ui.TextInput(ptrSignal(&r.value)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
+				textInput(ptrSignal(&r.value)).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(r.deleted)
 			}
 		}
 	}).Key("keyedit:"+t.id).
@@ -1112,7 +1112,7 @@ func (a *root) keyEditTable(t *keyTab) {
 			})
 		}
 		if typ == "list" {
-			ui.TextInput(st.push).Placeholder(locales.KeyPushValue()).Style(style.Width(style.Fill), style.Height(style.Fill))
+			textInput(st.push).Placeholder(locales.KeyPushValue()).Style(style.Width(style.Fill), style.Height(style.Fill))
 			ui.Button(locales.KeyPushLeft()).OnClick(func() {
 				a.keyPush(t, true, false)
 			})
@@ -1124,5 +1124,5 @@ func (a *root) keyEditTable(t *keyTab) {
 }
 
 func (a *root) keyEditString(t *keyTab) {
-	ui.TextArea(t.edit.value).Lines(8, 24).Style(style.Grow(1), style.Width(style.Fill))
+	textArea(t.edit.value).Lines(8, 24).Style(style.Grow(1), style.Width(style.Fill))
 }

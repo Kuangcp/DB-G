@@ -58,12 +58,12 @@ func (a *root) folderModal() {
 				title = locales.FolderModalNewSub()
 			}
 			ui.Text(title).Style(s.FontWeight(s.Bold))
-			ui.TextInput(a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).
+			textInput(a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).
 				OnTextKey(func(k ui.TextKey) bool { return a.folderModalEnter(k) }).AutoFocus()
 
 		case "rename":
 			ui.Text(locales.FolderRename()).Style(s.FontWeight(s.Bold))
-			ui.TextInput(a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).
+			textInput(a.modal.FolderText).Placeholder(locales.FolderNamePlaceholder()).
 				OnTextKey(func(k ui.TextKey) bool { return a.folderModalEnter(k) }).AutoFocus()
 
 		case "delete":

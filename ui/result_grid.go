@@ -34,7 +34,7 @@ func (a *root) gridControls(r *engine.QueryResult, mode int) {
 				a.editToolbar(r)
 			})
 			ui.Divider()
-			ui.TextInput(a.grid.quickFilterText).Placeholder(locales.ResultQuickFilter()).
+			textInput(a.grid.quickFilterText).Placeholder(locales.ResultQuickFilter()).
 				Style(style.Width(170), style.FontSize(12)).OnChange(func() {
 				a.handleQuickFilterChange(r)
 			})

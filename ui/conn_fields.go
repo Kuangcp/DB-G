@@ -123,10 +123,10 @@ func (a *root) connFieldControl(radius float32, f engine.ConnField, half bool) {
 			case engine.FieldFile:
 				a.connFileField(radius, f, label)
 			case engine.FieldTextarea:
-				ui.TextArea(a.connForm.Fields[f.Key]).Lines(3, 6).Placeholder(f.Placeholder).
+				textArea(a.connForm.Fields[f.Key]).Lines(3, 6).Placeholder(f.Placeholder).
 					Label(label).Style(s.Radius(radius), s.Width(s.Fill))
 			default:
-				input := ui.TextInput(a.connForm.Fields[f.Key]).Placeholder(f.Placeholder).Label(label).
+				input := textInput(a.connForm.Fields[f.Key]).Placeholder(f.Placeholder).Label(label).
 					Style(s.Radius(radius), s.Width(s.Fill))
 				if f.Type == engine.FieldNumber {
 					input.Style(s.Align(s.End))
@@ -181,7 +181,7 @@ func (a *root) connFieldOptionLabel(f engine.ConnField, value string) string {
 func (a *root) connFileField(radius float32, f engine.ConnField, label string) {
 	sig := a.connForm.Fields[f.Key]
 	ui.Row().Style(s.Gap(6)).Children(func() {
-		ui.TextInput(sig).Placeholder(f.Placeholder).Label(label).Style(s.Radius(radius), s.Width(s.Fill))
+		textInput(sig).Placeholder(f.Placeholder).Label(label).Style(s.Radius(radius), s.Width(s.Fill))
 		ui.Button(locales.ConnFormBrowse()).Style(s.Radius(radius)).OnClick(func() {
 			a.browseConnField(sig, label)
 		})

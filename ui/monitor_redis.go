@@ -184,7 +184,7 @@ func (a *root) monitorRedisPanels(t *monitorTab) {
 	// 完整 INFO：过滤框保持单行高度，表格给足空间并在内部滚动。
 	ui.Column().Style(s.Gap(4)).Children(func() {
 		ui.Text(locales.MonitorRedisInfo()).Style(s.FontSize(12), s.FontWeight(s.Bold))
-		ui.TextInput(t.infoSig).Placeholder(locales.MonitorRedisFilter()).
+		textInput(t.infoSig).Placeholder(locales.MonitorRedisFilter()).
 			Style(s.Padding(3, 6), s.Radius(4), s.Width(s.Fill))
 		info := ui.NewMemoFunc(func() []indexedRow[redisMonitorRow] {
 			all := t.redisInfo.Items().Get()

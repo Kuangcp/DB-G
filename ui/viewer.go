@@ -740,7 +740,7 @@ func (a *root) viewerWhereField(t *viewerTab, r *engine.QueryResult) {
 	if t.whereSig == nil {
 		t.whereSig = ui.NewSignal(t.query.whereIn)
 	}
-	cb := ui.ComboboxBase(t.whereSig)
+	cb := comboboxBase(t.whereSig)
 	in := cb.Input
 	in.AutoComplete(ui.AutoCompleteList)
 	in.Placeholder(locales.ViewerWherePlaceholder())
@@ -1033,7 +1033,7 @@ func (a *root) viewerDDLPage(t *viewerTab) {
 			t.ddlView.Buffer.Reset(t.ddl)
 			t.ddlView.Buffer.SetLanguage(sqlLanguageForKind(a.viewerKind(t)))
 		}
-		myeditor.View(t.ddlView).Style(style.Grow(1), style.Width(style.Fill))
+		editorView(t.ddlView).Style(style.Grow(1), style.Width(style.Fill))
 	}
 }
 

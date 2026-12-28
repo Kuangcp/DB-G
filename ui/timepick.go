@@ -84,7 +84,7 @@ func (a *root) timePickerPopover(anchor ui.Element) {
 			ui.Row().Style(style.Gap(t.Space(2)), style.Align(style.Center)).Children(func() {
 				ui.TimeInput(pick).Label(locales.EditTimeOfDay())
 				secsSig := ui.NewSignal(float64(a.edit.PickTime.Peek().Second()))
-				ui.NumberInput(secsSig, 0, 59, 1).Label(locales.EditSeconds())
+				numberInput(secsSig, 0, 59, 1).Label(locales.EditSeconds())
 				ui.Text(locales.EditSeconds()).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted))
 				ui.Watch(func() float64 { return secsSig.Get() }, func(v, _ float64) {
 					y, mo, d := a.edit.PickTime.Peek().Date()

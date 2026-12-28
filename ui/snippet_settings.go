@@ -85,7 +85,7 @@ func (a *root) snippetEditorModal() {
 		ui.Text(locales.SnippetsEditorHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 
 		ui.Text(locales.SnippetsKeyLabel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		ui.TextInput(st.Key).
+		textInput(st.Key).
 			Placeholder(locales.SnippetsKeyPlaceholder()).
 			Label(locales.SnippetsKeyLabel()).
 			AutoFocus().OnChange(func() {
@@ -94,7 +94,7 @@ func (a *root) snippetEditorModal() {
 		})
 
 		ui.Text(locales.SnippetsValueLabel()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		ui.TextArea(st.Body).
+		textArea(st.Body).
 			Lines(10, 18).
 			Placeholder(locales.SnippetsValuePlaceholder()).Style(s.Grow(1), s.Width(s.Fill)).
 			Label(locales.SnippetsValueLabel()).OnChange(func() {

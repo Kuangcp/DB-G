@@ -221,7 +221,7 @@ func (a *root) keyspaceHeader(p app.ConnProfile, schema string, depth int) {
 	}
 
 	ui.Row().Style(style.Gap(4), style.Align(style.Center), style.PaddingStart(float32(4+depth*folderIndent))).Children(func() {
-		in := ui.TextInput(st.match)
+		in := textInput(st.match)
 		in.Placeholder(locales.KeyspacePattern())
 		in.Style(style.Radius(controlRadius()), style.Width(style.Fill), style.Height(style.Fill))
 		in.OnSubmit(func() {

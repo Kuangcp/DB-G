@@ -111,7 +111,7 @@ func (a *root) resourceExportModal() {
 					Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted), style.Wrap(true))
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Text(locales.ResourceExportFile()).Style(style.Width(80), style.TextColor(style.Palette.TextMuted))
-					ui.TextInput(st.Path).Label(locales.ResourceExportFile()).
+					textInput(st.Path).Label(locales.ResourceExportFile()).
 						Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(st.Busy)
 					ui.Button(locales.ResourceExportBrowse()).Disabled(st.Busy).OnClick(func() {
 						a.pickResourceExportPath()

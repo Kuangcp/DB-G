@@ -35,6 +35,7 @@ type settingsState struct {
 
 	ThemePrefs    app.ThemePrefs
 	ThemePath     string
+	uiCtx         *ui.Context // 设置窗口最近一帧的上下文（窗口 OnFocus 重挂输入法用）
 	ThemeSaveSeq  atomic.Uint64
 	ThemeHex      string // 外观分区里自定义强调色的输入框
 	ThemeHexErr   string

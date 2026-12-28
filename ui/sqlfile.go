@@ -341,7 +341,7 @@ func (a *root) sqlDumpModal() {
 
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Text(locales.DumpFile()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
-					ui.TextInput(st.Path).Label(locales.DumpFile()).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(st.Busy)
+					textInput(st.Path).Label(locales.DumpFile()).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(st.Busy)
 					ui.Button(locales.DumpBrowse()).Disabled(st.Busy).OnClick(func() {
 						a.pickSQLDumpPath()
 					})
@@ -524,7 +524,7 @@ func (a *root) sqlImportModal() {
 
 				ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 					ui.Text(locales.DumpFile()).Style(style.Width(90), style.TextColor(style.Palette.TextMuted))
-					ui.TextInput(st.Path).Label(locales.DumpFile()).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(st.Busy)
+					textInput(st.Path).Label(locales.DumpFile()).Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(st.Busy)
 					ui.Button(locales.DumpBrowse()).Disabled(st.Busy).OnClick(func() {
 						a.pickSQLImportPath()
 					})

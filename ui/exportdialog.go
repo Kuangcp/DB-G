@@ -141,7 +141,7 @@ func (a *root) exportModal() {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				ui.Text(locales.ExportRowLimit()).Style(s.Width(exportLabelWidth), s.TextColor(s.Palette.TextMuted))
 				limit := ui.NewSignal(float64(st.RowLimit.Peek()))
-				ui.NumberInput(limit, 0, float64(app.MaxExportRowLimit), 100).
+				numberInput(limit, 0, float64(app.MaxExportRowLimit), 100).
 					Label(locales.ExportRowLimit()).Style(s.Width(160)).OnChange(func() {
 					st.RowLimit.Set(int(limit.Peek()))
 				})

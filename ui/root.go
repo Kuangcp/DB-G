@@ -287,11 +287,11 @@ func (a *root) Attach(win *mygo.Window) {
 	win.OnFileDrop(func(e *mygo.FileDropEvent) { a.handleDroppedFiles(e.Paths) })
 	win.OnFocus(func() {
 		// 窗口重新获得焦点时先让当前事件处理完，再做外部文件轮询，
-		// 避免切换窗口后的第一次点击/右键等待磁盘扫描；工具页还要
-		// 重挂输入法上下文，否则切出去再回来中文输入失效。
+		// 避免切换窗口后的第一次点击/右键等待磁盘扫描；同时重挂输入法
+		// 上下文，否则切出去再回来中文输入失效。
 		a.deferUI(func() {
 			a.pollExternalFiles(true)
-			a.reinstateToolIME()
+			a.reinstateIME(a.uiCtx)
 		})
 	})
 	win.OnClose(func(e *mygo.CloseEvent) {

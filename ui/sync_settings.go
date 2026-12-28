@@ -28,7 +28,7 @@ func (a *root) syncSection() {
 
 	ui.Text(locales.SyncRepo()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	repo := ui.NewSignal(a.gitSync.Prefs.RepoURL)
-	ui.TextInput(repo).
+	textInput(repo).
 		Placeholder("git@github.com:me/db-g-sync.git").
 		Label(locales.SyncRepoLabel()).OnChange(func() {
 		a.gitSync.Prefs.RepoURL = repo.Peek()
@@ -38,7 +38,7 @@ func (a *root) syncSection() {
 		ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 			ui.Text(locales.SyncBranch()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			branch := ui.NewSignal(a.gitSync.Prefs.Branch)
-			ui.TextInput(branch).
+			textInput(branch).
 				Placeholder("main").
 				Label(locales.SyncBranchLabel()).OnChange(func() {
 				a.gitSync.Prefs.Branch = branch.Peek()
@@ -48,7 +48,7 @@ func (a *root) syncSection() {
 		ui.Column().Style(s.Grow(2), s.Gap(4)).Children(func() {
 			ui.Text(locales.SyncSSHKey()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 			sshKey := ui.NewSignal(a.gitSync.Prefs.SSHKeyPath)
-			ui.TextInput(sshKey).
+			textInput(sshKey).
 				Placeholder("~/.ssh/id_ed25519").
 				Label(locales.SyncSSHKeyLabel()).OnChange(func() {
 				a.gitSync.Prefs.SSHKeyPath = sshKey.Peek()
@@ -343,7 +343,7 @@ func (a *root) syncKeyModal() {
 		if a.gitSync.KeyRepoKCV != "" {
 			ui.Text(locales.SyncRepoKCV(a.gitSync.KeyRepoKCV)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 		}
-		ui.TextInput(a.gitSync.KeyInput).
+		textInput(a.gitSync.KeyInput).
 			Placeholder(locales.SyncKeyPlaceholder()).
 			Password(true).
 			OnTextKey(func(k ui.TextKey) bool {

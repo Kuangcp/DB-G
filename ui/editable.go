@@ -545,7 +545,7 @@ func (a *root) cellEditorView(label string) ui.Element {
 			a.edit.CellEditorMounted = false
 		}
 	})
-	el := myeditor.View(st).Label(label).Style(style.Grow(1), style.Width(style.Fill)).AutoFocus()
+	el := editorView(st).Label(label).Style(style.Grow(1), style.Width(style.Fill)).AutoFocus()
 	if len(sels) > 0 || scrollX != 0 || scrollY != 0 || focused {
 		ui.Current().Post(func() {
 			if len(sels) > 0 {
@@ -879,7 +879,7 @@ func (a *root) inlineCellEditor() {
 	if a.edit.PickShape != app.TimeShapeNone {
 		right = inlinePickButtonW
 	}
-	in := ui.TextInput(a.edit.InlineText)
+	in := textInput(a.edit.InlineText)
 	in.Style(style.Position(style.Absolute), style.Left(0), style.Right(right), style.Top(0), style.Bottom(0), style.Radius(0), style.Padding(0, padX))
 	if !a.edit.InlineHadFocus {
 		in.Focus()

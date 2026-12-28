@@ -57,7 +57,7 @@ func (a *root) pluginCenterSection() {
 	}
 
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		ui.TextInput(a.settings.PluginURL).Placeholder(locales.PluginsCatalogPlaceholder()).
+		textInput(a.settings.PluginURL).Placeholder(locales.PluginsCatalogPlaceholder()).
 			Style(s.Radius(cr), s.Width(s.Fill), s.Height(s.Fill))
 		ui.Button(locales.PluginsRefresh()).Style(s.Radius(cr)).Disabled(a.settings.PluginBusy).
 			OnClick(func() { a.refreshPluginCatalog() })

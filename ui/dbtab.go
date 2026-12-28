@@ -456,7 +456,7 @@ func (a *root) keyCreatePane(t *dbTab, p app.ConnProfile) {
 	th := themeOf(c)
 	ui.Column().Style(s.Gap(4)).Children(func() {
 		ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-			ui.TextInput(t.newKey).Placeholder(locales.KeyCreateName()).Style(s.Width(200))
+			textInput(t.newKey).Placeholder(locales.KeyCreateName()).Style(s.Width(200))
 			sel := ui.SelectBase(t.newType)
 			sel.Trigger.Style(s.Gap(4)).Style(s.Padding(4, 8)).Style(s.Radius(th.Radius)).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border)).
 				Tooltip(locales.KeyCreateType()).Children(func() {
@@ -475,15 +475,15 @@ func (a *root) keyCreatePane(t *dbTab, p app.ConnProfile) {
 			})
 			switch t.newType.Peek() {
 			case "string", "list":
-				ui.TextInput(t.newValue).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				textInput(t.newValue).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "set":
-				ui.TextInput(t.newValue).Placeholder(locales.KeyCreateMember()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				textInput(t.newValue).Placeholder(locales.KeyCreateMember()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "hash", "stream":
-				ui.TextInput(t.newField).Placeholder(locales.KeyCreateField()).Style(s.Width(140))
-				ui.TextInput(t.newValue).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
+				textInput(t.newField).Placeholder(locales.KeyCreateField()).Style(s.Width(140))
+				textInput(t.newValue).Placeholder(locales.KeyCreateValue()).Style(s.Width(s.Fill), s.Height(s.Fill))
 			case "zset":
-				ui.TextInput(t.newScore).Placeholder(locales.KeyCreateScore()).Style(s.Width(80))
-				ui.TextInput(t.newField).Placeholder(locales.KeyCreateMember()).Style(s.Width(140))
+				textInput(t.newScore).Placeholder(locales.KeyCreateScore()).Style(s.Width(80))
+				textInput(t.newField).Placeholder(locales.KeyCreateMember()).Style(s.Width(140))
 			}
 			if t.newSaving {
 				ui.Spinner()
@@ -726,7 +726,7 @@ func (a *root) replPane(t *dbTab, p app.ConnProfile) {
 		if t.replSig == nil {
 			t.replSig = ui.NewSignal(t.replInput)
 		}
-		in := ui.TextInput(t.replSig)
+		in := textInput(t.replSig)
 		in.Placeholder(locales.ReplPlaceholder()).Style(s.Font("monospace")).AutoFocus()
 		in.Style(s.Width(s.Fill))
 		// 打字/粘贴是编辑中的文本来源：历史前缀过滤与 Tab 补全都读 t.replInput。

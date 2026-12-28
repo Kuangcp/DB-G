@@ -799,7 +799,7 @@ func (a *root) monitorRawStatus(t *monitorTab) {
 			ui.Text(locales.MonitorRawStatus()).Style(style.FontSize(12), style.FontWeight(style.Bold))
 			ui.Textf("%d", len(t.redisRaw.Peek())).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		})
-		ui.TextInput(t.rawSig).Placeholder(locales.MonitorRawSearch()).
+		textInput(t.rawSig).Placeholder(locales.MonitorRawSearch()).
 			Label(locales.MonitorRawSearch()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill))
 		rows := ui.NewMemoFunc(func() []indexedRow[engine.RawValue] {
 			all := t.redisRaw.Items().Get()
@@ -842,7 +842,7 @@ func (a *root) monitorProcesses(t *monitorTab) {
 		sel = -1
 	}
 	ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-		ui.TextInput(t.processSig).Placeholder(locales.MonitorFilter()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill), style.Height(style.Fill))
+		textInput(t.processSig).Placeholder(locales.MonitorFilter()).Style(style.Padding(3, 6), style.Radius(4), style.Width(style.Fill), style.Height(style.Fill))
 		ui.Checkbox(t.runningSig, locales.MonitorRunningOnly()).Label(locales.MonitorRunningOnly())
 		ui.Spacer()
 		ui.Textf("%d", len(rows)).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
