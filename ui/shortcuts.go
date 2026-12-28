@@ -4,7 +4,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	myeditor "github.com/egoist/mygo/ui/editor"
 
-	"db-g/app"
 	"db-g/locales"
 )
 
@@ -31,14 +30,7 @@ func (a *root) dispatchKeys() {
 			id := act.ID
 			// scope and dialog precedence when the shortcut slice lands.
 			ui.Shortcut(ch.Mods, ch.Key, func() {
-				if app.DebugEnabled() && (id == "pasteCells" || id == "copyCell") {
-					app.LogDebug("ui", "grid key reached shortcut", "action", id,
-						"chord", formatChord(ch), "focus_takes_text", ui.Current().FocusTakesText())
-				}
 				if act := actionByIDOrNil(id); act != nil && act.Active != nil && !act.Active(a) {
-					if app.DebugEnabled() {
-						app.LogDebug("ui", "grid key blocked by Active", "action", id)
-					}
 					return
 				}
 				if a.aiInputFocused() && id == "exec" && ch.Key == ui.KeyEnter && ch.Mods&ui.Ctrl != 0 {
@@ -196,16 +188,7 @@ func (a *root) runKeyAction(id string) {
 	case "copyCell":
 		a.copyCurrentCell(a.currentRuntime().Result())
 	case "pasteCells":
-		if app.DebugEnabled() {
-			a.logPasteState("key action")
-		}
 		if a.gridShortcutBlocked() {
-			if app.DebugEnabled() {
-				app.LogDebug("ui", "paste blocked by open overlay/edit",
-					"hidden", a.resultsHidden, "inline", a.edit.InlineOn, "cell_modal", a.edit.CellOpen,
-					"cell_view", a.cellView.Open, "filter", a.grid.filterOpen,
-					"preview", a.edit.PreviewOpen, "ai_input", a.aiInputFocused())
-			}
 			return
 		}
 		a.pasteCells(a.currentRuntime().Result())

@@ -70,26 +70,15 @@ func (a *root) copyCurrentCell(r *engine.QueryResult) {
 	c := ui.Current()
 	kind := a.gridKind()
 	if rows, cols, multi := a.resultSelection(r); multi {
-		text := a.gridRowsTSV(kind, r, rows, cols, false)
-		if app.DebugEnabled() {
-			app.LogDebug("ui", "copy cells", "rows", len(rows), "cols", len(cols), "len", len(text))
-		}
-		c.WriteClipboard(text)
+		c.WriteClipboard(a.gridRowsTSV(kind, r, rows, cols, false))
 		return
 	}
 	col := a.cursorDataCol(r)
 	row := a.displayToResult(r, a.grid.row)
 	if r == nil || row < 0 || col < 0 || col >= len(r.Columns) {
-		if app.DebugEnabled() {
-			app.LogDebug("ui", "copy skipped", "row", row, "col", col)
-		}
 		return
 	}
-	text := cellStringFor(kind, r, col, a.gridCellValue(r, row, col))
-	if app.DebugEnabled() {
-		app.LogDebug("ui", "copy cell", "row", row, "col", col, "len", len(text))
-	}
-	c.WriteClipboard(text)
+	c.WriteClipboard(cellStringFor(kind, r, col, a.gridCellValue(r, row, col)))
 }
 
 // resultSelection 返回当前单元格块选中的结果行与数据列下标（都按显示顺序），
