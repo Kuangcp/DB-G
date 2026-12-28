@@ -1241,7 +1241,7 @@ func (a *root) closeAllConsoles() {
 		if a.externalHasLocalChanges(rec.ID) {
 			a.deferActivateConsole(rec.ID, "")
 			a.setDialogFlag(&a.external.ResolveOpen, true)
-			a.external.Msg = locales.TabExtUnresolved()
+			a.toastError(locales.TabExtUnresolved())
 			return
 		}
 	}
@@ -1272,7 +1272,7 @@ func (a *root) closeConsole(id string) {
 	if a.externalHasLocalChanges(id) {
 		a.deferActivateConsole(id, "")
 		a.setDialogFlag(&a.external.ResolveOpen, true)
-		a.external.Msg = locales.TabExtUnresolved()
+		a.toastError(locales.TabExtUnresolved())
 		return
 	}
 	wasActive := a.tabs.ActiveConsole == id

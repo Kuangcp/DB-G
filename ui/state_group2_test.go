@@ -95,10 +95,9 @@ func TestFilterStateLivesOnGrid(t *testing.T) {
 
 func TestExternalAndToastStateIsGrouped(t *testing.T) {
 	a := newRoot("")
-	a.external.Msg = "saved"
 	a.setDialogFlag(&a.external.PickOpen, true)
 	a.toasts.Seq = 3
-	if a.external.Msg != "saved" || !a.external.PickOpen || a.toasts.Seq != 3 {
+	if !a.external.PickOpen || a.toasts.Seq != 3 {
 		t.Fatal("external/toast state not grouped")
 	}
 }

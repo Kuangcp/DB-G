@@ -9,5 +9,4 @@ type externalState struct {
 	PickOpen    bool
 	PickPaths   []string
 	ResolveOpen bool
-	Msg         string
 }

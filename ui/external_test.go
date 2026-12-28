@@ -3,7 +3,9 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"db-g/app"
 	"db-g/locales"
@@ -293,6 +295,41 @@ func TestExternalDropPickerUI(t *testing.T) {
 	tt.Frame()
 	if _, ok := a.externalRecord(a.tabs.ActiveConsole); !ok {
 		t.Fatalf("选择数据源后应绑定并激活: %q", a.tabs.ActiveConsole)
+	}
+}
+
+// -o 传入不存在的文件：错误只弹底部浮窗并自动消失，不占顶栏、不弹数据源选择。
+func TestOpenSQLFilesMissingShowsToast(t *testing.T) {
+	a := newConsoleRoot(t)
+	seedConsoleConn(t, a, "本地")
+	a.session.Mgr = app.NewConsoleManager(a.store, app.ConsoleFiles{Dir: a.store.ConsolesDir(), Store: a.store})
+	missing := filepath.Join(t.TempDir(), "missing.sql")
+	a.OpenSQLFiles([]string{missing})
+	if a.external.PickOpen {
+		t.Fatal("不存在的文件不应弹数据源选择")
+	}
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	full := ""
+	for _, msg := range tt.Texts() {
+		if strings.Contains(msg, "missing.sql") {
+			full = msg
+			break
+		}
+	}
+	if full == "" {
+		t.Fatalf("应弹出错误浮窗: %q", tt.Texts())
+	}
+	rect, ok := tt.Find(full)
+	if !ok {
+		t.Fatalf("找不到浮窗文本 %q", full)
+	}
+	if rect.Y < 400 {
+		t.Fatalf("错误提示应在底部浮窗，而不是顶栏: y=%v", rect.Y)
+	}
+	tt.Advance(toastTimeout + time.Second)
+	if tt.HasText(full) {
+		t.Fatalf("浮窗应在超时后自动消失: %q", tt.Texts())
 	}
 }
 

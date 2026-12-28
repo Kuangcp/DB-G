@@ -232,7 +232,7 @@ func (a *root) handleDroppedFiles(paths []string) {
 	for _, raw := range paths {
 		norm, err := app.CheckExternalSQL(raw)
 		if err != nil {
-			a.external.Msg = filepath.Base(raw) + "：" + err.Error()
+			a.toastError(filepath.Base(raw) + "：" + err.Error())
 			continue
 		}
 		if seen[norm] {
@@ -297,7 +297,7 @@ func (a *root) activateExternalRecord(rec app.ConsoleRecord) {
 		a.initExternal(rec.ID, rec.FilePath)
 	}
 	if !a.activateConsole(rec.ID) {
-		a.external.Msg = locales.ExtOpenFailed(rec.Name)
+		a.toastError(locales.ExtOpenFailed(rec.Name))
 	}
 }
 
@@ -314,7 +314,7 @@ func (a *root) bindExternal(connID string) {
 		}
 		rec, err := a.store.CreateExternalConsole(connID, filepath.Base(path), path)
 		if err != nil {
-			a.external.Msg = locales.ExtBindFailed(err.Error())
+			a.toastError(locales.ExtBindFailed(err.Error()))
 			continue
 		}
 		a.initExternal(rec.ID, path)
@@ -326,7 +326,7 @@ func (a *root) bindExternal(connID string) {
 	a.external.PickPaths = nil
 	if last != "" {
 		if !a.activateConsole(last) {
-			a.external.Msg = locales.ExtOpenTitle()
+			a.toastError(locales.ExtOpenTitle())
 		}
 	}
 }
@@ -466,11 +466,11 @@ func (a *root) pickExternalSaveAs() {
 		path += ".sql"
 	}
 	if err := a.rebindExternal(rec.ID, path); err != nil {
-		a.external.Msg = locales.ExtSaveAsFailed(err.Error())
+		a.toastError(locales.ExtSaveAsFailed(err.Error()))
 		return
 	}
 	app.LogInfo("external", "save as", "console", rec.ID, "path", path)
-	a.external.Msg = locales.ExtSavedAs(path)
+	a.toastInfo(locales.ExtSavedAs(path))
 }
 
 // rebindExternal 把缓冲写到 newPath 并把控制台改绑过去（测试直接调用）。
@@ -512,7 +512,7 @@ func (a *root) reloadExternal() {
 	text, err := app.ReadExternalSQL(rec.FilePath)
 	if err != nil {
 		st.missing = true
-		a.external.Msg = locales.ExtReadFailed(err.Error())
+		a.toastError(locales.ExtReadFailed(err.Error()))
 		return
 	}
 	m := a.consoleMgr()
@@ -644,7 +644,7 @@ func (a *root) keepLocalExternal() {
 	m.SetSavePaused(rec.ID, false)
 	if err := m.FlushForce(rec.ID); err != nil {
 		m.SetSavePaused(rec.ID, true)
-		a.external.Msg = locales.ExtSaveFailed(err.Error())
+		a.toastError(locales.ExtSaveFailed(err.Error()))
 		return
 	}
 	text := a.localText(rec.ID)
@@ -662,7 +662,7 @@ func (a *root) recreateExternal() {
 	}
 	text := a.localText(rec.ID)
 	if err := app.WriteExternalSQL(rec.FilePath, text); err != nil {
-		a.external.Msg = locales.ExtRecreateFailed(err.Error())
+		a.toastError(locales.ExtRecreateFailed(err.Error()))
 		return
 	}
 	m := a.consoleMgr()
@@ -722,7 +722,7 @@ func (a *root) externalFlushFailed(err error) bool {
 		return false
 	}
 	a.ensureExternal(rec.ID)
-	a.external.Msg = locales.ExtSaveFailed(err.Error())
+	a.toastError(locales.ExtSaveFailed(err.Error()))
 	a.externalBlocked()
 	return true
 }

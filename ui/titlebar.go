@@ -325,11 +325,6 @@ func (a *root) connBar() {
 					a.toastInfo(locales.HealthCopiedDiagnostic())
 				})
 			}
-			if !a.tempActive() && a.external.Msg != "" {
-				ui.Button(a.external.Msg).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted), s.SingleLine(true)).OnClick(func() {
-					a.external.Msg = ""
-				})
-			}
 			ui.Dynamic(func() {
 				if a.install.Ver != nil {
 					a.install.Ver.Get()
