@@ -1,6 +1,9 @@
 package ui
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
+)
 
 // cellViewState 是单元格查看/编辑弹窗与 JSON 树的状态。
 type cellViewState struct {
@@ -8,7 +11,7 @@ type cellViewState struct {
 	Title     string // 标题栏文本（BaseTitle + 格式后缀）
 	BaseTitle string // 不含格式后缀的标题
 	Raw       string // 原始值：切换格式时重建
-	Format    string // 当前格式：text/binary/json/xml
+	Format    string // 当前格式：text/binary/json/xml/markdown
 	FormatSig *ui.Signal[string]
 	Notice    string // 格式解析失败的提示
 	Text      string
@@ -19,11 +22,12 @@ type cellViewState struct {
 	FindHits  []*jsonTreeNode
 	FindCur   int
 	FindLast  string
-	Wrap      bool            // 长文本是否自动折行
-	TimeZone  string          // 时间列带时区时的只读提示；不参与复制
-	ModalW    float32         // 单元格查看/编辑弹窗宽度
-	ModalH    float32         // 单元格查看/编辑弹窗高度
-	Version   *ui.Signal[int] // 弹窗内容或尺寸变化版本
+	Wrap      bool             // 长文本是否自动折行
+	MD        markdown.Options // Markdown 预览的解析与渲染选项
+	TimeZone  string           // 时间列带时区时的只读提示；不参与复制
+	ModalW    float32          // 单元格查看/编辑弹窗宽度
+	ModalH    float32          // 单元格查看/编辑弹窗高度
+	Version   *ui.Signal[int]  // 弹窗内容或尺寸变化版本
 }
 
 func newCellViewState() cellViewState {

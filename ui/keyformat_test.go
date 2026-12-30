@@ -78,6 +78,8 @@ func TestCellFormatDisplay(t *testing.T) {
 		// 二进制：前 16 字节 hex。
 		{[]byte("A\x00bc"), keyFormatBinary, "41 00 62 63"},
 		{[]byte(strings.Repeat("x", 20)), keyFormatBinary, "78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 …"},
+		// Markdown 在表格单元格里保持源文本。
+		{"# Title", keyFormatMarkdown, "# Title"},
 		// 解析失败回退文本。
 		{"hello", keyFormatJSON, "hello"},
 		{"hello", keyFormatXML, "hello"},
@@ -230,6 +232,21 @@ func TestKeyStringFormatSwitch(t *testing.T) {
 		t.Fatalf("binary format = %q", dump)
 	}
 
+	// Markdown → 源文本 + Markdown 高亮。
+	if err := tt.Click(locales.KeyViewFormat()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Markdown"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := tb.stringView.Buffer.String(); got != raw {
+		t.Fatalf("markdown format = %q, want raw %q", got, raw)
+	}
+	if lang := tb.stringView.Buffer.Language(); lang == nil || lang.Name != "Markdown" {
+		t.Fatalf("markdown highlighting = %+v", lang)
+	}
+
 	// 非法 XML → 回退文本 + 提示。
 	if err := tt.Click(locales.KeyViewFormat()); err != nil {
 		t.Fatal(err)
@@ -246,5 +263,62 @@ func TestKeyStringFormatSwitch(t *testing.T) {
 	}
 	if tb.viewMode.Peek() != keyFormatXML {
 		t.Fatalf("view mode = %q", tb.viewMode.Peek())
+	}
+}
+
+// 结果单元格查看器支持 Markdown：渲染成排版后的内容，复制仍取源文本。
+func TestCellViewerMarkdown(t *testing.T) {
+	raw := "# Release Notes\n\n- **fixed** crash\n- added `markdown` preview\n\n```go\nfunc main() {}\n```\n"
+	a := newTestRoot()
+	a.con.SetOutcome(&engine.QueryResult{
+		IsQuery: true,
+		Columns: []string{"notes"},
+		Rows:    [][]any{{raw}},
+	}, "")
+	tt := newRootTester(t, a, 1200, 800)
+	tt.Frame()
+	a.openCellViewer(a.con.Result(), 0, 0)
+	tt.Frame()
+	if !tt.HasText(raw) {
+		t.Fatalf("default text format should show source: %q", tt.Texts())
+	}
+
+	if err := tt.Click(locales.CellFormat()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("Markdown"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.cellView.Format != keyFormatMarkdown || a.cellView.JSONOK {
+		t.Fatalf("viewer format = %q json=%v", a.cellView.Format, a.cellView.JSONOK)
+	}
+	if a.cellView.Text != raw {
+		t.Fatalf("markdown source changed: %q", a.cellView.Text)
+	}
+	if !tt.HasExactText("Release Notes") || !tt.HasExactText("fixed crash") ||
+		!tt.HasExactText("added markdown preview") || !tt.HasExactText("func main() {}") {
+		t.Fatalf("markdown not rendered: %q", tt.Texts())
+	}
+	if tt.HasExactText("# Release Notes") {
+		t.Fatalf("markdown source markers should not show in rendered view: %q", tt.Texts())
+	}
+	if err := tt.Click(locales.JsonCopyRaw()); err != nil {
+		t.Fatal(err)
+	}
+	if got := tt.Clipboard(); got != raw {
+		t.Fatalf("copy markdown source = %q, want %q", got, raw)
+	}
+
+	// 切回文本：恢复原始 Markdown 源文本。
+	if err := tt.Click(locales.CellFormat()); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(locales.KeyFormatText()); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.cellView.Format != keyFormatText || !tt.HasExactText(raw) {
+		t.Fatalf("text format not restored: format=%q texts=%q", a.cellView.Format, tt.Texts())
 	}
 }

@@ -238,7 +238,8 @@ Shared capabilities:
 - Cells render only the first 512 characters (long text ends with `…` to avoid laying out huge fields every
   frame); copy, viewer and editor always use the full content.
 - **View full content**: double-click a cell. Valid JSON renders as a collapsible tree (sorted keys,
-  expand/collapse, type coloring); other content shows as text. Copy/close buttons sit in the title bar,
+  expand/collapse, type coloring); the format dropdown can also switch to rendered Markdown (copy keeps the
+  source text), and other content shows as text. Copy/close buttons sit in the title bar,
   auto-wrap toggles left of Copy, and the bottom-right corner resizes the dialog. Initial size adapts to
   content (small for short text, up to 880×660 for long text/complex JSON).
 - **Ctrl+double-click to edit**: short content edits inline in the grid (Enter/blur commits, Escape

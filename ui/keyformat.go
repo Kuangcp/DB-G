@@ -15,18 +15,19 @@ import (
 
 // 键值渲染格式：只影响展示，不改 Redis 里的值。文本是默认。
 const (
-	keyFormatText   = "text"
-	keyFormatBinary = "binary"
-	keyFormatJSON   = "json"
-	keyFormatXML    = "xml"
+	keyFormatText     = "text"
+	keyFormatMarkdown = "markdown"
+	keyFormatBinary   = "binary"
+	keyFormatJSON     = "json"
+	keyFormatXML      = "xml"
 )
 
 // keyFormatOptions 是内容区右上角格式下拉的选项顺序。
 func keyFormatOptions() []string {
-	return []string{keyFormatText, keyFormatBinary, keyFormatJSON, keyFormatXML}
+	return []string{keyFormatText, keyFormatBinary, keyFormatJSON, keyFormatXML, keyFormatMarkdown}
 }
 
-// keyFormatLabel 返回下拉里显示的名称；JSON/XML 是格式名，不翻译。
+// keyFormatLabel 返回下拉里显示的名称；JSON/XML/Markdown 是格式名，不翻译。
 func keyFormatLabel(format string) string {
 	switch format {
 	case keyFormatBinary:
@@ -35,6 +36,8 @@ func keyFormatLabel(format string) string {
 		return "JSON"
 	case keyFormatXML:
 		return "XML"
+	case keyFormatMarkdown:
+		return "Markdown"
 	default:
 		return locales.KeyFormatText()
 	}
@@ -56,6 +59,8 @@ func keyFormatView(format, raw string, binary bool) (string, string, string) {
 			return text, "xml", ""
 		}
 		return keyFallbackText(raw, binary), "", locales.KeyFormatXMLInvalid()
+	case keyFormatMarkdown:
+		return keyFallbackText(raw, binary), "markdown", ""
 	default:
 		return keyFallbackText(raw, binary), "", ""
 	}

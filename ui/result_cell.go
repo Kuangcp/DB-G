@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 
 	"db-g/engine"
 	"db-g/locales"
@@ -192,7 +193,7 @@ func (a *root) showCellViewer(title, raw, timeZone string) {
 	a.showCellViewerFormat(title, raw, timeZone, keyFormatText)
 }
 
-// showCellViewerFormat 按指定格式打开查看器：文本（自动识别 JSON）、JSON、XML 或二进制。
+// showCellViewerFormat 按指定格式打开查看器：文本（自动识别 JSON）、JSON、XML、二进制或 Markdown。
 func (a *root) showCellViewerFormat(title, raw, timeZone, format string) {
 	cv := &a.cellView
 	cv.BaseTitle = title
@@ -230,6 +231,9 @@ func (a *root) resetCellView(fit bool) {
 		} else {
 			cv.Notice = locales.KeyFormatXMLInvalid()
 		}
+	case keyFormatMarkdown:
+		// Markdown 按原文渲染，复制仍取源文本。
+		text = cv.Raw
 	default:
 		// 文本格式保持原有体验：合法 JSON 对象/数组直接按树展示。
 		var auto bool
@@ -264,7 +268,7 @@ func (a *root) resetCellView(fit bool) {
 // normalizeKeyFormat 把未知格式收敛到文本，避免持久化/外部调用传进怪值。
 func normalizeKeyFormat(format string) string {
 	switch format {
-	case keyFormatBinary, keyFormatJSON, keyFormatXML:
+	case keyFormatBinary, keyFormatJSON, keyFormatXML, keyFormatMarkdown:
 		return format
 	}
 	return keyFormatText
@@ -425,7 +429,7 @@ func (a *root) viewerToolbar() {
 			iconButtonPlain(iconExpandAll, locales.JsonExpandAll(), style.Transparent).OnClick(func() {
 				a.expandAllJSON(true)
 			})
-		} else {
+		} else if a.cellView.Format != keyFormatMarkdown {
 			label := locales.JsonWrapOn()
 			col := style.Palette.Accent
 			if !a.cellView.Wrap {
@@ -492,6 +496,12 @@ func (a *root) cellViewer() {
 				switch {
 				case a.cellView.JSONOK:
 					a.jsonRowsView()
+				case a.cellView.Format == keyFormatMarkdown:
+					ui.ScrollView().Style(style.Grow(1)).Children(func() {
+						ui.Column().Style(style.Width(style.Fill)).Children(func() {
+							markdown.View(a.cellView.Text, &a.cellView.MD).Style(style.Width(style.Fill))
+						})
+					})
 				case a.cellView.Wrap:
 					// 纵向滚动容器里再套一层 FillWidth，文本才会拿到视口宽度并折行。
 					ui.ScrollView().Style(style.Grow(1)).Children(func() {
