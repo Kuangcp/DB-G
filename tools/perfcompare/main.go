@@ -138,7 +138,7 @@ type caseRow struct {
 }
 
 // metricNames 是表格的指标列顺序，与 metrics.CompareReports 的输出一致。
-var metricNames = []string{"p50", "p95", "p99", "allocs"}
+var metricNames = []string{"p50", "p95", "p99", "allocs", "jank"}
 
 // compare 把两份报告按 suite/case/size 并集对齐，一个用例一行，每个指标一组 A→B 列。
 // color 为真时，变化超过 5% 的单元标红（变慢）或标绿（变快）。
@@ -157,8 +157,8 @@ func compare(a, b *metrics.Report, color bool) (string, []caseRow) {
 		vals := make([]metricCell, len(d.Metrics))
 		for i, m := range d.Metrics {
 			vals[i] = metricCell{
-				a:     valueCell(m.AOK, m.A, m.Ms),
-				b:     valueCell(m.BOK, m.B, m.Ms),
+				a:     valueCell(m.AOK, m.A, m.Ms, m.Percent),
+				b:     valueCell(m.BOK, m.B, m.Ms, m.Percent),
 				delta: pctCell(m.Pct),
 				pct:   m.Pct,
 			}
@@ -272,12 +272,15 @@ func displayWidth(s string) int {
 	return utf8.RuneCountInString(s)
 }
 
-func valueCell(ok bool, v float64, ms bool) string {
+func valueCell(ok bool, v float64, ms, percent bool) string {
 	if !ok {
 		return "—"
 	}
-	if ms {
+	switch {
+	case ms:
 		return fmt.Sprintf("%.3f ms", v)
+	case percent:
+		return fmt.Sprintf("%.1f%%", v)
 	}
 	return fmt.Sprint(int64(v))
 }

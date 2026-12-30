@@ -11,7 +11,7 @@
 | CI 门槛 | 格式、生成物、模块、vet、staticcheck、i18n、短测试覆盖率、英文界面、交叉编译 | `make ci` | 无 |
 | 并发检查 | `-race` 跑全部包（含 DuckDB 插件） | `make race-check` | 无 |
 | 性能基准 | 无头编辑器/结果区性能与帧预算 | `make perf` | Linux、`taskset`、4 核 |
-| 真实窗口压测 | 1280×800 窗口连续重建编辑器与 10 万行结果网格 | `make perf-ui` | 图形环境 |
+| 真实窗口压测 | 1280×800 窗口连续滚动结果网格/对象树、连续输入编辑器，并测冷启动与大文件/大树首帧 | `make perf-ui` | 图形环境 |
 | 真实数据源集成 | PostgreSQL / MySQL / ClickHouse / rqlite / MCP | `make integration` | 本地或 CI 的对应服务 |
 | DuckDB 插件集成 | 独立 module 的插件进程 | `make integration-duckdb` | DuckDB 共享库 |
 | 手动 Redis 集成 | 真实 Redis 的 db2 全类型键读写与统计 | 见第 4 节 | 真实 Redis（默认 `127.0.0.1:6667`） |

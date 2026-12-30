@@ -69,6 +69,8 @@ ls -1t "${XDG_CONFIG_HOME:-$HOME/.config}/db-g.dev/perf" | head
 ## 真实窗口
 
 真实渲染窗口压测见 [`docs/perf-ui.md`](perf-ui.md)：`make perf-ui` 打开真实窗口，
-结果写 `<AppConfigDir>/perf-ui/`，临时配置单独放在 `perf-ui/tmp/`，报告可直接用同一个
-`perf-diff` 对比。严格的输入到像素延迟、10 秒滚动 Jank 与真实冷启动 TTI 仍待后续专用探针；
-报告格式用 `kind` 字段区分 `headless` / `window`。
+依次跑结果网格滚动、编辑器连续输入、12MB SQL 滚动、5 万对象树滚动，并测进程冷启动到首帧、
+打开 12MB SQL 与加载 5 万对象的一次性响应；结果写 `<AppConfigDir>/perf-ui/`，临时配置单独放在
+`perf-ui/tmp/`，报告可直接用同一个 `perf-diff` 对比（含每帧分配与 `jank` 列）。
+报告格式用 `kind` 字段区分 `headless` / `window`。输入延迟口径是「事件投递到响应帧结束」，
+不含显示器扫描输出；详见 `docs/perf-ui.md` 的限制一节。

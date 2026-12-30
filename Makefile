@@ -375,7 +375,7 @@ ci: gofmt-check gen-check mod-check vet staticcheck i18n-check test-short test-e
 PERF_CPUS ?= $(shell n=$$(nproc 2>/dev/null || echo 1); [ "$$n" -ge 4 ] && echo 0-3 || echo 0-$$((n-1)))
 PERF_GOMAXPROCS ?= 4
 PERF_ROUNDS ?= 3
-PERF_UI_DURATION ?= 15s
+PERF_UI_DURATION ?= 10s
 perf:
 	@command -v taskset >/dev/null 2>&1 || { echo "perf 需要 taskset（Linux）"; exit 1; }
 	CGO_ENABLED=0 DBG_PERF=1 GOMAXPROCS=$(PERF_GOMAXPROCS) taskset -c $(PERF_CPUS) $(GO) test ./ui -run 'Perf|FrameBudget' -p 1 -count $(PERF_ROUNDS) -v

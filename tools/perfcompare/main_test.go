@@ -25,10 +25,20 @@ func TestCompareMarksDeltasAndEnvMismatch(t *testing.T) {
 	if !strings.Contains(out, "CPU") || !strings.Contains(out, "load1") {
 		t.Fatalf("env mismatch not flagged: %s", out)
 	}
-	for _, metric := range []string{"p50 A → B", "p95 A → B", "p99 A → B", "allocs A → B"} {
+	for _, metric := range []string{"p50 A → B", "p95 A → B", "p99 A → B", "allocs A → B", "jank A → B"} {
 		if !strings.Contains(out, metric) {
 			t.Fatalf("metric %q missing: %s", metric, out)
 		}
+	}
+}
+
+func TestCompareFormatsJankPercent(t *testing.T) {
+	a := &metrics.Report{Cases: []metrics.Case{{Suite: "window", Case: "grid-scroll", JankPct: 2.5, JankThresholdMs: 16.7}}}
+	b := &metrics.Report{Cases: []metrics.Case{{Suite: "window", Case: "grid-scroll", JankPct: 5, JankThresholdMs: 16.7}}}
+
+	out, _ := compare(a, b, false)
+	if !strings.Contains(out, "2.5%") || !strings.Contains(out, "5.0%") || !strings.Contains(out, "+100.0%") {
+		t.Fatalf("jank formatting missing: %s", out)
 	}
 }
 

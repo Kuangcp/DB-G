@@ -289,6 +289,7 @@ func bridgePrefs() (app.MCPPrefs, string) {
 }
 
 func main() {
+	startedAt := time.Now()
 	tuneMemory()
 	if len(os.Args) > 1 && os.Args[1] == "mcp-bridge" {
 		if err := runMCPBridge(os.Args[2:]); err != nil {
@@ -302,7 +303,7 @@ func main() {
 	}
 	showVersion := flag.Bool("version", false, "打印版本号后退出")
 	perfUI := flag.Bool("perf-ui", false, "跑真实窗口渲染压测后退出（需要图形环境）")
-	perfDuration := flag.Duration("perf-duration", 15*time.Second, "perf-ui 的测量时长（不含 2 秒预热）")
+	perfDuration := flag.Duration("perf-duration", 10*time.Second, "perf-ui 每个交互场景的测量时长（不含 1.5 秒预热）")
 	configPath := flag.String("config-path", "", "使用指定的数据目录（连接、控制台、历史、日志等）")
 	var openFiles stringList
 	flag.Var(&openFiles, "o", "打开 SQL 文件（等价于拖入窗口，可重复）")
@@ -315,7 +316,7 @@ func main() {
 		return
 	}
 	if *perfUI {
-		if err := ui.RunWindowPerf(ui.WindowPerfOptions{Duration: *perfDuration}); err != nil {
+		if err := ui.RunWindowPerf(ui.WindowPerfOptions{Duration: *perfDuration, StartedAt: startedAt}); err != nil {
 			log.Fatal(err)
 		}
 		return

@@ -62,7 +62,10 @@ type Case struct {
 	MaxMs       float64 `json:"maxMs"`
 	AllocsPerOp int64   `json:"allocsPerOp,omitempty"`
 	BytesPerOp  int64   `json:"bytesPerOp,omitempty"`
-	Notes       string  `json:"notes,omitempty"`
+	// JankPct 是单帧耗时超过 JankThresholdMs 的占比（0–100）；窗口压测填。
+	JankPct         float64 `json:"jankPct,omitempty"`
+	JankThresholdMs float64 `json:"jankThresholdMs,omitempty"`
+	Notes           string  `json:"notes,omitempty"`
 }
 
 // NewReport 创建一份带环境指纹的报告。

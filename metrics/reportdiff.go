@@ -8,13 +8,14 @@ import (
 // MetricDelta 是一个指标在两份报告里的值。AOK/BOK 报告该指标是否存在于
 // 对应报告：旧报告的 p95 可能缺省，缺失的用例整行都不参与变化率。
 type MetricDelta struct {
-	Name string
-	A    float64
-	B    float64
-	AOK  bool
-	BOK  bool
-	Ms   bool
-	Pct  float64 // 变化率；缺少任一侧时为 NaN
+	Name    string
+	A       float64
+	B       float64
+	AOK     bool
+	BOK     bool
+	Ms      bool
+	Percent bool
+	Pct     float64 // 变化率；缺少任一侧时为 NaN
 }
 
 // CaseDelta 是同一 suite/case/size 在两份报告里的指标对比。
@@ -26,7 +27,7 @@ type CaseDelta struct {
 }
 
 // CompareReports 按 suite/case/size 取并集对齐两份报告，返回按 suite、
-// case、size 排序的对比行；指标顺序固定为 p50、p95、p99、allocs。
+// case、size 排序的对比行；指标顺序固定为 p50、p95、p99、allocs、jank。
 func CompareReports(a, b *Report) []CaseDelta {
 	type key struct {
 		suite, name string
@@ -68,6 +69,8 @@ func CompareReports(a, b *Report) []CaseDelta {
 	for _, k := range keys {
 		ac, aok := am[k]
 		bc, bok := bm[k]
+		jank := metricDelta("jank", false, ac.JankPct, aok && ac.JankThresholdMs > 0, bc.JankPct, bok && bc.JankThresholdMs > 0)
+		jank.Percent = true
 		out = append(out, CaseDelta{
 			Suite: k.suite,
 			Case:  k.name,
@@ -77,6 +80,7 @@ func CompareReports(a, b *Report) []CaseDelta {
 				metricDelta("p95", true, ac.P95Ms, aok && ac.P95Ms > 0, bc.P95Ms, bok && bc.P95Ms > 0),
 				metricDelta("p99", true, ac.P99Ms, aok, bc.P99Ms, bok),
 				metricDelta("allocs", false, float64(ac.AllocsPerOp), aok, float64(bc.AllocsPerOp), bok),
+				jank,
 			},
 		})
 	}

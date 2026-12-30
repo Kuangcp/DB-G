@@ -371,7 +371,7 @@ func (a *root) perfDiffTable() {
 			}
 			m := d.Metrics[col-2]
 			color := perfDiffDeltaColor(m.Pct)
-			text := fmt.Sprintf("%s → %s  %s", perfDiffValue(m.A, m.AOK, m.Ms), perfDiffValue(m.B, m.BOK, m.Ms), perfDiffPct(m.Pct))
+			text := fmt.Sprintf("%s → %s  %s", perfDiffValue(m.A, m.AOK, m.Ms, m.Percent), perfDiffValue(m.B, m.BOK, m.Ms, m.Percent), perfDiffPct(m.Pct))
 			ui.Text(text).Style(s.FontSize(12.5), s.TextColor(color), s.SingleLine(true)).Tooltip(text)
 		}
 	}).RowHeight(24).Style(s.Grow(1), s.Width(s.Fill))
@@ -390,12 +390,15 @@ func perfDiffDeltaColor(pct float64) s.Color {
 	return s.Palette.Text
 }
 
-func perfDiffValue(v float64, ok, ms bool) string {
+func perfDiffValue(v float64, ok, ms, percent bool) string {
 	if !ok {
 		return "—"
 	}
-	if ms {
+	switch {
+	case ms:
 		return fmt.Sprintf("%.3f ms", v)
+	case percent:
+		return fmt.Sprintf("%.1f%%", v)
 	}
 	return fmt.Sprintf("%d", int64(v))
 }
