@@ -27,7 +27,8 @@ func TestCellViewStateIsGrouped(t *testing.T) {
 	a.cellView.Title = "value"
 	a.cellView.ModalW = 640
 	if !a.cellView.Wrap || a.cellView.Title != "value" || a.cellView.ModalW != 640 {
-		t.Fatalf("cell view state = %+v", a.cellView)
+		t.Fatalf("cell view state = wrap:%v title:%q modalW:%v",
+			a.cellView.Wrap, a.cellView.Title, a.cellView.ModalW)
 	}
 }
 
