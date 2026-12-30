@@ -126,7 +126,7 @@ go1.27.1 run .
 **100k 行的一次性开盘成本**：连续 3 帧约 228–255 ms（`no-folding`/`no-active-line`/`no-indent-guides`/
 `no-auto-close` 只能减少 10–25%，说明是库首次为 11 MB 建行索引/高亮状态），随后稳态 0.86 ms/帧。
 决策（用户拍板）：**接受**这笔一次性成本；真实控制台的正文通常几十~几千行（首帧 <1 ms），
-100k 只出现在设置窗口的演示预设里。
+100k 只出现在 `make perf` / `make perf-ui` 的基准场景里。
 
 ## 基准限值（`ui/perf_test.go`）
 

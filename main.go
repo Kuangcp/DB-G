@@ -93,6 +93,16 @@ func openPathsFromArgs(args []string, workingDir string) []string {
 	return files
 }
 
+// applyGTKA11Y turns GTK's accessibility bridge off when the debug setting
+// asks for it. GTK reads GTK_A11Y before the first window, so it applies on
+// the next launch; an explicit environment value wins.
+func applyGTKA11Y(disable bool) {
+	if runtime.GOOS != "linux" || !disable || os.Getenv("GTK_A11Y") != "" {
+		return
+	}
+	_ = os.Setenv("GTK_A11Y", "none")
+}
+
 // applySoftwareRender turns mygo's GPU renderer off when the appearance
 // setting asks for it. mygo reads MYGO_GPU when it makes the first frame's
 // renderer, so setting it before Run is enough; the choice applies on the
@@ -416,6 +426,7 @@ func main() {
 	applySoftwareRender(software)
 	applyDevRenderer(software)
 	applyVulkanSyncFile(software, themePrefs.VulkanPresent)
+	applyGTKA11Y(themePrefs.DisableA11Y)
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
 			Title:     app.DisplayName,

@@ -346,8 +346,7 @@ version (read asynchronously after connecting), data-source tags, and the last r
 
 - SQL keywords/functions/types plus tables/views of the current data source; pops up while typing,
   `Ctrl+Space` triggers explicitly.
-- Table/view catalogs are cached per connection (5-minute TTL); Settings in the top bar offers “Refresh
-  completion cache”.
+- Table/view catalogs are cached per connection (TTL 5 minutes) and invalidated on reconnect/schema switch.
 - Keywords/types/functions follow the data-source dialect (see 3).
 - Column completion follows the tables referenced by the **statement/subquery under the cursor**
   (FROM · JOIN · UPDATE · INTO, with multi-table JOINs, aliases and CTE expansion). Columns are still
@@ -628,7 +627,10 @@ The normal position/size of the main and settings windows is saved on exit and r
   immediately); “Debug” groups the rendering options (GPU rendering, Linux Vulkan presentation), health
   checks, the debug-log switch, the log entry point, developer tools and a performance-report comparison
   (choose an A baseline and B current report from the perf / perf-ui directories; a dedicated window shows red/green deltas).
-  GPU and Vulkan presentation changes take effect after restarting db-g.
+  GPU, Vulkan presentation and the GTK accessibility bridge switch take effect after restarting db-g.
+  On Linux, Settings → Debug → Rendering can set `GTK_A11Y=none` at startup to skip GTK's accessibility
+  tree; this can significantly speed up object-tree scrolling and large UI rebuilds. Leave it off if you
+  use a screen reader or other assistive technology. An explicit `GTK_A11Y` environment value wins.
 - The same frameless custom title bar as the main window (draggable, double-click maximizes); size and
   position are remembered in `window-state.json`.
 - The top-bar “Settings” button opens a singleton settings window.
@@ -678,8 +680,6 @@ The command palette searches actions, consoles and SQL inside consoles.
   off after reproducing an issue; debug logs grow faster.
 - Background/non-active-console errors appear as bottom toasts (4-second auto-dismiss, hover pauses,
   closable); per-data-source failure reasons appear in the sidebar red-dot tooltip.
-- Developer tools at the end of Debug: editor info (lines/bytes/version) and 3k/12k/100k demo presets
-  (written to the active console and saved immediately, for performance testing).
 
 ## 15. Install, release and updates
 

@@ -162,6 +162,33 @@ func TestApplyVulkanSyncFile(t *testing.T) {
 	}
 }
 
+// GTK_A11Y=none is set only when requested, on Linux, and never overrides
+// an explicit environment value.
+func TestApplyGTKA11Y(t *testing.T) {
+	t.Setenv("GTK_A11Y", "")
+	applyGTKA11Y(false)
+	if got := os.Getenv("GTK_A11Y"); got != "" {
+		t.Fatalf("GTK_A11Y set without the setting: %q", got)
+	}
+	if runtime.GOOS != "linux" {
+		applyGTKA11Y(true)
+		if got := os.Getenv("GTK_A11Y"); got != "" {
+			t.Fatalf("GTK_A11Y set off Linux: %q", got)
+		}
+		return
+	}
+	t.Setenv("GTK_A11Y", "atspi")
+	applyGTKA11Y(true)
+	if got := os.Getenv("GTK_A11Y"); got != "atspi" {
+		t.Fatalf("explicit GTK_A11Y overridden: %q", got)
+	}
+	t.Setenv("GTK_A11Y", "")
+	applyGTKA11Y(true)
+	if got := os.Getenv("GTK_A11Y"); got != "none" {
+		t.Fatalf("GTK_A11Y after disabling: %q", got)
+	}
+}
+
 // The GPU switch turns mygo's renderer off before the first frame.
 func TestApplySoftwareRender(t *testing.T) {
 	t.Setenv("MYGO_GPU", "")

@@ -514,17 +514,3 @@ func (a *root) showCompletionsAtCursor() {
 	}
 	a.code.state.ShowCompletions(completionWordStart(text, off), items)
 }
-
-// refreshCompletions 失效当前连接的缓存并重新加载（设置窗口按钮）。
-func (a *root) refreshCompletions() {
-	connID := a.activeConsoleConnID()
-	if connID == "" {
-		return
-	}
-	a.session.Catalog.invalidate(connID)
-	if app.DebugEnabled() {
-		app.LogDebug("catalog", "completion cache invalidated", "conn", connID)
-	}
-	a.ensureCatalog(connID)
-	a.updateSettingsWindow()
-}

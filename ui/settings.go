@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"fmt"
+	"runtime"
 	"strings"
 	"time"
 
@@ -12,7 +12,6 @@ import (
 
 	"db-g/app"
 	"db-g/locales"
-	"db-g/sql"
 )
 
 // settingsSection 是设置窗口左侧导航的一项。
@@ -409,8 +408,6 @@ func (a *root) debugSection() {
 	ui.Divider()
 	a.logGroup()
 	ui.Divider()
-	a.devSection()
-	ui.Divider()
 	a.perfDiffSection()
 }
 
@@ -453,6 +450,17 @@ func (a *root) rendererGroup() {
 	ui.Segmented(presentSig, locales.SettingsVulkanPresentAuto(), locales.SettingsVulkanPresentSyncFile(),
 		locales.SettingsVulkanPresentFence()).Style(s.Radius(cr))
 	ui.Text(locales.SettingsVulkanPresentHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+
+	if runtime.GOOS == "linux" {
+		a11ySig := ui.NewSignal(prefs.DisableA11Y)
+		bindChange(a11ySig, func(v bool) {
+			p := a.settings.ThemePrefs
+			p.DisableA11Y = v
+			a.setThemePrefs(p)
+		})
+		ui.Checkbox(a11ySig, locales.SettingsDisableGTKA11Y()).Style(s.Radius(cr))
+		ui.Text(locales.SettingsDisableGTKA11YHint()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+	}
 }
 
 // logGroup 显示调试日志开关、日志目录与打开入口。
@@ -493,44 +501,6 @@ func (a *root) setLogPrefs(debug bool) {
 	}
 	a.setSettingsNotice("debug", "", false)
 	a.updateSettingsWindow()
-}
-
-// devSection 是开发用的编辑器性能面板：HUD、演示预设、补全缓存。
-func (a *root) devSection() {
-	cr := controlRadius()
-	disabled := a.tabs.ActiveConsole == ""
-	ui.Text(locales.SettingsDevPerf()).Style(s.FontWeight(s.Bold))
-	ui.Text(locales.SettingsPerfStats(
-		a.code.LineCount(), a.code.ByteLen(), fmt.Sprint(a.code.Version()),
-	)).Style(s.FontSize(12), s.SingleLine(true))
-	ui.Row().Style(s.Gap(6)).Children(func() {
-		ui.Button(locales.SettingsRefresh()).Style(s.Radius(cr)).OnClick(func() {
-			a.updateSettingsWindow()
-		})
-	})
-
-	ui.Text(locales.SettingsPresets()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	ui.Row().Style(s.Gap(6)).Children(func() {
-		for _, n := range []int{3_000, 12_000, 100_000} {
-			label := fmt.Sprintf("%dk", n/1_000)
-			ui.Button(label).Style(s.Radius(cr)).Disabled(disabled).OnClick(func() {
-				a.applyEditorPreset(n)
-			})
-		}
-	})
-
-	ui.Text(locales.SettingsCompletions()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	ui.Row().Style(s.Gap(6)).Children(func() {
-		ui.Button(locales.SettingsRefreshCompletions()).Style(s.Radius(cr)).OnClick(func() {
-			a.refreshCompletions()
-		})
-	})
-	if disabled {
-		ui.Text(locales.SettingsNoActiveConsole()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-	}
-	if a.consoleErr != "" {
-		ui.Text(a.consoleErr).Style(s.TextColor(s.Palette.Danger), s.FontSize(12))
-	}
 }
 
 // applyFontPrefs 把编辑区字体应用到编辑器，并把全部字体设置落盘。
@@ -591,16 +561,6 @@ func (a *root) withResultFont(el ui.Element) ui.Element {
 		el = el.Style(s.FontSize(float32(a.settings.FontPrefs.Result.Size)))
 	}
 	return el
-}
-
-// applyEditorPreset 把 n 行的演示 SQL 写进当前激活控制台并立即落盘（spike 回归用）。
-func (a *root) applyEditorPreset(n int) {
-	if a.tabs.ActiveConsole == "" {
-		return
-	}
-	a.setActiveText(sql.BuildSQL(n))
-	a.syncActiveBuffer()
-	_ = a.flushActive()
 }
 
 // settingsWin 是设置窗口需要的最小能力（便于 headless 测试注入假窗口）。

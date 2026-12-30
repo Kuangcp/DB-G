@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +14,6 @@ import (
 	"db-g/app"
 	"db-g/engine"
 	"db-g/locales"
-	"db-g/sql"
 )
 
 // openSettingsSection 打开设置窗口并切到指定分区。
@@ -28,12 +28,12 @@ func openSettingsSection(t *testing.T, a *root, label string) *testRootTester {
 	return tt
 }
 
-func TestSettingsViewShowsPerformanceControls(t *testing.T) {
+func TestSettingsViewDropsDeveloperTools(t *testing.T) {
 	a := newConsoleRoot(t)
 	tt := openSettingsSection(t, a, "调试")
-	for _, want := range []string{locales.SettingsDevPerf(), "行数=", "3k", "12k", "100k", "刷新"} {
-		if !tt.HasText(want) {
-			t.Fatalf("settings view missing %q: %q", want, tt.Texts())
+	for _, gone := range []string{"开发者工具", "行数=", "3k", "12k", "100k", "刷新补全缓存"} {
+		if tt.HasText(gone) {
+			t.Fatalf("debug section must not show %q: %q", gone, tt.Texts())
 		}
 	}
 }
@@ -52,47 +52,6 @@ func TestTopBarDropsDebugControls(t *testing.T) {
 	}
 	if !tt.HasText("查找") {
 		t.Fatalf("find controls must stay in the toolbar: %q", tt.Texts())
-	}
-}
-
-func TestSettingsPresetWritesActiveConsole(t *testing.T) {
-	a := newConsoleRoot(t)
-	prof := seedConsoleConn(t, a, "本地")
-	rec, err := a.consoleMgr().Create(prof.ID, "预设")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !a.activateConsole(rec.ID) {
-		t.Fatal("activate")
-	}
-	tt := openSettingsSection(t, a, "调试")
-	tt.Scroll(360, 300, 0, 900) // 渲染与健康检查占用更多高度，滚到预设区
-	tt.Frame()
-	if err := tt.Click("3k"); err != nil {
-		t.Fatal(err)
-	}
-	want := sql.BuildSQL(3_000)
-	if got := a.activeText(); got != want {
-		t.Fatalf("preset must fill the editor: got %d runes, want %d", len([]rune(got)), len([]rune(want)))
-	}
-	text, err := app.ConsoleFiles{Dir: a.store.ConsolesDir(), Store: a.store}.Read(rec.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if text != want {
-		t.Fatalf("preset must be saved to the console file: got %d runes", len([]rune(text)))
-	}
-}
-
-func TestSettingsPresetNeedsActiveConsole(t *testing.T) {
-	a := newConsoleRoot(t)
-	before := a.activeText()
-	tt := openSettingsSection(t, a, "调试")
-	tt.Scroll(360, 300, 0, 900)
-	tt.Frame()
-	_ = tt.Click("12k")
-	if got := a.activeText(); got != before {
-		t.Fatalf("preset must do nothing without an active console: %d runes", len([]rune(got)))
 	}
 }
 
@@ -204,14 +163,6 @@ func TestSettingsButtonOpensSingletonWindow(t *testing.T) {
 	}
 }
 
-func TestSettingsHasRefreshCompletionsButton(t *testing.T) {
-	a := newConsoleRoot(t)
-	tt := openSettingsSection(t, a, "调试")
-	if !tt.HasText("刷新补全缓存") {
-		t.Fatalf("refresh completions button missing: %q", tt.Texts())
-	}
-}
-
 func TestSettingsShowsLogPath(t *testing.T) {
 	a := newConsoleRoot(t)
 	dir := initTestLogs(t)
@@ -221,9 +172,6 @@ func TestSettingsShowsLogPath(t *testing.T) {
 	}
 	if !tt.HasText("打开日志目录") {
 		t.Fatalf("open-log button missing: %q", tt.Texts())
-	}
-	if !tt.HasText(locales.SettingsDevPerf()) || !tt.HasText("3k") {
-		t.Fatalf("developer tools must be appended to the debug section: %q", tt.Texts())
 	}
 }
 
@@ -411,6 +359,37 @@ func TestDebugSectionRendererControls(t *testing.T) {
 	}
 	if got, _ := app.LoadThemePrefs(a.settings.ThemePath); got.Renderer != app.RendererGPU || got.VulkanPresent != app.VulkanPresentFence {
 		t.Fatalf("persisted rendering: %+v", got)
+	}
+}
+
+// 调试分区：Linux 上的 GTK_A11Y=none 开关，写入 theme.json 并重启生效。
+func TestDebugSectionGTKA11YSetting(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("GTK_A11Y is Linux-only")
+	}
+	a := newConsoleRoot(t)
+	a.settings.ThemePath = filepath.Join(t.TempDir(), "theme.json")
+	tt := openSettingsSection(t, a, locales.SettingsDebug())
+	tt.SetSize(720, 1400)
+	tt.Frame()
+	label := locales.SettingsDisableGTKA11Y()
+	if !tt.HasText(label) {
+		t.Fatalf("GTK accessibility setting missing: %q", tt.Texts())
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	if !a.settings.ThemePrefs.DisableA11Y {
+		t.Fatalf("setting not enabled: %+v", a.settings.ThemePrefs)
+	}
+	if got, _ := app.LoadThemePrefs(a.settings.ThemePath); !got.DisableA11Y {
+		t.Fatalf("setting not persisted: %+v", got)
+	}
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	if a.settings.ThemePrefs.DisableA11Y {
+		t.Fatalf("setting not disabled: %+v", a.settings.ThemePrefs)
 	}
 }
 

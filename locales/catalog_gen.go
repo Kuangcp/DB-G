@@ -9058,90 +9058,6 @@ func (msgs Messages) HealthProbeFailedTooltip(err string) string {
 	return Catalog.Format(msgs.locale, "healthProbeFailedTooltip", map[string]any{"err": err})
 }
 
-// SettingsDevPerf says "Developer Tools"
-// in the language the app shows.
-func SettingsDevPerf() string {
-	return Catalog.Say("settingsDevPerf", nil)
-}
-
-// SettingsDevPerf says "Developer Tools"
-// in the language of msgs.
-func (msgs Messages) SettingsDevPerf() string {
-	return Catalog.Format(msgs.locale, "settingsDevPerf", nil)
-}
-
-// SettingsPerfStats says "rows={n} bytes={bytes} version={ver}"
-// in the language the app shows.
-func SettingsPerfStats(n int, bytes int, ver string) string {
-	return Catalog.Say("settingsPerfStats", map[string]any{"n": n, "bytes": bytes, "ver": ver})
-}
-
-// SettingsPerfStats says "rows={n} bytes={bytes} version={ver}"
-// in the language of msgs.
-func (msgs Messages) SettingsPerfStats(n int, bytes int, ver string) string {
-	return Catalog.Format(msgs.locale, "settingsPerfStats", map[string]any{"n": n, "bytes": bytes, "ver": ver})
-}
-
-// SettingsRefresh says "Refresh"
-// in the language the app shows.
-func SettingsRefresh() string {
-	return Catalog.Say("settingsRefresh", nil)
-}
-
-// SettingsRefresh says "Refresh"
-// in the language of msgs.
-func (msgs Messages) SettingsRefresh() string {
-	return Catalog.Format(msgs.locale, "settingsRefresh", nil)
-}
-
-// SettingsPresets says "Presets (write into the active console and save immediately)"
-// in the language the app shows.
-func SettingsPresets() string {
-	return Catalog.Say("settingsPresets", nil)
-}
-
-// SettingsPresets says "Presets (write into the active console and save immediately)"
-// in the language of msgs.
-func (msgs Messages) SettingsPresets() string {
-	return Catalog.Format(msgs.locale, "settingsPresets", nil)
-}
-
-// SettingsCompletions says "Completions"
-// in the language the app shows.
-func SettingsCompletions() string {
-	return Catalog.Say("settingsCompletions", nil)
-}
-
-// SettingsCompletions says "Completions"
-// in the language of msgs.
-func (msgs Messages) SettingsCompletions() string {
-	return Catalog.Format(msgs.locale, "settingsCompletions", nil)
-}
-
-// SettingsRefreshCompletions says "Refresh Completion Cache"
-// in the language the app shows.
-func SettingsRefreshCompletions() string {
-	return Catalog.Say("settingsRefreshCompletions", nil)
-}
-
-// SettingsRefreshCompletions says "Refresh Completion Cache"
-// in the language of msgs.
-func (msgs Messages) SettingsRefreshCompletions() string {
-	return Catalog.Format(msgs.locale, "settingsRefreshCompletions", nil)
-}
-
-// SettingsNoActiveConsole says "No active console: presets unavailable"
-// in the language the app shows.
-func SettingsNoActiveConsole() string {
-	return Catalog.Say("settingsNoActiveConsole", nil)
-}
-
-// SettingsNoActiveConsole says "No active console: presets unavailable"
-// in the language of msgs.
-func (msgs Messages) SettingsNoActiveConsole() string {
-	return Catalog.Format(msgs.locale, "settingsNoActiveConsole", nil)
-}
-
 // SettingsCustomPalette says "Custom palette (empty colors use the defaults)"
 // in the language the app shows.
 func SettingsCustomPalette() string {
@@ -9560,6 +9476,30 @@ func SettingsVulkanPresentHint() string {
 // in the language of msgs.
 func (msgs Messages) SettingsVulkanPresentHint() string {
 	return Catalog.Format(msgs.locale, "settingsVulkanPresentHint", nil)
+}
+
+// SettingsDisableGTKA11Y says "Disable GTK accessibility bridge (GTK_A11Y=none)"
+// in the language the app shows.
+func SettingsDisableGTKA11Y() string {
+	return Catalog.Say("settingsDisableGTKA11Y", nil)
+}
+
+// SettingsDisableGTKA11Y says "Disable GTK accessibility bridge (GTK_A11Y=none)"
+// in the language of msgs.
+func (msgs Messages) SettingsDisableGTKA11Y() string {
+	return Catalog.Format(msgs.locale, "settingsDisableGTKA11Y", nil)
+}
+
+// SettingsDisableGTKA11YHint says "Linux only. Sets GTK_A11Y=none at startup to skip GTK's accessibility tree, which can make tree scrolling and large U…"
+// in the language the app shows.
+func SettingsDisableGTKA11YHint() string {
+	return Catalog.Say("settingsDisableGTKA11YHint", nil)
+}
+
+// SettingsDisableGTKA11YHint says "Linux only. Sets GTK_A11Y=none at startup to skip GTK's accessibility tree, which can make tree scrolling and large U…"
+// in the language of msgs.
+func (msgs Messages) SettingsDisableGTKA11YHint() string {
+	return Catalog.Format(msgs.locale, "settingsDisableGTKA11YHint", nil)
 }
 
 // SettingsDensity says "Density"

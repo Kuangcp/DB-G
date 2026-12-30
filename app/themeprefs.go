@@ -49,6 +49,9 @@ type ThemePrefs struct {
 	// VulkanPresent 选择 Linux Vulkan 渲染器的呈现方式：自动（NVIDIA 驱动上
 	// 等待 GPU）、syncFile（同步文件，最快）或 fence（每帧等 GPU 画完）；重启后生效。
 	VulkanPresent string `json:"vulkanPresent,omitempty"`
+	// DisableA11Y 在 Linux 上启动时设置 GTK_A11Y=none，关闭 GTK 无障碍桥以
+	// 降低界面重绘/滚动时的辅助技术树更新开销；重启后生效。
+	DisableA11Y bool `json:"disableA11y,omitempty"`
 }
 
 // 外观设置的可选范围与默认值。
@@ -252,6 +255,7 @@ func (p ThemePrefs) Normalize() (ThemePrefs, []string) {
 		warn = append(warn, locales.AppThemeUnknownVulkanPresent(p.VulkanPresent))
 		out.VulkanPresent = VulkanPresentAuto
 	}
+	out.DisableA11Y = p.DisableA11Y
 	return out, warn
 }
 

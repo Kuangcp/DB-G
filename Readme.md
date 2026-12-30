@@ -101,7 +101,7 @@ Release 页面提供安装包（GitHub / Gitee 均可）：
 | 安全 | 高危 SQL 拦截、密码本机加密、日志脱敏、Git 同步密钥校验与凭据扫描 |
 | 导入导出与同步 | `.dbg` / DataGrip / DBeaver 导入、Git 同步连接与控制台、CSV / JSON / JSONL / SQL 导出、整库 SQL 导出/导入（DDL+INSERT，可选 AES 口令加密） |
 | 外观与国际化 | 主题/强调色/字体/密度、中英文即时切换、窗口状态记忆 |
-| 设置、快捷键与诊断 | 统一设置窗口（含 SQL 片段配置）、全部快捷键可改绑、日志与开发者工具 |
+| 设置、快捷键与诊断 | 统一设置窗口（含 SQL 片段配置）、全部快捷键可改绑、日志与性能报告对比 |
 | 安装与更新 | 单文件发布、macOS 通用包（`.dmg`）、Linux 自举安装、签名自动更新 |
 
 完整功能细节、操作入口与能力边界见 [`Guide.md`](Guide.md)；未完成项与后续规划见 [`Roadmap.md`](Roadmap.md)。
@@ -126,5 +126,5 @@ make release    # 生成 dist/ 下安装包与签名更新清单（需要 MYGO_U
 `docs/superpowers/plans/2026-12-07-mygo-1.0-migration-plan.md` 与
 `docs/design/2026-12-08-manual-acceptance.md`。
 
-顶栏「设置」打开独立设置窗口（单例）。「调试」分区含渲染方式（自动/硬件/软件、Linux Vulkan 呈现方式，
-重启生效）、健康检查/连接探测、日志目录与开发者工具（编辑器信息与 3k/12k/100k 演示预设）。
+顶栏「设置」打开独立设置窗口（单例）。「调试」分区含渲染方式（自动/硬件/软件、Linux Vulkan 呈现方式、
+Linux 关闭 GTK 无障碍桥 `GTK_A11Y=none`，重启生效）、健康检查/连接探测、日志目录与性能报告对比。

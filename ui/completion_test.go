@@ -88,25 +88,6 @@ func TestCompletionMenuShowsTable(t *testing.T) {
 	}
 }
 
-func TestRefreshCompletionsInvalidatesCache(t *testing.T) {
-	a := newConsoleRoot(t)
-	prof := seedConsoleConn(t, a, "本地")
-	if err := a.openConn(prof); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := a.loadCatalog(prof.ID); err != nil {
-		t.Fatal(err)
-	}
-	a.ensureCatalog(prof.ID)
-	if _, ok := a.session.Catalog.get(prof.ID); !ok {
-		t.Fatal("catalog must be cached after a load")
-	}
-	a.refreshCompletions()
-	if _, ok := a.session.Catalog.get(prof.ID); !ok {
-		t.Fatal("refresh must repopulate the cache")
-	}
-}
-
 func TestOpenConnInvalidatesCatalog(t *testing.T) {
 	a := newConsoleRoot(t)
 	prof := seedConsoleConn(t, a, "本地")
