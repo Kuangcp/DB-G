@@ -2,8 +2,9 @@ package main
 
 import (
 	"context"
-	"db-g/plugin/protocol"
 	"testing"
+
+	"db-g/plugin/protocol"
 )
 
 func TestElasticsearchRecordPagingAndDetail(t *testing.T) {

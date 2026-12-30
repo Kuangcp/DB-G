@@ -1,12 +1,13 @@
 package ui
 
 import (
-	"db-g/app"
-	"db-g/engine"
-	"db-g/locales"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"db-g/app"
+	"db-g/engine"
+	"db-g/locales"
 )
 
 func TestExportIconOpensDialog(t *testing.T) {

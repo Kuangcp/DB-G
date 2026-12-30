@@ -1,13 +1,14 @@
 package ui
 
 import (
-	"db-g/engine"
 	"fmt"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"db-g/engine"
 )
 
 func TestResultWidthsFollowValues(t *testing.T) {

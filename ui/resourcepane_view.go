@@ -1,8 +1,6 @@
 package ui
 
 import (
-	"db-g/engine"
-	"db-g/locales"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -10,6 +8,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"db-g/engine"
+	"db-g/locales"
 )
 
 // resourceViewTabs 是右侧的页内资源标签栏：一个已打开的索引/别名一个标签，

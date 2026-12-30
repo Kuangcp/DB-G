@@ -1,12 +1,13 @@
 package ui
 
 import (
-	"db-g/app"
-	"db-g/locales"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"db-g/app"
+	"db-g/locales"
 )
 
 // consoleTabs 渲染当前工作区的控制台标签，现在放在顶部标题栏里。

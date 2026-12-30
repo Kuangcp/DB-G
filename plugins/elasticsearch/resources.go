@@ -3,12 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
-	"db-g/plugin/protocol"
 	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"db-g/plugin/protocol"
 )
 
 // Roots 只返回一个容器节点，不在这里拉索引列表，避免打开连接就产生 _cat 请求。

@@ -1,9 +1,10 @@
 package ui
 
 import (
+	"testing"
+
 	"db-g/engine"
 	"db-g/locales"
-	"testing"
 )
 
 func TestKeyEditStringUI(t *testing.T) {

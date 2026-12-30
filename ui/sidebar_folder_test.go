@@ -1,13 +1,14 @@
 package ui
 
 import (
-	"db-g/app"
-	"db-g/locales"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"db-g/app"
+	"db-g/locales"
 )
 
 func TestSidebarFolderTreeAndIndent(t *testing.T) {

@@ -1,15 +1,16 @@
 package ui
 
 import (
-	"db-g/app"
-	"db-g/engine"
-	"db-g/locales"
 	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"db-g/app"
+	"db-g/engine"
+	"db-g/locales"
 )
 
 func TestRedisRepl(t *testing.T) {

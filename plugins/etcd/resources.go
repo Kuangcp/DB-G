@@ -3,12 +3,13 @@ package main
 import (
 	"bytes"
 	"context"
-	"db-g/plugin/protocol"
 	"encoding/base64"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"db-g/plugin/protocol"
 )
 
 func (s *etcdSession) Roots(ctx context.Context) ([]protocol.Resource, error) {

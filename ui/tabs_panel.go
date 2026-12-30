@@ -1,9 +1,6 @@
 package ui
 
 import (
-	"db-g/app"
-	"db-g/engine"
-	"db-g/locales"
 	"sort"
 	"strconv"
 	"strings"
@@ -11,6 +8,10 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"db-g/app"
+	"db-g/engine"
+	"db-g/locales"
 )
 
 // tabPosition 是当前控制台标签的位置（top/left/right）。

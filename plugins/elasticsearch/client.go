@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"db-g/plugin/protocol"
-	"db-g/plugin/sdk/httpx"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -16,6 +14,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"db-g/plugin/protocol"
+	"db-g/plugin/sdk/httpx"
 )
 
 //go:embed action_labels.json

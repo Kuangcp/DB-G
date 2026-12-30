@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"db-g/plugin/protocol"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"db-g/plugin/protocol"
 )
 
 // readOnlyPostSuffixes 是只读控制台允许 POST 的只读端点后缀。Elasticsearch 的

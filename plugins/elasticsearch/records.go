@@ -2,13 +2,14 @@ package main
 
 import (
 	"context"
-	"db-g/plugin/protocol"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
 	"strings"
+
+	"db-g/plugin/protocol"
 )
 
 func (s *esSession) RecordPage(ctx context.Context, resourceID, cursor string, limit int) (*protocol.RecordPage, error) {

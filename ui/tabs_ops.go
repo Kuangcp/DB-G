@@ -1,12 +1,13 @@
 package ui
 
 import (
-	"db-g/app"
-	"db-g/locales"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"db-g/app"
+	"db-g/locales"
 )
 
 // tabDrag 是标签拖拽的值：控制台 id 与拖出时的分组键（跨组不允许落点）。

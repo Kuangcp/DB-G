@@ -1,14 +1,15 @@
 package ui
 
 import (
-	"db-g/app"
-	_ "db-g/driver/sqlite"
-	"db-g/engine"
-	"db-g/locales"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"db-g/app"
+	_ "db-g/driver/sqlite"
+	"db-g/engine"
+	"db-g/locales"
 )
 
 func newSidebarRoot(t *testing.T) *root {

@@ -2,14 +2,15 @@ package ui
 
 import (
 	"context"
-	"db-g/app"
-	"db-g/engine"
-	"db-g/locales"
 	"fmt"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"db-g/app"
+	"db-g/engine"
+	"db-g/locales"
 )
 
 type fakeKeySession struct {

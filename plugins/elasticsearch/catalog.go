@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"db-g/plugin/protocol"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -10,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"db-g/plugin/protocol"
 )
 
 // catalogEntries 以轻量字段（index/health/status）拉取索引与别名，并做 10s 缓存：

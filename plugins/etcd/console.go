@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"db-g/plugin/protocol"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -10,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"db-g/plugin/protocol"
 )
 
 func (s *etcdSession) Run(ctx context.Context, p protocol.RunParams) (*protocol.QueryResult, error) {

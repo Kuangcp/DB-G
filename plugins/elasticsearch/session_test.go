@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"db-g/plugin/protocol"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"db-g/plugin/protocol"
 )
 
 type fakeES struct {

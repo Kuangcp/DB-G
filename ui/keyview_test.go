@@ -1,12 +1,13 @@
 package ui
 
 import (
-	"db-g/engine"
-	"db-g/locales"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"db-g/engine"
+	"db-g/locales"
 )
 
 func TestKeyViewsNestInDBTab(t *testing.T) {

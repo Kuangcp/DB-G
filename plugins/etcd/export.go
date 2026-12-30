@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"db-g/plugin/protocol"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -12,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"db-g/plugin/protocol"
 )
 
 type etcdExportCursor struct {

@@ -2,12 +2,13 @@ package ui
 
 import (
 	"context"
-	"db-g/app"
-	"db-g/engine"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"db-g/app"
+	"db-g/engine"
 )
 
 type treeFakeSession struct {

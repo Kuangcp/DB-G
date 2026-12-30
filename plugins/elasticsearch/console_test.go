@@ -2,12 +2,13 @@ package main
 
 import (
 	"context"
-	"db-g/plugin/protocol"
 	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"db-g/plugin/protocol"
 )
 
 func TestElasticsearchConsoleRequestMode(t *testing.T) {

@@ -1,14 +1,15 @@
 package ui
 
 import (
-	"db-g/app"
-	"db-g/engine"
-	"db-g/locales"
 	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"db-g/app"
+	"db-g/engine"
+	"db-g/locales"
 )
 
 // tabPanelResourceRow 渲染纵向标签面板里的资源标签行。

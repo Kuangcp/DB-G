@@ -3,8 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"db-g/plugin/protocol"
-	"db-g/plugin/sdk/httpx"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -15,6 +13,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"db-g/plugin/protocol"
+	"db-g/plugin/sdk/httpx"
 )
 
 type etcdSession struct {

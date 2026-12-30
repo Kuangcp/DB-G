@@ -1,15 +1,16 @@
 package ui
 
 import (
-	"db-g/app"
-	"db-g/engine"
-	"db-g/locales"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
+	"db-g/app"
+	"db-g/engine"
+	"db-g/locales"
 )
 
 func TestResultCellViewerShowsFullValue(t *testing.T) {

@@ -1,10 +1,11 @@
 package ui
 
 import (
-	"db-g/locales"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+
+	"db-g/locales"
 )
 
 func TestConnFormLeftRightNav(t *testing.T) {

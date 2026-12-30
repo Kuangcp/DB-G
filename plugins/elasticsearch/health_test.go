@@ -2,13 +2,14 @@ package main
 
 import (
 	"context"
-	"db-g/engine"
-	"db-g/plugin"
-	"db-g/plugin/protocol"
 	"encoding/base64"
 	"encoding/json"
 	"os"
 	"testing"
+
+	"db-g/engine"
+	"db-g/plugin"
+	"db-g/plugin/protocol"
 )
 
 func TestElasticsearchHealthAuthAndManifest(t *testing.T) {

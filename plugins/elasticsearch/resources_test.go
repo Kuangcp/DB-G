@@ -2,12 +2,13 @@ package main
 
 import (
 	"context"
-	"db-g/plugin/protocol"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"db-g/plugin/protocol"
 )
 
 func TestElasticsearchResourcesAndDetail(t *testing.T) {
