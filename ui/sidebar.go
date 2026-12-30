@@ -83,14 +83,15 @@ func (a *root) sidebar() {
 			ui.Text(locales.SidebarStartHint()).Style(s.TextColor(s.Palette.TextMuted))
 		}
 		ui.ScrollView().TrackScroll(a.treeScroll).Style(s.Grow(1)).ScrollbarStyle(ui.ScrollbarStyle{TrackWidth: sidebarScrollbarWidth, ThumbWidth: sidebarScrollbarWidth}).Children(func() {
-			// 可见行模型由 NewMemoFunc 计算：数据/展开/搜索/连接状态变化才重建，
-			// 块内滚动仍只由 treeWindowKey 平移已有行。
+			// 可见行模型由 NewMemoFunc 计算：数据/展开/搜索/连接状态变化才重建。
+			// 滚动只更新大对象组的按行复用列表（ui.For），不再重建整棵树。
 			rowsKey := ui.NewMemoFunc(a.treeRowsKey, func(x, y string) bool { return x == y })
 			ui.DynamicOn(a.treeWindowKey, func(w treeWindowState) {
 				a.treeWindow = w
-				ui.DynamicOn(rowsKey.Get, func(string) {
-					a.connTree("state")
-				})
+				a.updateTreeLeafWindows(w)
+			})
+			ui.DynamicOn(rowsKey.Get, func(string) {
+				a.connTree("state")
 			})
 		})
 	})
@@ -235,6 +236,7 @@ func (a *root) connTree(cause string) {
 	}
 	start := time.Now()
 	a.treeProbe = treeProbeState{on: app.DebugEnabled()}
+	a.treeLeafGroups = map[string]*treeLeafGroup{}
 	idx := a.treeIndex()
 	if a.treeProbe.on {
 		a.treeProbe.index = time.Since(start)
@@ -247,9 +249,8 @@ func (a *root) connTree(cause string) {
 	}
 }
 
-// treeWindowKey 返回本帧要构建的行窗口，并把首行量化到 treeWindowBlock 行
-// 的整数倍，窗口行数按视口高度固定：块内滚动时窗口键不变，树不重建
-// （节点不重新分配），视口由 ScrollView 平移已构建的行。
+// treeWindowKey 返回本帧要构建的行窗口。滚动时窗口随视口逐行平移；
+// ui.For 按 key 复用重叠行，只重建进出窗口的行。
 func (a *root) treeWindowKey() treeWindowState {
 	c := ui.Current()
 	rowH := treeRowHeight()
@@ -260,10 +261,8 @@ func (a *root) treeWindowKey() treeWindowState {
 	}
 	y := a.treeScroll.Y()
 	w.first = max(0, int(y/rowH)-treeWindowOver)
-	w.first = w.first / treeWindowBlock * treeWindowBlock
-	// 视口行数 + 上下 overscan + 一块余量：first 每跨一块才变一次，
-	// last 随之整体平移，保证块内滚动时视口始终落在已构建行内。
-	w.last = w.first + int(h/rowH) + 1 + 2*treeWindowOver + treeWindowBlock
+	// 视口行数 + 上下 overscan：滚动时只让进出窗口的行重建。
+	w.last = w.first + int(h/rowH) + 1 + 2*treeWindowOver
 	return w
 }
 
@@ -442,7 +441,6 @@ const (
 	treeRowSpan       = 6   // 树行高度 = 主题间距 × 6（默认 24 DIP）
 	treeWindowMinRows = 200 // 小列表直接全建，窗口化不值得
 	treeWindowOver    = 8   // 视口上下各多建几行，滚动时不留白
-	treeWindowBlock   = 24  // 行窗口按块对齐：块内滚动不重建树
 )
 
 // treeDrag 是侧栏拖拽的值：kind 区分数据源和文件夹。

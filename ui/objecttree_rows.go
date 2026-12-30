@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -333,6 +334,137 @@ func (a *root) kindGroups(p app.ConnProfile, schema string, depth int) {
 	}
 }
 
+// hasOpenTableDetail 报告 base/kind 下是否有展开的表/视图详情。
+// 表详情的展开键是 <base>|table|<kind>|<name>（以及其子分组键），
+// 没有时对象组的行数扫描可以跳过逐对象的 objectDetailRows。
+func (a *root) hasOpenTableDetail(base string, kind engine.ObjectKind) bool {
+	if a.tree.Expanded == nil || a.tree.Expanded.PeekLen() == 0 {
+		return false
+	}
+	prefix := base + "|table|" + kindKey(kind) + "|"
+	for _, k := range a.tree.Expanded.PeekKeys() {
+		if strings.HasPrefix(k, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// treeLeafItem 是大对象组里按行复用的列表项：key 稳定标识对象/占位，
+// spacer>0 表示占位行，idx 是组内对象下标（占位为 -1）。
+type treeLeafItem struct {
+	key    string
+	spacer int
+	idx    int
+}
+
+func (x treeLeafItem) Equal(y treeLeafItem) bool {
+	return x.key == y.key && x.spacer == y.spacer
+}
+
+// treeLeafGroup 保存一个对象组的窗口状态：树结构（数据/展开/搜索）重建时
+// 创建；滚动只更新 items 信号，ui.For 按 key 复用重叠的行节点，避免每次
+// 跨块重建把整个窗口的行都换掉（辅助技术树会为每个新行付出高昂代价）。
+type treeLeafGroup struct {
+	p         app.ConnProfile
+	schema    string
+	base      string
+	kind      engine.ObjectKind
+	depth     int
+	searching bool
+	groupKey  string
+	objs      []engine.DBObject
+	starts    []int // 每个对象行的起始行；nil 表示每对象 1 行
+	totalRows int
+	startRow  int
+	virtual   bool
+}
+
+func (g *treeLeafGroup) objStart(i int) int {
+	if g.starts == nil {
+		return i
+	}
+	return g.starts[i]
+}
+
+func (g *treeLeafGroup) objEnd(i int) int {
+	if g.starts == nil {
+		return i + 1
+	}
+	if i+1 < len(g.starts) {
+		return g.starts[i+1]
+	}
+	return g.totalRows
+}
+
+func (g *treeLeafGroup) keyFor(i int) string {
+	o := g.objs[i]
+	k := g.base + "|" + kindKey(g.kind) + "|" + o.Name
+	if o.Owner != "" {
+		k += "|" + o.Owner
+	}
+	if o.Signature != "" {
+		k += "|" + o.Signature
+	}
+	return k
+}
+
+func (a *root) updateTreeLeafWindows(w treeWindowState) {
+	for _, g := range a.treeLeafGroups {
+		a.maybeAutoLoadObjectGroup(g, w.first-g.startRow, w.last-g.startRow)
+	}
+}
+
+// leafItemsForWindow 计算大对象组在当前窗口里的行列表；纯函数，由
+// ui.For 的 items 绑定读取 treeWindowKey 时调用，不写信号。
+func (a *root) leafItemsForWindow(g *treeLeafGroup, w treeWindowState) []treeLeafItem {
+	n := len(g.objs)
+	if n == 0 {
+		return nil
+	}
+	lo, hi := 0, n-1
+	topRows, bottomRows := 0, 0
+	if w.on && (w.last-g.startRow < 0 || w.first-g.startRow >= g.totalRows) {
+		topRows = min(max(w.first-g.startRow, 0), g.totalRows)
+		bottomRows = g.totalRows - topRows
+		lo, hi = 0, -1
+	} else if w.on {
+		firstRel, lastRel := w.first-g.startRow, w.last-g.startRow
+		lo = sort.Search(n, func(i int) bool { return g.objEnd(i) > firstRel })
+		hi = sort.Search(n, func(i int) bool { return g.objStart(i) > lastRel }) - 1
+		if lo > hi {
+			lo, hi = 0, -1
+			topRows = min(max(firstRel, 0), g.totalRows)
+			bottomRows = g.totalRows - topRows
+		} else {
+			topRows = g.objStart(lo)
+			bottomRows = g.totalRows - g.objEnd(hi)
+		}
+	}
+	items := make([]treeLeafItem, 0, max(0, hi-lo+1)+2)
+	if topRows > 0 {
+		items = append(items, treeLeafItem{key: "\x00top", spacer: topRows, idx: -1})
+	}
+	for i := lo; i <= hi; i++ {
+		items = append(items, treeLeafItem{key: g.keyFor(i), idx: i})
+	}
+	if bottomRows > 0 {
+		items = append(items, treeLeafItem{key: "\x00bottom", spacer: bottomRows, idx: -1})
+	}
+	return items
+}
+
+// maybeAutoLoadObjectGroup 在视口接近已加载尾部时自动再取一块。
+func (a *root) maybeAutoLoadObjectGroup(g *treeLeafGroup, firstRel, lastRel int) {
+	if g.searching || len(g.objs) == 0 || a.tree.GroupDone[g.groupKey] || a.tree.Loading[g.groupKey] || a.tree.Err[g.groupKey] != "" {
+		return
+	}
+	if firstRel < g.totalRows && lastRel >= 0 && lastRel >= g.totalRows-treeWindowOver {
+		p, schema, kind := g.p, g.schema, g.kind
+		a.deferUI(func() { a.loadObjectPage(p, schema, kind, false, false) })
+	}
+}
+
 // objectLeaves 渲染某组已加载的对象，以及加载中/失败/继续加载行。
 func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.ObjectKind, depth int) {
 	groupKey := objectGroupKey(base, kind)
@@ -346,14 +478,9 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 	if !searching && !a.objSearchActive() && len(objs) == 0 && (a.tree.Loading[groupKey] || a.tree.Loading[base+"|all"] || a.tree.Loading[base+"|counts"]) {
 		a.treeInfoRow(locales.TreeLoading(), depth, s.Palette.TextMuted)
 	}
-	ddl := objectKindSupportsDDL(p.Kind, kind)
 	startRow := a.treeWindow.next
-	firstRel := a.treeWindow.first - startRow
-	lastRel := a.treeWindow.last - startRow
-	virtual := false
-	lo, hi := 0, len(objs)-1
-	topRows, bottomRows := 0, 0
 	totalRows := len(objs)
+	var starts []int
 	if a.treeWindow.on {
 		if a.treeProbe.on {
 			a.treeProbe.objs += len(objs)
@@ -362,184 +489,58 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 		if a.treeProbe.on {
 			t0 = time.Now()
 		}
-		// 一次遍历同时算出总行数、可见对象区间与上下占位行数；
-		// objectDetailRows 会查会话/分组规格，不能再为同一批对象扫两遍。
-		row := 0
-		lo, hi = -1, -1
-		hiEnd := 0
-		for i, o := range objs {
-			rows := 1 + a.objectDetailRows(p, base, o)
-			if lo < 0 && row+rows > firstRel {
-				lo = i
-				topRows = row
+		// 没有展开的表详情时每对象 1 行；有详情才逐对象算起始行。
+		if objectIsRelation(kind) && a.hasOpenTableDetail(base, kind) {
+			starts = make([]int, len(objs))
+			row := 0
+			for i, o := range objs {
+				starts[i] = row
+				row += 1 + a.objectDetailRows(p, base, o)
 			}
-			if row <= lastRel {
-				hi = i
-				hiEnd = row + rows
-			}
-			row += rows
+			totalRows = row
 		}
-		totalRows = row
 		if a.treeProbe.on {
 			a.treeProbe.scan += time.Since(t0)
 		}
-		virtual = totalRows > treeWindowMinRows
-		if virtual {
-			switch {
-			case lastRel < 0 || firstRel >= totalRows:
-				// 分组整体在视口上方或下方：只留占位，不构建任何行。
-				topRows = min(max(firstRel, 0), totalRows)
-				bottomRows = totalRows - topRows
-				lo, hi = 0, -1
-			default:
-				if lo < 0 {
-					lo, hi = 0, -1
-				}
-				bottomRows = totalRows - hiEnd
-			}
-			treeSpacer(topRows)
-		}
 	}
-	for i, o := range objs {
-		if virtual && (i < lo || i > hi) {
-			continue
+	if a.treeWindow.on && len(objs) > 0 {
+		g := &treeLeafGroup{
+			p: p, schema: schema, base: base, kind: kind, depth: depth,
+			searching: searching, groupKey: groupKey, objs: objs,
+			starts: starts, totalRows: totalRows, startRow: startRow,
+			virtual: totalRows > treeWindowMinRows,
 		}
-		var rt time.Time
-		if a.treeProbe.on {
-			rt = time.Now()
+		if a.treeLeafGroups == nil {
+			a.treeLeafGroups = map[string]*treeLeafGroup{}
 		}
-		obj := o
-		selKey := base + "|" + kindKey(kind) + "|" + obj.Name
-		if obj.Owner != "" {
-			selKey += "|" + obj.Owner
-		}
-		if obj.Signature != "" {
-			selKey += "|" + obj.Signature
-		}
-		relation := objectIsRelation(obj.Kind)
-		detailKey := ""
-		open := false
-		if relation {
-			detailKey = tableDetailKey(base, obj)
-			open = a.groupOpen(detailKey, false)
-		}
-		var (
-			ix       engine.Index
-			ixLoaded bool
-		)
-		if obj.Kind == engine.ObjectIndex {
-			ix, ixLoaded = a.tree.indexMetaOf(indexMetaKey(base, obj.Owner, obj.Name))
-		}
-		leaf := a.treeRowBase(obj.Name).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
-		if tip := objectTooltip(obj); tip != "" {
-			leaf.Tooltip(tip)
-		} else if ixLoaded && ix.Predicate != "" {
-			leaf.Tooltip(commentTip(ix.Predicate))
-		}
-		if a.tree.Selected == selKey {
-			leaf.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
-		}
-		leaf.Children(func() {
-			if relation {
-				arrow := locales.FolderExpand(obj.Name)
-				if open {
-					arrow = locales.FolderCollapse(obj.Name)
-				}
-				treeArrow(arrow, open).OnClick(func() {
-					now := a.tree.toggleGroup(detailKey, false)
-					if now && obj.Kind != engine.ObjectIndex {
-						a.ensureTableDetail(p, schema, obj)
-					}
-					a.connChanged()
-				})
-			}
-			if obj.Kind == engine.ObjectIndex {
-				indexRowChildren(obj.Name, ix, ixLoaded)
+		a.treeLeafGroups[groupKey] = g
+		key := func(it treeLeafItem) string { return it.key }
+		row := func(it treeLeafItem) {
+			saved := a.treeWindow.next
+			defer func() { a.treeWindow.next = saved }()
+			if it.spacer > 0 {
+				treeSpacer(it.spacer)
 				return
 			}
-			if icon := objectKindIcon(obj.Kind); icon != nil {
-				ui.Icon(icon).Style(s.FontSize(15), s.TextColor(objectKindColor(obj.Kind)))
-			}
-			ui.Text(obj.Name).Style(s.SingleLine(true))
-			ui.Spacer()
-			if detail := objectDetail(obj); detail != "" {
-				ui.Text(detail).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
-			}
-		})
-		leaf.OnClick(func() {
-			a.tree.Selected = selKey
-			a.selConn, a.selObj, a.hasSelObj = p, obj, true
-		})
-		leaf.OnPointer(func(ev ui.PointerEvent) {
-			if ev.Kind != ui.PointerPress {
-				return
-			}
-			if ev.Mods&ui.Ctrl != 0 && ev.Clicks <= 1 && ddl {
-				a.showDDL(p, obj)
-				return
-			}
-			if ev.Clicks >= 2 {
-				if objectIsRelation(obj.Kind) {
-					a.openViewerTab(p, obj)
-				} else if ddl {
-					a.showDDL(p, obj)
-				}
-			}
-		})
-		leaf.ContextMenu(func(m *ui.Menu) {
-			if objectIsRelation(obj.Kind) {
-				m.Item(locales.TreePreviewData()).OnClick(func() {
-					a.openViewerTab(p, obj)
-				})
-				m.Item(locales.TreeInsertPreviewSQL()).OnClick(func() {
-					a.previewObject(p, obj)
-				})
-			}
-			if ddl {
-				m.Item(locales.TreeViewDDL()).OnClick(func() { a.showDDL(p, obj) })
-			}
-			if obj.Kind == engine.ObjectTable {
-				m.Item(locales.TreeViewStats()).OnClick(func() { a.showStats(p, obj) })
-			}
-			if call := objectCallTemplate(p.Kind, obj); call != "" {
-				m.Item(locales.TreeInsertCallTemplate()).OnClick(func() {
-					a.insertSQLForConn(p, call, locales.TreePreviewConsole(obj.Name))
-				})
-			}
-			if obj.Kind == engine.ObjectSequence {
-				m.Item(locales.TreeInsertNextval()).OnClick(func() {
-					a.insertSQLForConn(p, objectSequenceNextvalSQL(p.Kind, obj), locales.TreePreviewConsole(obj.Name))
-				})
-				m.Item(locales.TreeInsertSequenceValue()).OnClick(func() {
-					a.insertSQLForConn(p, objectSequenceValueSQL(p.Kind, obj), locales.TreePreviewConsole(obj.Name))
-				})
-			}
-			m.Item(locales.TreeInsertName()).OnClick(func() {
-				a.code.Insert(obj.Name)
-			})
-		})
-		if relation && open {
-			var dt time.Time
-			if a.treeProbe.on {
-				dt = time.Now()
-			}
-			a.tableGroups(p, schema, base, obj, depth+1)
-			if a.treeProbe.on {
-				a.treeProbe.detail += time.Since(dt)
+			if it.idx >= 0 && it.idx < len(g.objs) {
+				a.objectLeafRow(g.p, g.schema, g.base, g.kind, g.depth, g.objs[it.idx])
 			}
 		}
-		if a.treeProbe.on {
-			d := time.Since(rt)
-			a.treeProbe.rows++
-			a.treeProbe.leaves += d
-			if d > a.treeProbe.slowRow {
-				a.treeProbe.slowRow, a.treeProbe.slowName, a.treeProbe.slowLen = d, obj.Name, len(obj.Comment)
+		if g.virtual {
+			ui.For(func() []treeLeafItem { return a.leafItemsForWindow(g, a.treeWindowKey()) }, key, row)
+		} else {
+			items := make([]treeLeafItem, len(objs))
+			for i := range objs {
+				items[i] = treeLeafItem{key: g.keyFor(i), idx: i}
 			}
+			ui.For(items, key, row)
 		}
-	}
-	if virtual {
-		treeSpacer(bottomRows)
-		a.treeWindow.next += topRows + bottomRows
+		a.treeWindow.next += totalRows
+		a.maybeAutoLoadObjectGroup(g, a.treeWindow.first-startRow, a.treeWindow.last-startRow)
+	} else {
+		for _, o := range objs {
+			a.objectLeafRow(p, schema, base, kind, depth, o)
+		}
 	}
 	if err := a.tree.Err[groupKey]; err != "" {
 		if !searching {
@@ -549,14 +550,6 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 	}
 	if searching {
 		return
-	}
-	// 视口接近已加载尾部时自动再取一块，最多到 objectAutoLoadCap；
-	// 之后只有「继续加载」会继续拉。分组整体不在视口里时不触发。
-	if a.treeWindow.on && len(objs) > 0 && !a.tree.GroupDone[groupKey] && !a.tree.Loading[groupKey] {
-		visible := firstRel < totalRows && lastRel >= 0
-		if visible && lastRel >= totalRows-treeWindowOver {
-			a.deferUI(func() { a.loadObjectPage(p, schema, kind, false, false) })
-		}
 	}
 	if total, ok := a.treeCountOf(base, kind); ok && len(objs) < total {
 		if len(objs) >= objectMaxLoaded {
@@ -575,5 +568,141 @@ func (a *root) objectLeaves(p app.ConnProfile, schema, base string, kind engine.
 		row.OnClick(func() {
 			a.loadObjectPage(p, schema, kind, false, true)
 		})
+	}
+}
+
+// objectLeafRow 渲染一个对象行及其展开的表详情；供直接构建与 ui.For 复用。
+func (a *root) objectLeafRow(p app.ConnProfile, schema, base string, kind engine.ObjectKind, depth int, obj engine.DBObject) {
+	ddl := objectKindSupportsDDL(p.Kind, kind)
+	var rt time.Time
+	if a.treeProbe.on {
+		rt = time.Now()
+	}
+	selKey := base + "|" + kindKey(kind) + "|" + obj.Name
+	if obj.Owner != "" {
+		selKey += "|" + obj.Owner
+	}
+	if obj.Signature != "" {
+		selKey += "|" + obj.Signature
+	}
+	relation := objectIsRelation(obj.Kind)
+	detailKey := ""
+	open := false
+	if relation {
+		detailKey = tableDetailKey(base, obj)
+		open = a.groupOpen(detailKey, false)
+	}
+	var (
+		ix       engine.Index
+		ixLoaded bool
+	)
+	if obj.Kind == engine.ObjectIndex {
+		ix, ixLoaded = a.tree.indexMetaOf(indexMetaKey(base, obj.Owner, obj.Name))
+	}
+	leaf := a.treeRowBase(obj.Name).Style(s.PaddingStart(float32(4 + depth*folderIndent)))
+	if tip := objectTooltip(obj); tip != "" {
+		leaf.Tooltip(tip)
+	} else if ixLoaded && ix.Predicate != "" {
+		leaf.Tooltip(commentTip(ix.Predicate))
+	}
+	if a.tree.Selected == selKey {
+		leaf.Style(s.Background(s.Palette.Accent.Alpha(0.12)))
+	}
+	leaf.Children(func() {
+		if relation {
+			arrow := locales.FolderExpand(obj.Name)
+			if open {
+				arrow = locales.FolderCollapse(obj.Name)
+			}
+			treeArrow(arrow, open).OnClick(func() {
+				now := a.tree.toggleGroup(detailKey, false)
+				if now && obj.Kind != engine.ObjectIndex {
+					a.ensureTableDetail(p, schema, obj)
+				}
+				a.connChanged()
+			})
+		}
+		if obj.Kind == engine.ObjectIndex {
+			indexRowChildren(obj.Name, ix, ixLoaded)
+			return
+		}
+		if icon := objectKindIcon(obj.Kind); icon != nil {
+			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(objectKindColor(obj.Kind)))
+		}
+		ui.Text(obj.Name).Style(s.SingleLine(true))
+		ui.Spacer()
+		if detail := objectDetail(obj); detail != "" {
+			ui.Text(detail).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
+		}
+	})
+	leaf.OnClick(func() {
+		a.tree.Selected = selKey
+		a.selConn, a.selObj, a.hasSelObj = p, obj, true
+	})
+	leaf.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind != ui.PointerPress {
+			return
+		}
+		if ev.Mods&ui.Ctrl != 0 && ev.Clicks <= 1 && ddl {
+			a.showDDL(p, obj)
+			return
+		}
+		if ev.Clicks >= 2 {
+			if objectIsRelation(obj.Kind) {
+				a.openViewerTab(p, obj)
+			} else if ddl {
+				a.showDDL(p, obj)
+			}
+		}
+	})
+	leaf.ContextMenu(func(m *ui.Menu) {
+		if objectIsRelation(obj.Kind) {
+			m.Item(locales.TreePreviewData()).OnClick(func() {
+				a.openViewerTab(p, obj)
+			})
+			m.Item(locales.TreeInsertPreviewSQL()).OnClick(func() {
+				a.previewObject(p, obj)
+			})
+		}
+		if ddl {
+			m.Item(locales.TreeViewDDL()).OnClick(func() { a.showDDL(p, obj) })
+		}
+		if obj.Kind == engine.ObjectTable {
+			m.Item(locales.TreeViewStats()).OnClick(func() { a.showStats(p, obj) })
+		}
+		if call := objectCallTemplate(p.Kind, obj); call != "" {
+			m.Item(locales.TreeInsertCallTemplate()).OnClick(func() {
+				a.insertSQLForConn(p, call, locales.TreePreviewConsole(obj.Name))
+			})
+		}
+		if obj.Kind == engine.ObjectSequence {
+			m.Item(locales.TreeInsertNextval()).OnClick(func() {
+				a.insertSQLForConn(p, objectSequenceNextvalSQL(p.Kind, obj), locales.TreePreviewConsole(obj.Name))
+			})
+			m.Item(locales.TreeInsertSequenceValue()).OnClick(func() {
+				a.insertSQLForConn(p, objectSequenceValueSQL(p.Kind, obj), locales.TreePreviewConsole(obj.Name))
+			})
+		}
+		m.Item(locales.TreeInsertName()).OnClick(func() {
+			a.code.Insert(obj.Name)
+		})
+	})
+	if relation && open {
+		var dt time.Time
+		if a.treeProbe.on {
+			dt = time.Now()
+		}
+		a.tableGroups(p, schema, base, obj, depth+1)
+		if a.treeProbe.on {
+			a.treeProbe.detail += time.Since(dt)
+		}
+	}
+	if a.treeProbe.on {
+		d := time.Since(rt)
+		a.treeProbe.rows++
+		a.treeProbe.leaves += d
+		if d > a.treeProbe.slowRow {
+			a.treeProbe.slowRow, a.treeProbe.slowName, a.treeProbe.slowLen = d, obj.Name, len(obj.Comment)
+		}
 	}
 }

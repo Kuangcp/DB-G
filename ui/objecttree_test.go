@@ -606,9 +606,9 @@ func TestObjectTreeVirtualizesLargeGroups(t *testing.T) {
 	}
 }
 
-// 块内滚动的机制已在 virtualization 测试里覆盖不到：树窗口按树行块量化，
-// 块内滚动只平移已构建的行，不重建整棵树（否则大库里每一帧都要重造几百个节点）。
-func TestObjectTreeScrollRebuildsOnlyOnBlock(t *testing.T) {
+// 滚动时窗口逐行平移，ui.For 按 key 复用重叠行：只重建进出窗口的行，
+// 不再每次跨块都重造整个窗口（否则辅助技术树要跟着整窗重建）。
+func TestObjectTreeScrollReusesWindowRows(t *testing.T) {
 	a := newPerfTree(t, 1, 1000)
 	tt := newRootTester(t, a, 1400, 900)
 	tt.Frame()
@@ -617,26 +617,26 @@ func TestObjectTreeScrollRebuildsOnlyOnBlock(t *testing.T) {
 		t.Fatal("first row missing")
 	}
 	row := r.H
+	initial := tt.Stats().Made
 
-	// 半块滚动：节点全部复用。
+	// 滚过 overscan 几行：只新增进入窗口的行，远少于整窗重建。
 	made := tt.Stats().Made
-	tt.Scroll(140, 500, 0, treeWindowBlock*row/2)
-	if d := tt.Stats().Made - made; d != 0 {
-		t.Fatalf("scroll within a block made %d nodes, want 0", d)
+	tt.Scroll(140, 500, 0, (treeWindowOver+4)*row)
+	tt.Frame()
+	if d := tt.Stats().Made - made; d <= 0 || d >= initial/2 {
+		t.Fatalf("scroll made %d nodes (initial %d), want only entering rows", d, initial)
 	}
-	top := int(treeWindowBlock / 2)
-	if !tt.HasText(fmt.Sprintf("table_%05d", top)) {
-		t.Fatalf("row %d must stay built while scrolling within a block: %q", top, tt.Texts())
+	if !tt.HasText("table_00012") {
+		t.Fatalf("row 12 must be built after scrolling: %q", tt.Texts())
 	}
 
-	// 跨块滚动后重建，视口内的行仍然齐全。
-	tt.Scroll(140, 500, 0, treeWindowBlock*row*2)
+	// 滚到底：视口内的行齐全，顶部行不再构建。
+	tt.Scroll(140, 500, 0, 1200*row)
 	tt.Frame()
-	top = int(treeWindowBlock * 2.5)
-	if !tt.HasText(fmt.Sprintf("table_%05d", top)) {
-		t.Fatalf("row %d missing after crossing a scroll block: %q", top, tt.Texts())
+	if !tt.HasText("table_00999") {
+		t.Fatalf("last row must show after scrolling to the end: %q", tt.Texts())
 	}
-	if tt.HasText("table_00999") {
-		t.Fatal("far rows must not be built")
+	if tt.HasText("table_00000") {
+		t.Fatal("top rows must not stay built after scrolling far away")
 	}
 }

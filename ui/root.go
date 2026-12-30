@@ -80,10 +80,11 @@ type root struct {
 	frameStats            frameTimingState // 调试日志的帧构建耗时聚合
 	gitSync               syncState        // Git 同步：配置、密钥弹窗、发现项
 	tree                  treeModel
-	treeWindow            treeWindowState // 本帧数据源树的行窗口
-	treeProbe             treeProbeState  // 调试日志：一次树构建内各段耗时
-	deferred              []func()        // 下一帧帧首执行的动作（FIFO）
-	modals                modalRegistry   // 每帧按顺序询问的弹窗
+	treeWindow            treeWindowState           // 本帧数据源树的行窗口
+	treeLeafGroups        map[string]*treeLeafGroup // 大对象组的按行复用窗口（树结构重建时清空）
+	treeProbe             treeProbeState            // 调试日志：一次树构建内各段耗时
+	deferred              []func()                  // 下一帧帧首执行的动作（FIFO）
+	modals                modalRegistry             // 每帧按顺序询问的弹窗
 	dialogs               dialogFlagState
 
 	appIconPNG []byte       // 窗口图标；自举安装时写入图标目录
